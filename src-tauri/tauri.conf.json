@@ -60,7 +60,6 @@
       }
     },
     "macOS": {
-      "signingIdentity": "Developer ID Application: Proton AG (2SB5Z68H26)",
       "entitlements": "./Entitlements.plist",
       "hardenedRuntime": true
     },
@@ -68,20 +67,6 @@
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
-      },
-      "signCommand": {
-        "cmd": "C:\\prowinsig\\signtool.exe",
-        "args": [
-          "sign",
-          "/fd",
-          "sha256",
-          "/a",
-          "/d",
-          "Cortex",
-          "/t",
-          "http://timestamp.digicert.com",
-          "%1"
-        ]
       }
     }
   }

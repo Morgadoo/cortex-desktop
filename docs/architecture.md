@@ -137,7 +137,7 @@ it through a temporary file. Moving a file between sealed and plain is a data mi
 | `webview/pages/app/core/generated/commands.ts` | `scripts/generate-commands.py` (every command name, as a TypeScript union) | `--check` |
 | `src-tauri/i18n/catalog.json` | `scripts/ui-strings.mjs` (`npm run i18n:catalog`) | `npm run check:i18n` |
 | `src-tauri/i18n/{ar,de,es,fr,pt}.json` | `scripts/translate_ui.py` | a Rust test: every catalog string translated |
-| `src-tauri/gen/schemas/` | `tauri-build`, on every build | no |
+| `src-tauri/gen/schemas/` (gitignored, not committed) | `tauri-build`, on every build | no |
 | `src-tauri/crates/cortex-sandbox/wasm/js-runtime.wasm` | `scripts/build-js-runtime.sh` | no |
 | `src-tauri/icons/` | `npm run icons:desktop` | no |
 | `scripts/check-layers-allow.txt` | `scripts/check-layers.py --write` (empty now; keep it so) | `check-layers.py` |

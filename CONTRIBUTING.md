@@ -79,7 +79,7 @@ These keep the code base easy to change; reviews hold changes to them.
 ## Reporting problems
 
 Open an issue with what you did, what you expected and what happened. Settings → General →
-Error reports and updates → Export diagnostics saves the app's log, which usually says why.
+Updates and diagnostics → Export diagnostics saves the app's log, which usually says why.
 
 ## Releases
 
