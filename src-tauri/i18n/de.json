@@ -1008,7 +1008,6 @@
  "Manage libraries": "Bibliotheken verwalten",
  "Manage providers": "Anbieter verwalten",
  "Manage workflows": "Workflows verwalten",
- "Manual setup": "Manuelle Einrichtung",
  "March": "März",
  "Mark as production": "Als Produktion markieren",
  "Mark as unread": "Als ungelesen markieren",
@@ -1522,7 +1521,6 @@
  "Running {0}…": "{0} läuft…",
  "Running “{0}”. It will appear in your conversations.": "Läuft: „{0}“. Es erscheint in deinen Unterhaltungen.",
  "Running…": "Läuft…",
- "Runs a local command; add it under Settings → Permissions → MCP servers.": "Führt einen lokalen Befehl aus; füge ihn unter Einstellungen → Berechtigungen → MCP-Server hinzu.",
  "Runs at set times": "Läuft zu festen Zeiten",
  "Runs the version marked {0}. Saved edits stay a draft until you mark them.": "Führt die als {0} markierte Version aus. Gespeicherte Änderungen bleiben ein Entwurf, bis du sie markierst.",
  "SVG": "SVG",
@@ -2507,5 +2505,6 @@
  "The best one downloaded in Hex": "Das beste in Hex heruntergeladene",
  "Typing works on X11 and Wayland (xdotool, wtype or ydotool); macOS and Windows paste it. GNOME on Wayland pastes by default, as it lets no app type into another. Terminals paste with Ctrl+Shift+V, so typing suits them better.": "Tippen funktioniert unter X11 und Wayland (xdotool, wtype oder ydotool); macOS und Windows fügen ein. GNOME unter Wayland fügt standardmäßig ein, da es keiner App erlaubt, in eine andere zu tippen. Terminals fügen mit Strg+Umschalt+V ein, daher passt Tippen dort besser.",
  "Hex is not running. Until it is, the built-in Whisper is used.": "Hex läuft nicht. Bis dahin wird das integrierte Whisper verwendet.",
- "Listening…": "Hört zu…"
+ "Listening…": "Hört zu…",
+ "{0} added.": "{0} hinzugefügt."
 }

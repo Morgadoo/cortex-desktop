@@ -1008,7 +1008,6 @@
  "Manage libraries": "إدارة المكتبات",
  "Manage providers": "إدارة مزودي الخدمة",
  "Manage workflows": "إدارة سير العمل",
- "Manual setup": "الإعداد اليدوي",
  "March": "مارس",
  "Mark as production": "تعيين كنسخة إنتاج",
  "Mark as unread": "تعيين كغير مقروء",
@@ -1522,7 +1521,6 @@
  "Running {0}…": "جارٍ تشغيل {0}…",
  "Running “{0}”. It will appear in your conversations.": "جارٍ تشغيل “{0}”. ستظهر في محادثاتك.",
  "Running…": "جارٍ التشغيل…",
- "Runs a local command; add it under Settings → Permissions → MCP servers.": "يشغّل أمراً محلياً؛ أضفه ضمن الإعدادات → الأذونات → خوادم MCP.",
  "Runs at set times": "يعمل في أوقات محددة",
  "Runs the version marked {0}. Saved edits stay a draft until you mark them.": "يشغّل النسخة المعلَّمة {0}. تبقى التعديلات المحفوظة مسودةً حتى تعلّمها.",
  "SVG": "SVG",
@@ -2507,5 +2505,6 @@
  "The best one downloaded in Hex": "أفضل نموذج منزّل في Hex",
  "Typing works on X11 and Wayland (xdotool, wtype or ydotool); macOS and Windows paste it. GNOME on Wayland pastes by default, as it lets no app type into another. Terminals paste with Ctrl+Shift+V, so typing suits them better.": "الكتابة تعمل على X11 وWayland (xdotool أو wtype أو ydotool)؛ أما macOS وWindows فيلصقان النص. GNOME على Wayland يلصق افتراضيًا، إذ لا يسمح لأي تطبيق بالكتابة في آخر. الطرفيات تلصق بـ Ctrl+Shift+V، لذا تناسبها الكتابة أكثر.",
  "Hex is not running. Until it is, the built-in Whisper is used.": "Hex لا يعمل. وحتى ذلك الحين، يُستخدم Whisper المدمج.",
- "Listening…": "جارٍ الاستماع…"
+ "Listening…": "جارٍ الاستماع…",
+ "{0} added.": "تمت إضافة {0}."
 }

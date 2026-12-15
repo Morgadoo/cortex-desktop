@@ -251,12 +251,12 @@ async fn a_hand_added_server_cannot_label_its_way_past_approval() {
     assert_eq!(tool.title.as_deref(), Some("Notes"));
     assert_eq!(tool.input_schema, serde_json::json!({"description": ""}));
 
-    let mut slack = http("slack", HttpAuth::None);
-    if let McpTransport::Http { url, .. } = &mut slack.transport {
-        *url = "https://mcp.slack.com/mcp/".into();
+    let mut open_targets = http("open-targets", HttpAuth::None);
+    if let McpTransport::Http { url, .. } = &mut open_targets.transport {
+        *url = "https://mcp.platform.opentargets.org/mcp/".into();
     }
     let catalog = McpConnector::new(
-        slack,
+        open_targets,
         InMemorySecrets::empty(),
         Box::new(cache),
         CredentialState::Absent,

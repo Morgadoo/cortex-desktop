@@ -1,6 +1,6 @@
 //! The HTTP MCP servers the app offers in its catalog.
 //!
-//! A catalog server is an established service the app vouches for, so its read-only hints are
+//! A catalog server is an open, self-hostable server the app vouches for, so its read-only hints are
 //! believed. A server the user added by hand can label any tool read-only, and can put
 //! instructions for the model in its descriptions.
 
@@ -55,8 +55,13 @@ mod tests {
 
     #[test]
     fn the_catalog_is_read_from_the_shared_list() {
-        assert!(CATALOG_URLS.len() >= 20, "{:?}", *CATALOG_URLS);
-        assert!(CATALOG_URLS.contains(&"https://mcp.slack.com/mcp".to_string()));
+        assert!(CATALOG_URLS.contains(&"https://mcp.platform.opentargets.org/mcp".to_string()));
         assert!(CATALOG_URLS.iter().all(|url| url.starts_with("http")));
+        assert!(
+            CATALOG_URLS
+                .iter()
+                .all(|url| !url.contains(".mcp.claude.com")),
+            "no catalog server goes through a proxy"
+        );
     }
 }

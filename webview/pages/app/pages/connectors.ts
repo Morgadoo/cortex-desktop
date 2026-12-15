@@ -104,7 +104,7 @@ export class ConnectorsPage {
     );
   }
 
-  /** Ready-made MCP servers, grouped by category; adding one registers it for OAuth sign-in. */
+  /** Ready-made MCP servers that run locally or can be self-hosted, grouped by category. */
   private renderCatalog() {
     const installed = new Set(this.connectors.map((c) => c.id));
     const entries = FEATURED_MCP_SERVERS.filter((e) => !this.filter || `${e.name} ${e.description}`.toLowerCase().includes(this.filter));
@@ -124,27 +124,27 @@ export class ConnectorsPage {
   }
 
   private catalogCard(entry: ConnectorCatalogEntry, installed: boolean): HTMLElement {
-    const action = installed
-      ? h('span', { class: 'status-badge ok' }, 'Added')
-      : entry.url
-        ? h('button', { class: 'btn btn-secondary btn-sm' }, icon('plus', 14), 'Add')
-        : h('span', { class: 'muted small-note', title: 'Runs a local command; add it under Settings → Permissions → MCP servers.' }, 'Manual setup');
-    if (!installed && entry.url && action instanceof HTMLButtonElement) {
+    const action = installed ? h('span', { class: 'status-badge ok' }, 'Added') : h('button', { class: 'btn btn-secondary btn-sm' }, icon('plus', 14), 'Add');
+    if (action instanceof HTMLButtonElement) {
       action.addEventListener('click', async () => {
         action.disabled = true;
+        const id = entry.server_id ?? entry.id.replace(/^mcp-/, '');
+        const signsIn = !entry.command && entry.auth !== 'none';
         try {
           await call('save_mcp_server', {
-            server: {
-              id: entry.server_id ?? entry.id.replace(/^mcp-/, ''),
-              display_name: entry.name,
-              description: entry.description,
-              transport: 'http',
-              url: entry.url,
-              auth: { type: 'oauth', scopes: [] },
-              request_headers: {},
-            },
+            server: entry.command
+              ? { id, display_name: entry.name, description: entry.description, transport: 'stdio', command: entry.command, args: entry.args ?? [], env: {}, secret_env: [] }
+              : {
+                  id,
+                  display_name: entry.name,
+                  description: entry.description,
+                  transport: 'http',
+                  url: entry.url,
+                  auth: signsIn ? { type: 'oauth', scopes: [] } : { type: 'none' },
+                  request_headers: {},
+                },
           });
-          toast(`${entry.name} added. Connect it to sign in.`);
+          toast(signsIn ? `${entry.name} added. Connect it to sign in.` : `${entry.name} added.`);
           this.tab = 'all';
           this.renderTabs();
           await reported(this.load());
