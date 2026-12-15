@@ -32,7 +32,10 @@ fn read_export(path: &Path) -> Result<Value, StoreError> {
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
             .map_err(|e| invalid(format!("Not a readable zip: {e}")))?;
         let name = (0..archive.len())
-            .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_string()))
+            .filter_map(|i| {
+                let file = archive.by_index(i).ok()?;
+                file.name().ok().map(|n| n.into_owned())
+            })
             .find(|n| n.rsplit('/').next() == Some("conversations.json"))
             .ok_or_else(|| invalid("The export has no conversations.json.".into()))?;
         let mut text = String::new();

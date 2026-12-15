@@ -115,6 +115,16 @@ writeFileSync(
     .join('')
 )
 
+// Google's Desktop OAuth client for the Google connectors, from the environment (a CI secret or a
+// local .env) rather than the repository. Without both values the connectors ask for the user's own.
+const googleOAuthClient =
+  process.env.CORTEX_GOOGLE_OAUTH_CLIENT_ID && process.env.CORTEX_GOOGLE_OAUTH_CLIENT_SECRET
+    ? {
+        client_id: process.env.CORTEX_GOOGLE_OAUTH_CLIENT_ID,
+        client_secret: process.env.CORTEX_GOOGLE_OAUTH_CLIENT_SECRET,
+      }
+    : null
+
 try {
   await Promise.all(
     pairs.map(([sourceRel, outName]) =>
@@ -122,7 +132,10 @@ try {
         entryPoints: [join(srcDir, sourceRel)],
         outfile: join(scriptsDir, outName),
         bundle: true,
-        define: { __CORTEX_CONNECTOR_ICONS__: JSON.stringify(connectorIcons) },
+        define: {
+          __CORTEX_CONNECTOR_ICONS__: JSON.stringify(connectorIcons),
+          __CORTEX_GOOGLE_OAUTH_CLIENT__: JSON.stringify(googleOAuthClient),
+        },
         format: 'iife',
         target: 'es2020',
         logLevel: 'warning',

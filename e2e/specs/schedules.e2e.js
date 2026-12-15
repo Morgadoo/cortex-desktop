@@ -8,48 +8,45 @@ const storePath = path.join(process.env.XDG_CONFIG_HOME, 'io.github.morgadoo.cor
 describe('schedule bridge through the real desktop app', () => {
     it('recovers from unavailable event support before connecting', async () => {
         await waitForStubReady();
-        const error = await browser.executeAsync((done) => {
+        const error = await browser.execute(async () => {
             const tauri = window.__TAURI__;
             const internals = window.__TAURI_INTERNALS__;
-            (async () => {
-                try {
-                    // Tauri's event exports are frozen. Shadow the namespace instead of
-                    // mutating its methods, then restore it before returning to WebDriver.
-                    window.__TAURI__ = { ...tauri, event: undefined };
-                    window.__TAURI_INTERNALS__ = { ...internals, event: undefined };
-                    await window.LumoSchedules.connect({ accountId: 'e2e-test-account', protocolVersion: 1 });
-                    return 'unexpected success';
-                } catch (error) {
-                    return String(error);
-                } finally {
-                    window.__TAURI__ = tauri;
-                    window.__TAURI_INTERNALS__ = internals;
-                }
-            })().then(done);
+            try {
+                // Tauri's event exports are frozen. Shadow the namespace instead of
+                // mutating its methods, then restore it before returning to WebDriver.
+                window.__TAURI__ = { ...tauri, event: undefined };
+                window.__TAURI_INTERNALS__ = { ...internals, event: undefined };
+                await window.LumoSchedules.connect({ accountId: 'e2e-test-account', protocolVersion: 1 });
+                return 'unexpected success';
+            } catch (error) {
+                return String(error);
+            } finally {
+                window.__TAURI__ = tauri;
+                window.__TAURI_INTERNALS__ = internals;
+            }
         });
         expect(error).toContain('Tauri event API not available');
-        const failedSubscription = await browser.executeAsync((done) => {
+        const failedSubscription = await browser.execute(async () => {
             const tauri = window.__TAURI__;
-            (async () => {
-                try {
-                    window.__TAURI__ = { ...tauri, event: {
-                        ...tauri.event, listen: () => Promise.reject(new Error('test subscription failure')),
-                    } };
-                    await window.LumoSchedules.connect({ accountId: 'e2e-test-account', protocolVersion: 1 });
-                    return 'unexpected success';
-                } catch (error) {
-                    return String(error);
-                } finally {
-                    window.__TAURI__ = tauri;
-                }
-            })().then(done);
+            try {
+                window.__TAURI__ = { ...tauri, event: {
+                    ...tauri.event, listen: () => Promise.reject(new Error('test subscription failure')),
+                } };
+                await window.LumoSchedules.connect({ accountId: 'e2e-test-account', protocolVersion: 1 });
+                return 'unexpected success';
+            } catch (error) {
+                return String(error);
+            } finally {
+                window.__TAURI__ = tauri;
+            }
         });
         expect(failedSubscription).toContain('test subscription failure');
         expect((await connect()).protocolVersion).toBe(1);
     });
 
     it('installs in the main document and stays out of child frames', async () => {
-        const result = await browser.executeAsync((done) => {
+        // WebdriverIO 10 dropped executeAsync; a returned Promise is awaited by WebDriver instead.
+        const result = await browser.execute(() => new Promise((done) => {
             const iframe = document.createElement('iframe');
             iframe.onload = () => {
                 const script = iframe.contentDocument.createElement('script');
@@ -64,7 +61,7 @@ describe('schedule bridge through the real desktop app', () => {
             };
             iframe.srcdoc = '<!doctype html><body></body>';
             document.body.appendChild(iframe);
-        });
+        }));
         expect(result).toEqual({ main: true, child: false });
     });
 
@@ -134,12 +131,12 @@ describe('schedule bridge through the real desktop app', () => {
     it('validates event payloads, isolates listeners, and unsubscribes over the real event transport', async () => {
         await connect();
         await request('unsubscribe');
-        const notices = await browser.executeAsync((done) => {
+        const notices = await browser.execute(async () => {
             const received = [];
             const stopThrowing = window.LumoSchedules.onWorkAvailable(() => { throw new Error('test listener failure'); });
             const stop = window.LumoSchedules.onWorkAvailable((notice) => received.push(notice));
             const events = window.__TAURI__.event;
-            (async () => {
+            try {
                 for (const payload of [null, {}, { connectionId: 123 }]) {
                     await events.emit('schedules:work_available', payload);
                 }
@@ -151,8 +148,10 @@ describe('schedule bridge through the real desktop app', () => {
                 await events.emit('schedules:work_available', { connectionId: 'second' });
                 await new Promise((resolve) => setTimeout(resolve, 100));
                 stopThrowing();
-                done(received);
-            })().catch((error) => done({ error: String(error) }));
+                return received;
+            } catch (error) {
+                return { error: String(error) };
+            }
         });
         expect(notices).toEqual([{ connectionId: 'first' }]);
         await request('listen');
