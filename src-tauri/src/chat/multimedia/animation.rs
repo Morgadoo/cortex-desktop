@@ -154,6 +154,8 @@ fn command(
             let npx = locate("npx").ok_or_else(|| ChatError::Invalid("HyperFrames needs Node.js 22 or later (it brings npx): install it from nodejs.org, then ask again.".into()))?;
             let mut c = tokio::process::Command::new(npx);
             c.args(["--yes", HYPERFRAMES, "render", "."]).arg("-o").arg(out).args(["--format", format, "--quality", "looks", "--quiet"]);
+            // HyperFrames reports usage to HeyGen unless told not to; Cortex sends nothing.
+            c.env("HYPERFRAMES_NO_TELEMETRY", "1").env("DO_NOT_TRACK", "1");
             Ok(c)
         }
         "manim" => {
