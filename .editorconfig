@@ -12,8 +12,8 @@ indent_size = 2
 [*.{rs,py}]
 indent_size = 4
 
-# The frozen hosted-mode settings page and the release scripts keep their own style.
-[{webview/pages/settings/index.js,scripts/*.mjs,scripts/*.test.mjs}]
+# The release scripts keep their own style.
+[scripts/*.mjs]
 indent_size = 4
 
 [*.md]

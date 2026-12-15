@@ -42,8 +42,6 @@ try {
         format: 'esm',
         platform: 'node',
         target: 'node20',
-        // The same compile-time constant the app's build defines.
-        define: { __CORTEX_CONNECTOR_ICONS__: '{}' },
         logLevel: 'warning',
       })
       return outfile
