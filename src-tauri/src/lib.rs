@@ -9,7 +9,6 @@ pub mod inapp_browser;
 mod main_window;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod microphone;
-mod notifications;
 mod quick_ask;
 mod rename_migration;
 mod reporting;

@@ -424,16 +424,6 @@ commands.allow = [
 ]
 
 [[permission]]
-identifier = "allow-notifications"
-description = "Native desktop notifications exposed to the authenticated main webview. (src/notifications.rs)"
-commands.allow = [
-  "desktop_notification_open_settings",
-  "desktop_notification_permission",
-  "desktop_notification_permission_state",
-  "desktop_notification_show",
-]
-
-[[permission]]
 identifier = "allow-quick-ask-window"
 description = "The quick-ask window (src/quick_ask/window.rs)"
 commands.allow = [

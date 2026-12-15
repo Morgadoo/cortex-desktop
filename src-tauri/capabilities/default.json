@@ -18,7 +18,6 @@
     "log:default",
     "deep-link:default",
     "allow-feature-flags",
-    "allow-notifications",
     "allow-quick-ask-window",
     "allow-settings-commands",
     "allow-theme",

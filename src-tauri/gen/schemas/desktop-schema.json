@@ -315,12 +315,6 @@
           "markdownDescription": "Cortex's own browser window (Vibe's integrated browser) (src/inapp_browser.rs)"
         },
         {
-          "description": "Native desktop notifications exposed to the authenticated main webview. (src/notifications.rs)",
-          "type": "string",
-          "const": "allow-notifications",
-          "markdownDescription": "Native desktop notifications exposed to the authenticated main webview. (src/notifications.rs)"
-        },
-        {
           "description": "The quick-ask window (src/quick_ask/window.rs)",
           "type": "string",
           "const": "allow-quick-ask-window",
