@@ -298,8 +298,6 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::dictation::dictation_insert,
         crate::dictation::dictation_prefs,
         crate::dictation::set_dictation_prefs,
-        crate::feature_flags::get_desktop_feature_flags,
-        crate::feature_flags::set_desktop_feature_flags,
         crate::inapp_browser::browser_prefs,
         crate::inapp_browser::set_browser_prefs,
         crate::quick_ask::window::hide_search,

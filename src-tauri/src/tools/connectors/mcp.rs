@@ -767,7 +767,7 @@ pub async fn build_mcp_connectors(
         }
     }
     let mut connectors = Vec::with_capacity(configs.len());
-    for config in crate::feature_flags::filter_mcp_presets(app_handle, configs) {
+    for config in configs {
         connectors
             .push(McpConnector::from_config(config, secrets.clone(), app_handle, account).await);
     }

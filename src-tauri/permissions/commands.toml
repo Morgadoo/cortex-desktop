@@ -408,14 +408,6 @@ commands.allow = [
 ]
 
 [[permission]]
-identifier = "allow-feature-flags"
-description = "Frontend-evaluated flags, kept in memory for this app session. (src/feature_flags.rs)"
-commands.allow = [
-  "get_desktop_feature_flags",
-  "set_desktop_feature_flags",
-]
-
-[[permission]]
 identifier = "allow-inapp-browser"
 description = "Cortex's own browser window (Vibe's integrated browser) (src/inapp_browser.rs)"
 commands.allow = [

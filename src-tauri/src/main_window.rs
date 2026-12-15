@@ -7,16 +7,6 @@ use crate::{tray, updater, webview};
 
 pub const LABEL: &str = "cortex-window";
 
-/// Refuses a command called from any webview but the main window's, with `refusal` as the
-/// reason, so a satellite window or an embedded frame cannot call it.
-pub fn require(label: &str, refusal: &str) -> Result<(), String> {
-    if label == LABEL {
-        Ok(())
-    } else {
-        Err(refusal.to_string())
-    }
-}
-
 pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
     let builder = tauri::WebviewWindowBuilder::new(app, LABEL, webview::app_page_url())
         .title("Cortex")

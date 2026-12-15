@@ -303,12 +303,6 @@
           "markdownDescription": "The dictation pill: transcribe what was said and type it into the app that had focus."
         },
         {
-          "description": "Frontend-evaluated flags, kept in memory for this app session. (src/feature_flags.rs)",
-          "type": "string",
-          "const": "allow-feature-flags",
-          "markdownDescription": "Frontend-evaluated flags, kept in memory for this app session. (src/feature_flags.rs)"
-        },
-        {
           "description": "Cortex's own browser window (Vibe's integrated browser) (src/inapp_browser.rs)",
           "type": "string",
           "const": "allow-inapp-browser",

@@ -219,7 +219,6 @@ fn report_failed_reset(app: &App, message: String) {
 fn manage_window_state(app: &App) {
     app.manage(theme::WebTheme::default());
     app.manage(account::ActiveAccount::default());
-    app.manage(crate::feature_flags::DesktopFeatureFlags::default());
     app.manage(tools::approvals::PendingApprovals::default());
     app.manage(tools::ConnectorsChanged::default());
     app.manage(webview::LinkPrompt::default());

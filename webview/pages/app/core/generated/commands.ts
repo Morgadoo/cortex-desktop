@@ -302,7 +302,6 @@ export type Command =
   | 'dictation_prefs'
   | 'disconnect_connector'
   | 'get_app_settings'
-  | 'get_desktop_feature_flags'
   | 'get_tool_registry'
   | 'get_web_theme'
   | 'hide_search'
@@ -316,7 +315,6 @@ export type Command =
   | 'save_mcp_server'
   | 'set_browser_prefs'
   | 'set_connector_enabled'
-  | 'set_desktop_feature_flags'
   | 'set_dictation_prefs'
   | 'set_tool_policy'
 ;

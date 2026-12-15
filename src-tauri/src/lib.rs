@@ -3,7 +3,6 @@ mod app;
 mod chat;
 mod dialog;
 mod dictation;
-mod feature_flags;
 mod handlers;
 pub mod inapp_browser;
 mod main_window;
