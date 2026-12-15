@@ -258,7 +258,7 @@ fn dont_ask_again_on_a_card_auto_approves_but_never_overrides_untrusted_content(
     assert!(call(&registry, "browser", "fetch", exfil()).is_ok());
     assert!(
         !registry.is_always_allowed("browser", "fetch"),
-        "the web app answers cards, so only Settings can switch the gate off"
+        "a card answer never switches the gate off; only Settings can"
     );
 
     let registry = mail_and_browser(ApprovalDecision::Always);

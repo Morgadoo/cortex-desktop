@@ -416,7 +416,8 @@ impl ToolRegistry {
 
     /// "Don't ask again" on an approval card: the tool stops asking for its own sake, as the
     /// Auto-approve setting does. It never becomes [`always_allow`](Self::always_allow)ed: the
-    /// hosted web app can answer approval cards, so overriding untrusted content needs Settings.
+    /// card sits beside the content that may be steering the call, so overriding untrusted
+    /// content takes a deliberate choice in Settings.
     pub(super) fn remember_always(
         &self,
         connector_id: &str,
