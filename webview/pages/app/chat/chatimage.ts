@@ -83,7 +83,7 @@ export async function conversationPng(title: string, messages: ImageMessage[]): 
     muted: css('--text-muted', '#9b9ba7'),
     bubble: css('--bubble', '#2a2a33'),
     code: css('--code-bg', '#101014'),
-    accent: css('--accent', '#8b6dff'),
+    accent: css('--accent', '#2dd4bf'),
     border: css('--border', '#2f2f38'),
   };
   const measure = document.createElement('canvas').getContext('2d')!;
