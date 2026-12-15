@@ -8,6 +8,9 @@ build/
 # e2e/build-stub.sh
 src-tauri/dist/
 
+# Written by tauri-build on every build (the capability schemas the editor validates against)
+src-tauri/gen/schemas/
+
 *.cer
 *.p12
 
