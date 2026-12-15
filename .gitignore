@@ -7,8 +7,7 @@ dmg/
 !src-tauri/dmg/
 
 
-# Build output: webview/ and the per-run E2E stub, built by scripts/build-webview.mjs and
-# e2e/build-stub.sh
+# Build output: webview/, built by scripts/build-webview.mjs
 src-tauri/dist/
 
 *.provisionprofile
@@ -37,3 +36,6 @@ src-tauri/tauri.release.conf.json
 
 # Screenshots and results of e2e/user-journeys
 e2e/user-journeys/out/
+
+# Python's bytecode cache
+__pycache__/
