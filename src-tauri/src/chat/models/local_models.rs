@@ -3,8 +3,8 @@
 //! with Hugging Face's `candle` (pure Rust). Nothing to install: a model is downloaded once from
 //! Hugging Face (Settings → Providers → Built-in models) and works offline after that.
 //!
-//! - Chat models (GGUF, 4-bit): Qwen 2.5 and Llama 3.2. They appear in the model picker as
-//!   `local/<id>`. The engine reaches them through a small OpenAI-compatible endpoint on
+//! - Chat models (GGUF, 4-bit): Qwen 2.5, Qwen 3 and SmolLM2, all under free licences. They
+//!   appear in the model picker as `local/<id>`. The engine reaches them through a small OpenAI-compatible endpoint on
 //!   127.0.0.1, started on first use, so streaming and every other path work as for any provider.
 //! - Speech: Whisper (tiny to large-v3-turbo) as the "Built-in" speech-to-text engine, for the
 //!   composer's microphone and for dictation anywhere.
@@ -79,22 +79,33 @@ pub const CATALOG: &[Entry] = &[
         ],
     },
     Entry {
-        id: "qwen2.5-3b",
-        name: "Qwen 2.5 3B",
+        id: "smollm2-1.7b",
+        name: "SmolLM2 1.7B",
         kind: Kind::Chat,
-        size_mb: 2_000,
-        note: "Better reasoning and writing; 8 GB of memory or more.",
+        size_mb: 1_060,
+        note: "Hugging Face's small open model; quick, English first.",
         files: &[
             (
-                "Qwen/Qwen2.5-3B-Instruct-GGUF",
-                "qwen2.5-3b-instruct-q4_k_m.gguf",
+                "HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF",
+                "smollm2-1.7b-instruct-q4_k_m.gguf",
                 "model.gguf",
             ),
             (
-                "Qwen/Qwen2.5-3B-Instruct",
+                "HuggingFaceTB/SmolLM2-1.7B-Instruct",
                 "tokenizer.json",
                 "tokenizer.json",
             ),
+        ],
+    },
+    Entry {
+        id: "qwen3-4b",
+        name: "Qwen 3 4B",
+        kind: Kind::Chat,
+        size_mb: 2_500,
+        note: "Better reasoning and writing; 8 GB of memory or more.",
+        files: &[
+            ("Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", "model.gguf"),
+            ("Qwen/Qwen3-4B", "tokenizer.json", "tokenizer.json"),
         ],
     },
     Entry {
@@ -111,44 +122,6 @@ pub const CATALOG: &[Entry] = &[
             ),
             (
                 "Qwen/Qwen2.5-7B-Instruct",
-                "tokenizer.json",
-                "tokenizer.json",
-            ),
-        ],
-    },
-    Entry {
-        id: "llama-3.2-1b",
-        name: "Llama 3.2 1B",
-        kind: Kind::Chat,
-        size_mb: 810,
-        note: "Meta's small model; quick, English first.",
-        files: &[
-            (
-                "bartowski/Llama-3.2-1B-Instruct-GGUF",
-                "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
-                "model.gguf",
-            ),
-            (
-                "unsloth/Llama-3.2-1B-Instruct",
-                "tokenizer.json",
-                "tokenizer.json",
-            ),
-        ],
-    },
-    Entry {
-        id: "llama-3.2-3b",
-        name: "Llama 3.2 3B",
-        kind: Kind::Chat,
-        size_mb: 2_000,
-        note: "Meta's mid-size model; 8 GB of memory or more.",
-        files: &[
-            (
-                "bartowski/Llama-3.2-3B-Instruct-GGUF",
-                "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
-                "model.gguf",
-            ),
-            (
-                "unsloth/Llama-3.2-3B-Instruct",
                 "tokenizer.json",
                 "tokenizer.json",
             ),
@@ -252,8 +225,51 @@ pub const CATALOG: &[Entry] = &[
     },
 ];
 
+/// Chat models no longer offered because their licences are not free software (the Llama
+/// Community License, the Qwen Research License). Copies already downloaded keep working and can
+/// be deleted: they are listed only while installed, and cannot be downloaded again.
+const RETIRED: &[Entry] = &[
+    Entry {
+        id: "qwen2.5-3b",
+        name: "Qwen 2.5 3B",
+        kind: Kind::Chat,
+        size_mb: 2_000,
+        note: RETIRED_NOTE,
+        files: &[],
+    },
+    Entry {
+        id: "llama-3.2-1b",
+        name: "Llama 3.2 1B",
+        kind: Kind::Chat,
+        size_mb: 810,
+        note: RETIRED_NOTE,
+        files: &[],
+    },
+    Entry {
+        id: "llama-3.2-3b",
+        name: "Llama 3.2 3B",
+        kind: Kind::Chat,
+        size_mb: 2_000,
+        note: RETIRED_NOTE,
+        files: &[],
+    },
+];
+
+const RETIRED_NOTE: &str =
+    "No longer offered: its licence is not free software. It still works; delete it to free the space.";
+
+/// Every model the app knows: those offered, then those retired.
+fn known() -> impl Iterator<Item = &'static Entry> {
+    CATALOG.iter().chain(RETIRED)
+}
+
 pub fn entry(id: &str) -> Option<&'static Entry> {
-    CATALOG.iter().find(|e| e.id == id)
+    known().find(|e| e.id == id)
+}
+
+/// Whether the model can be downloaded now.
+pub(crate) fn offered(id: &str) -> bool {
+    CATALOG.iter().any(|e| e.id == id)
 }
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
@@ -319,9 +335,10 @@ pub struct View {
     pub downloading: bool,
 }
 
+/// The models offered, then the retired ones still on this computer.
 pub fn list(root: &Path) -> Vec<View> {
-    CATALOG
-        .iter()
+    known()
+        .filter(|e| offered(e.id) || installed(root, e.id))
         .map(|e| View {
             id: e.id.into(),
             name: e.name.into(),
@@ -338,8 +355,7 @@ pub fn list(root: &Path) -> Vec<View> {
 
 /// The chat models downloaded, for the model picker.
 pub(in crate::chat) fn models(root: &Path) -> Vec<crate::chat::providers::ModelView> {
-    CATALOG
-        .iter()
+    known()
         .filter(|e| e.kind == Kind::Chat && installed(root, e.id))
         .map(|e| crate::chat::providers::ModelView {
             reference: format!("{VENDOR}/{}", e.id),
