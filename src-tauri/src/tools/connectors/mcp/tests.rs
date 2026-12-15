@@ -280,31 +280,6 @@ fn oauth() -> HttpAuth {
 }
 
 #[tokio::test]
-async fn custom_callback_is_selected_only_for_slack_endpoint() {
-    for (endpoint, expected) in [
-        ("https://mcp.slack.com/mcp", true),
-        ("https://mcp.slack.com/mcp/", true),
-        ("https://mcp.slack.com.evil.example/mcp", false),
-        ("http://mcp.slack.com/mcp", false),
-        ("https://example.com/mcp", false),
-    ] {
-        let mut config = http("any-id", oauth());
-        if let McpTransport::Http { url, .. } = &mut config.transport {
-            *url = endpoint.into();
-        }
-        let connector = connector(config, InMemorySecrets::empty()).await;
-        assert_eq!(
-            connector.oauth_redirect_uri(9876),
-            if expected {
-                SLACK_CALLBACK_URI.to_string()
-            } else {
-                "http://127.0.0.1:9876/callback".to_string()
-            }
-        );
-    }
-}
-
-#[tokio::test]
 async fn a_server_declares_credentials_exactly_when_it_needs_a_secret() {
     let stdio = connector(stdio("local"), InMemorySecrets::empty()).await;
     let with_secret_env = connector(

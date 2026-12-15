@@ -250,7 +250,7 @@ fn manage_window_state(app: &App) {
 }
 
 /// Links into the app (`cortex://new?prompt=…`): kept until the page takes them, and announced in
-/// case it is already open. Other links are OAuth callbacks or the hosted sign-in's.
+/// case it is already open. Other links are the hosted sign-in's.
 fn handle_deep_links(app: &App) {
     use tauri_plugin_deep_link::DeepLinkExt;
     app.manage(chat::links::PendingLink::default());
@@ -266,7 +266,7 @@ fn handle_deep_links(app: &App) {
         for url in event.urls() {
             if let Some(link) = chat::links::parse(&url) {
                 open_link(&handle, link);
-            } else if !tools::oauth::handle_deep_link(&url) {
+            } else {
                 browser_login::handle_deep_link(&handle, std::slice::from_ref(&url));
             }
         }
