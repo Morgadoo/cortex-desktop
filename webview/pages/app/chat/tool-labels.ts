@@ -5,7 +5,7 @@ export const CONNECTOR_LABELS: Record<string, string> = {
   sandbox: 'Code',
   terminal: 'Terminal',
   browser: 'Web',
-  proton_mail: 'Mail',
+  proton_mail: 'Email',
   tool_results: 'Saved output',
 };
 

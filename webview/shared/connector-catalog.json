@@ -20,9 +20,9 @@
       "id": "proton_mail",
       "category": "communication",
       "icon": "✉️",
-      "iconSrc": "images/connectors/proton-mail.svg",
-      "name": "Proton Mail",
-      "description": "Search, read, and send encrypted email through Proton Mail Bridge."
+      "iconSrc": "images/connectors/email.svg",
+      "name": "Email (IMAP/SMTP)",
+      "description": "Search, read and send email through any IMAP/SMTP server: your own, a provider's, or Proton Mail Bridge on this device."
     }
   ],
   "featured": [

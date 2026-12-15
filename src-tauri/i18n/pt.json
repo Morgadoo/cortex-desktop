@@ -997,7 +997,6 @@
  "M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6": "M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6",
  "MCP servers": "Servidores MCP",
  "Made for AI agents; needs a Tavily API key.": "Feito para agentes de IA; requer uma chave de API do Tavily.",
- "Mail": "Correio",
  "Make another library first.": "Crie primeiro outra biblioteca.",
  "Make it about half as long, keeping every key point.": "Torne-o cerca de metade do tamanho, mantendo todos os pontos principais.",
  "Make longer": "Tornar mais longo",
@@ -2506,5 +2505,6 @@
  "Typing works on X11 and Wayland (xdotool, wtype or ydotool); macOS and Windows paste it. GNOME on Wayland pastes by default, as it lets no app type into another. Terminals paste with Ctrl+Shift+V, so typing suits them better.": "A escrita funciona em X11 e Wayland (xdotool, wtype ou ydotool); no macOS e no Windows é colado. O GNOME em Wayland cola por predefinição, pois não deixa nenhuma aplicação escrever noutra. Os terminais colam com Ctrl+Shift+V, por isso a escrita adequa-se-lhes melhor.",
  "Hex is not running. Until it is, the built-in Whisper is used.": "O Hex não está em execução. Até lá, é usado o Whisper integrado.",
  "Listening…": "A ouvir…",
- "{0} added.": "{0} adicionado."
+ "{0} added.": "{0} adicionado.",
+ "Email": "Email"
 }

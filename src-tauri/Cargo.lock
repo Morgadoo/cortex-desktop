@@ -1325,6 +1325,7 @@ dependencies = [
  "rmcp",
  "rust_xlsxwriter",
  "rustls",
+ "rustls-platform-verifier",
  "schemars 1.2.1",
  "scraper",
  "security-framework 3.7.0",
