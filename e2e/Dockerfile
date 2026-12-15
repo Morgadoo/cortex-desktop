@@ -35,7 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xvfb \
     && rm -rf /var/lib/apt/lists/*
 
-# Ubuntu 24.04 ships Node 18.19, below WebdriverIO 9's floor (^18.20 || ^20.13 || >=22).
+# Ubuntu 24.04 ships Node 18.19, below WebdriverIO 10's floor (>=22.23.4 on the 22 line).
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
