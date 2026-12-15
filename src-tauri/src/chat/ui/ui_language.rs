@@ -185,15 +185,6 @@ pub(in crate::chat) async fn translate(
     Ok(coverage(config_dir, code))
 }
 
-/// Forgets the model's translations for `code` (the bundled ones stay).
-pub(crate) fn reset(config_dir: &Path, code: &str) -> Result<(), ChatError> {
-    match path(config_dir, code) {
-        Some(p) if p.exists() => std::fs::remove_file(&p)
-            .map_err(|e| crate::support::error::StoreError::write(&p, e).into()),
-        _ => Ok(()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,7 +244,5 @@ mod tests {
         m.insert("Save".to_string(), "Guardar".to_string());
         save(dir.path(), "pt", &m).unwrap();
         assert_eq!(load(dir.path(), "pt")["Save"], "Guardar");
-        reset(dir.path(), "pt").unwrap();
-        assert!(load(dir.path(), "pt").is_empty());
     }
 }
