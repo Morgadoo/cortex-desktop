@@ -3,8 +3,6 @@
 node_modules
 src-tauri/target
 build/
-dmg/
-!src-tauri/dmg/
 
 
 # Build output: webview/ and the per-run E2E stub, built by scripts/build-webview.mjs and
