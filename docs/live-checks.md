@@ -5,7 +5,7 @@ accounts were available where they were built. Two of them now run against the r
 servers in CI on every change (the Live job in `.github/workflows/ci.yml`), and pass there:
 Qdrant 1.12.4 and Apache Tika 4.2.0. The checks below for them remain useful on your own
 computer, with your own documents. Each check below takes a few minutes with a real
-account. Note what you see; if a step fails, Settings → General → Error reports and updates → Export diagnostics saves the app log, which says why.
+account. Note what you see; if a step fails, Settings → General → Updates and diagnostics → Export diagnostics saves the app log, which says why.
 
 ## Telegram
 

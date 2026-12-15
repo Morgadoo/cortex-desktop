@@ -12,14 +12,12 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use crate::settings::{self, load_device_settings, DeviceSettings};
 use crate::tools::{self, registry::ToolRegistry};
 use crate::{
-    account, browser_login, chat, downloads, main_window, quick_ask, reporting, reset, theme, tray,
-    updater, webview,
+    account, browser_login, chat, downloads, main_window, quick_ask, reset, theme, tray, updater,
+    webview,
 };
 
 pub fn run() {
     before_any_window();
-    // The guard must outlive the event loop to prevent premature client shutdown.
-    let _sentry = reporting::init();
     tauri::Builder::default()
         .invoke_handler(|invoke| {
             let app = invoke.message.webview().app_handle().clone();

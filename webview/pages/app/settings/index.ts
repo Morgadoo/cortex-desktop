@@ -72,7 +72,7 @@ const SETTINGS_INDEX: [string, Section, string][] = [
   ['Telegram', 'general', 'telegram phone mobile bot channel message agent away remote'],
   ['Local API', 'general', 'openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet'],
   ['Defaults for every chat', 'general', 'temperature top-p top_p max tokens reply length model parameters'],
-  ['Error reports and updates', 'general', 'privacy telemetry error reports crash sentry updates diagnostics'],
+  ['Updates and diagnostics', 'general', 'privacy telemetry error reports crash updates diagnostics'],
   ['Language', 'appearance', 'language translate português español français deutsch interface locale'],
   ['Vim keys', 'general', 'vim keybindings normal mode editor hjkl modal'],
   ['Clock', 'general', '12-hour 24-hour time format am pm'],
