@@ -23,14 +23,6 @@
       "iconSrc": "images/connectors/proton-mail.svg",
       "name": "Proton Mail",
       "description": "Search, read, and send encrypted email through Proton Mail Bridge."
-    },
-    {
-      "id": "luminance",
-      "category": "work",
-      "icon": "⚖️",
-      "iconSrc": "images/connectors/luminance.svg",
-      "name": "Luminance",
-      "description": "Search and manage contracts, matters, documents, and annotations in your Luminance instance."
     }
   ],
   "featured": [

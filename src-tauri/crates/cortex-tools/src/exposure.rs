@@ -117,7 +117,7 @@ impl Exposure {
 }
 
 /// What a call's result adds to the model's context. Mail, web pages, shell output and what MCP
-/// servers return can be written by anyone; local files and Luminance are the user's own. A
+/// servers return can be written by anyone; local files are the user's own. A
 /// connector this function doesn't name counts as an outside service, so a new one is gated
 /// until someone classifies it.
 fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
@@ -138,7 +138,7 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
             shell: true,
             ..private
         },
-        ("proton_mail", _) | ("filesystem" | "luminance", _) => private,
+        ("proton_mail", _) | ("filesystem", _) => private,
         ("echo", _) => Exposure::default(),
         _ => Exposure {
             service: true,
@@ -147,8 +147,7 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
     }
 }
 
-/// Whether a tool can send data off the machine. Luminance writes go to Proton but can share
-/// documents onwards. An MCP tool is trusted only when a vetted server marks it read-only and
+/// Whether a tool can send data off the machine. An MCP tool is trusted only when a vetted server marks it read-only and
 /// closed to the open world; the spec reads an absent `openWorldHint` as open. A tool this
 /// function doesn't name is assumed to send, so a new one is gated until someone classifies it.
 fn sends_data(
@@ -162,7 +161,6 @@ fn sends_data(
     match (connector_id, tool_name) {
         ("proton_mail", "list_messages" | "search_messages" | "read_message") => false,
         ("filesystem" | "echo", _) => false,
-        ("luminance", _) => !read_only,
         // A screenshot sends nothing; a click or keystroke can submit anything on screen.
         ("computer", _) => !read_only,
         // A tool the assistant wrote reaches the network only when the user granted it hosts.

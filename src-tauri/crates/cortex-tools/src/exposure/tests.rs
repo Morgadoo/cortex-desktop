@@ -133,12 +133,6 @@ fn after_reading_mail_new_urls_and_outbound_tools_need_approval() {
         json!({}),
         Scope::Session
     )));
-    assert!(asks(&h.gate(
-        "luminance",
-        "share",
-        json!({}),
-        Scope::Session
-    )));
 }
 
 #[test]
@@ -259,16 +253,6 @@ fn reading_tools_and_read_only_tools_are_never_gated() {
         h.gate_with(
             "mcp-github",
             "search",
-            read_only.clone(),
-            json!({}),
-            Scope::Session
-        ),
-        Gate::Allow
-    );
-    assert_eq!(
-        h.gate_with(
-            "luminance",
-            "get_matter",
             read_only.clone(),
             json!({}),
             Scope::Session

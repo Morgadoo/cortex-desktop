@@ -6,7 +6,6 @@ export const CONNECTOR_LABELS: Record<string, string> = {
   terminal: 'Terminal',
   browser: 'Web',
   proton_mail: 'Mail',
-  luminance: 'Luminance',
   tool_results: 'Saved output',
 };
 

@@ -30,17 +30,6 @@ pub enum AuthMechanism {
         #[serde(skip_serializing_if = "Option::is_none")]
         config: Option<ProtonBridgeInfo>,
     },
-    Luminance {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        config: Option<LuminanceInfo>,
-    },
-}
-
-/// Where a Luminance connector points and how it signs in. Never carries the secrets.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LuminanceInfo {
-    pub instance_url: String,
-    pub auth: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

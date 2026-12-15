@@ -98,9 +98,6 @@ fn log_tool_result(connector_id: &str, tool_name: &str, result: &Value) {
         ("proton_mail" | "tool_results", _) | ("filesystem", "fs_read") => {
             debug!("Private tool result omitted from logs");
         }
-        ("luminance", _) => {
-            debug!("Luminance result omitted from logs");
-        }
         ("browser", "navigate" | "fetch") => {
             if let Some(url) = result.get("url").and_then(Value::as_str) {
                 debug!("page url: {url}");
@@ -366,7 +363,7 @@ pub async fn invoke_tool(
     info!("invoke_tool connector={connector_id} tool={tool_name}");
     if matches!(
         connector_id.as_str(),
-        "proton_mail" | "filesystem" | "tool_results" | "luminance"
+        "proton_mail" | "filesystem" | "tool_results"
     ) {
         debug!("invoke_tool input=[omitted]");
     } else {
