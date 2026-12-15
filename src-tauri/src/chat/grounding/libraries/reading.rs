@@ -17,14 +17,16 @@ pub(in crate::chat) fn office_text(bytes: &[u8], ext: &str) -> Result<String, Ch
             let mut names = vec!["word/document.xml".to_string()];
             names.extend(
                 zip.file_names()
+                    .filter_map(Result::ok)
                     .filter(|n| n.starts_with("word/footnotes") && n.ends_with(".xml"))
-                    .map(str::to_string),
+                    .map(|n| n.into_owned()),
             );
             names
         }
         "pptx" => {
             let mut slides: Vec<(u32, String)> = zip
                 .file_names()
+                .filter_map(Result::ok)
                 .filter_map(|n| {
                     n.strip_prefix("ppt/slides/slide")
                         .and_then(|r| r.strip_suffix(".xml"))
@@ -155,7 +157,12 @@ pub(in crate::chat) fn zip_text(bytes: &[u8], budget: usize) -> Result<String, C
         .map_err(ChatError::Invalid)?;
     let mut out = String::new();
     let mut skipped = Vec::new();
-    let names: Vec<String> = zip.file_names().map(str::to_string).collect();
+    // A name that is not valid text cannot be opened by name; leave it out.
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(Result::ok)
+        .map(|n| n.into_owned())
+        .collect();
     let mut names: Vec<String> = names
         .into_iter()
         .filter(|n| {
