@@ -1,6 +1,6 @@
-# Permissions for windows other than the main ones: each grants a separate window (a pill or
-# the settings overlay) only what it needs. Hand-written; the main windows' permissions are
-# generated into commands.toml.
+# Permissions granted to some windows only: each pill gets only what it needs, and the two
+# commands that widen access or erase configuration go only to the main windows (chat.json),
+# never to the pills or other windows. Hand-written; the rest is generated into commands.toml.
 
 [[permission]]
 identifier = "allow-dictation-pill"

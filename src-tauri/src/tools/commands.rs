@@ -260,21 +260,17 @@ pub async fn set_tool_policy(
 }
 
 /// Settings' "Always allow": the tool runs without asking, even after the conversation, or a
-/// scheduled run, has read untrusted content.
+/// scheduled run, has read untrusted content. Only the main windows hold its permission.
 // IPC: own permission (see permissions/windows.toml)
 #[tauri::command]
 pub async fn always_allow_tool(
     connector_id: String,
     tool_name: String,
     user_id: Option<String>,
-    webview: tauri::Webview,
     active: State<'_, ActiveAccount>,
     registry: State<'_, ToolRegistry>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    if webview.label() != crate::settings::window::LABEL {
-        return Err("tools can only be always allowed from Settings".into());
-    }
     record_request_account(&app_handle, user_id.as_deref()).await?;
     registry.always_allow(&connector_id, &tool_name);
     save_connector_state(

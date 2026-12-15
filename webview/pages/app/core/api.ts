@@ -83,6 +83,8 @@ export interface ConnectorManifest {
   enabled: boolean;
   readiness: { state: string; reason?: string };
   tools: { name: string; title?: string; description: string; policy: 'auto_approve' | 'ask' | 'disable'; read_only?: boolean }[];
+  /** Tools that run without asking even after outside content was read (`always_allow_tool`). */
+  always_allowed?: string[];
 }
 
 const call = tauriInvoke;
@@ -177,6 +179,7 @@ export const api = {
   connectors: () => call<ConnectorManifest[]>('get_tool_registry', {}),
   setConnectorEnabled: (connectorId: string, enabled: boolean) => call<void>('set_connector_enabled', { connectorId, enabled }),
   setToolPolicy: (connectorId: string, toolName: string, policy: string) => call<void>('set_tool_policy', { connectorId, toolName, policy }),
+  alwaysAllowTool: (connectorId: string, toolName: string) => call<void>('always_allow_tool', { connectorId, toolName }),
 
   pickDirectory: () => call<string | null>('pick_directory'),
   appSettings: () => call<AppSettings>('get_app_settings'),

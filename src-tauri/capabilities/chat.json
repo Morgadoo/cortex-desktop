@@ -8,6 +8,8 @@
     "cortex-chat-*"
   ],
   "permissions": [
+    "allow-always-allow-tool",
+    "allow-reset-local-configuration",
     "allow-chat-commands",
     "allow-chat-commands-agents-commands",
     "allow-chat-commands-app-commands",

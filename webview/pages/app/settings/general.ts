@@ -18,7 +18,7 @@ import {
   setTemporaryByDefault,
   temporaryByDefault,
 } from '../core/state';
-import { card, switchInput } from '../ui/ui';
+import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
 import { call, invoke, reported, shown } from '../core/call';
@@ -143,7 +143,23 @@ export async function renderGeneral(content: HTMLElement) {
     await slackCard(),
     await discordCard(),
     await diagnosticsCard(),
-    shortcutsCard()
+    shortcutsCard(),
+    resetCard()
+  );
+}
+
+/**
+ * Starting over with tools and connectors (reset.rs): Cortex asks in a dialog of its own, then
+ * restarts and clears them before anything reads them. Chats and other settings stay.
+ */
+function resetCard(): HTMLElement {
+  return card(
+    h('h3', {}, 'Reset'),
+    row(
+      'Reset tool and connector configuration',
+      'Resets tool permissions, removes your MCP servers and connector settings with their saved credentials, and forgets the folders and shell access you allowed. Conversations, models and other settings stay. Cortex asks first, then restarts.',
+      button({ variant: 'danger', label: 'Reset and restart…', onClick: () => void call('reset_local_configuration').catch(shown) })
+    )
   );
 }
 

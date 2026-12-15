@@ -1,5 +1,5 @@
 /** Settings → Permissions: what the assistant may reach (files, the computer, secrets, calendars, MCP and OpenAPI servers) and the tools it may run. */
-import { api, type AppSettings } from '../core/api';
+import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
@@ -18,6 +18,7 @@ export async function workbenchCard(): Promise<HTMLElement> {
   type Status = { state: 'unavailable'; reason: string } | { state: 'missing' } | { state: 'building' } | { state: 'ready'; gpu: boolean } | { state: 'failed'; error: string };
   type Info = { enabled: boolean; image: string; status: Status };
   const info = await invoke<Info>('chat_workbench_status');
+  const codeRunsAllowed = await invoke<boolean>('chat_code_runs_allowed').catch(() => false);
   const status = h('div', { class: 'workbench-status' });
   const actions = h('div', { class: 'card-actions start' });
   const render = () => {
@@ -77,6 +78,15 @@ export async function workbenchCard(): Promise<HTMLElement> {
           .catch(shown);
       })
     ),
+    row(
+      'Run code without asking',
+      'In the Ask and Accept edits modes, code from the assistant runs in the sandbox without asking first, as after “Always allow” on a run. Code that would run outside a sandbox always asks.',
+      switchInput(codeRunsAllowed, (v) => {
+        void call('chat_set_code_runs_allowed', { allowed: v })
+          .then(() => toast(v ? 'Code runs without asking.' : 'Code asks before it runs.'))
+          .catch(shown);
+      })
+    ),
     status,
     actions
   );
@@ -125,6 +135,98 @@ interface OpenApiServer {
   enabled: boolean;
   hasKey: boolean;
   operations: number;
+}
+
+/**
+ * Tools that run without asking even after a conversation, or a scheduled run, has read outside
+ * content (`always_allow_tool`). Everything else asks again at that point, so each one here is a
+ * deliberate exception.
+ */
+async function alwaysAllowedCard(): Promise<HTMLElement> {
+  let connectors = await reported(api.connectors()).catch(() => [] as ConnectorManifest[]);
+  const list = h('div', { class: 'hook-list' });
+  const toolTitle = (c: ConnectorManifest, name: string) => c.tools.find((t) => t.name === name)?.title ?? name;
+  const reload = async () => {
+    connectors = await reported(api.connectors()).catch(() => connectors);
+    render();
+  };
+  const render = () => {
+    const allowed = connectors.flatMap((c) => (c.always_allowed ?? []).map((name) => ({ c, name })));
+    clear(
+      list,
+      allowed.length
+        ? allowed.map(({ c, name }) =>
+            h(
+              'div',
+              { class: 'hook-row' },
+              icon('shield', 16),
+              h('div', { class: 'grow' }, h('strong', {}, toolTitle(c, name)), h('small', { class: 'muted', style: 'display:block' }, c.display_name)),
+              h(
+                'button',
+                {
+                  class: 'icon-btn small',
+                  title: 'Ask again after outside content',
+                  on: {
+                    click: async () => {
+                      try {
+                        // Allowed as before, but asking again once outside content was read.
+                        await reported(api.setToolPolicy(c.id, name, 'auto_approve'));
+                        await reload();
+                      } catch {
+                        // Already shown.
+                      }
+                    },
+                  },
+                },
+                icon('close', 14)
+              )
+            )
+          )
+        : h('p', { class: 'muted' }, 'None. Every tool asks again once a chat has read outside content.')
+    );
+  };
+  const add = () =>
+    void modal((close) => {
+      const choices = connectors.filter((c) => c.enabled).flatMap((c) => c.tools.filter((t) => t.policy !== 'disable' && !(c.always_allowed ?? []).includes(t.name)).map((t) => ({ c, t })));
+      const pick = h(
+        'select',
+        { class: 'input', 'aria-label': 'Tool' },
+        choices.map(({ c, t }, i) => h('option', { value: String(i) }, `${c.display_name}: ${t.title ?? t.name}`))
+      ) as HTMLSelectElement;
+      const error = h('p', { class: 'error-text' });
+      const allow = async () => {
+        const choice = choices[Number(pick.value)];
+        if (!choice) return;
+        try {
+          await api.alwaysAllowTool(choice.c.id, choice.t.name);
+          await reload();
+          toast(`${choice.t.title ?? choice.t.name} now runs without asking.`);
+          close();
+        } catch (e) {
+          error.textContent = String(e);
+        }
+      };
+      return h(
+        'div',
+        { class: 'dialog-small' },
+        modalHeader('Always allow a tool', close, { flush: true }),
+        h(
+          'p',
+          { class: 'muted' },
+          'Emails, web pages and other outside content can carry hidden instructions. Once a chat has read some, Cortex asks before tools act. An always allowed tool runs without asking even then, and in scheduled tasks. Choose only tools that cannot send your data anywhere or do lasting harm.'
+        ),
+        choices.length ? pick : h('p', { class: 'muted' }, 'No tool to add: turn on a connector first.'),
+        error,
+        h('div', { class: 'dialog-actions' }, button({ variant: 'secondary', label: 'Cancel', onClick: close }), choices.length ? button({ variant: 'danger', label: 'Always allow', onClick: () => void allow() }) : null)
+      );
+    });
+  render();
+  return card(
+    h('h3', {}, 'Always allowed tools'),
+    h('p', { class: 'muted' }, 'Tools that run without asking even after a chat or a scheduled task has read outside content.'),
+    list,
+    h('div', { class: 'card-actions start' }, button({ variant: 'secondary', icon: 'plus', label: 'Always allow a tool', onClick: add }))
+  );
 }
 
 /** OpenAPI tool servers: each operation of a service's spec becomes a tool (Open WebUI). */
@@ -349,6 +451,7 @@ export async function renderPermissions(content: HTMLElement) {
     await computerCard(),
     await customToolsCard(),
     await functionsCard(),
+    await alwaysAllowedCard(),
     mcpCard(),
     await calendarCard(),
     await hooksCard(),
