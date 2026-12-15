@@ -153,6 +153,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # The updater reads releases from this repository, so a fork's builds follow the fork.
           CORTEX_RELEASES_REPO: ${{ github.repository }}
+          # Google connectors' OAuth client; unset, they ask the user for their own (scripts/build-webview.mjs).
+          CORTEX_GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.CORTEX_GOOGLE_OAUTH_CLIENT_ID }}
+          CORTEX_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.CORTEX_GOOGLE_OAUTH_CLIENT_SECRET }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json

@@ -81,12 +81,27 @@ import {
 
     // Shared by the Google MCP servers. The OAuth client's project must have each server's MCP API
     // enabled (e.g. `gcloud beta services mcp enable bigquery.googleapis.com`).
-    const GOOGLE_OAUTH_CLIENT = {
-        // Google Desktop OAuth client ID is public by design.
-        // nosemgrep: detected-google-oauth-url
-        client_id: '1037595786787-j5gs6c7b3fqlvqm6v9mtc40f7s741eob.apps.googleusercontent.com',
-        client_secret: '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',
-    };
+    // The client comes from the build (CORTEX_GOOGLE_OAUTH_CLIENT_ID and _SECRET, read by
+    // scripts/build-webview.mjs) so no credential lives in the repository. A build without one asks
+    // the user for their own Google Desktop OAuth client instead.
+    const GOOGLE_OAUTH_CLIENT =
+        typeof __CORTEX_GOOGLE_OAUTH_CLIENT__ === 'undefined' ? null : __CORTEX_GOOGLE_OAUTH_CLIENT__;
+    const googleOAuth = (scopes) => ({
+        scopes,
+        resource: null,
+        authorize_params: { access_type: 'offline', prompt: 'consent' },
+        ...(GOOGLE_OAUTH_CLIENT
+            ? {
+                  auth: 'confidential',
+                  client_id: GOOGLE_OAUTH_CLIENT.client_id,
+                  client_secret: GOOGLE_OAUTH_CLIENT.client_secret,
+              }
+            : {
+                  auth: 'byo',
+                  byoHint:
+                      'Google needs an OAuth client of your own. In Google Cloud Console, create an OAuth client of type Desktop app in a project with this MCP API enabled, then enter its client ID and secret.',
+              }),
+    });
 
     const parseHttpsUrl = (value) => {
         try {
@@ -195,14 +210,7 @@ import {
             auth: 'dcr',
             authorize_params: { token_access_type: 'offline' },
         },
-        'mcp-google-drive': {
-            scopes: ['https://www.googleapis.com/auth/drive'],
-            resource: null,
-            auth: 'confidential',
-            client_id: GOOGLE_OAUTH_CLIENT.client_id,
-            client_secret: GOOGLE_OAUTH_CLIENT.client_secret,
-            authorize_params: { access_type: 'offline', prompt: 'consent' },
-        },
+        'mcp-google-drive': googleOAuth(['https://www.googleapis.com/auth/drive']),
         'mcp-polixis': {
             auth: 'headers',
             headers: [
@@ -311,14 +319,7 @@ import {
                 fromUrl: (url) => (url ? new URL(url).origin : ''),
             },
         },
-        'mcp-bigquery': {
-            scopes: ['https://www.googleapis.com/auth/bigquery'],
-            resource: null,
-            auth: 'confidential',
-            client_id: GOOGLE_OAUTH_CLIENT.client_id,
-            client_secret: GOOGLE_OAUTH_CLIENT.client_secret,
-            authorize_params: { access_type: 'offline', prompt: 'consent' },
-        },
+        'mcp-bigquery': googleOAuth(['https://www.googleapis.com/auth/bigquery']),
         'mcp-salesforce': {
             scopes: ['mcp_api', 'refresh_token'],
             resource: null,
