@@ -13,10 +13,7 @@ mod keychain;
 
 use crate::account::{AccountId, ActiveAccount};
 use connector_state::{save_connector_state, ConnectorState};
-use connectors::{
-    build_mcp_connectors, BashConnector, FilesystemConnector, LuminanceConnector,
-    ProtonMailConnector,
-};
+use connectors::{build_mcp_connectors, BashConnector, EmailConnector, FilesystemConnector};
 use error::{AuthError, ConnectError};
 use log::{error, info, warn};
 use registry::{Connector, RegistryHost, ToolRegistry};
@@ -64,10 +61,7 @@ pub async fn swap_account(app_handle: &AppHandle, account: Option<AccountId>) {
 
     match account {
         Some(account) => {
-            let proton_mail =
-                ProtonMailConnector::from_account(app_handle.clone(), account.clone()).await;
-            let luminance =
-                LuminanceConnector::from_account(app_handle.clone(), account.clone()).await;
+            let email = EmailConnector::from_account(app_handle.clone(), account.clone()).await;
             let mcp = build_mcp_connectors(app_handle, &account)
                 .await
                 .map_err(|e| error!("failed to build MCP connectors: {e}"))
@@ -76,8 +70,7 @@ pub async fn swap_account(app_handle: &AppHandle, account: Option<AccountId>) {
                 let registry = app_handle.state::<ToolRegistry>();
                 registry.register(FilesystemConnector::from_settings(app_handle, &account));
                 registry.register(BashConnector::from_settings(app_handle, &account));
-                registry.register(proton_mail);
-                registry.register(luminance);
+                registry.register(email);
                 registry.register(connectors::browser::BrowserConnector::new());
                 match connector_state::load_connector_state(app_handle, &account) {
                     Ok(state) => registry.set_state(state),

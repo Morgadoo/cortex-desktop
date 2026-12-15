@@ -70,7 +70,11 @@ fn reading_mail_gates_outbound_tools_until_the_account_changes() {
 #[test]
 fn a_hand_added_server_taints_only_the_runs_that_offer_it() {
     let registry = ToolRegistry::new();
-    registry.register(FakeConnector::new("luminance").listing(&["get_matter"]));
+    registry.register(
+        FakeConnector::new("filesystem")
+            .listing(&["fs_read"])
+            .read_only(),
+    );
     registry.register(FakeConnector::new("mcp-slack").listing(&["post"]));
     registry.register(FakeConnector::new("mcp-notes").unvetted());
     let call = |connector: &str, tool: &str, run: &str, offered: &[String]| {
@@ -88,13 +92,13 @@ fn a_hand_added_server_taints_only_the_runs_that_offer_it() {
             },
         ))
     };
-    let without = ["luminance".to_string(), "mcp-slack".to_string()];
+    let without = ["filesystem".to_string(), "mcp-slack".to_string()];
     let with = [without.as_slice(), &["mcp-notes".to_string()]].concat();
 
-    assert!(call("luminance", "get_matter", "run-1", &without).is_ok());
+    assert!(call("filesystem", "fs_read", "run-1", &without).is_ok());
     assert!(call("mcp-slack", "post", "run-1", &without).is_ok());
 
-    assert!(call("luminance", "get_matter", "run-2", &with).is_ok());
+    assert!(call("filesystem", "fs_read", "run-2", &with).is_ok());
     assert!(matches!(
         call("mcp-slack", "post", "run-2", &with),
         Err(ToolError::AccessDenied(_))

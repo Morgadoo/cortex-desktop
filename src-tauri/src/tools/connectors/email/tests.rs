@@ -1,9 +1,9 @@
-use super::config::ConnectionSecurity;
+use super::config::{is_loopback, validate_config, ConnectionSecurity, SetupInput};
 use super::message::{
     mailbox_list, parse_full_message, parse_message_summary, truncate_chars,
     validate_outgoing_body, ReadFormat,
 };
-use super::transport::AcceptBridgeCertificate;
+use super::transport::{tls_connector, AcceptLocalCertificate};
 use super::*;
 use crate::tools::auth::InMemorySecrets;
 use mail_parser::MessageParser;
@@ -11,14 +11,14 @@ use rustls::client::danger::ServerCertVerifier;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use std::sync::Arc;
 
-struct StoredConfig(Option<ProtonMailConfig>);
+struct StoredConfig(Option<EmailConfig>);
 
 impl ConfigFile for StoredConfig {
-    fn load(&self) -> Result<Option<ProtonMailConfig>, String> {
+    fn load(&self) -> Result<Option<EmailConfig>, String> {
         Ok(self.0.clone())
     }
 
-    fn save(&self, _config: &ProtonMailConfig) -> Result<(), String> {
+    fn save(&self, _config: &EmailConfig) -> Result<(), String> {
         Ok(())
     }
 
@@ -36,17 +36,20 @@ fn mail_read_only_access_excludes_sending() {
     }
 }
 
-fn bridge_config() -> ProtonMailConfig {
-    ProtonMailConfig {
+fn bridge_config() -> EmailConfig {
+    EmailConfig {
+        imap_host: BRIDGE_HOST.into(),
         imap_port: 1143,
+        smtp_host: BRIDGE_HOST.into(),
         smtp_port: 1025,
         username: "user@proton.me".into(),
+        address: None,
         imap_security: ConnectionSecurity::StartTls,
         smtp_security: ConnectionSecurity::StartTls,
     }
 }
 
-fn connector(config: Option<ProtonMailConfig>, password: Option<&str>) -> ProtonMailConnector {
+fn connector(config: Option<EmailConfig>, password: Option<&str>) -> EmailConnector {
     let secrets = match password {
         Some(password) => InMemorySecrets::with(&[(SECRET_NAME, password)]),
         None => InMemorySecrets::empty(),
@@ -55,7 +58,7 @@ fn connector(config: Option<ProtonMailConfig>, password: Option<&str>) -> Proton
         Some(_) => CredentialState::Present,
         None => CredentialState::Absent,
     };
-    ProtonMailConnector::new(Box::new(StoredConfig(config)), secrets, credentials)
+    EmailConnector::new(Box::new(StoredConfig(config)), secrets, credentials)
 }
 
 #[test]
@@ -108,19 +111,17 @@ fn an_ascii_search_does_not_declare_a_charset() {
 
 #[test]
 fn config_round_trips_without_a_password() {
-    let config = ProtonMailConfig {
-        imap_port: 1143,
-        smtp_port: 1025,
+    let config = EmailConfig {
+        imap_host: "imap.example.org".into(),
+        smtp_host: "smtp.example.org".into(),
         username: "bridge-user".into(),
-        imap_security: ConnectionSecurity::StartTls,
+        address: Some("me@example.org".into()),
         smtp_security: ConnectionSecurity::Tls,
+        ..bridge_config()
     };
     let json = serde_json::to_string(&config).unwrap();
     assert!(!json.contains("password"));
-    assert_eq!(
-        serde_json::from_str::<ProtonMailConfig>(&json).unwrap(),
-        config
-    );
+    assert_eq!(serde_json::from_str::<EmailConfig>(&json).unwrap(), config);
 }
 
 #[test]
@@ -291,12 +292,10 @@ async fn starttls_is_required_before_credentials_are_sent() {
             .unwrap();
         request
     });
-    let config = ProtonMailConfig {
+    let config = EmailConfig {
         imap_port: port,
-        smtp_port: 1025,
         username: "bridge-user".into(),
-        imap_security: ConnectionSecurity::StartTls,
-        smtp_security: ConnectionSecurity::StartTls,
+        ..bridge_config()
     };
 
     assert!(connect_imap(&config, "secret-password").await.is_err());
@@ -395,7 +394,7 @@ async fn a_self_signed_bridge_certificate_is_accepted() {
         tls.flush().await.unwrap();
         request
     });
-    let config = ProtonMailConfig {
+    let config = EmailConfig {
         imap_port: port,
         imap_security: ConnectionSecurity::Tls,
         ..bridge_config()
@@ -412,7 +411,7 @@ fn a_certificate_that_does_not_name_the_bridge_host_is_rejected() {
     use rustls::pki_types::pem::PemObject;
 
     let cert = CertificateDer::from_pem_slice(BRIDGE_LIKE_CERT.as_bytes()).unwrap();
-    let verifier = AcceptBridgeCertificate(Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
+    let verifier = AcceptLocalCertificate(Arc::new(rustls::crypto::aws_lc_rs::default_provider()));
     let other_host = ServerName::try_from("localhost").unwrap();
 
     assert!(verifier
@@ -420,15 +419,141 @@ fn a_certificate_that_does_not_name_the_bridge_host_is_rejected() {
         .is_err());
 }
 
+#[test]
+fn settings_saved_for_bridge_alone_still_load_and_point_at_bridge() {
+    let saved = r#"{"imap_port":1143,"smtp_port":1025,"username":"user@proton.me","imap_security":"start_tls","smtp_security":"start_tls"}"#;
+    let config: EmailConfig = serde_json::from_str(saved).unwrap();
+    assert_eq!(config, bridge_config());
+    assert!(validate_config(&config).is_ok());
+    assert_eq!(config.sender(), "user@proton.me");
+}
+
+#[test]
+fn setup_trims_its_fields_and_defaults_to_bridge() {
+    let setup: SetupInput = serde_json::from_value(json!({
+        "imap_port": 1143,
+        "smtp_port": 1025,
+        "username": " user@proton.me ",
+        "password": "secret",
+        "imap_security": "start_tls",
+        "smtp_security": "start_tls",
+    }))
+    .unwrap();
+    assert_eq!(setup.config(), bridge_config());
+
+    let setup: SetupInput = serde_json::from_value(json!({
+        "imap_host": " imap.example.org ",
+        "imap_port": 993,
+        "smtp_host": "smtp.example.org",
+        "smtp_port": 465,
+        "username": "me",
+        "address": " me@example.org ",
+        "imap_security": "tls",
+        "smtp_security": "tls",
+    }))
+    .unwrap();
+    let config = setup.config();
+    assert_eq!(config.imap_host, "imap.example.org");
+    assert_eq!(config.sender(), "me@example.org");
+    assert!(validate_config(&config).is_ok());
+    let blank = SetupInput {
+        address: Some("  ".into()),
+        ..setup
+    };
+    assert_eq!(blank.config().address, None);
+    assert_eq!(blank.config().sender(), "me");
+}
+
+#[test]
+fn hosts_are_bare_names_or_addresses() {
+    for host in ["imap.example.org", "127.0.0.1", "::1", "mail"] {
+        let config = EmailConfig {
+            imap_host: host.into(),
+            ..bridge_config()
+        };
+        assert!(validate_config(&config).is_ok(), "{host}");
+    }
+    for host in [
+        "",
+        "imap.example.org:993",
+        "imaps://imap.example.org",
+        "imap.example.org/x",
+        "two words",
+    ] {
+        let config = EmailConfig {
+            smtp_host: host.into(),
+            ..bridge_config()
+        };
+        assert!(validate_config(&config).is_err(), "{host:?}");
+    }
+    let config = EmailConfig {
+        address: Some("not an address".into()),
+        ..bridge_config()
+    };
+    assert!(validate_config(&config).is_err());
+}
+
+#[test]
+fn only_a_loopback_address_counts_as_this_machine() {
+    assert!(is_loopback("127.0.0.1"));
+    assert!(is_loopback("::1"));
+    for host in [
+        "localhost",
+        "192.168.1.10",
+        "imap.example.org",
+        "127.0.0.1.example.org",
+    ] {
+        assert!(!is_loopback(host), "{host}");
+    }
+}
+
+/// Runs a TLS handshake against a server presenting the self-signed Bridge-like certificate, with
+/// the client set up for `host`.
+async fn handshake_as(host: &str) -> Result<(), std::io::Error> {
+    use rustls::pki_types::{pem::PemObject, PrivateKeyDer};
+    use tokio_rustls::TlsAcceptor;
+
+    let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![CertificateDer::from_pem_slice(BRIDGE_LIKE_CERT.as_bytes()).unwrap()],
+        PrivateKeyDer::from_pem_slice(BRIDGE_LIKE_KEY.as_bytes()).unwrap(),
+    )
+    .unwrap();
+    let (client, server) = tokio::io::duplex(64 * 1024);
+    let acceptor = TlsAcceptor::from(Arc::new(server_config));
+    let server = tokio::spawn(async move {
+        let _ = acceptor.accept(server).await;
+    });
+    // The certificate names 127.0.0.1, so only the trust in it decides the outcome.
+    let name = ServerName::try_from("127.0.0.1").unwrap();
+    let result = tls_connector(host).unwrap().connect(name, client).await;
+    let _ = server.await;
+    result.map(|_| ())
+}
+
+#[tokio::test]
+async fn a_self_signed_certificate_is_trusted_only_on_a_loopback_address() {
+    assert!(handshake_as("127.0.0.1").await.is_ok());
+    let refused = handshake_as("imap.example.org")
+        .await
+        .expect_err("a remote server's certificate must be checked against the system's roots");
+    assert!(
+        refused.to_string().to_lowercase().contains("certificate"),
+        "{refused}"
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires a running Proton Mail Bridge"]
 async fn live_bridge_starttls_smoke_test() {
-    let config = ProtonMailConfig {
-        imap_port: 1143,
-        smtp_port: 1025,
+    let config = EmailConfig {
         username: "cortex-bridge-smoke-test@invalid".into(),
-        imap_security: ConnectionSecurity::StartTls,
-        smtp_security: ConnectionSecurity::StartTls,
+        ..bridge_config()
     };
     let error = connect_imap(&config, "intentionally-invalid-password")
         .await

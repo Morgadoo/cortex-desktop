@@ -82,9 +82,24 @@ export interface ConnectorManifest {
   icon: string | null;
   enabled: boolean;
   readiness: { state: string; reason?: string };
+  /** `credentials`: there is something stored to sign out of (`disconnect_connector`). */
+  capabilities?: { credentials: boolean; session: boolean };
+  auth?: { type: 'email'; config?: EmailAccount } | { type: string; config?: undefined };
   tools: { name: string; title?: string; description: string; policy: 'auto_approve' | 'ask' | 'disable'; read_only?: boolean }[];
   /** Tools that run without asking even after outside content was read (`always_allow_tool`). */
   always_allowed?: string[];
+}
+
+/** The Email connector's saved settings, as `get_tool_registry` reports them; never the password. */
+export interface EmailAccount {
+  imap_host: string;
+  imap_port: number;
+  smtp_host: string;
+  smtp_port: number;
+  username: string;
+  address?: string;
+  imap_security: 'tls' | 'start_tls';
+  smtp_security: 'tls' | 'start_tls';
 }
 
 const call = tauriInvoke;
@@ -180,6 +195,13 @@ export const api = {
   setConnectorEnabled: (connectorId: string, enabled: boolean) => call<void>('set_connector_enabled', { connectorId, enabled }),
   setToolPolicy: (connectorId: string, toolName: string, policy: string) => call<void>('set_tool_policy', { connectorId, toolName, policy }),
   alwaysAllowTool: (connectorId: string, toolName: string) => call<void>('always_allow_tool', { connectorId, toolName }),
+  /** Signs in or connects; `attemptId` lets `cancelConnection` stop it. */
+  connectConnector: (connectorId: string, attemptId: string, credentials: Record<string, unknown> | null = null) => call<void>('connect_connector', { connectorId, attemptId, credentials }),
+  cancelConnection: (connectorId: string, attemptId: string) => call<void>('cancel_connector_connection', { connectorId, attemptId }),
+  /** Signs out: forgets the connector's stored credentials and settings. */
+  disconnectConnector: (connectorId: string) => call<void>('disconnect_connector', { connectorId }),
+  /** Removes an MCP server the user added, with its secrets and cached tools. */
+  removeMcpServer: (serverId: string) => call<void>('remove_mcp_server', { serverId }),
 
   pickDirectory: () => call<string | null>('pick_directory'),
   appSettings: () => call<AppSettings>('get_app_settings'),

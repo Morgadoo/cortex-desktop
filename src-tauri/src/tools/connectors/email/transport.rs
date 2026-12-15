@@ -1,7 +1,12 @@
-//! IMAP and SMTP connections to the local Proton Mail Bridge.
+//! IMAP and SMTP connections to the account's server.
+//!
+//! Every connection is encrypted, by implicit TLS or by STARTTLS before credentials are sent;
+//! there is no plain-text mode. A remote server's certificate is checked against the system's
+//! trust store; only a server on this machine's loopback address (Proton Mail Bridge, or any
+//! local bridge) may present a self-signed one.
 
-use super::config::{validate_config, ConnectionSecurity, ProtonMailConfig};
-use super::{ImapSession, BRIDGE_HOST, IO_TIMEOUT};
+use super::config::{is_loopback, validate_config, ConnectionSecurity, EmailConfig};
+use super::{ImapSession, IO_TIMEOUT};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, Tokio1Executor};
@@ -11,32 +16,31 @@ use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvi
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::server::ParsedCertificate;
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
+use rustls_platform_verifier::BuilderVerifierExt;
 use std::sync::Arc;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
 pub(super) async fn connect_imap(
-    config: &ProtonMailConfig,
+    config: &EmailConfig,
     password: &str,
 ) -> Result<ImapSession, String> {
     validate_config(config)?;
     let tcp = timeout(
         IO_TIMEOUT,
-        TcpStream::connect((BRIDGE_HOST, config.imap_port)),
+        TcpStream::connect((config.imap_host.as_str(), config.imap_port)),
     )
     .await
-    .map_err(|_| "IMAP connection timed out; make sure Proton Mail Bridge is running".to_string())?
+    .map_err(|_| "IMAP connection timed out; make sure the mail server is reachable".to_string())?
     .map_err(|e| describe_connection_error("IMAP", &e.to_string()))?;
-    let server_name = ServerName::try_from(BRIDGE_HOST).map_err(|e| e.to_string())?;
+    let server_name = ServerName::try_from(config.imap_host.clone()).map_err(|e| e.to_string())?;
+    let connector = tls_connector(&config.imap_host)?;
     let tls_stream = match config.imap_security {
-        ConnectionSecurity::Tls => timeout(
-            IO_TIMEOUT,
-            bridge_tls_connector()?.connect(server_name, tcp),
-        )
-        .await
-        .map_err(|_| "IMAP TLS handshake timed out".to_string())?
-        .map_err(|e| describe_connection_error("IMAP TLS", &e.to_string()))?,
+        ConnectionSecurity::Tls => timeout(IO_TIMEOUT, connector.connect(server_name, tcp))
+            .await
+            .map_err(|_| "IMAP TLS handshake timed out".to_string())?
+            .map_err(|e| describe_connection_error("IMAP TLS", &e.to_string()))?,
         ConnectionSecurity::StartTls => {
             let mut client = async_imap::Client::new(tcp);
             timeout(IO_TIMEOUT, client.read_response())
@@ -44,7 +48,7 @@ pub(super) async fn connect_imap(
                 .map_err(|_| "IMAP greeting timed out".to_string())?
                 .map_err(|e| describe_connection_error("IMAP", &e.to_string()))?
                 .ok_or_else(|| {
-                    "Bridge closed the IMAP connection before its greeting".to_string()
+                    "the server closed the IMAP connection before its greeting".to_string()
                 })?;
             timeout(
                 IO_TIMEOUT,
@@ -55,7 +59,7 @@ pub(super) async fn connect_imap(
             .map_err(|e| describe_connection_error("IMAP STARTTLS", &e.to_string()))?;
             timeout(
                 IO_TIMEOUT,
-                bridge_tls_connector()?.connect(server_name, client.into_inner()),
+                connector.connect(server_name, client.into_inner()),
             )
             .await
             .map_err(|_| "IMAP TLS handshake timed out".to_string())?
@@ -68,7 +72,9 @@ pub(super) async fn connect_imap(
             .await
             .map_err(|_| "IMAP greeting timed out".to_string())?
             .map_err(|e| describe_connection_error("IMAP", &e.to_string()))?
-            .ok_or_else(|| "Bridge closed the IMAP connection before its greeting".to_string())?;
+            .ok_or_else(|| {
+                "the server closed the IMAP connection before its greeting".to_string()
+            })?;
     }
     timeout(IO_TIMEOUT, client.login(&config.username, password))
         .await
@@ -76,13 +82,13 @@ pub(super) async fn connect_imap(
         .map_err(|(e, _)| describe_connection_error("IMAP login", &e.to_string()))
 }
 
-/// Bridge serves a self-signed certificate that only macOS installs into the OS trust store, so the
-/// chain is not verified, only that the certificate names `BRIDGE_HOST`. This is only safe because
-/// the connection never leaves `BRIDGE_HOST`.
+/// Bridge serves a self-signed certificate that only macOS installs into the OS trust store, so for
+/// a loopback address the chain is not verified, only that the certificate names that address.
+/// This is only safe because the connection never leaves the machine.
 #[derive(Debug)]
-pub(super) struct AcceptBridgeCertificate(pub(super) Arc<CryptoProvider>);
+pub(super) struct AcceptLocalCertificate(pub(super) Arc<CryptoProvider>);
 
-impl ServerCertVerifier for AcceptBridgeCertificate {
+impl ServerCertVerifier for AcceptLocalCertificate {
     fn verify_server_cert(
         &self,
         end_entity: &CertificateDer<'_>,
@@ -128,24 +134,34 @@ impl ServerCertVerifier for AcceptBridgeCertificate {
     }
 }
 
-pub(super) fn bridge_tls_connector() -> Result<TlsConnector, String> {
+/// TLS for `host`: the system's verifier, or for a loopback address [`AcceptLocalCertificate`].
+pub(super) fn tls_connector(host: &str) -> Result<TlsConnector, String> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let tls_config = ClientConfig::builder_with_provider(provider.clone())
+    let builder = ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
-        .map_err(|e| format!("could not initialize TLS protocol versions: {e}"))?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AcceptBridgeCertificate(provider)))
-        .with_no_client_auth();
+        .map_err(|e| format!("could not initialize TLS protocol versions: {e}"))?;
+    let tls_config = if is_loopback(host) {
+        builder
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AcceptLocalCertificate(provider)))
+            .with_no_client_auth()
+    } else {
+        builder
+            .with_platform_verifier()
+            .map_err(|e| format!("could not load the system's certificate verifier: {e}"))?
+            .with_no_client_auth()
+    };
     Ok(TlsConnector::from(Arc::new(tls_config)))
 }
 
 pub(super) fn smtp_transport(
-    config: &ProtonMailConfig,
+    config: &EmailConfig,
     password: &str,
 ) -> Result<AsyncSmtpTransport<Tokio1Executor>, String> {
     validate_config(config)?;
-    let tls_parameters = TlsParameters::builder(BRIDGE_HOST.into())
-        .dangerous_accept_invalid_certs(true)
+    // lettre checks the certificate with the system's verifier unless told otherwise.
+    let tls_parameters = TlsParameters::builder(config.smtp_host.clone())
+        .dangerous_accept_invalid_certs(is_loopback(&config.smtp_host))
         .build()
         .map_err(|e| describe_connection_error("SMTP TLS", &e.to_string()))?;
     let tls = match config.smtp_security {
@@ -153,7 +169,7 @@ pub(super) fn smtp_transport(
         ConnectionSecurity::Tls => Tls::Wrapper(tls_parameters),
     };
     Ok(
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(BRIDGE_HOST)
+        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.smtp_host)
             .port(config.smtp_port)
             .tls(tls)
             .credentials(Credentials::new(
@@ -174,7 +190,7 @@ pub(super) fn security_name(security: ConnectionSecurity) -> &'static str {
 
 pub(super) fn describe_connection_error(service: &str, error: &str) -> String {
     if error.to_ascii_lowercase().contains("connection refused") {
-        format!("{service} connection was refused. Make sure Proton Mail Bridge is running and the displayed port is correct.")
+        format!("{service} connection was refused. Make sure the mail server (or Proton Mail Bridge) is running and the port is correct.")
     } else {
         format!("{service} connection failed: {error}")
     }

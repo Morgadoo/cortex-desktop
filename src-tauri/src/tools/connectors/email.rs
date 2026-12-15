@@ -1,5 +1,8 @@
+//! Email through any IMAP/SMTP server: a self-hosted one, a provider's, or Proton Mail Bridge
+//! on this machine.
+
 use super::super::auth::{
-    keychain_secrets, AuthMechanism, CredentialState, Interactive, ProtonBridgeInfo, Readiness,
+    keychain_secrets, AuthMechanism, CredentialState, EmailAccountInfo, Interactive, Readiness,
     Secrets, Stored,
 };
 use super::super::connector_state::ToolPolicy;
@@ -33,9 +36,13 @@ use message::{
 use schema::{list_schema, read_schema, search_schema, send_schema, tool};
 use transport::{connect_imap, describe_connection_error, security_name, smtp_transport};
 
-pub use config::{AccountConfigFile, ConfigFile, ProtonMailConfig};
+pub use config::{AccountConfigFile, ConfigFile, EmailConfig};
 
+/// The connector's id, and with it the keychain entry, the settings file and the tool names users
+/// already have, from when it reached only Proton Mail Bridge. Kept so nothing needs migrating.
+const CONNECTOR_ID: &str = "proton_mail";
 const SECRET_NAME: &str = "proton_mail:password";
+/// Where Proton Mail Bridge listens, and the host of settings saved before hosts could be chosen.
 const BRIDGE_HOST: &str = "127.0.0.1";
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_MESSAGES: usize = 50;
@@ -48,14 +55,14 @@ const MAX_HTML_CHARS: usize = 250_000;
 
 type ImapSession = async_imap::Session<TlsStream<TcpStream>>;
 
-pub struct ProtonMailConnector {
+pub struct EmailConnector {
     secrets: Secrets,
     storage: Box<dyn ConfigFile>,
-    config: RwLock<Option<ProtonMailConfig>>,
+    config: RwLock<Option<EmailConfig>>,
     credentials: RwLock<CredentialState>,
 }
 
-impl ProtonMailConnector {
+impl EmailConnector {
     pub fn new(
         storage: Box<dyn ConfigFile>,
         secrets: Secrets,
@@ -63,7 +70,7 @@ impl ProtonMailConnector {
     ) -> Self {
         let config = storage
             .load()
-            .map_err(|e| warn!("failed to load Proton Mail config: {e}"))
+            .map_err(|e| warn!("failed to load the email settings: {e}"))
             .ok()
             .flatten();
         Self {
@@ -102,7 +109,7 @@ impl ProtonMailConnector {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = state;
     }
 
-    fn current_config(&self) -> Result<ProtonMailConfig, ToolError> {
+    fn current_config(&self) -> Result<EmailConfig, ToolError> {
         self.config
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -118,7 +125,7 @@ impl ProtonMailConnector {
             .ok_or(ToolError::NotAuthenticated)
     }
 
-    /// Proves the stored settings still reach Bridge, without changing them.
+    /// Proves the stored settings still reach the server, without changing them.
     async fn verify_stored(&self) -> Result<Stored, AuthError> {
         let config = self
             .config
@@ -128,21 +135,22 @@ impl ProtonMailConnector {
             .ok_or(AuthError::RequiresSetup)?;
         let loaded = self.secrets.load(SECRET_NAME).await;
         self.set_credentials(CredentialState::of(loaded.clone()));
-        let password = match loaded {
-            Ok(Some(password)) if !password.is_empty() => password,
-            Ok(_) => return Err(AuthError::RequiresSetup),
-            Err(_) => return Err(AuthError::Failed(
-                "secure storage is unavailable, so the stored Bridge password could not be read"
-                    .into(),
-            )),
-        };
+        let password =
+            match loaded {
+                Ok(Some(password)) if !password.is_empty() => password,
+                Ok(_) => return Err(AuthError::RequiresSetup),
+                Err(_) => return Err(AuthError::Failed(
+                    "secure storage is unavailable, so the stored email password could not be read"
+                        .into(),
+                )),
+            };
         Self::validate_credentials(&config, &password)
             .await
             .map_err(AuthError::Failed)?;
         Ok(Stored::Nothing)
     }
 
-    async fn validate_credentials(config: &ProtonMailConfig, password: &str) -> Result<(), String> {
+    async fn validate_credentials(config: &EmailConfig, password: &str) -> Result<(), String> {
         let mut session = connect_imap(config, password).await?;
         timeout(IO_TIMEOUT, session.noop())
             .await
@@ -301,7 +309,7 @@ impl ProtonMailConnector {
     async fn send_email(&self, input: Value) -> Result<Value, ToolError> {
         let config = self.current_config()?;
         let password = self.current_password().await?;
-        let message = build_outgoing_message(&config.username, &input)?;
+        let message = build_outgoing_message(config.sender(), &input)?;
         let smtp = smtp_transport(&config, &password).map_err(ToolError::Unreachable)?;
         let response = timeout(IO_TIMEOUT, smtp.send(message))
             .await
@@ -314,28 +322,31 @@ impl ProtonMailConnector {
 }
 
 #[async_trait]
-impl Connector for ProtonMailConnector {
+impl Connector for EmailConnector {
     fn id(&self) -> &str {
-        "proton_mail"
+        CONNECTOR_ID
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {
         ConnectorDescriptor {
-            id: "proton_mail".into(),
-            display_name: "Proton Mail".into(),
+            id: CONNECTOR_ID.into(),
+            display_name: "Email".into(),
             description: None,
             version: "1.0.0".into(),
-            icon: bundled_icon_data_uri("proton_mail"),
-            auth: AuthMechanism::ProtonBridge {
+            icon: bundled_icon_data_uri(CONNECTOR_ID),
+            auth: AuthMechanism::Email {
                 config: self
                     .config
                     .read()
                     .unwrap_or_else(|poisoned| poisoned.into_inner())
                     .as_ref()
-                    .map(|config| ProtonBridgeInfo {
+                    .map(|config| EmailAccountInfo {
+                        imap_host: config.imap_host.clone(),
                         imap_port: config.imap_port,
+                        smtp_host: config.smtp_host.clone(),
                         smtp_port: config.smtp_port,
                         username: config.username.clone(),
+                        address: config.address.clone(),
                         imap_security: security_name(config.imap_security).into(),
                         smtp_security: security_name(config.smtp_security).into(),
                     }),
@@ -384,7 +395,7 @@ impl Connector for ProtonMailConnector {
                 ..tool(
                     "send_email",
                     "Send email",
-                    "Send a plain-text email, optionally with an HTML alternative, through Proton Mail Bridge.",
+                    "Send a plain-text email, optionally with an HTML alternative, through the account's SMTP server.",
                     send_schema(),
                 )
             },
@@ -407,7 +418,7 @@ impl Connector for ProtonMailConnector {
 }
 
 #[async_trait]
-impl Credentialed for ProtonMailConnector {
+impl Credentialed for EmailConnector {
     async fn authenticate(
         &self,
         input: Option<Value>,
@@ -417,21 +428,15 @@ impl Credentialed for ProtonMailConnector {
             return self.verify_stored().await;
         };
         let setup: SetupInput = serde_json::from_value(input)
-            .map_err(|e| AuthError::Failed(format!("invalid Bridge settings: {e}")))?;
-        let config = ProtonMailConfig {
-            imap_port: setup.imap_port,
-            smtp_port: setup.smtp_port,
-            username: setup.username.trim().to_string(),
-            imap_security: setup.imap_security,
-            smtp_security: setup.smtp_security,
-        };
+            .map_err(|e| AuthError::Failed(format!("invalid email settings: {e}")))?;
+        let config = setup.config();
         validate_config(&config).map_err(AuthError::Failed)?;
         let password = if setup.password.is_empty() {
             self.secrets
                 .load(SECRET_NAME)
                 .await
                 .map_err(AuthError::Failed)?
-                .ok_or_else(|| AuthError::Failed("Bridge password is required".into()))?
+                .ok_or_else(|| AuthError::Failed("password is required".into()))?
         } else {
             setup.password.clone()
         };

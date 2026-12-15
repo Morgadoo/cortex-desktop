@@ -70,7 +70,7 @@ terminal or eval (`turn/headless_host.rs`), or a test (`host::testing::TestHost`
 |---|---|
 | `app.rs`, `handlers.rs` | Startup and the command list (`handlers.rs` is generated) |
 | `support/` | Services below everything: settings files, HTTP clients, slugs |
-| `tools/` | The connector registry, connectors (files, shell, browser, MCP, mail, Luminance), approvals, keychain |
+| `tools/` | The connector registry, connectors (files, shell, browser, MCP, email over IMAP/SMTP), approvals, keychain |
 | `settings/`, `account.rs` | Device and account settings; the active account |
 | `main_window.rs`, `webview.rs`, `quick_ask/`, `dictation.rs`, `inapp_browser.rs`, `tray.rs`, `dialog/` | Windows and their behaviour |
 | `updater.rs`, `reporting.rs`, `rename_migration.rs`, `reset.rs` | Updates, diagnostics, the Lumo-to-Cortex migration, reset |
@@ -106,6 +106,7 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `settings.json`, `accounts/<id>/settings.json` | `settings.rs` (plain: read before decryption) |
 | `diagnostics.json` | `reporting.rs` (plain: read before the app starts) |
 | `accounts/<id>/mcp_servers.json`, `connector_state.json`, `mcp_tools/` | `tools/` |
+| `accounts/<id>/proton_mail.json` | `tools/connectors/email/` (the Email connector; its id, file and keychain entry keep the name from when it reached only Proton Mail Bridge) |
 | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `instructions.json` | `storage/store.rs`, `index.rs`, `backup.rs` |
 | `chat/versions/` | `storage/versions.rs`; restoring is `automation/history.rs` |
 | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json` | `grounding/` |
@@ -138,7 +139,6 @@ it through a temporary file. Moving a file between sealed and plain is a data mi
 | `src-tauri/i18n/{ar,de,es,fr,pt}.json` | `scripts/translate_ui.py` | a Rust test: every catalog string translated |
 | `src-tauri/gen/schemas/` | `tauri-build`, on every build | no |
 | `src-tauri/crates/cortex-sandbox/wasm/js-runtime.wasm` | `scripts/build-js-runtime.sh` | no |
-| `src-tauri/src/tools/connectors/luminance/operations.json` | `scripts/generate-luminance-operations.mjs` | no |
 | `src-tauri/icons/` | `npm run icons:desktop` | no |
 | `scripts/check-layers-allow.txt` | `scripts/check-layers.py --write` (empty now; keep it so) | `check-layers.py` |
 

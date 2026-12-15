@@ -60,13 +60,15 @@ pub(super) fn validate_outgoing_body(body: &str, html_body: Option<&str>) -> Res
     Ok(())
 }
 
-pub(super) fn build_outgoing_message(username: &str, input: &Value) -> Result<Message, ToolError> {
+pub(super) fn build_outgoing_message(sender: &str, input: &Value) -> Result<Message, ToolError> {
     let subject = required_string(input, "subject")?;
     let body = required_string(input, "body")?;
     let html_body = string_arg(input, "html_body");
     validate_outgoing_body(body, html_body)?;
-    let from = Mailbox::from_str(username).map_err(|e| {
-        ToolError::InvalidInput(format!("Bridge username is not a valid email address: {e}"))
+    let from = Mailbox::from_str(sender).map_err(|e| {
+        ToolError::InvalidInput(format!(
+            "the sender address is not a valid email address (set one in the connector's settings): {e}"
+        ))
     })?;
     let to = mailbox_list(input, "to", true)?;
     let cc = mailbox_list(input, "cc", false)?;

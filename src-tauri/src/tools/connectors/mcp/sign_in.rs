@@ -1,22 +1,11 @@
-//! Signing in to a server: OAuth (with a loopback or deep-link callback), and the
+//! Signing in to a server: OAuth (with a loopback callback), and the
 //! `Credentialed` side of the connector that stores and forgets what the user supplies.
 
 use super::*;
 
 impl McpConnector {
-    pub(super) fn oauth_redirect_uri(&self, port: u16) -> String {
-        if self.uses_slack_callback() {
-            SLACK_CALLBACK_URI.to_string()
-        } else {
-            format!("http://127.0.0.1:{port}/callback")
-        }
-    }
-
-    pub(super) fn uses_slack_callback(&self) -> bool {
-        matches!(&self.config.transport, McpTransport::Http { url, .. }
-            if url::Url::parse(url).is_ok_and(|url|
-                url.scheme() == "https" && url.host_str() == Some("mcp.slack.com")
-                && url.path().trim_end_matches('/') == "/mcp"))
+    pub(super) fn oauth_redirect_uri(port: u16) -> String {
+        format!("http://127.0.0.1:{port}/callback")
     }
 
     /// Builds an `AuthorizationManager` with the keychain credential store and
@@ -101,20 +90,13 @@ impl McpConnector {
         client_id: Option<&str>,
         authorize_params: &HashMap<String, String>,
     ) -> Result<(), AuthError> {
-        let listener = if self.uses_slack_callback() {
-            None
-        } else {
-            Some(bind_oauth_callback(&MCP_OAUTH_REDIRECT_PORTS).await?)
-        };
-        let redirect_uri = match &listener {
-            Some(listener) => self.oauth_redirect_uri(
-                listener
-                    .local_addr()
-                    .map_err(|e| AuthError::Failed(e.to_string()))?
-                    .port(),
-            ),
-            None => SLACK_CALLBACK_URI.to_string(),
-        };
+        let listener = bind_oauth_callback(&MCP_OAUTH_REDIRECT_PORTS).await?;
+        let redirect_uri = Self::oauth_redirect_uri(
+            listener
+                .local_addr()
+                .map_err(|e| AuthError::Failed(e.to_string()))?
+                .port(),
+        );
 
         let mut manager = self
             .new_oauth_manager(oauth_base)
@@ -144,21 +126,9 @@ impl McpConnector {
         let auth_url = Self::append_authorize_params(&auth_url, authorize_params)
             .map_err(AuthError::Failed)?;
         let auth_url = browser_url(&auth_url)?.to_string();
-        let (code, state, issuer) = match listener {
-            Some(listener) => {
-                open::that(&auth_url).map_err(|e| {
-                    AuthError::Failed(format!("failed to open browser: {:?}", e.kind()))
-                })?;
-                wait_for_oauth_callback(listener).await?
-            }
-            None => {
-                let callback = DeepLinkCallback::register(&auth_url)?;
-                open::that(&auth_url).map_err(|e| {
-                    AuthError::Failed(format!("failed to open browser: {:?}", e.kind()))
-                })?;
-                callback.wait().await?
-            }
-        };
+        open::that(&auth_url)
+            .map_err(|e| AuthError::Failed(format!("failed to open browser: {:?}", e.kind())))?;
+        let (code, state, issuer) = wait_for_oauth_callback(listener).await?;
         manager
             .exchange_code_for_token_with_issuer(&code, &state, issuer.as_deref())
             .await
