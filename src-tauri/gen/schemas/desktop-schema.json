@@ -177,22 +177,10 @@
       "description": "Permission identifier",
       "oneOf": [
         {
-          "description": "The Proton account the app is acting as. (src/account.rs)",
-          "type": "string",
-          "const": "allow-account",
-          "markdownDescription": "The Proton account the app is acting as. (src/account.rs)"
-        },
-        {
           "description": "Lets a connector tool run without asking even after untrusted content has been read.",
           "type": "string",
           "const": "allow-always-allow-tool",
           "markdownDescription": "Lets a connector tool run without asking even after untrusted content has been read."
-        },
-        {
-          "description": "Browser sign-in. (src/browser_login.rs)",
-          "type": "string",
-          "const": "allow-browser-login",
-          "markdownDescription": "Browser sign-in. (src/browser_login.rs)"
         },
         {
           "description": "IPC for the chat page. (src/chat/commands.rs)",
@@ -315,12 +303,6 @@
           "markdownDescription": "The dictation pill: transcribe what was said and type it into the app that had focus."
         },
         {
-          "description": "Download identifiers restrict file-reveal requests to paths recorded by the native webview. (src/downloads.rs)",
-          "type": "string",
-          "const": "allow-downloads",
-          "markdownDescription": "Download identifiers restrict file-reveal requests to paths recorded by the native webview. (src/downloads.rs)"
-        },
-        {
           "description": "Frontend-evaluated flags, kept in memory for this app session. (src/feature_flags.rs)",
           "type": "string",
           "const": "allow-feature-flags",
@@ -337,18 +319,6 @@
           "type": "string",
           "const": "allow-notifications",
           "markdownDescription": "Native desktop notifications exposed to the authenticated main webview. (src/notifications.rs)"
-        },
-        {
-          "description": "Native 'Download → PDF' for documents. (src/pdf_export.rs)",
-          "type": "string",
-          "const": "allow-pdf-export",
-          "markdownDescription": "Native 'Download → PDF' for documents. (src/pdf_export.rs)"
-        },
-        {
-          "description": "Quick-ask handoff from the search window to the web app. (src/quick_ask.rs)",
-          "type": "string",
-          "const": "allow-quick-ask",
-          "markdownDescription": "Quick-ask handoff from the search window to the web app. (src/quick_ask.rs)"
         },
         {
           "description": "The quick-ask window (src/quick_ask/window.rs)",
@@ -369,28 +339,10 @@
           "markdownDescription": "Reset the active account's file-based configuration and secrets, then restart."
         },
         {
-          "description": "Exposes Tauri commands for the main webview to connect to the local scheduler, synchronize schedule timings, retrieve queued runs, and report execution statuses. (src/schedules/bridge.rs)",
-          "type": "string",
-          "const": "allow-schedules-bridge",
-          "markdownDescription": "Exposes Tauri commands for the main webview to connect to the local scheduler, synchronize schedule timings, retrieve queued runs, and report execution statuses. (src/schedules/bridge.rs)"
-        },
-        {
           "description": "Commands of this file. (src/settings/commands.rs)",
           "type": "string",
           "const": "allow-settings-commands",
           "markdownDescription": "Commands of this file. (src/settings/commands.rs)"
-        },
-        {
-          "description": "The settings page, a child webview stacked over the web app inside the main window. (src/settings/window.rs)",
-          "type": "string",
-          "const": "allow-settings-window",
-          "markdownDescription": "The settings page, a child webview stacked over the web app inside the main window. (src/settings/window.rs)"
-        },
-        {
-          "description": "Disposable plaintext runtime copies of encrypted skills. (src/skills.rs)",
-          "type": "string",
-          "const": "allow-skills",
-          "markdownDescription": "Disposable plaintext runtime copies of encrypted skills. (src/skills.rs)"
         },
         {
           "description": "Commands of this file. (src/theme.rs)",
@@ -399,10 +351,10 @@
           "markdownDescription": "Commands of this file. (src/theme.rs)"
         },
         {
-          "description": "Commands of this file. (src/tools/commands.rs)",
+          "description": "The connector commands of the native page's Connectors and Settings (src/tools/commands.rs)",
           "type": "string",
           "const": "allow-tools-commands",
-          "markdownDescription": "Commands of this file. (src/tools/commands.rs)"
+          "markdownDescription": "The connector commands of the native page's Connectors and Settings (src/tools/commands.rs)"
         },
         {
           "description": "The app menu, the tray icon and its menu. (src/tray.rs)",

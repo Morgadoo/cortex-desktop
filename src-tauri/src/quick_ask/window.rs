@@ -2,9 +2,10 @@
 
 use anyhow::anyhow;
 use log::warn;
-use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, Runtime, State, WebviewWindow, Window};
+use tauri::{
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, Runtime, WebviewWindow, Window,
+};
 
-use super::PendingQuickAsk;
 use crate::{main_window, updater};
 
 const LABEL: &str = "search";
@@ -13,19 +14,10 @@ const LABEL: &str = "search";
 const WIDTH: f64 = 600.0;
 const HEIGHT: f64 = 102.0;
 
-/// Hand a question from the quick-ask window to the web app.
-///
-/// The question is held in [`PendingQuickAsk`] and the main window is sent to
-/// `#quickask=<nonce>`; the web app redeems the nonce with `take_quick_ask`. The question is
-/// never put in the URL: the web app auto-sends it, and a URL can come from any link followed
-/// inside the webview.
+/// Hand a question from the quick-ask window to the main window, whose page starts a new
+/// conversation with it.
 #[tauri::command]
-pub fn inject_search(
-    query: String,
-    window: Window,
-    app_handle: AppHandle,
-    pending: State<'_, PendingQuickAsk>,
-) -> Result<(), String> {
+pub fn inject_search(query: String, window: Window, app_handle: AppHandle) -> Result<(), String> {
     if window.label() != LABEL {
         warn!("inject_search refused from window {}", window.label());
         return Err("Quick ask is only available from the quick-ask window".to_string());
@@ -36,43 +28,12 @@ pub fn inject_search(
         return Err("Nothing to ask".to_string());
     }
 
-    let main_webview = app_handle
+    app_handle
         .get_webview(main_window::LABEL)
-        .ok_or_else(|| "Cortex window is not open".to_string())?;
-
-    // The native chat page takes the question as an event and starts a new conversation with it.
-    if !crate::HOSTED_WEB_APP && !crate::e2e_testing_enabled() {
-        use tauri::Emitter;
-        main_webview
-            .emit("chat://quick-ask", query.to_string())
-            .map_err(|e| e.to_string())?;
-        main_window::show(&app_handle)?;
-        return Ok(());
-    }
-
-    let mut target = crate::LUMO_URL
-        .parse::<url::Url>()
-        .map_err(|e| format!("LUMO_URL is not a URL: {e}"))?;
-    let current = main_webview.url().map_err(|e| e.to_string())?;
-
-    if current.origin() != target.origin() {
-        main_window::show(&app_handle)?;
-        return Err("Sign in to Cortex first".to_string());
-    }
-
-    let nonce = pending.store(query.to_string());
-    let fragment = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair(super::FRAGMENT_KEY, &nonce)
-        .finish();
-    target.set_fragment(Some(&fragment));
-
-    if let Err(e) = main_webview.navigate(target) {
-        pending.clear();
-        return Err(e.to_string());
-    }
-
-    main_window::show(&app_handle)?;
-    Ok(())
+        .ok_or_else(|| "Cortex window is not open".to_string())?
+        .emit("chat://quick-ask", query.to_string())
+        .map_err(|e| e.to_string())?;
+    main_window::show(&app_handle)
 }
 
 #[tauri::command]

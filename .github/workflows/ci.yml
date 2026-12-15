@@ -21,8 +21,6 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # Compiled into the app; the public Lumo address is fine for tests.
-  LUMO_URL: https://lumo.proton.me
 
 jobs:
   webview:
@@ -88,13 +86,6 @@ jobs:
       - name: Unit and integration tests
         working-directory: src-tauri
         run: cargo test --workspace --features cortex/test-utils
-      # The hosted web app's code (the `hosted` feature, through `e2e`) is not in the native
-      # build above, so it is linted and tested on its own.
-      - name: Lints and tests with the hosted web app's code
-        working-directory: src-tauri
-        run: |
-          cargo clippy --workspace --features cortex/test-utils,cortex/e2e --all-targets -- -D warnings
-          cargo test --workspace --features cortex/test-utils,cortex/e2e
       - name: The interface's generated types match the Rust types
         run: bash scripts/generate-types.sh --check
       - name: The command list and permissions match the code

@@ -32,8 +32,7 @@ fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }
 
-/// The command names in every `generate_handler![…]` list (the native build's and the hosted
-/// build's): the last segment of each path.
+/// The command names in the `generate_handler![…]` list: the last segment of each path.
 fn handlers() -> BTreeSet<String> {
     let text = read(&root().join("src/handlers.rs"));
     let mut names = BTreeSet::new();

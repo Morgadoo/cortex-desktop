@@ -134,13 +134,6 @@ ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
 
 [features]
 test-utils = []
-# The original Lumo Desktop: the main window loads the hosted Lumo web app, which talks to Rust
-# through the bridges in webview/bridges/ (connectors, schedules, skills, PDF export). Off in
-# the native Cortex app, which then compiles none of it.
-hosted = ["cortex-tools/hosted"]
-# The WebDriver suite in e2e/: the bridges and their Rust side, driven through a stub page.
-# CORTEX_E2E_TESTING is honoured only in builds with this feature.
-e2e = ["hosted"]
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
 typescript = ["dep:ts-rs", "cortex-kernel/typescript", "cortex-store/typescript"]
 

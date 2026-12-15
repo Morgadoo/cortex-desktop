@@ -1,23 +1,17 @@
-use super::auth::{active_secret_store, Interactive, SecretStore, SecureStorageStatus};
+//! The connector commands of the native page's Connectors and Settings: enabling connectors,
+//! tool policies, approvals, MCP servers and connecting them.
+
+use super::auth::{active_secret_store, Interactive, SecretStore};
 use super::connector_state::{save_connector_state, ToolPolicy};
 use super::connectors::mcp::{destination_fingerprint, validate_server_id};
 use super::connectors::{load_mcp_servers, save_mcp_servers, McpConnector, McpServerConfig};
-#[cfg(feature = "hosted")]
-use super::registry::CallContext;
-use super::registry::{ApprovalDecision, ConnectorManifest, ToolDefinition, ToolRegistry};
+use super::registry::{ApprovalDecision, ConnectorManifest, ToolRegistry};
 use super::{emit_connector_changed, emit_connectors_changed};
-use crate::account::{record_request_account, AccountId, ActiveAccount};
-#[cfg(feature = "hosted")]
-use crate::schedules::{bridge::ScheduleToolContext, coordinator::ScheduleCoordinator};
-#[cfg(feature = "hosted")]
-use log::debug;
+use crate::account::{AccountId, ActiveAccount};
 use log::{info, warn};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
-
-#[cfg(feature = "hosted")]
-const TOOL_RESULT_LOG_LIMIT: usize = 4_000;
 
 /// Whether two saved configurations point at the same server in the same way.
 ///
@@ -62,157 +56,21 @@ fn require_account(active: &ActiveAccount) -> Result<AccountId, String> {
         .ok_or_else(|| "no account is signed in".to_string())
 }
 
-#[cfg(any(feature = "hosted", test))]
-fn truncate_for_log(text: &str, max_len: usize) -> String {
-    if text.len() <= max_len {
-        return text.to_string();
-    }
-    format!(
-        "{}… [truncated, {} bytes total]",
-        &text[..text.floor_char_boundary(max_len)],
-        text.len()
-    )
-}
-
-#[cfg(feature = "hosted")]
-fn log_tool_result(connector_id: &str, tool_name: &str, result: &Value) {
-    if matches!(
-        result.get("type").and_then(Value::as_str),
-        Some("cortex_file" | "cortex_tool_result" | "cortex_file_image")
-    ) || result
-        .get("content")
-        .and_then(Value::as_array)
-        .is_some_and(|blocks| {
-            blocks.iter().any(|block| {
-                block.get("type").and_then(Value::as_str) == Some("image")
-                    || block
-                        .get("resource")
-                        .is_some_and(|resource| resource.get("blob").is_some())
-            })
-        })
-    {
-        debug!("Multimodal tool result contents omitted from logs");
-        return;
-    }
-    match (connector_id, tool_name) {
-        ("proton_mail" | "tool_results", _) | ("filesystem", "fs_read") => {
-            debug!("Private tool result omitted from logs");
-        }
-        ("luminance", _) => {
-            debug!("Luminance result omitted from logs");
-        }
-        ("browser", "navigate" | "fetch") => {
-            if let Some(url) = result.get("url").and_then(Value::as_str) {
-                debug!("page url: {url}");
-            }
-            if let Some(status) = result.get("status") {
-                debug!("HTTP status: {status}");
-            }
-            if let Some(title) = result.get("title").and_then(Value::as_str) {
-                debug!("page title: {title}");
-            }
-            if let Some(content) = result.get("content") {
-                match content {
-                    Value::String(text) => {
-                        debug!(
-                            "page content ({} bytes):\n{}",
-                            text.len(),
-                            truncate_for_log(text, TOOL_RESULT_LOG_LIMIT)
-                        );
-                    }
-                    other => {
-                        let rendered = other.to_string();
-                        debug!(
-                            "page content (json, {} bytes):\n{}",
-                            rendered.len(),
-                            truncate_for_log(&rendered, TOOL_RESULT_LOG_LIMIT)
-                        );
-                    }
-                }
-            }
-            if let Some(links) = result.get("links").and_then(Value::as_array) {
-                debug!("outbound links: {}", links.len());
-            }
-        }
-        ("bash", "run") => {
-            if let Some(workdir) = result.get("workdir").and_then(Value::as_str) {
-                debug!("shell workdir: {workdir}");
-            }
-            if let Some(exit_code) = result.get("exit_code") {
-                debug!("shell exit code: {exit_code}");
-            }
-            if let Some(stdout) = result.get("stdout").and_then(Value::as_str) {
-                debug!(
-                    "shell stdout ({} bytes):\n{}",
-                    stdout.len(),
-                    truncate_for_log(stdout, TOOL_RESULT_LOG_LIMIT)
-                );
-            }
-            if let Some(stderr) = result.get("stderr").and_then(Value::as_str) {
-                if !stderr.is_empty() {
-                    debug!(
-                        "shell stderr ({} bytes):\n{}",
-                        stderr.len(),
-                        truncate_for_log(stderr, TOOL_RESULT_LOG_LIMIT)
-                    );
-                }
-            }
-        }
-        ("filesystem", "fs_write" | "fs_edit") => {
-            let rendered = result.to_string();
-            debug!(
-                "file edit result ({} bytes): {}",
-                rendered.len(),
-                truncate_for_log(&rendered, TOOL_RESULT_LOG_LIMIT)
-            );
-        }
-        _ => {
-            let rendered = result.to_string();
-            debug!(
-                "invoke_tool result ({} bytes): {}",
-                rendered.len(),
-                truncate_for_log(&rendered, TOOL_RESULT_LOG_LIMIT)
-            );
-        }
-    }
-}
-
-#[tauri::command]
-pub fn is_secure_storage_available(status: State<'_, SecureStorageStatus>) -> bool {
-    status.available
-}
-
 #[tauri::command]
 pub async fn get_tool_registry(
-    user_id: Option<String>,
-    app_handle: AppHandle,
     registry: State<'_, ToolRegistry>,
 ) -> Result<Vec<ConnectorManifest>, String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
     Ok(registry.all_manifests())
-}
-
-/// Harness tools are separate from user-managed connector manifests.
-#[tauri::command]
-pub async fn get_builtin_tools(
-    user_id: Option<String>,
-    app_handle: AppHandle,
-    registry: State<'_, ToolRegistry>,
-) -> Result<Vec<ToolDefinition>, String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
-    Ok(registry.builtin_tools())
 }
 
 #[tauri::command]
 pub async fn set_connector_enabled(
     connector_id: String,
     enabled: bool,
-    user_id: Option<String>,
     active: State<'_, ActiveAccount>,
     registry: State<'_, ToolRegistry>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
     registry.set_connector_enabled(&connector_id, enabled);
     save_connector_state(
         &app_handle,
@@ -243,12 +101,10 @@ pub async fn set_tool_policy(
     connector_id: String,
     tool_name: String,
     policy: ToolPolicy,
-    user_id: Option<String>,
     active: State<'_, ActiveAccount>,
     registry: State<'_, ToolRegistry>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
     registry.set_tool_policy(&connector_id, &tool_name, policy);
     save_connector_state(
         &app_handle,
@@ -266,12 +122,10 @@ pub async fn set_tool_policy(
 pub async fn always_allow_tool(
     connector_id: String,
     tool_name: String,
-    user_id: Option<String>,
     active: State<'_, ActiveAccount>,
     registry: State<'_, ToolRegistry>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
     registry.always_allow(&connector_id, &tool_name);
     save_connector_state(
         &app_handle,
@@ -282,139 +136,14 @@ pub async fn always_allow_tool(
     Ok(())
 }
 
-/// Register permissions supplied by the signed-in schedule executor for one unsettled run.
-/// The hosted web app's; the native chat page runs tools through the chat engine.
-#[cfg(feature = "hosted")]
-#[tauri::command]
-#[allow(clippy::too_many_arguments)] // Parameter names are the IPC contract with the web app.
-pub async fn register_schedule_execution_context(
-    run_id: String,
-    connector_ids: Vec<String>,
-    auto_approve: bool,
-    read_only_connector_ids: Option<Vec<String>>,
-    user_id: String,
-    webview: tauri::Webview,
-    app_handle: AppHandle,
-    coordinator: State<'_, ScheduleCoordinator>,
-) -> Result<ScheduleToolContext, String> {
-    crate::main_window::require(
-        webview.label(),
-        "schedule execution requires the main webview",
-    )?;
-    record_request_account(&app_handle, Some(&user_id)).await?;
-    coordinator
-        .register_execution_context(
-            run_id,
-            connector_ids,
-            auto_approve,
-            read_only_connector_ids.unwrap_or_default(),
-        )
-        .await
-}
-
-/// The hosted web app's; the native chat page runs tools through the chat engine.
-#[cfg(feature = "hosted")]
-#[tauri::command]
-#[allow(clippy::too_many_arguments)] // Parameter names are the IPC contract with the web app.
-pub async fn invoke_tool(
-    connector_id: String,
-    tool_name: String,
-    input: Value,
-    schedule_context: Option<ScheduleToolContext>,
-    file_transport: Option<bool>,
-    conversation_id: Option<String>,
-    webview: tauri::Webview,
-    coordinator: State<'_, ScheduleCoordinator>,
-    user_id: Option<String>,
-    app_handle: AppHandle,
-    registry: State<'_, ToolRegistry>,
-) -> Result<Value, String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
-    let run_id = schedule_context
-        .as_ref()
-        .map(|context| context.run_id.clone());
-    let authorization = match schedule_context {
-        Some(context) => {
-            crate::main_window::require(
-                webview.label(),
-                "schedule execution requires the main webview",
-            )?;
-            let authorization_connector = if connector_id == "tool_results"
-                && matches!(tool_name.as_str(), "read" | "complete_file")
-            {
-                registry
-                    .result_store
-                    .source_connector(registry.result_store.scope(), &input)
-                    .map_err(|e| e.to_ipc_string())?
-            } else {
-                connector_id.clone()
-            };
-            coordinator
-                .authorize_tool(context, authorization_connector)
-                .await?
-        }
-        None => crate::schedules::bridge::ToolAuthorization {
-            auto_approve: false,
-            read_only: false,
-            connector_ids: None,
-        },
-    };
-    info!("invoke_tool connector={connector_id} tool={tool_name}");
-    if matches!(
-        connector_id.as_str(),
-        "proton_mail" | "filesystem" | "tool_results" | "luminance"
-    ) {
-        debug!("invoke_tool input=[omitted]");
-    } else {
-        debug!("invoke_tool input={input}");
-    }
-    let result = registry
-        .dispatch_with_transport(
-            &connector_id,
-            &tool_name,
-            input,
-            authorization.auto_approve,
-            authorization.read_only,
-            file_transport.unwrap_or(false),
-            CallContext {
-                run: run_id.as_deref(),
-                conversation: conversation_id.as_deref(),
-                offered: authorization.connector_ids.as_deref(),
-                // The web app reads long results through the result store.
-                whole: false,
-            },
-        )
-        .await
-        .map_err(|e| {
-            warn!(
-                "invoke_tool {connector_id}.{tool_name} failed: {}",
-                e.kind()
-            );
-            e.to_ipc_string()
-        });
-    if let Ok(ref value) = result {
-        debug!("invoke_tool succeeded");
-        if file_transport.unwrap_or(false) {
-            if let Some(inner) = value.get("value") {
-                log_tool_result(&connector_id, &tool_name, inner);
-            }
-        } else {
-            log_tool_result(&connector_id, &tool_name, value);
-        }
-    }
-    result
-}
-
 #[tauri::command]
 pub async fn connect_connector(
     connector_id: String,
     credentials: Option<Value>,
     attempt_id: Option<String>,
-    user_id: Option<String>,
     registry: State<'_, ToolRegistry>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
     registry
         .connect_attempt(
             &connector_id,
@@ -436,11 +165,8 @@ pub async fn connect_connector(
 pub async fn cancel_connector_connection(
     connector_id: String,
     attempt_id: String,
-    user_id: Option<String>,
     registry: State<'_, ToolRegistry>,
-    app_handle: AppHandle,
 ) -> Result<(), String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
     registry.cancel_connection(&connector_id, &attempt_id);
     Ok(())
 }
@@ -448,11 +174,9 @@ pub async fn cancel_connector_connection(
 #[tauri::command]
 pub async fn disconnect_connector(
     connector_id: String,
-    user_id: Option<String>,
     registry: State<'_, ToolRegistry>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    record_request_account(&app_handle, user_id.as_deref()).await?;
     registry
         .disconnect(&connector_id)
         .await
@@ -523,14 +247,6 @@ pub async fn save_mcp_server(
         emit_connector_changed(&app_handle, &connector_id);
     }
     Ok(())
-}
-
-#[tauri::command]
-pub fn list_mcp_servers(
-    app_handle: AppHandle,
-    active: State<'_, ActiveAccount>,
-) -> Result<Vec<McpServerConfig>, String> {
-    load_mcp_servers(&app_handle, &require_account(&active)?)
 }
 
 #[tauri::command]
@@ -610,16 +326,6 @@ mod tests {
     use super::*;
     use crate::tools::auth::{DeniedSecrets, InMemorySecrets};
     use crate::tools::connectors::mcp::{HttpAuth, McpTransport};
-
-    #[test]
-    fn log_preview_preserves_unicode_at_the_byte_limit() {
-        let text = "a".repeat(3_999) + "é🦀";
-        let preview = truncate_for_log(&text, 4_000);
-        assert!(preview.starts_with(&"a".repeat(3_999)));
-        assert!(preview.contains("4005 bytes total"));
-        assert_eq!(truncate_for_log("🦀", 3), "… [truncated, 4 bytes total]");
-        assert_eq!(truncate_for_log("é", 2), "é");
-    }
 
     fn stdio(id: &str, command: &str) -> McpServerConfig {
         McpServerConfig {

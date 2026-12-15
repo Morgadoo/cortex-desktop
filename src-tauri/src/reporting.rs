@@ -44,13 +44,11 @@ pub(super) fn mcp_result_serialization_failure() {
 }
 
 fn capture_failure(logger: &'static str, message: &'static str) {
-    if !crate::e2e_testing_enabled() {
-        sentry::capture_event(Event {
-            logger: Some(logger.into()),
-            message: Some(message.into()),
-            ..Default::default()
-        });
-    }
+    sentry::capture_event(Event {
+        logger: Some(logger.into()),
+        message: Some(message.into()),
+        ..Default::default()
+    });
 }
 
 /// What the app may send about itself (Settings → General → Privacy), kept in
@@ -113,9 +111,6 @@ pub fn compiled_in() -> bool {
 }
 
 pub(super) fn init() -> Option<ClientInitGuard> {
-    if crate::e2e_testing_enabled() {
-        return None;
-    }
     // Reports go out only when the user turned them on.
     if !early_config_dir().is_some_and(|dir| load_prefs(&dir).error_reports) {
         return None;

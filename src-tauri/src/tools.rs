@@ -52,10 +52,6 @@ pub async fn swap_account(app_handle: &AppHandle, account: Option<AccountId>) {
             approvals.cancel_all();
         }
         registry.reset_exposure();
-        // A question typed under one account must never be sent under another.
-        if let Some(quick_ask) = app_handle.try_state::<super::quick_ask::PendingQuickAsk>() {
-            quick_ask.clear();
-        }
         registry.set_state(connector_state::ConnectorState::default());
         outgoing
     };
@@ -83,9 +79,6 @@ pub async fn swap_account(app_handle: &AppHandle, account: Option<AccountId>) {
                 registry.register(proton_mail);
                 registry.register(luminance);
                 registry.register(connectors::browser::BrowserConnector::new());
-                if crate::e2e_testing_enabled() {
-                    connectors::echo::register(&registry);
-                }
                 match connector_state::load_connector_state(app_handle, &account) {
                     Ok(state) => registry.set_state(state),
                     Err(e) => error!("failed to load connector state: {e}"),

@@ -26,8 +26,6 @@ uuid = { version = "1.16.0", features = ["v4", "serde"] }
 windows = { version = "0.62.2", features = ["Win32_System_Threading"] }
 
 [features]
-# Parts only the hosted web app uses (the app's `hosted` feature turns this on).
-hosted = []
 # Fake connectors for the app's own tests.
 test-utils = []
 
