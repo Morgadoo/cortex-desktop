@@ -175,7 +175,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         crate::unhandled_keys::install();
         app.set_activation_policy(tauri::ActivationPolicy::Regular);
     }
-    register_quick_ask_shortcut(app, &settings)?;
+    register_quick_ask_shortcut(app, &settings);
     start_background_services(app.handle())?;
     Ok(())
 }
@@ -314,18 +314,18 @@ fn handle_shortcuts(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn register_quick_ask_shortcut(
-    app: &App,
-    settings: &DeviceSettings,
-) -> Result<(), Box<dyn std::error::Error>> {
+/// A shortcut another program already holds only costs the quick-ask key, so it is logged
+/// rather than stopping the app from starting.
+fn register_quick_ask_shortcut(app: &App, settings: &DeviceSettings) {
     if settings.search_shortcut_enabled {
         let shortcut = settings
             .search_shortcut
             .parse::<Shortcut>()
             .unwrap_or_else(|_| Shortcut::new(Some(Modifiers::CONTROL), Code::KeyL));
-        app.handle().global_shortcut().register(shortcut)?;
+        if let Err(e) = app.handle().global_shortcut().register(shortcut) {
+            warn!("could not register the quick-ask shortcut {shortcut}: {e}");
+        }
     }
-    Ok(())
 }
 
 /// What runs alongside the window: dictation, sync, share links, chat platforms, the tray and
