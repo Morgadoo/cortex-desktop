@@ -1,8 +1,8 @@
 /** The Connectors page, and placeholder pages for what is not built yet. */
-import { api, type ConnectorManifest } from '../core/api';
+import { api, newId, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { toast } from '../ui/overlay';
+import { confirmDialog, toast } from '../ui/overlay';
 import type { Page } from '../core/state';
 import { openSettings } from '../settings/index';
 import { listen } from '../../../shared/tauri';
@@ -10,6 +10,7 @@ import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, type ConnectorCatalogEntry 
 import { emptyState } from '../ui/ui';
 import { openInstructions } from './instructions';
 import { call, reported, shown } from '../core/call';
+import { openEmailSetup } from './email-setup';
 
 // ---------------------------------------------------------------------------------------------
 
@@ -22,6 +23,9 @@ const READINESS: Record<string, string> = {
   blocked: 'Needs setup',
   needs_auth: 'Sign-in needed',
 };
+
+/** The Email connector's id, kept from when it reached only Proton Mail Bridge. */
+const EMAIL_CONNECTOR = 'proton_mail';
 
 /** Connectors the user has expanded, kept while the list re-renders. */
 const openConnectors = new Set<string>();
@@ -180,7 +184,7 @@ export class ConnectorsPage {
           : h('span', { class: 'connector-icon fallback' }, icon(c.id === 'bash' ? 'terminal' : c.id === 'filesystem' ? 'file' : c.id === 'browser' ? 'globe' : 'plug', 18)),
         h('span', { class: 'connector-text' }, h('strong', {}, c.display_name), h('small', { class: 'muted' }, c.description ?? `${c.tools.length} tools`)),
         h('span', { class: `status-badge ${ready ? 'ok' : 'warn'}` }, READINESS[c.readiness.state] ?? c.readiness.state),
-        !ready && c.id.startsWith('mcp-') ? this.connectButton(c) : null,
+        c.id === EMAIL_CONNECTOR ? this.emailButton(c, ready) : !ready && c.id.startsWith('mcp-') ? this.connectButton(c) : null,
         toggle
       ),
       h(
@@ -237,22 +241,92 @@ export class ConnectorsPage {
               rows
             );
           }),
-        h('div', { class: 'tool-list-foot' }, h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void this.load().then(() => toast('Tools refreshed.')) } }, icon('retry', 14), 'Refresh tools'))
+        h(
+          'div',
+          { class: 'tool-list-foot' },
+          this.disconnectButton(c, ready),
+          c.id.startsWith('mcp-') ? this.removeButton(c) : null,
+          h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void this.load().then(() => toast('Tools refreshed.')) } }, icon('retry', 14), 'Refresh tools')
+        )
       )
     );
     return details;
   }
 
-  /** Starts the connector's sign-in (OAuth in the browser) or connection. */
+  /** Starts the connector's sign-in (OAuth in the browser) or connection, which can be cancelled. */
   private connectButton(c: ConnectorManifest): HTMLElement {
     const button = h('button', { class: 'btn btn-secondary btn-sm' }, 'Connect');
+    const cancel = h('button', { class: 'btn btn-secondary btn-sm', hidden: true }, 'Cancel');
+    let attempt: string | null = null;
     button.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
+      attempt = newId();
       button.textContent = 'Connecting…';
+      button.disabled = true;
+      cancel.hidden = false;
       try {
-        await call('connect_connector', { connectorId: c.id });
+        await reported(api.connectConnector(c.id, attempt));
         toast(`${c.display_name} connected.`);
+      } catch {
+        // Already shown.
+      }
+      attempt = null;
+      await this.load();
+    });
+    cancel.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (attempt) void reported(api.cancelConnection(c.id, attempt)).catch(shown);
+    });
+    return h('span', { class: 'connector-actions' }, button, cancel);
+  }
+
+  /** Opens the Email connector's server settings. */
+  private emailButton(c: ConnectorManifest, ready: boolean): HTMLElement {
+    return h(
+      'button',
+      {
+        class: 'btn btn-secondary btn-sm',
+        on: {
+          click: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void openEmailSetup(c).then(() => this.load());
+          },
+        },
+      },
+      ready || c.auth?.config ? 'Settings' : 'Set up'
+    );
+  }
+
+  /** Forgets what the connector signed in with: tokens, keys, or the Email account and password. */
+  private disconnectButton(c: ConnectorManifest, ready: boolean): HTMLElement | null {
+    if (!c.capabilities?.credentials || !(ready || c.auth?.config)) return null;
+    const button = h('button', { class: 'btn btn-danger btn-sm' }, 'Disconnect');
+    button.addEventListener('click', async () => {
+      const body = c.id === EMAIL_CONNECTOR ? 'The account’s settings and its password are deleted from this device.' : 'Its stored sign-in, tokens and keys are deleted from this device. Connect again to use it.';
+      if (!(await confirmDialog(`Disconnect ${c.display_name}?`, body, 'Disconnect'))) return;
+      try {
+        await reported(api.disconnectConnector(c.id));
+        toast(`${c.display_name} disconnected.`);
+      } catch {
+        // Already shown.
+      }
+      await this.load();
+    });
+    return button;
+  }
+
+  /** Removes an MCP server, with its stored secrets and the tools it listed. */
+  private removeButton(c: ConnectorManifest): HTMLElement {
+    const button = h('button', { class: 'btn btn-danger btn-sm' }, icon('trash', 14), 'Remove');
+    button.addEventListener('click', async () => {
+      if (!(await confirmDialog(`Remove ${c.display_name}?`, 'The server, its stored credentials and its tool settings are deleted. You can add it again later.', 'Remove'))) return;
+      try {
+        await reported(api.removeMcpServer(c.id.replace(/^mcp-/, '')));
+        openConnectors.delete(c.id);
+        toast(`${c.display_name} removed.`);
       } catch {
         // Already shown.
       }
