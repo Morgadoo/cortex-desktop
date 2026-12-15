@@ -2,7 +2,9 @@ import CATALOG from './connector-catalog.json';
 import EXPERIMENTAL_CONNECTOR_PRESETS from './experimental-connector-presets.json';
 
 /**
- * Public description of the connectors this app knows how to set up.
+ * Public description of the connectors this app knows how to set up: only servers that run on
+ * this device or are open source and can be self-hosted, so no entry depends on a proprietary
+ * service.
  *
  * Shared by the settings page and the connector bridge, so the web app sees the same
  * categories the settings page groups by. Holds display data only: anything needed to
@@ -10,7 +12,7 @@ import EXPERIMENTAL_CONNECTOR_PRESETS from './experimental-connector-presets.jso
  * must never be added here, because the bridge hands this catalog to the Lumo web app.
  */
 
-export type ConnectorCategoryId = 'device' | 'communication' | 'files' | 'work' | 'sales' | 'finance' | 'support' | 'recruiting' | 'observability' | 'data' | 'developer' | 'compliance' | 'research' | 'home' | 'custom';
+export type ConnectorCategoryId = 'device' | 'communication' | 'observability' | 'developer' | 'research' | 'custom';
 
 export interface ConnectorCategory {
   id: ConnectorCategoryId;
@@ -29,23 +31,19 @@ export interface ConnectorCatalogEntry {
   description: string;
   /** Endpoint of an HTTP MCP server. */
   url?: string;
+  /** How an HTTP server signs in; OAuth when absent. */
+  auth?: 'oauth' | 'none';
+  /** Program and arguments of a local (stdio) MCP server. */
+  command?: string;
+  args?: string[];
 }
 
 export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
   { id: 'device', label: 'This device' },
   { id: 'communication', label: 'Communication' },
-  { id: 'files', label: 'Files & storage' },
-  { id: 'work', label: 'Work & projects' },
-  { id: 'sales', label: 'Sales & CRM' },
-  { id: 'finance', label: 'Finance' },
-  { id: 'support', label: 'Support' },
-  { id: 'recruiting', label: 'Recruiting' },
   { id: 'observability', label: 'Observability' },
-  { id: 'data', label: 'Data & analytics' },
   { id: 'developer', label: 'Developer tools' },
-  { id: 'compliance', label: 'Compliance' },
   { id: 'research', label: 'Research' },
-  { id: 'home', label: 'Home & entertainment' },
   { id: 'custom', label: 'Custom' },
 ];
 
@@ -66,4 +64,5 @@ export const categoryOf = (id: string): ConnectorCategoryId => CATALOG_BY_ID.get
 export const SETTINGS_CONNECTOR_TAB_PREFIX = 'connectors/';
 
 /** Experimental presets stay hidden unless the frontend flag is enabled. */
-export const getFeaturedMcpServers = (experimentalConnectors: boolean): ConnectorCatalogEntry[] => FEATURED_MCP_SERVERS.filter((entry) => experimentalConnectors || !EXPERIMENTAL_CONNECTOR_PRESETS.includes(entry.server_id ?? ''));
+export const getFeaturedMcpServers = (experimentalConnectors: boolean): ConnectorCatalogEntry[] =>
+  FEATURED_MCP_SERVERS.filter((entry) => experimentalConnectors || !(EXPERIMENTAL_CONNECTOR_PRESETS as string[]).includes(entry.server_id ?? ''));

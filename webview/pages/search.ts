@@ -1,8 +1,8 @@
 /**
  * Cortex desktop: the quick-ask window.
  *
- * Takes a question and hands it to the main window via `inject_search`, then hides itself.
- * The shell keeps the question and the web app redeems it through `bridges/quick-ask.ts`.
+ * Takes a question and hands it to the main window via `inject_search`, then hides itself; the
+ * main window starts a new conversation with it.
  */
 import { logError } from '../shared/logger';
 import { tauriInvoke } from '../shared/tauri';

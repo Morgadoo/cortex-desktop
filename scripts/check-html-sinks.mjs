@@ -16,15 +16,13 @@ const webview = join(root, 'webview');
 
 // The sanitising module, the only file allowed to write HTML. Paths relative to webview/.
 const ALLOWED = new Set(['pages/app/ui/markdown.ts']);
-// Frozen JavaScript kept as a reference (see scripts/build-webview.mjs); not interface code.
-const SKIPPED = new Set(['pages/settings/index.js']);
 
 const SINK = /\.(?:inner|outer)HTML\s*\+?=(?!=)|\binsertAdjacentHTML\s*\(|\bdocument\.write(?:ln)?\s*\(/;
 
 const files = readdirSync(webview, { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile() && /\.(ts|js|mjs)$/.test(e.name))
   .map((e) => relative(webview, join(e.parentPath, e.name)).split('\\').join('/'))
-  .filter((f) => !ALLOWED.has(f) && !SKIPPED.has(f))
+  .filter((f) => !ALLOWED.has(f))
   .sort();
 
 const found = [];

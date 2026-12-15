@@ -106,11 +106,10 @@ from a clipped first line.
   layer (connecting a model, embedding, transcribing) is reached from the app, the CLI and the
   local API with no app state to carry it. The script tools' signing record stays one per process
   for the same reason as a security check: there must be one record per data folder.
-- Of the ten HTTP clients still counted, two are the helper itself and one is in a test. Five are
-  built in place on purpose: web search sends a full browser user agent, crash reports send
-  Sentry's headers, the Luminance connector turns redirects off, the HEX image server is local
-  and skips the proxy, and model downloads set only a connect timeout. The MCP OAuth client is
-  handed to the auth library, and the hosted sign-in (`browser_login.rs`, `hosted` builds only)
+- Of the nine HTTP clients still counted, two are the helper itself and one is in a test. Four
+  are built in place on purpose: web search sends a full browser user agent, the Luminance
+  connector turns redirects off, the HEX image server is local and skips the proxy, and model
+  downloads set only a connect timeout. The MCP OAuth client is handed to the auth library, and the hosted sign-in (`browser_login.rs`, `hosted` builds only)
   is left as it is.
 
 **Found on the way**: a DeepSeek model behind an OpenAI-compatible gateway got a 404, because

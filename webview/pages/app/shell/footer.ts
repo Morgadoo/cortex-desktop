@@ -1,5 +1,6 @@
 /** The sidebar's footer: the account menu, what is new, and the way to usage and settings. */
 import { api } from '../core/api';
+import { compactCount } from '../core/format';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, popover } from '../ui/overlay';
@@ -41,7 +42,7 @@ export function openWhatsNew() {
     h(
       'div',
       { class: 'dialog-small wide whats-new' },
-      modalHeader(`What's new in Cortex ${window.lumoDesktopVersion ?? ''}`, close, { flush: true }),
+      modalHeader(`What's new in Cortex ${window.cortexVersion ?? ''}`, close, { flush: true }),
       WHATS_NEW.map((section) =>
         h(
           'section',
@@ -90,8 +91,7 @@ export function renderFooter(): HTMLElement {
     void api
       .usageMonth()
       .then((u) => {
-        const tokens = u.tokens >= 1_000_000 ? `${(u.tokens / 1_000_000).toFixed(1)}M` : `${Math.round(u.tokens / 1000)}k`;
-        clear(usage, h('span', { class: 'muted' }, 'This month'), h('span', {}, `${tokens} tokens${u.cost > 0 ? ` · $${u.cost.toFixed(2)}` : ''} · ${u.runs} chats`));
+        clear(usage, h('span', { class: 'muted' }, 'This month'), h('span', {}, `${compactCount(u.tokens)} tokens${u.cost > 0 ? ` · $${u.cost.toFixed(2)}` : ''} · ${u.runs} chats`));
       })
       .catch(() => clear(usage));
     const themeBtn = (t: 'light' | 'dark' | 'system', ic: string) =>
@@ -176,7 +176,7 @@ export function renderFooter(): HTMLElement {
         h('div', { class: 'menu-sep' }),
         usage,
         h('div', { class: 'theme-row' }, themeBtn('light', 'sun'), themeBtn('dark', 'moon'), themeBtn('system', 'monitor')),
-        h('div', { class: 'menu-foot muted' }, `Cortex ${window.lumoDesktopVersion ?? ''} · open source, GPL-3.0`)
+        h('div', { class: 'menu-foot muted' }, `Cortex ${window.cortexVersion ?? ''} · open source, GPL-3.0`)
       ),
       'above'
     );

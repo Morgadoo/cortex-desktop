@@ -1,8 +1,7 @@
 # User journeys
 
 The real app, a real model, driven like a user would: through `tauri-driver` (WebDriver) under a
-virtual display. Unlike `e2e/` above it, which checks the hosted bridge contract, these check what a
-person sees in the native app.
+virtual display. They check what a person sees in the native app.
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)

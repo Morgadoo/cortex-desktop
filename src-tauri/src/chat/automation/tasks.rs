@@ -933,7 +933,7 @@ mod tests {
 mod timing_tests {
     use super::*;
 
-    /// Time-based tasks are timed by the same engine as the web app's schedules.
+    /// Time-based tasks are timed by the schedules engine (schedules.rs).
     #[test]
     fn tasks_and_schedules_share_one_timing_engine() {
         if iana_time_zone::get_timezone().is_err() {

@@ -171,7 +171,8 @@ async function startWake() {
 
 declare global {
   interface Window {
-    lumoDesktopVersion?: string;
+    /** The app version, set by main_window.rs before the page loads. */
+    cortexVersion?: string;
   }
 }
 

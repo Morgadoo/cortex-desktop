@@ -162,15 +162,8 @@ def main():
     row("Mutable process-wide statics", int(count.group(1)) if count else -1, statics.returncode == 0)
 
     handlers = (ROOT / "src-tauri/src/handlers.rs").read_text()
-    native = handlers.split('#[cfg(feature = "hosted")]')[0]
-    hosted = re.findall(r"crate::(schedules|skills)::\w+", native)
-    signin = re.findall(r"crate::browser_login::\w+", native)
-    row(
-        "Hosted-only commands in the default build",
-        len(hosted) + len(signin),
-        not hosted,
-        f"schedule/skill: {len(hosted)}; sign-in: {len(signin)} (kept, see the plan's departures)",
-    )
+    hosted = re.findall(r"crate::(schedules|skills|browser_login)::\w+", handlers)
+    row("Hosted-only commands in the default build", len(hosted), not hosted, "hosted mode was removed")
 
     generated = run(["python3", "scripts/generate-commands.py", "--check"])
     row("Hand edits to add a command", "1, plus a script", generated.returncode == 0)

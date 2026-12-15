@@ -7,8 +7,9 @@ use log::warn;
 
 pub const ATLASSIAN_MCP_URL: &str = "https://mcp.atlassian.com/v2/mcp";
 
-/// Mirrors the `mcp-atlassian` preset in `webview/pages/settings/index.js`. v2 grants only the
-/// scopes requested, and `offline_access` is what yields a refresh token.
+/// The scopes the hosted web app's settings page saved its `mcp-atlassian` preset with, which a
+/// migrated server gets. v2 grants only the scopes requested, and `offline_access` is what yields
+/// a refresh token.
 pub const ATLASSIAN_MCP_SCOPES: &[&str] = &[
     "read:me",
     "read:account",

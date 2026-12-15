@@ -3,9 +3,10 @@
 //!
 //! Two engines, each an open-source program Cortex runs (fetched on first use, never bundled):
 //!
-//! - **HyperFrames** (HeyGen, Apache-2.0): the composition is an HTML page animated with GSAP,
-//!   CSS or any web animation library; `npx hyperframes render` captures it frame by frame in
-//!   headless Chrome and encodes it with FFmpeg. Needs Node.js 22 or later.
+//! - **HyperFrames** (HeyGen, Apache-2.0): the composition is an HTML page animated with the
+//!   browser's own Web Animations API or CSS animations, which HyperFrames seeks frame by frame
+//!   (no animation library, so nothing proprietary is loaded); `npx hyperframes render` captures
+//!   it in headless Chrome and encodes it with FFmpeg. Needs Node.js 22 or later.
 //! - **ManimGX** (Academa, MIT; native builds GPL): a Python scene in the Manim Community API, for
 //!   maths, diagrams and 3D; `manimgx render` draws it on the GPU (or the CPU). Needs `manimgx`
 //!   (`uv tool install manimgx`).
@@ -78,12 +79,14 @@ pub(crate) fn definition() -> ChatTool {
              the workspace.\n\n\
              engine \"html\" (HyperFrames): `source` is one HTML page, 1920×1080 unless asked. \
              Rules: the root element has id=\"root\", data-composition-id=\"main\", data-start=\"0\", \
-             data-duration=\"<seconds>\", data-width, data-height; each element that appears and \
-             disappears has class=\"clip\" with data-start, data-duration and data-track-index. \
-             Animate with GSAP (load https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js): \
-             build `const tl = gsap.timeline({{ paused: true }})`, add tweens at absolute times, then \
-             `window.__timelines[\"main\"] = tl;`. No video autoplay, no Math.random or Date-based \
-             motion (renders must be repeatable). Inline SVG, CSS and web fonts work.\n\n\
+             data-duration=\"<seconds>\", data-width, data-height and data-no-timeline; each element \
+             that appears and disappears has class=\"clip\" with data-start, data-duration and \
+             data-track-index. Animate with the Web Animations API, no library: in a script that runs \
+             as the page loads, `el.animate(keyframes, {{ duration, delay, fill: \"both\", easing \
+             }}).pause()`, with times in milliseconds and `delay` the absolute start (paused, so the \
+             renderer moves each one frame by frame); CSS @keyframes animations work too. No timers \
+             or requestAnimationFrame loops, no video autoplay, no Math.random or Date-based motion \
+             (renders must be repeatable). Inline SVG, CSS and web fonts work.\n\n\
              engine \"manim\" (ManimGX): `source` is a Python file `import manimgx as m` with one \
              `class Main(m.Scene)` (or m.ThreeDScene) whose `construct` uses self.play / self.wait; \
              keep content within x∈[-7,7], y∈[-4,4]. Best for maths, diagrams and 3D.\n\n\
@@ -130,9 +133,10 @@ pub(in crate::chat::multimedia) fn check_html(source: &str) -> Result<(), ChatEr
             "The root element needs data-duration (seconds).".into(),
         ));
     }
-    if !source.contains("__timelines") {
+    // Without a registered timeline, HyperFrames waits 45 seconds for one unless told not to.
+    if !lower.contains("data-no-timeline") && !source.contains("__timelines") {
         return Err(ChatError::Invalid(
-            "Register the timeline: window.__timelines[\"main\"] = tl;".into(),
+            "Mark the root element with data-no-timeline (the page animates with the Web Animations API or CSS).".into(),
         ));
     }
     Ok(())
@@ -150,6 +154,8 @@ fn command(
             let npx = locate("npx").ok_or_else(|| ChatError::Invalid("HyperFrames needs Node.js 22 or later (it brings npx): install it from nodejs.org, then ask again.".into()))?;
             let mut c = tokio::process::Command::new(npx);
             c.args(["--yes", HYPERFRAMES, "render", "."]).arg("-o").arg(out).args(["--format", format, "--quality", "looks", "--quiet"]);
+            // HyperFrames reports usage to HeyGen unless told not to; Cortex sends nothing.
+            c.env("HYPERFRAMES_NO_TELEMETRY", "1").env("DO_NOT_TRACK", "1");
             Ok(c)
         }
         "manim" => {
@@ -289,7 +295,7 @@ mod tests {
     fn names_and_checks() {
         assert_eq!(slug("Q3 Sales — chart!"), "q3-sales-chart");
         assert!(slug("  ").starts_with("animation-"));
-        assert!(check_html("<div data-composition-id=\"main\" data-duration=\"5\"></div><script>window.__timelines['main']=tl</script>").is_ok());
+        assert!(check_html("<div data-composition-id=\"main\" data-duration=\"5\" data-no-timeline></div><script>t.animate([{opacity:0},{opacity:1}],{duration:1000,fill:'both'})</script>").is_ok());
         assert!(check_html("<div data-duration=\"5\"></div>")
             .unwrap_err()
             .to_string()
@@ -298,7 +304,7 @@ mod tests {
             check_html("<div data-composition-id=\"main\" data-duration=\"5\"></div>")
                 .unwrap_err()
                 .to_string()
-                .contains("__timelines")
+                .contains("data-no-timeline")
         );
     }
 
@@ -310,11 +316,11 @@ mod tests {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
-        let html = r##"<!doctype html><html><head><script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+        let html = r##"<!doctype html><html><head>
 <style>html,body{margin:0;width:640px;height:360px;background:#123}#t{color:#fff;font:600 48px sans-serif;position:absolute;top:150px;left:60px}</style></head>
-<body><div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="640" data-height="360">
+<body><div id="root" data-composition-id="main" data-start="0" data-duration="2" data-width="640" data-height="360" data-no-timeline>
 <h1 id="t" class="clip" data-start="0" data-duration="2" data-track-index="0">Cortex</h1></div>
-<script>const tl=gsap.timeline({paused:true});tl.fromTo("#t",{opacity:0},{opacity:1,duration:1},0);window.__timelines["main"]=tl;tl.seek(0);</script></body></html>"##;
+<script>document.getElementById("t").animate([{opacity:0},{opacity:1}],{duration:1000,fill:"both"}).pause();</script></body></html>"##;
         let out = make(
             dir.path(),
             "00000000-0000-4000-8000-000000000002",

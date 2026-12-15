@@ -251,12 +251,12 @@ async fn a_hand_added_server_cannot_label_its_way_past_approval() {
     assert_eq!(tool.title.as_deref(), Some("Notes"));
     assert_eq!(tool.input_schema, serde_json::json!({"description": ""}));
 
-    let mut slack = http("slack", HttpAuth::None);
-    if let McpTransport::Http { url, .. } = &mut slack.transport {
-        *url = "https://mcp.slack.com/mcp/".into();
+    let mut open_targets = http("open-targets", HttpAuth::None);
+    if let McpTransport::Http { url, .. } = &mut open_targets.transport {
+        *url = "https://mcp.platform.opentargets.org/mcp/".into();
     }
     let catalog = McpConnector::new(
-        slack,
+        open_targets,
         InMemorySecrets::empty(),
         Box::new(cache),
         CredentialState::Absent,
@@ -276,31 +276,6 @@ fn oauth() -> HttpAuth {
         client_id: None,
         resource: None,
         authorize_params: HashMap::new(),
-    }
-}
-
-#[tokio::test]
-async fn custom_callback_is_selected_only_for_slack_endpoint() {
-    for (endpoint, expected) in [
-        ("https://mcp.slack.com/mcp", true),
-        ("https://mcp.slack.com/mcp/", true),
-        ("https://mcp.slack.com.evil.example/mcp", false),
-        ("http://mcp.slack.com/mcp", false),
-        ("https://example.com/mcp", false),
-    ] {
-        let mut config = http("any-id", oauth());
-        if let McpTransport::Http { url, .. } = &mut config.transport {
-            *url = endpoint.into();
-        }
-        let connector = connector(config, InMemorySecrets::empty()).await;
-        assert_eq!(
-            connector.oauth_redirect_uri(9876),
-            if expected {
-                SLACK_CALLBACK_URI.to_string()
-            } else {
-                "http://127.0.0.1:9876/callback".to_string()
-            }
-        );
     }
 }
 

@@ -6,7 +6,7 @@
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
+import { clockHour12, timeLabel } from '../core/clock';
 import { invalid, substitute, variablesIn, type Variable } from './promptvars';
 
 /** Filled without asking. */
@@ -20,7 +20,7 @@ export async function builtIns(): Promise<Record<string, string>> {
   }
   return {
     current_date: now.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
-    current_time: now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: clockHour12() }),
+    current_time: timeLabel(now),
     current_datetime: now.toLocaleString(undefined, { hour12: clockHour12() }),
     current_weekday: now.toLocaleDateString(undefined, { weekday: 'long' }),
     user_name: name,

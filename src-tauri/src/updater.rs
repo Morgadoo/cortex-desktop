@@ -235,7 +235,7 @@ pub async fn check_and_prompt(app: &AppHandle) {
 }
 
 pub fn startup(app: &AppHandle) {
-    if crate::e2e_testing_enabled() || in_flatpak() {
+    if in_flatpak() {
         return;
     }
     // The user can turn the check at start off (Settings → General → Privacy).

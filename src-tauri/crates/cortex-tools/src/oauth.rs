@@ -1,21 +1,8 @@
-//! Loopback and deep-link OAuth callbacks.
-//!
-//! Deep links are matched to their pending state; rmcp validates CSRF/state
-//! during token exchange for both callback transports.
+//! The loopback OAuth callback: the browser hands the authorization code back to a listener on
+//! 127.0.0.1, and rmcp validates CSRF/state during the token exchange.
 use crate::error::AuthError;
 use std::collections::HashMap;
-use std::sync::OnceLock;
 use std::time::Duration;
-use tokio::sync::broadcast;
-
-pub const SLACK_CALLBACK_URI: &str = "proton-lumo://oauth/callback";
-type CallbackResult = Result<(String, String, Option<String>), AuthError>;
-fn callbacks() -> &'static broadcast::Sender<url::Url> {
-    // Process-wide: the system hands a sign-in's deep link to the process, which passes it on to
-    // whichever sign-in is waiting for it.
-    static CALLBACKS: OnceLock<broadcast::Sender<url::Url>> = OnceLock::new();
-    CALLBACKS.get_or_init(|| broadcast::channel(16).0)
-}
 
 /// Checks an authorization URL before it is handed to the system opener.
 ///
@@ -38,64 +25,6 @@ pub fn browser_url(raw: &str) -> Result<url::Url, AuthError> {
             "the server's authorization page must use https".into(),
         )),
     }
-}
-
-/// Subscribe before opening the browser; dropping the receiver cancels the waiter.
-pub struct DeepLinkCallback {
-    state: String,
-    receiver: broadcast::Receiver<url::Url>,
-}
-
-impl DeepLinkCallback {
-    pub fn register(auth_url: &str) -> Result<Self, AuthError> {
-        let url = url::Url::parse(auth_url).map_err(|e| AuthError::Failed(e.to_string()))?;
-        let state = url
-            .query_pairs()
-            .find(|(key, _)| key == "state")
-            .map(|(_, value)| value.into_owned())
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| AuthError::Failed("OAuth authorization URL missing state".into()))?;
-        Ok(Self {
-            state,
-            receiver: callbacks().subscribe(),
-        })
-    }
-
-    pub async fn wait(mut self) -> CallbackResult {
-        tokio::time::timeout(CALLBACK_TIMEOUT, async {
-            loop {
-                let url = match self.receiver.recv().await {
-                    Ok(url) => url,
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return Err(AuthError::Cancelled),
-                };
-                let params: HashMap<String, String> = url.query_pairs().into_owned().collect();
-                if params.get("state") != Some(&self.state) {
-                    continue;
-                }
-                if let Some(error) = params.get("error") {
-                    return Err(AuthError::Failed(error.clone()));
-                }
-                return params
-                    .get("code")
-                    .filter(|code| !code.is_empty())
-                    .map(|code| (code.clone(), self.state.clone(), params.get("iss").cloned()))
-                    .ok_or_else(|| AuthError::Failed("OAuth callback missing code".into()));
-            }
-        })
-        .await
-        .map_err(|_| AuthError::Cancelled)?
-    }
-}
-
-/// Consume the MCP route even when no login is pending, keeping it out of Proton sign-in.
-pub fn handle_deep_link(url: &url::Url) -> bool {
-    if url.scheme() != "proton-lumo" || url.host_str() != Some("oauth") || url.path() != "/callback"
-    {
-        return false;
-    }
-    let _ = callbacks().send(url.clone());
-    true
 }
 
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
@@ -284,44 +213,6 @@ mod tests {
             "not a url",
         ] {
             assert!(browser_url(refused).is_err(), "{refused}");
-        }
-    }
-
-    #[tokio::test]
-    async fn deep_link_matches_state_and_preserves_issuer() {
-        assert!(DeepLinkCallback::register("https://example.com/auth").is_err());
-        let state = uuid::Uuid::new_v4().to_string();
-        let callback =
-            DeepLinkCallback::register(&format!("https://example.com/auth?state={state}")).unwrap();
-        assert!(!handle_deep_link(
-            &url::Url::parse(&format!("proton-lumo://login?state={state}")).unwrap()
-        ));
-        assert!(handle_deep_link(
-            &url::Url::parse("proton-lumo://oauth/callback?state=unknown&code=bad").unwrap()
-        ));
-        assert!(handle_deep_link(
-            &url::Url::parse(&format!(
-                "{SLACK_CALLBACK_URI}?state={state}&code=valid&iss=https%3A%2F%2Fexample.com"
-            ))
-            .unwrap()
-        ));
-        assert_eq!(
-            callback.wait().await.unwrap(),
-            ("valid".into(), state, Some("https://example.com".into()))
-        );
-    }
-
-    #[tokio::test]
-    async fn deep_link_reports_provider_errors_and_missing_codes() {
-        for query in ["error=access_denied", ""] {
-            let state = uuid::Uuid::new_v4().to_string();
-            let callback =
-                DeepLinkCallback::register(&format!("https://example.com/auth?state={state}"))
-                    .unwrap();
-            handle_deep_link(
-                &url::Url::parse(&format!("{SLACK_CALLBACK_URI}?state={state}&{query}")).unwrap(),
-            );
-            assert!(callback.wait().await.is_err());
         }
     }
 

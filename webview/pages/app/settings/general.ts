@@ -18,7 +18,7 @@ import {
   setTemporaryByDefault,
   temporaryByDefault,
 } from '../core/state';
-import { card, switchInput } from '../ui/ui';
+import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
 import { call, invoke, reported, shown } from '../core/call';
@@ -143,7 +143,23 @@ export async function renderGeneral(content: HTMLElement) {
     await slackCard(),
     await discordCard(),
     await diagnosticsCard(),
-    shortcutsCard()
+    shortcutsCard(),
+    resetCard()
+  );
+}
+
+/**
+ * Starting over with tools and connectors (reset.rs): Cortex asks in a dialog of its own, then
+ * restarts and clears them before anything reads them. Chats and other settings stay.
+ */
+function resetCard(): HTMLElement {
+  return card(
+    h('h3', {}, 'Reset'),
+    row(
+      'Reset tool and connector configuration',
+      'Resets tool permissions, removes your MCP servers and connector settings with their saved credentials, and forgets the folders and shell access you allowed. Conversations, models and other settings stay. Cortex asks first, then restarts.',
+      button({ variant: 'danger', label: 'Reset and restart…', onClick: () => void call('reset_local_configuration').catch(shown) })
+    )
   );
 }
 
@@ -175,11 +191,10 @@ async function chatDefaultsCard(): Promise<HTMLElement> {
   );
 }
 
-/** What the app sends about itself, and a diagnostics file for bug reports that holds no content. */
+/** Update checks, and a diagnostics file for bug reports that holds no content. */
 async function diagnosticsCard(): Promise<HTMLElement> {
-  type Prefs = { errorReports: boolean; updateChecks: boolean; updateChannel: 'stable' | 'preview' };
-  const view = await invoke<{ prefs: Prefs; reportingBuilt: boolean }>('chat_diagnostics_prefs');
-  const prefs = view.prefs;
+  type Prefs = { updateChecks: boolean; updateChannel: 'stable' | 'preview' };
+  const prefs = await invoke<Prefs>('chat_diagnostics_prefs');
   const persist = () =>
     void call('chat_set_diagnostics_prefs', { prefs })
       .then(() => toast('Saved. Takes effect at the next start.'))
@@ -205,16 +220,8 @@ async function diagnosticsCard(): Promise<HTMLElement> {
         .catch(shown)
   );
   return card(
-    h('h3', {}, 'Error reports and updates'),
+    h('h3', {}, 'Updates and diagnostics'),
     h('p', { class: 'muted' }, 'Cortex sends nothing about you or your use. Conversations, files and keys stay on this computer; requests go only to the providers and services you set up.'),
-    row(
-      'Error reports',
-      view.reportingBuilt ? 'Send crash and error reports (no conversation content) to help fix problems. Off unless you turn it on.' : 'This build has no error reporting in it, so nothing is ever sent.',
-      switchInput(prefs.errorReports && view.reportingBuilt, (v) => {
-        prefs.errorReports = v;
-        persist();
-      })
-    ),
     row(
       'Check for updates at start',
       'Asks the update server whether a newer version exists. Check for Updates in the app menu works either way.',

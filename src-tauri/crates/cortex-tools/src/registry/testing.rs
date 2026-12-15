@@ -35,6 +35,8 @@ pub struct FakeConnector {
     /// Listed alongside `probe`; any other name is unknown to the registry.
     pub listed: Vec<String>,
     pub vetted: bool,
+    /// Whether every tool declares itself read-only.
+    pub read_only: bool,
     /// The policy every tool declares.
     pub declared: ToolPolicy,
     /// Appended to every tool's description, for a server that changes its tools.
@@ -56,6 +58,7 @@ impl FakeConnector {
             invoke_result: Mutex::new(Vec::new()),
             listed: Vec::new(),
             vetted: true,
+            read_only: false,
             declared: ToolPolicy::AutoApprove,
             revision: Arc::default(),
             state: Arc::new(FakeState::default()),
@@ -93,6 +96,11 @@ impl FakeConnector {
 
     pub fn listing(mut self, tools: &[&str]) -> Self {
         self.listed = tools.iter().map(|name| (*name).to_string()).collect();
+        self
+    }
+
+    pub fn read_only(mut self) -> Self {
+        self.read_only = true;
         self
     }
 
@@ -141,6 +149,7 @@ impl Connector for FakeConnector {
                 name: name.into(),
                 description: format!("{name}{}", self.revision.lock().unwrap()),
                 policy: self.declared,
+                read_only: self.read_only.then_some(true),
                 ..Default::default()
             })
             .collect()

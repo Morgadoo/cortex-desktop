@@ -2,49 +2,17 @@ use super::exposure::ApprovalReason;
 use super::registry::{ApprovalDecision, ApprovalGate};
 use crate::reporting::approval_failure;
 use async_trait::async_trait;
-use log::{info, warn};
+use log::info;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 
-const DEFAULT_APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
-const APPROVAL_TIMEOUT_ENV: &str = "CORTEX_APPROVAL_TIMEOUT_MS";
-
-fn parse_timeout_ms(raw: &str) -> Option<Duration> {
-    raw.trim()
-        .parse::<u64>()
-        .ok()
-        .filter(|ms| *ms > 0)
-        .map(Duration::from_millis)
-}
-
-fn approval_timeout() -> Duration {
-    static TIMEOUT: OnceLock<Duration> = OnceLock::new();
-    *TIMEOUT.get_or_init(|| {
-        if !crate::e2e_testing_enabled() {
-            return DEFAULT_APPROVAL_TIMEOUT;
-        }
-        let Ok(raw) = std::env::var(APPROVAL_TIMEOUT_ENV) else {
-            return DEFAULT_APPROVAL_TIMEOUT;
-        };
-        match parse_timeout_ms(&raw) {
-            Some(timeout) => {
-                info!("approval timeout set to {timeout:?}");
-                timeout
-            }
-            None => {
-                warn!(
-                    "ignoring invalid {APPROVAL_TIMEOUT_ENV}={raw:?}, using {DEFAULT_APPROVAL_TIMEOUT:?}"
-                );
-                DEFAULT_APPROVAL_TIMEOUT
-            }
-        }
-    })
-}
+/// How long a request waits for the user before it is denied.
+const APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Approval requests waiting for the user's answer, by request id. Held in Tauri's managed state;
 /// switching accounts denies everything pending.
@@ -135,7 +103,7 @@ impl ApprovalGate for InteractiveApprovalGate {
             approval_failure("Approval request emission failed");
         }
 
-        match tokio::time::timeout(approval_timeout(), rx).await {
+        match tokio::time::timeout(APPROVAL_TIMEOUT, rx).await {
             Ok(Ok(decision)) => decision,
             _ => {
                 approvals.cancel(&request_id);

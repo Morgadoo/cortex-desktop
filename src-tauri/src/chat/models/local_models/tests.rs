@@ -39,6 +39,35 @@ fn prompts_follow_each_models_format() {
         "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nBe brief.<|eot_id|>"
     ));
     assert!(llama.ends_with("<|start_header_id|>assistant<|end_header_id|>\n\n"));
+    let qwen3 = render(Template::Qwen3, &t);
+    assert!(qwen3.starts_with("<|im_start|>system\nBe brief.<|im_end|>\n"));
+    assert!(qwen3.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n"));
+}
+
+#[test]
+fn the_tokenizer_picks_the_chat_format() {
+    let llama3 = |t: &str| t == "<|start_header_id|>";
+    let chatml = |t: &str| t == "<|im_start|>";
+    assert_eq!(template_for("llama", llama3), Template::Llama3);
+    // SmolLM2: Llama's architecture, ChatML's tokens.
+    assert_eq!(template_for("llama", chatml), Template::ChatMl);
+    assert_eq!(template_for("qwen2", chatml), Template::ChatMl);
+    assert_eq!(template_for("qwen3", chatml), Template::Qwen3);
+}
+
+#[test]
+fn retired_models_stay_usable_while_downloaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = "llama-3.2-1b";
+    assert!(!offered(id));
+    assert!(list(dir.path()).iter().all(|v| v.id != id));
+    let model = dir.path().join(id);
+    std::fs::create_dir_all(&model).unwrap();
+    std::fs::write(model.join(".complete"), "").unwrap();
+    assert!(list(dir.path()).iter().any(|v| v.id == id && v.installed));
+    assert!(models(dir.path()).iter().any(|m| m.id == id));
+    remove(dir.path(), id).unwrap();
+    assert!(!installed(dir.path(), id));
 }
 
 #[test]
@@ -80,6 +109,7 @@ fn wav_files_become_16khz_mono() {
 }
 
 /// With a model downloaded (`CORTEX_TEST_MODELS=<local data dir>`): a real answer and its speed.
+/// `CORTEX_TEST_MODEL_ID` picks the model (Qwen 2.5 0.5B unless set).
 #[test]
 #[ignore]
 fn a_downloaded_model_answers() {
@@ -87,6 +117,7 @@ fn a_downloaded_model_answers() {
         return;
     };
     let root = Path::new(&dir).join("models");
+    let id = std::env::var("CORTEX_TEST_MODEL_ID").unwrap_or_else(|_| "qwen2.5-0.5b".into());
     let long_system = "You are a helpful assistant. ".repeat(
         std::env::var("CORTEX_TEST_SYSTEM_REPEAT")
             .ok()
@@ -100,7 +131,7 @@ fn a_downloaded_model_answers() {
     // Loaded once first, so the timing is of answering.
     generate(
         &root,
-        "qwen2.5-0.5b",
+        &id,
         &msgs[1..],
         &Params {
             temperature: Some(0.0),
@@ -115,7 +146,7 @@ fn a_downloaded_model_answers() {
     let mut text = String::new();
     let usage = generate(
         &root,
-        "qwen2.5-0.5b",
+        &id,
         &msgs,
         &Params {
             temperature: Some(0.0),

@@ -14,17 +14,15 @@
     "check:i18n": "node scripts/check-i18n.mjs",
     "format": "biome format --write",
     "lint": "biome check && node scripts/check-html-sinks.mjs && node scripts/check-import-cycles.mjs",
-    "test": "node scripts/test-webview.mjs && node --test scripts/*.test.mjs"
+    "test": "node scripts/test-webview.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
     "@tauri-apps/cli": "~2.12.6",
     "esbuild": "^0.28.1",
-    "semver": "^7.8.5",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@tauri-apps/plugin-autostart": "^2.5.1",
     "@tauri-apps/plugin-log": "^2.9.1",
     "dompurify": "^3.5.1",
     "katex": "^0.18.11",

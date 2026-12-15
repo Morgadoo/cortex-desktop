@@ -3,25 +3,19 @@
 node_modules
 src-tauri/target
 build/
-dmg/
-!src-tauri/dmg/
 
-
-# Build output: webview/ and the per-run E2E stub, built by scripts/build-webview.mjs and
-# e2e/build-stub.sh
+# Build output: webview/, built by scripts/build-webview.mjs
 src-tauri/dist/
 
-*.provisionprofile
+# Written by tauri-build on every build (the capability schemas the editor validates against)
+src-tauri/gen/schemas/
+
 *.cer
 *.p12
 
 # Updater signing keypair; the private half belongs in CI/secret storage only.
 *.key
 *.key.pub
-
-fastlane/report.xml
-fastlane/Preview.html
-fastlane/test_output
 
 # Local secrets
 .env
@@ -37,3 +31,6 @@ src-tauri/tauri.release.conf.json
 
 # Screenshots and results of e2e/user-journeys
 e2e/user-journeys/out/
+
+# Python's bytecode cache
+__pycache__/

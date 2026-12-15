@@ -27,9 +27,7 @@ use super::super::connector_state::ToolPolicy;
 use super::super::error::{AuthError, ToolError};
 use super::super::hidden_text;
 use super::super::icons::bundled_icon_data_uri;
-use super::super::oauth::{
-    bind_oauth_callback, browser_url, wait_for_oauth_callback, DeepLinkCallback, SLACK_CALLBACK_URI,
-};
+use super::super::oauth::{bind_oauth_callback, browser_url, wait_for_oauth_callback};
 use super::super::registry::{
     Connector, ConnectorDescriptor, Credentialed, Session, ToolDefinition,
 };
@@ -474,7 +472,7 @@ impl McpConnector {
                 &mut manager,
                 client_id,
                 scopes,
-                &self.oauth_redirect_uri(MCP_OAUTH_REDIRECT_PORTS[0]),
+                &Self::oauth_redirect_uri(MCP_OAUTH_REDIRECT_PORTS[0]),
             )
             .await
             .map_err(ToolError::ExecutionFailed)?;
@@ -767,7 +765,7 @@ pub async fn build_mcp_connectors(
         }
     }
     let mut connectors = Vec::with_capacity(configs.len());
-    for config in crate::feature_flags::filter_mcp_presets(app_handle, configs) {
+    for config in configs {
         connectors
             .push(McpConnector::from_config(config, secrets.clone(), app_handle, account).await);
     }

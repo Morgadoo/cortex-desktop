@@ -2,7 +2,7 @@
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
+import { timeLabel } from '../core/clock';
 import { characterCount } from '../core/format';
 import { modalHeader } from '../ui/ui';
 import { choice, json } from '../core/prefs';
@@ -339,7 +339,7 @@ export class LibrariesPage {
               { class: 'doc-row' },
               icon('folder', 16),
               h('span', { class: 'doc-name' }, f),
-              h('span', { class: 'muted' }, lib.syncedAt ? `synced ${new Date(lib.syncedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: clockHour12() })}` : ''),
+              h('span', { class: 'muted' }, lib.syncedAt ? `synced ${timeLabel(lib.syncedAt)}` : ''),
               h(
                 'button',
                 {

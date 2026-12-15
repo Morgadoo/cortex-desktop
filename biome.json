@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["webview/**/*.ts", "scripts/**/*.mjs", "scripts/**/*.js", "extension/**/*.js", "!webview/pages/settings/index.js", "!webview/pages/app/core/generated"]
+    "includes": ["webview/**/*.ts", "scripts/**/*.mjs", "scripts/**/*.js", "extension/**/*.js", "!webview/pages/app/core/generated"]
   },
   "formatter": {
     "enabled": true,
@@ -28,7 +28,7 @@
   },
   "overrides": [
     {
-      "includes": ["scripts/build-desktop-icons.mjs", "scripts/build-webview.mjs", "scripts/check-i18n.mjs", "scripts/generate-luminance-operations.mjs", "scripts/test-webview.mjs", "scripts/ui-strings.mjs"],
+      "includes": ["scripts/build-desktop-icons.mjs", "scripts/build-webview.mjs", "scripts/check-i18n.mjs", "scripts/test-webview.mjs", "scripts/ui-strings.mjs"],
       "javascript": {
         "formatter": {
           "semicolons": "asNeeded"

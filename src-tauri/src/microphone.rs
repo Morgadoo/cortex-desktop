@@ -1,17 +1,13 @@
-//! Microphone access for dictation, in the hosted web app or the native app's own page only.
+//! Microphone access for dictation, in the app's own page only.
 //!
 //! wry grants every media-capture request on macOS, whatever the origin or frame, and the
 //! Linux hook used to allow any audio request. Model-generated script runs on other origins
-//! (the artifact shell on lumo-api), so access is limited to the web app's own origin.
+//! (mini apps, pages in Cortex's browser), so access is limited to the app's own page.
 
-/// Whether a page at `url` may use the microphone: the exact `LUMO_URL` origin, and in the
-/// native app its own bundled page (for dictation in the composer). Mini apps run on the
-/// `cortexapp` scheme in sandboxed frames and never qualify.
+/// Whether a page at `url` may use the microphone: the app's own bundled page (for dictation in
+/// the composer). Mini apps run on the `cortexapp` scheme in sandboxed frames and never qualify.
 pub fn is_allowed(url: &url::Url) -> bool {
-    let hosted = crate::LUMO_URL
-        .parse::<url::Url>()
-        .is_ok_and(|cortex| cortex.origin() == url.origin());
-    hosted || (!crate::HOSTED_WEB_APP && is_app_page(url))
+    is_app_page(url)
 }
 
 /// Like `is_allowed`, also allowing the page as `tauri dev` serves it: from its own server
@@ -21,9 +17,7 @@ pub fn is_allowed(url: &url::Url) -> bool {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn is_allowed_in(url: &url::Url, dev_url: Option<&url::Url>) -> bool {
     is_allowed(url)
-        || (cfg!(debug_assertions)
-            && !crate::HOSTED_WEB_APP
-            && dev_url.is_some_and(|dev| dev.origin() == url.origin()))
+        || (cfg!(debug_assertions) && dev_url.is_some_and(|dev| dev.origin() == url.origin()))
 }
 
 /// The app's own bundled page: `tauri://localhost` on macOS and Linux, `http://tauri.localhost`
@@ -165,23 +159,13 @@ mod tests {
     use super::is_allowed;
 
     #[test]
-    fn only_the_web_app_origin_may_use_the_microphone() {
+    fn only_the_app_page_may_use_the_microphone() {
         let url = |s: &str| s.parse::<url::Url>().unwrap();
-        assert!(is_allowed(&url(crate::LUMO_URL)));
-        assert!(is_allowed(&url(&format!("{}/u/0/chat", crate::LUMO_URL))));
-
-        let api = crate::LUMO_URL.replace("//lumo.", "//lumo-api.");
-        assert!(!is_allowed(&url(&format!("{api}/lumo/v1/artifact-shell"))));
+        assert!(!is_allowed(&url("https://lumo.proton.me/u/0/chat")));
         assert!(!is_allowed(&url("https://evil.example/")));
-        // The native app's own page may dictate; nothing else on a local scheme may.
-        assert_eq!(
-            is_allowed(&url("tauri://localhost/index.html")),
-            !crate::HOSTED_WEB_APP
-        );
-        assert_eq!(
-            is_allowed(&url("http://tauri.localhost/index.html")),
-            !crate::HOSTED_WEB_APP
-        );
+        // The app's own page may dictate; nothing else on a local scheme may.
+        assert!(is_allowed(&url("tauri://localhost/index.html")));
+        assert!(is_allowed(&url("http://tauri.localhost/index.html")));
         assert!(!is_allowed(&url("cortexapp://localhost/app-id")));
         assert!(!is_allowed(&url("http://cortexapp.localhost/app-id")));
         assert!(!is_allowed(&url("http://tauri.localhost:8080/")));
@@ -193,7 +177,7 @@ mod tests {
         let dev = url("http://127.0.0.1:1430");
         assert_eq!(
             super::is_allowed_in(&url("http://127.0.0.1:1430/"), Some(&dev)),
-            cfg!(debug_assertions) && !crate::HOSTED_WEB_APP
+            cfg!(debug_assertions)
         );
         // Another local server, or no dev server at all, is not the app's page.
         assert!(!super::is_allowed_in(

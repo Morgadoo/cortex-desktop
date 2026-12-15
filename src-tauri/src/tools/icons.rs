@@ -16,16 +16,9 @@ fn bundled_icon_svg(connector_id: &str) -> Option<&'static [u8]> {
         "browser" => connector_icon!("browser.svg"),
         "bash" => connector_icon!("bash.svg"),
         "mcp-chrome-devtools" => connector_icon!("chrome-devtools.svg"),
-        "mcp-slack" => connector_icon!("slack.svg"),
-        "mcp-atlassian" => connector_icon!("atlassian.svg"),
-        "mcp-dropbox" => connector_icon!("dropbox.svg"),
-        "mcp-google-drive" => connector_icon!("google-drive.svg"),
-        "mcp-greenhouse" => connector_icon!("greenhouse.svg"),
-        "mcp-figma" => connector_icon!("figma.svg"),
         "mcp-grafana" => connector_icon!("grafana.svg"),
-        "mcp-zendesk" => connector_icon!("zendesk.svg"),
-        "proton_mail" => connector_icon!("proton-mail.svg"),
-        "luminance" => connector_icon!("luminance.svg"),
+        "mcp-open-targets" => connector_icon!("open-targets.svg"),
+        "proton_mail" => connector_icon!("email.svg"),
         _ => return None,
     };
     Some(svg)

@@ -4,22 +4,6 @@
 # windows.toml instead.
 
 [[permission]]
-identifier = "allow-account"
-description = "The Proton account the app is acting as. (src/account.rs)"
-commands.allow = [
-  "clear_active_account",
-  "is_account_signed_in",
-  "set_active_account",
-]
-
-[[permission]]
-identifier = "allow-browser-login"
-description = "Browser sign-in. (src/browser_login.rs)"
-commands.allow = [
-  "start_browser_login",
-]
-
-[[permission]]
 identifier = "allow-chat-commands-agents-commands"
 description = "Agents and workflows (src/chat/commands/agents_commands.rs)"
 commands.allow = [
@@ -71,7 +55,6 @@ commands.allow = [
   "chat_emoji_install",
   "chat_emoji_status",
   "chat_get_canvas",
-  "chat_image_server_models",
   "chat_link_preview",
   "chat_list_apps",
   "chat_list_canvases",
@@ -307,7 +290,6 @@ commands.allow = [
   "chat_discord",
   "chat_encryption_status",
   "chat_extraction",
-  "chat_reset_ui_translations",
   "chat_save_api_server",
   "chat_save_discord",
   "chat_save_slack",
@@ -424,43 +406,11 @@ commands.allow = [
 ]
 
 [[permission]]
-identifier = "allow-downloads"
-description = "Download identifiers restrict file-reveal requests to paths recorded by the native webview. (src/downloads.rs)"
-commands.allow = [
-  "reveal_download",
-]
-
-[[permission]]
-identifier = "allow-feature-flags"
-description = "Frontend-evaluated flags, kept in memory for this app session. (src/feature_flags.rs)"
-commands.allow = [
-  "get_desktop_feature_flags",
-  "set_desktop_feature_flags",
-]
-
-[[permission]]
 identifier = "allow-inapp-browser"
 description = "Cortex's own browser window (Vibe's integrated browser) (src/inapp_browser.rs)"
 commands.allow = [
   "browser_prefs",
   "set_browser_prefs",
-]
-
-[[permission]]
-identifier = "allow-notifications"
-description = "Native desktop notifications exposed to the authenticated main webview. (src/notifications.rs)"
-commands.allow = [
-  "desktop_notification_open_settings",
-  "desktop_notification_permission",
-  "desktop_notification_permission_state",
-  "desktop_notification_show",
-]
-
-[[permission]]
-identifier = "allow-pdf-export"
-description = "Native 'Download → PDF' for documents. (src/pdf_export.rs)"
-commands.allow = [
-  "export_pdf",
 ]
 
 [[permission]]
@@ -472,25 +422,6 @@ commands.allow = [
 ]
 
 [[permission]]
-identifier = "allow-quick-ask"
-description = "Quick-ask handoff from the search window to the web app. (src/quick_ask.rs)"
-commands.allow = [
-  "take_quick_ask",
-]
-
-[[permission]]
-identifier = "allow-schedules-bridge"
-description = "Exposes Tauri commands for the main webview to connect to the local scheduler, synchronize schedule timings, retrieve queued runs, and report execution statuses. (src/schedules/bridge.rs)"
-commands.allow = [
-  "schedule_connect",
-  "schedule_pending",
-  "schedule_replace",
-  "schedule_report_status",
-  "schedule_run_now",
-  "schedule_unsettled",
-]
-
-[[permission]]
 identifier = "allow-settings-commands"
 description = "Commands of this file. (src/settings/commands.rs)"
 commands.allow = [
@@ -499,45 +430,14 @@ commands.allow = [
 ]
 
 [[permission]]
-identifier = "allow-settings-window"
-description = "The settings page, a child webview stacked over the web app inside the main window. (src/settings/window.rs)"
-commands.allow = [
-  "close_settings_window",
-  "open_settings_window",
-  "take_pending_settings_tab",
-]
-
-[[permission]]
-identifier = "allow-skills"
-description = "Disposable plaintext runtime copies of encrypted skills. (src/skills.rs)"
-commands.allow = [
-  "skill_cache_retain",
-  "skill_execute_script",
-  "skill_sync_bundle",
-]
-
-[[permission]]
-identifier = "allow-theme"
-description = "Commands of this file. (src/theme.rs)"
-commands.allow = [
-  "get_web_theme",
-  "report_web_theme",
-]
-
-[[permission]]
 identifier = "allow-tools-commands"
-description = "Commands of this file. (src/tools/commands.rs)"
+description = "The connector commands of the native page's Connectors and Settings (src/tools/commands.rs)"
 commands.allow = [
   "cancel_connector_connection",
   "connect_connector",
   "disconnect_connector",
-  "get_builtin_tools",
   "get_tool_registry",
-  "invoke_tool",
-  "is_secure_storage_available",
-  "list_mcp_servers",
   "pick_directory",
-  "register_schedule_execution_context",
   "remove_mcp_server",
   "respond_tool_approval",
   "save_mcp_server",

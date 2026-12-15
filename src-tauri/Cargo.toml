@@ -97,8 +97,6 @@ schemars = { version = "1.0", features = ["chrono04"] }
 open = "5.3.2"
 url = { workspace = true }
 rmcp = { version = "=3.12.0", features = ["client", "transport-child-process", "transport-io", "transport-streamable-http-client-reqwest", "auth", "reqwest"] }
-# The spawner rmcp already uses; named here so its Windows job-object wrapper is reachable.
-process-wrap = { version = "10.0", features = ["tokio1"] }
 scraper = "0.22"
 rand = "0.9.5"
 async-imap = { version = "0.11.3", default-features = false, features = ["runtime-tokio"] }
@@ -106,13 +104,14 @@ lettre = { version = "0.11.26", default-features = false, features = ["builder",
 mail-parser = "0.11.5"
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
+# The system trust store, as lettre already checks SMTP certificates with; here for IMAP.
+rustls-platform-verifier = "0.7"
 futures = "0.3"
 chrono = { workspace = true }
 chrono-tz = "0.10.4"
 iana-time-zone = "0.1"
 log = { workspace = true }
 croner = "4.0.1"
-sentry = { version = "0.49", default-features = false, features = ["backtrace", "debug-images", "panic", "reqwest", "rustls"] }
 tauri-plugin-autostart = "^2.5.1"
 tauri-plugin-deep-link = "^2"
 tauri-plugin-dialog = "^2.4.0"
@@ -134,13 +133,6 @@ ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
 
 [features]
 test-utils = []
-# The original Lumo Desktop: the main window loads the hosted Lumo web app, which talks to Rust
-# through the bridges in webview/bridges/ (connectors, schedules, skills, PDF export). Off in
-# the native Cortex app, which then compiles none of it.
-hosted = ["cortex-tools/hosted"]
-# The WebDriver suite in e2e/: the bridges and their Rust side, driven through a stub page.
-# CORTEX_E2E_TESTING is honoured only in builds with this feature.
-e2e = ["hosted"]
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
 typescript = ["dep:ts-rs", "cortex-kernel/typescript", "cortex-store/typescript"]
 
@@ -154,20 +146,17 @@ keyring = { version = "3.6.2", features = ["apple-native", "sync-secret-service"
 security-framework = "3"
 block = "0.1"
 cocoa = "0.25"
-mac-usernotifications = "0.3.1"
 objc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 libc = "0.2"
-notify-rust = "4.18.2"
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 
 [target.'cfg(windows)'.dependencies]
-webview2-com = "0.19"
-# Pinned to the version process-wrap already pulls in, so the build keeps one copy.
-windows = { version = "0.62.2", features = ["UI_Notifications", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
+# Pinned to the version cortex-tools' process-wrap pulls in, so the build keeps one copy.
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 cortex-tools = { workspace = true, features = ["test-utils"] }

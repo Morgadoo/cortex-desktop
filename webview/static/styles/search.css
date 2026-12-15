@@ -112,8 +112,8 @@ body {
     font-family: inherit;
     font-size: 15px;
     color: var(--cortex-on-solid);
-    background: var(--cortex-purple);
-    border: 1px solid var(--cortex-purple);
+    background: var(--cortex-accent);
+    border: 1px solid var(--cortex-accent);
     border-radius: var(--cortex-radius-sm);
     padding: 0;
     cursor: pointer;
@@ -121,8 +121,8 @@ body {
 }
 
 .enter-key:hover {
-    background: var(--cortex-purple-hover);
-    border-color: var(--cortex-purple-hover);
+    background: var(--cortex-accent-hover);
+    border-color: var(--cortex-accent-hover);
 }
 
 .enter-key:active {
@@ -130,7 +130,7 @@ body {
 }
 
 .enter-key:focus-visible {
-    outline: 2px solid var(--cortex-purple-ring);
+    outline: 2px solid var(--cortex-accent-ring);
     outline-offset: 2px;
 }
 

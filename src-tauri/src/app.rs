@@ -11,15 +11,10 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 use crate::settings::{self, load_device_settings, DeviceSettings};
 use crate::tools::{self, registry::ToolRegistry};
-use crate::{
-    account, browser_login, chat, downloads, main_window, quick_ask, reporting, reset, theme, tray,
-    updater, webview,
-};
+use crate::{account, chat, main_window, quick_ask, reset, tray, updater, webview};
 
 pub fn run() {
     before_any_window();
-    // The guard must outlive the event loop to prevent premature client shutdown.
-    let _sentry = reporting::init();
     tauri::Builder::default()
         .invoke_handler(|invoke| {
             let app = invoke.message.webview().app_handle().clone();
@@ -130,7 +125,6 @@ fn serve_app_uri(
 
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(updater::UpdateState::default());
-    app.manage(downloads::Downloads::default());
     app.manage(crate::dictation::Dictation::default());
     app.manage(chat::recorder::Recorder::default());
     if let Ok(dir) = app.path().app_local_data_dir() {
@@ -163,16 +157,6 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         Err(e) => error!("connector secrets will not load: {e}"),
     }
     chat::commands::setup(app);
-    #[cfg(feature = "hosted")]
-    {
-        app.manage(crate::skills::SkillCache::new(
-            app.path().app_cache_dir()?.join("skill-runtime"),
-            app.state::<account::ActiveAccount>().get(),
-        ));
-        app.manage(crate::schedules::coordinator::ScheduleCoordinator::start(
-            app.handle(),
-        ));
-    }
     handle_deep_links(app);
     set_up_tools(app);
 
@@ -182,9 +166,6 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     });
     set_launch_at_startup(app, &settings)?;
 
-    if crate::HOSTED_WEB_APP || crate::e2e_testing_enabled() {
-        app.add_capability(main_window::web_app_capability(crate::LUMO_URL)?)?;
-    }
     main_window::build(app)?;
     handle_shortcuts(app)?;
     #[cfg(target_os = "macos")]
@@ -192,7 +173,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         crate::unhandled_keys::install();
         app.set_activation_policy(tauri::ActivationPolicy::Regular);
     }
-    register_quick_ask_shortcut(app, &settings)?;
+    register_quick_ask_shortcut(app, &settings);
     start_background_services(app.handle())?;
     Ok(())
 }
@@ -232,25 +213,15 @@ fn report_failed_reset(app: &App, message: String) {
 
 /// The state the windows and the account share, and which account the app acts as.
 fn manage_window_state(app: &App) {
-    app.manage(browser_login::PendingHandoff::default());
-    app.manage(webview::LoginPage::default());
-    app.manage(settings::window::PendingSettingsTab::default());
-    app.manage(theme::WebTheme::default());
-    app.manage(quick_ask::PendingQuickAsk::default());
     app.manage(account::ActiveAccount::default());
-    app.manage(crate::feature_flags::DesktopFeatureFlags::default());
     app.manage(tools::approvals::PendingApprovals::default());
     app.manage(tools::ConnectorsChanged::default());
     app.manage(webview::LinkPrompt::default());
-    if crate::e2e_testing_enabled() {
-        account::seed_e2e_account(&app.state::<account::ActiveAccount>());
-    } else if !crate::HOSTED_WEB_APP {
-        account::seed_local_account(&app.state::<account::ActiveAccount>());
-    }
+    account::seed_local_account(&app.state::<account::ActiveAccount>());
 }
 
 /// Links into the app (`cortex://new?prompt=…`): kept until the page takes them, and announced in
-/// case it is already open. Other links are OAuth callbacks or the hosted sign-in's.
+/// case it is already open. Other links are ignored.
 fn handle_deep_links(app: &App) {
     use tauri_plugin_deep_link::DeepLinkExt;
     app.manage(chat::links::PendingLink::default());
@@ -266,8 +237,8 @@ fn handle_deep_links(app: &App) {
         for url in event.urls() {
             if let Some(link) = chat::links::parse(&url) {
                 open_link(&handle, link);
-            } else if !tools::oauth::handle_deep_link(&url) {
-                browser_login::handle_deep_link(&handle, std::slice::from_ref(&url));
+            } else {
+                info!("ignored a link the app does not handle: {}", url.scheme());
             }
         }
     });
@@ -341,18 +312,18 @@ fn handle_shortcuts(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn register_quick_ask_shortcut(
-    app: &App,
-    settings: &DeviceSettings,
-) -> Result<(), Box<dyn std::error::Error>> {
+/// A shortcut another program already holds only costs the quick-ask key, so it is logged
+/// rather than stopping the app from starting.
+fn register_quick_ask_shortcut(app: &App, settings: &DeviceSettings) {
     if settings.search_shortcut_enabled {
         let shortcut = settings
             .search_shortcut
             .parse::<Shortcut>()
             .unwrap_or_else(|_| Shortcut::new(Some(Modifiers::CONTROL), Code::KeyL));
-        app.handle().global_shortcut().register(shortcut)?;
+        if let Err(e) = app.handle().global_shortcut().register(shortcut) {
+            warn!("could not register the quick-ask shortcut {shortcut}: {e}");
+        }
     }
-    Ok(())
 }
 
 /// What runs alongside the window: dictation, sync, share links, chat platforms, the tray and
@@ -370,8 +341,6 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
 }
 
 fn on_event(app: &AppHandle, event: tauri::RunEvent) {
-    // Used on macOS and in hosted builds.
-    let _ = &app;
     #[cfg(target_os = "macos")]
     if matches!(event, tauri::RunEvent::Reopen { .. }) {
         if let Err(e) = main_window::show(app) {
@@ -382,17 +351,6 @@ fn on_event(app: &AppHandle, event: tauri::RunEvent) {
         // Background commands from coding sessions end with the app.
         if let Some(state) = app.try_state::<chat::ChatState>() {
             state.part::<chat::terminal::Terminals>().stop_all();
-        }
-        #[cfg(feature = "hosted")]
-        {
-            if let Some(cache) = app.try_state::<crate::skills::SkillCache>() {
-                cache.activate(None);
-            }
-            if let Some(coordinator) =
-                app.try_state::<crate::schedules::coordinator::ScheduleCoordinator>()
-            {
-                coordinator.shutdown();
-            }
         }
     }
 }

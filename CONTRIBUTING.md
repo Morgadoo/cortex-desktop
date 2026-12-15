@@ -34,10 +34,6 @@ python3 scripts/measure-plan.py --check
 python3 scripts/generate-commands.py --check
 ```
 
-If you touched the hosted web app's code (`webview/bridges/`, `src-tauri/src/schedules/`,
-`skills.rs`, `pdf_export.rs`), also run clippy and the tests with
-`--features cortex/test-utils,cortex/e2e`.
-
 Interface changes have few automated tests. Open the app and try what you changed, in the light
 and dark themes; the checklist in section 8 of
 [the improvement plan](docs/codebase-improvements-plan.md) covers the main flows.
@@ -83,7 +79,7 @@ These keep the code base easy to change; reviews hold changes to them.
 ## Reporting problems
 
 Open an issue with what you did, what you expected and what happened. Settings → General →
-Error reports and updates → Export diagnostics saves the app's log, which usually says why.
+Updates and diagnostics → Export diagnostics saves the app's log, which usually says why.
 
 ## Releases
 

@@ -132,9 +132,7 @@ const VIEWS = [
       await click('text=Appearance')(page);
     },
   ],
-  ['settings', 'settings.html', null],
   ['search', 'search.html', null],
-  ['login', 'login.html', null],
   ['dictate', 'dictate.html', null],
   ['record', 'record.html', null],
 ];

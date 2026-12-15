@@ -26,28 +26,23 @@ pub enum AuthMechanism {
     McpServer {
         transport: McpTransportInfo,
     },
-    ProtonBridge {
+    /// An IMAP/SMTP account. Serialized as `email`; nothing stores it, the settings page reads it.
+    Email {
         #[serde(skip_serializing_if = "Option::is_none")]
-        config: Option<ProtonBridgeInfo>,
-    },
-    Luminance {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        config: Option<LuminanceInfo>,
+        config: Option<EmailAccountInfo>,
     },
 }
 
-/// Where a Luminance connector points and how it signs in. Never carries the secrets.
+/// Where an email account's servers are and who signs in. Never carries the password.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LuminanceInfo {
-    pub instance_url: String,
-    pub auth: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProtonBridgeInfo {
+pub struct EmailAccountInfo {
+    pub imap_host: String,
     pub imap_port: u16,
+    pub smtp_host: String,
     pub smtp_port: u16,
     pub username: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
     pub imap_security: String,
     pub smtp_security: String,
 }

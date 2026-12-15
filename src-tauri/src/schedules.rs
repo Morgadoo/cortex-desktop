@@ -1,23 +1,17 @@
 //! Defines schedule timing and calculates due and upcoming occurrences, including timezone
 //! handling and missed-run policies for one-off, daily, weekly, and monthly schedules.
 
-#[cfg(any(feature = "hosted", test))]
+#[cfg(test)]
 use chrono::Duration;
 use chrono::{DateTime, Datelike, NaiveTime, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use croner::{errors::CronError, Cron};
 use serde::{Deserialize, Serialize};
 
-// The hosted web app's run queue. The timing engine above is also the native scheduler's
-// (`chat::tasks`), so it is always built.
-#[cfg(feature = "hosted")]
-pub mod bridge;
-#[cfg(feature = "hosted")]
-pub mod coordinator;
-#[cfg(feature = "hosted")]
-pub mod store;
-
-#[cfg(any(feature = "hosted", test))]
+// Catch-up planning (`Schedule::plan`) served the hosted web app's run queue and is now built
+// only for the tests: they pin down the recurrence rules (DST gaps and overlaps, weekday and
+// month boundaries) that `next_after`, the native scheduler's, shares with it.
+#[cfg(test)]
 const CATCH_UP_DAYS: i64 = 7;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,24 +47,6 @@ pub enum Timing {
     },
 }
 
-impl Timing {
-    /// Whether a recurring rule keeps its wall-clock cadence when its timezone changes.
-    #[cfg(feature = "hosted")]
-    fn same_local_cadence(&self, other: &Self) -> bool {
-        let mut left = self.clone();
-        let mut right = other.clone();
-        for timing in [&mut left, &mut right] {
-            match timing {
-                Self::Daily { timezone, .. }
-                | Self::Weekly { timezone, .. }
-                | Self::Monthly { timezone, .. } => timezone.clear(),
-                Self::Once { .. } => return false,
-            }
-        }
-        left == right
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MissedRunPolicy {
@@ -80,7 +56,7 @@ pub enum MissedRunPolicy {
 
 /// These three fields identify an occurrence across retries and redelivery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg(any(feature = "hosted", test))]
+#[cfg(test)]
 pub struct Occurrence {
     pub schedule_id: String,
     pub timing_revision: u64,
@@ -88,7 +64,7 @@ pub struct Occurrence {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-#[cfg(any(feature = "hosted", test))]
+#[cfg(test)]
 pub struct Plan {
     pub occurrences: Vec<Occurrence>,
     pub checked_through: DateTime<Utc>,
@@ -196,7 +172,7 @@ impl Schedule {
     /// Run-once selects the latest missed occurrence and accounts for the entire window.
     /// Catch-up returns oldest first, limited to seven days. Supported recurrences have at
     /// most one occurrence per local date, so there is no need for batch pagination yet.
-    #[cfg(any(feature = "hosted", test))]
+    #[cfg(test)]
     pub fn plan(
         &self,
         checked_through: DateTime<Utc>,
@@ -262,7 +238,7 @@ impl Schedule {
 }
 
 impl Rule {
-    #[cfg(any(feature = "hosted", test))]
+    #[cfg(test)]
     fn latest_between(
         &self,
         start: DateTime<Utc>,
@@ -290,7 +266,7 @@ impl Rule {
             .map_err(recurrence_error)
     }
 
-    #[cfg(any(feature = "hosted", test))]
+    #[cfg(test)]
     fn between(
         &self,
         start: DateTime<Utc>,

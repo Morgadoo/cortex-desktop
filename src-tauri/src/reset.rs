@@ -8,20 +8,16 @@ use super::{
     tools::auth::delete_account_secrets_blocking,
 };
 use std::{fs, io::ErrorKind, path::Path};
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 const RESET_MARKER: &str = "reset-pending";
 
+/// Settings → General → Reset: asks in a native dialog, which the page cannot answer for the
+/// user, then restarts and resets before anything reads the configuration.
 // IPC: own permission (see permissions/windows.toml)
 #[tauri::command]
-pub async fn reset_local_configuration(
-    app_handle: AppHandle,
-    webview: Webview,
-) -> Result<(), String> {
-    if webview.label() != crate::settings::window::LABEL {
-        return Err("Local configuration can only be reset from Settings".into());
-    }
+pub async fn reset_local_configuration(app_handle: AppHandle) -> Result<(), String> {
     let account = app_handle
         .state::<ActiveAccount>()
         .get()
@@ -29,8 +25,8 @@ pub async fn reset_local_configuration(
     let handle = app_handle.clone();
     let accepted = tauri::async_runtime::spawn_blocking(move || {
         handle.dialog()
-            .message("This resets tool permissions and removes connector configurations and saved credentials for your current account on this device. You’ll need to reconnect your connectors.\n\nCortex will restart.")
-            .title("Reset account configuration?")
+            .message("This resets tool permissions, removes your MCP servers and connector settings with their saved credentials, and forgets the folders and shell access you allowed, on this computer. Conversations, models and other settings stay. You’ll need to reconnect your connectors.\n\nCortex will restart.")
+            .title("Reset tool and connector configuration?")
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom(
                 "Reset and restart".into(), "Cancel".into(),

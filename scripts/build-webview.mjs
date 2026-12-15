@@ -4,12 +4,10 @@
 //
 //   webview/static/            →  dist/            pages, styles/ and images/, copied as they are
 //   webview/styles/app/        →  dist/styles/app.css   the app's stylesheet, by interface folder, joined in order.txt's order
-//   webview/{bridges,pages}/   →  dist/scripts/    one bundle per entry below
+//   webview/pages/             →  dist/scripts/    one bundle per entry below
 //
-// dist/ is gitignored and rebuilt every run, so it cannot drift from its sources. Some
-// bundles are include_str!'d into the binary; see src-tauri/src/main_window.rs. The E2E stub is
-// written into dist/ before this runs (e2e/build-stub.sh), so only the folders this script
-// owns are cleared.
+// dist/ is gitignored and rebuilt every run, so it cannot drift from its sources. Only the
+// folders this script owns are cleared.
 //
 // Types are not checked here: esbuild erases them. `npm run typecheck` is the gate.
 //
@@ -29,27 +27,13 @@ const scriptsDir = join(outDir, 'scripts')
 
 // "<source relative to webview/>": "<output name in dist/scripts/>", one bundle each.
 // A listed source that is missing is a build failure.
+// Each is loaded by one of the local pages in static/.
 const entries = {
-  // Injected into the remote Cortex page; see src-tauri/src/main_window.rs.
-  'bridges/settings-hotkey.ts': 'settings-hotkey.js',
-  'bridges/connectors.ts': 'connectors.js',
-  'bridges/account-identity.ts': 'account-identity.js',
-  'bridges/schedules.ts': 'schedules.js',
-  'bridges/notifications.ts': 'notifications.js',
-  'bridges/download-feedback.ts': 'download-feedback.js',
-  'bridges/skills.ts': 'skills.js',
-  'bridges/quick-ask.ts': 'quick-ask.js',
-  'bridges/theme-reporter.ts': 'theme-reporter.js',
-  // Loaded by the local pages in static/.
   'pages/app/shell/main.ts': 'app.js',
-  'pages/login.ts': 'login.js',
   'pages/search.ts': 'search.js',
   'pages/dictate.ts': 'dictate.js',
   'pages/record.ts': 'record.js',
   'pages/theme.ts': 'theme.js',
-  // Still JavaScript: extracted verbatim from settings.html, frozen as the reference
-  // for the React rewrite that replaces it.
-  'pages/settings/index.js': 'settings.js',
 }
 
 function fail(message) {
@@ -62,16 +46,6 @@ const isFile = (path) => existsSync(path) && statSync(path).isFile()
 
 if (!isDirectory(srcDir)) fail(`source directory not found at ${srcDir}`)
 if (!isDirectory(staticDir)) fail(`static directory not found at ${staticDir}`)
-
-// The embedded Cortex page cannot resolve settings-relative asset URLs.
-// Keys match the catalog's iconSrc values.
-const connectorIconsDir = join(staticDir, 'images', 'connectors')
-const connectorIcons = Object.fromEntries(
-  readdirSync(connectorIconsDir)
-    .sort()
-    .filter((file) => file.endsWith('.svg'))
-    .map((file) => [`images/connectors/${file}`, `data:image/svg+xml;base64,${readFileSync(join(connectorIconsDir, file)).toString('base64')}`])
-)
 
 const pairs = Object.entries(entries)
 for (const [sourceRel] of pairs) {
@@ -115,16 +89,6 @@ writeFileSync(
     .join('')
 )
 
-// Google's Desktop OAuth client for the Google connectors, from the environment (a CI secret or a
-// local .env) rather than the repository. Without both values the connectors ask for the user's own.
-const googleOAuthClient =
-  process.env.CORTEX_GOOGLE_OAUTH_CLIENT_ID && process.env.CORTEX_GOOGLE_OAUTH_CLIENT_SECRET
-    ? {
-        client_id: process.env.CORTEX_GOOGLE_OAUTH_CLIENT_ID,
-        client_secret: process.env.CORTEX_GOOGLE_OAUTH_CLIENT_SECRET,
-      }
-    : null
-
 try {
   await Promise.all(
     pairs.map(([sourceRel, outName]) =>
@@ -132,10 +96,6 @@ try {
         entryPoints: [join(srcDir, sourceRel)],
         outfile: join(scriptsDir, outName),
         bundle: true,
-        define: {
-          __CORTEX_CONNECTOR_ICONS__: JSON.stringify(connectorIcons),
-          __CORTEX_GOOGLE_OAUTH_CLIENT__: JSON.stringify(googleOAuthClient),
-        },
         format: 'iife',
         target: 'es2020',
         logLevel: 'warning',

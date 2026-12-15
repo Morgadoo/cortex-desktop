@@ -70,7 +70,11 @@ fn reading_mail_gates_outbound_tools_until_the_account_changes() {
 #[test]
 fn a_hand_added_server_taints_only_the_runs_that_offer_it() {
     let registry = ToolRegistry::new();
-    registry.register(FakeConnector::new("luminance").listing(&["get_matter"]));
+    registry.register(
+        FakeConnector::new("filesystem")
+            .listing(&["fs_read"])
+            .read_only(),
+    );
     registry.register(FakeConnector::new("mcp-slack").listing(&["post"]));
     registry.register(FakeConnector::new("mcp-notes").unvetted());
     let call = |connector: &str, tool: &str, run: &str, offered: &[String]| {
@@ -88,13 +92,13 @@ fn a_hand_added_server_taints_only_the_runs_that_offer_it() {
             },
         ))
     };
-    let without = ["luminance".to_string(), "mcp-slack".to_string()];
+    let without = ["filesystem".to_string(), "mcp-slack".to_string()];
     let with = [without.as_slice(), &["mcp-notes".to_string()]].concat();
 
-    assert!(call("luminance", "get_matter", "run-1", &without).is_ok());
+    assert!(call("filesystem", "fs_read", "run-1", &without).is_ok());
     assert!(call("mcp-slack", "post", "run-1", &without).is_ok());
 
-    assert!(call("luminance", "get_matter", "run-2", &with).is_ok());
+    assert!(call("filesystem", "fs_read", "run-2", &with).is_ok());
     assert!(matches!(
         call("mcp-slack", "post", "run-2", &with),
         Err(ToolError::AccessDenied(_))
@@ -258,7 +262,7 @@ fn dont_ask_again_on_a_card_auto_approves_but_never_overrides_untrusted_content(
     assert!(call(&registry, "browser", "fetch", exfil()).is_ok());
     assert!(
         !registry.is_always_allowed("browser", "fetch"),
-        "the web app answers cards, so only Settings can switch the gate off"
+        "a card answer never switches the gate off; only Settings can"
     );
 
     let registry = mail_and_browser(ApprovalDecision::Always);

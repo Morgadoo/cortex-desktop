@@ -13,11 +13,16 @@ export function fileSize(bytes: number): string {
   return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
 }
 
+/** A count in few characters, for tokens and the like: `800`, `12k`, `1.2M`. */
+export function compactCount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return String(n);
+}
+
 /** A length of text: `800 characters`, `12k characters`, `1.2M characters`. */
 export function characterCount(chars: number): string {
-  if (chars >= 1_000_000) return `${(chars / 1_000_000).toFixed(1)}M characters`;
-  if (chars >= 1000) return `${Math.round(chars / 1000)}k characters`;
-  return `${chars} characters`;
+  return `${compactCount(chars)} characters`;
 }
 
 /** Text made safe to put inside HTML, in element content or a quoted attribute. */

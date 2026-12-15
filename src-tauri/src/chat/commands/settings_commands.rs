@@ -187,11 +187,6 @@ pub fn chat_ui_languages() -> Vec<(String, String)> {
         .collect()
 }
 
-#[tauri::command]
-pub fn chat_reset_ui_translations(app: AppHandle, code: String) -> Result<(), String> {
-    crate::chat::ui_language::reset(&config_dir(&app)?, &code).map_err(String::from)
-}
-
 /// Encryption at rest: whether it is on, and how many files are sealed.
 #[tauri::command]
 pub async fn chat_encryption_status(
@@ -278,13 +273,14 @@ pub async fn chat_sync_now(app: AppHandle) -> Result<String, String> {
     Ok(report.summary())
 }
 
-/// What the app may send about itself, and whether this build can send error reports at all.
+/// The update preferences: whether to check at start, and which channel.
 #[tauri::command]
-pub fn chat_diagnostics_prefs(app: AppHandle) -> Result<serde_json::Value, String> {
-    let dir = crate::settings::get_config_dir(&app)?;
-    Ok(
-        serde_json::json!({ "prefs": crate::reporting::load_prefs(&dir), "reportingBuilt": crate::reporting::compiled_in() }),
-    )
+pub fn chat_diagnostics_prefs(
+    app: AppHandle,
+) -> Result<crate::reporting::DiagnosticsPrefs, String> {
+    Ok(crate::reporting::load_prefs(
+        &crate::settings::get_config_dir(&app)?,
+    ))
 }
 
 #[tauri::command]
