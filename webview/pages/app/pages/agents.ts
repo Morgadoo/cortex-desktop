@@ -4,6 +4,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { timeLabel } from '../core/clock';
+import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
 import { TasksPage } from './tasks';
@@ -693,7 +694,7 @@ export class AgentPage {
     clear(
       this.stats,
       stat(String(s?.runs ?? 0), 'conversations this month'),
-      stat(s ? `${Math.round(s.tokens / 1000)}k` : '0', 'tokens this month'),
+      stat(compactCount(s?.tokens ?? 0), 'tokens this month'),
       stat(s && s.cost > 0 ? `$${s.cost.toFixed(2)}` : '$0', agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month'),
       stat(agent.model ? agent.model.split('/').pop()! : 'Composer’s', agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
     );
