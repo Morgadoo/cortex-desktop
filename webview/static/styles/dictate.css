@@ -40,7 +40,7 @@ body {
 }
 
 .dictate-pill.busy .dictate-dot {
-    background: var(--cortex-purple);
+    background: var(--cortex-accent);
     animation-duration: 0.6s;
 }
 

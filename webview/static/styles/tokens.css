@@ -185,10 +185,10 @@ html[data-material="glass"][data-theme="light"] {
 
 /* Shared Cortex desktop UI tokens (search overlay, dictation, recording) */
 :root {
-    --cortex-purple: #6D4AFF;
-    --cortex-purple-hover: #5A3AE6;
-    --cortex-purple-ring: rgba(109, 74, 255, 0.22);
-    --cortex-accent-text: var(--cortex-purple);
+    --cortex-accent: #0F766E;
+    --cortex-accent-hover: #115E59;
+    --cortex-accent-ring: rgba(15, 118, 110, 0.22);
+    --cortex-accent-text: var(--cortex-accent);
 
     --cortex-bg: #FFFFFF;
 
@@ -214,11 +214,11 @@ html[data-material="glass"][data-theme="light"] {
 :root[data-theme="dark"] {
     color-scheme: dark;
 
-    /* Button fill stays deep enough for white labels (>= 4.5:1); purple text uses the lighter accent. */
-    --cortex-purple: #6D4AFF;
-    --cortex-purple-hover: #7556FF;
-    --cortex-purple-ring: rgba(139, 111, 255, 0.4);
-    --cortex-accent-text: #A994FF;
+    /* Button fill stays deep enough for white labels (>= 4.5:1); accent text uses the lighter teal. */
+    --cortex-accent: #0F766E;
+    --cortex-accent-hover: #14857A;
+    --cortex-accent-ring: rgba(45, 212, 191, 0.4);
+    --cortex-accent-text: #2DD4BF;
 
     --cortex-bg: #1E1A26;
 
