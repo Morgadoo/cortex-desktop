@@ -1,40 +1,22 @@
 /**
- * Cortex desktop: light/dark mode for the bundled pages (settings, search, login).
- *
- * Follows the hosted web app's theme as reported through `theme-reporter.ts`, and the OS
- * preference until the web app has reported. Loaded from <head> so `data-theme` is set before
+ * Light or dark for the small windows (quick ask, dictation, recording): the theme chosen in the
+ * main window's Settings → Appearance, read from the local storage they share, and the OS
+ * preference while that choice is "system". Loaded from <head> so `data-theme` is set before
  * first paint.
  */
-import { listen, tauriInvoke } from '../shared/tauri';
-
-type Theme = 'light' | 'dark';
+import { isDark, THEME_KEY, themePref } from './app/theme/stored-theme';
 
 (function () {
-  const media = window.matchMedia('(prefers-color-scheme: dark)');
-  let webTheme: Theme | null = null;
-
-  const isTheme = (value: unknown): value is Theme => value === 'light' || value === 'dark';
-
   const apply = () => {
-    document.documentElement.dataset.theme = webTheme ?? (media.matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = isDark(themePref.get()) ? 'dark' : 'light';
   };
 
   apply();
-  media.addEventListener('change', apply);
-
-  tauriInvoke<Theme | null>('get_web_theme')
-    .then((theme) => {
-      if (isTheme(theme)) {
-        webTheme = theme;
-        apply();
-      }
-    })
-    .catch(() => {});
-
-  void listen<unknown>('web-theme:changed', (payload) => {
-    if (isTheme(payload)) {
-      webTheme = payload;
-      apply();
-    }
-  }).catch(() => {});
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
+  // Fired in the other windows of the origin when the main window saves a new choice.
+  window.addEventListener('storage', (event) => {
+    if (event.key === THEME_KEY || event.key === null) apply();
+  });
+  // The pills stay loaded while hidden; reading again when shown covers a missed event.
+  window.addEventListener('focus', apply);
 })();

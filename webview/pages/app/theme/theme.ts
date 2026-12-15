@@ -1,18 +1,14 @@
 /** The light, dark or system theme: what is stored, and applying it with the accent and background tuned to it. */
 import { applyAppearance } from './appearance';
-import { choice } from '../core/prefs';
+import { isDark, type Theme, themePref } from './stored-theme';
 
-export type Theme = 'light' | 'dark' | 'system';
+export type { Theme };
 
 export function applyTheme(theme: Theme) {
-  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = isDark(theme) ? 'dark' : 'light';
   // The accent and background are tuned per theme, so they follow it.
   applyAppearance();
 }
-
-/** Unset or unreadable storage follows the system. */
-const themePref = choice<Theme>('theme', ['light', 'dark', 'system'], 'system');
 
 export function storedTheme(): Theme {
   return themePref.get();

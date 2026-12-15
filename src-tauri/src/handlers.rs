@@ -305,8 +305,6 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::reset::reset_local_configuration,
         crate::settings::commands::get_app_settings,
         crate::settings::commands::save_app_settings,
-        crate::theme::get_web_theme,
-        crate::theme::report_web_theme,
         crate::tools::commands::always_allow_tool,
         crate::tools::commands::cancel_connector_connection,
         crate::tools::commands::connect_connector,

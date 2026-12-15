@@ -19,7 +19,6 @@
     "deep-link:default",
     "allow-quick-ask-window",
     "allow-settings-commands",
-    "allow-theme",
     "allow-tools-commands"
   ]
 }

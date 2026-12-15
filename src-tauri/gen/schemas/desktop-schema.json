@@ -333,12 +333,6 @@
           "markdownDescription": "Commands of this file. (src/settings/commands.rs)"
         },
         {
-          "description": "Commands of this file. (src/theme.rs)",
-          "type": "string",
-          "const": "allow-theme",
-          "markdownDescription": "Commands of this file. (src/theme.rs)"
-        },
-        {
           "description": "The connector commands of the native page's Connectors and Settings (src/tools/commands.rs)",
           "type": "string",
           "const": "allow-tools-commands",

@@ -11,9 +11,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 use crate::settings::{self, load_device_settings, DeviceSettings};
 use crate::tools::{self, registry::ToolRegistry};
-use crate::{
-    account, chat, main_window, quick_ask, reporting, reset, theme, tray, updater, webview,
-};
+use crate::{account, chat, main_window, quick_ask, reporting, reset, tray, updater, webview};
 
 pub fn run() {
     before_any_window();
@@ -217,7 +215,6 @@ fn report_failed_reset(app: &App, message: String) {
 
 /// The state the windows and the account share, and which account the app acts as.
 fn manage_window_state(app: &App) {
-    app.manage(theme::WebTheme::default());
     app.manage(account::ActiveAccount::default());
     app.manage(tools::approvals::PendingApprovals::default());
     app.manage(tools::ConnectorsChanged::default());

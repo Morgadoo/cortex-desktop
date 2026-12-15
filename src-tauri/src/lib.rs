@@ -17,7 +17,6 @@ mod settings;
 #[cfg(target_os = "macos")]
 mod subframe_navigation;
 mod support;
-mod theme;
 mod tools;
 mod tray;
 #[cfg(target_os = "macos")]

@@ -432,14 +432,6 @@ commands.allow = [
 ]
 
 [[permission]]
-identifier = "allow-theme"
-description = "Commands of this file. (src/theme.rs)"
-commands.allow = [
-  "get_web_theme",
-  "report_web_theme",
-]
-
-[[permission]]
 identifier = "allow-tools-commands"
 description = "The connector commands of the native page's Connectors and Settings (src/tools/commands.rs)"
 commands.allow = [
