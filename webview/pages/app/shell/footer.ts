@@ -41,7 +41,7 @@ export function openWhatsNew() {
     h(
       'div',
       { class: 'dialog-small wide whats-new' },
-      modalHeader(`What's new in Cortex ${window.lumoDesktopVersion ?? ''}`, close, { flush: true }),
+      modalHeader(`What's new in Cortex ${window.cortexVersion ?? ''}`, close, { flush: true }),
       WHATS_NEW.map((section) =>
         h(
           'section',
@@ -176,7 +176,7 @@ export function renderFooter(): HTMLElement {
         h('div', { class: 'menu-sep' }),
         usage,
         h('div', { class: 'theme-row' }, themeBtn('light', 'sun'), themeBtn('dark', 'moon'), themeBtn('system', 'monitor')),
-        h('div', { class: 'menu-foot muted' }, `Cortex ${window.lumoDesktopVersion ?? ''} · open source, GPL-3.0`)
+        h('div', { class: 'menu-foot muted' }, `Cortex ${window.cortexVersion ?? ''} · open source, GPL-3.0`)
       ),
       'above'
     );

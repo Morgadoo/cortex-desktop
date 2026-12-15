@@ -15,7 +15,7 @@ pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
         .prevent_overflow()
         .center()
         .initialization_script(format!(
-            "window.lumoDesktopVersion = {};",
+            "window.cortexVersion = {};",
             serde_json::to_string(&app.package_info().version.to_string())?,
         ));
     let window = builder
