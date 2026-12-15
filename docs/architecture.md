@@ -74,8 +74,7 @@ terminal or eval (`turn/headless_host.rs`), or a test (`host::testing::TestHost`
 | `settings/`, `account.rs` | Device and account settings; the active account |
 | `main_window.rs`, `webview.rs`, `quick_ask/`, `dictation.rs`, `inapp_browser.rs`, `tray.rs`, `dialog/` | Windows and their behaviour |
 | `updater.rs`, `reporting.rs`, `rename_migration.rs`, `reset.rs` | Updates, diagnostics, the Lumo-to-Cortex migration, reset |
-| `schedules/` | The scheduling timing engine; with the `hosted` feature also the hosted web app's run queue |
-| `browser_login.rs`, `skills.rs`, `pdf_export.rs` | The hosted web app's sign-in, skill cache and PDF export (`skills.rs` and `pdf_export.rs` only with `hosted`) |
+| `schedules.rs` | The scheduling timing engine behind scheduled tasks |
 
 ### The interface: `webview/`
 
@@ -86,16 +85,15 @@ terminal or eval (`turn/headless_host.rs`), or a test (`host::testing::TestHost`
 | `pages/app/shell/` | The entry point, sidebar, search dialog, projects |
 | `pages/app/chat/` | The chat view, composer, transcript, sending, queue, drafts, side panels |
 | `pages/app/canvas/`, `pages/`, `settings/`, `voice/`, `theme/` | Work products; the full pages; the settings dialog by section; voice; appearance |
-| `bridges/`, `pages/settings/`, `types/` | The hosted web app's bridges and old settings page (built into the app only with `hosted`) |
 | `shared/` | What both kinds of page use: the Tauri entry point, the connector catalog (`connector-catalog.json`), the logger |
 | `static/` | HTML, CSS and images, copied as they are; every colour is a token in `static/styles/tokens.css` |
 
-## Two builds
+## One build
 
-The default build is the native Cortex app. The `hosted` Cargo feature builds the original Lumo
-Desktop, whose window loads the hosted Lumo web app and talks to Rust through `webview/bridges/`;
-the native build contains none of that code. The `e2e` feature (which implies `hosted`) is for
-the WebDriver suite in `e2e/`, and is the only build that honours `CORTEX_E2E_TESTING`.
+There is one build: the native Cortex app, whose windows load only its own bundled pages. The
+original Lumo Desktop's hosted mode (the Lumo web app in the main window, with its bridges,
+sign-in and settings overlay) was removed; data it left on disk is kept under its old names
+(see rule 9 in CONTRIBUTING.md).
 
 ## Where data lives
 
@@ -260,10 +258,9 @@ Put it in the folder for its role, add it to that folder's `mod.rs` and to the f
 | `npm run typecheck`, `npm run lint`, `npm test` | The interface: types, Biome, the HTML-sink rule and no import cycles, unit tests |
 | `npm run check:i18n` | The translation catalog is current |
 | `cargo fmt`, `cargo clippy -- -D warnings`, `cargo test` (in `src-tauri`, `--workspace --features cortex/test-utils`) | The Rust code, native build |
-| the same with `--features cortex/test-utils,cortex/e2e` | The Rust code with the hosted web app's |
 | `python3 scripts/check-layers.py` | Dependencies point down the chat engine's layers |
 | `python3 scripts/check-statics.py` | At most nine process-wide mutable statics, each saying why |
 | `python3 scripts/measure-plan.py --check` | The measures of the improvements plan (file and function sizes, layering, errors, statics) meet their targets |
 | `python3 scripts/generate-commands.py --check` | The command list and permissions match the code |
 | `python3 scripts/check-kernel-plan.py` | Every test the kernel plan cites exists and passes |
-| `./e2e/run.sh` | The bridge contract, in a container (needs Proton's web clients checkout) |
+| `e2e/user-journeys/run.sh` | The real app driven like a user, against a real model (see its README) |
