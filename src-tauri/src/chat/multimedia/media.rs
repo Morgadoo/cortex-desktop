@@ -102,7 +102,7 @@ pub(in crate::chat::multimedia) fn image_model(file: &ProvidersFile) -> Option<S
 // Things makes images on the device): the AUTOMATIC1111 API that Stable Diffusion WebUI,
 // Forge, SD.Next and Draw Things serve. `txt2img` makes an image; `img2img` starts from one.
 
-pub const SDWEBUI_PREFIX: &str = "sdwebui/";
+const SDWEBUI_PREFIX: &str = "sdwebui/";
 
 /// The request body for the AUTOMATIC1111 API.
 pub(in crate::chat::multimedia) fn sdwebui_body(

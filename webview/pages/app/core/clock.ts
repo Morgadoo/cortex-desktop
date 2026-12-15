@@ -1,10 +1,10 @@
 /** Times as the user reads them: the clock they chose (12 or 24 hours) and the greeting. */
 import { textPref } from './prefs';
 
-export function timeLabel(iso: string | null): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: clockHour12() });
+/** Hours and minutes, on the user's clock; empty for no time. */
+export function timeLabel(at: string | number | Date | null | undefined): string {
+  if (at === null || at === undefined || at === '') return '';
+  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: clockHour12() });
 }
 
 export function greeting(name: string): string {

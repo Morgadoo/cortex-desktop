@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src-tauri/icons/app-icon.png" alt="Cortex" width="128" height="128">
+  <img src="src-tauri/icons/icon.png" alt="Cortex" width="128" height="128">
 </p>
 
 <h1 align="center">Cortex Desktop</h1>
@@ -16,10 +16,14 @@
 
 ---
 
-Cortex Desktop (formerly Lumo Desktop) reimplements Mistral Vibe's Work and Code experience as a native, local-first app. Every model call
+Cortex Desktop reimplements Mistral Vibe's Work and Code experience as a native, local-first app. Every model call
 happens in Rust through rig, so it works with OpenAI, Anthropic, Gemini, Mistral, xAI, DeepSeek, OpenRouter,
 Groq, Together, Perplexity, Cohere, Moonshot, Z.ai, local Ollama or llama.cpp, or any OpenAI-compatible
 gateway. Conversations, knowledge and settings stay on your computer; API keys live in the OS keychain.
+
+**Values.** Cortex is free software (GPL-3.0) and local-first: your data lives in one folder on your
+computer, in documented formats, and needs no account or server of ours. It has no telemetry. It talks only to
+the model providers and services you set up, and to the update server unless you turn update checks off.
 
 [docs/feature-parity.md](docs/feature-parity.md) compares it with Mistral Vibe screen by screen, item by item
 from Vibe's changelog and documentation, and with Open WebUI, LibreChat, LobeHub, Onyx, Osaurus and OpenBot.
@@ -115,120 +119,13 @@ src-tauri/crates/    the AI core that needs no window: agent loop, retrieval, tr
 lives, and the steps for adding a command, a tool, a connector or a setting.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the checks to run and the conventions reviews hold to.
 
-## Hosted mode (the original Lumo Desktop)
-
-This project began as Proton's Lumo Desktop, a native shell around the hosted Lumo web app. Build with
-the `hosted` Cargo feature (`npm run tauri build -- --features hosted`) to get that app back; the
-rest of this section describes it. The native app compiles none of it.
-
-Lumo Desktop wraps the Lumo web app in a native [Tauri](https://tauri.app) shell and gives it access to your
-computer and your tools, with your approval:
-
-- **Connectors**: let Lumo read and edit local files, run shell commands, and use Proton Mail, Luminance, and
-  any [MCP](https://modelcontextprotocol.io) server, with a catalog of presets such as GitHub, Linear, Figma,
-  Grafana, Stripe and PubMed.
-- **Approvals**: every tool is set to auto-approve, ask, or disabled. Tools set to ask wait for your answer
-  before they run.
-- **Quick ask**: a global shortcut opens a search window from anywhere.
-- **Scheduled prompts**: run prompts on a schedule.
-- **Secure storage**: OAuth tokens, API keys and MCP credentials live in the OS keychain.
-- **Browser sign-in**: you sign in with your own browser, so security keys and passkeys work.
-- **Automatic updates**: signed updates on every platform.
-
-### Supported platforms
+## Platforms
 
 | Platform | Package |
 |---|---|
 | macOS | Universal (Apple silicon and Intel) `.dmg` |
 | Windows | `.msi` and `-setup.exe` installer |
 | Linux | `.deb` and `.rpm` (Ubuntu 24.04+, Fedora 40+), AppImage, and a Flatpak for any distribution |
-
-### Architecture
-
-```
-        ┌──────────────────────────────┐
-        │        Lumo web app          │   loaded remotely from LUMO_URL
-        └──────────────────────────────┘
-                       ↕  window.LumoConnectors
-        ┌──────────────────────────────┐
-        │  webview/bridges/connectors  │   TypeScript → src-tauri/dist/
-        └──────────────────────────────┘
-                       ↕  Tauri IPC: commands + events
-        ┌──────────────────────────────┐
-        │        src-tauri/src         │   Rust core
-        └──────────────────────────────┘
-```
-
-- **Lumo web app**: lives in Proton's web clients monorepo and is loaded remotely. Its `desktop-tools.ts`
-  consumes the bridge.
-- **webview/**: TypeScript bundled by `scripts/build-webview.mjs` into `src-tauri/dist/scripts/`. There are two
-  kinds: scripts injected into the remote page (`webview/bridges/`), and scripts for the local pages that
-  aren't the web app (`webview/pages/`: `login`, `search`, `settings`). The pages' HTML, CSS and images live in
-  `webview/static/` and are copied into `dist/` unchanged.
-- **Rust core**: tool registry, connectors, keychain, approval gate, account scoping, updater.
-- **IPC boundary**: commands are allowlisted in `src-tauri/permissions/*.toml` and granted in
-  `src-tauri/capabilities/default.json`. Rust pushes state back as events (connector auth, tool-approval
-  requests). Adding a command takes three edits: the handler, the permission, and the capability.
-- **The bridge contract spans two repos**: `webview/bridges/connectors.ts` and the web app's `desktop-tools.ts`
-  must agree. The E2E suite builds its stub from a live checkout of the web clients on every run to catch drift.
-
-#### Project layout
-
-```
-webview/
-├── bridges/                 scripts injected into the remote Lumo page, one bundle each
-├── pages/                   scripts for the local pages (login, search, settings, theme)
-├── shared/                  Tauri invoke, logger and connector catalog, imported by both
-├── types/                   contracts with the web app, and window globals
-└── static/                  pages, styles/ and images/ (incl. connector logos), copied to dist/
-scripts/                     build-webview.mjs, version and updater-archive scripts
-e2e/                         containerised WebDriver suite
-src-tauri/
-├── src/
-│   ├── app.rs               Tauri builder: plugins, IPC handler, startup
-│   ├── main_window.rs       main window, its webviews and close-to-tray
-│   ├── webview.rs           navigation policy and sign-in page
-│   ├── browser_login.rs     session-fork sign-in
-│   ├── tray.rs              app menu and tray icon
-│   ├── quick_ask/           global-shortcut search window and its handoff
-│   ├── settings/            device and per-account settings, settings overlay
-│   ├── dialog/              native branded and loading dialogs
-│   ├── tools/               registry, connectors, keychain, approvals
-│   ├── schedules/           scheduled prompts
-│   ├── updater.rs
-│   └── lib.rs               LUMO_URL, module tree
-├── capabilities/            IPC grants
-├── permissions/             command allowlists
-├── dist/                    webview build output, gitignored
-└── tauri.conf.json
-```
-
-#### Sign-in
-
-WKWebView does not dispatch WebAuthn, so security keys and passkeys cannot work inside the webview. Sign-in
-therefore happens in the user's own browser: the app starts on a bundled `login.html`, sends the user to
-Proton Account, and receives the session back through Proton's session-fork protocol, which the webview
-redeems before loading the web app. See `src-tauri/src/browser_login.rs`.
-
-#### Connectors
-
-Connectors are registered at startup into a `ToolRegistry` and exposed to the web app as OpenAI-format tools
-named `{connector_id}__{tool_name}`.
-
-| Connector | Notes |
-|---|---|
-| `filesystem` | Search, read, write and edit within user-granted roots |
-| `bash` | Shell execution |
-| `browser` | Fetch and read web pages |
-| `proton_mail` | Proton Mail through [Proton Mail Bridge](https://proton.me/mail/bridge) |
-| `luminance` | Luminance Public API v2, called directly (Luminance has no MCP server) |
-| `mcp-{id}` | Any MCP server. The catalog in `webview/shared/connector-catalog.ts` pre-configures many remote servers; some are experimental and hidden behind a feature flag |
-| `mcp-zendesk` | Community [`@fruggr/zendesk-mcp-server`](https://github.com/fruggr/zendesk-mcp-server) (stdio via `npx`; OAuth on first tool use) |
-| `mcp-figma` | [Figma desktop MCP](https://developers.figma.com/docs/figma-mcp-server/local-server-installation/) at `http://127.0.0.1:3845/mcp` (enable it in Figma desktop Dev Mode; remote OAuth is limited to [Figma's MCP catalog](https://www.figma.com/mcp-catalog/)) |
-| `echo` | E2E fixture, registered only under `CORTEX_E2E_TESTING` |
-
-Each tool also carries an approval policy (auto-approve, ask, or disable). An `ask` tool suspends execution,
-emits a request to the webview, and resolves on the user's answer or a timeout.
 
 ## Developing
 
@@ -255,18 +152,14 @@ npm install
 npm run dev
 ```
 
-The native app does not sign in or contact Proton. On first start, add a provider in **Settings → Providers &
-models**.
-
-For the hosted mode, build with the `hosted` feature (`npm run dev -- --features hosted`); it loads the web app from `LUMO_URL` (by default
-`https://lumo.proton.dev`, a local checkout of Proton's web clients) and requires a Proton sign-in.
+Cortex needs no account. On first start, add a provider in **Settings → Providers & models**, or download a
+built-in model in **Settings → Providers → Built-in models** to run one on this computer.
 
 ### Dev loop
 
 - Rust changes hot-restart the app.
 - TypeScript changes do not: there is no frontend dev server, and esbuild runs once at startup. After editing a
   `.ts` file, rebuild the bundles with `npm run build:webview` and reload the window.
-- Changes to injected scripts (`webview/bridges/`) need a restart of `npm run dev`.
 
 ## Testing
 
@@ -275,15 +168,7 @@ npm run typecheck && npm run lint && npm test                           # TypeSc
 cargo test --manifest-path src-tauri/Cargo.toml --features test-utils   # Rust unit and integration tests
 ```
 
-### End-to-end tests
-
-The E2E suite needs a checkout of Proton's web clients as a sibling of this project, or at `CLIENTS_DIR`:
-
-```bash
-./e2e/run.sh
-```
-
-It runs in a Linux container because WebKitGTK ships a WebDriver. See [`e2e/README.md`](e2e/README.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) lists every check CI runs.
 
 ## Building
 
@@ -361,8 +246,8 @@ To remove a local install and its data:
 
 ## Releasing
 
-Release builds, signing and publishing run in Proton's internal CI; see `RELEASING.md` in the internal
-repository.
+Tagging a version runs the release workflow, which builds, signs and publishes every package; see
+[docs/releasing.md](docs/releasing.md).
 
 ## License
 

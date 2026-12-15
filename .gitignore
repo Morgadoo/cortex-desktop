@@ -3,24 +3,19 @@
 node_modules
 src-tauri/target
 build/
-dmg/
-!src-tauri/dmg/
-
 
 # Build output: webview/, built by scripts/build-webview.mjs
 src-tauri/dist/
 
-*.provisionprofile
+# Written by tauri-build on every build (the capability schemas the editor validates against)
+src-tauri/gen/schemas/
+
 *.cer
 *.p12
 
 # Updater signing keypair; the private half belongs in CI/secret storage only.
 *.key
 *.key.pub
-
-fastlane/report.xml
-fastlane/Preview.html
-fastlane/test_output
 
 # Local secrets
 .env

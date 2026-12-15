@@ -3,7 +3,7 @@ import { api, newId, type Frequency, type Task } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
+import { clockHour12, timeLabel } from '../core/clock';
 import { navigate, state } from '../core/state';
 import { button, modalHeader } from '../ui/ui';
 import { choice } from '../core/prefs';
@@ -625,8 +625,8 @@ class TaskCalendar {
         .map((e) =>
           h(
             'div',
-            { class: `cal-chip${e.conversationId ? ' ran' : ''}`, style: { '--chip': colorOf(e.task) }, title: `${e.task.title} · ${e.at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: clockHour12() })}` },
-            h('span', { class: 'cal-time' }, e.at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: clockHour12() })),
+            { class: `cal-chip${e.conversationId ? ' ran' : ''}`, style: { '--chip': colorOf(e.task) }, title: `${e.task.title} · ${timeLabel(e.at)}` },
+            h('span', { class: 'cal-time' }, timeLabel(e.at)),
             h('span', { class: 'cal-title' }, e.task.title)
           )
         );
@@ -669,7 +669,7 @@ class TaskCalendar {
                 on: { click: () => (e.conversationId ? navigate({ kind: 'chat', id: e.conversationId }) : this.onEdit(e.task)) },
               },
               h('span', { class: 'cal-dot', style: { background: colorOf(e.task) } }),
-              h('span', { class: 'cal-entry-time' }, e.at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: clockHour12() })),
+              h('span', { class: 'cal-entry-time' }, timeLabel(e.at)),
               h('strong', {}, e.task.title),
               h('span', { class: 'muted' }, e.conversationId ? 'Ran: open the result' : describe(e.task.frequency)),
               h('span', { class: `cal-badge${e.conversationId ? ' ran' : ''}` }, e.conversationId ? 'Ran' : 'Planned')

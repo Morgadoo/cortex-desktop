@@ -87,7 +87,10 @@ async fn call(
     let mut request = client
         .request(method, format!("{}{path}", api_base()))
         .header("Authorization", format!("Bot {token}"))
-        .header("User-Agent", "DiscordBot (https://proton.me, 1) Cortex");
+        .header(
+            "User-Agent",
+            "DiscordBot (https://github.com/Morgadoo/cortex-desktop, 1) Cortex",
+        );
     if let Some(body) = body {
         request = request.json(&body);
     }

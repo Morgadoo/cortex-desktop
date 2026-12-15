@@ -97,8 +97,6 @@ schemars = { version = "1.0", features = ["chrono04"] }
 open = "5.3.2"
 url = { workspace = true }
 rmcp = { version = "=3.12.0", features = ["client", "transport-child-process", "transport-io", "transport-streamable-http-client-reqwest", "auth", "reqwest"] }
-# The spawner rmcp already uses; named here so its Windows job-object wrapper is reachable.
-process-wrap = { version = "10.0", features = ["tokio1"] }
 scraper = "0.22"
 rand = "0.9.5"
 async-imap = { version = "0.11.3", default-features = false, features = ["runtime-tokio"] }
@@ -114,7 +112,6 @@ chrono-tz = "0.10.4"
 iana-time-zone = "0.1"
 log = { workspace = true }
 croner = "4.0.1"
-sentry = { version = "0.49", default-features = false, features = ["backtrace", "debug-images", "panic", "reqwest", "rustls"] }
 tauri-plugin-autostart = "^2.5.1"
 tauri-plugin-deep-link = "^2"
 tauri-plugin-dialog = "^2.4.0"
@@ -158,8 +155,7 @@ dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 
 [target.'cfg(windows)'.dependencies]
-webview2-com = "0.19"
-# Pinned to the version process-wrap already pulls in, so the build keeps one copy.
+# Pinned to the version cortex-tools' process-wrap pulls in, so the build keeps one copy.
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]

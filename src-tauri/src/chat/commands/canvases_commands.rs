@@ -55,25 +55,6 @@ pub async fn chat_set_image_server(
     Ok(crate::chat::media::models(&dir))
 }
 
-/// The checkpoints the local image server offers, as image models.
-#[tauri::command]
-pub async fn chat_image_server_models(app: AppHandle) -> Result<Vec<String>, String> {
-    let Some(server) = crate::chat::providers::load(&config_dir(&app)?).image_server else {
-        return Ok(Vec::new());
-    };
-    let list: Vec<serde_json::Value> = reqwest::get(format!("{server}/sdapi/v1/sd-models"))
-        .await
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(list
-        .iter()
-        .filter_map(|m| m["model_name"].as_str().or(m["title"].as_str()))
-        .map(|m| format!("{}{m}", crate::chat::media::SDWEBUI_PREFIX))
-        .collect())
-}
-
 /// Reads an uploaded workbook (base64) into CSV text per sheet.
 #[tauri::command]
 pub fn chat_read_spreadsheet(data: String) -> Result<Vec<(String, String)>, String> {

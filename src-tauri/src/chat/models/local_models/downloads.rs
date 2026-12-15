@@ -36,6 +36,12 @@ pub(crate) async fn download(
     let e = entry(id)
         .ok_or_else(|| format!("Unknown model `{id}`."))
         .map_err(ChatError::Invalid)?;
+    if !offered(id) {
+        return Err(ChatError::Invalid(format!(
+            "{} is no longer offered.",
+            e.name
+        )));
+    }
     {
         let mut d = downloads().lock().map_err(ChatError::internal)?;
         if d.iter().any(|x| x == id) {

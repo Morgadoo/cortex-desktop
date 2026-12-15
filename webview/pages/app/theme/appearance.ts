@@ -50,7 +50,7 @@ export const BACKGROUNDS: BackgroundPreset[] = [
   {
     id: 'default',
     label: 'Graphite',
-    accent: { dark: '#8b6dff', light: '#6d4aff' },
+    accent: { dark: '#2dd4bf', light: '#0f766e' },
     dark: { bg: '#1d1d20', sidebar: '#171719', elevated: '#26262a', input: '#2a2a2e', bubble: '#2c2c31', code: '#141416', border: 'rgba(255, 255, 255, 0.08)', borderStrong: 'rgba(255, 255, 255, 0.14)' },
     light: { bg: '#fbfaf7', sidebar: '#f3f1ec', elevated: '#ffffff', input: '#ffffff', bubble: '#efede7', code: '#f4f2ed', border: 'rgba(0, 0, 0, 0.08)', borderStrong: 'rgba(0, 0, 0, 0.14)' },
   },

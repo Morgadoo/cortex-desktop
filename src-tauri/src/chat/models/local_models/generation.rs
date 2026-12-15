@@ -14,6 +14,7 @@ pub(super) enum Weights {
     /// Runs several requests at once.
     Qwen2(crate::chat::batched_qwen2::ModelWeights),
     Llama(candle_transformers::models::quantized_llama::ModelWeights),
+    Qwen3(candle_transformers::models::quantized_qwen3::ModelWeights),
 }
 
 impl Weights {
@@ -30,18 +31,20 @@ impl Weights {
         match self {
             Weights::Qwen2(m) => m.forward(x, pos, pads),
             Weights::Llama(m) => m.forward(x, pos),
+            Weights::Qwen3(m) => m.forward(x, pos),
         }
     }
     pub(super) fn retain(&mut self, rows: &[usize]) -> candle_core::Result<()> {
         match self {
             Weights::Qwen2(m) => m.retain_rows(rows),
-            Weights::Llama(_) => Ok(()),
+            Weights::Llama(_) | Weights::Qwen3(_) => Ok(()),
         }
     }
     pub(super) fn clear(&mut self) {
         match self {
             Weights::Qwen2(m) => m.clear_kv_cache(),
             Weights::Llama(m) => m.clear_kv_cache(),
+            Weights::Qwen3(m) => m.clear_kv_cache(),
         }
     }
 }
@@ -50,6 +53,8 @@ impl Weights {
 pub enum Template {
     ChatMl,
     Llama3,
+    /// ChatML with thinking turned off, as Qwen 3's template does for `enable_thinking: false`.
+    Qwen3,
 }
 
 pub(super) struct Loaded {
@@ -91,23 +96,25 @@ pub(super) fn load(root: &Path, id: &str) -> Result<Loaded, ChatError> {
         .and_then(|v| v.to_string().ok())
         .cloned()
         .unwrap_or_default();
+    let tokenizer = tokenizers::Tokenizer::from_file(dir.join("tokenizer.json"))
+        .map_err(|e| ChatError::Invalid(format!("The tokenizer could not be read: {e}")))?;
     let device = Device::Cpu;
-    let (weights, template) = match arch.as_str() {
-        "qwen2" => (
-            Weights::Qwen2(
-                crate::chat::batched_qwen2::ModelWeights::from_gguf(content, &mut file, &device)
-                    .map_err(ChatError::internal)?,
-            ),
-            Template::ChatMl,
-        ),
-        "llama" => (
-            Weights::Llama(
-                candle_transformers::models::quantized_llama::ModelWeights::from_gguf(
-                    content, &mut file, &device,
-                )
+    let weights = match arch.as_str() {
+        "qwen2" => Weights::Qwen2(
+            crate::chat::batched_qwen2::ModelWeights::from_gguf(content, &mut file, &device)
                 .map_err(ChatError::internal)?,
-            ),
-            Template::Llama3,
+        ),
+        "llama" => Weights::Llama(
+            candle_transformers::models::quantized_llama::ModelWeights::from_gguf(
+                content, &mut file, &device,
+            )
+            .map_err(ChatError::internal)?,
+        ),
+        "qwen3" => Weights::Qwen3(
+            candle_transformers::models::quantized_qwen3::ModelWeights::from_gguf(
+                content, &mut file, &device,
+            )
+            .map_err(ChatError::internal)?,
         ),
         other => {
             return Err(ChatError::Invalid(format!(
@@ -115,8 +122,7 @@ pub(super) fn load(root: &Path, id: &str) -> Result<Loaded, ChatError> {
             )))
         }
     };
-    let tokenizer = tokenizers::Tokenizer::from_file(dir.join("tokenizer.json"))
-        .map_err(|e| ChatError::Invalid(format!("The tokenizer could not be read: {e}")))?;
+    let template = template_for(&arch, |t| tokenizer.token_to_id(t).is_some());
     let stop = [
         "<|im_end|>",
         "<|endoftext|>",
@@ -134,6 +140,21 @@ pub(super) fn load(root: &Path, id: &str) -> Result<Loaded, ChatError> {
         template,
         stop,
     })
+}
+
+/// The chat format a model was trained on. The architecture does not settle it (SmolLM2 has
+/// Llama's but speaks ChatML), so the tokenizer's special tokens do.
+pub(in crate::chat::models) fn template_for(
+    arch: &str,
+    has_token: impl Fn(&str) -> bool,
+) -> Template {
+    if arch == "qwen3" {
+        Template::Qwen3
+    } else if has_token("<|start_header_id|>") {
+        Template::Llama3
+    } else {
+        Template::ChatMl
+    }
 }
 
 /// The text of an OpenAI-style message's content: a string, or the text of its parts.
@@ -170,11 +191,14 @@ pub(in crate::chat::models) fn turns(messages: &[Value]) -> Vec<(String, String)
 pub(in crate::chat::models) fn render(template: Template, turns: &[(String, String)]) -> String {
     let mut out = String::new();
     match template {
-        Template::ChatMl => {
+        Template::ChatMl | Template::Qwen3 => {
             for (role, text) in turns {
                 out.push_str(&format!("<|im_start|>{role}\n{text}<|im_end|>\n"));
             }
             out.push_str("<|im_start|>assistant\n");
+            if template == Template::Qwen3 {
+                out.push_str("<think>\n\n</think>\n\n");
+            }
         }
         Template::Llama3 => {
             out.push_str("<|begin_of_text|>");
