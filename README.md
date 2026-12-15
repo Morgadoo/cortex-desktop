@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src-tauri/icons/app-icon.png" alt="Cortex" width="128" height="128">
+  <img src="src-tauri/icons/icon.png" alt="Cortex" width="128" height="128">
 </p>
 
 <h1 align="center">Cortex Desktop</h1>

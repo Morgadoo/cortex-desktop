@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="163.2 175 674 674">
+  <!-- The Cortex mark alone, for the tray: black here, white for dark panels (npm run icons:desktop). -->
+  <g fill="none" stroke="#000000" stroke-width="58" stroke-linecap="round">
+    <path d="M768.4 327.3A300 300 0 1 0 768.4 696.7"/>
+    <path d="M669.8 358.9A206 206 0 1 0 669.8 665.1"/>
+    <path d="M581.1 411.3A112 112 0 1 0 581.1 612.7"/>
+  </g>
+  <circle cx="532" cy="512" r="46" fill="#000000"/>
+</svg>
