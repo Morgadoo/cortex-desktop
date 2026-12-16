@@ -20,6 +20,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { openSettings } from '../settings/index';
 import { changed, navigate, state } from '../core/state';
+import { openLibrary } from '../core/library';
 import { openConnections } from '../core/connections';
 import { openSearch } from './search';
 import { conversationLink, sectionHeading } from './nav';
@@ -40,7 +41,7 @@ const PILLAR_ENTRY: Record<Pillar, { icon: string; label: string }> = {
 };
 
 const BOTTOM_ENTRY: Record<BottomEntry, { icon: string; label: string; open: () => void }> = {
-  library: { icon: 'library', label: 'Library', open: () => navigate({ kind: 'page', page: 'knowledge' }) },
+  library: { icon: 'library', label: 'Library', open: () => openLibrary() },
   connections: { icon: 'plug', label: 'Connections', open: () => openConnections() },
   settings: { icon: 'settings', label: 'Settings', open: () => void openSettings() },
 };

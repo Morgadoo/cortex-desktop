@@ -92,9 +92,7 @@ export function pillarView(pillar: Pillar): View {
   }
 }
 
-/** Library's pages, in the order of its tabs (the former "Context" items, until R2.10). */
-export const LIBRARY_PAGES: readonly Page[] = ['knowledge', 'skills', 'libraries', 'workflows', 'resources', 'apps'];
-
+/** Whether the view is the Library (any of its tabs): the sidebar marks Library current there. */
 export function isLibraryPage(view: View): boolean {
-  return view.kind === 'page' && LIBRARY_PAGES.includes(view.page);
+  return view.kind === 'page' && view.page === 'library';
 }

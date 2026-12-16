@@ -9,6 +9,7 @@ import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { modal, toast } from '../ui/overlay';
 import { navigate, state } from '../core/state';
+import { openLibrary } from '../core/library';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { composer } from './composer/current';
 import { flag } from '../core/prefs';
@@ -57,8 +58,8 @@ export function openSearchMode(initial = '') {
       if (c.kind === 'web') return void window.open(c.target, '_blank', 'noopener');
       close();
       if (c.kind === 'chat') navigate({ kind: 'chat', id: c.target });
-      else if (c.kind === 'knowledge') navigate({ kind: 'page', page: 'knowledge' });
-      else navigate({ kind: 'page', page: 'libraries' });
+      else if (c.kind === 'knowledge') openLibrary('pages');
+      else openLibrary('files');
     };
     const askAbout = () => {
       close();

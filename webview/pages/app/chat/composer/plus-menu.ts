@@ -12,6 +12,7 @@ import { connectorsOff, newChatFolders, refreshConversations, toolsOff, TOOL_GRO
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { navigate, state } from '../../core/state';
+import { openLibrary } from '../../core/library';
 import { openConnections } from '../../core/connections';
 import { button } from '../../ui/ui';
 import { grantFolder } from './pickers';
@@ -135,7 +136,7 @@ const methods = {
       };
       search.addEventListener('input', render);
       render();
-      const create = button({ variant: 'link', size: 'sm', icon: 'plus', label: 'New skill', onClick: done(() => navigate({ kind: 'page', page: 'skills' })) });
+      const create = button({ variant: 'link', size: 'sm', icon: 'plus', label: 'New skill', onClick: done(() => openLibrary('skills')) });
       setTimeout(() => search.focus());
       return [h('div', { class: 'flyout-head' }, search, create), tabs, list];
     };
@@ -147,7 +148,7 @@ const methods = {
         h('label', { class: 'menu-item static' }, icon('book', 16), h('span', { class: 'grow' }, 'Use knowledge'), toggle),
         h('div', { class: 'muted small flyout-note' }, `${memories.items.length} things remembered`),
         sep(),
-        entry('settings', 'Open Knowledge', null, () => navigate({ kind: 'page', page: 'knowledge' })),
+        entry('settings', 'Open Knowledge', null, () => openLibrary('memories')),
       ];
     };
     const tools = async () => [
@@ -205,7 +206,7 @@ const methods = {
             )
           : [empty('No libraries yet.')]),
         sep(),
-        entry('settings', 'Manage libraries', null, () => navigate({ kind: 'page', page: 'libraries' })),
+        entry('settings', 'Manage libraries', null, () => openLibrary('files')),
       ];
     };
     // Another conversation as context, as Open WebUI's "Reference chats".
@@ -278,7 +279,7 @@ const methods = {
         ),
         sep(),
         entry('plus', 'New workflow', null, () => editWorkflow(null, () => toast('Workflow saved.'))),
-        entry('settings', 'Manage workflows', null, () => navigate({ kind: 'page', page: 'workflows' })),
+        entry('settings', 'Manage workflows', null, () => openLibrary('workflows')),
       ];
     };
 

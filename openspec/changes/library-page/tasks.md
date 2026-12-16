@@ -2,16 +2,16 @@
 
 ## 1. Library model
 
-- [ ] 1.1 `core/library.ts`: `LibrarySection`, `LibraryTab`, `LIBRARY_SECTIONS` (label, icon, description, level, empty state), `ARTIFACT_SECTIONS`, `visibleTabs`, `LibraryItem`, `searchLibrary`, `groupBySection`, `countsOf`, `libraryView`, `openLibrary` (design D1)
-- [ ] 1.2 Tests `core/library.test.ts`: every canonical kind is a section with an empty state; tabs in simple and advanced mode, with content, and for the tab in use; Sources reserved and never searched; the Artefactos slot; search across sections, case and accents, every word; `openLibrary` keeps the pillar (design D6)
+- [x] 1.1 `core/library.ts`: `LibrarySection`, `LibraryTab`, `LIBRARY_SECTIONS` (label, icon, description, level, empty state), `ARTIFACT_SECTIONS`, `visibleTabs`, `LibraryItem`, `searchLibrary`, `groupBySection`, `countsOf`, `libraryView`, `openLibrary` (design D1)
+- [x] 1.2 Tests `core/library.test.ts`: every canonical kind is a section with an empty state; tabs in simple and advanced mode, with content, and for the tab in use; Sources reserved and never searched; the Artefactos slot; search across sections, case and accents, every word; `openLibrary` keeps the pillar (design D6)
 
 ## 2. One page, one way in
 
-- [ ] 2.1 `core/state.ts` (`Page`, `View.tab`), `core/pillars.ts` (`isLibraryPage`, no `LIBRARY_PAGES`), `shell/main.ts` (view key, `switch` routing), delete `shell/library-tabs.ts` and `PlaceholderPage`; update `core/pillars.test.ts` (design D2)
-- [ ] 2.2 `pages/knowledge.ts`: `only: 'facts' | 'pages'`; `pages/instructions.ts`: `instructionsPanel()` (design D3)
-- [ ] 2.3 `pages/library.ts → LibraryPage`: header and search, tabs with counts, Artefactos slot, Sources disabled, All cards with empty states, search results, mounted sections; styles in `webview/styles/app/pages/knowledge-pages.css`, light and dark through existing tokens (design D3, D5)
-- [ ] 2.4 Callers use `openLibrary(tab)`: sidebar, + menu, transcript pill, search mode, Ctrl+K (design D4)
-- [ ] 2.5 Source checks in `core/library.test.ts`: `page: 'library'` only in `core/library.ts`; no removed page names; the kinds' pages built only in `pages/library.ts`; `openInstructions` only from `pages/instructions.ts` and `pages/library.ts`; no `shell/library-tabs.ts` (design D6)
+- [x] 2.1 `core/state.ts` (`Page`, `View.tab`), `core/pillars.ts` (`isLibraryPage`, no `LIBRARY_PAGES`), `shell/main.ts` (view key, `switch` routing), delete `shell/library-tabs.ts` and `PlaceholderPage`; update `core/pillars.test.ts` (design D2)
+- [x] 2.2 `pages/knowledge.ts`: `only: 'facts' | 'pages'`; `pages/instructions.ts`: `instructionsPanel()` (design D3)
+- [x] 2.3 `pages/library.ts → LibraryPage`: header and search, tabs with counts, Artefactos slot, Sources disabled, All cards with empty states, search results, mounted sections; styles in `webview/styles/app/pages/knowledge-pages.css`, light and dark through existing tokens (design D3, D5)
+- [x] 2.4 Callers use `openLibrary(tab)`: sidebar, + menu, transcript pill, search mode, Ctrl+K (design D4)
+- [x] 2.5 Source checks in `core/library.test.ts`: `page: 'library'` only in `core/library.ts`; no removed page names; the kinds' pages built only in `pages/library.ts`; `openInstructions` only from `pages/instructions.ts` and `pages/library.ts`; no `shell/library-tabs.ts` (design D6)
 
 ## 3. Translations
 

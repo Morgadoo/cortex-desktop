@@ -4,9 +4,11 @@ import { merge, noTopics, type Topic, type Topics } from './change-topics';
 import { perfFrame } from './perf';
 import { choice, flag } from './prefs';
 import type { ConnectionGroup } from './connections';
+import type { LibraryTab } from './library';
 import { pillarOf, type Pillar } from './pillars';
 
-export type Page = 'connections' | 'skills' | 'scheduled' | 'apps' | 'agents' | 'knowledge' | 'libraries' | 'workflows' | 'chats' | 'resources' | 'projects';
+// Knowledge outside a project is one page, the Library, at a tab (`core/library.ts`).
+export type Page = 'connections' | 'scheduled' | 'agents' | 'library' | 'chats' | 'projects';
 
 export type View =
   // `code`: the Code pillar's new session (a folder to work in), not a plain new chat.
@@ -14,8 +16,9 @@ export type View =
   | { kind: 'agent'; id: string }
   | { kind: 'chat'; id: string }
   | { kind: 'compare'; prompt: string; columns: { id: string; model: string }[] }
-  // `group` is read by Ligações only: the group it opens at (`core/connections.ts`).
-  | { kind: 'page'; page: Page; group?: ConnectionGroup };
+  // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` by the
+  // Library only: the tab it opens at.
+  | { kind: 'page'; page: Page; group?: ConnectionGroup; tab?: LibraryTab };
 
 export interface SubagentStatus {
   title: string;

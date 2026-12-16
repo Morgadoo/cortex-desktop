@@ -22,22 +22,19 @@ import { toast } from '../ui/overlay';
 import { startUiLanguage } from '../core/i18n';
 import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
-import { ConnectionsPage, PlaceholderPage } from '../pages/connections';
-import { SkillsPage, reviewRecording } from '../pages/skills';
-import { KnowledgePage } from '../pages/knowledge';
+import { ConnectionsPage } from '../pages/connections';
+import { reviewRecording } from '../pages/skills';
 import { AgentPage, AgentsPage } from '../pages/agents';
 import { reloadAgents } from '../pages/agent-list';
 import { TasksPage } from '../pages/tasks';
-import { LibrariesPage } from '../pages/libraries';
-import { AppsPage } from '../pages/apps';
-import { ResourcesPage } from '../canvas/outputs';
 import { ChatsPage } from '../pages/chatspage';
-import { WorkflowsPage } from '../pages/workflows';
+import { LibraryPage } from '../pages/library';
+import { libraryKey, type LibraryTab } from '../core/library';
 import { openSettings } from '../settings/index';
 import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
 import { stepZoom, applyBackdrop, backdropLayer } from '../theme/appearance';
-import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe } from '../core/state';
+import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe, type Page } from '../core/state';
 import { startFluentEmoji } from '../ui/emoji-fluent';
 import { refreshAudioSettings } from '../voice/audio';
 import { workdir } from '../core/prefs';
@@ -47,9 +44,8 @@ import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
 import { newChat, openPillar, sidebar } from './nav';
-import { libraryTabs } from './library-tabs';
 import { ProjectsPage } from '../pages/projects';
-import { isLibraryPage, isPillar } from '../core/pillars';
+import { isPillar } from '../core/pillars';
 
 interface View {
   readonly el: HTMLElement;
@@ -74,7 +70,7 @@ function viewKey(): string {
   const v = state.view;
   if (v.kind === 'chat') return `chat:${v.id}`;
   if (v.kind === 'compare') return `compare:${v.columns.map((c) => c.id).join(',')}`;
-  if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : `page:${v.page}`;
+  if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : v.page === 'library' ? libraryKey(v.tab) : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
   return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${v.code ? 'code' : ''}`;
 }
@@ -112,30 +108,7 @@ function renderMain() {
     viewCache.chat = chat;
     view = chat;
   } else if (v.kind === 'page') {
-    view =
-      v.page === 'connections'
-        ? new ConnectionsPage()
-        : v.page === 'skills'
-          ? new SkillsPage()
-          : v.page === 'agents'
-            ? new AgentsPage()
-            : v.page === 'libraries'
-              ? new LibrariesPage()
-              : v.page === 'apps'
-                ? new AppsPage()
-                : v.page === 'workflows'
-                  ? new WorkflowsPage()
-                  : v.page === 'chats'
-                    ? new ChatsPage()
-                    : v.page === 'resources'
-                      ? new ResourcesPage()
-                      : v.page === 'scheduled'
-                        ? new TasksPage()
-                        : v.page === 'knowledge'
-                          ? new KnowledgePage()
-                          : v.page === 'projects'
-                            ? new ProjectsPage()
-                            : new PlaceholderPage(v.page);
+    view = pageView(v.page, v.tab ?? 'all');
   } else if (v.kind === 'compare') {
     view = new CompareView(v.prompt, v.columns);
   } else if (v.kind === 'agent') {
@@ -145,9 +118,26 @@ function renderMain() {
     viewCache.home = home;
     view = home;
   }
-  // A shader backdrop's canvas stays across views, so its WebGL context is not rebuilt. Library's
-  // pages share a row of tabs until R2.10 makes them one page.
-  clear(main, backdropLayer(), isLibraryPage(v) ? libraryTabs(v) : null, view.el);
+  // A shader backdrop's canvas stays across views, so its WebGL context is not rebuilt.
+  clear(main, backdropLayer(), view.el);
+}
+
+/** A full page. Knowledge outside a project is all in the Library, at one of its tabs. */
+function pageView(page: Page, tab: LibraryTab): View {
+  switch (page) {
+    case 'connections':
+      return new ConnectionsPage();
+    case 'agents':
+      return new AgentsPage();
+    case 'chats':
+      return new ChatsPage();
+    case 'scheduled':
+      return new TasksPage();
+    case 'projects':
+      return new ProjectsPage();
+    case 'library':
+      return new LibraryPage(tab);
+  }
 }
 
 type AppLink = { kind: 'new'; prompt: string; model: string | null; mode: 'work' | 'code' | null } | { kind: 'open'; conversationId: string };

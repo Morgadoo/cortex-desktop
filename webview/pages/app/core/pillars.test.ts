@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { cwd } from 'node:process';
 import test from 'node:test';
-import { BOTTOM_ENTRIES, codeVisible, isLibraryPage, LIBRARY_PAGES, navEntries, PILLARS, pillarOf, pillarView, type ChatPlace, type NavConditions } from './pillars';
+import { BOTTOM_ENTRIES, codeVisible, isLibraryPage, navEntries, PILLARS, pillarOf, pillarView, type ChatPlace, type NavConditions } from './pillars';
 import { back, forward, navigate, state } from './state';
 
 const FRESH: NavConditions = { advanced: false, programmer: false, codeSessions: 0 };
@@ -72,7 +72,8 @@ test('each view belongs to its pillar, or to none', () => {
     [{ kind: 'page', page: 'projects' }, 'projects'],
     [{ kind: 'page', page: 'chats' }, 'chat'],
     [{ kind: 'page', page: 'connections' }, null],
-    ...LIBRARY_PAGES.map((page): [Parameters<typeof pillarOf>[0], null] => [{ kind: 'page', page }, null]),
+    [{ kind: 'page', page: 'library' }, null],
+    [{ kind: 'page', page: 'library', tab: 'skills' }, null],
   ];
   for (const [view, pillar] of cases) assert.equal(pillarOf(view, CHATS), pillar, JSON.stringify(view));
 });
@@ -82,9 +83,9 @@ test('choosing a pillar opens a view of that pillar', () => {
   assert.deepEqual(pillarView('code'), { kind: 'home', code: true });
 });
 
-test('Library holds the former Context pages', () => {
-  assert.deepEqual([...LIBRARY_PAGES], ['knowledge', 'skills', 'libraries', 'workflows', 'resources', 'apps']);
-  assert.equal(isLibraryPage({ kind: 'page', page: 'skills' }), true);
+test('Library is one page, current on any of its tabs', () => {
+  assert.equal(isLibraryPage({ kind: 'page', page: 'library' }), true);
+  assert.equal(isLibraryPage({ kind: 'page', page: 'library', tab: 'skills' }), true);
   assert.equal(isLibraryPage({ kind: 'page', page: 'connections' }), false);
   assert.equal(isLibraryPage({ kind: 'home' }), false);
 });
@@ -99,7 +100,7 @@ test('the pillar follows navigation; pages outside the pillars keep it; back res
   assert.equal(state.pillar, 'code', 'a Code session selects Code');
   navigate({ kind: 'page', page: 'connections' });
   assert.equal(state.pillar, 'code', 'Ligações keeps the pillar');
-  navigate({ kind: 'page', page: 'knowledge' });
+  navigate({ kind: 'page', page: 'library', tab: 'memories' });
   assert.equal(state.pillar, 'code', 'Library keeps the pillar');
   navigate({ kind: 'page', page: 'agents' });
   assert.equal(state.pillar, 'agents');
