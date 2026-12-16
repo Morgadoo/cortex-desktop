@@ -24,10 +24,10 @@ use crate::support::error::StoreError;
 mod frames;
 mod stored;
 mod versions;
-#[cfg(test)]
-use frames::{DIAGRAM_CSP, DIAGRAM_HTML, EDITOR_CSP, EDITOR_HTML, LIBRARIES};
 pub(crate) use frames::serve_library;
 pub use frames::LIB_PREFIX;
+#[cfg(test)]
+use frames::{DIAGRAM_CSP, DIAGRAM_HTML, EDITOR_CSP, EDITOR_HTML, LIBRARIES};
 pub(in crate::chat) use stored::kind_of;
 use stored::{actor, canvas_of, content_files, language_of, type_of, Depth};
 pub(in crate::chat) use versions::{create_image, restore, version_file};
@@ -83,7 +83,6 @@ pub const APP_CSP: &str = "default-src 'none'; \
     img-src cortexapp: http://cortexapp.localhost data: blob:; \
     media-src cortexapp: http://cortexapp.localhost data: blob:; \
     connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src blob:";
-
 
 // The app runs in a sandboxed frame with an opaque origin, where 'self' matches nothing; its
 // own files are allowed by the app scheme instead.

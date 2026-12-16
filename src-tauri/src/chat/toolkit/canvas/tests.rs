@@ -119,7 +119,9 @@ fn the_editor_page_has_its_own_closed_policy() {
         assert_eq!(directive(csp, name), value, "{name}");
     }
     // The only host is the app's own (Windows' spelling of its scheme).
-    assert!(!csp.replace("http://cortexapp.localhost", "").contains("http"));
+    assert!(!csp
+        .replace("http://cortexapp.localhost", "")
+        .contains("http"));
     // The page loads the bundled editor from the app and nothing from elsewhere.
     let html = String::from_utf8_lossy(page.body()).into_owned();
     assert_eq!(html, EDITOR_HTML);
