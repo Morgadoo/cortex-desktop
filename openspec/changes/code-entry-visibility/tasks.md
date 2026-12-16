@@ -24,4 +24,4 @@
 
 ## 5. Checks
 
-- [ ] 5.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate code-entry-visibility --strict`; all pass
+- [x] 5.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate code-entry-visibility --strict`; all pass
