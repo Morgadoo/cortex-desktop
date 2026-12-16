@@ -16,14 +16,15 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R4 Projetos** | branches `feat/<nome>` | A começar. As ferramentas e2e (tauri-driver, WebKitWebDriver, selenium) estão instaladas no toolbox; `e2e/user-journeys/run.sh code` cobre o pilar Código. |
+| ⏳ | **R5** | branches `feat/<nome>` | A começar. Na R5.7 (`decisor-core`) usar as notas da análise de `edgelesssys/privatemode-decisions` (MIT): os 9 erros de `AGENTS.md` e a calibração de `decisions/calibration.py`. O dono decidiu não integrar o Privatemode como fornecedor. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
 1. ⏭️ Seguimentos da R3: o cartão de aprovação do chat ainda não diz que o chat leu conteúdo não confiável (desde a R3.12 responde também à porta de conteúdo não confiável); passos da checklist que precisam de resposta em streaming, `multitask` e `adapt` por correr com modelo; o selo de modo ainda aparece no Chat (03 n.º 13); botão "enviar saída ao agente" para processos que o utilizador arranca; passos comuns de "parar o trabalho da tarefa" ainda duplicados entre arquivar e limpar; o quadro conta as alterações da última execução (edições à mão só aparecem depois da próxima).
 2. ✅ Artefactos de teste dos agentes apagados da galeria do dono, com o acordo dele (6, 2026-12-16).
-3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
+3. ⏭️ Seguimentos da R4: a citação `[notebook: …]` da pesquisa ainda não é clicável; `read_chat` com intervalo de mensagens e caixa de pesquisa na página do projeto ficaram fora; a jornada `projects` não cobre acrescentar uma decisão (perfil sem chaveiro não escreve no cofre).
+4. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 
 ## Feito
 
@@ -92,6 +93,18 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | R3.10 tarefa feita por um agente externo, com retoma e custos reportados | PR #82 |
 | 2026-12-16 | R3.12 jornada e2e do pilar Código (12/12); avisos legíveis, aprovação pedida uma só vez, "Edita sozinho" já não pergunta | PR #83 |
 | 2026-12-16 | **R3 completa**; arquivo OpenSpec de R3.10–R3.12 (39 specs válidas) | este PR |
+
+| 2026-12-16 | R4.1 página do projeto com abas | PR #86 |
+| 2026-12-16 | R4.2 cartões por chat e partilha por chat | PR #87 |
+| 2026-12-16 | Galeria com miniaturas, fila "Criar algo novo", grelha e lista | PR #88 |
+| 2026-12-16 | R4.7 importar DOCX, PPTX e XLSX; modelos | PR #89 |
+| 2026-12-16 | R4.5 pesquisa no projeto com citações clicáveis | PR #90 |
+| 2026-12-16 | Listas nativas seguem o tema da app no Linux; ícone da bandeja segue o painel | PR #91 |
+| 2026-12-16 | R4.3 caderno do projeto | PR #92 |
+| 2026-12-16 | R4.8 Biblioteca por projeto | PR #93 |
+| 2026-12-16 | R4.6 ficheiros do projeto, cópia em claro, fontes | PR #94 |
+| 2026-12-16 | R4.4 registo de decisões, com retirada do que um chat partilhou | PR #95 |
+| 2026-12-16 | **R4 completa**; arquivo OpenSpec das 9 mudanças (47 specs válidas) | este PR |
 
 ## Bloqueado ou à espera
 

@@ -26,7 +26,7 @@
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[x]` |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 19 | `[x]` |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 12 | `[x]` |
-| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 8 | `[ ]` |
+| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 8 | `[x]` |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 10 | `[ ]` |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 10 | `[ ]` |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 10 | `[ ]` |
@@ -214,14 +214,14 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 
 | ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
 |---|---|---|---|---|---|---|---|
-| R4.1 `project-page` | Página do projeto no lugar do diálogo: Chats, Ficheiros, Memórias e instruções à vista | nova `webview/pages/app/pages/project-home.ts`, `webview/pages/app/shell/projects.ts`, `main.ts` | 08 §4.4; 04 L2; 03 §5 n.º 9, 29 | R2.6 | M | Criar projeto abre a página; teste das abas | `[ ]` |
-| R4.2 `chat-cards` | Cartão-resumo incremental por chat, no lugar de `project_digest`; `Project.share_mode`; `share_with_project` por chat | `src-tauri/crates/cortex-store/src/store.rs`, `src-tauri/src/chat/turn/engine.rs` | 08 §4.2, §7 f1 | R1.2 | M | Teste do cartão incremental; excluir um chat da partilha | `[ ]` |
-| R4.3 `project-notebook` | Caderno do projeto (`notebook.md`) com histórico, consolidado em segundo plano; aba Caderno; vista de contexto; nasce no envelope | novo `src-tauri/src/chat/grounding/project_notebook.rs`, `turn/engine/prompt.rs`, `project-home.ts` | 08 §4.3, §7 f1; 09 §14 R4 | R4.1, R4.2, R2.11 | M | Teste do orçamento do prompt; o caderno atualiza depois de um chat | `[ ]` |
-| R4.4 `decision-log` | Registo de decisões com origem e estados; aba Decisões; caixa "Para rever" reutilizável pelo Hub | `src-tauri/src/chat/grounding/`, `project-home.ts` | 08 §7 f2; 10 §6.2 R4 | R4.3 | M | Teste dos estados; repetir o caso de Alfama | `[ ]` |
-| R4.5 `project-search` | Ferramenta `search_project` (cartões, mensagens, caderno, biblioteca; BM25 e embeddings); citações clicáveis; `search_chats` filtrado pelo projeto | `src-tauri/src/chat/turn/builtins/recall.rs`, `schemas.rs`, `base/tool_names.rs`, `grounding/retrieval.rs`, `src-tauri/crates/cortex-store/src/index.rs` | 08 §7 f0, f2 | R4.2 | M | Testes de ordenação e de âmbito; a citação abre a mensagem | `[ ]` |
-| R4.6 `project-files-artifacts` | Aba Ficheiros com os artefactos do projeto; "Guardar numa pasta à minha escolha" (em claro, serve para git); campo `fontes` no projeto | `project-home.ts`, módulo `artifacts` | 09 §14 R4, §6.3; 10 §6.2 R4 | R4.1, R2.11 | M | A pasta escolhida lê-se fora do Cortex; teste do modo em claro | `[ ]` |
-| R4.7 `office-import-templates` | Importar DOCX, PPTX e XLSX como artefactos; modelos de documento e de apresentação | `src-tauri/src/chat/toolkit/`, módulo `artifacts` | 09 §14 R4, §12 | R2.11 | M | Testes com ficheiros de exemplo; importar e editar | `[ ]` |
-| R4.8 `library-project-scope` | Âmbito "tudo / este projeto" na Biblioteca | `webview/pages/app/pages/knowledge.ts`, `libraries.ts` | 04 L3 | R2.10, R4.1 | S | O filtro mostra só o que é do projeto | `[ ]` |
+| R4.1 `project-page` | Página do projeto no lugar do diálogo: Chats, Ficheiros, Memórias e instruções à vista | nova `webview/pages/app/pages/project-home.ts`, `webview/pages/app/shell/projects.ts`, `main.ts` | 08 §4.4; 04 L2; 03 §5 n.º 9, 29 | R2.6 | M | Criar projeto abre a página; teste das abas | `[x]` |
+| R4.2 `chat-cards` | Cartão-resumo incremental por chat, no lugar de `project_digest`; `Project.share_mode`; `share_with_project` por chat | `src-tauri/crates/cortex-store/src/store.rs`, `src-tauri/src/chat/turn/engine.rs` | 08 §4.2, §7 f1 | R1.2 | M | Teste do cartão incremental; excluir um chat da partilha | `[x]` |
+| R4.3 `project-notebook` | Caderno do projeto (`notebook.md`) com histórico, consolidado em segundo plano; aba Caderno; vista de contexto; nasce no envelope | novo `src-tauri/src/chat/grounding/project_notebook.rs`, `turn/engine/prompt.rs`, `project-home.ts` | 08 §4.3, §7 f1; 09 §14 R4 | R4.1, R4.2, R2.11 | M | Teste do orçamento do prompt; o caderno atualiza depois de um chat | `[x]` |
+| R4.4 `decision-log` | Registo de decisões com origem e estados; aba Decisões; caixa "Para rever" reutilizável pelo Hub | `src-tauri/src/chat/grounding/`, `project-home.ts` | 08 §7 f2; 10 §6.2 R4 | R4.3 | M | Teste dos estados; repetir o caso de Alfama | `[x]` |
+| R4.5 `project-search` | Ferramenta `search_project` (cartões, mensagens, caderno, biblioteca; BM25 e embeddings); citações clicáveis; `search_chats` filtrado pelo projeto | `src-tauri/src/chat/turn/builtins/recall.rs`, `schemas.rs`, `base/tool_names.rs`, `grounding/retrieval.rs`, `src-tauri/crates/cortex-store/src/index.rs` | 08 §7 f0, f2 | R4.2 | M | Testes de ordenação e de âmbito; a citação abre a mensagem | `[x]` |
+| R4.6 `project-files-artifacts` | Aba Ficheiros com os artefactos do projeto; "Guardar numa pasta à minha escolha" (em claro, serve para git); campo `fontes` no projeto | `project-home.ts`, módulo `artifacts` | 09 §14 R4, §6.3; 10 §6.2 R4 | R4.1, R2.11 | M | A pasta escolhida lê-se fora do Cortex; teste do modo em claro | `[x]` |
+| R4.7 `office-import-templates` | Importar DOCX, PPTX e XLSX como artefactos; modelos de documento e de apresentação | `src-tauri/src/chat/toolkit/`, módulo `artifacts` | 09 §14 R4, §12 | R2.11 | M | Testes com ficheiros de exemplo; importar e editar | `[x]` |
+| R4.8 `library-project-scope` | Âmbito "tudo / este projeto" na Biblioteca | `webview/pages/app/pages/knowledge.ts`, `libraries.ts` | 04 L3 | R2.10, R4.1 | S | O filtro mostra só o que é do projeto | `[x]` |
 
 **Soma:** 1 S + 7 M = 22–37 dias (4,4–7,4 semanas) contra 3–4. O relatório 08 só contava dois blocos M; a diferença vem da página do projeto e dos itens de artefactos do relatório 09.
 
@@ -619,3 +619,4 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-16 | R2.16 | Apresentações | #55 |
 | 2026-12-16 | R1.6 | Envelope v1: especificação e crate `cortex-artifacts` | #18, #30 |
 | 2026-12-16 | R3 (12 pacotes) | Pilar Código: tarefas com worktree, ambiente, pontos de restauro, revisão, PR/CI/merge/limpeza, quadro, agentes externos, artefactos da tarefa; jornada e2e `code` passa 12/12 na app real; **R3 completa** | #69–#83 |
+| 2026-12-16 | R4 (8 pacotes) | Pilar Projetos: página do projeto, cartões por chat, caderno, registo de decisões com retirada, pesquisa com citações, ficheiros e cópia em claro, importação Office e modelos, Biblioteca por projeto; jornada e2e `projects` passa 13/13; caso "decisão noutro chat" verificado na app; **R4 completa**. Fora do plano: galeria com miniaturas (#88), listas nativas no tema escuro (#91) | #86–#95 |
