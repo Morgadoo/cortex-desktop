@@ -44,6 +44,7 @@ commands.allow = [
   "chat_notify",
   "chat_open_chat_window",
   "chat_save_bytes",
+  "chat_set_fullscreen",
   "chat_show_window",
   "chat_take_link",
 ]
@@ -148,6 +149,7 @@ commands.allow = [
   "chat_export_conversation_json",
   "chat_export_diagnostics",
   "chat_export_document",
+  "chat_export_presentation",
   "chat_export_skill_catalog",
   "chat_import_archive",
   "chat_import_conversations",

@@ -13,6 +13,7 @@ const artifact = (kind: string, contents: string[]): Artifact => ({
 test('every type gets the same header, with its label, version, views and exports', () => {
   const expected: [string, string, string[], string[]][] = [
     ['document', 'Document', ['view', 'source'], ['markdown', 'copy']],
+    ['slides', 'Presentation', ['view', 'source'], []],
     ['sheet', 'Sheet', ['view', 'source'], ['workbook', 'copy']],
     ['app', 'App', ['view', 'source'], ['page', 'copy']],
     ['diagram', 'Diagram', ['view', 'source'], ['svg', 'png', 'mermaid']],

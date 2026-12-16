@@ -15,6 +15,13 @@ pub fn chat_show_window(app: AppHandle) -> Result<(), String> {
     crate::main_window::show(&app)
 }
 
+/// Puts the calling window in or out of full screen: a presentation shown full screen (the
+/// page's own Fullscreen API is not enabled in every system's webview).
+#[tauri::command]
+pub fn chat_set_fullscreen(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    window.set_fullscreen(on).map_err(|e| e.to_string())
+}
+
 /// Opens a conversation in a window of its own (LobeHub's "open in new window"), or brings its
 /// window forward when it is open already. The window runs the same page, told which chat to show.
 #[tauri::command]

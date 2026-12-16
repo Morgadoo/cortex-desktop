@@ -5,6 +5,7 @@
  */
 import { workspaceVideo } from '../chat/coderun';
 import { appFrame } from './app-view';
+import { diagramFrame } from './diagrams';
 import { openArtifact } from './artifact-panel';
 import { closePanel, openSidePanel } from './side-panel';
 import { splitSheets } from './sheet';
@@ -20,7 +21,7 @@ import { iconButton, modalHeader, pageHeader } from '../ui/ui';
 
 export interface Output {
   conversationId: string;
-  kind: 'document' | 'app' | 'sheet' | 'diagram' | 'code' | 'image' | 'video' | 'file';
+  kind: 'document' | 'slides' | 'app' | 'sheet' | 'diagram' | 'code' | 'image' | 'video' | 'file';
   title: string;
   id: string;
   bytes: number;
@@ -30,6 +31,7 @@ export interface Output {
 const KINDS: [Output['kind'] | 'all', string, string][] = [
   ['all', 'All', 'grid'],
   ['document', 'Documents', 'file'],
+  ['slides', 'Presentations', 'monitor'],
   ['app', 'Apps', 'apps'],
   ['sheet', 'Sheets', 'table'],
   ['image', 'Images', 'image'],
@@ -142,7 +144,9 @@ async function openOutput(o: Output, inPanel: boolean) {
               )
             )
           )
-        : h('div', { class: 'markdown' }, markdown(content));
+        : canvas.kind === 'slides'
+          ? h('div', { class: 'markdown' }, diagramFrame(content, 'marp'))
+          : h('div', { class: 'markdown' }, markdown(content));
     // Outside a chat there is no side panel: a dialog shows it, with a way to its chat.
     if (!inPanel) {
       const toChat = h('button', { class: 'btn btn-secondary btn-sm' }, icon('chat', 14), 'Open its chat');

@@ -14,10 +14,10 @@
 
 ## 3. Commands and window
 
-- [ ] 3.1 `chat_export_presentation` and `chat_set_fullscreen` (thin), `handlers.rs` and the TypeScript types regenerated
-- [ ] 3.2 The `_slides` frame page (design D6), served with the diagram frame's policy
-- [ ] 3.3 `presentation-model.ts` (slide index, keys → moves) with `presentation-model.test.ts`; `presentation.ts`: panel View with slide navigation, Present mode, Export entries; `artifact-model.ts`/`artifact-panel.ts`/`outputs.ts` know the kind; `presentation.css` for both themes
-- [ ] 3.4 Translate the new strings (`node scripts/ui-strings.mjs`, then pt, es, fr, de, ar); `npm run check:i18n`
+- [x] 3.1 `chat_export_presentation` and `chat_set_fullscreen` (thin), `handlers.rs` and the TypeScript types regenerated
+- [x] 3.2 The `_slides` frame page (design D6), served with the diagram frame's policy
+- [x] 3.3 `presentation-model.ts` (slide index, keys → moves) with `presentation-model.test.ts`; `presentation.ts`: panel View with slide navigation, Present mode, Export entries; `artifact-model.ts`/`artifact-panel.ts`/`outputs.ts` know the kind; `presentation.css` for both themes
+- [x] 3.4 Translate the new strings (`node scripts/ui-strings.mjs`, then pt, es, fr, de, ar); `npm run check:i18n`
 
 ## 4. Verification in the app
 

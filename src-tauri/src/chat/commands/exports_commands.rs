@@ -221,6 +221,38 @@ pub async fn chat_export_document(
     .map_err(String::from)
 }
 
+/// Exports a presentation to PDF (one page per slide) or to its Marp Markdown, to a file the user
+/// picks, and records the export in its envelope. `None` when the user cancels.
+#[tauri::command]
+pub async fn chat_export_presentation(
+    app: AppHandle,
+    id: String,
+    format: crate::chat::presentation::PresentationFormat,
+) -> Result<Option<crate::chat::presentation::PresentationExport>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let dir = config_dir(&app)?;
+    let title = crate::chat::presentation::title(&dir, &id)?;
+    let ext = format.extension();
+    let Some(path) = crate::support::dialogs::save_file(
+        app.dialog()
+            .file()
+            .set_file_name(format!("{}.{ext}", sanitize_file_name(&title)))
+            .add_filter(format.filter(), &[ext]),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::presentation::export_to(&dir, &id, format, &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(Some)
+    .map_err(String::from)
+}
+
 /// A diagnostics file for a bug report: versions, platform, settings and counts, never what was
 /// said, typed or stored. Saved where the user picks.
 #[tauri::command]
