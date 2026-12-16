@@ -100,7 +100,12 @@ pub(super) fn seed_profile(dir: &Path) -> Fixture {
     }
     let mut memories = memory::load(dir);
     for m in 0..MEMORIES {
-        memory::add(&mut memories, &format!("Fact {m}: {}", filler(m, 120)), "user").unwrap();
+        memory::add(
+            &mut memories,
+            &format!("Fact {m}: {}", filler(m, 120)),
+            "user",
+        )
+        .unwrap();
     }
     memory::save(dir, &memories).unwrap();
     for p in 0..PAGES {
@@ -269,7 +274,9 @@ fn perf_fixture_builds_a_full_profile() {
     let fixture = seed_profile(dir.path());
     let config = dir.path();
     let projects = store::load_projects(config);
-    assert!(projects.iter().any(|p| p.id == fixture.project && p.share_chats));
+    assert!(projects
+        .iter()
+        .any(|p| p.id == fixture.project && p.share_chats));
     let chats: Vec<_> = store::list_conversations(config)
         .into_iter()
         .filter(|c| c.project_id.as_deref() == Some(fixture.project.as_str()))
@@ -301,7 +308,10 @@ fn perf_fixture_builds_a_full_profile() {
 #[test]
 fn the_preparation_line_parses() {
     let p = parse("turn prepared in 12.50 ms (56 reads, 7890 prompt chars, 12 tools)").unwrap();
-    assert_eq!((p.ms, p.reads, p.prompt_chars, p.tools), (12.5, 56, 7890, 12));
+    assert_eq!(
+        (p.ms, p.reads, p.prompt_chars, p.tools),
+        (12.5, 56, 7890, 12)
+    );
     assert!(parse("left out of the prompt").is_none());
 }
 

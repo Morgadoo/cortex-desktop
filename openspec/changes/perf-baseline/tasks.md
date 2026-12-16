@@ -31,4 +31,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push": `npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`, then in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`, then `python3 scripts/check-layers.py`, `python3 scripts/check-statics.py`, `python3 scripts/measure-plan.py --check`, `python3 scripts/generate-commands.py --check`; all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push": `npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`, then in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`, then `python3 scripts/check-layers.py`, `python3 scripts/check-statics.py`, `python3 scripts/measure-plan.py --check`, `python3 scripts/generate-commands.py --check`; all pass
