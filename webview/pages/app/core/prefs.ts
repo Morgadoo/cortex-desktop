@@ -110,3 +110,9 @@ export const workdir = textPref('workdir');
  * shown only while it is on. Further advanced controls belong behind this same switch.
  */
 export const showAdvanced = flag('cortex.showAdvanced', false);
+
+/**
+ * "I'm a programmer", from the welcome's last step: off by default. The sidebar shows the Code
+ * entry when it is on (roadmap R2.7); the welcome only stores it.
+ */
+export const programmer = flag('cortex.programmer', false);

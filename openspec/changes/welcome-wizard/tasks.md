@@ -7,8 +7,8 @@
 
 ## 2. The step model (pure)
 
-- [ ] 2.1 Add `webview/pages/app/core/welcome.ts` (steps, places, preferences, `shouldShowWelcome`, `connectService`, `finishWelcome`) and `programmer` in `core/prefs.ts`, as in design D1
-- [ ] 2.2 Add `webview/pages/app/core/welcome.test.ts`: step order, next/previous at the ends, finishing and skipping persist `done` and clear the resume step, the show condition (fresh, with a provider, finished, resumed after a reload), `connectService` with a stubbed provider (empty key: no call; refused: not saved; valid: saved with `enabled`; unreachable)
+- [x] 2.1 Add `webview/pages/app/core/welcome.ts` (steps, places, preferences, `shouldShowWelcome`, `connectService`, `finishWelcome`) and `programmer` in `core/prefs.ts`, as in design D1
+- [x] 2.2 Add `webview/pages/app/core/welcome.test.ts`: step order, next/previous at the ends, finishing and skipping persist `done` and clear the resume step, the show condition (fresh, with a provider, finished, resumed after a reload), `connectService` with a stubbed provider (empty key: no call; refused: not saved; valid: saved with `enabled`; unreachable)
 
 ## 3. The dialog and its entry points
 
