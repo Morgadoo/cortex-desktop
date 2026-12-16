@@ -48,19 +48,15 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
   // In a project, whether its other chats may see this one (report 08 §4.3 point 6).
   const shareWithProject = () => {
     if (!row?.projectId) return [];
-    const toggle = switchInput(
-      row.shareWithProject,
-      async (on) => {
-        try {
-          await reported(api.updateConversation({ id, shareWithProject: on }));
-          await refreshConversations();
-          toast(on ? "The project's other chats can use this chat again." : "The project's other chats no longer see this chat.");
-        } catch {
-          toggle.checked = !on;
-        }
-      },
-      'Share with the project'
-    );
+    const toggle = switchInput(row.shareWithProject, async (on) => {
+      try {
+        await reported(api.updateConversation({ id, shareWithProject: on }));
+        await refreshConversations();
+        toast(on ? "The project's other chats can use this chat again." : "The project's other chats no longer see this chat.");
+      } catch {
+        toggle.checked = !on;
+      }
+    });
     return [h('label', { class: 'menu-item static' }, icon('folder', 16), h('span', { class: 'grow' }, 'Share with the project'), toggle)];
   };
   const entries: Record<EntryId<'conversation'>, () => HTMLElement[]> = {

@@ -143,7 +143,17 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value) -> Outcome {
     if query.is_empty() {
         return err("Give a search query.");
     }
-    let hits = crate::chat::index::search_chats(config_dir, &query);
+    // A project chat the user kept out of its project's sharing is not given to other chats,
+    // through this tool either.
+    let kept_out: Vec<String> = crate::chat::index::list(config_dir)
+        .into_iter()
+        .filter(|s| s.project_id.is_some() && !s.share_with_project)
+        .map(|s| s.id)
+        .collect();
+    let hits: Vec<_> = crate::chat::index::search_chats(config_dir, &query)
+        .into_iter()
+        .filter(|h| !kept_out.contains(&h.id))
+        .collect();
     if hits.is_empty() {
         return ok(json!({ "query": query, "conversations": [], "note": "No earlier conversation matched; try other words." }).to_string());
     }

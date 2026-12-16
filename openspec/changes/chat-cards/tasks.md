@@ -12,6 +12,7 @@
 - [x] 2.2 Add `profiles::runs_here(reference)` and `engine/cards.rs` (`card_model`, `refresh_card`), spawned after a turn ends; a test with a fake model on a `TestHost`: the card is saved, a second turn sends only the new messages, and nothing is written for a chat with sharing off
 - [x] 2.3 Replace `project_digest` with `sibling_cards` in `engine/prompt.rs` and `system_prompt`; tests: a sibling card reaches the prompt with its chat's title, not for a chat in another project or none, not when the sibling's sharing is off or the project's share mode is off; adapt `the_digest_shows_another_chat_s_latest_answer` and the perf fixture to cards
 - [x] 2.4 Add `share_with_project` to `UpdateConversation` and `chat_set_conversation`
+- [x] 2.5 `search_chats` and `read_chat` leave out a project chat with sharing off (design D6, found in the app check); test `a_chat_kept_out_of_its_project_is_not_found_or_read`
 
 ## 3. Interface and strings
 
@@ -22,5 +23,5 @@
 
 ## 4. Checks
 
-- [ ] 4.1 In the running app (fresh profile, claude-haiku-5-5), the Alfama case: chat A decides "ficamos em Alfama"; new chat B answers and names A; with A's sharing off, B no longer knows; screenshots
+- [x] 4.1 In the running app (fresh profile, claude-haiku-5-5), the Alfama case: chat A decides "ficamos em Alfama"; new chat B answers and names A; with A's sharing off, B no longer knows; screenshots — A's card was written by Rápido (haiku) in about a second; B's prompt had "project's other chats" (141 tokens) and B answered "Alfama" naming A. A third chat then learned it from B's card (see design, Risks), so for the off case it was deleted and B's answer regenerated: with A off, B found nothing (its search_chats calls no longer list A)
 - [ ] 4.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate chat-cards --strict`; all pass

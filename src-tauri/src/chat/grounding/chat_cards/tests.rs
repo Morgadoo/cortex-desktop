@@ -19,11 +19,14 @@ fn chat(said: &[&str]) -> Conversation {
     c
 }
 
+/// The prompts a fake summariser got.
+type Prompts = Arc<Mutex<Vec<String>>>;
+
 /// A fake summariser: keeps every prompt it gets and answers `reply`.
 fn fake(
     reply: &str,
 ) -> (
-    Arc<Mutex<Vec<String>>>,
+    Prompts,
     impl FnOnce(String) -> std::future::Ready<Option<String>>,
 ) {
     let prompts = Arc::new(Mutex::new(Vec::new()));

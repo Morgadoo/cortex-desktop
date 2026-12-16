@@ -46,6 +46,10 @@ A project SHALL have a share mode, `cards` by default or `off`, set by the proje
 - **WHEN** chat A in a project has a card and the user turns off "Share with the project" in A's menu
 - **THEN** the next turn in another chat of the project has nothing from A in its prompt
 
+#### Scenario: The chat tools skip it
+- **WHEN** chat A has sharing off and another chat calls `search_chats` with words from A, or `read_chat` with A's id
+- **THEN** the search does not list A and the read is refused
+
 #### Scenario: The project stops sharing
 - **WHEN** the project's share mode is off
 - **THEN** no chat of the project receives other chats' cards

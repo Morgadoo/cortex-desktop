@@ -73,7 +73,10 @@ pub(super) async fn usage_or_failures(config_dir: &Path, args: &Value, name: &st
 pub(super) async fn read_chat(config_dir: &Path, args: &Value) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     match crate::chat::store::load_conversation(config_dir, &str_arg("id")) {
-        Ok(c) if !c.temporary => ok(crate::chat::store::chat_transcript(&c, READ_CHAT_LIMIT)),
+        // Not a project chat the user kept out of its project's sharing.
+        Ok(c) if !c.temporary && (c.project_id.is_none() || c.share_with_project) => {
+            ok(crate::chat::store::chat_transcript(&c, READ_CHAT_LIMIT))
+        }
         _ => err("There is no conversation with that id; use an id from search_chats."),
     }
 }

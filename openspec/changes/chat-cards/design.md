@@ -77,6 +77,10 @@ after a header that tells the model to build on them and to name the chat it use
 
 `ShareMode { Off, Cards }` (lowercase in JSON, default `Cards`, decision C2). `Project.share_chats` is removed; a stored `shareChats` is ignored. The project settings switch keeps its text and sets `shareMode` to `cards` or `off`. `UpdateConversation.share_with_project: Option<bool>` sets the chat's flag. In the ⋯ menu, the `move` entry also draws a `label.menu-item` with a switch "Share with the project" when the chat is in a project; changing it saves and refreshes the list, with a toast. Turning sharing off leaves the card in the conversation but no other chat receives it (the index filter), and no new card is written while it is off.
 
+### D6. The chat tools respect the switch too
+
+Found while trying the Alfama case in the app: chat B also called `search_chats`, which searches the whole history, so a chat kept out of sharing was still reachable through the tools. `search_chats` now drops hits for a project chat whose `share_with_project` is off (from the sidebar rows of the index, no file opened), and `read_chat` refuses such a chat. The sidebar's own search is unchanged: the user still finds their chat. Filtering `search_chats` by project is R4.5's.
+
 ## Layers
 
 - `grounding/chat_cards.rs`: layer 1 (grounding). Uses `storage` (types) only; the model is behind a closure.
@@ -94,4 +98,5 @@ Linux, macOS and Windows alike: only app data and model calls; no platform code.
 ## Risks
 
 - A wrong card misleads sibling chats. Mitigation: items cite messages, so R4.5 can show the source; the section is OPTIONAL and says these are summaries.
+- What a sibling already learned stays in that sibling's own card: turning A's sharing off does not take back a fact chat B repeated before, since B's card now holds it too (seen in the app check). The switch stops A being used from then on; R4.4's decision log, with sources, is where a retracted fact gets its state.
 - Cost: one Rápido call per finished turn in a shared project chat. Mitigation: only new messages are sent, clipped to 12,000 characters, and a failure costs nothing more (extract).
