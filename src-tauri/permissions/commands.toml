@@ -240,6 +240,7 @@ description = "Model providers, models, local models and usage. (src/chat/comman
 commands.allow = [
   "chat_backup_model",
   "chat_cancel_local_model",
+  "chat_check_provider_key",
   "chat_delete_local_model",
   "chat_download_local_model",
   "chat_get_defaults",

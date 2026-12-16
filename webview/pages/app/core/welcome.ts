@@ -1,0 +1,94 @@
+/**
+ * The first-run welcome's model, without the window: its four steps, when it shows, what it
+ * stores, and the "connect a service" flow (check the key, then save it). The dialog that draws
+ * it is pages/welcome.ts; keeping the rules here lets them be tested without a page.
+ *
+ * Its choices are this window's conveniences, like `showAdvanced` and the language, so they live
+ * in local storage (core/prefs.ts): nothing in Rust reads them.
+ */
+import type { KeyCheck, ProviderView } from './generated/ipc';
+import { choice, flag } from './prefs';
+
+export const STEPS = ['place', 'service', 'profile', 'ready'] as const;
+export type Step = (typeof STEPS)[number];
+
+/** Where the person works: it only changes the home screen's suggestions. */
+export const PLACES = ['personal', 'work', 'study'] as const;
+export type Place = (typeof PLACES)[number];
+
+/** On once the welcome was finished or skipped: it never opens by itself again. */
+export const welcomeDone = flag('cortex.welcome.done', false);
+
+/** The step to reopen at after a reload the welcome caused (a new language); '' when none. */
+export const welcomeResume = choice<Step | ''>('cortex.welcome.step', ['', ...STEPS], '');
+
+/** Step 1's answer; '' until chosen. */
+export const workPlace = choice<Place | ''>('cortex.welcome.place', ['', ...PLACES], '');
+
+/** The step after `step`, or null after the last: the welcome is finished. */
+export function nextStep(step: Step): Step | null {
+  return STEPS[STEPS.indexOf(step) + 1] ?? null;
+}
+
+/** The step before `step`, or null on the first. */
+export function previousStep(step: Step): Step | null {
+  const i = STEPS.indexOf(step);
+  return i > 0 ? STEPS[i - 1]! : null;
+}
+
+/** A provider the user already set up: one that works, holds a key, or was switched on. */
+export function setUp(provider: ProviderView): boolean {
+  return provider.ready || provider.settings.hasKey || provider.settings.enabled;
+}
+
+/**
+ * Whether the welcome opens at startup: never once done; otherwise when it was interrupted by
+ * its own reload, or when nothing is set up (a fresh profile).
+ */
+export function shouldShowWelcome(s: { done: boolean; resumeAt: Step | null; providers: ProviderView[] }): boolean {
+  if (s.done) return false;
+  return s.resumeAt !== null || !s.providers.some(setUp);
+}
+
+/** Ends the welcome, finished or skipped alike. */
+export function finishWelcome() {
+  welcomeDone.set(true);
+  welcomeResume.set('');
+}
+
+/** Why a key was not saved: the provider's answer, or no key at all. */
+export type ConnectFailure = Exclude<KeyCheck, 'valid'> | 'empty';
+export type ConnectResult = { ok: true } | { ok: false; reason: ConnectFailure };
+
+export interface ConnectDeps {
+  /** Asks the provider about the key (chat_check_provider_key); saves nothing. */
+  check(vendor: string, key: string): Promise<KeyCheck>;
+  /** Saves the key and enables the provider (chat_save_provider). */
+  save(vendor: string, key: string): Promise<void>;
+}
+
+/** Checks `key` with `vendor` and saves it only when the provider accepts it. */
+export async function connectService(deps: ConnectDeps, vendor: string, key: string): Promise<ConnectResult> {
+  const trimmed = key.trim();
+  if (!trimmed) return { ok: false, reason: 'empty' };
+  const answer = await deps.check(vendor, trimmed);
+  if (answer !== 'valid') return { ok: false, reason: answer };
+  await deps.save(vendor, trimmed);
+  return { ok: true };
+}
+
+/** What the welcome says for each reason a key was not saved. */
+export const CONNECT_MESSAGE: Record<ConnectFailure, string> = {
+  empty: 'Paste the key first.',
+  refused: 'The service refused this key. Check that you copied all of it, or create a new one.',
+  unreachable: 'Could not reach the service. Check your internet connection and try again.',
+  failed: 'The service answered with an error. Try again in a moment, or set it up later in Settings.',
+  unsupported: 'This service’s key cannot be checked here; set it up in Settings → Providers & models.',
+};
+
+/** The home screen's first suggestion for each place. */
+export const PLACE_SUGGESTION: Record<Place, string> = {
+  personal: 'Plan a week of simple dinners',
+  work: 'Draft a clear email to my team about a delay',
+  study: 'Make a study plan for my next exam',
+};

@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { KeyCheck, ProviderView } from './generated/ipc';
+import { connectService, finishWelcome, nextStep, previousStep, shouldShowWelcome, STEPS, welcomeDone, welcomeResume, workPlace, type Step } from './welcome';
+
+const store = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+};
+
+const provider = (over: { vendor?: string; local?: boolean; ready?: boolean; hasKey?: boolean; enabled?: boolean } = {}): ProviderView => ({
+  vendor: over.vendor ?? 'openai',
+  label: over.vendor ?? 'OpenAI',
+  keyUrl: '',
+  local: over.local ?? false,
+  requiresKey: true,
+  defaultBaseUrl: '',
+  envKey: null,
+  settings: { enabled: over.enabled ?? false, hasKey: over.hasKey ?? false, baseUrl: null, customModels: [] },
+  ready: over.ready ?? false,
+  checksKey: true,
+});
+
+test('the steps come in order: place, service, profile, ready', () => {
+  assert.deepEqual([...STEPS], ['place', 'service', 'profile', 'ready']);
+  const walked: Step[] = [];
+  for (let s: Step | null = 'place'; s; s = nextStep(s)) walked.push(s);
+  assert.deepEqual(walked, [...STEPS]);
+  assert.equal(nextStep('ready'), null, 'continuing from the last step finishes');
+  assert.equal(previousStep('place'), null, 'nothing before the first step');
+  assert.equal(previousStep('profile'), 'service');
+});
+
+test('finishing or skipping is remembered, and clears a pending resume', () => {
+  store.clear();
+  assert.equal(welcomeDone.get(), false);
+  welcomeResume.set('ready');
+  finishWelcome();
+  assert.equal(welcomeDone.get(), true);
+  assert.equal(welcomeResume.get(), '');
+  assert.equal(store.get('cortex.welcome.done'), 'on');
+});
+
+test('the place is stored, and an unknown value reads as unset', () => {
+  store.clear();
+  assert.equal(workPlace.get(), '');
+  workPlace.set('study');
+  assert.equal(workPlace.get(), 'study');
+  store.set('cortex.welcome.place', 'mars');
+  assert.equal(workPlace.get(), '');
+});
+
+test('the welcome shows on a fresh profile only', () => {
+  const fresh = [provider(), provider({ vendor: 'ollama', local: true })];
+  assert.equal(shouldShowWelcome({ done: false, resumeAt: null, providers: fresh }), true, 'nothing set up');
+  assert.equal(shouldShowWelcome({ done: false, resumeAt: null, providers: [] }), true);
+  for (const p of [provider({ ready: true }), provider({ hasKey: true }), provider({ enabled: true })]) {
+    assert.equal(shouldShowWelcome({ done: false, resumeAt: null, providers: [p] }), false, 'a provider is set up');
+  }
+  assert.equal(shouldShowWelcome({ done: true, resumeAt: null, providers: fresh }), false, 'finished or skipped');
+  assert.equal(shouldShowWelcome({ done: false, resumeAt: 'ready', providers: [provider({ ready: true })] }), true, 'resumed after its own reload');
+  assert.equal(shouldShowWelcome({ done: true, resumeAt: 'ready', providers: [] }), false);
+});
+
+/** A provider stub that accepts one key and records what was asked and saved. */
+function stubProvider(answers: Record<string, KeyCheck>) {
+  const asked: string[] = [];
+  const saved: string[] = [];
+  return {
+    asked,
+    saved,
+    deps: {
+      check: async (vendor: string, key: string) => {
+        asked.push(`${vendor}:${key}`);
+        return answers[key] ?? 'refused';
+      },
+      save: async (vendor: string, key: string) => void saved.push(`${vendor}:${key}`),
+    },
+  };
+}
+
+test('a key is checked, and saved only when the provider accepts it', async () => {
+  const p = stubProvider({ 'sk-good': 'valid', 'sk-down': 'unreachable', 'sk-500': 'failed' });
+  assert.deepEqual(await connectService(p.deps, 'openai', '   '), { ok: false, reason: 'empty' });
+  assert.deepEqual(p.asked, [], 'no key, no request');
+
+  assert.deepEqual(await connectService(p.deps, 'openai', 'sk-wrong'), { ok: false, reason: 'refused' });
+  assert.deepEqual(await connectService(p.deps, 'openai', 'sk-down'), { ok: false, reason: 'unreachable' });
+  assert.deepEqual(await connectService(p.deps, 'openai', 'sk-500'), { ok: false, reason: 'failed' });
+  assert.deepEqual(p.saved, [], 'nothing saved before a valid answer');
+
+  assert.deepEqual(await connectService(p.deps, 'openai', '  sk-good\n'), { ok: true });
+  assert.deepEqual(p.saved, ['openai:sk-good'], 'saved once, trimmed');
+  assert.equal(p.asked[p.asked.length - 1], 'openai:sk-good');
+});

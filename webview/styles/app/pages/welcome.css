@@ -1,0 +1,29 @@
+/* The first-run welcome (pages/welcome.ts): a centred card over the app, under ordinary dialogs (z-index 40) so a confirmation it opens shows above it. */
+
+.welcome-backdrop { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--overlay); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade 0.15s; }
+.welcome { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 24px 28px 22px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); box-shadow: var(--shadow); animation: modal-in var(--dur) var(--ease); }
+.welcome h1 { margin: 10px 0 0; font-size: var(--fs-2xl); letter-spacing: -0.01em; }
+.welcome-lead { margin: 0 0 10px; }
+.welcome-top { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: var(--fs-sm); }
+.welcome-dots { display: inline-flex; gap: 5px; }
+.welcome-dot { width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--border-strong); }
+.welcome-dot.on { background: var(--accent); }
+.welcome-dot.current { width: 18px; }
+
+.welcome-choices { display: flex; flex-direction: column; gap: 8px; }
+.welcome-choice { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-input); cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.welcome-choice:hover { background: var(--bg-hover); }
+.welcome-choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.welcome-choice:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+.welcome-choice input { margin-top: 3px; accent-color: var(--accent); }
+.welcome-choice span, .welcome-switch > span { display: flex; flex-direction: column; gap: 2px; }
+.welcome-choice small, .welcome-switch small { font-size: var(--fs-sm); }
+
+.welcome-panel { margin-top: 6px; }
+.welcome-fields .card { margin-top: 10px; }
+.welcome-status { min-height: 1.4em; margin: 8px 0 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.welcome-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-input); }
+
+/* The footer stays in view when a step is taller than the window (the built-in models list). */
+.welcome-foot { position: sticky; bottom: -22px; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 12px -28px -22px; padding: 12px 28px 22px; background: var(--bg-elevated); }
+.welcome-main { display: contents; }

@@ -304,6 +304,11 @@ export type Instructions = { tone: string, custom: string,
 name: string, };
 
 /**
+ * What the provider said about a key.
+ */
+export type KeyCheck = "valid" | "refused" | "unreachable" | "failed" | "unsupported";
+
+/**
  * A BCP 47 language tag in the simple form the schema accepts (`pt-PT`, `en`, `zh-Hant-TW`).
  */
 export type LanguageTag = string;
@@ -528,7 +533,11 @@ envKey: string | null, settings: ProviderSettings,
 /**
  * Configured well enough to offer its models.
  */
-ready: boolean, };
+ready: boolean, 
+/**
+ * A pasted key can be checked without spending tokens (the welcome offers only these).
+ */
+checksKey: boolean, };
 
 /**
  * How an artifact derives from another.

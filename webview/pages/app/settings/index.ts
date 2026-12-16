@@ -17,7 +17,7 @@ import type { SettingsSection } from '../core/generated/ipc';
 export type Section = SettingsSection;
 
 /** What draws each section; a section added to the schema without one is a type error. */
-const RENDER: Record<Section, (content: HTMLElement) => void | Promise<void>> = {
+const RENDER: Record<Section, (content: HTMLElement, close: () => void) => void | Promise<void>> = {
   profile: renderProfile,
   providers: renderProviders,
   audio: renderAudio,
@@ -110,7 +110,7 @@ export function openSettings(section: Section = 'profile'): Promise<void> {
       const content = h('div', { class: 'settings-content' });
       body.append(content);
       try {
-        await RENDER[current](content);
+        await RENDER[current](content, close);
       } catch (e) {
         content.append(h('p', { class: 'error-text' }, String(e)));
       }
