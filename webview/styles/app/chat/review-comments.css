@@ -1,0 +1,35 @@
+/* Line comments in the Changes panel's diff (chat/review-diff.ts). */
+
+.rv-diff { font: var(--fs-sm)/var(--lh-body) var(--font-mono); }
+.rv-row { display: grid; grid-template-columns: 9ch 1fr; color: var(--text-secondary); }
+.rv-diff.split .rv-row { grid-template-columns: 1fr 1fr; }
+.rv-row.add, .rv-cell.add { background: var(--diff-add-bg); color: var(--text); }
+.rv-row.del, .rv-cell.del { background: var(--diff-del-bg); color: var(--text); }
+.rv-row.hunk, .rv-cell.hunk { color: var(--info); background: var(--diff-hunk-bg); }
+.rv-cell.empty { background: var(--bg-hover); }
+.rv-cell { display: grid; grid-template-columns: 5ch 1fr; min-width: 0; border-right: 1px solid var(--border); }
+.rv-code { padding: 0 12px; white-space: pre-wrap; word-break: break-all; min-height: 1.5em; }
+.rv-gutter { display: grid; grid-template-columns: 1fr 1fr; }
+.rv-num { padding: 0 6px; text-align: right; color: var(--text-muted); user-select: none; }
+.rv-row:not([aria-disabled]) :is(.rv-gutter, .rv-cell:not(.empty) .rv-num) { cursor: pointer; }
+.rv-row:not([aria-disabled]) :is(.rv-gutter, .rv-num):hover { background: var(--accent-soft); color: var(--accent); }
+/* The picked lines show while the diff or its comment form has the keyboard. */
+.rv-diff:focus-within .rv-row.selected { box-shadow: inset 3px 0 0 var(--accent); }
+.rv-diff:focus-within :is(.rv-row.selected, .rv-row.selected .rv-cell) { background-image: linear-gradient(var(--accent-soft), var(--accent-soft)); }
+/* Inset: the file's box clips an outer ring. */
+.rv-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); border-radius: 0; }
+.rv-diff:focus-within .rv-row.selected:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.rv-thread { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--bg-hover); border-block: 1px solid var(--border); font-family: var(--font-sans); }
+.rv-comment, .rv-form { background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); max-width: 720px; }
+.rv-comment-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--text-secondary); }
+.rv-comment-text { margin: var(--space-1) 0 0; white-space: pre-wrap; color: var(--text); }
+.rv-form { display: flex; flex-direction: column; gap: var(--space-2); }
+.rv-label { font-size: var(--fs-xs); color: var(--text-secondary); }
+.rv-input { width: 100%; resize: vertical; font-family: var(--font-sans); }
+.rv-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.rv-hint { margin-right: auto; font-size: var(--fs-xs); }
+.rv-note { margin: 0; font-size: var(--fs-xs); }
+
+.rv-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) 18px; border-top: 1px solid var(--border); background: var(--accent-soft); font-size: var(--fs-sm); }
+.rv-bar[hidden] { display: none; }

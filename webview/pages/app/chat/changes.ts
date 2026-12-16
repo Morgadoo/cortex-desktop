@@ -1,6 +1,7 @@
 /**
  * A coding session's changes: the files touched and their diffs, uncommitted or (in a worktree)
- * everything its branch committed, and removing the worktree when the work is done.
+ * everything its branch committed, line comments for the agent on them (`review-diff.ts`), and
+ * removing the worktree when the work is done.
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -11,6 +12,7 @@ import { call, invoke } from '../core/call';
 import { sentence } from '../core/i18n';
 import { plural } from '../core/plural';
 import type { ChangesMode, Removal, Worktree } from '../core/generated/ipc';
+import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -101,6 +103,8 @@ const STATUS_LETTER: Record<ChangedFile['status'], string> = { modified: 'M', ad
 /** The Changes panel; `onRemoved` runs after the user removed the chat's worktree from it. */
 export function openChanges(conversationId: string, folder: string, onRemoved?: () => void) {
   void modal((close) => {
+    // Line comments waiting for the agent; sending them closes the panel to show the reply.
+    const bar = reviewBar(conversationId, close);
     const list = h('div', { class: 'changes-files' });
     const view = h('div', { class: 'changes-diff' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Reading changes'));
     const title = h('span', { class: 'muted' }, folder);
@@ -159,6 +163,18 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         list.querySelectorAll('.active').forEach((el) => el.classList.remove('active'));
         row?.classList.add('active');
         const files = file ? [file] : changes.files;
+        const target = { conversationId, mode, layout, onChange: bar.update };
+        // Comments on files that left this mode's diff stay visible (and are still sent).
+        const gone = file
+          ? []
+          : [
+              ...new Set(
+                reviewStore
+                  .list(conversationId)
+                  .filter((c) => c.mode === mode && !changes.files.some((f) => f.path === c.path))
+                  .map((c) => c.path)
+              ),
+            ];
         clear(
           view,
           files.map((f) =>
@@ -169,10 +185,11 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
               f.status === 'untracked'
                 ? h('p', { class: 'muted diff-note' }, `New file, ${f.additions} lines, not yet tracked by git.`)
                 : diffs.get(f.path)
-                  ? (layout === 'split' ? splitDiffLines : diffLines)(diffs.get(f.path)!)
+                  ? reviewDiff(target, f.path, diffs.get(f.path)!)
                   : h('p', { class: 'muted diff-note' }, 'Binary file or no textual changes.')
             )
           ),
+          gone.map((path) => h('section', { class: 'diff-file' }, h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path)), reviewDiff(target, path, null))),
           changes.truncated && !file ? h('p', { class: 'muted diff-note' }, 'The diff is long; showing the beginning.') : null
         );
       };
@@ -306,6 +323,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       { class: 'changes-modal' },
       modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, pullRequest, removeBtn, refresh] }),
       prBar,
+      bar.el,
       h('div', { class: 'changes-body' }, list, view)
     );
   }, true);
