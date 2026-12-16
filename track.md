@@ -18,14 +18,13 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 |---|---|---|---|
 | ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
 | ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
-| ⏳ | **R1.2 cache do estado do turno** | branch `feat/turn-state-cache` | Em implementação; meta: 0 leituras num turno sem mudanças, p95 ≤ 2,5 ms. |
-| ⏳ | **R2.2 Básico e Avançado, R2.14 editor de documentos, R2.15 exportar Word e PDF** | branches `feat/<nome>` | Em implementação ou revisão. |
+| ⏳ | **R2.6 barra lateral por pilares, R2.18 frases inteiras nas traduções** | branches `feat/<nome>` | Em implementação. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ Rever e fundir R1.2 e R1.3.
-2. ⏭️ Escrever as propostas OpenSpec da R2 enquanto a R1 acaba.
+1. ⏭️ Fundir R2.6 e R2.18; depois R2.7, R2.10, R2.17, R2.19 e R2.12.
+2. ⏭️ Medir de novo `perf_baseline_turn` com o PC calmo (depois do rebase da R1.2 deu p95 2,65 ms com carga 14,8).
 3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 4. ⏭️ Fechar R1 e passar às propostas OpenSpec da R2.
 
@@ -67,6 +66,10 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | Teste instável do registo de assinaturas corrigido | PR #48 |
 | 2026-12-16 | **R2.2 Definições em Básico (4 secções, 15 definições) e Avançado** | PR #49 |
 | 2026-12-16 | **R2.14 editor de documentos** (Tiptap, fonte em Markdown) | PR #50 |
+| 2026-12-16 | **R1.2 cache do estado do turno** (p95 12,6 → 2,3 ms; 135 → 0 leituras). **R1 completa.** | PR #52 |
+| 2026-12-16 | **R2.8 centro Ligações** | PR #53 |
+| 2026-12-16 | **R2.3 modo simples no chat** | PR #54 |
+| 2026-12-16 | **R2.16 apresentações** (Marp, ecrã inteiro, PDF) | PR #55 |
 
 ## Bloqueado ou à espera
 

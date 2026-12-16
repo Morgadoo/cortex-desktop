@@ -29,7 +29,7 @@ The window SHALL read the schema only from a TypeScript copy generated from the 
 - **THEN** `scripts/generate-types.sh --check` fails
 
 ### Requirement: The settings dialog is built from the schema
-The settings dialog SHALL build its section navigation, its search index and the order of each section's cards from the schema, and SHALL draw every setting of the schema through one drawing function per setting, so that a setting without one is a type error.
+The settings dialog SHALL build its section navigation, its search index and the order of each section's cards from the schema, and SHALL draw every setting of the schema through one drawing function per setting, so that a setting without one is a type error. No section or setting of the schema SHALL configure a connection; those live in Ligações.
 
 #### Scenario: Opening Settings
 - **WHEN** the user opens Settings with "Show advanced options" off
@@ -37,7 +37,7 @@ The settings dialog SHALL build its section navigation, its search index and the
 
 #### Scenario: Opening Settings with advanced options
 - **WHEN** the user opens Settings with "Show advanced options" on
-- **THEN** the navigation also lists Tools and access, Search and documents, Agents and automation, Connections, Shortcuts and keyboard, Updates and Developer under "Advanced"
+- **THEN** the navigation also lists Tools and access, Search and documents, Agents and automation, Shortcuts and keyboard, Updates and Developer under "Advanced", and no Connections section
 
 #### Scenario: Searching for a setting
 - **WHEN** the user types a word from a setting's label or keywords in the settings search
