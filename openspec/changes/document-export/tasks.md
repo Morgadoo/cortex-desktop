@@ -7,11 +7,11 @@
 
 ## 2. Rendering (`toolkit/document_export`)
 
-- [ ] 2.1 Add `pulldown-cmark` and `docx-rs` (default features off) and `lopdf` as direct dependencies; check their licences and the new transitive crates (GPL-3.0 compatible) (design D3)
-- [ ] 2.2 `blocks.rs`: Markdown → blocks (design D2), with tests for nesting, tables, links, images and raw HTML as text
-- [ ] 2.3 `docx.rs`: blocks → Word (design D3), with a test that unzips the package of a rich sample and finds heading styles, list numbering at two levels, a numbered list's start, the table and its header, a hyperlink, bold/italic/monospace runs and an embedded `data:` image
-- [ ] 2.4 `pdf.rs` and `pdf/metrics.rs`: blocks → PDF (design D4), with tests: starts with `%PDF-`, the extracted text holds the sample's words (accents included), a long document has several pages, characters outside WinAnsi are counted
-- [ ] 2.5 `document_export.rs`: `DocumentFormat`, `export(config_dir, id, format)` reading the head and recording the export; test that an export is recorded and goes out of date after a canvas edit; refuses a sheet or app
+- [x] 2.1 Add `pulldown-cmark` and `docx-rs` (default features off) and `lopdf` as direct dependencies; check their licences and the new transitive crates (GPL-3.0 compatible) (design D3)
+- [x] 2.2 `blocks.rs`: Markdown → blocks (design D2), with tests for nesting, tables, links, images and raw HTML as text
+- [x] 2.3 `docx.rs`: blocks → Word (design D3), with a test that unzips the package of a rich sample and finds heading styles, list numbering at two levels, a numbered list's start, the table and its header, a hyperlink, bold/italic/monospace runs and an embedded `data:` image
+- [x] 2.4 `pdf.rs` and `pdf/metrics.rs`: blocks → PDF (design D4), with tests: starts with `%PDF-`, the extracted text holds the sample's words (accents included), a long document has several pages, characters outside WinAnsi are counted
+- [x] 2.5 `document_export.rs`: `DocumentFormat`, `export(config_dir, id, format)` reading the head and recording the export; test that an export is recorded and goes out of date after a canvas edit; refuses a sheet or app
 
 ## 3. Command and window
 

@@ -53,7 +53,7 @@ Folders sit in layers. A module may use its own layer and the layers below it, n
 | 0 | `storage/` | Conversations and their index, backups, versions, sync, encryption at rest, the vault and keychain, traces, uploads, imports |
 | 1 | `models/` | Providers and their catalogues, connecting to a model, routing, the built-in runtime, coding-agent back ends, the privacy filter, the arena |
 | 1 | `grounding/` | Memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, calendars |
-| 1 | `toolkit/` | The code sandbox and workbench, written and custom tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, outputs |
+| 1 | `toolkit/` | The code sandbox and workbench, written and custom tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs |
 | 1 | `multimedia/` | Images, speech, video, animation, recording |
 | 1 | `ui/` | The interface's translations and the emoji pack |
 | 2 | `turn/` | One turn: the engine and its tool handlers, the `Host` seam, tool dispatch and built-ins, sub-agents, hooks, context and prompt |

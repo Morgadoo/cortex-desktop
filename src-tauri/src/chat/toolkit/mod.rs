@@ -7,6 +7,7 @@ pub mod canvas_edits;
 pub mod code;
 pub mod computer;
 pub mod custom_tools;
+pub mod document_export;
 pub mod openapi;
 pub mod outputs;
 pub mod proposals;

@@ -54,10 +54,9 @@ exporter is its own module beside it, since `outputs.rs` would otherwise pass 80
 ```rust
 enum Block { Heading(u8, Vec<Inline>), Paragraph(Vec<Inline>), Quote(Vec<Block>),
              List { start: Option<u64>, items: Vec<Vec<Block>> }, Code(String),
-             Table { head: Vec<Vec<Inline>>, rows: Vec<Vec<Vec<Inline>>> }, Rule,
-             Image { alt: String, url: String } }
-struct Inline { text: String, style: Style /* bold, italic, code, strike */, link: Option<String> }
-// plus Inline breaks and inline images
+             Table { head: Vec<Vec<Inline>>, rows: Vec<Vec<Vec<Inline>>> }, Rule }
+enum Inline { Text(Span), Break, Image { alt: String, url: String } }
+struct Span { text: String, style: Style /* bold, italic, code, strike */, link: Option<String> }
 ```
 
 Raw HTML is written as its text, never interpreted (model output). Both writers walk the same
