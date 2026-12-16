@@ -22,7 +22,7 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 With a test HOME (fresh profile; the owner's profile untouched; no key saved to the shared keychain): walk the four steps with an obviously wrong key (see the refused message), the local option, the profile step and the language reload, the ready step; then the skip path; screenshots in light and dark; stop the instance and delete the test HOME
+- [x] 5.1 With a test HOME (fresh profile; the owner's profile untouched; no key saved to the shared keychain): walk the four steps with an obviously wrong key (see the refused message), the local option, the profile step and the language reload, the ready step; then the skip path; screenshots in light and dark; stop the instance and delete the test HOME (done on Linux with HOME/XDG dirs under the scratchpad and `DBUS_SESSION_BUS_ADDRESS` pointed at nothing, so the keychain and the single-instance name were unreachable and the owner's were never touched: step 1 by keyboard; an empty key and `sk-obviously-wrong-key…` against OpenAI gave the two messages; the local option lists the built-in models, which made the footer scroll away, so it is now sticky; Escape went back to step 1; Spanish in step 3 reloaded into step 4 in Spanish with the name saved; the first chat opened with the study suggestion first; no welcome after a restart; "Set up again" from Settings in dark; "Skip setup" on a fresh profile kept it closed after a restart)
 
 ## 6. Checks
 
