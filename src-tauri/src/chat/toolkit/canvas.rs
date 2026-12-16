@@ -33,7 +33,7 @@ pub(in crate::chat) use snapshot::worth_snapshot;
 pub(in crate::chat) use stored::kind_of;
 use stored::{actor, canvas_of, content_files, language_of, type_of, Depth};
 pub(in crate::chat) use versions::{
-    create_by_person, create_from_template, create_image, restore, version_file,
+    create_by_person, create_from_template, create_image, restore, version_file, Owner,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

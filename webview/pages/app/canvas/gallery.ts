@@ -60,27 +60,27 @@ const typeName = (label: string) => translate(label) ?? label;
 /** Told when the row made an artifact here (a template, an imported file), to open it. */
 type Created = (id: string, edit: boolean) => void;
 
-/** Creates an artifact from a built-in template, in the interface language. */
-async function createFromTemplate(id: TemplateId, created: Created) {
+/** Creates an artifact from a built-in template, in the interface language; in `project` when one is given. */
+async function createFromTemplate(id: TemplateId, created: Created, project: string | null) {
   const made = fromTemplate(id);
   try {
-    const newId = await call<string>('chat_create_from_template', made);
+    const newId = await call<string>('chat_create_from_template', { ...made, projectId: project });
     created(newId, made.artifactType === 'document');
   } catch {
     // Already shown.
   }
 }
 
-/** Imports a file the person picks. */
-async function importFile(created: Created) {
+/** Imports a file the person picks; into `project` when one is given. */
+async function importFile(created: Created, project: string | null) {
   const file = await pickOfficeFile();
   if (!file) return;
-  const done = await importOffice(file, null);
+  const done = await importOffice(file, null, project);
   if (done) created(done.id, false);
 }
 
 /** The built-in templates, in a menu under the From a template tile. */
-function templateMenu(anchor: HTMLElement, created: Created) {
+function templateMenu(anchor: HTMLElement, created: Created, project: string | null) {
   const close = popover(
     anchor,
     h(
@@ -94,7 +94,7 @@ function templateMenu(anchor: HTMLElement, created: Created) {
             on: {
               click: () => {
                 close();
-                void createFromTemplate(t.id, created);
+                void createFromTemplate(t.id, created, project);
               },
             },
           },
@@ -111,8 +111,10 @@ function templateMenu(anchor: HTMLElement, created: Created) {
 /**
  * The "Create something new" row: a tile per type the Create menu offered, then From a template
  * and Import a file (R4.7), which make the artifact here and tell `created`, then "+" (design D6).
+ * `project`: the Library is scoped to that project (R4.8), so a new chat starts in it and a
+ * template or an imported file belongs to it.
  */
-function createRow(created: Created): HTMLElement {
+function createRow(created: Created, project: string | null): HTMLElement {
   const tile = (label: string, ic: string, kind: string, run: (el: HTMLElement) => void) => {
     const el: HTMLButtonElement = h(
       'button',
@@ -130,10 +132,10 @@ function createRow(created: Created): HTMLElement {
     h(
       'div',
       { class: 'gallery-create-row', role: 'group', 'aria-labelledby': title.id },
-      createTypes(showAdvanced.get()).map((t) => tile(t.label, t.icon, t.type, () => newChatFor(t.starter, t.mode))),
-      tile('From a template', 'files', 'template', (el) => templateMenu(el, created)),
-      tile('Import a file', 'upload', 'import', () => void importFile(created)),
-      tile(CREATE_OTHER.label, CREATE_OTHER.icon, 'other', () => newChatFor(CREATE_OTHER.starter, CREATE_OTHER.mode))
+      createTypes(showAdvanced.get()).map((t) => tile(t.label, t.icon, t.type, () => newChatFor(t.starter, t.mode, project))),
+      tile('From a template', 'files', 'template', (el) => templateMenu(el, created, project)),
+      tile('Import a file', 'upload', 'import', () => void importFile(created, project)),
+      tile(CREATE_OTHER.label, CREATE_OTHER.icon, 'other', () => newChatFor(CREATE_OTHER.starter, CREATE_OTHER.mode, project))
     )
   );
 }
@@ -241,7 +243,7 @@ export class GalleryPage {
   private sourceOf = (item: GalleryItem) => sourceLabel(item, state.conversations, state.projects);
 
   private renderCreate() {
-    clear(this.create, createRow(this.created));
+    clear(this.create, createRow(this.created, this.project));
   }
 
   /** Grid or list, remembered on this computer. */

@@ -415,6 +415,7 @@ pub(crate) async fn chat_import_office(
     name: String,
     data: String,
     chat_id: Option<String>,
+    project_id: Option<String>,
 ) -> Result<crate::chat::office_import::ImportOutcome, String> {
     use base64::Engine as _;
     let dir = config_dir(&app)?;
@@ -422,7 +423,8 @@ pub(crate) async fn chat_import_office(
         .decode(data.as_bytes())
         .map_err(|e| e.to_string())?;
     tokio::task::spawn_blocking(move || {
-        crate::chat::office_import::import(&dir, &name, bytes, chat_id.as_deref())
+        let owner = crate::chat::canvas::Owner::of(chat_id.as_deref(), project_id.as_deref());
+        crate::chat::office_import::import(&dir, &name, bytes, owner)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -430,17 +432,20 @@ pub(crate) async fn chat_import_office(
 }
 
 /// Creates a document or presentation from a built-in template, written by the window in the
-/// person's language; returns the new artifact's id.
+/// person's language, in project `project_id` when one is given (the Library scoped to it);
+/// returns the new artifact's id.
 #[tauri::command]
 pub(crate) async fn chat_create_from_template(
     app: AppHandle,
     artifact_type: cortex_artifacts::ArtifactType,
     title: String,
     content: String,
+    project_id: Option<String>,
 ) -> Result<String, String> {
     let dir = config_dir(&app)?;
     tokio::task::spawn_blocking(move || {
-        crate::chat::canvas::create_from_template(&dir, artifact_type, &title, &content)
+        let owner = crate::chat::canvas::Owner::of(None, project_id.as_deref());
+        crate::chat::canvas::create_from_template(&dir, owner, artifact_type, &title, &content)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -36,7 +36,7 @@ None.
 - Webview: `core/library.ts` (scope, which kinds have a project scope, scoped items, view and key) and its tests; `core/state.ts` (`View` gains `scope`); `pages/library.ts` (the control, scoped counts, search and sections); `pages/knowledge.ts` (Memories for one project); `pages/libraries.ts` (one library only); `pages/instructions.ts` (a project's instructions); `canvas/gallery.ts` (one project's artifacts); `pages/project-home.ts` ("View in Library"); `shell/main.ts` (key and view); styles in `webview/styles/app/pages/knowledge-pages.css`.
 - `e2e/user-journeys/projects.py`: steps for the scope.
 - `src-tauri/i18n/{pt,es,fr,de,ar}.json` and `catalog.json`.
-- No Rust change, no stored format change, no network call. Linux, macOS and Windows alike.
+- Rust: `chat_create_from_template` and `chat_import_office` take an optional project, so a template or an import made in a project scope belongs to it (`toolkit/canvas/versions.rs`, `toolkit/office_import.rs`, tested). No stored format change (the artifact origin already has `projectId`), no network call. Linux, macOS and Windows alike.
 
 ## Out of scope
 
