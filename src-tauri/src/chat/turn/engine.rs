@@ -109,11 +109,14 @@ pub(crate) async fn run_turn_on(
         tauri::async_runtime::spawn(
             async move { learn_from_turn(learner.as_ref(), &learned).await },
         );
-        // The chat's card, for the project's other chats; it never holds up the next message.
+        // The chat's card, for the project's other chats, and then the project's notebook after
+        // a quiet period; neither holds up the next message.
         let (carder, carded) = (host.clone(), id.clone());
-        tauri::async_runtime::spawn(
-            async move { cards::refresh_card(carder.as_ref(), &carded).await },
-        );
+        tauri::async_runtime::spawn(async move {
+            if let Some(project) = cards::refresh_card(carder.as_ref(), &carded).await {
+                notebook::schedule(carder, project, carded);
+            }
+        });
     }
     if let Ok(cancelled) = outcome {
         // The user's turn_end hooks, without holding up the next message.
@@ -651,7 +654,9 @@ fn system_prompt(
             canvases: &canvases,
             agent: agent.as_ref(),
             libraries: &library_list,
-            sibling_cards: cards::sibling_cards(config_dir, project.as_ref(), id),
+            project_context: project
+                .as_ref()
+                .map(|p| project_context(state, p, id, &request.model)),
             query: &latest_prompt,
         },
         offered,
@@ -697,6 +702,30 @@ fn system_prompt(
     }
     conversation.prompt_parts = parts;
     (system, window)
+}
+
+/// What the project gives a chat's prompt besides its instructions (the notebook and the other
+/// chats' cards, within one budget), and the record of it for the chat's "Using:" line. The
+/// notebook comes through the turn's state cache and the cards from the conversation index, so
+/// no sibling's file is opened.
+pub(crate) fn project_context(
+    state: &TurnState,
+    project: &Project,
+    id: &str,
+    model: &str,
+) -> crate::chat::project_notebook::ProjectContext {
+    let notebook = state.project_notebook(&project.id);
+    let rows = if project.share_mode == store::ShareMode::Cards {
+        cortex_store::index::project_cards(state.dir(), &project.id, id)
+    } else {
+        Vec::new()
+    };
+    crate::chat::project_notebook::project_context(
+        project,
+        notebook.as_deref(),
+        &rows,
+        model.starts_with("local/"),
+    )
 }
 
 fn cancelled_outcome() -> tools::Outcome {
@@ -769,6 +798,7 @@ fn drop_old_screenshots(messages: &mut [Message]) {
 mod cards;
 mod compaction;
 mod handlers;
+pub(crate) mod notebook;
 mod prompt;
 mod reflection;
 mod request;

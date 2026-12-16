@@ -1,0 +1,217 @@
+//! A project's notebook consolidated in the background after its chats' cards change
+//! ([`crate::chat::project_notebook`], design D4 of `project-notebook`): once per quiet period,
+//! one consolidation at a time, by a model the user set up or by the extract, and never in a
+//! turn's way. "Update now" runs the same consolidation at once over every shared card.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+
+use super::*;
+use crate::chat::artifacts::ArtifactStore;
+use crate::chat::profiles::{self, Profile};
+use crate::chat::project_notebook::{self, stored, WrittenBy};
+use crate::chat::store::{ChatCard, ConversationSummary, ShareMode};
+
+/// How long a project's cards must stay unchanged before its notebook is consolidated: a burst
+/// of turns costs one consolidation.
+const QUIET: Duration = Duration::from_secs(30);
+/// How long the model may take before the extract writes the notebook instead.
+const NOTEBOOK_SECS: u64 = 90;
+/// Tokens of the model's reply: a dozen sections, with room for a model that thinks first.
+const REPLY_TOKENS: u64 = 4_000;
+
+/// The app's notebook jobs, in its `ChatState` (`part::<NotebookJobs>()`).
+#[derive(Default)]
+pub(crate) struct NotebookJobs {
+    /// Project id → the latest scheduled consolidation; an earlier one that wakes up gives way.
+    tickets: std::sync::Mutex<HashMap<String, u64>>,
+    /// Project id → when this app last consolidated it, also when nothing changed, so the same
+    /// cards are not sent again. The notebook's record keeps it across restarts.
+    last: std::sync::Mutex<HashMap<String, DateTime<Utc>>>,
+    /// One consolidation at a time, so two never write the same notebook at once.
+    writing: tokio::sync::Mutex<()>,
+}
+
+fn lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Which cards a consolidation folds in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// The cards updated since the last consolidation: after a turn.
+    Changed,
+    /// Every shared card: "Update now".
+    All,
+}
+
+/// Consolidates `project`'s notebook after [`QUIET`], unless another card of the project changes
+/// meanwhile, which starts the wait again. `trigger` is the chat whose card changed.
+pub(super) fn schedule(host: Arc<dyn Host>, project: String, trigger: String) {
+    schedule_after(host, project, trigger, QUIET);
+}
+
+pub(super) fn schedule_after(host: Arc<dyn Host>, project: String, trigger: String, quiet: Duration) {
+    let jobs = host.chat_state().part::<NotebookJobs>();
+    let ticket = {
+        let mut tickets = lock(&jobs.tickets);
+        let n = tickets.entry(project.clone()).or_default();
+        *n += 1;
+        *n
+    };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(quiet).await;
+        if lock(&jobs.tickets).get(&project) != Some(&ticket) {
+            return;
+        }
+        if let Err(e) = run(host.as_ref(), &project, Mode::Changed, Some(&trigger)).await {
+            warn!("could not update the notebook of project {project}: {e}");
+        }
+    });
+}
+
+/// The model that writes the notebook, from the models of the chats whose cards are folded in:
+/// one of those when it runs on this computer, so a chat kept local stays local; else Rápido
+/// (local too when Privado is on). `None` when neither resolves: nothing is sent and the
+/// extract writes it.
+pub(super) async fn notebook_model(
+    config_dir: &std::path::Path,
+    chat_models: Vec<String>,
+) -> Option<String> {
+    if let Some(local) = chat_models.into_iter().find(|m| profiles::runs_here(m)) {
+        return Some(local);
+    }
+    profiles::resolve(config_dir, Profile::Fast).await.ok()
+}
+
+/// Consolidates `project_id`'s notebook from its shared cards (`mode` says which) and returns
+/// its head afterwards, `None` when the project still has no notebook.
+pub(crate) async fn run(
+    host: &dyn Host,
+    project_id: &str,
+    mode: Mode,
+    trigger: Option<&str>,
+) -> Result<Option<stored::Head>, ChatError> {
+    let dir = host.config_dir()?;
+    let choose = |models: Vec<String>| notebook_model(&dir, models);
+    run_with(host, &dir, project_id, mode, trigger, choose).await
+}
+
+/// [`run`] with the choice of model given the folded chats' models, so tests name their fake one.
+pub(super) async fn run_with<F, Fut>(
+    host: &dyn Host,
+    dir: &std::path::Path,
+    project_id: &str,
+    mode: Mode,
+    trigger: Option<&str>,
+    choose: F,
+) -> Result<Option<stored::Head>, ChatError>
+where
+    F: FnOnce(Vec<String>) -> Fut,
+    Fut: std::future::Future<Output = Option<String>>,
+{
+    let jobs = host.chat_state().part::<NotebookJobs>();
+    let _one = jobs.writing.lock().await;
+    let project = store::load_projects(dir)
+        .into_iter()
+        .find(|p| p.id == project_id)
+        .ok_or_else(|| ChatError::Invalid("There is no such project.".into()))?;
+    let artifacts = ArtifactStore::local(dir);
+    let head = stored::load(&artifacts, project_id)?;
+    // A project that does not share its chats gives the notebook nothing.
+    if project.share_mode != ShareMode::Cards {
+        return Ok(head);
+    }
+    let record = head.as_ref().map(|h| h.record.clone()).unwrap_or_default();
+    let since = match mode {
+        Mode::All => None,
+        Mode::Changed => record
+            .consolidated_at
+            .max(lock(&jobs.last).get(project_id).copied()),
+    };
+    // Only chats that share with the project: `project_cards` leaves out the others.
+    let rows = cortex_store::index::project_cards(dir, project_id, "");
+    let cards = project_notebook::cards_since(rows, since);
+    let reference = if cards.is_empty() {
+        None
+    } else {
+        choose(cards.iter().filter_map(|(s, _)| s.model.clone()).collect()).await
+    };
+    let result = consolidate_into(host, &artifacts, &project, &cards, trigger, reference).await;
+    lock(&jobs.last).insert(project_id.to_string(), Utc::now());
+    result.map(|saved| saved.or(head))
+}
+
+/// Asks the model (or the extract) for the sections, then merges and saves them
+/// ([`save_merged`]). Returns the new head when it saved.
+async fn consolidate_into(
+    host: &dyn Host,
+    artifacts: &ArtifactStore,
+    project: &Project,
+    cards: &[(ConversationSummary, ChatCard)],
+    trigger: Option<&str>,
+    reference: Option<String>,
+) -> Result<Option<stored::Head>, ChatError> {
+    if cards.is_empty() {
+        return Ok(None);
+    }
+    let before = stored::load(artifacts, &project.id)?;
+    let (markdown, record) = before
+        .as_ref()
+        .map(|h| (h.markdown.clone(), h.record.clone()))
+        .unwrap_or_default();
+    let ask = reference.clone().map(|reference| {
+        move |prompt: String| async move {
+            super::cards::ask_model(host, &reference, prompt, REPLY_TOKENS, NOTEBOOK_SECS, "notebook")
+                .await
+        }
+    });
+    let Some((proposals, by)) =
+        project_notebook::consolidate(&project.name, &markdown, &record, cards, ask).await
+    else {
+        return Ok(None);
+    };
+    let model = reference.filter(|_| by == WrittenBy::Model);
+    save_merged(host, artifacts, project, &proposals, model, cards.len(), trigger)
+}
+
+/// Merges `proposals` into the notebook as it is now, not as it was when the model was asked
+/// (the person may have saved meanwhile, and their edit wins), and saves one version by Cortex
+/// when anything changed; then tells the window. Returns the new head when it saved.
+pub(super) fn save_merged(
+    host: &dyn Host,
+    artifacts: &ArtifactStore,
+    project: &Project,
+    proposals: &[project_notebook::Proposal],
+    model: Option<String>,
+    chats: usize,
+    trigger: Option<&str>,
+) -> Result<Option<stored::Head>, ChatError> {
+    let now = stored::load(artifacts, &project.id)?;
+    let (markdown, record) = now
+        .as_ref()
+        .map(|h| (h.markdown.clone(), h.record.clone()))
+        .unwrap_or_default();
+    let Some((merged, next)) = project_notebook::merge(&markdown, &record, proposals, Utc::now())
+    else {
+        return Ok(None);
+    };
+    let message = match chats {
+        1 => "Updated from 1 chat".to_string(),
+        n => format!("Updated from {n} chats"),
+    };
+    let author = stored::Author::Cortex { model };
+    if stored::save(artifacts, project, &merged, &next, author, &message)?.is_none() {
+        return Ok(None);
+    }
+    host.emit(ChatEvent::Notebook {
+        conversation_id: trigger.unwrap_or_default().to_string(),
+        project_id: project.id.clone(),
+    });
+    stored::load(artifacts, &project.id)
+}
+
+#[cfg(test)]
+mod tests;

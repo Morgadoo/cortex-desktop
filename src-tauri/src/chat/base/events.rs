@@ -77,6 +77,13 @@ pub enum ChatEvent {
         conversation_id: String,
         title: String,
     },
+    /// The project's notebook changed in the background (R4.3), after the card of the chat
+    /// `conversation_id` did: an open Notebook tab and the chat's "Using:" line read it again.
+    #[serde(rename_all = "camelCase")]
+    Notebook {
+        conversation_id: String,
+        project_id: String,
+    },
     /// A sub-agent of a `delegate` call started, moved on, or finished.
     #[serde(rename_all = "camelCase")]
     Subagent {

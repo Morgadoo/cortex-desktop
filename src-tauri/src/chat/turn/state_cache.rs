@@ -1,5 +1,5 @@
 //! The user's state as a turn reads it (projects, instructions, memories, knowledge pages, skills,
-//! canvases, libraries, agents, tool definitions and the settings a turn depends on), parsed once
+//! canvases, project notebooks, libraries, agents, tool definitions and the settings a turn depends on), parsed once
 //! and reused by later turns until one of its files changes on disk (docs/performance.md).
 //!
 //! Each value is checked on every use against the stamps of the files it was made from
@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use cortex_store::artifacts::ArtifactStore;
 use cortex_store::file_cache::FileCache;
 
+use crate::chat::project_notebook::{stored, NotebookText};
 use crate::chat::retrieval::Corpus;
 
 use crate::chat::store::{self, Instructions, Project};
@@ -249,6 +250,44 @@ impl TurnState<'_> {
             })
             .collect();
         canvas::oldest_first(canvases)
+    }
+
+    /// Every artifact's envelope, each read once and kept by itself (the same entries
+    /// [`Self::canvases_for`] keeps), with its manifest.
+    fn envelopes(&self, store: &ArtifactStore) -> Vec<(PathBuf, cortex_artifacts::Envelope)> {
+        store
+            .manifests()
+            .into_iter()
+            .filter_map(|manifest| {
+                let key = manifest.display().to_string();
+                let envelope = self.cache.files.get_or_load(&key, &[], || {
+                    store
+                        .envelope_at(&manifest)
+                        .map_err(|e| log::warn!("not listed as an artifact: {e}"))
+                        .ok()
+                });
+                envelope.as_ref().clone().map(|e| (manifest, e))
+            })
+            .collect()
+    }
+
+    /// The notebook of `project` (R4.3), when it has one with text: found among the cached
+    /// envelopes, and its head read again only when its manifest changed.
+    pub(crate) fn project_notebook(&self, project: &str) -> Option<Arc<NotebookText>> {
+        let store = ArtifactStore::local(self.dir);
+        let found = self.envelopes(&store);
+        let chosen = stored::pick(found.iter().map(|(_, e)| e.clone()), project)?;
+        let (manifest, _) = found.into_iter().find(|(_, e)| e.id == chosen.id)?;
+        let key = manifest.display().to_string();
+        let text = self.cache.files.get_or_load(&key, &[], || {
+            // The manifest is read again inside the load, so a save makes the text stale.
+            let envelope = store.envelope_at(&manifest).ok()?;
+            let head = stored::head(&store, &envelope)
+                .map_err(|e| log::warn!("the notebook of project {project} cannot be read: {e}"))
+                .ok()?;
+            stored::has_content(&head.markdown).then(|| head.text())
+        });
+        text.as_ref().clone().map(Arc::new)
     }
 }
 

@@ -38,87 +38,89 @@ pub(super) async fn card_model(
     profiles::resolve(config_dir, Profile::Fast).await.ok()
 }
 
-/// Updates the card of the chat `id` after a turn, when the chat keeps one.
-pub(super) async fn refresh_card(host: &dyn Host, id: &str) {
-    let Ok(dir) = host.config_dir() else { return };
-    let Ok(conversation) = store::load_conversation(&dir, id) else {
-        return;
-    };
+/// Updates the card of the chat `id` after a turn, when the chat keeps one. Returns the chat's
+/// project when a card was saved, so its notebook can follow.
+pub(super) async fn refresh_card(host: &dyn Host, id: &str) -> Option<String> {
+    let dir = host.config_dir().ok()?;
+    let conversation = store::load_conversation(&dir, id).ok()?;
     if !keeps_card(&dir, &conversation) {
-        return;
+        return None;
     }
     let reference = card_model(&dir, &conversation).await;
-    refresh_with(host, &dir, &conversation, reference).await;
+    refresh_with(host, &dir, &conversation, reference)
+        .await
+        .then(|| conversation.project_id.clone())
+        .flatten()
+}
+
+/// Asks the model `reference` for a background summary (`what`: the chat card, the notebook),
+/// with no tools, within `secs` seconds; `None` when it cannot be reached, fails or is late.
+/// `max_tokens` leaves room for a model that thinks first.
+pub(super) async fn ask_model(
+    host: &dyn Host,
+    reference: &str,
+    prompt: String,
+    max_tokens: u64,
+    secs: u64,
+    what: &str,
+) -> Option<String> {
+    let model = match host.connect_model(reference).await {
+        Ok(m) => m,
+        Err(e) => {
+            warn!("no model for the {what}: {e}");
+            return None;
+        }
+    };
+    let request = CompletionRequest::new(Message::user(prompt)).max_tokens(max_tokens);
+    match tokio::time::timeout(std::time::Duration::from_secs(secs), model.call(request)).await {
+        Ok(Ok(response)) => Some(response.text()),
+        Ok(Err(e)) => {
+            warn!("the {what}'s model failed: {e}");
+            None
+        }
+        Err(_) => {
+            warn!("the {what}'s model did not answer in time");
+            None
+        }
+    }
 }
 
 /// Asks `reference` for the card's update (the extract when `None` or when it fails) and saves
-/// it into the latest copy of the chat, changing nothing else.
+/// it into the latest copy of the chat, changing nothing else. Returns whether it saved one.
 pub(super) async fn refresh_with(
     host: &dyn Host,
     config_dir: &std::path::Path,
     conversation: &Conversation,
     reference: Option<String>,
-) {
+) -> bool {
     let ask = reference.map(|reference| {
         move |prompt: String| async move {
-            let model = match host.connect_model(&reference).await {
-                Ok(m) => m,
-                Err(e) => {
-                    warn!("no model for the chat card: {e}");
-                    return None;
-                }
-            };
-            // Room for a model that thinks first; the card itself is a few hundred tokens.
-            let request = CompletionRequest::new(Message::user(prompt)).max_tokens(2_000u64);
-            match tokio::time::timeout(
-                std::time::Duration::from_secs(CARD_SECS),
-                model.call(request),
-            )
-            .await
-            {
-                Ok(Ok(response)) => Some(response.text()),
-                Ok(Err(e)) => {
-                    warn!("the chat card's model failed: {e}");
-                    None
-                }
-                Err(_) => {
-                    warn!("the chat card's model did not answer in time");
-                    None
-                }
-            }
+            ask_model(host, &reference, prompt, 2_000, CARD_SECS, "chat card").await
         }
     });
     let Some(card) = chat_cards::update(conversation, ask).await else {
-        return;
+        return false;
     };
     // The chat may have moved on while the card was written: only the card changes, and a newer
     // card another refresh saved meanwhile stays.
     let Ok(mut latest) = store::load_conversation(config_dir, &conversation.id) else {
-        return;
+        return false;
     };
     if latest
         .card
         .as_ref()
         .is_some_and(|c| c.covers_upto > card.covers_upto && c.covers_upto <= latest.messages.len())
     {
-        return;
+        return false;
     }
     latest.card = Some(card);
-    if let Err(e) = store::save_conversation(config_dir, &latest) {
-        warn!("could not save the card of chat {}: {e}", conversation.id);
+    match store::save_conversation(config_dir, &latest) {
+        Ok(()) => true,
+        Err(e) => {
+            warn!("could not save the card of chat {}: {e}", conversation.id);
+            false
+        }
     }
-}
-
-/// The cards of the other chats of `project` that share with it, as the prompt section, when the
-/// project shares its chats. From the conversation index: no sibling's file is opened.
-pub(super) fn sibling_cards(
-    config_dir: &std::path::Path,
-    project: Option<&Project>,
-    id: &str,
-) -> Option<String> {
-    let project = project.filter(|p| p.share_mode == store::ShareMode::Cards)?;
-    let rows = cortex_store::index::project_cards(config_dir, &project.id, id);
-    crate::chat::chat_cards::prompt_section(&rows, crate::chat::chat_cards::CARDS_BUDGET)
 }
 
 #[cfg(test)]
