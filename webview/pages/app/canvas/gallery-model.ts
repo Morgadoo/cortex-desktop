@@ -80,12 +80,13 @@ export function taskLabel(task: TaskOrigin): string {
   return task.repoName ? `Task ${task.title} · ${task.repoName}` : `Task ${task.title}`;
 }
 
-/** Where an artifact came from, as a whole sentence: "From the chat Shop plans, in Renovation". */
+/** Where an artifact came from, as a whole sentence: "From the chat Shop plans, in Renovation", "Imported from budget.xlsx". */
 export function sourceLabel(item: GalleryItem, chats: readonly ChatRef[], projects: readonly ProjectRef[]): string {
   if (item.task) return taskLabel(item.task);
   if (!item.chatId) {
     const project = projects.find((p) => p.id === item.projectId);
-    return project ? `From the project ${project.name}` : '';
+    if (project) return `From the project ${project.name}`;
+    return item.imported ? `Imported from ${item.imported}` : '';
   }
   const chat = chats.find((c) => c.id === item.chatId);
   if (!chat) return 'From a deleted chat';

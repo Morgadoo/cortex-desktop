@@ -45,6 +45,7 @@ function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
     bytes: 10,
     excerpt: '',
     task: null,
+    imported: null,
     ...over,
   };
 }

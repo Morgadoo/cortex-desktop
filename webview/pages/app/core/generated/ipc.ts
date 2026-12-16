@@ -543,12 +543,35 @@ excerpt: string,
 /**
  * The code task it was made in, when its origin names one.
  */
-task: TaskOrigin | null, };
+task: TaskOrigin | null, 
+/**
+ * The name of the file it was imported from (R4.7), when it was imported.
+ */
+imported: string | null, };
 
 /**
  * Who a permission is granted to: `user:`, `agent:` or `group:`.
  */
 export type GranteeId = string;
+
+/**
+ * The result of an import: the artifact, or why the file was refused.
+ */
+export type ImportOutcome = { "outcome": "imported" } & ImportedFile | { "outcome": "refused", reason: ImportRefusal, };
+
+/**
+ * Why a file was not imported; the window says each in a whole sentence.
+ */
+export type ImportRefusal = "unsupported" | "tooLarge" | "damaged" | "protected" | "unsafe";
+
+/**
+ * An imported file, as the window is told.
+ */
+export type ImportedFile = { id: string, title: string, 
+/**
+ * The canvas kind it became: `document`, `slides` or `sheet`.
+ */
+kind: string, left: Array<LeftOut>, };
 
 /**
  * The user's standing instructions: a tone preset and free text.
@@ -578,6 +601,16 @@ export type LastRun = { end: RunEnd, at: string,
  * tell (the worktree or the base is gone).
  */
 changes: ChangeCount | null, };
+
+/**
+ * What an import leaves out, by kind (design D8).
+ */
+export type LeftKind = "comments" | "footnotes" | "headersFooters" | "trackedChanges" | "linkedImages" | "images" | "objects" | "macros" | "formulas" | "truncated";
+
+/**
+ * One kind of thing left out, and how many.
+ */
+export type LeftOut = { what: LeftKind, count: number, };
 
 /**
  * An SPDX license expression (`CC-BY-4.0`, `GPL-3.0-or-later OR MIT`).

@@ -9,9 +9,13 @@
  * type tabs with search, sort and a remembered Grid/List switch in one row, and cards like a
  * library's: a miniature of the artifact itself (`gallery-previews.ts`), the title and a time
  * line ("Opened 2 h ago"). What it shows is decided in `gallery-model.ts`.
+ *
+ * office-import-templates (R4.7): two more tiles in that row, From a template (a menu of the
+ * built-in templates) and Import a file (the file picker), which make the artifact here and
+ * open it in the panel.
  */
 import { logInfo } from '../../../shared/logger';
-import { invoke, reportError } from '../core/call';
+import { call, invoke, reportError } from '../core/call';
 import { interfaceLanguage, translate } from '../core/i18n';
 import { perfOn } from '../core/perf';
 import { showAdvanced } from '../core/prefs';
@@ -44,16 +48,74 @@ import { Previews } from './gallery-previews';
 import { copyToRepository } from '../chat/deliverables';
 import { openChanges } from '../chat/changes';
 import { closePanel, openPanelId, setPanelHost } from './side-panel';
+import { importOffice, pickOfficeFile } from './office-import';
+import { fromTemplate, TEMPLATES, type TemplateId } from './templates';
 
 let describedBy = 0;
 
 /** A type's name in the interface language, for an option that also holds a count. */
 const typeName = (label: string) => translate(label) ?? label;
 
-/** The "Create something new" row: a tile per type the Create menu offered, then "+" (design D6). */
-function createRow(): HTMLElement {
-  const tile = (label: string, ic: string, kind: string, run: () => void) =>
-    h('button', { type: 'button', class: `create-tile kind-${kind}`, on: { click: run } }, h('span', { class: 'create-tile-icon', 'aria-hidden': 'true' }, icon(ic, 22)), h('span', { class: 'create-tile-label' }, label));
+/** Told when the row made an artifact here (a template, an imported file), to open it. */
+type Created = (id: string, edit: boolean) => void;
+
+/** Creates an artifact from a built-in template, in the interface language. */
+async function createFromTemplate(id: TemplateId, created: Created) {
+  const made = fromTemplate(id);
+  try {
+    const newId = await call<string>('chat_create_from_template', made);
+    created(newId, made.artifactType === 'document');
+  } catch {
+    // Already shown.
+  }
+}
+
+/** Imports a file the person picks. */
+async function importFile(created: Created) {
+  const file = await pickOfficeFile();
+  if (!file) return;
+  const done = await importOffice(file, null);
+  if (done) created(done.id, false);
+}
+
+/** The built-in templates, in a menu under the From a template tile. */
+function templateMenu(anchor: HTMLElement, created: Created) {
+  const close = popover(
+    anchor,
+    h(
+      'div',
+      { class: 'menu' },
+      TEMPLATES.map((t) =>
+        h(
+          'button',
+          {
+            class: 'menu-item',
+            on: {
+              click: () => {
+                close();
+                void createFromTemplate(t.id, created);
+              },
+            },
+          },
+          icon(t.icon, 16),
+          h('span', {}, t.label)
+        )
+      )
+    ),
+    'below',
+    { focus: true }
+  );
+}
+
+/**
+ * The "Create something new" row: a tile per type the Create menu offered, then From a template
+ * and Import a file (R4.7), which make the artifact here and tell `created`, then "+" (design D6).
+ */
+function createRow(created: Created): HTMLElement {
+  const tile = (label: string, ic: string, kind: string, run: (el: HTMLElement) => void) => {
+    const el: HTMLButtonElement = h('button', { type: 'button', class: `create-tile kind-${kind}`, on: { click: () => run(el) } }, h('span', { class: 'create-tile-icon', 'aria-hidden': 'true' }, icon(ic, 22)), h('span', { class: 'create-tile-label' }, label));
+    return el;
+  };
   const title = h('h2', { class: 'gallery-create-title', id: `gallery-create-${++describedBy}` }, 'Create something new');
   return h(
     'section',
@@ -63,6 +125,8 @@ function createRow(): HTMLElement {
       'div',
       { class: 'gallery-create-row', role: 'group', 'aria-labelledby': title.id },
       createTypes(showAdvanced.get()).map((t) => tile(t.label, t.icon, t.type, () => newChatFor(t.starter, t.mode))),
+      tile('From a template', 'files', 'template', (el) => templateMenu(el, created)),
+      tile('Import a file', 'upload', 'import', () => void importFile(created)),
       tile(CREATE_OTHER.label, CREATE_OTHER.icon, 'other', () => newChatFor(CREATE_OTHER.starter, CREATE_OTHER.mode))
     )
   );
@@ -143,6 +207,14 @@ export class GalleryPage {
     void this.load();
   }
 
+  /** A template or an imported file made an artifact: list it and open it beside the gallery. */
+  private created: Created = (id, edit) => {
+    void this.load().then(async () => {
+      this.changed();
+      if (!(await openArtifact(id, { edit }))) toast('This artifact could not be opened.', 'error');
+    });
+  };
+
   private async load() {
     try {
       this.items = await invoke<GalleryItem[]>('chat_gallery');
@@ -156,7 +228,7 @@ export class GalleryPage {
   private sourceOf = (item: GalleryItem) => sourceLabel(item, state.conversations, state.projects);
 
   private renderCreate() {
-    clear(this.create, createRow());
+    clear(this.create, createRow(this.created));
   }
 
   /** Grid or list, remembered on this computer. */
@@ -334,7 +406,7 @@ export class GalleryPage {
 
   /** Deletes after the person confirms; the chat it came from stays. */
   private async remove(item: GalleryItem) {
-    if (!(await confirmDialog('Delete this artifact?', deleteQuestion(item.title, item.versions)))) return;
+    if (!(await confirmDialog('Delete this artifact?', deleteQuestion(item.title, item.versions, item.chatId !== null)))) return;
     try {
       await invoke('chat_delete_artifact', { id: item.id });
     } catch (e) {

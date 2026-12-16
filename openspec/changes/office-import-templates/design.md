@@ -10,8 +10,9 @@ See proposal.md for why. What exists, `master` at `28873b5e`:
 - Canvases (`toolkit/canvas.rs`, `canvas/stored.rs`): a document is `source/document.md`, a
   presentation `source/slides.md` (Marp), a sheet `source/sheet.csv` whose content may hold
   several sheets as `## Sheet: Name` blocks (`toolkit/sheets.rs::split_sheets`, the grid in
-  `webview/pages/app/canvas/sheet.ts`). A canvas without a chat (no `origin.chatId`) can be
-  saved by the person (`write` with an empty conversation id).
+  `webview/pages/app/canvas/sheet.ts`). Before this change `write` refused a canvas without a chat
+  (no `origin.chatId`) to everyone; this change lets the person save one (`write` with an empty
+  conversation id, as the gallery's panel calls it) while still refusing every chat's model.
 - The envelope's `provenance.sources[]` (`SourceRef { kind: file|web|connection|library, ref,
   hash?, retrievedAt?, sourceId? }`), whose `hash` is documented as "the copy kept in the blob
   store"; nothing writes it yet.
@@ -44,7 +45,7 @@ file cannot exhaust memory, fetch anything or run code. Four built-in templates.
 | `chat/toolkit/office_import/xml.rs` | 1 | a small element tree over `quick-xml`, refusing a DOCTYPE, with depth and size limits |
 | `chat/toolkit/office_import/markdown.rs` | 1 | runs of text with their marks → Markdown (escaping, merged marks, tables) |
 | `chat/toolkit/office_import/docx.rs`, `pptx.rs`, `xlsx.rs` | 1 | one converter per format (D4–D6) |
-| `chat/toolkit/canvas/versions.rs`: `create_unattached` | 1 | creates a document/slides/sheet artifact by the person, with an optional kept original |
+| `chat/toolkit/canvas/versions.rs`: `create_by_person`, `create_from_template` | 1 | create a document/slides/sheet artifact by the person, of a chat or of none, with an optional kept original; a template's document or deck |
 | `cortex-store::artifacts`: `ArtifactStore::create_with_original`, `Original`, `original` | core crate | the original as a blob named in `provenance.sources`; `delete` sweeps it (D2) |
 | `commands/canvases_commands.rs`: `chat_import_office`, `chat_create_from_template` | 3 | thin: decode base64, call the layer below in a blocking task |
 | `webview/pages/app/canvas/office-import.ts` | window | pick or receive a file, call the import, open the artifact, show the report |
@@ -169,8 +170,10 @@ Templates live in `webview/pages/app/canvas/templates.ts`: each is an id, a type
 `slides`), its name, an icon and a function that writes its Markdown from short English strings
 passed through `translate()`, so a Portuguese interface gets a Portuguese report ("Resumo",
 "Próximos passos"). The strings are in the catalog like any other interface text, and the four
-languages besides English are translated with the change. `chat_create_from_template` receives
-the type, title and Markdown and creates the artifact through `create_unattached` (author the
+languages besides English are translated with the change. The Portuguese catalog's "Report" was
+"Reportar" (a verb) although its one use, a step in a transcript, is a noun; it becomes
+"Relatório", which fits both. `chat_create_from_template` receives
+the type, title and Markdown and creates the artifact through `create_from_template` (author the
 local user, `aiGenerated: none`, no chat, no original). The window opens it in the gallery's
 panel; a document opens in edit mode. Sheets, apps and diagrams have no templates yet.
 
