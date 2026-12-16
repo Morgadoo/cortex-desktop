@@ -7,7 +7,7 @@ Defines the Biblioteca (Library) page: the one place for knowledge outside a pro
 ## Requirements
 
 ### Requirement: The Library gathers every kind of knowledge on one page
-The Library SHALL be one page with an "All" tab and one tab per kind: Memories, Pages, File libraries, Instructions, Skills and Workflows, then Resources and Apps grouped as the Artefactos slot, then Sources. Each tab SHALL show its count, and each kind's tab SHALL show that kind's items with the actions to add, edit and remove them.
+The Library SHALL be one page with an "All" tab and one tab per kind: Memories, Pages, File libraries, Instructions, Skills and Workflows, then Artifacts (the Artefactos gallery, capability `artifacts/gallery`), then Sources. Each tab SHALL show its count, and each kind's tab SHALL show that kind's items with the actions to add, edit and remove them.
 
 #### Scenario: Opening the Library
 - **WHEN** the user chooses Library in the sidebar
@@ -22,7 +22,7 @@ The Library SHALL be one page with an "All" tab and one tab per kind: Memories, 
 - **THEN** their name, tone and additional instructions are shown, with "Edit instructions" opening the instructions dialog
 
 ### Requirement: Each kind says how to add one when empty
-A kind with no items SHALL show, on its card in All and on its tab, what it holds and how to add one, with a button that starts adding one where the app can (a new page, a fact, a library, instructions, a skill, a workflow); for Resources and Apps it SHALL say to ask for one in a chat.
+A kind with no items SHALL show, on its card in All and on its tab, what it holds and how to add one, with a button that starts adding one where the app can (a new page, a fact, a library, instructions, a skill, a workflow); for Artifacts it SHALL say to ask for one in a chat.
 
 #### Scenario: No knowledge pages
 - **WHEN** the user has no knowledge pages and opens All
@@ -39,30 +39,12 @@ The Library's search box SHALL list, from any tab, the items of every shown kind
 - **WHEN** the query matches nothing
 - **THEN** the page says that nothing in the Library matches
 
-### Requirement: Simple mode shows the essentials
-With advanced options off, the Library SHALL show All, Memories, Pages, File libraries and Instructions, and SHALL show Skills, Workflows, Resources or Apps only when the user has at least one of that kind or that tab is the one opened. With advanced options on it SHALL show every tab.
-
-#### Scenario: A new user
-- **WHEN** advanced options are off and the user has no skills, workflows, resources or apps
-- **THEN** the tabs are All, Memories, Pages, File libraries and Instructions
-
-#### Scenario: Asking for skills in simple mode
-- **WHEN** advanced options are off, the user has no skills, and chooses "New skill" in the + menu
-- **THEN** the Library opens at the Skills tab, which shows while it is open
-
 ### Requirement: Sources is reserved for the Hub
 The Library SHALL reserve a Sources tab for the Hub (report 10): with advanced options on it SHALL show it last, disabled and marked "Coming soon", and it SHALL hold no items and never appear in search results.
 
 #### Scenario: Sources in advanced mode
 - **WHEN** advanced options are on and the user tries to choose Sources
 - **THEN** the tab is marked "Coming soon" and nothing opens
-
-### Requirement: The Artefactos slot holds Resources and Apps
-Resources and Apps SHALL stay reachable as Library tabs, drawn together after the kinds of knowledge and before Sources, as the place where the Artefactos gallery replaces them.
-
-#### Scenario: Reaching Apps
-- **WHEN** advanced options are on and the user chooses the Apps tab
-- **THEN** the apps the assistant built are listed inside the Library page
 
 ### Requirement: Knowledge is reached only through the Library or a project
 Every way into knowledge outside a project (the sidebar, the composer's + menu, a chat's knowledge pill, search results, the command palette) SHALL open the Library at the matching tab, and no other page or dialog SHALL show memories, knowledge pages, file libraries, instructions, skills or workflows outside a project.
@@ -74,3 +56,25 @@ Every way into knowledge outside a project (the sidebar, the composer's + menu, 
 #### Scenario: From the command palette
 - **WHEN** the user runs "Workflows" from Ctrl+K
 - **THEN** the Library opens at the Workflows tab
+
+### Requirement: Simple mode shows the essentials and Artifacts
+With advanced options off, the Library SHALL show All, Memories, Pages, File libraries, Instructions and Artifacts, and SHALL show Skills or Workflows only when the user has at least one of that kind or that tab is the one opened. With advanced options on it SHALL show every tab.
+
+#### Scenario: A new user
+- **WHEN** advanced options are off and the user has no skills or workflows
+- **THEN** the tabs are All, Memories, Pages, File libraries, Instructions and Artifacts
+
+#### Scenario: Asking for skills in simple mode
+- **WHEN** advanced options are off, the user has no skills, and chooses "New skill" in the + menu
+- **THEN** the Library opens at the Skills tab, which shows while it is open
+
+### Requirement: Artifacts is one tab of the Library
+The Library SHALL have one Artifacts tab, drawn after the kinds of knowledge and before Sources, holding the Artefactos gallery (capability `artifacts/gallery`), which replaces the former Resources and Apps tabs; no other page SHALL list artifacts outside a chat. It SHALL be reached through the Library's one way in: its tab, its card in All, and "Artifacts" in the command palette.
+
+#### Scenario: Reaching apps
+- **WHEN** the user has an app the assistant built and chooses the Artifacts tab
+- **THEN** the app is listed in the gallery with the type App, inside the Library page
+
+#### Scenario: From the command palette
+- **WHEN** the user runs "Artifacts" from Ctrl+K
+- **THEN** the Library opens at the Artifacts tab

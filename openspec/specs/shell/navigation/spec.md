@@ -18,7 +18,7 @@ The sidebar SHALL show a fixed navigation: New Chat, then the pillars Chat, Proj
 - **THEN** the same navigation entries stay in place and only the list under them changes
 
 ### Requirement: The Code entry shows under one condition
-The sidebar SHALL show the Code entry when advanced options are on, or "I'm a programmer" is on, or at least one Code session exists, and also while Code is the pillar in use. The Code pillar SHALL work whether or not its entry is shown.
+The sidebar SHALL show the Code entry in exactly the three ways of the canonical vision: advanced options are on, or "I'm a programmer" is on (set in the welcome or in Settings → Profile), or a repository has been opened, meaning at least one Code session (a chat with a working folder, archived or not) exists. It SHALL also show while Code is the pillar in use. The Code pillar SHALL work whether or not its entry is shown.
 
 #### Scenario: Advanced options on
 - **WHEN** the user turns on "Show advanced options"
@@ -35,6 +35,18 @@ The sidebar SHALL show the Code entry when advanced options are on, or "I'm a pr
 #### Scenario: Reaching Code with its entry hidden
 - **WHEN** the entry is hidden and the user presses the Code shortcut
 - **THEN** the Code home opens and the Code entry shows, selected, while it is in use
+
+#### Scenario: A programmer from Settings
+- **WHEN** the user, with advanced options off and no Code session, turns on "I'm a programmer" in Settings → Profile
+- **THEN** the Code entry appears at once, and turning the switch off again hides it
+
+#### Scenario: Only archived Code sessions
+- **WHEN** every Code session is archived, with advanced options and "I'm a programmer" off
+- **THEN** the Code entry is still shown
+
+#### Scenario: None of the three
+- **WHEN** advanced options and "I'm a programmer" are off, no Code session exists and another pillar is in use
+- **THEN** the Code entry is not shown
 
 ### Requirement: Each pillar shows its own list
 Choosing a pillar SHALL open its page and show its list under the navigation: Chat opens a new chat and lists the chats outside projects, agents and Code; Projects opens the list of projects and lists the projects with their chats; Code opens a new Code session and lists the Code sessions; Agents opens the agents page and lists the agents with their latest runs and Scheduled.
@@ -59,7 +71,7 @@ Opening a chat, a new chat, an agent or a page that belongs to a pillar SHALL se
 - **THEN** the sidebar keeps listing the projects and marks Connections as the current place
 
 ### Requirement: The navigation works from the keyboard
-↑ and ↓ SHALL move the focus between the navigation's entries (Home and End to the first and last), the entry of the current place SHALL be marked as current for assistive technology, and Ctrl+Shift+1 to 4 (Cmd on macOS, rebindable) SHALL open Chat, Projects, Code and Agents. The command palette (Ctrl+K) SHALL offer the four pillars and a switch for advanced options.
+↑ and ↓ SHALL move the focus between the navigation's entries (Home and End to the first and last), the entry of the current place SHALL be marked as current for assistive technology, and Ctrl+Shift+1 to 4 (Cmd on macOS, rebindable) SHALL open Chat, Projects, Code and Agents. The command palette (Ctrl+K) SHALL offer as actions exactly the pillars the sidebar shows, and a switch for advanced options.
 
 #### Scenario: Arrow keys
 - **WHEN** the focus is on Chat and the user presses ↓ twice
@@ -68,6 +80,14 @@ Opening a chat, a new chat, an agent or a page that belongs to a pillar SHALL se
 #### Scenario: Shortcut
 - **WHEN** the user presses Ctrl+Shift+4
 - **THEN** the Agents pillar opens
+
+#### Scenario: Ctrl+K on a fresh install
+- **WHEN** the Code entry is hidden and the user opens Ctrl+K
+- **THEN** the actions offer Chat, Projects and Agents and no Code action
+
+#### Scenario: Ctrl+K with Code shown
+- **WHEN** the Code entry is shown and the user opens Ctrl+K
+- **THEN** the actions offer Chat, Projects, Code and Agents
 
 ### Requirement: Library opens one page
 The Library entry SHALL open the Library page (capability `shell/library`), and Library SHALL be marked as the current place on any of its tabs, keeping the pillar and list the user came from.
