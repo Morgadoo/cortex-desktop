@@ -7,8 +7,8 @@
 
 ## 2. The picker
 
-- [ ] 2.1 `renderAll` in `chat/composer/pickers.ts` draws `modelGroups(...)`: primary row with tooltip id, "Other versions (n)" expander with `aria-expanded`, version rows, check on the active model, reposition on open
-- [ ] 2.2 Styles for the expander and version rows in `webview/styles/app/ui/menus-dialogs.css` (light and dark through existing tokens)
+- [x] 2.1 `renderAll` in `chat/composer/pickers.ts` draws `modelGroups(...)`: primary row with tooltip id, "Other versions (n)" expander with `aria-expanded`, version rows, check on the active model, reposition on open
+- [x] 2.2 Styles for the expander and version rows in `webview/styles/app/ui/menus-dialogs.css` (light and dark through existing tokens)
 
 ## 3. Translations
 

@@ -10,6 +10,7 @@ import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { composer } from './current';
 import { showAdvanced } from '../../core/prefs';
+import { modelGroups, readableName } from '../../core/model-list';
 import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
 import { switchInput } from '../../ui/ui';
 
@@ -53,7 +54,7 @@ export async function moveToProject(conversationId: string | null) {
 /**
  * The model menu: the three profiles (Rápido, Equilibrado, Inteligente) with the model each uses
  * now and the Privado switch; with advanced options on, "See all models" opens the full list,
- * where a model is pinned by name. Picking either saves it as the default model.
+ * folded and named by `core/model-list.ts`, where a model is pinned. Picking either saves it as the default model.
  */
 export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
   let view = await api.modelProfiles().catch(() => null);
@@ -136,33 +137,50 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
   const renderAll = () => {
     const search = h('input', { class: 'input small', placeholder: 'Search models' });
     const list = h('div', { class: 'model-list' });
+    // Expanders the user opened or closed, kept while the search changes.
+    const toggled = new Map<string, boolean>();
+    const item = (m: (typeof state.models)[number], label: string, cls: string, title?: string) =>
+      h(
+        'button',
+        { class: `menu-item ${cls}${m.reference === state.model ? ' selected' : ''}`, title, on: { click: () => pick(m.reference) } },
+        h('span', { class: 'model-name' }, label),
+        m.reasoning ? h('span', { class: 'tag' }, 'reasoning') : null,
+        m.reference === state.model ? icon('check', 15) : null
+      );
     const render = () => {
-      const q = search.value.toLowerCase();
-      const groups = new Map<string, typeof state.models>();
-      // The profiles are the menu's first page, not models of their own here.
-      for (const m of state.models) {
-        if (profileOf(m.reference)) continue;
-        if (q && !`${m.name} ${m.id} ${m.providerLabel}`.toLowerCase().includes(q)) continue;
-        const group = groups.get(m.providerLabel) ?? [];
-        group.push(m);
-        groups.set(m.providerLabel, group);
-      }
+      const groups = modelGroups(state.models, state.model, search.value);
+      // Opening a row redraws the list; keep it where it was scrolled.
+      const top = list.scrollTop;
       clear(list);
-      for (const [label, models] of groups) {
-        list.append(h('div', { class: 'menu-heading' }, label));
-        for (const m of models) {
+      for (const group of groups) {
+        list.append(h('div', { class: 'menu-heading' }, group.label));
+        for (const row of group.rows) {
+          list.append(item(row.primary, row.title, 'model-item', row.primary.id));
+          if (!row.versions.length) continue;
+          const key = row.primary.reference;
+          const open = toggled.get(key) ?? row.open;
           list.append(
             h(
               'button',
-              { class: `menu-item model-item${m.reference === state.model ? ' selected' : ''}`, on: { click: () => pick(m.reference) } },
-              h('span', { class: 'model-name' }, m.name),
-              m.reasoning ? h('span', { class: 'tag' }, 'reasoning') : null,
-              m.reference === state.model ? icon('check', 15) : null
+              {
+                class: 'menu-item model-versions-toggle',
+                'aria-expanded': String(open),
+                on: {
+                  click: () => {
+                    toggled.set(key, !open);
+                    render();
+                  },
+                },
+              },
+              icon(open ? 'chevron' : 'chevronRight', 13),
+              h('span', {}, `Other versions (${row.versions.length})`)
             )
           );
+          if (open) for (const v of row.versions) list.append(item(v, v.id, 'model-item model-version', readableName(v)));
         }
       }
-      if (!groups.size) list.append(h('div', { class: 'empty-small' }, 'No model matches.'));
+      if (!groups.length) list.append(h('div', { class: 'empty-small' }, 'No model matches.'));
+      list.scrollTop = top;
       reposition();
     };
     search.addEventListener('input', render);
