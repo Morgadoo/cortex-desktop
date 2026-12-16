@@ -1,0 +1,18 @@
+/* The Code home's repositories and their tasks (chat/code-tasks.ts). */
+.code-tasks{display:flex;flex-direction:column;gap:12px;width:100%;margin-top:6px}
+.code-tasks-title{font-size:var(--fs-md);font-weight:var(--fw-semibold);margin:0;color:var(--text-secondary)}
+.code-repo{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg-elevated);overflow:hidden}
+.code-repo-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);min-width:0}
+.code-repo-path{font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.code-repo-head .grow{flex:1}
+.code-task-list{display:flex;flex-direction:column}
+.code-task{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 12px}
+.code-task + .code-task{border-top:1px solid var(--border)}
+.code-task-open{display:flex;align-items:center;gap:8px;flex:1;min-width:0;background:none;border:0;padding:6px 0;color:var(--text);cursor:pointer;text-align:left;font:inherit}
+.code-task-open:hover .code-task-name{text-decoration:underline}
+.code-task-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-task-branch{font-family:var(--font-mono);font-size:var(--fs-sm);white-space:nowrap}
+.code-task.archived .code-task-name{color:var(--text-secondary)}
+.code-task-empty{margin:0;padding:8px 12px;font-size:var(--fs-sm)}
+.code-task-archived summary{padding:6px 12px;font-size:var(--fs-sm);color:var(--text-secondary);cursor:pointer;border-top:1px solid var(--border)}
+.code-tasks-add{display:flex;flex-wrap:wrap;gap:8px}

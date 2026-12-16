@@ -1,18 +1,18 @@
 /**
- * A coding session's changes: the files touched and their diffs, uncommitted or (in a worktree)
- * everything its branch committed, line comments for the agent on them (`review-diff.ts`), and
- * removing the worktree when the work is done.
+ * A coding session's changes: the files touched and their diffs, uncommitted or (in a code task's
+ * worktree) everything its branch committed, line comments for the agent on them (`review-diff.ts`),
+ * and archiving the task when the work is done.
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
+import { modal, promptText, toast } from '../ui/overlay';
 import { iconButton, modalHeader } from '../ui/ui';
 import { choice } from '../core/prefs';
 import { call, invoke } from '../core/call';
 import { sentence } from '../core/i18n';
-import { plural } from '../core/plural';
-import type { ChangesMode, Removal, Worktree } from '../core/generated/ipc';
+import type { ChangesMode, CodeTask } from '../core/generated/ipc';
 import { reviewBar, reviewDiff, reviewStore } from './review-diff';
+import { archiveTask } from './code-tasks';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -30,8 +30,8 @@ export interface Changes {
   files: ChangedFile[];
   diff: string;
   truncated: boolean;
-  /** The chat's worktree, when it works in one that is still there. */
-  worktree: Worktree | null;
+  /** The chat's code task, while its worktree is there. */
+  task: CodeTask | null;
 }
 
 export const loadChanges = (conversationId: string, mode: ChangesMode = 'uncommitted') => invoke<Changes>('chat_code_changes', { conversationId, mode });
@@ -100,7 +100,7 @@ function splitDiff(diff: string): Map<string, string[]> {
 
 const STATUS_LETTER: Record<ChangedFile['status'], string> = { modified: 'M', added: 'A', deleted: 'D', renamed: 'R', untracked: 'U' };
 
-/** The Changes panel; `onRemoved` runs after the user removed the chat's worktree from it. */
+/** The Changes panel; `onRemoved` runs after the user archived the chat's task (and removed its worktree) from it. */
 export function openChanges(conversationId: string, folder: string, onRemoved?: () => void) {
   void modal((close) => {
     // Line comments waiting for the agent; sending them closes the panel to show the reply.
@@ -127,7 +127,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     // In a worktree: what is not committed yet, or all the branch committed since its base. Each
     // opening starts on the first, as the panel always did.
     let mode: ChangesMode = 'uncommitted';
-    let worktree: Worktree | null = null;
+    let task: CodeTask | null = null;
     const uncommittedSeg = h('button', { class: 'seg active' }, 'Uncommitted');
     const branchSeg = h('button', { class: 'seg', title: 'Everything this branch committed since it started' }, 'Branch');
     const modeSwitch = h('div', { class: 'segmented', hidden: true }, uncommittedSeg, branchSeg);
@@ -139,13 +139,18 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     };
     uncommittedSeg.addEventListener('click', () => setMode('uncommitted'));
     branchSeg.addEventListener('click', () => setMode('branch'));
-    const removeBtn = h('button', { class: 'btn btn-danger btn-sm', hidden: true, title: "Delete this worktree's folder; its branch and commits stay in the repository" }, icon('trash', 14), 'Remove worktree');
-    removeBtn.addEventListener('click', () => void removeWorktree());
+    const removeBtn = h(
+      'button',
+      { class: 'btn btn-danger btn-sm', hidden: true, title: "Delete this task's worktree; its branch and commits stay in the repository, and restoring the task brings the folder back" },
+      icon('archive', 14),
+      'Archive task'
+    );
+    removeBtn.addEventListener('click', () => void archive());
     const load = async () => {
-      const changes = await loadChanges(conversationId, mode).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, worktree: null }) as Changes);
-      worktree = changes.worktree;
-      modeSwitch.hidden = removeBtn.hidden = !worktree;
-      title.textContent = !changes.branch ? folder : mode === 'branch' && worktree ? `${folder} · ${changes.branch} · since ${worktree.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
+      const changes = await loadChanges(conversationId, mode).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, task: null }) as Changes);
+      task = changes.task;
+      modeSwitch.hidden = removeBtn.hidden = !task;
+      title.textContent = !changes.branch ? folder : mode === 'branch' && task ? `${folder} · ${changes.branch} · since ${task.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
       if (!changes.git) {
         clear(list);
         clear(view, h('div', { class: 'empty-state' }, h('p', { class: 'muted' }, 'This folder is not a git repository, so there are no changes to compare.')));
@@ -230,42 +235,14 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       show(null, all);
     };
     refresh.addEventListener('click', () => void load());
-    // Removing asks first; work that exists nowhere else gets a second, explicit warning.
-    const removeWorktree = async () => {
-      const tree = worktree;
-      if (!tree) return;
-      const ok = await confirmDialog('Remove this worktree?', [`The folder ${folder} is deleted and removed from git's list of worktrees.`, `The branch ${tree.branch} and its commits stay in the repository.`], 'Remove');
-      if (!ok) return;
+    // Archiving asks first; work that exists nowhere else gets a second, explicit warning.
+    const archive = async () => {
+      if (!task) return;
       removeBtn.setAttribute('disabled', '');
       try {
-        let removal = await call<Removal>('chat_remove_worktree', { conversationId, confirmed: false });
-        if (removal.kind === 'atRisk') {
-          const risks = [
-            removal.uncommitted
-              ? plural(removal.uncommitted, {
-                  one: 'One file has uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
-                  other: '{0} files have uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
-                })
-              : null,
-            removal.unpushed
-              ? plural(
-                  removal.unpushed,
-                  {
-                    one: 'One commit is not on any remote. It stays on the branch {1}, on this computer only.',
-                    other: '{0} commits are not on any remote. They stay on the branch {1}, on this computer only.',
-                  },
-                  tree.branch
-                )
-              : null,
-          ].filter((text): text is string => text !== null);
-          if (!(await confirmDialog('This worktree has work that is not saved elsewhere', risks, 'Remove anyway'))) return;
-          removal = await call<Removal>('chat_remove_worktree', { conversationId, confirmed: true });
-        }
-        toast(removal.kind === 'removed' && removal.snapshot ? `Worktree removed. Its uncommitted changes are kept in ${removal.snapshot}.` : 'Worktree removed. Its branch stays in the repository.');
+        if (!(await archiveTask(task))) return;
         close();
         onRemoved?.();
-      } catch {
-        // Already shown.
       } finally {
         removeBtn.removeAttribute('disabled');
       }

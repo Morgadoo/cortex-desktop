@@ -1,0 +1,222 @@
+/**
+ * The Código pillar's repositories and their code tasks, listed on the Code home: add a
+ * repository, start a task, open, archive or restore it. A minimal list; R3.3 groups tasks in the
+ * sidebar. Every change is one backend command: the page names a repository and a title, never a
+ * folder for a chat, a branch or a permission.
+ */
+import { clear, h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { button, iconButton } from '../ui/ui';
+import { confirmDialog, promptText, toast } from '../ui/overlay';
+import { api } from '../core/api';
+import { call, reported, shown } from '../core/call';
+import { plural } from '../core/plural';
+import { navigate, state } from '../core/state';
+import type { CodeTask, Removal, Repo } from '../core/generated/ipc';
+import { repositoryOf } from './workdir';
+
+/**
+ * Archives a task after asking; work that exists nowhere else gets a second, explicit warning.
+ * Resolves to whether the task was archived.
+ */
+export async function archiveTask(task: CodeTask): Promise<boolean> {
+  const ok = await confirmDialog(
+    'Archive this task?',
+    [`The folder ${task.worktree} is deleted and removed from git's list of worktrees.`, `The branch ${task.branch} and its commits stay in the repository; restoring the task brings the folder back.`],
+    'Archive'
+  );
+  if (!ok) return false;
+  try {
+    let removal = await call<Removal>('chat_task_archive', { taskId: task.id, confirmed: false });
+    if (removal.kind === 'atRisk') {
+      const risks = [
+        removal.uncommitted
+          ? plural(removal.uncommitted, {
+              one: 'One file has uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
+              other: '{0} files have uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
+            })
+          : null,
+        removal.unpushed
+          ? plural(
+              removal.unpushed,
+              {
+                one: 'One commit is not on any remote. It stays on the branch {1}, on this computer only.',
+                other: '{0} commits are not on any remote. They stay on the branch {1}, on this computer only.',
+              },
+              task.branch
+            )
+          : null,
+      ].filter((text): text is string => text !== null);
+      if (!(await confirmDialog('This task has work that is not saved elsewhere', risks, 'Archive anyway'))) return false;
+      removal = await call<Removal>('chat_task_archive', { taskId: task.id, confirmed: true });
+    }
+    toast(removal.kind === 'removed' && removal.snapshot ? `Task archived. Its uncommitted changes are kept in ${removal.snapshot}.` : 'Task archived. Its branch stays in the repository.');
+    return true;
+  } catch {
+    // Already shown.
+    return false;
+  }
+}
+
+/** The folder's last name, as a list shows it. */
+const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+/** The list, filled in once the repositories and tasks have loaded. */
+export function codeTasks(): HTMLElement {
+  const el = h('section', { class: 'code-tasks' });
+  const refresh = async () => {
+    const [repos, tasks, settings] = await Promise.all([call<Repo[]>('chat_repo_list'), call<CodeTask[]>('chat_task_list', {}), api.appSettings().catch(() => null)]).catch(() => [null, null, null] as const);
+    if (!repos || !tasks) return;
+    // A new task's chat belongs in the conversation list too.
+    state.conversations = await api.conversations().catch(() => state.conversations);
+    const known = new Set(repos.map((r) => r.path));
+    const approved = (settings?.code_folders ?? []).filter((dir) => !known.has(dir));
+    clear(
+      el,
+      h('h2', { class: 'code-tasks-title' }, 'Repositories and tasks'),
+      repos.length ? null : h('p', { class: 'muted' }, 'Add a repository to start tasks that each work in their own worktree and branch.'),
+      repos.map((repo) =>
+        repoSection(
+          repo,
+          tasks.filter((t) => t.repoId === repo.id),
+          refresh
+        )
+      ),
+      h(
+        'div',
+        { class: 'code-tasks-add' },
+        approved.map((dir) => button({ size: 'sm', icon: 'plus', label: `Add ${lastName(dir)}`, title: dir, onClick: () => void addRepository(dir, refresh) })),
+        button({ size: 'sm', variant: 'subtle', icon: 'folder', label: 'Add a repository…', onClick: () => void pickRepository(refresh) })
+      )
+    );
+  };
+  void refresh();
+  return el;
+}
+
+function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
+  const active = tasks.filter((t) => t.state === 'active');
+  const archived = tasks.filter((t) => t.state === 'archived');
+  const newTask = async () => {
+    const title = await promptText('New task', '', 'What the task is about');
+    if (!title) return;
+    try {
+      const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title });
+      toast(`Task created on the branch ${task.branch}.`);
+      await refresh();
+    } catch {
+      // Already shown.
+    }
+  };
+  const remove = async () => {
+    if (active.length) {
+      toast(
+        plural(active.length, {
+          one: 'This repository has one active task. Archive it first.',
+          other: 'This repository has {0} active tasks. Archive them first.',
+        }),
+        'error'
+      );
+      return;
+    }
+    const ok = await confirmDialog(`Remove ${repo.name} from Cortex?`, 'Its folder, branches and commits stay as they are; only the list of its tasks is forgotten.', 'Remove');
+    if (!ok) return;
+    await call('chat_repo_remove', { repoId: repo.id }).catch(shown);
+    await refresh();
+  };
+  return h(
+    'section',
+    { class: 'code-repo' },
+    h(
+      'div',
+      { class: 'code-repo-head' },
+      icon('folder', 16),
+      h('strong', {}, repo.name),
+      h('span', { class: 'muted code-repo-path', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
+      h('span', { class: 'grow' }),
+      button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask() }),
+      iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
+    ),
+    active.length
+      ? h(
+          'div',
+          { class: 'code-task-list' },
+          active.map((t) => taskRow(t, refresh))
+        )
+      : h('p', { class: 'muted code-task-empty' }, 'No active tasks.'),
+    archived.length
+      ? h(
+          'details',
+          { class: 'code-task-archived' },
+          h('summary', {}, plural(archived.length, { one: 'One archived task', other: '{0} archived tasks' })),
+          h(
+            'div',
+            { class: 'code-task-list' },
+            archived.map((t) => taskRow(t, refresh))
+          )
+        )
+      : null
+  );
+}
+
+function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
+  const chat = task.conversations[0];
+  const open = h('button', { class: 'code-task-open', title: task.worktree, disabled: !chat }, icon('branch', 14), h('span', { class: 'code-task-name' }, task.title), h('span', { class: 'muted code-task-branch' }, task.branch));
+  open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
+  const action =
+    task.state === 'active'
+      ? button({
+          size: 'sm',
+          variant: 'subtle',
+          icon: 'archive',
+          label: 'Archive',
+          onClick: async () => {
+            if (await archiveTask(task)) await refresh();
+          },
+        })
+      : button({
+          size: 'sm',
+          variant: 'subtle',
+          icon: 'undo',
+          label: 'Restore',
+          onClick: async () => {
+            try {
+              await call<CodeTask>('chat_task_restore', { taskId: task.id });
+              toast('Task restored in its worktree.');
+              await refresh();
+            } catch {
+              // Already shown.
+            }
+          },
+        });
+  return h('div', { class: `code-task ${task.state}` }, open, action);
+}
+
+/** Adds the repository at `dir`, a folder approved or just picked; the backend checks which. */
+async function addRepository(dir: string, refresh: () => Promise<void>) {
+  try {
+    const repo = await call<Repo>('chat_repo_add', { path: dir });
+    toast(`Added ${repo.name}.`);
+    await refresh();
+  } catch {
+    // Already shown.
+  }
+}
+
+/** The folder picker, the question the Code home asks before a folder's first use, then adding. */
+async function pickRepository(refresh: () => Promise<void>) {
+  const picked = await reported(api.pickDirectory()).catch(shown);
+  if (!picked) return;
+  const dir = repositoryOf(picked) ?? picked;
+  const settings = await api.appSettings().catch(() => null);
+  if (!settings?.code_folders.includes(dir)) {
+    const allowed = await confirmDialog(
+      'Use this folder for Code chats?',
+      `A Code chat you start in ${dir} will be able to read and change its files and run commands there. Only that chat gets this access, not your other chats.`,
+      'Allow',
+      false
+    );
+    if (!allowed) return;
+  }
+  await addRepository(dir, refresh);
+}
