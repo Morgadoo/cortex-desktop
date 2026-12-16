@@ -99,7 +99,7 @@ pub fn read_json<T: DeserializeOwned>(
     let text = match storage {
         Storage::Sealed => crate::at_rest::read_to_string(path),
         Storage::Plain => {
-            crate::io_stats::add_read();
+            crate::io_stats::add_read(path);
             std::fs::read_to_string(path)
         }
     };

@@ -6,18 +6,85 @@
 //!
 //! The count is per thread, so work on other threads (another turn, a parallel test) never adds
 //! to it. Work that hops threads in the middle is not counted whole: measure synchronous spans.
+//!
+//! The same hook also tells [`crate::file_cache`] which files a loader read: while [`record`]
+//! runs, each read is noted with the file's stamp taken before the read, so a write that lands
+//! between the stamp and the read makes the cached value look stale rather than fresh.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+
+use crate::file_cache::{stamp, Stamp};
+
+/// Files read, each with its stamp from just before the read (`None`: it did not exist).
+pub(crate) type Files = Vec<(PathBuf, Option<Stamp>)>;
+
+/// One file in a recording, and whether it was read (rather than only noted).
+type Recorded = (PathBuf, Option<Stamp>, bool);
 
 thread_local! {
     // Process-wide: a counter of this thread's reads, for measurement; holds no state the app
     // depends on, and a thread-local cannot be shared with the code that reads files by path.
     static READS: Cell<u64> = const { Cell::new(0) };
+    // Process-wide for the same reason: the files read by the loads running on this thread, one
+    // list per nested `record`, each file marked read (or only noted); empty (and free) when
+    // nothing records.
+    static RECORDING: RefCell<Vec<Vec<Recorded>>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Adds one read to this thread's count.
-pub(crate) fn add_read() {
+/// Adds one read of `path` to this thread's count, and to every recording in progress.
+pub(crate) fn add_read(path: &Path) {
     READS.with(|r| r.set(r.get().wrapping_add(1)));
+    RECORDING.with(|frames| {
+        let mut frames = frames.borrow_mut();
+        if !frames.is_empty() {
+            let stamped = (path.to_path_buf(), stamp(path), true);
+            for frame in frames.iter_mut() {
+                frame.push(stamped.clone());
+            }
+        }
+    });
+}
+
+/// Adds files a cached value was made from to every recording in progress, so a load that uses
+/// a cached value still depends on the files behind it.
+pub(crate) fn note(files: &[(PathBuf, Option<Stamp>)]) {
+    RECORDING.with(|frames| {
+        for frame in frames.borrow_mut().iter_mut() {
+            frame.extend(files.iter().map(|(p, s)| (p.clone(), *s, false)));
+        }
+    });
+}
+
+/// Runs `f` and returns its result with the files this thread read while it ran, and those of
+/// the cached values it used.
+pub(crate) fn record<R>(f: impl FnOnce() -> R) -> (R, Files) {
+    let (out, files) = recorded(f);
+    (out, files.into_iter().map(|(p, s, _)| (p, s)).collect())
+}
+
+fn recorded<R>(f: impl FnOnce() -> R) -> (R, Vec<Recorded>) {
+    RECORDING.with(|frames| frames.borrow_mut().push(Vec::new()));
+    // Popped even when `f` panics, so a later recording on this thread starts clean.
+    struct Pop;
+    impl Drop for Pop {
+        fn drop(&mut self) {
+            RECORDING.with(|frames| frames.borrow_mut().pop());
+        }
+    }
+    let pop = Pop;
+    let out = f();
+    let files = RECORDING.with(|frames| frames.borrow_mut().last_mut().map(std::mem::take));
+    drop(pop);
+    (out, files.unwrap_or_default())
+}
+
+/// Runs `f` and returns its result with the paths this thread read while it ran, in order: what
+/// a test names when a count is not what it expected.
+pub fn files_read<R>(f: impl FnOnce() -> R) -> (R, Vec<PathBuf>) {
+    let (out, files) = recorded(f);
+    let read = files.into_iter().filter(|(_, _, read)| *read);
+    (out, read.map(|(path, _, _)| path).collect())
 }
 
 /// Runs `f` and returns its result with the number of files this thread read while it ran.
@@ -52,6 +119,20 @@ mod tests {
             count(|| crate::at_rest::read(&file).unwrap())
         });
         assert_eq!((inner, outer), (1, 2));
+    }
+
+    #[test]
+    fn records_the_paths_read_in_nested_spans() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.json");
+        let b = dir.path().join("b.json");
+        std::fs::write(&a, "{}").unwrap();
+        let ((_, inner), outer) = files_read(|| {
+            crate::at_rest::read(&a).unwrap();
+            files_read(|| crate::at_rest::read(&b).is_err())
+        });
+        assert_eq!(inner, vec![b.clone()]);
+        assert_eq!(outer, vec![a, b]);
     }
 
     #[test]
