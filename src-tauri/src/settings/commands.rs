@@ -75,11 +75,15 @@ pub async fn save_app_settings(
         }
     }
 
-    let (device, account_settings) = settings.split();
+    let (device, mut account_settings) = settings.split();
     save_device_settings(&app_handle, &device)?;
 
     match active.get() {
         Some(account) => {
+            // Code folders are approved only through the folder picker
+            // (`chat_approve_code_folder`), never by a page saving its settings.
+            account_settings.code_folders =
+                load_account_settings(&app_handle, &account)?.code_folders;
             save_account_settings(&app_handle, &account, &account_settings)?;
             on_settings_saved(&app_handle, registry.inner(), &account).await;
         }

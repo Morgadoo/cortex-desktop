@@ -49,6 +49,7 @@ pub use cortex_kernel::tool::{
 use crate::chat::host::Host;
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::registry::{ApprovalDecision, CallContext, ToolDefinition, ToolRegistry};
+use crate::tools::session_scope::SessionScope;
 
 fn ask_user_tool() -> ChatTool {
     ChatTool {
@@ -77,12 +78,14 @@ fn ask_user_tool() -> ChatTool {
 
 /// The tools of every enabled, ready connector, minus disabled ones, plus the built-ins.
 /// `connectors`, when given, limits the offer to those connector ids.
+/// `scope` is the session's: its own folders can make the file and shell tools ready.
 pub(in crate::chat::turn) fn available(
     registry: &ToolRegistry,
     connectors: Option<&[String]>,
+    scope: &SessionScope,
 ) -> Vec<ChatTool> {
     let mut tools = vec![ask_user_tool()];
-    for manifest in registry.all_manifests() {
+    for manifest in registry.all_manifests_in(scope) {
         if !manifest.enabled || !manifest.readiness.is_ready() {
             continue;
         }
@@ -200,6 +203,7 @@ pub(in crate::chat::turn) async fn execute(
     input: Value,
     mode: ApprovalMode,
     conversation_id: &str,
+    scope: &SessionScope,
 ) -> Outcome {
     // A written tool's effect is read now, not when the turn began: access granted mid-turn
     // makes it change something from that call on.
@@ -278,6 +282,7 @@ pub(in crate::chat::turn) async fn execute(
     let context = CallContext {
         conversation: Some(conversation_id),
         whole: true,
+        scope: Some(scope),
         ..CallContext::default()
     };
     if is_external(connector_id) {
@@ -421,7 +426,7 @@ mod tests {
     #[test]
     fn the_registry_offers_ask_user_even_without_connectors() {
         let registry = ToolRegistry::new();
-        let tools = available(&registry, None);
+        let tools = available(&registry, None, &SessionScope::global());
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].name, ASK_USER);
         assert!(tools[0].definition().is_some());

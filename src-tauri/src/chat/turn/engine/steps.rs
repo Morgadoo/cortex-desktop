@@ -27,6 +27,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) run: &'a str,
     /// The tool calls of the step just made, for `run_calls`.
     pub(super) calls: Vec<ToolCall>,
+    /// The folders, network and runtime this turn's tools may use.
+    pub(super) scope: crate::tools::session_scope::SessionScope,
 }
 
 impl TurnSteps<'_> {
@@ -292,6 +294,7 @@ impl Steps for TurnSteps<'_> {
             id,
             run,
             calls: pending,
+            scope,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
@@ -323,6 +326,7 @@ impl Steps for TurnSteps<'_> {
             id,
             agent: agent.as_ref(),
             workdir: conversation.workdir.clone(),
+            scope,
         };
         let concurrent = futures::future::join_all(
             calls

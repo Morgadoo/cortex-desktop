@@ -252,6 +252,25 @@ pub(crate) fn occurrences(
     out
 }
 
+/// Refuses a watched folder the user did not choose in the folder picker: the task's runs may read
+/// it, so the page cannot name one of its own. A task saved again with the folder it had passes.
+pub(crate) fn check_watched_folder(
+    config_dir: &Path,
+    task: &Task,
+    chosen: &crate::chat::code::PickedFolders,
+) -> Result<(), ChatError> {
+    let Frequency::NewFiles { folder } = &task.frequency else {
+        return Ok(());
+    };
+    let unchanged = load(config_dir)
+        .iter()
+        .any(|saved| saved.id == task.id && saved.frequency == task.frequency);
+    if unchanged {
+        return Ok(());
+    }
+    crate::chat::code::picked(chosen, folder).map(drop)
+}
+
 /// Saves a task, validating it and computing its next run.
 pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatError> {
     if !valid_id(&task.id) {
@@ -590,7 +609,18 @@ mod tests {
             webhook: None,
             comments: Vec::new(),
         };
-        save(config.path(), task).unwrap();
+        // The folder must come from the picker; saved again unchanged, it is not asked for.
+        let chosen = crate::chat::code::PickedFolders::default();
+        assert!(check_watched_folder(config.path(), &task, &chosen).is_err());
+        chosen.remember(&watched.path().to_string_lossy());
+        assert!(check_watched_folder(config.path(), &task, &chosen).is_ok());
+        save(config.path(), task.clone()).unwrap();
+        assert!(check_watched_folder(
+            config.path(),
+            &task,
+            &crate::chat::code::PickedFolders::default()
+        )
+        .is_ok());
         let later = std::time::SystemTime::now() + Duration::from_secs(60);
         assert!(
             take_new_files(config.path(), later).is_empty(),

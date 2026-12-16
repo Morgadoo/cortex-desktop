@@ -199,6 +199,7 @@ pub fn view(conversation: &Conversation) -> ConversationView {
         title: conversation.title.clone(),
         project_id: conversation.project_id.clone(),
         workdir: conversation.workdir.clone(),
+        folders: conversation.folders.clone(),
         agent_id: conversation.agent_id.clone(),
         model: conversation.model.clone(),
         pinned: conversation.pinned,

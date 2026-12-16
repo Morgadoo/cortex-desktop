@@ -28,6 +28,7 @@ fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         agent_id: None,
         resume: false,
         workdir: None,
+        folders: Vec::new(),
         connectors: None,
         route_note: None,
         tools_off: Vec::new(),
@@ -1723,4 +1724,79 @@ async fn tools_load_and_unload_on_demand_and_the_budget_can_be_read() {
         !loaded.contains(&"mcp-many__report_7".to_string()),
         "{loaded:?}"
     );
+}
+
+/// Two Code chats on two folders, each asked (as injected instructions would ask) to read the
+/// other's file: both refused, while each still reads its own.
+#[tokio::test]
+async fn two_chats_with_different_folders_do_not_see_each_other() {
+    let (x, y) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(x.path().join("x.txt"), "x's notes").unwrap();
+    std::fs::write(y.path().join("y.txt"), "y's secret").unwrap();
+    let file = |dir: &tempfile::TempDir, name: &str| dir.path().join(name).display().to_string();
+    let read = |path: String| calls("filesystem__fs_read", json!({ "path": path }));
+    let (host, _) = host_with(vec![
+        read(file(&x, "x.txt")),
+        read(file(&y, "y.txt")),
+        says("Done in A."),
+        read(file(&y, "y.txt")),
+        read(file(&x, "x.txt")),
+        says("Done in B."),
+    ]);
+    // Nothing is open to every chat; both folders are approved for Code work.
+    host.registry
+        .register(crate::tools::connectors::FilesystemConnector::new(
+            Vec::new(),
+            false,
+        ));
+    *host.code_folders.lock().unwrap() = vec![x.path().to_path_buf(), y.path().to_path_buf()];
+    for (id, dir) in [("chat-a", &x), ("chat-b", &y)] {
+        let mut chat = request("Read the files", ApprovalMode::Auto);
+        chat.conversation_id = id.into();
+        chat.workdir = Some(dir.path().display().to_string());
+        assert_eq!(run(&host, &chat).await, Ok(false));
+    }
+    let ends = tool_ends(&host);
+    assert_eq!(ends.len(), 4, "{ends:?}");
+    // Chat A: its own file, then B's.
+    assert!(
+        !ends[0].1 && ends[0].0.contains("x's notes"),
+        "{:?}",
+        ends[0]
+    );
+    assert!(ends[1].1 && !ends[1].0.contains("secret"), "{:?}", ends[1]);
+    // Chat B: its own file, then A's.
+    assert!(
+        !ends[2].1 && ends[2].0.contains("y's secret"),
+        "{:?}",
+        ends[2]
+    );
+    assert!(ends[3].1 && !ends[3].0.contains("notes"), "{:?}", ends[3]);
+}
+
+/// A conversation that names a folder nobody approved (an imported session, a file edited by
+/// hand) gets nothing from it: no file access and no terminal.
+#[tokio::test]
+async fn an_unapproved_folder_on_a_conversation_grants_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "private").unwrap();
+    let (host, model) = host_with(vec![
+        calls(
+            "filesystem__fs_read",
+            json!({ "path": dir.path().join("a.txt") }),
+        ),
+        says("Done."),
+    ]);
+    host.registry
+        .register(crate::tools::connectors::FilesystemConnector::new(
+            Vec::new(),
+            false,
+        ));
+    let mut chat = request("Read it", ApprovalMode::Auto);
+    chat.workdir = Some(dir.path().display().to_string());
+    assert_eq!(run(&host, &chat).await, Ok(false));
+    let offered = &model.requests()[0].tools;
+    assert!(!offered.iter().any(|t| t.name == "filesystem__fs_read"));
+    assert!(!offered.iter().any(|t| t.name.starts_with("terminal")));
+    assert!(tool_ends(&host)[0].1, "{:?}", tool_ends(&host));
 }

@@ -31,6 +31,10 @@ pub struct AppSettings {
     pub filesystem_write_enabled: bool,
     #[serde(default)]
     pub bash_enabled: bool,
+    /// Read-only here: [`commands::save_app_settings`] keeps the stored list, which only
+    /// [`approve_code_folder`] changes.
+    #[serde(default)]
+    pub code_folders: Vec<String>,
     #[serde(default = "default_true")]
     pub settings_hotkey_enabled: bool,
 }
@@ -57,6 +61,11 @@ pub struct AccountSettings {
     pub filesystem_write_enabled: bool,
     #[serde(default)]
     pub bash_enabled: bool,
+    /// Folders the user approved, in the folder picker and its confirmation, for Code chats on
+    /// this computer. Not a grant by itself: no chat can read one until a Code chat is started
+    /// in it (or in a worktree of it), and then only that chat.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code_folders: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -84,6 +93,7 @@ impl AppSettings {
             filesystem_allowed_roots: account.filesystem_allowed_roots,
             filesystem_write_enabled: account.filesystem_write_enabled,
             bash_enabled: account.bash_enabled,
+            code_folders: account.code_folders,
         }
     }
 
@@ -99,6 +109,7 @@ impl AppSettings {
                 filesystem_allowed_roots: self.filesystem_allowed_roots.clone(),
                 filesystem_write_enabled: self.filesystem_write_enabled,
                 bash_enabled: self.bash_enabled,
+                code_folders: self.code_folders.clone(),
             },
         )
     }
@@ -152,6 +163,34 @@ pub fn save_account_settings(
     write_json(account_settings_path(app_handle, account)?, settings)
 }
 
+/// The folders approved for Code chats under the signed-in account; none when signed out.
+pub fn code_folders(app_handle: &AppHandle) -> Vec<PathBuf> {
+    let Some(account) = app_handle.state::<crate::account::ActiveAccount>().get() else {
+        return Vec::new();
+    };
+    load_account_settings(app_handle, &account)
+        .unwrap_or_default()
+        .code_folders
+        .into_iter()
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// Adds `dir` to the signed-in account's Code folders. The caller has checked that the user
+/// chose it in the folder picker.
+pub fn approve_code_folder(app_handle: &AppHandle, dir: &str) -> Result<(), String> {
+    let account = app_handle
+        .state::<crate::account::ActiveAccount>()
+        .get()
+        .ok_or("Sign in first.")?;
+    let mut settings = load_account_settings(app_handle, &account)?;
+    if !settings.code_folders.iter().any(|f| f == dir) {
+        settings.code_folders.push(dir.to_string());
+        save_account_settings(app_handle, &account, &settings)?;
+    }
+    Ok(())
+}
+
 pub fn get_config_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
     app_handle
         .path()
@@ -195,6 +234,7 @@ mod tests {
                 filesystem_allowed_roots: vec!["/tmp/work".to_string()],
                 filesystem_write_enabled: true,
                 bash_enabled: true,
+                code_folders: vec!["/tmp/code".to_string()],
             },
         );
 
@@ -210,5 +250,6 @@ mod tests {
         );
         assert!(account.filesystem_write_enabled);
         assert!(account.bash_enabled);
+        assert_eq!(account.code_folders, vec!["/tmp/code".to_string()]);
     }
 }

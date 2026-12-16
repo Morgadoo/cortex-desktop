@@ -75,6 +75,9 @@ pub struct Conversation {
     /// Code sessions: the folder the assistant works in.
     #[serde(default)]
     pub workdir: Option<String>,
+    /// Folders the user added to this chat from the composer, readable in this chat only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
     /// The agent the conversation runs as.
     #[serde(default)]
     pub agent_id: Option<String>,
@@ -151,6 +154,7 @@ impl Conversation {
             model,
             pinned: false,
             workdir: None,
+            folders: Vec::new(),
             agent_id: None,
             task_id: None,
             unread: false,

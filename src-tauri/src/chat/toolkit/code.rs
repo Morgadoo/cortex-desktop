@@ -132,8 +132,10 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
         .collect()
 }
 
+mod folders;
 mod pull_requests;
 mod workspace;
+pub use folders::*;
 pub use pull_requests::*;
 pub use workspace::*;
 

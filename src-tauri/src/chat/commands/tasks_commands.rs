@@ -10,9 +10,16 @@ pub fn chat_list_tasks(app: AppHandle) -> Result<Vec<TaskView>, String> {
 #[tauri::command]
 pub fn chat_save_task(
     app: AppHandle,
+    state: State<'_, ChatState>,
     task: crate::chat::tasks::Task,
 ) -> Result<Vec<TaskView>, String> {
-    crate::chat::tasks::save(&config_dir(&app)?, task)
+    let dir = config_dir(&app)?;
+    crate::chat::tasks::check_watched_folder(
+        &dir,
+        &task,
+        &state.part::<crate::chat::code::PickedFolders>(),
+    )?;
+    crate::chat::tasks::save(&dir, task)
         .map(task_views)
         .map_err(String::from)
 }

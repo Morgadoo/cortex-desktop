@@ -107,6 +107,8 @@ pub(super) struct Runner<'a> {
     pub(super) agent: Option<&'a agents::Agent>,
     /// The chat's folder, where hooks run.
     pub(super) workdir: Option<String>,
+    /// What the turn's tools may use.
+    pub(super) scope: &'a crate::tools::session_scope::SessionScope,
 }
 
 impl Runner<'_> {
@@ -284,6 +286,7 @@ impl Runner<'_> {
                     arguments,
                     ApprovalMode::Auto,
                     self.id,
+                    self.scope,
                 )
                 .await
             }
@@ -302,7 +305,15 @@ impl Runner<'_> {
                         }
                     }
                 }
-                tools::execute(self.host.as_ref(), tool, arguments, mode, self.id).await
+                tools::execute(
+                    self.host.as_ref(),
+                    tool,
+                    arguments,
+                    mode,
+                    self.id,
+                    self.scope,
+                )
+                .await
             }
             None => tools::Outcome::err(format!("There is no tool named {name}.")),
         }
@@ -353,9 +364,10 @@ impl Runner<'_> {
                 _ => fail("There is no background command with that id here."),
             },
             _ => {
-                let Some(dir) = store::load_conversation(self.config_dir, self.id)
-                    .ok()
-                    .and_then(|c| c.workdir)
+                // The session's own folder as its scope has it: a folder the chat was not
+                // granted (an imported session's, say) starts nothing.
+                let Some(dir) = crate::chat::scope::shell_folder(self.scope)
+                    .map(|dir| dir.to_string_lossy().into_owned())
                 else {
                     return fail("Background commands need a coding session with a folder.");
                 };
@@ -465,10 +477,12 @@ impl Runner<'_> {
                 }
             }
         }
-        // An agent's code runs in its own environment (home, packages), kept across its chats.
+        // An agent's code runs in its own environment (home, packages), kept across its chats;
+        // whether it reaches the network is the session's to say.
+        let network = self.scope.network == crate::tools::session_scope::Network::Open;
         let env = self
             .agent
-            .and_then(|a| sandbox::agent_env(self.config_dir, &a.id, a.code_network).ok());
+            .and_then(|a| sandbox::agent_env(self.config_dir, &a.id, network).ok());
         sandbox::run_in(
             &self.bench(),
             self.config_dir,

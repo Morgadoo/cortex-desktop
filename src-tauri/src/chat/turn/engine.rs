@@ -355,6 +355,7 @@ async fn traced_turn(
         .and_then(|a| a.fallback_model.clone())
         .or_else(|| providers::load(&config_dir).backup_model)
         .filter(|f| f != &request.model);
+    let scope = turn_scope(host, &config_dir, &conversation, agent.as_ref());
     let (mut offered, defer) = tools_for_turn(
         registry,
         &bench(host),
@@ -362,6 +363,7 @@ async fn traced_turn(
         request,
         &conversation,
         agent.as_ref(),
+        &scope,
     );
     let (system, window) = system_prompt(
         &config_dir,
@@ -404,6 +406,7 @@ async fn traced_turn(
         reasoning,
         run,
         calls: Vec::new(),
+        scope,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -414,6 +417,33 @@ async fn traced_turn(
     let conversation = steps.conversation;
     name_unless(named, host, request, conversation);
     Ok(false)
+}
+
+/// What this turn's tools may use: [`scope::scope_for`] with the chat's scheduled task, the
+/// approved Code folders and where its code runs.
+fn turn_scope(
+    host: &Arc<dyn Host>,
+    config_dir: &std::path::Path,
+    conversation: &Conversation,
+    agent: Option<&agents::Agent>,
+) -> crate::tools::session_scope::SessionScope {
+    let task = conversation.task_id.as_deref().and_then(|id| {
+        crate::chat::tasks::load(config_dir)
+            .into_iter()
+            .find(|t| t.id == id)
+    });
+    let runtime = if crate::chat::workbench::enabled(config_dir) {
+        crate::tools::session_scope::Runtime::Workbench
+    } else {
+        crate::tools::session_scope::Runtime::Sandbox
+    };
+    crate::chat::scope::scope_for(
+        conversation,
+        agent,
+        task.as_ref(),
+        &host.code_folders(),
+        runtime,
+    )
 }
 
 /// The conversation with the user's message in it, saved before the answer starts: what the
@@ -484,6 +514,7 @@ fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Con
         Err(_) => {
             let mut c = Conversation::new(id.to_string(), request.project_id.clone(), None);
             c.workdir = request.workdir.clone().filter(|d| !d.trim().is_empty());
+            c.folders = request.folders.clone();
             c.agent_id = request.agent_id.clone();
             c.temporary = request.temporary;
             c

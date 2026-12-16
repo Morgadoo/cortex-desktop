@@ -29,7 +29,7 @@ pub fn chat_get_conversation(
 pub fn chat_send(
     app: AppHandle,
     state: State<'_, ChatState>,
-    request: TurnRequest,
+    mut request: TurnRequest,
 ) -> Result<(), String> {
     if !store::valid_id(&request.conversation_id) {
         return Err("invalid conversation id".into());
@@ -37,6 +37,15 @@ pub fn chat_send(
     if providers::split_reference(&request.model).is_none() {
         return Err("Choose a model first.".into());
     }
+    // The page names a new chat's folders; the backend decides whether it gets them.
+    request.folders = crate::chat::code::check_new_chat(
+        &config_dir(&app)?,
+        &request.conversation_id,
+        &crate::settings::code_folders(&app),
+        &state.part::<crate::chat::code::PickedFolders>(),
+        request.workdir.as_deref(),
+        &request.folders,
+    )?;
     let cancel = state
         .begin(&request.conversation_id)
         .ok_or("This conversation is already answering.")?;
