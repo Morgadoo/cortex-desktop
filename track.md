@@ -16,14 +16,13 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R2.7 entrada Código, R2.17 ecrã inicial e rodapé** | branches `feat/<nome>` | Implementadas; verificações finais. |
-| ⏳ | **R2.12 galeria de Artefactos, R2.19 tipografia e acessibilidade** | branches `feat/<nome>` | Em implementação. |
+| ⏳ | **R3.1 higiene dos worktrees** | `feat/worktree-hygiene` | Em implementação. Primeiro pacote da R3. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ Fundir R2.7, R2.17, R2.12 e R2.19; arquivar e fechar a R2.
-2. ⏭️ `docs/reports/09-artefactos.md` ainda cita `app-panel.png`, que a R2.17 substituiu por `home.png`.
+1. ⏭️ R3.2 entidades Repositório e Tarefa, depois R3.3 a R3.12 pela ordem das dependências.
+2. ⏭️ Artefactos de teste dos agentes ainda no armazém do dono ("Export check", "Relatório de teste", "Plano de viagem"…); apagar só com o acordo do dono, agora pela galeria.
 3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 
 ## Feito
@@ -73,6 +72,11 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | Medição do turno no `master`: p95 2,50 ms com carga ≈12, 0 leituras nos turnos seguintes | PR #61 |
 | 2026-12-16 | R2.10 Biblioteca numa página; "Chat"/"Novo chat" repostos (perdidos no rebase da R2.6) | PR #62 |
 | 2026-12-16 | CI repete `apt-get update` quando um espelho falha | PR #58 |
+| 2026-12-16 | R2.7 entrada Código pelas três vias do cânone | PR #64 |
+| 2026-12-16 | R2.17 rodapé com nome e gasto, ecrã sem modelos, 4 sugestões, títulos na língua da interface | PR #65 |
+| 2026-12-16 | R2.19 tokens de tipografia, contraste AA, foco visível, papéis e nomes acessíveis | PR #66 |
+| 2026-12-16 | R2.12 galeria Artefactos na Biblioteca | PR #67 |
+| 2026-12-16 | **R2 completa** (19 pacotes) | PRs #38–#67 |
 
 ## Bloqueado ou à espera
 
