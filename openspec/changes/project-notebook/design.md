@@ -105,15 +105,15 @@ Window: `core/context-in-use.ts` (pure, tested): `inUseItems(used)` → `['Instr
 - **Update now**: disabled while running, toast "The notebook is up to date." when nothing changed.
 - Refreshes on the `notebook` event for its project. `DEFAULT_PROJECT_TAB = 'notebook'`.
 
-### D9. Commands (`commands/knowledge_commands.rs`, layer 3)
+### D9. Commands (`commands/notebook_commands.rs`, layer 3)
 
-`chat_project_notebook(projectId) -> NotebookView | null`, `chat_project_notebook_version(projectId, number) -> string`, `chat_save_project_notebook(projectId, markdown) -> NotebookView`, `chat_restore_project_notebook(projectId, number) -> NotebookView`, `chat_refresh_project_notebook(projectId) -> NotebookView | null`, `chat_project_context(projectId, conversationId) -> ContextInUse`. `NotebookView { markdown, versions: [{number, byCortex, at, message}], yours: [heading], updatedAt }`. Each validates the project id; thin wrappers.
+`chat_project_notebook(projectId) -> NotebookView | null`, `chat_project_notebook_version(projectId, number) -> string`, `chat_save_project_notebook(projectId, markdown) -> NotebookView`, `chat_restore_project_notebook(projectId, number) -> NotebookView`, `chat_refresh_project_notebook(projectId) -> NotebookView | null`, `chat_project_context(projectId, conversationId) -> ContextInUse`. `NotebookView { markdown, versions: [{number, byCortex, at, message}], yours: [heading], updatedAt }`. Each validates the project id; thin wrappers. They have their own file, so their own permission: the knowledge permission stays under the plan's 50 commands. `chat_delete_project` (knowledge) deletes the notebook.
 
 ## Layers
 
 - `grounding/project_notebook.rs` + `project_notebook/stored.rs`: layer 1; use `storage` and `grounding::chat_cards`.
 - `turn/engine/notebook.rs`: layer 2; uses grounding, models (profiles), storage.
-- `commands/knowledge_commands.rs`: layer 3.
+- `commands/notebook_commands.rs` and `commands/knowledge_commands.rs`: layer 3.
 
 ## Approval and sandbox
 

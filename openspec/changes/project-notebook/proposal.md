@@ -37,7 +37,7 @@ R4.4 (decisions) builds on it: accepted decisions will feed the same consolidati
 - `grounding/chat_cards.rs`: the prompt section reports which cards it kept.
 - `turn/state_cache.rs`: the project's notebook, cached by file stamps.
 - `base/events.rs`: a `notebook` event so an open Caderno tab refreshes.
-- `commands/knowledge_commands.rs`: notebook commands and `chat_project_context`; deleting a project deletes its notebook.
+- `commands/notebook_commands.rs` (new): notebook commands and `chat_project_context`; `commands/knowledge_commands.rs`: deleting a project deletes its notebook.
 - `webview/pages/app/pages/project-notebook.ts` (new), `core/project-page.ts` (default tab), `pages/project-home.ts` (`PANELS`), `core/context-in-use.ts` (new, the "A usar" model), `chat/chat-view.ts`, `chat/simple-mode.ts`, `core/api.ts`, styles, generated types and commands, strings.
 
 ## Out of scope

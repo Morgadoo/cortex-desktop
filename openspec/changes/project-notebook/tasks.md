@@ -12,7 +12,7 @@
 
 ## 3. Commands
 
-- [x] 3.1 `chat_project_notebook`, `chat_project_notebook_version`, `chat_save_project_notebook`, `chat_restore_project_notebook`, `chat_refresh_project_notebook`, `chat_project_context` (D9); `chat_delete_project` deletes the notebook; regenerate `handlers.rs`, `permissions/commands.toml`, the TypeScript commands and types
+- [x] 3.1 `chat_project_notebook`, `chat_project_notebook_version`, `chat_save_project_notebook`, `chat_restore_project_notebook`, `chat_refresh_project_notebook`, `chat_project_context` in `commands/notebook_commands.rs` (D9); `chat_delete_project` deletes the notebook; regenerate `handlers.rs`, `permissions/commands.toml`, the TypeScript commands and types
 
 ## 4. Interface
 
@@ -22,5 +22,5 @@
 
 ## 5. Checks
 
-- [ ] 5.1 In the running app (fresh profile with the Secret Service mock, claude-haiku-5-5): two chats in a project; the notebook updates; an edit survives the next consolidation; "Using:" shows; screenshots
+- [x] 5.1 In the running app (fresh profile with the Secret Service mock, claude-haiku-5-5): two chats in a project; the notebook updates; an edit survives the next consolidation; "Using:" shows; screenshots
 - [ ] 5.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate project-notebook --strict`
