@@ -16,7 +16,7 @@
 
 ## 4. Verification in the app
 
-- [ ] 4.1 On :99 with advanced options on, open "See all models": screenshots in light and dark, with an expander open; put the advanced switch and theme back as they were
+- [x] 4.1 On :99 with advanced options on, open "See all models": screenshots in light and dark, with an expander open; put the advanced switch and theme back as they were (done on Linux with the owner's gateway: the model in use, Claude Sonnet 5.5, first; GPT-4.1 and GPT-4o folded with "Outras versões (1)/(2)"; searching `2024-08` leaves GPT-4o with its versions open; the version rows needed two-class selectors because `t3-code-control.css` sets `.menu-item` padding after `menus-dialogs.css`; advanced switch off and theme Sistema again)
 
 ## 5. Checks
 

@@ -18,8 +18,9 @@
 .model-menu { width: 360px; max-height: 70vh; }
 .model-list { overflow-y: auto; max-height: 50vh; }
 .model-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-versions-toggle { padding: 3px 10px 5px 14px; gap: 6px; font-size: var(--fs-xs); font-weight: 400; color: var(--text-muted); }
-.model-version { padding: 6px 10px 6px 33px; font-size: var(--fs-sm); font-weight: 400; color: var(--text-secondary); }
+/* Two classes: t3-code-control.css sets `.menu-item` padding after this sheet. */
+.menu-item.model-versions-toggle { padding: 3px 10px 5px 14px; gap: 6px; font-size: var(--fs-xs); font-weight: 400; color: var(--text-muted); }
+.menu-item.model-version { padding: 6px 10px 6px 33px; font-size: var(--fs-sm); font-weight: 400; color: var(--text-secondary); }
 .model-version .model-name { font-family: var(--font-mono); font-size: var(--fs-xs); }
 .tag { font-size: var(--fs-2xs); color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: var(--radius-xs); padding: 0 6px; font-weight: 500; }
 .empty-small { padding: 14px; color: var(--text-muted); text-align: center; }
