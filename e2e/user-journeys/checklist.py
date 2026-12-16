@@ -263,7 +263,7 @@ def _():
     def palette(label):
         d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
         time.sleep(1)
-        box = [i for i in qs("input") if i.is_displayed()][0]
+        box = d.switch_to.active_element  # Ctrl+K focuses its search; a page can have other inputs
         box.send_keys(label)
         time.sleep(1)
         box.send_keys(Keys.RETURN)
@@ -279,7 +279,7 @@ def _():
 def _():
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
     time.sleep(1)
-    box = [i for i in qs("input") if i.is_displayed()][0]
+    box = d.switch_to.active_element  # Ctrl+K focuses its search; a page can have other inputs
     box.send_keys("lakes")
     time.sleep(1.5)
     found = [r.text for r in qs(".search-result, .palette-item, .search-hit, .menu-item") if r.is_displayed()]

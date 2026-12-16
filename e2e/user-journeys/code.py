@@ -94,7 +94,8 @@ def dialog_text():
 
 def palette(label):
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
-    box = wait_for(lambda: [i for i in qs("input") if i.is_displayed()][0], 10)
+    time.sleep(1)
+    box = d.switch_to.active_element  # Ctrl+K focuses its search; a page can have other inputs
     box.send_keys(label)
     time.sleep(1)
     box.send_keys(Keys.RETURN)
