@@ -105,23 +105,46 @@ fn work_tools(out: &mut Vec<ChatTool>) {
         CANVAS,
         "Write a document the user will keep, read at length or edit: a report, letter, plan, \
          article, README or code file, or an interactive mini app (calculator, game, chart, \
-         form, dashboard). Creates a canvas, or with `id` replaces an existing one's \
-         text with a new version. Send the complete text each time, in Markdown (code in fenced \
-         blocks). Keep your chat reply to a sentence or two about what you wrote.",
+         form, dashboard). To change an existing canvas, send `id` and `edits` with only the \
+         parts that change; each `find`/`before`/`after` must be text that appears exactly once \
+         in the canvas as shown, copied exactly (if a call fails, add surrounding text and try \
+         again). Send the full `content` only to create a canvas or when the user asks for a \
+         rewrite, in Markdown (code in fenced blocks). Each call saves one version. Keep your \
+         chat reply to a sentence or two about what you wrote.",
         json!({
             "type": "object",
             "properties": {
-                "id": { "type": "string", "description": "The canvas to update; omit to create one." },
+                "id": { "type": "string", "description": "The canvas to change; omit to create one." },
                 "kind": {
                     "type": "string",
                     "enum": ["document", "app", "sheet"],
                     "description": "document: Markdown. sheet: a spreadsheet table as CSV (first row is the header), which the user edits as a grid and downloads as Excel; for several sheets, start each with a line `## Sheet: Name` followed by its CSV. app: an interactive mini app, as one complete self-contained HTML document with inline CSS and JS (libraries only from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com); it runs sandboxed with a live preview."
                 },
                 "title": { "type": "string" },
-                "content": { "type": "string", "description": "The full document, in Markdown (or the app's HTML)." },
+                "content": { "type": "string", "description": "The full document, in Markdown (or the app's HTML), to create a canvas or rewrite it whole. Leave it out when sending `edits`." },
+                "edits": {
+                    "type": "array",
+                    "description": "Changes to an existing canvas (with `id`), applied in order; all apply or none do. Documents and apps: {\"op\":\"replace\",\"find\":\"old text\",\"with\":\"new text\"}, {\"op\":\"insert\",\"text\":\"…\",\"after\":\"anchor\"} (or \"before\"), {\"op\":\"delete\",\"find\":\"…\"}. Sheets: {\"op\":\"set_cells\",\"sheet\":\"Name\",\"range\":\"B3\" or \"B2:D5\",\"values\":[[\"…\"]]} (values are rows of cells; `sheet` only when there are several).",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "op": { "type": "string", "enum": ["replace", "insert", "delete", "set_cells"] },
+                            "find": { "type": "string", "description": "replace/delete: text that occurs exactly once." },
+                            "with": { "type": "string", "description": "replace: the new text." },
+                            "text": { "type": "string", "description": "insert: the text to add." },
+                            "before": { "type": "string", "description": "insert: put the text right before this anchor." },
+                            "after": { "type": "string", "description": "insert: put the text right after this anchor." },
+                            "sheet": { "type": "string" },
+                            "range": { "type": "string", "description": "set_cells: a cell (B3) or range (B2:D5) in A1 notation." },
+                            "values": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+                        },
+                        "required": ["op"]
+                    }
+                },
+                "file": { "type": "string", "description": "With `edits` on a multi-file app: the file to change (style.css)." },
                 "files": {
                     "type": "array",
-                    "description": "For a bigger app instead of `content`: its files, index.html first, linked with relative paths (style.css, js/app.js). Send every file each time.",
+                    "description": "For a bigger app instead of `content`: its files, index.html first, linked with relative paths (style.css, js/app.js). Send every file when creating or rewriting the app; to change one, use `edits` with `file`.",
                     "items": { "type": "object", "properties": { "path": { "type": "string" }, "content": { "type": "string" } }, "required": ["path", "content"] }
                 }
             }

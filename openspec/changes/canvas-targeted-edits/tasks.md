@@ -8,8 +8,8 @@
 
 ## 2. Write path and tool
 
-- [ ] 2.1 Add `canvas::edit` (conversation check, app file selection and re-bundling, save through `write_kind`); verify `an_edit_saves_one_new_version_by_the_assistant`, `an_edit_on_another_chats_canvas_is_refused`, `an_edit_to_one_file_of_an_app_keeps_the_others`
-- [ ] 2.2 Extend the `canvas` schema in `turn/builtins/schemas.rs` with `edits` and `file` and the new description; route `edits` in `on_canvas`; refuse `content` with `edits`; verify `a_failed_edit_returns_an_error_and_the_turn_goes_on` and the existing canvas turn tests
+- [x] 2.1 Add `canvas::edit` (conversation check, app file selection and re-bundling, save through `write_kind`); verify `an_edit_saves_one_new_version_by_the_assistant`, `an_edit_on_another_chats_canvas_is_refused`, `an_edit_to_one_file_of_an_app_keeps_the_others`
+- [x] 2.2 Extend the `canvas` schema in `turn/builtins/schemas.rs` with `edits` and `file` and the new description; route `edits` in `on_canvas`; refuse `content` with `edits`; verify `a_failed_edit_returns_an_error_and_the_turn_goes_on` and the existing canvas turn tests
 
 ## 3. Interface
 

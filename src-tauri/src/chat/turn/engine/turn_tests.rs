@@ -299,6 +299,43 @@ async fn a_delegate_worker_runs_through_the_same_loop() {
     assert_eq!(kept, 1);
 }
 
+/// A canvas edit whose anchor is missing fails as a tool error, saves nothing, and the model can
+/// retry within the same turn; the retry saves one version.
+#[tokio::test]
+async fn a_failed_edit_returns_an_error_and_the_turn_goes_on() {
+    let host = Arc::new(TestHost::new());
+    let doc = canvas::write(
+        host.dir.path(),
+        "chat-1",
+        None,
+        None,
+        "# Trip\nWe leave on Monday.",
+        "assistant",
+    )
+    .unwrap();
+    let edit = |find: &str| json!({ "id": doc.id, "edits": [{ "op": "replace", "find": find, "with": "Tuesday" }] });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::CANVAS, edit("Sunday")),
+        calls(builtins::CANVAS, edit("Monday")),
+        says("Changed the day."),
+    ]);
+    host.model(MODEL, model.erase());
+    assert_eq!(
+        run(&host, &request("Make it Tuesday", ApprovalMode::Ask)).await,
+        Ok(false)
+    );
+    let ends = tool_ends(&host);
+    assert_eq!(ends.len(), 2, "{ends:?}");
+    assert!(ends[0].1, "{ends:?}");
+    assert!(ends[0].0.contains("found 0 times"), "{ends:?}");
+    assert!(!ends[1].1, "{ends:?}");
+    assert!(ends[1].0.contains("\"edits\":1"), "{ends:?}");
+    assert_eq!(host.streamed_text(), "Changed the day.");
+    let saved = canvas::load(host.dir.path(), &doc.id).unwrap();
+    assert_eq!(saved.versions.len(), 2);
+    assert_eq!(saved.content(), "# Trip\nWe leave on Tuesday.");
+}
+
 /// Each turn leaves a trace: the run, its model calls and its tool calls, which the model can
 /// read back with `usage_stats`.
 #[tokio::test]

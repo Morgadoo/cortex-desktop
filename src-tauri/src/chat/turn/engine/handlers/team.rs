@@ -1,4 +1,4 @@
-//! Handlers for working with others and with the chat: delegating to workers, messaging and managing agents, finding tools, the notebook and canvases.
+//! Handlers for working with others and with the chat: delegating to workers, messaging and managing agents, finding tools, the notebook and canvases (written whole or changed by targeted edits).
 
 use super::*;
 
@@ -131,6 +131,30 @@ pub(super) fn on_canvas<'a>(
     Box::pin(async move {
         let name = call.function.name.as_str();
         let text = |k: &str| arguments.get(k).and_then(Value::as_str).map(str::to_string);
+        let id = text("id").filter(|i| !i.trim().is_empty());
+        // Targeted edits change part of an existing canvas instead of rewriting it.
+        match edits_of(&arguments) {
+            Ok(None) => {}
+            Ok(Some(_))
+                if arguments
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .is_some_and(|c| !c.trim().is_empty())
+                    || arguments.get("files").is_some() =>
+            {
+                return tools::Outcome::err("Send either `edits` or the full `content`, not both.");
+            }
+            Ok(Some(edits)) => {
+                let Some(id) = id else {
+                    return tools::Outcome::err("Edits change an existing canvas: give its `id`.");
+                };
+                return match canvas::edit(r.config_dir, r.id, &id, text("file").as_deref(), &edits) {
+                    Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len(), "edits": edits.len() }).to_string()),
+                    Err(e) => tools::Outcome::err(e),
+                };
+            }
+            Err(e) => return tools::Outcome::err(e),
+        }
         // A bigger app comes as several files.
         let files: Option<Vec<canvas::AppFile>> = arguments
             .get("files")
@@ -146,7 +170,6 @@ pub(super) fn on_canvas<'a>(
         let Some(content) = content else {
             return tools::Outcome::err("Give the canvas content.");
         };
-        let id = text("id").filter(|i| !i.trim().is_empty());
         let kind = if arguments.get("files").is_some() {
             Some("app".to_string())
         } else {
@@ -157,4 +180,20 @@ pub(super) fn on_canvas<'a>(
             Err(e) => tools::Outcome::err(e),
         }
     })
+}
+
+/// The call's `edits`, if it has any: `None` when absent or empty. Some models send the list as a
+/// JSON string, which is read the same way.
+fn edits_of(arguments: &Value) -> Result<Option<Vec<crate::chat::canvas_edits::Edit>>, String> {
+    let value = match arguments.get("edits") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => return Ok(None),
+        Some(Value::String(s)) => serde_json::from_str::<Value>(s)
+            .map_err(|e| format!("`edits` is not a JSON list: {e}"))?,
+        Some(v) => v.clone(),
+    };
+    let edits: Vec<crate::chat::canvas_edits::Edit> = serde_json::from_value(value).map_err(|e| {
+        format!("`edits` could not be read: {e}. Each edit is {{\"op\": \"replace\", \"find\", \"with\"}}, {{\"op\": \"insert\", \"text\", \"before\" or \"after\"}}, {{\"op\": \"delete\", \"find\"}} or {{\"op\": \"set_cells\", \"sheet\", \"range\", \"values\"}}.")
+    })?;
+    Ok(Some(edits).filter(|e| !e.is_empty()))
 }

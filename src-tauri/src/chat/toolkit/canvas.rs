@@ -3,7 +3,8 @@
 //! A canvas belongs to one conversation and keeps every version, so either side can change it
 //! and earlier drafts stay recoverable. The model creates and rewrites canvases with the
 //! `canvas` tool; the current text of each rides in the system prompt, so it sees the user's
-//! own edits on the next turn.
+//! own edits on the next turn. To change part of an existing canvas the model sends targeted
+//! edits instead of the whole text ([`canvas_edits`]); either way a call saves one version.
 
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::chat::store::{chat_dir, valid_id, write_json};
+use crate::chat::toolkit::canvas_edits::{self, Edit};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -472,14 +474,78 @@ pub(in crate::chat) fn write_kind(
     Ok(canvas)
 }
 
+/// Applies the model's targeted edits to a canvas's latest version and saves the result as one
+/// new version by the assistant. For a multi-file app the edits go to `file`, and the other files
+/// are kept. All edits apply or none do: on any failure nothing is saved.
+pub(in crate::chat) fn edit(
+    config_dir: &Path,
+    conversation_id: &str,
+    id: &str,
+    file: Option<&str>,
+    edits: &[Edit],
+) -> Result<Canvas, ChatError> {
+    let canvas = load(config_dir, id)?;
+    if canvas.conversation_id != conversation_id {
+        return Err(ChatError::Invalid(
+            "That canvas belongs to another conversation.".into(),
+        ));
+    }
+    let failed = |e: canvas_edits::EditError| ChatError::Invalid(e.to_string());
+    let file = file.map(str::trim).filter(|f| !f.is_empty());
+    let content = match (canvas.kind.as_str(), app_files(canvas.content())) {
+        ("sheet", _) => canvas_edits::apply_sheet(canvas.content(), edits).map_err(failed)?,
+        ("app", Some(mut files)) => {
+            let names = || {
+                files
+                    .iter()
+                    .map(|f| f.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let Some(name) = file else {
+                return Err(ChatError::Invalid(format!(
+                    "This app has several files; give `file` with one of: {}.",
+                    names()
+                )));
+            };
+            let Some(at) = files.iter().position(|f| f.path == name) else {
+                return Err(ChatError::Invalid(format!(
+                    "This app has no file `{name}`; its files are {}.",
+                    names()
+                )));
+            };
+            files[at].content =
+                canvas_edits::apply_text(&files[at].content, edits).map_err(failed)?;
+            bundle(&files)?
+        }
+        _ => {
+            if let Some(name) = file.filter(|f| *f != "index.html") {
+                return Err(ChatError::Invalid(format!(
+                    "This canvas is one file; leave out `file` (`{name}` is not one of its files)."
+                )));
+            }
+            canvas_edits::apply_text(canvas.content(), edits).map_err(failed)?
+        }
+    };
+    write_kind(
+        config_dir,
+        conversation_id,
+        Some(id),
+        None,
+        &content,
+        "assistant",
+        None,
+    )
+}
+
 /// The system-prompt section listing a conversation's canvases with their current text.
 pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
     if canvases.is_empty() {
         return None;
     }
     let mut out = String::from(
-        "\n\nCanvases in this conversation (current text, including the user's own edits; update \
-         one with `canvas` and its id):",
+        "\n\nCanvases in this conversation (current text, including the user's own edits; change \
+         one with `canvas`, its id and `edits` naming only the parts that change):",
     );
     for c in canvases {
         let content: String = crate::support::text::clip(c.content(), PROMPT_CHARS);
@@ -618,5 +684,140 @@ mod tests {
             .unwrap()
             .by_name("index.html")
             .is_ok());
+    }
+
+    fn replace(find: &str, with: &str) -> Edit {
+        Edit::Replace {
+            find: find.into(),
+            with: with.into(),
+        }
+    }
+
+    #[test]
+    fn an_edit_saves_one_new_version_by_the_assistant() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = write(
+            dir.path(),
+            "conv",
+            None,
+            None,
+            "# Plan\nGo on Monday.\nBack on Friday.",
+            "user",
+        )
+        .unwrap();
+        let edited = edit(
+            dir.path(),
+            "conv",
+            &c.id,
+            None,
+            &[
+                replace("Monday", "Tuesday"),
+                replace("Friday", "Sunday"),
+                replace("# Plan", "# Trip"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(edited.versions.len(), 2);
+        assert_eq!(edited.versions[1].author, "assistant");
+        assert_eq!(edited.content(), "# Trip\nGo on Tuesday.\nBack on Sunday.");
+        // A failing edit among valid ones saves nothing.
+        assert!(edit(
+            dir.path(),
+            "conv",
+            &c.id,
+            None,
+            &[replace("Tuesday", "Monday"), replace("Never", "x")]
+        )
+        .is_err());
+        assert_eq!(load(dir.path(), &c.id).unwrap(), edited);
+        // A sheet takes cell edits.
+        let sheet = write_kind(
+            dir.path(),
+            "conv",
+            None,
+            Some("Costs"),
+            "Item,Cost\nTea,2",
+            "assistant",
+            Some("sheet"),
+        )
+        .unwrap();
+        let sheet = edit(
+            dir.path(),
+            "conv",
+            &sheet.id,
+            None,
+            &[Edit::SetCells {
+                sheet: None,
+                range: "B2".into(),
+                values: vec![vec!["3".into()]],
+            }],
+        )
+        .unwrap();
+        assert_eq!(sheet.content(), "Item,Cost\nTea,3");
+        assert_eq!(sheet.versions.len(), 2);
+    }
+
+    #[test]
+    fn an_edit_on_another_chats_canvas_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = write(
+            dir.path(),
+            "conv",
+            None,
+            None,
+            "# Notes\nhello",
+            "assistant",
+        )
+        .unwrap();
+        let err = edit(dir.path(), "other", &c.id, None, &[replace("hello", "bye")]).unwrap_err();
+        assert!(err.to_string().contains("another conversation"));
+        assert_eq!(load(dir.path(), &c.id).unwrap().content(), "# Notes\nhello");
+    }
+
+    #[test]
+    fn an_edit_to_one_file_of_an_app_keeps_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = vec![
+            AppFile {
+                path: "index.html".into(),
+                content: "<link rel=stylesheet href=style.css><h1>Hi</h1>".into(),
+            },
+            AppFile {
+                path: "style.css".into(),
+                content: "h1{color:red}".into(),
+            },
+        ];
+        let app = write_kind(
+            dir.path(),
+            "conv",
+            None,
+            Some("App"),
+            &bundle(&files).unwrap(),
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let edited = edit(
+            dir.path(),
+            "conv",
+            &app.id,
+            Some("style.css"),
+            &[replace("red", "blue")],
+        )
+        .unwrap();
+        let after = app_files(edited.content()).unwrap();
+        assert_eq!(after[0], files[0]);
+        assert_eq!(after[1].content, "h1{color:blue}");
+        // Without a file name, or with an unknown one, nothing is saved.
+        assert!(edit(dir.path(), "conv", &app.id, None, &[replace("Hi", "Yo")]).is_err());
+        assert!(edit(
+            dir.path(),
+            "conv",
+            &app.id,
+            Some("x.js"),
+            &[replace("Hi", "Yo")]
+        )
+        .is_err());
+        assert_eq!(load(dir.path(), &app.id).unwrap().versions.len(), 2);
     }
 }
