@@ -1,0 +1,16 @@
+/* Restore points in the Changes panel (chat/checkpoints.ts) and the revert buttons of its diffs. */
+
+.cp-list { display: flex; flex-direction: column; gap: var(--space-1); }
+.cp-row { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; color: var(--text-secondary); }
+.cp-row:hover { background: var(--bg-hover); }
+.cp-row.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.cp-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cp-head { display: flex; align-items: baseline; gap: var(--space-2); }
+.cp-n { font: var(--fs-xs) var(--font-mono); color: var(--text-muted); }
+.cp-meta { display: flex; flex-wrap: wrap; gap: var(--space-2); font-size: var(--fs-xs); }
+.cp-back { align-self: flex-start; }
+
+/* "Revert hunk" at the end of a hunk header; "Revert file" at the end of a file's head. */
+.rv-row:has(.rv-revert) { grid-template-columns: 9ch 1fr auto; align-items: center; }
+.rv-cell:has(.rv-revert) { grid-template-columns: 5ch 1fr auto; align-items: center; }
+.rv-revert { margin: 2px var(--space-2); padding: 0 var(--space-2); font: var(--fs-xs) var(--font-sans); }

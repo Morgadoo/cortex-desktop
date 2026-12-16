@@ -13,6 +13,7 @@ pages/agents-scheduled-tasks.css
 canvas/mini-apps.css
 chat/code-runs.css
 chat/review-comments.css
+chat/checkpoints.css
 ui/design-system-components.css
 settings/appearance-settings.css
 ui/t3-code-control.css

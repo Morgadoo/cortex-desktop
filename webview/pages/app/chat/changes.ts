@@ -13,6 +13,7 @@ import { sentence } from '../core/i18n';
 import type { ChangesMode, CodeTask } from '../core/generated/ipc';
 import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 import { archiveTask } from './code-tasks';
+import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -34,7 +35,7 @@ export interface Changes {
   task: CodeTask | null;
 }
 
-export const loadChanges = (conversationId: string, mode: ChangesMode = 'uncommitted') => invoke<Changes>('chat_code_changes', { conversationId, mode });
+export const loadChanges = (conversationId: string, mode: ChangesMode = 'uncommitted', checkpoint: number | null = null) => invoke<Changes>('chat_code_changes', { conversationId, mode, checkpoint });
 
 /** Unified diff lines, colored: additions, removals, hunk headers and context. */
 export function diffLines(lines: string[]): HTMLElement {
@@ -130,15 +131,20 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     let task: CodeTask | null = null;
     const uncommittedSeg = h('button', { class: 'seg active' }, 'Uncommitted');
     const branchSeg = h('button', { class: 'seg', title: 'Everything this branch committed since it started' }, 'Branch');
-    const modeSwitch = h('div', { class: 'segmented', hidden: true }, uncommittedSeg, branchSeg);
+    const pointsSeg = h('button', { class: 'seg', title: 'Points to go back to, made before each turn in which the agent edits files' }, 'Restore points');
+    const modeSwitch = h('div', { class: 'segmented', hidden: true }, uncommittedSeg, branchSeg, pointsSeg);
+    // The restore point whose diff "Restore points" shows; the newest when none was chosen.
+    let point: number | null = null;
     const setMode = (next: ChangesMode) => {
       mode = next;
       uncommittedSeg.classList.toggle('active', next === 'uncommitted');
       branchSeg.classList.toggle('active', next === 'branch');
+      pointsSeg.classList.toggle('active', next === 'checkpoint');
       void load();
     };
     uncommittedSeg.addEventListener('click', () => setMode('uncommitted'));
     branchSeg.addEventListener('click', () => setMode('branch'));
+    pointsSeg.addEventListener('click', () => setMode('checkpoint'));
     const removeBtn = h(
       'button',
       { class: 'btn btn-danger btn-sm', hidden: true, title: "Delete this task's worktree; its branch and commits stay in the repository, and restoring the task brings the folder back" },
@@ -147,7 +153,31 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     );
     removeBtn.addEventListener('click', () => void archive());
     const load = async () => {
-      const changes = await loadChanges(conversationId, mode).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, task: null }) as Changes);
+      // "Restore points": the task's points on the left, the diff since the chosen one on the right.
+      let points: HTMLElement | null = null;
+      if (mode === 'checkpoint') {
+        const all = await listPoints(conversationId).catch(() => []);
+        if (!all.some((p) => p.n === point)) point = all[0]?.n ?? null;
+        points = pointsList({
+          conversationId,
+          points: all,
+          selected: point,
+          onSelect: (n) => {
+            point = n;
+            void load();
+          },
+          onChanged: () => {
+            point = null;
+            void load();
+          },
+        });
+        if (point === null) {
+          clear(list, points);
+          clear(view, h('div', { class: 'empty-state' }, icon('clock', 22), h('p', { class: 'muted' }, 'Choose a restore point to see what changed since then.')));
+          return;
+        }
+      }
+      const changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, task: null }) as Changes);
       task = changes.task;
       modeSwitch.hidden = removeBtn.hidden = !task;
       title.textContent = !changes.branch ? folder : mode === 'branch' && task ? `${folder} · ${changes.branch} · since ${task.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
@@ -157,18 +187,46 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         return;
       }
       if (!changes.files.length) {
-        clear(list);
-        clear(view, h('div', { class: 'empty-state' }, icon('check', 22), h('p', { class: 'muted' }, mode === 'branch' ? 'No commits on this branch yet.' : 'No uncommitted changes.')));
+        clear(list, points);
+        clear(
+          view,
+          h(
+            'div',
+            { class: 'empty-state' },
+            icon('check', 22),
+            h('p', { class: 'muted' }, mode === 'branch' ? 'No commits on this branch yet.' : mode === 'checkpoint' ? 'Nothing changed since this restore point.' : 'No uncommitted changes.')
+          )
+        );
         return;
       }
+      // Reverting needs a task: its points and its worktree. Then the panel loads again.
+      const to = task ? revertTarget(mode, point) : null;
+      const reverted = (done: boolean) => {
+        if (done) void load();
+      };
+      const revertFileButton = (path: string) => {
+        if (!to) return null;
+        const b = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', title: 'Put this file back as it was on the left side of the diff' }, icon('undo', 12), 'Revert file');
+        b.addEventListener('click', async () => reverted(await revertFile(conversationId, path, to)));
+        return b;
+      };
       const diffs = splitDiff(changes.diff);
       let current: { file: ChangedFile | null; row: HTMLElement | null } = { file: null, row: null };
       const show = (file: ChangedFile | null, row: HTMLElement | null) => {
         current = { file, row };
-        list.querySelectorAll('.active').forEach((el) => el.classList.remove('active'));
+        // Only the file rows: the restore point picked in that mode stays marked.
+        list.querySelectorAll('.chg-row.active').forEach((el) => el.classList.remove('active'));
         row?.classList.add('active');
         const files = file ? [file] : changes.files;
-        const target = { conversationId, mode, layout, onChange: bar.update };
+        const target = (path: string) => ({
+          conversationId,
+          mode,
+          layout,
+          onChange: bar.update,
+          // Comments are kept for the two modes R3.7 covers; a point's diff has none.
+          comments: mode !== 'checkpoint',
+          revertHunk: to ? async (hunk: string[]) => reverted(await revertHunk(conversationId, path, to, hunk)) : undefined,
+        });
         // Comments on files that left this mode's diff stay visible (and are still sent).
         const gone = file
           ? []
@@ -186,15 +244,15 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
             h(
               'section',
               { class: 'diff-file' },
-              h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, f.path), h('span', { class: `chg-status ${f.status}` }, f.status)),
+              h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, f.path), h('span', { class: `chg-status ${f.status}` }, f.status), h('span', { class: 'spacer' }), revertFileButton(f.path)),
               f.status === 'untracked'
                 ? h('p', { class: 'muted diff-note' }, `New file, ${f.additions} lines, not yet tracked by git.`)
                 : diffs.get(f.path)
-                  ? reviewDiff(target, f.path, diffs.get(f.path)!)
+                  ? reviewDiff(target(f.path), f.path, diffs.get(f.path)!)
                   : h('p', { class: 'muted diff-note' }, 'Binary file or no textual changes.')
             )
           ),
-          gone.map((path) => h('section', { class: 'diff-file' }, h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path)), reviewDiff(target, path, null))),
+          gone.map((path) => h('section', { class: 'diff-file' }, h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path)), reviewDiff(target(path), path, null))),
           changes.truncated && !file ? h('p', { class: 'muted diff-note' }, 'The diff is long; showing the beginning.') : null
         );
       };
@@ -221,6 +279,11 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         )
       );
       all.addEventListener('click', () => show(null, all));
+      if (points) {
+        clear(list, points);
+        show(null, null);
+        return;
+      }
       clear(
         list,
         // Committed work has nothing left to commit.

@@ -307,6 +307,24 @@ async function filesCard(ctx: CardContext): Promise<HTMLElement> {
   );
 }
 
+/** How many restore points each code task keeps (R3.6); older ones are deleted. */
+async function restorePointsCard(): Promise<HTMLElement> {
+  const { keep } = await invoke<{ keep: number }>('chat_checkpoint_settings');
+  const choices = [10, 20, 50, 100];
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'Restore points kept per task' },
+    choices.map((c) => h('option', { value: String(c) }, String(c)))
+  );
+  select.value = String(choices.find((c) => c >= keep) ?? 100);
+  select.addEventListener('change', () => {
+    void call('chat_set_checkpoint_settings', { keep: Number(select.value) })
+      .then(() => toast('Saved.'))
+      .catch(shown);
+  });
+  return card(h('h3', {}, 'Restore points'), row('Restore points kept per task', 'A code task gets a restore point before each turn in which the agent edits files, and before going back or reverting. Older ones are deleted.', select));
+}
+
 async function terminalCard(ctx: CardContext): Promise<HTMLElement> {
   const { settings, persist } = await appSettings(ctx);
   return card(
@@ -329,6 +347,7 @@ export const permissionCards = {
   terminal: terminalCard,
   'computer-use': computerCard,
   'always-allowed-tools': alwaysAllowedCard,
+  'restore-points': restorePointsCard,
   'agent-workbench': workbenchCard,
   vault: vaultCard,
   'your-tools': customToolsCard,

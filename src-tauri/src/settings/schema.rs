@@ -486,6 +486,14 @@ const SETTINGS: &[SettingDef] = &[
         Group,
     ),
     setting(
+        "restore-points",
+        Some(Tools),
+        Advanced,
+        "Restore points",
+        "checkpoints undo go back revert code tasks worktree keep",
+        Group,
+    ),
+    setting(
         "open-links-in-app",
         Some(Tools),
         Advanced,

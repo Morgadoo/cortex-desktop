@@ -42,6 +42,7 @@ export type SettingId =
   | "terminal"
   | "computer-use"
   | "always-allowed-tools"
+  | "restore-points"
   | "open-links-in-app"
   | "semantic-search"
   | "document-extraction"
@@ -537,6 +538,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Always allowed tools",
       keywords: "approve allow trust without asking permission tools",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "restore-points",
+      section: "tools",
+      level: "advanced",
+      label: "Restore points",
+      keywords: "checkpoints undo go back revert code tasks worktree keep",
       value: {
         type: "group"
       }

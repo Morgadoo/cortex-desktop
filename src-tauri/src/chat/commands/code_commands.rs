@@ -22,17 +22,29 @@ pub async fn chat_code_changes(
     app: AppHandle,
     conversation_id: String,
     mode: Option<crate::chat::code::ChangesMode>,
+    checkpoint: Option<u32>,
 ) -> Result<crate::chat::code::Changes, String> {
     use crate::chat::code::ChangesMode;
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
+    if mode == Some(ChangesMode::Checkpoint) {
+        let n = checkpoint.ok_or("Choose a restore point.")?;
+        let task = crate::chat::code::task_of(&config, &conversation);
+        let mut changes = tokio::task::spawn_blocking(move || {
+            crate::chat::code::changes_since(&config, &conversation_id, n)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        changes.task = task;
+        return Ok(changes);
+    }
     let task = crate::chat::code::task_of(&config, &conversation)
         .filter(|t| t.state == crate::chat::code::TaskState::Active);
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
     let base = match mode.unwrap_or_default() {
-        ChangesMode::Uncommitted => None,
+        ChangesMode::Uncommitted | ChangesMode::Checkpoint => None,
         ChangesMode::Branch => Some(
             task.as_ref()
                 .ok_or("This conversation has no worktree.")?
@@ -162,6 +174,114 @@ pub(crate) async fn chat_task_restore(
     .await
     .map_err(|e| e.to_string())?
     .map_err(String::from)
+}
+
+/// The restore points of a chat's code task, newest first.
+#[tauri::command]
+pub(crate) async fn chat_checkpoint_list(
+    app: AppHandle,
+    conversation_id: String,
+) -> Result<Vec<crate::chat::code::Checkpoint>, String> {
+    let config = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::code::list_points(&config, &conversation_id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+/// A restore point of the task's worktree now, made by hand.
+#[tauri::command]
+pub(crate) async fn chat_checkpoint_create(
+    app: AppHandle,
+    conversation_id: String,
+) -> Result<crate::chat::code::Made, String> {
+    let config = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::code::make_point(&config, &conversation_id, None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// Refuses while the model could be writing in the task's folder.
+fn idle_task(app: &AppHandle, state: &ChatState, conversation_id: &str) -> Result<(), String> {
+    let conversation = store::load_conversation(&config_dir(app)?, conversation_id)?;
+    let chats = crate::chat::code::task_of(&config_dir(app)?, &conversation)
+        .map_or_else(|| vec![conversation_id.to_string()], |t| t.conversations);
+    if chats.iter().any(|id| state.is_running(id)) {
+        return Err("Wait for the answer to finish, or stop it, first.".into());
+    }
+    Ok(())
+}
+
+/// "Go back here": the task's files become those of restore point `n`, after a point of the
+/// current state, which is returned so the page can say how to undo.
+#[tauri::command]
+pub(crate) async fn chat_checkpoint_restore(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    n: u32,
+) -> Result<crate::chat::code::Made, String> {
+    idle_task(&app, &state, &conversation_id)?;
+    let config = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::code::go_back(&config, &conversation_id, n))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+/// One file of the task's worktree back to the left side of the panel's diff.
+#[tauri::command]
+pub(crate) async fn chat_code_revert_file(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    path: String,
+    to: crate::chat::code::RevertTo,
+) -> Result<crate::chat::code::Made, String> {
+    idle_task(&app, &state, &conversation_id)?;
+    let config = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::code::revert_file_to(&config, &conversation_id, &path, to)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// One hunk, as the panel showed it, back to the left side of the panel's diff.
+#[tauri::command]
+pub(crate) async fn chat_code_revert_hunk(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    path: String,
+    to: crate::chat::code::RevertTo,
+    hunk: String,
+) -> Result<crate::chat::code::Made, String> {
+    idle_task(&app, &state, &conversation_id)?;
+    let config = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::code::revert_hunk_to(&config, &conversation_id, &path, to, &hunk)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// How many restore points each task keeps.
+#[tauri::command]
+pub(crate) fn chat_checkpoint_settings(
+    app: AppHandle,
+) -> Result<crate::chat::code::CheckpointSettings, String> {
+    Ok(crate::chat::code::checkpoint_settings(&config_dir(&app)?))
+}
+
+#[tauri::command]
+pub(crate) fn chat_set_checkpoint_settings(app: AppHandle, keep: u32) -> Result<(), String> {
+    crate::chat::code::save_checkpoint_settings(&config_dir(&app)?, keep).map_err(String::from)
 }
 
 #[tauri::command]

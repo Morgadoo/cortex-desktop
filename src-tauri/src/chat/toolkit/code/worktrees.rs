@@ -28,20 +28,53 @@ pub enum Removal {
 }
 
 /// Git in `dir`, with its error message when it fails.
-fn run(dir: &Path, args: &[&str], env: &[(&str, &std::ffi::OsStr)]) -> Result<String, ChatError> {
+pub(super) fn run(
+    dir: &Path,
+    args: &[&str],
+    env: &[(&str, &std::ffi::OsStr)],
+) -> Result<String, ChatError> {
+    run_input(dir, args, env, None)
+}
+
+/// [`run`], with `input` written to git's standard input when given.
+pub(super) fn run_input(
+    dir: &Path,
+    args: &[&str],
+    env: &[(&str, &std::ffi::OsStr)],
+    input: Option<&[u8]>,
+) -> Result<String, ChatError> {
+    use std::io::Write as _;
+    use std::process::Stdio;
     let mut command = Command::new("git");
     command
         .arg("-C")
         .arg(dir)
         .args(args)
         .env("LC_ALL", "C")
+        // Never a refresh of the real index as a side effect: points must leave it as it is.
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .envs(env.iter().copied());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let out = command.output().map_err(ChatError::internal)?;
+    let out = match input {
+        None => command.output(),
+        Some(bytes) => command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                // Written then closed before waiting, so git sees the end of its input.
+                if let Some(mut stdin) = child.stdin.take() {
+                    stdin.write_all(bytes)?;
+                }
+                child.wait_with_output()
+            }),
+    }
+    .map_err(ChatError::internal)?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -81,37 +114,12 @@ fn at_risk(dir: &Path, base: &str) -> Result<(u32, u32), ChatError> {
 /// Commits everything uncommitted in `dir` (untracked files included) without touching its
 /// branch, index or files, and points a new ref under [`ARCHIVE_REFS`] at it; returns the ref.
 fn snapshot(dir: &Path, branch: &str) -> Result<String, ChatError> {
-    let git_dir = run(dir, &["rev-parse", "--git-dir"], &[])?;
-    // In the worktree's own git folder, which goes with it.
-    let index = dir.join(git_dir.trim()).join("cortex-snapshot-index");
-    let index_env = [("GIT_INDEX_FILE", index.as_os_str())];
-    let made = (|| {
-        run(dir, &["read-tree", "HEAD"], &index_env)?;
-        run(dir, &["add", "-A"], &index_env)?;
-        let tree = run(dir, &["write-tree"], &index_env)?;
-        // The app's commit, not the user's, and it must work without a git identity.
-        let name = std::ffi::OsStr::new("Cortex");
-        let email = std::ffi::OsStr::new("cortex@localhost");
-        run(
-            dir,
-            &[
-                "commit-tree",
-                tree.trim(),
-                "-p",
-                "HEAD",
-                "-m",
-                &format!("Uncommitted changes of {branch}, kept when its worktree was removed"),
-            ],
-            &[
-                ("GIT_AUTHOR_NAME", name),
-                ("GIT_AUTHOR_EMAIL", email),
-                ("GIT_COMMITTER_NAME", name),
-                ("GIT_COMMITTER_EMAIL", email),
-            ],
-        )
-    })();
-    let _ = std::fs::remove_file(&index);
-    let commit = made?;
+    let tree = super::checkpoints::capture(dir)?;
+    let commit = super::checkpoints::commit_tree(
+        dir,
+        &tree,
+        &format!("Uncommitted changes of {branch}, kept when its worktree was removed"),
+    )?;
     let stem = if branch == "HEAD" { "detached" } else { branch };
     let mut name = format!("{ARCHIVE_REFS}/{stem}");
     let mut n = 2;
@@ -119,7 +127,7 @@ fn snapshot(dir: &Path, branch: &str) -> Result<String, ChatError> {
         name = format!("{ARCHIVE_REFS}/{stem}-{n}");
         n += 1;
     }
-    run(dir, &["update-ref", &name, commit.trim()], &[])?;
+    run(dir, &["update-ref", &name, &commit], &[])?;
     Ok(name)
 }
 
