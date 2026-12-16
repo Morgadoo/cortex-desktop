@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1036" viewBox="0 0 1600 1036" font-family="Inter, 'DejaVu Sans', Arial, sans-serif">
+<rect width="1600" height="1036" fill="#faf8f4"/>
+<rect x="64.0" y="50.0" width="8.0" height="82.0" rx="4" fill="#0f766e"/>
+<text x="92.0" y="88.0" font-size="40" font-weight="700" fill="#1f1d1a" text-anchor="start">Quatro pilares, uma base comum</text>
+<text x="92.0" y="124.0" font-size="22" font-weight="400" fill="#6b675f" text-anchor="start">Uma só app para conversar, organizar o trabalho, programar e delegar.</text>
+<line x1="64.0" y1="978.0" x2="1536.0" y2="978.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="64.0" y="1010.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="start">Cortex Desktop · síntese da análise</text>
+<text x="1536.0" y="1010.0" font-size="19" font-weight="600" fill="#6b675f" text-anchor="end">1 / 10</text>
+<rect x="64.0" y="180.0" width="350.0" height="472.0" rx="20" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="176.0" width="350.0" height="472.0" rx="20" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<path d="M64 190V196a0 0 0 0 0 0 0V196a20 20 0 0 1 20-20H394a20 20 0 0 1 20 20V190z" fill="#0f766e"/>
+<circle cx="126.0" cy="252.0" r="34" fill="#e3f1ee"/>
+<g transform="translate(105.0 231.0) scale(1.75)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4 4v-4H4z"/></g>
+<text x="176.0" y="264.0" font-size="34" font-weight="700" fill="#1f1d1a" text-anchor="start">Chat</text>
+<text x="92.0" y="326.0" font-size="20" font-weight="400" fill="#6b675f" text-anchor="start">Para todos</text>
+<line x1="92.0" y1="350.0" x2="386.0" y2="350.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="92.0" y="388.0" font-size="17" font-weight="700" fill="#0f766e" text-anchor="start" letter-spacing="1.2">UNIDADE DE TRABALHO</text>
+<text font-size="22" font-weight="600" fill="#1f1d1a" text-anchor="start"><tspan x="92.0" y="422.0">Chat: uma conversa</tspan></text>
+<text x="92.0" y="528.0" font-size="17" font-weight="700" fill="#0f766e" text-anchor="start" letter-spacing="1.2">PROMESSA</text>
+<text font-size="22" font-weight="400" fill="#1f1d1a" text-anchor="start"><tspan x="92.0" y="562.0">Simples por defeito; o</tspan><tspan x="92.0" y="592.0">resto fica à distância de</tspan><tspan x="92.0" y="622.0">um clique.</tspan></text>
+<line x1="239.0" y1="650.0" x2="239.0" y2="694.0" stroke="#0f766e" stroke-width="3" stroke-linecap="round"/>
+<circle cx="239.0" cy="694.0" r="6" fill="#0f766e"/>
+<rect x="438.0" y="180.0" width="350.0" height="472.0" rx="20" fill="#1f1d1a" opacity="0.05"/>
+<rect x="438.0" y="176.0" width="350.0" height="472.0" rx="20" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<path d="M438 190V196a0 0 0 0 0 0 0V196a20 20 0 0 1 20-20H768a20 20 0 0 1 20 20V190z" fill="#d97706"/>
+<circle cx="500.0" cy="252.0" r="34" fill="#fdf1dd"/>
+<g transform="translate(479.0 231.0) scale(1.75)" fill="none" stroke="#b45309" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2.5h10V19H3z"/></g>
+<text x="550.0" y="264.0" font-size="34" font-weight="700" fill="#1f1d1a" text-anchor="start">Projetos</text>
+<text x="466.0" y="326.0" font-size="20" font-weight="400" fill="#6b675f" text-anchor="start">Para temas de semanas</text>
+<line x1="466.0" y1="350.0" x2="760.0" y2="350.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="466.0" y="388.0" font-size="17" font-weight="700" fill="#b45309" text-anchor="start" letter-spacing="1.2">UNIDADE DE TRABALHO</text>
+<text font-size="22" font-weight="600" fill="#1f1d1a" text-anchor="start"><tspan x="466.0" y="422.0">Projeto: chats + caderno</tspan><tspan x="466.0" y="452.0">+ decisões + ficheiros</tspan></text>
+<text x="466.0" y="528.0" font-size="17" font-weight="700" fill="#b45309" text-anchor="start" letter-spacing="1.2">PROMESSA</text>
+<text font-size="22" font-weight="400" fill="#1f1d1a" text-anchor="start"><tspan x="466.0" y="562.0">O que decides num chat,</tspan><tspan x="466.0" y="592.0">todos os outros chats</tspan><tspan x="466.0" y="622.0">sabem.</tspan></text>
+<line x1="613.0" y1="650.0" x2="613.0" y2="694.0" stroke="#d97706" stroke-width="3" stroke-linecap="round"/>
+<circle cx="613.0" cy="694.0" r="6" fill="#d97706"/>
+<rect x="812.0" y="180.0" width="350.0" height="472.0" rx="20" fill="#1f1d1a" opacity="0.05"/>
+<rect x="812.0" y="176.0" width="350.0" height="472.0" rx="20" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<path d="M812 190V196a0 0 0 0 0 0 0V196a20 20 0 0 1 20-20H1142a20 20 0 0 1 20 20V190z" fill="#4f46e5"/>
+<circle cx="874.0" cy="252.0" r="34" fill="#eceafd"/>
+<g transform="translate(853.0 231.0) scale(1.75)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></g>
+<text x="924.0" y="264.0" font-size="34" font-weight="700" fill="#1f1d1a" text-anchor="start">Código</text>
+<text x="840.0" y="326.0" font-size="20" font-weight="400" fill="#6b675f" text-anchor="start">Para programadores</text>
+<line x1="840.0" y1="350.0" x2="1134.0" y2="350.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="840.0" y="388.0" font-size="17" font-weight="700" fill="#4f46e5" text-anchor="start" letter-spacing="1.2">UNIDADE DE TRABALHO</text>
+<text font-size="22" font-weight="600" fill="#1f1d1a" text-anchor="start"><tspan x="840.0" y="422.0">Repositório → tarefa →</tspan><tspan x="840.0" y="452.0">worktree → PR</tspan></text>
+<text x="840.0" y="528.0" font-size="17" font-weight="700" fill="#4f46e5" text-anchor="start" letter-spacing="1.2">PROMESSA</text>
+<text font-size="22" font-weight="400" fill="#1f1d1a" text-anchor="start"><tspan x="840.0" y="562.0">Várias tarefas em</tspan><tspan x="840.0" y="592.0">paralelo, do pedido ao</tspan><tspan x="840.0" y="622.0">merge.</tspan></text>
+<line x1="987.0" y1="650.0" x2="987.0" y2="694.0" stroke="#4f46e5" stroke-width="3" stroke-linecap="round"/>
+<circle cx="987.0" cy="694.0" r="6" fill="#4f46e5"/>
+<rect x="1186.0" y="180.0" width="350.0" height="472.0" rx="20" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1186.0" y="176.0" width="350.0" height="472.0" rx="20" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<path d="M1186 190V196a0 0 0 0 0 0 0V196a20 20 0 0 1 20-20H1516a20 20 0 0 1 20 20V190z" fill="#be123c"/>
+<circle cx="1248.0" cy="252.0" r="34" fill="#fbe7ec"/>
+<g transform="translate(1227.0 231.0) scale(1.75)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 12.5v2M14.5 12.5v2M3 12.5v3M21 12.5v3"/></g>
+<text x="1298.0" y="264.0" font-size="34" font-weight="700" fill="#1f1d1a" text-anchor="start">Agentes</text>
+<text x="1214.0" y="326.0" font-size="20" font-weight="400" fill="#6b675f" text-anchor="start">Para quem quer delegar</text>
+<line x1="1214.0" y1="350.0" x2="1508.0" y2="350.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="1214.0" y="388.0" font-size="17" font-weight="700" fill="#be123c" text-anchor="start" letter-spacing="1.2">UNIDADE DE TRABALHO</text>
+<text font-size="22" font-weight="600" fill="#1f1d1a" text-anchor="start"><tspan x="1214.0" y="422.0">Agente: instruções +</tspan><tspan x="1214.0" y="452.0">máquina + agenda +</tspan><tspan x="1214.0" y="482.0">ligações</tspan></text>
+<text x="1214.0" y="528.0" font-size="17" font-weight="700" fill="#be123c" text-anchor="start" letter-spacing="1.2">PROMESSA</text>
+<text font-size="22" font-weight="400" fill="#1f1d1a" text-anchor="start"><tspan x="1214.0" y="562.0">Cada agente trabalha na</tspan><tspan x="1214.0" y="592.0">sua própria máquina.</tspan></text>
+<line x1="1361.0" y1="650.0" x2="1361.0" y2="694.0" stroke="#be123c" stroke-width="3" stroke-linecap="round"/>
+<circle cx="1361.0" cy="694.0" r="6" fill="#be123c"/>
+<rect x="64.0" y="698.0" width="1472.0" height="270.0" rx="22" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="694.0" width="1472.0" height="270.0" rx="22" fill="#e3f1ee" stroke="#b9dcd5" stroke-width="1.5"/>
+<circle cx="239.0" cy="694.0" r="6" fill="#0f766e"/>
+<circle cx="613.0" cy="694.0" r="6" fill="#d97706"/>
+<circle cx="987.0" cy="694.0" r="6" fill="#4f46e5"/>
+<circle cx="1361.0" cy="694.0" r="6" fill="#be123c"/>
+<text x="92.0" y="740.0" font-size="18" font-weight="700" fill="#0f766e" text-anchor="start" letter-spacing="1.4">BASE COMUM</text>
+<text x="248.0" y="740.0" font-size="20" font-weight="400" fill="#6b675f" text-anchor="start">o que os quatro pilares partilham</text>
+<rect x="92.0" y="764.0" width="270.4" height="176.0" rx="14" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="134.0" cy="804.0" r="24" fill="#e3f1ee"/>
+<g transform="translate(116.6 786.6) scale(1.45)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M10 3v3.5M14 3v3.5M10 17.5V21M14 17.5V21M3 10h3.5M3 14h3.5M17.5 10H21M17.5 14H21"/></g>
+<text x="112.0" y="862.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Modelos por perfil</text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="112.0" y="892.0">Rápido · Equilibrado ·</tspan><tspan x="112.0" y="917.0">Inteligente</tspan></text>
+<rect x="378.4" y="764.0" width="270.4" height="176.0" rx="14" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="420.4" cy="804.0" r="24" fill="#e3f1ee"/>
+<g transform="translate(403.0 786.6) scale(1.45)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h6M9 12c4 0 4-6 8-6h4M9 12c4 0 4 6 8 6h4M18.5 3.5L21 6l-2.5 2.5M18.5 15.5L21 18l-2.5 2.5"/></g>
+<text x="398.4" y="862.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Decisor</text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="398.4" y="892.0">Encaminha, aprova e</tspan><tspan x="398.4" y="917.0">escala</tspan></text>
+<rect x="664.8" y="764.0" width="270.4" height="176.0" rx="14" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="706.8" cy="804.0" r="24" fill="#e3f1ee"/>
+<g transform="translate(689.4 786.6) scale(1.45)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-2-1.5-5-2-8-2v13c3 0 6 .5 8 2 2-1.5 5-2 8-2V5c-3 0-6 .5-8 2zM12 7v13"/></g>
+<text x="684.8" y="862.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Conhecimento</text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="684.8" y="892.0">Biblioteca, memórias e</tspan><tspan x="684.8" y="917.0">cadernos</tspan></text>
+<rect x="951.2" y="764.0" width="270.4" height="176.0" rx="14" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="993.2" cy="804.0" r="24" fill="#e3f1ee"/>
+<g transform="translate(975.8 786.6) scale(1.45)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="12" r="3.5"/><circle cx="17.5" cy="12" r="3.5"/><path d="M10 12h4"/></g>
+<text x="971.2" y="862.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Ligações</text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="971.2" y="892.0">Git, email, calendário,</tspan><tspan x="971.2" y="917.0">Podman, MCP</tspan></text>
+<rect x="1237.6" y="764.0" width="270.4" height="176.0" rx="14" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="1279.6" cy="804.0" r="24" fill="#e3f1ee"/>
+<g transform="translate(1262.2 786.6) scale(1.45)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></g>
+<text x="1257.6" y="862.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Voz</text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="1257.6" y="892.0">Fala e escuta em</tspan><tspan x="1257.6" y="917.0">contínuo</tspan></text>
+</svg>

@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1090" viewBox="0 0 1600 1090" font-family="Inter, 'DejaVu Sans', Arial, sans-serif">
+<rect width="1600" height="1090" fill="#faf8f4"/>
+<rect x="64.0" y="50.0" width="8.0" height="82.0" rx="4" fill="#0f766e"/>
+<text x="92.0" y="88.0" font-size="40" font-weight="700" fill="#1f1d1a" text-anchor="start">Uma máquina para cada agente</text>
+<text x="92.0" y="124.0" font-size="22" font-weight="400" fill="#6b675f" text-anchor="start">O agente trabalha no computador dele, não no teu. Tu vês o ecrã ao vivo e podes assumir o controlo.</text>
+<line x1="64.0" y1="1032.0" x2="1536.0" y2="1032.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="64.0" y="1064.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="start">Cortex Desktop · síntese da análise</text>
+<text x="1536.0" y="1064.0" font-size="19" font-weight="600" fill="#6b675f" text-anchor="end">5 / 10</text>
+<rect x="64.0" y="180.0" width="760.0" height="500.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="176.0" width="760.0" height="500.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<path d="M64 222V194a18 18 0 0 1 18-18H806a18 18 0 0 1 18 18V222z" fill="#f1eee8"/>
+<line x1="64.0" y1="222.0" x2="824.0" y2="222.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="90.0" cy="199.0" r="6" fill="#d6d0c4"/>
+<circle cx="112.0" cy="199.0" r="6" fill="#d6d0c4"/>
+<circle cx="134.0" cy="199.0" r="6" fill="#d6d0c4"/>
+<circle cx="400.0" cy="199.0" r="8" fill="#0f766e"/>
+<text x="416.0" y="206.0" font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="start">Cortex</text>
+<line x1="314.0" y1="222.0" x2="314.0" y2="676.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="88.0" y="266.0" font-size="16" font-weight="700" fill="#6b675f" text-anchor="start" letter-spacing="1.2">AGENTES</text>
+<rect x="76.0" y="284.0" width="226.0" height="46.0" rx="10" fill="#fbe7ec"/>
+<g transform="translate(88.0 295.0) scale(1.0)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 12.5v2M14.5 12.5v2M3 12.5v3M21 12.5v3"/></g>
+<text x="120.0" y="314.0" font-size="18" font-weight="700" fill="#1f1d1a" text-anchor="start">Pesquisa de preços</text>
+<g transform="translate(88.0 349.0) scale(1.0)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 12.5v2M14.5 12.5v2M3 12.5v3M21 12.5v3"/></g>
+<text x="120.0" y="368.0" font-size="18" font-weight="400" fill="#1f1d1a" text-anchor="start">Emails da manhã</text>
+<g transform="translate(88.0 403.0) scale(1.0)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 12.5v2M14.5 12.5v2M3 12.5v3M21 12.5v3"/></g>
+<text x="120.0" y="422.0" font-size="18" font-weight="400" fill="#1f1d1a" text-anchor="start">Relatório semanal</text>
+<text x="338.0" y="266.0" font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start">Pesquisa de preços</text>
+<rect x="680.0" y="241.5" width="109.2" height="33.0" rx="16.5" fill="#fbe7ec"/>
+<text x="734.6" y="263.9" font-size="17" font-weight="600" fill="#be123c" text-anchor="middle">ao vivo</text>
+<circle cx="695.0" cy="258.0" r="4.5" fill="#be123c"/>
+<rect x="338.0" y="288.0" width="462.0" height="280.0" rx="10" fill="#f4f5f7" stroke="#1f1d1a" stroke-width="2.5"/>
+<rect x="350.0" y="300.0" width="438.0" height="34.0" rx="8" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.2"/>
+<g transform="translate(358.4 307.4) scale(0.8)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"/></g>
+<text x="386.0" y="323.0" font-size="16" font-weight="400" fill="#6b675f" text-anchor="start">loja-a.example/portatil</text>
+<rect x="354.0" y="350.0" width="135.3" height="150.0" rx="8" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.2"/>
+<rect x="366.0" y="362.0" width="111.3" height="58.0" rx="6" fill="#f1eee8"/>
+<rect x="366.0" y="432.0" width="85.3" height="9.0" rx="4" fill="#cfc9bd"/>
+<rect x="366.0" y="450.0" width="55.3" height="9.0" rx="4" fill="#e3ded4"/>
+<rect x="366.0" y="470.0" width="62.0" height="20.0" rx="6" fill="#e3f1ee"/>
+<rect x="501.3" y="350.0" width="135.3" height="150.0" rx="8" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.2"/>
+<rect x="513.3" y="362.0" width="111.3" height="58.0" rx="6" fill="#f1eee8"/>
+<rect x="513.3" y="432.0" width="85.3" height="9.0" rx="4" fill="#cfc9bd"/>
+<rect x="513.3" y="450.0" width="55.3" height="9.0" rx="4" fill="#e3ded4"/>
+<rect x="513.3" y="470.0" width="62.0" height="20.0" rx="6" fill="#0f766e"/>
+<rect x="648.7" y="350.0" width="135.3" height="150.0" rx="8" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.2"/>
+<rect x="660.7" y="362.0" width="111.3" height="58.0" rx="6" fill="#f1eee8"/>
+<rect x="660.7" y="432.0" width="85.3" height="9.0" rx="4" fill="#cfc9bd"/>
+<rect x="660.7" y="450.0" width="55.3" height="9.0" rx="4" fill="#e3ded4"/>
+<rect x="660.7" y="470.0" width="62.0" height="20.0" rx="6" fill="#e3f1ee"/>
+<circle cx="544.3" cy="480.0" r="24" fill="none" stroke="#be123c" stroke-width="3"/>
+<circle cx="544.3" cy="480.0" r="34" fill="none" stroke="#be123c" stroke-width="1.5" stroke-dasharray="4 5"/>
+<path d="M552.3333333333334 486l0 26 7-7 5 11 5-2.500-5-11 10 0z" fill="#1f1d1a" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+<rect x="354.0" y="516.0" width="430.0" height="10.0" rx="5" fill="#e3ded4"/>
+<rect x="354.0" y="536.0" width="258.0" height="10.0" rx="5" fill="#e3ded4"/>
+<rect x="338.0" y="590.0" width="236.0" height="52.0" rx="12" fill="#0f766e"/>
+<g transform="translate(355.4 603.4) scale(1.05)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3.5"/></g>
+<text x="390.0" y="623.0" font-size="20" font-weight="700" fill="#fff" text-anchor="start">Assumir controlo</text>
+<text x="594.0" y="623.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">Passo 4 de 9</text>
+<rect x="984.0" y="176.0" width="552.0" height="500.0" rx="20" fill="#fffdfb" stroke="#be123c" stroke-width="2" stroke-dasharray="9 7"/>
+<g transform="translate(1011.8 203.8) scale(1.35)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></g>
+<text x="1060.0" y="218.0" font-size="25" font-weight="700" fill="#1f1d1a" text-anchor="start">Podman</text>
+<text x="1168.0" y="218.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="start">(compatível com Docker)</text>
+<text x="1060.0" y="244.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">um contentor isolado por agente</text>
+<rect x="1008.0" y="276.0" width="504.0" height="114.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1008.0" y="272.0" width="504.0" height="114.0" rx="14" fill="#ffffff" stroke="#be123c" stroke-width="2.5"/>
+<circle cx="1050.0" cy="329.0" r="28" fill="#fbe7ec"/>
+<g transform="translate(1031.4 310.4) scale(1.55)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></g>
+<text x="1092.0" y="316.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">Máquina · Pesquisa de preços</text>
+<rect x="1092.0" y="334.0" width="87.8" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1103.0 341.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></g>
+<text x="1128.0" y="356.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">ecrã</text>
+<rect x="1189.8" y="334.0" width="120.3" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1200.8 341.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"/></g>
+<text x="1225.8" y="356.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">browser</text>
+<rect x="1320.1" y="334.0" width="91.8" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1331.1 341.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></g>
+<text x="1356.1" y="356.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">apps</text>
+<rect x="1008.0" y="402.0" width="504.0" height="114.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1050.0" cy="459.0" r="28" fill="#fbe7ec"/>
+<g transform="translate(1031.4 440.4) scale(1.55)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></g>
+<text x="1092.0" y="446.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">Máquina · Emails da manhã</text>
+<rect x="1092.0" y="464.0" width="87.8" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1103.0 471.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></g>
+<text x="1128.0" y="486.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">ecrã</text>
+<rect x="1189.8" y="464.0" width="120.3" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1200.8 471.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"/></g>
+<text x="1225.8" y="486.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">browser</text>
+<rect x="1320.1" y="464.0" width="91.8" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1331.1 471.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></g>
+<text x="1356.1" y="486.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">apps</text>
+<rect x="1008.0" y="532.0" width="504.0" height="114.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1050.0" cy="589.0" r="28" fill="#fbe7ec"/>
+<g transform="translate(1031.4 570.4) scale(1.55)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></g>
+<text x="1092.0" y="576.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">Máquina · Relatório semanal</text>
+<rect x="1092.0" y="594.0" width="87.8" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1103.0 601.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></g>
+<text x="1128.0" y="616.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">ecrã</text>
+<rect x="1189.8" y="594.0" width="120.3" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1200.8 601.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"/></g>
+<text x="1225.8" y="616.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">browser</text>
+<rect x="1320.1" y="594.0" width="91.8" height="32.0" rx="16" fill="#f1eee8"/>
+<g transform="translate(1331.1 601.0) scale(0.75)" fill="none" stroke="#6b675f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></g>
+<text x="1356.1" y="616.0" font-size="17" font-weight="600" fill="#1f1d1a" text-anchor="start">apps</text>
+<path d="M1002.0 307.0 L836.0 307.0" fill="none" stroke="#be123c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="833.0,307.0 845.4,301.3 845.4,312.7" fill="#be123c" stroke="#be123c" stroke-width="2" stroke-linejoin="round"/>
+<text x="904.0" y="293.0" font-size="19" font-weight="600" fill="#be123c" text-anchor="middle">ecrã ao vivo</text>
+<path d="M830.0 351.0 L996.0 351.0" fill="none" stroke="#1f1d1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="999.0,351.0 986.6,356.7 986.6,345.3" fill="#1f1d1a" stroke="#1f1d1a" stroke-width="2" stroke-linejoin="round"/>
+<text x="904.0" y="381.0" font-size="19" font-weight="600" fill="#1f1d1a" text-anchor="middle">cliques e teclas</text>
+<text x="64.0" y="734.0" font-size="26" font-weight="700" fill="#1f1d1a" text-anchor="start">Quatro regras de segurança</text>
+<rect x="64.0" y="764.0" width="350.0" height="250.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="760.0" width="350.0" height="250.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="120.0" cy="814.0" r="30" fill="#fbe7ec"/>
+<g transform="translate(99.6 793.6) scale(1.7)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v3.5"/></g>
+<text x="388.0" y="824.0" font-size="32" font-weight="700" fill="#f3d3da" text-anchor="end">1</text>
+<text font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="90.0" y="884.0">O teu rato tem</tspan><tspan x="90.0" y="913.0">prioridade</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="90.0" y="950.0">Se mexeres no rato, o agente</tspan><tspan x="90.0" y="975.0">cede-te o controlo.</tspan></text>
+<rect x="438.0" y="764.0" width="350.0" height="250.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="438.0" y="760.0" width="350.0" height="250.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="494.0" cy="814.0" r="30" fill="#fbe7ec"/>
+<g transform="translate(473.6 793.6) scale(1.7)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M8 10H6v4h2M6 12h1.6M12.4 10.2c-.8-.4-2-.2-2 .7 0 1.1 2 .8 2 2 0 .9-1.3 1.2-2.2.7M17.6 10.5c-.9-.8-2.6-.4-2.6 1.5s1.7 2.3 2.6 1.5" stroke-width="1.3"/></g>
+<text x="762.0" y="824.0" font-size="32" font-weight="700" fill="#f3d3da" text-anchor="end">2</text>
+<text font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="464.0" y="884.0">Esc duas vezes para</tspan><tspan x="464.0" y="913.0">parar</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="464.0" y="950.0">Carregas duas vezes em Esc e</tspan><tspan x="464.0" y="975.0">o agente interrompe tudo.</tspan></text>
+<rect x="812.0" y="764.0" width="350.0" height="250.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="812.0" y="760.0" width="350.0" height="250.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="868.0" cy="814.0" r="30" fill="#fbe7ec"/>
+<g transform="translate(847.6 793.6) scale(1.7)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7M14 8.5v7"/></g>
+<text x="1136.0" y="824.0" font-size="32" font-weight="700" fill="#f3d3da" text-anchor="end">3</text>
+<text font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="838.0" y="884.0">Pausa antes de ações</tspan><tspan x="838.0" y="913.0">irreversíveis</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="838.0" y="950.0">Espera 3 a 5 s para poderes</tspan><tspan x="838.0" y="975.0">cancelar.</tspan></text>
+<rect x="1186.0" y="764.0" width="350.0" height="250.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1186.0" y="760.0" width="350.0" height="250.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1242.0" cy="814.0" r="30" fill="#fbe7ec"/>
+<g transform="translate(1221.6 793.6) scale(1.7)" fill="none" stroke="#be123c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></g>
+<text x="1510.0" y="824.0" font-size="32" font-weight="700" fill="#f3d3da" text-anchor="end">4</text>
+<text font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="1212.0" y="884.0">Marca onde vai clicar</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="1212.0" y="950.0">Vês o alvo no ecrã antes de</tspan><tspan x="1212.0" y="975.0">cada clique.</tspan></text>
+</svg>

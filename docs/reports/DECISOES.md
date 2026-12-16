@@ -1,0 +1,113 @@
+# Decisões do dono do produto
+
+**16 de dezembro de 2026** · Todas as decisões que os relatórios deixaram em aberto, num só sítio, com a recomendação de cada uma. A coluna "Onde" aponta para o relatório com os detalhes.
+
+> **Estado a 16/12/2026:** o dono do produto aceitou todas as recomendações desta página. Ficam por fechar duas, em que a recomendação não era uma escolha única: **B4** (assume-se R8, como pacotes opcionais, até indicação em contrário) e **C17** (licença do servidor do Hub, a decidir em R11).
+
+Para alterar uma decisão, basta indicar o número e a escolha, por exemplo "A3: sim" ou "B4: subir os dois".
+
+---
+
+## A. Para decidir já (bloqueiam o arranque ou têm prazo)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| A1 | **Ordem dos pilares** | Código e Projetos primeiro · Agentes primeiro · Chat/modo simples primeiro | Código e Projetos primeiro (R3, R4), Agentes a seguir (R6) | [00](00-relatorio-principal.md) §12 |
+| A2 | **Trocar a voz por defeito `tts-1`**, que acaba a 6/1/2027 | Trocar já · esperar pela fase da voz (R7) | Trocar já, em R0 | [06](06-voz-e-agente-de-voz.md) |
+| A3 | **Cortes no código**: apagar WebGL, mercados, arena, emoji Fluent, importação de plugins e Functions (cerca de 6 500 linhas) | Apagar · manter | Apagar | [02](02-arquitetura-e-funcionalidades.md) §5 |
+| A4 | **Tornar opcionais** a auto-melhoria, os modelos embutidos e as plataformas de chat (cerca de 13 000 linhas) | Opcionais · manter sempre ligadas | Opcionais | [02](02-arquitetura-e-funcionalidades.md) §5 |
+| A5 | **Guardar os relatórios no repositório** | Commit num branch `docs/analise-2026-12` com PR · deixar só em disco | Branch com PR | — |
+| A6 | **Capturas com dados teus** (um projeto pessoal na barra lateral; um caminho local na `ux-33`). **Feito:** as capturas foram limpas a 2026-12-16 (decisão A6 aceite) | Tirar ou desfocar antes de publicar · publicar assim | Tirar ou desfocar | [03](03-ux-testes-e-casos-de-uso.md) |
+| A7 | **Dados de teste que ficaram na app** (agente "Assistente de Loja", projeto "Viagem a Lisboa", 3 conversas) | Apagar · manter | Apagar | [03](03-ux-testes-e-casos-de-uso.md) |
+| A8 | **Medir as velocidades dos modelos neste PC** (descarregar o llama.cpp e dois modelos pequenos para uma pasta temporária) | Autorizar · ficar com estimativas | Autorizar; substitui as estimativas por números reais | [05](05-modelos-locais.md) |
+
+---
+
+## B. Para decidir antes da fase R2 (depois custa a mudar)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| B1 | **Navegação no modo simples** | Chat, Projetos e Agentes, com Código para quem programa · os quatro pilares sempre à vista | A primeira | [Visão canónica](VISAO-CANONICA.md) §1 |
+| B2 | **Lista fechada de 15 tipos de artefacto**, mais os quatro tipos do Hub (fonte, receita, tópico, entidade) | Aceitar · rever a lista | Aceitar | [09](09-artefactos.md) §15 |
+| B3 | **Envelope v1 (`artefacto.json`)**, com as chaves em inglês | Aceitar · chaves em português | Aceitar, com chaves em inglês | [09](09-artefactos.md) §6 |
+| B4 | **Quadro branco e 3D/CAD: quando** | Em R8, como pacotes opcionais · logo a seguir a R4 | Subir o 3D se a impressão 3D for um público-alvo; subir o quadro branco se os Projetos precisarem | [09](09-artefactos.md) §15 |
+| B5 | **Artefactos em disco** | Cifrados por defeito · pastas legíveis por defeito | Cifrados; em claro por escolha, projeto a projeto | [09](09-artefactos.md) §15 |
+| B6 | **Motor local** | Incluir o `llama-server` na app (pacote maior) · exigir Ollama | Incluir | [05](05-modelos-locais.md) §6 |
+| B7 | **Nomes na interface**: "Artefactos" (ou "Criações", "Trabalhos") e "Receita de dados" | Decidir já · testar com três pessoas não técnicas | Testar antes de R2 | [09](09-artefactos.md), [10](10-hub-de-dados-e-conhecimento-partilhado.md) |
+| B8 | **Onde fica a voz nas Definições básicas** | Dentro de "Modelo" · uma quinta secção "Voz" | Dentro de "Modelo" | [04](04-design-e-simplificacao.md) |
+| B9 | **Editor de documentos** | Tiptap com Markdown como fonte · Markdown com barra de ferramentas | Tiptap | [09](09-artefactos.md) §15 |
+| B10 | **Exportar para Word** | `docx-rs` (sem dependências) · Pandoc descarregado na primeira exportação | `docx-rs` para o caso simples; Pandoc como opção | [09](09-artefactos.md) §15 |
+| B11 | **Folha com fórmulas** | Já em R2 (IronCalc) · ficar em CSV e adiar | Adiar | [09](09-artefactos.md) §15 |
+| B12 | **Protocolo MCP Apps** como ponte das mini-apps | Adotar · ponte própria | Adotar | [09](09-artefactos.md) §15 |
+| B13 | **Mini-apps com acesso ao modelo e às Ligações ao mesmo tempo** | Só no modo avançado · também no simples | Só no avançado | [09](09-artefactos.md) §15 |
+
+---
+
+## C. Para decidir quando a fase chegar
+
+### Código e Projetos (R3, R4)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| C1 | **`bash` das tarefas de código** | Em contentor Podman, como as máquinas dos agentes · bubblewrap | Podman: uma só tecnologia de isolamento | [Visão canónica](VISAO-CANONICA.md) §5 |
+| C2 | **Partilha entre chats de um projeto** | Ligada por defeito · desligada | Ligada | [08](08-codigo-e-projetos.md) |
+| C3 | **Limite de versões dos artefactos** | Sem limite, com conteúdo deduplicado · manter 50 e 30 | Sem limite | [09](09-artefactos.md) §15 |
+
+### Modelos e voz (R5, R7)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| C4 | **Modelo por defeito para português europeu** | Qwen3.5 · Gemma 4 · AMALIA-9B | Fazer primeiro um teste curto em PT-PT | [05](05-modelos-locais.md) |
+| C5 | **Placa gráfica de 4 GB**: chat e voz locais não cabem ao mesmo tempo | O perfil Rápido passa para o processador durante o modo de voz · a voz fica no processador | A primeira, com "um dono da placa de cada vez"; confirmar com medições (ver A8) | [06](06-voz-e-agente-de-voz.md) |
+| C6 | **Usar a NPU** (segundo motor, OpenVINO, ao lado do `llama-server`) | Sim · não · mais tarde | Mais tarde: experiência depois de R7, só para transcrição de voz e embeddings; nunca para o chat | [05](05-modelos-locais.md) |
+
+### Agentes (R6)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| C7 | **Imagem da máquina do agente** | Imagem própria · Cua | Imagem própria no Linux; Cua mais tarde, para Windows e macOS | [07](07-agentes-computer-use-e-conectores.md) §10 |
+| C8 | **Rede de uma máquina nova** | Sem rede · lista de domínios aprovados · internet aberta | Lista de domínios, vazia no início | [07](07-agentes-computer-use-e-conectores.md) §10 |
+| C9 | **Computer use no teu ecrã real** | Manter (desligado por defeito) · esconder quando há máquina | Manter; no pilar Agentes usar sempre a máquina | [07](07-agentes-computer-use-e-conectores.md) §10 |
+| C10 | **Snapshots das máquinas** | Só o disco (Podman sem root) · VMs QEMU com estado completo | Só o disco | [07](07-agentes-computer-use-e-conectores.md) §10 |
+| C11 | **Máximo de máquinas ativas ao mesmo tempo** | 2 · outro número | 2 | [07](07-agentes-computer-use-e-conectores.md) §10 |
+
+### Artefactos 3D (quando entrarem)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| C12 | **Motor CAD** | Só OpenSCAD · também build123d (STEP) | Só OpenSCAD; confirmar antes a licença | [09](09-artefactos.md) §15 |
+| C13 | **Geradores de malha 3D** (Meshy, Tripo) | Não incluir · Ligação opcional | Ligação opcional, só documentada | [09](09-artefactos.md) §15 |
+| C14 | **Quadro branco: tecnologia** | Excalidraw · editor próprio sobre JSON Canvas | Excalidraw | [09](09-artefactos.md) §15 |
+
+### Hub (R9 a R12)
+
+| # | Decisão | Opções | Recomendação | Onde |
+|---|---|---|---|---|
+| C15 | **Publicar no Hub** | Por adesão, projeto a projeto · automático com opção de saída | Por adesão; privado por defeito | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §4.9 |
+| C16 | **Servidor do Hub (R11)** | Fixo no roteiro · só depois de um ensaio com 3 a 5 pessoas | Só depois do ensaio | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §8.1 |
+| C17 | **Licença do servidor** | GPL-3.0, como a app · AGPL-3.0 | Por decidir; a AGPL protege melhor um serviço de rede | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §8.1 |
+| C18 | **Base de dados do servidor** | Só PostgreSQL · também SQLite para equipas pequenas | Só PostgreSQL | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §8.1 |
+| C19 | **Quem valida fontes para toda a organização** | Duas pessoas · um curador | Duas pessoas | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §8.1 |
+| C20 | **A IA que estrutura o Hub pode usar a cloud?** | Só modelos locais · cloud por opção explícita | Local por defeito; cloud por opção | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §8.1 |
+| C21 | **Receitas de exemplo incluídas** (DGEG, legislação da UE, dados.gov.pt) | Incluir · não incluir | Incluir, depois de confirmar as condições de uso | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §8.1 |
+| C22 | **Primeira Ligação do Hub** | Zotero · dados.gov.pt/CKAN · uma wiki | Zotero | [10](10-hub-de-dados-e-conhecimento-partilhado.md) §8.1 |
+| C23 | **Há uma organização concreta** que justifique desenhar já o servidor? | Sim (qual?) · não | Não construir já; garantir só que o esquema o permite | [09](09-artefactos.md) §15 |
+
+---
+
+## D. Do trabalho anterior no repositório
+
+| # | Decisão | Opções | Recomendação |
+|---|---|---|---|
+| D1 | **Alertas de segredos #1 e #2 no GitHub** (chave OAuth antiga da Google) | Revogar a chave na consola da Google e fechar os alertas · fechar sem revogar | Revogar e fechar |
+| D2 | **Nome do branch principal** | Manter `master` · mudar para `main` | Sem preferência; mudar é rápido |
+
+---
+
+## E. Precisam de alguém de fora
+
+| # | Ponto | Quem |
+|---|---|---|
+| E1 | Condições de uso regular da API de preços da DGEG | DGEG |
+| E2 | Partilhar cópias de páginas de terceiros dentro de uma organização | Parecer jurídico |
+| E3 | Licença do OpenSCAD ("GPL-2.0 ou posterior" ou só 2.0) | Ler os cabeçalhos do código; posso fazê-lo eu |

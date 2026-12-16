@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860">
+  <style>
+    text{font-family:'Noto Sans','Inter','DejaVu Sans',sans-serif;fill:#1b1a17}
+    .canvas{fill:#e9e6df}.dlg{fill:#fbfaf7;stroke:#cfcac0}.nav{fill:#f1efea}
+    .card{fill:#fff;stroke:#e2dfd8;stroke-width:1}
+    .sel{fill:#e2f2ef}.acc{fill:#0f766e}.at{fill:#0f766e}.mut{fill:#77736b}.w{fill:#fff}
+    .h0{font-size:20px;font-weight:700}.h2{font-size:17px;font-weight:700}.h3{font-size:14px;font-weight:600}
+    .b{font-size:13px}.s{font-size:11.5px}
+    .ann{fill:#9a3412;font-size:13px}.annbox{fill:#fff7ed;stroke:#fdba74}
+    .sec{fill:#77736b;font-size:10.5px;font-weight:700;letter-spacing:.5px}
+    .inp{fill:#fff;stroke:#d9d5cd}
+  </style>
+  <rect class="canvas" width="1280" height="860"/>
+  <text x="20" y="32" class="h0">Wireframe 04 · Definições: Básico (4 secções, ~15 definições) vs. “Mostrar opções avançadas”</text>
+
+  <!-- ================= BASICO ================= -->
+  <rect x="20" y="52" width="610" height="700" rx="14" class="dlg"/>
+  <path d="M34 52h166v700H34a14 14 0 0 1-14-14V66a14 14 0 0 1 14-14z" class="nav"/>
+  <rect x="32" y="66" width="156" height="30" rx="8" class="inp"/><text x="44" y="86" class="s mut">Pesquisar definições</text>
+  <text x="44" y="126" class="b">Perfil</text><text x="170" y="126" class="s mut">3</text>
+  <text x="44" y="158" class="b">Aparência</text><text x="170" y="158" class="s mut">4</text>
+  <rect x="30" y="172" width="162" height="30" rx="8" class="sel"/><text x="44" y="192" class="b at" style="font-weight:600">Modelo</text><text x="170" y="192" class="s at">4</text>
+  <text x="44" y="222" class="b">Privacidade e</text>
+  <text x="44" y="238" class="b">permissões</text><text x="170" y="230" class="s mut">4</text>
+  <line x1="32" y1="660" x2="188" y2="660" stroke="#dedad2"/>
+  <rect x="36" y="680" width="32" height="18" rx="9" fill="#d1cdc5"/><circle cx="45" cy="689" r="6" fill="#fff"/>
+  <text x="76" y="686" class="s" style="font-weight:600">Mostrar opções</text><text x="76" y="701" class="s" style="font-weight:600">avançadas</text>
+  <text x="36" y="728" class="s mut">Desligado na</text><text x="36" y="742" class="s mut">primeira instalação</text>
+
+  <text x="220" y="90" class="h2">Modelo</text>
+  <text x="604" y="90" class="b mut">✕</text>
+
+  <rect x="220" y="108" width="390" height="112" rx="10" class="card"/>
+  <text x="236" y="134" class="h3">Perfil por omissão</text>
+  <text x="236" y="154" class="s mut">Podes mudar em cada chat, ao lado do microfone.</text>
+  <rect x="236" y="168" width="358" height="34" rx="9" fill="#f1efea"/>
+  <text x="264" y="190" class="b">Rápido</text>
+  <rect x="352" y="171" width="112" height="28" rx="7" fill="#fff" stroke="#0f766e"/><text x="366" y="190" class="b at" style="font-weight:600">Equilibrado</text>
+  <text x="490" y="190" class="b">Inteligente</text>
+
+  <rect x="220" y="232" width="390" height="104" rx="10" class="card"/>
+  <text x="236" y="258" class="h3">Privado (no computador)</text>
+  <rect x="560" y="246" width="32" height="18" rx="9" fill="#d1cdc5"/><circle cx="569" cy="255" r="6" fill="#fff"/>
+  <text x="236" y="280" class="s mut">Troca os três perfis para modelos neste computador.</text>
+  <text x="236" y="298" class="s mut">Nada sai daqui; funciona sem internet.</text>
+  <text x="236" y="322" class="s">Modelos locais: transferidos (11 GB)</text><text x="548" y="322" class="s at">Gerir</text>
+
+  <rect x="220" y="348" width="390" height="122" rx="10" class="card"/>
+  <text x="236" y="374" class="h3">Serviço na cloud</text>
+  <rect x="236" y="388" width="24" height="24" rx="6" fill="#ccfbf1"/><text x="243" y="405" class="s" style="font-weight:700">C</text>
+  <text x="270" y="405" class="b">Gateway Cortex</text><text x="522" y="405" class="s" style="fill:#166534">● Ligado</text>
+  <rect x="236" y="426" width="196" height="30" rx="8" fill="none" stroke="#0f766e"/><text x="250" y="446" class="b at" style="font-weight:600">Usar a minha chave…</text>
+
+  <rect x="220" y="482" width="390" height="60" rx="10" class="card"/>
+  <text x="236" y="508" class="h3">Criar imagens</text>
+  <text x="236" y="528" class="s mut">Ligado · usa o serviço na cloud</text>
+  <rect x="560" y="496" width="32" height="18" rx="9" fill="#0f766e"/><circle cx="583" cy="505" r="6" fill="#fff"/>
+
+  <rect x="220" y="556" width="390" height="176" rx="10" class="annbox"/>
+  <text x="234" y="580" class="ann" style="font-weight:700">As ~15 definições do Básico</text>
+  <text x="234" y="602" class="ann">Perfil: nome · sobre ti e instruções · tom</text>
+  <text x="234" y="622" class="ann">Aparência: idioma · tema · tamanho do texto · cor</text>
+  <text x="234" y="642" class="ann">Modelo: perfil · Privado · serviço · imagens</text>
+  <text x="234" y="662" class="ann">Privacidade e permissões: pastas que pode ler ·</text>
+  <text x="234" y="682" class="ann">pedir antes de agir · filtro de dados pessoais ·</text>
+  <text x="234" y="702" class="ann">exportar ou apagar dados</text>
+  <text x="234" y="722" class="ann">Hoje: 6 secções, ~45 cartões, ~230 controlos.</text>
+
+  <!-- ================= AVANCADO ================= -->
+  <rect x="650" y="52" width="610" height="700" rx="14" class="dlg"/>
+  <path d="M664 52h166v700H664a14 14 0 0 1-14-14V66a14 14 0 0 1 14-14z" class="nav"/>
+  <rect x="662" y="66" width="156" height="30" rx="8" class="inp"/><text x="674" y="86" class="s mut">Pesquisar definições</text>
+  <text x="674" y="126" class="b">Perfil</text>
+  <text x="674" y="152" class="b">Aparência</text>
+  <rect x="660" y="164" width="162" height="28" rx="8" class="sel"/><text x="674" y="183" class="b at" style="font-weight:600">Modelo</text>
+  <text x="674" y="210" class="b">Privacidade e</text><text x="674" y="226" class="b">permissões</text>
+  <text x="674" y="252" class="sec">AVANÇADO</text>
+  <text x="674" y="270" class="b">Voz</text>
+  <text x="674" y="294" class="b">Notificações</text>
+  <text x="674" y="318" class="b">Ferramentas e acesso</text>
+  <text x="674" y="342" class="b">Pesquisa e documentos</text>
+  <text x="674" y="366" class="b">Agentes e máquinas</text>
+  <text x="674" y="390" class="b">Atalhos e teclado</text>
+  <text x="674" y="414" class="b">Atualizações</text>
+  <text x="674" y="448" class="sec">PROGRAMADOR</text>
+  <text x="674" y="472" class="b">Código e repositórios</text>
+  <text x="674" y="496" class="b">Ferramentas próprias</text>
+  <text x="674" y="520" class="b">Hooks e funções</text>
+  <text x="674" y="544" class="b">API local</text>
+  <line x1="662" y1="660" x2="818" y2="660" stroke="#dedad2"/>
+  <rect x="666" y="680" width="32" height="18" rx="9" fill="#0f766e"/><circle cx="689" cy="689" r="6" fill="#fff"/>
+  <text x="706" y="686" class="s" style="font-weight:600">Mostrar opções</text><text x="706" y="701" class="s" style="font-weight:600">avançadas</text>
+
+  <text x="850" y="90" class="h2">Modelo</text>
+  <text x="1234" y="90" class="b mut">✕</text>
+
+  <rect x="850" y="108" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="133" class="h3">Perfil por omissão</text><text x="1150" y="133" class="b at">Equilibrado ▾</text>
+  <rect x="850" y="158" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="183" class="h3">Privado (no computador)</text>
+  <rect x="1192" y="169" width="32" height="18" rx="9" fill="#d1cdc5"/><circle cx="1201" cy="178" r="6" fill="#fff"/>
+
+  <rect x="850" y="208" width="390" height="186" rx="10" class="card"/>
+  <text x="866" y="233" class="h3">▾  Que modelo usa cada perfil</text>
+  <text x="1000" y="256" class="s mut" style="font-weight:600">Cloud</text><text x="1118" y="256" class="s mut" style="font-weight:600">Privado</text>
+  <text x="866" y="282" class="b">Rápido</text>
+  <rect x="996" y="268" width="112" height="24" rx="6" class="inp"/><text x="1004" y="285" class="s">Haiku 5.5 ▾</text>
+  <rect x="1114" y="268" width="112" height="24" rx="6" class="inp"/><text x="1120" y="285" class="s">Qwen3.5-4B ▾</text>
+  <text x="866" y="314" class="b">Equilibrado</text>
+  <rect x="996" y="300" width="112" height="24" rx="6" class="inp"/><text x="1004" y="317" class="s">Sonnet 5.5 ▾</text>
+  <rect x="1114" y="300" width="112" height="24" rx="6" class="inp"/><text x="1120" y="317" class="s">Qwen3.5-9B ▾</text>
+  <text x="866" y="346" class="b">Inteligente</text>
+  <rect x="996" y="332" width="112" height="24" rx="6" class="inp"/><text x="1004" y="349" class="s">Opus 5.5 ▾</text>
+  <rect x="1114" y="332" width="112" height="24" rx="6" class="inp"/><text x="1120" y="349" class="s">Gemma 4 26B ▾</text>
+  <text x="866" y="380" class="s mut">Substitui o cartão “Modelo Auto” e o nível de raciocínio.</text>
+
+  <rect x="850" y="404" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="429" class="h3">▸  Serviços e chaves</text><text x="1130" y="429" class="s mut">2 de 15 ligados</text>
+  <rect x="850" y="454" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="479" class="h3">▸  Decisor</text><text x="1092" y="479" class="s mut">Laya-multilingual</text>
+  <rect x="850" y="504" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="529" class="h3">▸  Modelo de reserva e revisor</text>
+  <rect x="850" y="554" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="579" class="h3">▸  Parâmetros de geração</text><text x="1104" y="579" class="s mut">temperatura, top-p</text>
+  <rect x="850" y="604" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="629" class="h3">“Ver todos os modelos” no seletor</text>
+  <rect x="1192" y="615" width="32" height="18" rx="9" fill="#0f766e"/><circle cx="1215" cy="624" r="6" fill="#fff"/>
+  <rect x="850" y="654" width="390" height="40" rx="10" class="card"/>
+  <text x="866" y="679" class="h3">▸  Imagens, vídeo e voz</text>
+
+  <!-- footer notes -->
+  <rect x="20" y="770" width="1240" height="76" rx="10" class="annbox"/>
+  <text x="36" y="794" class="ann">Regras: (1) “Mostrar opções avançadas” é global, desligado na primeira instalação, e lembra-se da escolha. (2) Avançado acrescenta secções e cartões recolhidos (▸),</text>
+  <text x="36" y="814" class="ann">sem mais ruído no topo das secções básicas. (3) A pesquisa encontra tudo, mesmo com o interruptor desligado, e abre esse resultado sem mudar o modo global.</text>
+  <text x="36" y="834" class="ann">(4) MCP, OpenAPI, email, calendário, Git, Podman/Docker, Telegram, Slack e Discord saem das Definições e vão para o hub “Ligações”.</text>
+</svg>

@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840">
+  <style>
+    text{font-family:'Noto Sans','Inter','DejaVu Sans',sans-serif;fill:#1b1a17}
+    .canvas{fill:#e9e6df}.dlg{fill:#fbfaf7;stroke:#cfcac0}
+    .card{fill:#fff;stroke:#e2dfd8;stroke-width:1}
+    .selc{fill:#e2f2ef;stroke:#0f766e;stroke-width:1.5}
+    .acc{fill:#0f766e}.at{fill:#0f766e}.mut{fill:#77736b}.w{fill:#fff}
+    .h0{font-size:20px;font-weight:700}.h2{font-size:17px;font-weight:700}.h3{font-size:14px;font-weight:600}
+    .b{font-size:12.5px}.s{font-size:11.5px}.xs{font-size:10.5px}
+    .ann{fill:#9a3412;font-size:13px}.annbox{fill:#fff7ed;stroke:#fdba74}
+    .inp{fill:#fff;stroke:#d9d5cd}
+    .dot{fill:#d1cdc5}.doton{fill:#0f766e}
+  </style>
+  <rect class="canvas" width="1280" height="840"/>
+  <text x="20" y="32" class="h0">Wireframe 05 · Boas-vindas na primeira utilização (4 passos, todos saltáveis)</text>
+
+  <!-- step 1: name + programmer -->
+  <rect x="20" y="56" width="296" height="640" rx="14" class="dlg"/>
+  <circle cx="132" cy="80" r="4" class="doton"/><circle cx="148" cy="80" r="4" class="dot"/><circle cx="164" cy="80" r="4" class="dot"/><circle cx="180" cy="80" r="4" class="dot"/>
+  <circle cx="168" cy="130" r="24" class="acc"/>
+  <text x="168" y="186" class="h2" text-anchor="middle">Olá! Bem-vindo ao Cortex</text>
+  <text x="168" y="208" class="b mut" text-anchor="middle">Duas perguntas rápidas.</text>
+  <text x="36" y="246" class="h3">Como te chamas?</text>
+  <rect x="36" y="256" width="264" height="32" rx="8" class="inp"/><text x="48" y="277" class="b">Ana</text>
+  <text x="36" y="324" class="h3">Também programas?</text>
+  <text x="36" y="342" class="s mut">Se sim, mostramos o pilar Código.</text>
+  <rect x="36" y="354" width="264" height="74" rx="10" class="card"/>
+  <text x="52" y="380" class="h3">Sim, sou programador</text>
+  <text x="52" y="400" class="b mut">Mostra Código: repositórios,</text>
+  <text x="52" y="417" class="b mut">tarefas, revisão e PR.</text>
+  <rect x="36" y="438" width="264" height="74" rx="10" class="selc"/>
+  <text x="52" y="464" class="h3">Não, só quero conversar</text><text x="282" y="464" class="h3 at" text-anchor="end">✓</text>
+  <text x="52" y="484" class="b mut">Chat, Projetos e Agentes.</text>
+  <text x="52" y="501" class="b mut">Podes mudar depois.</text>
+  <text x="168" y="616" class="s at" text-anchor="middle">Já tenho tudo configurado · Saltar</text>
+  <rect x="36" y="636" width="264" height="40" rx="10" class="acc"/><text x="168" y="661" class="h3 w" text-anchor="middle">Continuar</text>
+
+  <!-- step 2: where + connect -->
+  <rect x="334" y="56" width="296" height="640" rx="14" class="dlg"/>
+  <circle cx="446" cy="80" r="4" class="doton"/><circle cx="462" cy="80" r="4" class="doton"/><circle cx="478" cy="80" r="4" class="dot"/><circle cx="494" cy="80" r="4" class="dot"/>
+  <text x="482" y="124" class="h2" text-anchor="middle">Onde deve trabalhar?</text>
+  <text x="482" y="146" class="b mut" text-anchor="middle">Podes mudar quando quiseres.</text>
+  <rect x="350" y="164" width="264" height="74" rx="10" class="card"/>
+  <text x="366" y="190" class="h3">Na cloud</text>
+  <text x="366" y="210" class="b mut">O mais capaz. Precisa de internet.</text>
+  <text x="366" y="227" class="xs mut">Gateway Cortex ou a tua chave.</text>
+  <rect x="350" y="248" width="264" height="74" rx="10" class="card"/>
+  <text x="366" y="274" class="h3">Só neste computador</text>
+  <text x="366" y="294" class="b mut">Privado e sem internet.</text>
+  <text x="366" y="311" class="xs mut">Transfere ~11 GB uma vez.</text>
+  <rect x="350" y="332" width="264" height="88" rx="10" class="selc"/>
+  <text x="366" y="358" class="h3">Os dois</text>
+  <rect x="426" y="346" width="96" height="18" rx="9" class="acc"/><text x="436" y="359" class="xs w" style="font-weight:600">Recomendado</text>
+  <text x="366" y="378" class="b mut">Cloud para o que é difícil,</text>
+  <text x="366" y="395" class="b mut">computador para o que é pessoal</text>
+  <text x="366" y="412" class="b mut">ou quando não há rede.</text>
+  <rect x="350" y="434" width="264" height="36" rx="8" class="acc"/><text x="482" y="457" class="h3 w" text-anchor="middle">Entrar no gateway Cortex</text>
+  <text x="482" y="490" class="s at" text-anchor="middle">Prefiro usar a minha chave ▸</text>
+  <text x="350" y="526" class="h3">Modelos no computador</text>
+  <rect x="350" y="536" width="264" height="10" rx="5" fill="#e2dfd8"/><rect x="350" y="536" width="164" height="10" rx="5" class="acc"/>
+  <text x="350" y="564" class="s mut">A transferir · 62% · 4 min</text>
+  <text x="350" y="582" class="xs mut">Podes continuar enquanto transfere.</text>
+  <rect x="350" y="636" width="110" height="40" rx="10" fill="none" stroke="#d9d5cd"/><text x="405" y="661" class="h3" text-anchor="middle">Voltar</text>
+  <rect x="472" y="636" width="142" height="40" rx="10" class="acc"/><text x="543" y="661" class="h3 w" text-anchor="middle">Continuar</text>
+
+  <!-- step 3: profile -->
+  <rect x="648" y="56" width="296" height="640" rx="14" class="dlg"/>
+  <circle cx="760" cy="80" r="4" class="doton"/><circle cx="776" cy="80" r="4" class="doton"/><circle cx="792" cy="80" r="4" class="doton"/><circle cx="808" cy="80" r="4" class="dot"/>
+  <text x="796" y="124" class="h2" text-anchor="middle">Como preferes que responda?</text>
+  <text x="796" y="146" class="b mut" text-anchor="middle">É só o ponto de partida.</text>
+  <rect x="664" y="164" width="264" height="74" rx="10" class="card"/>
+  <text x="680" y="190" class="h3">Rápido</text><text x="680" y="210" class="b mut">Responde logo. Ideal para coisas</text><text x="680" y="226" class="b mut">simples e para poupar.</text>
+  <rect x="664" y="248" width="264" height="74" rx="10" class="selc"/>
+  <text x="680" y="274" class="h3">Equilibrado</text><text x="910" y="274" class="h3 at" text-anchor="end">✓</text><text x="680" y="294" class="b mut">Bom em quase tudo. A escolha</text><text x="680" y="310" class="b mut">da maioria das pessoas.</text>
+  <rect x="664" y="332" width="264" height="74" rx="10" class="card"/>
+  <text x="680" y="358" class="h3">Inteligente</text><text x="680" y="378" class="b mut">Pensa mais antes de responder.</text><text x="680" y="394" class="b mut">Mais lento e mais caro.</text>
+  <rect x="664" y="420" width="264" height="80" rx="10" class="card"/>
+  <text x="680" y="446" class="h3">Privado (no computador)</text>
+  <rect x="880" y="434" width="32" height="18" rx="9" fill="#d1cdc5"/><circle cx="889" cy="443" r="6" fill="#fff"/>
+  <text x="680" y="466" class="b mut">Os três perfis passam a usar</text>
+  <text x="680" y="483" class="b mut">modelos neste computador.</text>
+  <rect x="664" y="514" width="264" height="56" rx="8" fill="#f1efea"/>
+  <text x="676" y="536" class="s">Podes mudar em qualquer chat,</text>
+  <text x="676" y="552" class="s">no botão ao lado do microfone.</text>
+  <rect x="664" y="636" width="110" height="40" rx="10" fill="none" stroke="#d9d5cd"/><text x="719" y="661" class="h3" text-anchor="middle">Voltar</text>
+  <rect x="786" y="636" width="142" height="40" rx="10" class="acc"/><text x="857" y="661" class="h3 w" text-anchor="middle">Continuar</text>
+
+  <!-- step 4: almost ready -->
+  <rect x="962" y="56" width="296" height="640" rx="14" class="dlg"/>
+  <circle cx="1074" cy="80" r="4" class="doton"/><circle cx="1090" cy="80" r="4" class="doton"/><circle cx="1106" cy="80" r="4" class="doton"/><circle cx="1122" cy="80" r="4" class="doton"/>
+  <text x="1110" y="124" class="h2" text-anchor="middle">Quase pronto, Ana</text>
+  <text x="1110" y="146" class="b mut" text-anchor="middle">Opcional. Tudo pode esperar.</text>
+  <rect x="978" y="164" width="264" height="76" rx="10" class="card"/>
+  <text x="994" y="190" class="h3">Deixar ler uma pasta</text>
+  <text x="994" y="210" class="b mut">Pergunta sobre os teus ficheiros.</text>
+  <text x="994" y="230" class="s at">Escolher pasta…</text>
+  <rect x="978" y="250" width="264" height="76" rx="10" class="card"/>
+  <text x="994" y="276" class="h3">Ligações</text>
+  <text x="994" y="296" class="b mut">Email e calendário: resumos do dia.</text>
+  <text x="994" y="316" class="s at">Ligar…</text>
+  <rect x="978" y="336" width="264" height="76" rx="10" class="card" stroke-dasharray="4 3"/>
+  <text x="994" y="362" class="h3">Abrir um repositório</text>
+  <text x="994" y="382" class="b mut">Só aparece se disseste que programas.</text>
+  <text x="994" y="402" class="s at">Escolher pasta com Git…</text>
+  <rect x="978" y="422" width="264" height="96" rx="10" class="card"/>
+  <text x="994" y="448" class="h3">Aspeto</text>
+  <rect x="994" y="458" width="232" height="28" rx="7" fill="#f1efea"/>
+  <text x="1012" y="477" class="s">Claro</text><rect x="1064" y="461" width="66" height="22" rx="6" fill="#fff" stroke="#0f766e"/><text x="1074" y="477" class="s at">Sistema</text><text x="1150" y="477" class="s">Escuro</text>
+  <text x="994" y="508" class="s mut">Idioma: Português (Portugal) ▾</text>
+  <text x="1110" y="616" class="s mut" text-anchor="middle">Tudo isto fica depois em Definições.</text>
+  <rect x="978" y="636" width="264" height="40" rx="10" class="acc"/><text x="1110" y="661" class="h3 w" text-anchor="middle">Começar</text>
+
+  <!-- notes -->
+  <rect x="20" y="712" width="1238" height="112" rx="10" class="annbox"/>
+  <text x="36" y="736" class="ann">• Hoje não há boas-vindas: o ecrã inicial diz “Adicione uma chave de API ou um servidor local para começar a conversar”.</text>
+  <text x="36" y="758" class="ann">• Passo 1: “Também programas?” decide se o pilar Código aparece na barra lateral. A resposta muda-se em Definições ou ao abrir um repositório.</text>
+  <text x="36" y="780" class="ann">• Passo 2: “Só neste computador” liga “Privado” no passo 3. A transferência corre em segundo plano. Passo 3: três perfis + o interruptor “Privado”.</text>
+  <text x="36" y="802" class="ann">• Sem “API”, “endpoint”, “URL” nem “token” no texto principal. Esses campos só aparecem em “Prefiro usar a minha chave ▸ servidor próprio”.</text>
+</svg>

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840">
+  <style>
+    text{font-family:'Noto Sans','Inter','DejaVu Sans',sans-serif;fill:#1b1a17}
+    .canvas{fill:#e9e6df}
+    .card{fill:#fff;stroke:#d9d5cd;stroke-width:1}
+    .selc{fill:#e2f2ef;stroke:#0f766e;stroke-width:1.5}
+    .acc{fill:#0f766e}.mut{fill:#77736b}.w{fill:#fff}.at{fill:#0f766e}
+    .h0{font-size:20px;font-weight:700}.h2{font-size:17px;font-weight:700}.h3{font-size:15px;font-weight:600}
+    .b{font-size:13.5px}.s{font-size:12px}.xs{font-size:11px}
+    .ic{fill:none;stroke:#55524b;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+    .ica{fill:none;stroke:#0f766e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+    .ann{fill:#9a3412;font-size:13px}.annbox{fill:#fff7ed;stroke:#fdba74}
+    .pill{fill:#f1efea}.th{fill:#77736b;font-size:11.5px;font-weight:600}
+    .row{stroke:#eeebe5}
+  </style>
+  <rect class="canvas" width="1280" height="840"/>
+  <text x="20" y="32" class="h0">Wireframe 03 · Seletor de perfil (Rápido · Equilibrado · Inteligente) + interruptor “Privado”</text>
+
+  <!-- ===== LEFT: simple popover ===== -->
+  <text x="40" y="70" class="h2">1 · O que todos veem</text>
+  <rect x="40" y="84" width="480" height="516" rx="14" class="card"/>
+  <text x="62" y="118" class="h3">Como devo responder?</text>
+  <text x="62" y="138" class="s mut">Podes mudar a meio do chat.</text>
+
+  <rect x="56" y="154" width="448" height="78" rx="10" fill="#fff" stroke="#ece9e3"/>
+  <circle cx="84" cy="182" r="14" fill="#fef3c7"/><path d="M86 172l-7 11h6l-2 9 7-11h-6z" fill="#b45309"/>
+  <text x="110" y="180" class="h3">Rápido</text>
+  <text x="110" y="200" class="b mut">Perguntas simples, respostas curtas, traduções.</text>
+  <text x="110" y="220" class="xs mut">Haiku 5.5</text>
+
+  <rect x="56" y="240" width="448" height="78" rx="10" class="selc"/>
+  <circle cx="84" cy="268" r="14" fill="#ccfbf1"/><path d="M76 268h16M84 260v16" class="ica"/>
+  <text x="110" y="266" class="h3">Equilibrado</text>
+  <rect x="204" y="253" width="96" height="18" rx="9" fill="#0f766e"/><text x="214" y="266" class="xs w" style="font-weight:600">Recomendado</text>
+  <text x="110" y="286" class="b mut">O melhor para o dia a dia: escrever, resumir, explicar.</text>
+  <text x="110" y="306" class="xs mut">Sonnet 5.5 · vê imagens</text>
+  <path d="M476 262l6 6 11-12" class="ica"/>
+
+  <rect x="56" y="326" width="448" height="104" rx="10" fill="#fff" stroke="#ece9e3"/>
+  <circle cx="84" cy="354" r="14" fill="#ede9fe"/><circle cx="84" cy="354" r="6" fill="none" stroke="#6d28d9" stroke-width="1.8"/><circle cx="84" cy="354" r="1.8" fill="#6d28d9"/>
+  <text x="110" y="352" class="h3">Inteligente</text>
+  <text x="110" y="372" class="b mut">Problemas difíceis, código, análise. Mais lento e caro.</text>
+  <text x="110" y="392" class="xs mut">Opus 5.5</text>
+  <rect x="110" y="402" width="210" height="22" rx="11" class="pill"/>
+  <rect x="116" y="406" width="26" height="14" rx="7" fill="#d1cdc5"/><circle cx="123" cy="413" r="5" fill="#fff"/>
+  <text x="150" y="418" class="s">Pensar com mais tempo</text>
+
+  <line x1="56" y1="446" x2="504" y2="446" stroke="#ece9e3"/>
+  <circle cx="84" cy="476" r="14" fill="#dcfce7"/><rect x="78" y="475" width="12" height="9" rx="2" fill="#15803d"/><path d="M80 475v-4a4 4 0 0 1 8 0v4" fill="none" stroke="#15803d" stroke-width="1.8"/>
+  <text x="110" y="474" class="h3">Privado (no computador)</text>
+  <text x="110" y="494" class="s mut">Troca os três perfis para modelos neste computador.</text>
+  <text x="110" y="510" class="s mut">Nada sai daqui; funciona sem internet.</text>
+  <rect x="460" y="465" width="36" height="20" rx="10" fill="#d1cdc5"/><circle cx="470" cy="475" r="7" fill="#fff"/>
+
+  <line x1="56" y1="530" x2="504" y2="530" stroke="#ece9e3"/>
+  <text x="62" y="560" class="b at" style="font-weight:600">Ver todos os modelos  ›</text>
+  <rect x="232" y="546" width="148" height="20" rx="10" fill="#f1efea"/><text x="246" y="560" class="xs mut">só com opções avançadas</text>
+  <text x="62" y="584" class="xs mut">Sem opções avançadas, esta linha não aparece.</text>
+
+  <!-- privado ON state -->
+  <rect x="40" y="616" width="480" height="104" rx="14" class="card"/>
+  <text x="56" y="640" class="s" style="font-weight:700">Com “Privado” ligado, os mesmos três perfis usam:</text>
+  <rect x="460" y="626" width="36" height="20" rx="10" fill="#15803d"/><circle cx="486" cy="636" r="7" fill="#fff"/>
+  <text x="56" y="664" class="s">Rápido → Qwen3.5-4B</text>
+  <text x="56" y="684" class="s">Equilibrado → Qwen3.5-9B (vê imagens)</text>
+  <text x="56" y="704" class="s">Inteligente → Gemma 4 26B-A4B</text>
+  <rect x="314" y="676" width="186" height="34" rx="17" class="selc"/>
+  <text x="330" y="698" class="b at" style="font-weight:600">Equilibrado · Privado ▾</text>
+
+  <rect x="40" y="736" width="480" height="86" rx="10" class="annbox"/>
+  <text x="56" y="760" class="ann">Três perfis, não quatro: “Privado” é um interruptor que</text>
+  <text x="56" y="780" class="ann">vale para os três. Substitui o seletor de modelo, o “Nível de</text>
+  <text x="56" y="800" class="ann">raciocínio” e o “Auto”. O modelo aparece só em letra pequena.</text>
+
+  <!-- ===== RIGHT: all models (advanced) ===== -->
+  <text x="560" y="70" class="h2">2 · “Ver todos os modelos” (só com opções avançadas)</text>
+  <rect x="560" y="84" width="700" height="738" rx="14" class="card"/>
+  <text x="584" y="118" class="h3">‹  Todos os modelos</text>
+  <text x="1100" y="118" class="s mut">32 disponíveis</text>
+  <rect x="584" y="132" width="652" height="34" rx="8" fill="#fbfaf7" stroke="#d9d5cd"/>
+  <circle cx="602" cy="149" r="6" class="ic"/><line x1="606" y1="153" x2="611" y2="158" class="ic"/>
+  <text x="620" y="154" class="b mut">Pesquisar por nome, serviço ou capacidade</text>
+
+  <rect x="584" y="178" width="58" height="26" rx="13" fill="#1b1a17"/><text x="598" y="196" class="s w">Todos</text>
+  <rect x="650" y="178" width="96" height="26" rx="13" class="pill"/><text x="662" y="196" class="s">Raciocínio</text>
+  <rect x="754" y="178" width="62" height="26" rx="13" class="pill"/><text x="766" y="196" class="s">Visão</text>
+  <rect x="824" y="178" width="100" height="26" rx="13" class="pill"/><text x="836" y="196" class="s">Ferramentas</text>
+  <rect x="932" y="178" width="120" height="26" rx="13" class="pill"/><text x="944" y="196" class="s">No computador</text>
+
+  <text x="600" y="232" class="th">MODELO</text><text x="830" y="232" class="th">SERVIÇO</text><text x="960" y="232" class="th">CONTEXTO</text><text x="1050" y="232" class="th">CUSTO</text><text x="1140" y="232" class="th">PERFIL</text>
+  <line x1="584" y1="242" x2="1236" y2="242" class="row"/>
+
+  <text x="600" y="266" class="s mut" style="font-weight:600">Cloud (gateway Cortex)</text>
+  <text x="600" y="292" class="b">Haiku 5.5</text><text x="830" y="292" class="b">Anthropic</text><text x="960" y="292" class="b">200k</text><text x="1050" y="292" class="b">€</text>
+  <rect x="1134" y="278" width="64" height="20" rx="10" fill="#fef3c7"/><text x="1142" y="292" class="xs" style="fill:#92400e;font-weight:600">Rápido</text>
+  <text x="600" y="320" class="b">Sonnet 5.5</text><text x="830" y="320" class="b">Anthropic</text><text x="960" y="320" class="b">200k</text><text x="1050" y="320" class="b">€€</text>
+  <rect x="1134" y="306" width="90" height="20" rx="10" fill="#ccfbf1"/><text x="1142" y="320" class="xs at" style="font-weight:600">Equilibrado</text>
+  <text x="600" y="348" class="b">Opus 5.5</text><text x="740" y="348" class="xs mut">raciocina</text><text x="830" y="348" class="b">Anthropic</text><text x="960" y="348" class="b">200k</text><text x="1050" y="348" class="b">€€€€</text>
+  <rect x="1134" y="334" width="84" height="20" rx="10" fill="#ede9fe"/><text x="1142" y="348" class="xs" style="fill:#5b21b6;font-weight:600">Inteligente</text>
+  <text x="600" y="376" class="b">Fable 5.2</text><text x="740" y="376" class="xs mut">só aqui</text><text x="830" y="376" class="b">Anthropic</text><text x="960" y="376" class="b">200k</text><text x="1050" y="376" class="b">€€€</text>
+  <line x1="584" y1="390" x2="1236" y2="390" class="row"/>
+
+  <text x="600" y="414" class="s mut" style="font-weight:600">No computador (Privado)</text>
+  <text x="600" y="440" class="b">Qwen3.5-4B</text><text x="830" y="440" class="b">llama-server</text><text x="960" y="440" class="b">32k</text><text x="1050" y="440" class="b">grátis</text>
+  <rect x="1134" y="426" width="64" height="20" rx="10" fill="#fef3c7"/><text x="1142" y="440" class="xs" style="fill:#92400e;font-weight:600">Rápido</text>
+  <text x="600" y="468" class="b">Qwen3.5-9B</text><text x="740" y="468" class="xs mut">visão</text><text x="830" y="468" class="b">llama-server</text><text x="960" y="468" class="b">32k</text><text x="1050" y="468" class="b">grátis</text>
+  <rect x="1134" y="454" width="90" height="20" rx="10" fill="#ccfbf1"/><text x="1142" y="468" class="xs at" style="font-weight:600">Equilibrado</text>
+  <text x="600" y="496" class="b">Gemma 4 26B-A4B</text><text x="830" y="496" class="b">llama-server</text><text x="960" y="496" class="b">128k</text><text x="1050" y="496" class="b">grátis</text>
+  <rect x="1134" y="482" width="84" height="20" rx="10" fill="#ede9fe"/><text x="1142" y="496" class="xs" style="fill:#5b21b6;font-weight:600">Inteligente</text>
+  <text x="600" y="524" class="b mut">Ollama · LM Studio</text><text x="830" y="524" class="b at">Ligar serviço externo</text>
+  <line x1="584" y1="538" x2="1236" y2="538" class="row"/>
+
+  <text x="600" y="562" class="s mut" style="font-weight:600">Outros serviços ligados</text>
+  <text x="600" y="588" class="b">OpenAI · 14 modelos</text><text x="1040" y="588" class="s at">Mostrar ▸</text>
+  <text x="600" y="614" class="b">Mistral · 9 modelos</text><text x="1040" y="614" class="s at">Mostrar ▸</text>
+  <text x="600" y="640" class="xs mut">Versões antigas e datadas ficam escondidas.</text>
+
+  <rect x="584" y="660" width="652" height="112" rx="10" fill="#f4f2ed"/>
+  <text x="600" y="684" class="s" style="font-weight:600">Os perfis usam</text><text x="1124" y="684" class="s at" style="font-weight:600">Alterar</text>
+  <text x="600" y="706" class="s">Cloud:     Rápido → Haiku 5.5 · Equilibrado → Sonnet 5.5 · Inteligente → Opus 5.5</text>
+  <text x="600" y="726" class="s">Privado:  Rápido → Qwen3.5-4B · Equilibrado → Qwen3.5-9B · Inteligente → Gemma 4 26B-A4B</text>
+  <text x="600" y="752" class="xs mut">Escolher um modelo aqui fixa-o neste chat; o botão passa a mostrar o nome do modelo.</text>
+  <text x="584" y="800" class="s at" style="font-weight:600">Gerir serviços e chaves</text>
+  <text x="780" y="800" class="s at" style="font-weight:600">Comparar modelos lado a lado</text>
+  <text x="1000" y="800" class="xs mut">↑↓ navegar · Enter escolher</text>
+</svg>
