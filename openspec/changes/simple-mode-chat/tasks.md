@@ -8,8 +8,8 @@
 
 ## 2. Popovers answer the keyboard
 
-- [ ] 2.1 `ui/overlay.ts → popover`: Escape closes and returns the focus (text-field anchors excepted), arrows/Home/End/→/← through `menuKey`, `options.focus`; the listener is removed on close
-- [ ] 2.2 Focus style for menu entries (`webview/styles/app/ui/menus-dialogs.css`), light and dark through existing tokens
+- [x] 2.1 `ui/overlay.ts → popover`: Escape closes and returns the focus (text-field anchors excepted), arrows/Home/End/→/← through `menuKey`, `options.focus`; the listener is removed on close
+- [x] 2.2 Focus style for menu entries (`webview/styles/app/ui/menus-dialogs.css`), light and dark through existing tokens
 
 ## 3. Simple mode in the chat
 
