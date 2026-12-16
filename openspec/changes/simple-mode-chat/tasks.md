@@ -2,9 +2,9 @@
 
 ## 1. Lists per mode and menu keys
 
-- [ ] 1.1 `chat/simple-mode.ts`: the entry ids per surface and mode (`plus`, `header`, `turn`, `conversation`), `visible(surface, advanced)`, `moreOf(surface)` and `collapseActivity(segments)` (design D1, D6)
-- [ ] 1.2 `ui/menu-keys.ts`: `menuKey(key, context)` → close / move / openSub / leaveSub / nothing (design D7)
-- [ ] 1.3 Tests `chat/simple-mode.test.ts` (the list per mode for each menu, More… adds exactly the rest, one activity line keeping text order, advanced unchanged) and `ui/menu-keys.test.ts` (Escape closes, arrows wrap, Home/End, →/← on submenus, text fields keep ←/→)
+- [x] 1.1 `chat/simple-mode.ts`: the entry ids per surface and mode (`plus`, `header`, `turn`, `conversation`), `visible(surface, advanced)`, `moreOf(surface)` and `collapseActivity(segments)` (design D1, D6)
+- [x] 1.2 `ui/menu-keys.ts`: `menuKey(key, context)` → close / move / openSub / leaveSub / nothing (design D7)
+- [x] 1.3 Tests `chat/simple-mode.test.ts` (the list per mode for each menu, More… adds exactly the rest, one activity line keeping text order, advanced unchanged) and `ui/menu-keys.test.ts` (Escape closes, arrows wrap, Home/End, →/← on submenus, text fields keep ←/→)
 
 ## 2. Popovers answer the keyboard
 
