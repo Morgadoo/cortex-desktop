@@ -62,8 +62,11 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
   }
 }
 
-/** The list, filled in once the repositories and tasks have loaded. */
-export function codeTasks(): HTMLElement {
+/**
+ * The list, filled in once the repositories and tasks have loaded; `refresh` loads them again and
+ * `onLoaded` runs after each load (the Code home's actions follow the repositories).
+ */
+export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; refresh: () => Promise<void> } {
   const el = h('section', { class: 'code-tasks' });
   const refresh = async () => {
     const [repos, tasks, statuses, settings] = await Promise.all([call<Repo[]>('chat_repo_list'), call<CodeTask[]>('chat_task_list', {}), call<CodeTaskStatus[]>('chat_task_states'), api.appSettings().catch(() => null)]).catch(
@@ -95,25 +98,28 @@ export function codeTasks(): HTMLElement {
         button({ size: 'sm', variant: 'subtle', icon: 'folder', label: 'Add a repository…', onClick: () => void pickRepository(refresh) })
       )
     );
+    onLoaded();
   };
   void refresh();
-  return el;
+  return { el, refresh };
+}
+
+/** Asks for a task's title and creates it in `repo`; one backend command. */
+export async function newTask(repo: Repo, refresh: () => Promise<void>) {
+  const title = await promptText('New task', '', 'What the task is about');
+  if (!title) return;
+  try {
+    const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title });
+    toast(`Task created on the branch ${task.branch}.`);
+    await refresh();
+  } catch {
+    // Already shown.
+  }
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
   const active = tasks.filter((t) => t.state === 'active');
   const archived = tasks.filter((t) => t.state === 'archived');
-  const newTask = async () => {
-    const title = await promptText('New task', '', 'What the task is about');
-    if (!title) return;
-    try {
-      const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title });
-      toast(`Task created on the branch ${task.branch}.`);
-      await refresh();
-    } catch {
-      // Already shown.
-    }
-  };
   const remove = async () => {
     if (active.length) {
       toast(
@@ -140,7 +146,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       h('strong', { class: 'no-translate' }, repo.name),
       h('span', { class: 'muted code-repo-path no-translate', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
       h('span', { class: 'grow' }),
-      button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask() }),
+      button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, refresh) }),
       iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
     ),
     active.length
@@ -217,7 +223,7 @@ async function addRepository(dir: string, refresh: () => Promise<void>) {
 }
 
 /** The folder picker, the question the Code home asks before a folder's first use, then adding. */
-async function pickRepository(refresh: () => Promise<void>) {
+export async function pickRepository(refresh: () => Promise<void>) {
   const picked = await reported(api.pickDirectory()).catch(shown);
   if (!picked) return;
   const dir = repositoryOf(picked) ?? picked;

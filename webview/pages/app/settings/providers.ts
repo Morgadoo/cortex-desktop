@@ -13,7 +13,8 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { card } from '../ui/ui';
-import { acpCard, embeddingCard, extractionCard, localModelsCard, mediaCard } from './models';
+import { embeddingCard, extractionCard, localModelsCard, mediaCard } from './models';
+import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
 
@@ -278,7 +279,8 @@ export const providerCards = {
   'backup-model': async () => [await backupModelCard(), await reviewModelCard(), await autoModelCard()],
   'images-and-voice': mediaCard,
   'document-extraction': extractionCard,
-  'acp-agents': acpCard,
+  // The list itself is on the Code home now (`chat/code-home.ts`).
+  'acp-agents': (ctx) => codeLinkCard(ctx, 'ACP agents', 'code-external-agents'),
   'semantic-search': embeddingCard,
   'set-up-again': (ctx) => welcomeCard(ctx.close),
 } satisfies Cards;

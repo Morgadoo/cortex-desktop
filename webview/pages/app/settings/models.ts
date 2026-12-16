@@ -226,7 +226,7 @@ interface MediaModels {
   videoVendors?: string[];
 }
 
-/** ACP agents (Agent Client Protocol): coding agents that answer as models, with their own tools. */
+/** ACP agents (Agent Client Protocol): coding agents that answer as models, with their own tools. Drawn on the Code home (`chat/code-home.ts`); Settings links there. */
 export async function acpCard(): Promise<HTMLElement> {
   type Acp = { id: string; name: string; command: string; args: string[] };
   let all = await invoke<Acp[]>('chat_acp_agents', { agents: null }).catch(() => [] as Acp[]);

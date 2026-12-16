@@ -22,8 +22,8 @@
 
 ## 4. The Código home and settings links
 
-- [ ] 4.1 New `chat/code-home.ts`: title, line, the three actions, the list, the quick session, External agents (design D5); `home-view.ts` uses it; CSS on tokens
-- [ ] 4.2 `settings/models.ts`, `settings/profile.ts`, `settings/providers.ts`: the two settings become link cards that open the Code home (design D6)
+- [x] 4.1 New `chat/code-home.ts`: title, line, the three actions, the list, the quick session, External agents (design D5); `home-view.ts` uses it; CSS on tokens
+- [x] 4.2 `settings/models.ts`, `settings/profile.ts`, `settings/providers.ts`: the two settings become link cards that open the Code home (design D6)
 
 ## 5. Strings
 

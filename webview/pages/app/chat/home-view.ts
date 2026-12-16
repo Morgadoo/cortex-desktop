@@ -1,4 +1,4 @@
-/** The home screen: greeting, four suggestions, the connect banner, set-up when no model exists, and for Code the folder, the repositories and their tasks. */
+/** The home screen: greeting, four suggestions, the connect banner, set-up when no model exists; for Code, the Código home (`code-home.ts`) around a quick session in a folder. */
 import { api } from '../core/api';
 import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
@@ -18,7 +18,7 @@ import { reported, shown } from '../core/call';
 import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
 import { composer } from './composer/current';
-import { codeTasks } from './code-tasks';
+import { codeHome } from './code-home';
 
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
@@ -164,9 +164,17 @@ export class HomeView {
       setTemporaryNext(!temporaryNext);
       this.build();
     });
+    if (code) {
+      // The Código home: its actions, repositories and tasks, then this quick session, then the external agents.
+      this.el.classList.add('code-home');
+      clear(this.el, codeHome([title, noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, composer.el), noModels ? null : worktreeToggle].filter((e): e is HTMLElement => e !== null)));
+      setTimeout(() => composer.focus());
+      return;
+    }
+    this.el.classList.remove('code-home');
     clear(
       this.el,
-      code ? null : ghost,
+      ghost,
       h(
         'div',
         { class: 'home-inner' },
@@ -175,7 +183,6 @@ export class HomeView {
         noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, banner, composer.el),
         noModels ? null : worktreeToggle,
         noModels ? null : suggestions,
-        code ? codeTasks() : null,
         agent ? agentPanel(agent.id) : null
       )
     );

@@ -14,6 +14,7 @@ import { button, card, modalHeader } from '../ui/ui';
 import { uploadsCard } from '../chat/uploads';
 import { sharedLinksCard } from '../canvas/share';
 import type { Cards } from './card';
+import { codeLinkCard } from './code-link';
 import { plural } from '../core/plural';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
@@ -356,15 +357,6 @@ function yourDataCard(): HTMLElement {
   );
 }
 
-/** Claude Code and Codex sessions as Code chats: for developers, so out of "Your data". */
-function importSessionsCard(): HTMLElement {
-  return card(
-    h('h3', {}, 'Import coding sessions'),
-    h('p', { class: 'muted' }, 'Claude Code and Codex sessions on this computer become Code chats'),
-    h('div', { class: 'card-actions start' }, button({ variant: 'secondary', icon: 'code', label: 'Import coding sessions', onClick: () => importCodingSessions() }))
-  );
-}
-
 /** The cards of this module, by the schema's setting id (see `cards.ts`). */
 export const profileCards = {
   'your-profile': yourProfileCard,
@@ -375,7 +367,8 @@ export const profileCards = {
   'sync-between-devices': syncCard,
   'shared-links': sharedLinksCard,
   'activity-log': activityLogCard,
-  'import-coding-sessions': importSessionsCard,
+  // Claude Code and Codex sessions as Code chats: the action is on the Code home now.
+  'import-coding-sessions': (ctx) => codeLinkCard(ctx, 'Import coding sessions', null),
   'i-m-a-programmer': programmerRow,
 } satisfies Cards;
 
