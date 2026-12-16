@@ -10,10 +10,13 @@
 > Nenhum código foi alterado para este relatório. Nada foi instalado no sistema.
 >
 > **Aviso sobre fontes.** A maioria dos números de *benchmark* é **reportada pelo próprio autor do
-> modelo** (model cards). Os tokens/s para este PC são **estimativas calculadas** (secção 5), não
-> medições. Onde não foi possível confirmar algo, está escrito "não verificado". A pesquisa web desta
-> sessão esgotou a quota a meio; o resto foi verificado diretamente na API do Hugging Face e nas
-> páginas oficiais.
+> modelo** (model cards). Os tokens/s para este PC eram **estimativas calculadas** (secção 5.3); a
+> 2026-12-16 foram **medidos** com `llama-bench` para Qwen3.5-2B/4B/9B e Gemma 4 26B-A4B (secção
+> 5.4). Cada valor está marcado como "medido" ou "estimado"; os restantes modelos continuam
+> estimados. Para medir, o llama.cpp e os modelos foram descarregados para uma pasta temporária
+> (`/var/tmp/claude-llm-bench-2026-12-16/`), sem instalar nada no sistema. Onde não foi possível
+> confirmar algo, está escrito "não verificado". A pesquisa web desta sessão esgotou a quota a meio; o
+> resto foi verificado diretamente na API do Hugging Face e nas páginas oficiais.
 >
 > Este relatório segue a [visão canónica](VISAO-CANONICA.md). Resumo geral: [relatório principal](00-relatorio-principal.md).
 
@@ -49,9 +52,15 @@
 - **Catálogo para utilizadores normais: 3 escolhas + 2 automáticas** — *Rápido*, *Equilibrado*,
   *Inteligente*, e *Visão* + *Embeddings* escolhidos sem perguntar; "Ver todos" para o resto.
 - **Para este PC** (Ultra 7 265H, 30 GB RAM, RTX 500 Ada 4 GB): *Rápido* = Qwen3.5-4B inteiro na GPU
-  (~30–40 tok/s est.), *Equilibrado* = Qwen3.5-9B com *offload* parcial (~10–14 tok/s est.),
-  *Inteligente* = Gemma 4 26B-A4B (~12–18 tok/s est.; Qwen3.6-35B-A3B como opção de código),
+  (**39 tok/s medido**; estimativa 30–40), *Equilibrado* = Qwen3.5-9B com *offload* parcial
+  (**12 tok/s medido** com CUDA; estimativa 10–14), *Inteligente* = Gemma 4 26B-A4B (**16 tok/s
+  medido** com CUDA; estimativa 12–18; Qwen3.6-35B-A3B como opção de código, não medido),
   *Embeddings* = harrier-oss-v1-0.6b (MIT, 69.0 MMTEB v2, suporta português).
+- **O que as medições mudaram (5.4):** as estimativas para a GPU confirmaram-se; as do CPU eram
+  otimistas (4B: 14 tok/s, não 15–20; 2B: 30, não 35–45). **Usar 6–8 *threads*, nunca as 16** (com 16
+  o 4B cai de 14 para 4.4 tok/s). Com *offload* parcial, o **Vulkan é mais lento do que o CPU
+  sozinho** (9B: 6.8 contra 8.1 tok/s): neste PC os perfis Equilibrado e Inteligente pedem o build
+  **CUDA**. O Rápido cabe na RTX com contexto de 8K (3.5 GB), mas **não com 16K**.
 - **Modelos de decisão** ("Jev"): classe nova (set. 2026) de modelos que **não geram texto** —
   devolvem probabilidades para opções fixas numa só passagem. Jev (TypeSafe AI) é **proprietário, só
   API**. Localmente, o llama.cpp ganhou a 2 out. 2026 um endpoint `/v1/systemone` para Laya, Kev, lev,
@@ -72,9 +81,10 @@
   llama.cpp**, e 46–96 s de compilação no primeiro arranque. Veredicto: **não serve para o chat**;
   vale uma experiência (prioridade baixa, depois de R7) para fala para texto e embeddings em segundo
   plano.
-- **Orçamento da GPU de 4 GB (6.4):** o Rápido (Qwen3.5-4B, ~3.3 GB com KV) e a voz local não cabem
-  juntos. Regra: **um só "dono" da GPU de cada vez** — no modo voz a GPU fica com a fala para texto
-  (~0.75 GB) e a conversa rápida (Qwen3.5-2B, ~1.6 GB) e o Rápido passa para o CPU.
+- **Orçamento da GPU de 4 GB (6.4):** o Rápido (Qwen3.5-4B, **3.5 GB medidos** com contexto de 8K) e
+  a voz local não cabem juntos. Regra: **um só "dono" da GPU de cada vez** — no modo voz a GPU fica
+  com a fala para texto (~0.75 GB, estimado) e a conversa rápida (Qwen3.5-2B, **1.9 GB medidos**) e o
+  Rápido passa para o CPU.
 
 ---
 
@@ -432,25 +442,141 @@ bytes lidos por token** (≈ tamanho do GGUF para modelos densos; ≈ parâmetro
 a Q4). Pressupostos: RAM DDR5 dual-channel ~90–100 GB/s teóricos ⇒ **~55–65 GB/s efetivos** no CPU;
 RTX 500 ~128 GB/s ⇒ **~100 GB/s efetivos** se o modelo couber todo na VRAM; a Arc partilha a mesma RAM
 (decode ≈ CPU, mas *prefill* 3–5× mais rápido que o CPU). Margem de erro: ±40%. **Medir antes de fixar
-*defaults*** (`llama-bench`).
+*defaults*** (`llama-bench`) — feito a 2026-12-16 para quatro modelos, ver 5.4.
 
-### 5.3 Estimativas (decode, Q4_K_M, contexto curto)
+### 5.3 Estimativas e valores medidos (decode, Q4_K_M, contexto curto)
 
-| Modelo | Tamanho | Onde corre | tok/s estimados | Comentário |
-|---|---|---|---|---|
-| Qwen3.5-0.8B | 0.53 GB | CPU / GPU | 50–80 / 100+ | Router generativo, títulos. |
-| LFM3-1.7B | ~1 GB | CPU | 40–55 | Ferramentas simples. |
-| Qwen3.5-2B | 1.28 GB | CPU / GPU | 35–45 / 60–80 | |
-| **Qwen3.5-4B** | 2.74 GB (+0.67 visão) | **GPU (cabe todo c/ 8–16K ctx)** | **30–40** | *Rápido* neste PC. CPU: 15–20. |
-| **Qwen3.5-9B** | 5.68 GB | GPU parcial (~60% camadas) + CPU | **10–14** | CPU só: 8–10. |
-| Gemma 4 12B | 7.2 GB | CPU (+GPU parcial) | 7–10 | |
-| **MiniCPM5-15B-A2.5B** | 9.78 GB | CPU (+atenção na GPU) | **18–25** | 2.5B ativos. |
-| **Gemma 4 26B-A4B** | 16.95 GB | CPU + atenção/KV na GPU (`--n-cpu-moe`) | **12–18** | 3.8B ativos; deixa ~8 GB livres. |
-| Qwen3.6-35B-A3B | 22.13 GB | CPU + GPU | 13–20 | Apertado em 30 GB (fechar apps). |
-| Inkling 2 Mini | 16.61 GB | CPU + GPU | 10–15 | Experimental. |
-| Qwen4-35B-A3B | 35.2 GB | — | **não cabe** | A menos que as tabelas n-grama possam ficar em disco (*mmap*) — não verificado. |
-| Laya (decisão) | 0.45 GB | CPU | **< 50 ms por decisão** (est.) | Uma passagem de *prefill*. |
-| harrier-0.6b (embeddings) | ~0.6 GB Q8 | CPU / GPU | ~200–500 frases/s GPU (est.) | |
+A coluna "medido" vem da secção 5.4 (melhor configuração de cada dispositivo; CPU com 6–8
+*threads*). "—" quer dizer que o modelo não foi medido e só existe a estimativa.
+
+| Modelo | Tamanho | Onde corre | tok/s estimados | tok/s **medidos** (16/12/2026) | Comentário |
+|---|---|---|---|---|---|
+| Qwen3.5-0.8B | 0.53 GB | CPU / GPU | 50–80 / 100+ | — | Router generativo, títulos. |
+| LFM3-1.7B | ~1 GB | CPU | 40–55 | — | Ferramentas simples. Pela medição do 2B, o CPU deve ficar abaixo desta estimativa. |
+| Qwen3.5-2B | 1.28 GB | CPU / GPU | 35–45 / 60–80 | **30 / 84** (CUDA; Vulkan 73) | CPU abaixo do estimado, GPU acima. |
+| **Qwen3.5-4B** | 2.74 GB (+0.67 visão) | **GPU (cabe todo com 8K de contexto; com 16K não cabe — medido)** | **30–40** | **39** (CUDA; Vulkan 38) | *Rápido* neste PC. CPU: estimado 15–20, **medido 14**. |
+| **Qwen3.5-9B** | 5.68 GB | GPU parcial (**medido: no máximo 18 de 32 camadas, ~55%**) + CPU | **10–14** | **12** (CUDA, 16–18 camadas); Vulkan parcial 6.8 | CPU só: estimado 8–10, **medido 8.1**. Arc 140T inteira: 8.5. |
+| Gemma 4 12B | 7.2 GB | CPU (+GPU parcial) | 7–10 | — | |
+| **MiniCPM5-15B-A2.5B** | 9.78 GB | CPU (+atenção na GPU) | **18–25** | — | 2.5B ativos. |
+| **Gemma 4 26B-A4B** | 16.95 GB | CPU + atenção/KV na GPU (`--n-cpu-moe`) | **12–18** | **16** (CUDA + CPU); CPU só 11.7; Vulkan + CPU 9.4 | 3.8B ativos; deixa ~8 GB livres. |
+| Qwen3.6-35B-A3B | 22.13 GB | CPU + GPU | 13–20 | — | Apertado em 30 GB (fechar apps). |
+| Inkling 2 Mini | 16.61 GB | CPU + GPU | 10–15 | — | Experimental. |
+| Qwen4-35B-A3B | 35.2 GB | — | **não cabe** | — | A menos que as tabelas n-grama possam ficar em disco (*mmap*) — não verificado. |
+| Laya (decisão) | 0.45 GB | CPU | **< 50 ms por decisão** (est.) | — | Uma passagem de *prefill*. |
+| harrier-0.6b (embeddings) | ~0.6 GB Q8 | CPU / GPU | ~200–500 frases/s GPU (est.) | — | |
+
+### 5.4 Medições neste PC (16/12/2026)
+
+#### Método
+
+- **Ferramenta:** `llama-bench -p 512 -n 128 -r 3` — 512 tokens de *prompt* (*prefill*) e 128 tokens
+  gerados (*decode*), três repetições por configuração, com aquecimento. Os valores são **média ±
+  desvio-padrão** das três repetições. Não mede qualidade nem o efeito de contextos longos.
+- **Build:** llama.cpp **b12977** (versão **v1.1.1**, *commit* `1579b0254`, publicada a 2026-12-04),
+  binários oficiais para Linux x64 das *releases* de `ggml-org/llama.cpp`: `ubuntu-x64` (CPU),
+  `ubuntu-vulkan-x64` e `ubuntu-cuda-13.5-x64` (+ `cudart`). Os SHA-256 conferem com os publicados no
+  GitHub. Os três correram diretamente no Fedora 45 Silverblue, sem contentor e sem compilar.
+- **Modelos:** Q4_K_M da Unsloth — `Qwen3.5-2B-Q4_K_M.gguf` (1.28 GB), `Qwen3.5-4B-Q4_K_M.gguf`
+  (2.74 GB), `Qwen3.5-9B-Q4_K_M.gguf` (5.68 GB) e `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` (16.95 GB). Os
+  SHA-256 conferem com os do Hugging Face. Sem *mmproj* (a visão não foi medida).
+- **Máquina:** Core Ultra 7 265H — 6 núcleos P (CPU 0–5, 5.3 GHz), 8 núcleos E (4.6 GHz) e 2 núcleos
+  LP-E (2.5 GHz), sem *hyper-threading*; 30 GB de RAM; RTX 500 Ada 4 GB (*driver* 620.85.02); Arc
+  140T. **Ligado à corrente** (`online = 1`), governador `performance`.
+- **Dispositivos vistos pelo llama.cpp:** `Vulkan0` = Intel Graphics (ARL), 23.6 GB partilhados;
+  `Vulkan1` = RTX 500 Ada, 4 094 MiB; `CUDA0` = RTX 500 Ada, 3 789 MiB utilizáveis.
+- **Carga da máquina:** a aplicação Cortex e um contentor SearXNG estavam abertos. Cada medição só
+  arrancou com o CPU abaixo de 8% de ocupação e sem compilações a correr; nenhuma das medições
+  apresentadas coincidiu com uma compilação. Duas medições que se sobrepuseram por engano foram
+  repetidas e só o segundo valor está na tabela.
+- **Memória da GPU:** pico lido no `nvidia-smi` (a GPU tinha 8–31 MiB ocupados em repouso). O valor
+  "com 8K" foi medido à parte com `llama-completion -c 8192`, tal como o tempo de carregamento, com o
+  ficheiro já na cache de páginas (o primeiro carregamento a partir do disco demora mais).
+- **Onde está tudo:** `/var/tmp/claude-llm-bench-2026-12-16/` (27 GB: binários, modelos, *scripts* e
+  resultados em `logs/`). Ficou em `/var/tmp` porque `/tmp` neste PC é memória RAM (*tmpfs* de 16 GB).
+  Apagar com `rm -rf /var/tmp/claude-llm-bench-2026-12-16`.
+
+#### Resultados
+
+*Prefill* e *decode* em tokens/s. GPU com 6 *threads* de CPU. "ngl" = camadas na GPU.
+
+| Modelo | Configuração | *Prefill* (tok/s) | *Decode* (tok/s) | VRAM no teste / com 8K | Carregar |
+|---|---|---|---|---|---|
+| **Qwen3.5-2B** | CPU, 6 *threads* | 156 ± 2 | 29.6 ± 0.5 | — | — |
+| | CPU, 8 *threads* | 171 ± 8 | **30.4 ± 0.9** | — | — |
+| | CPU, 14 *threads* | 207 ± 1 | 17.1 ± 1.0 | — | — |
+| | CPU, 16 *threads* | 186 ± 3 | 19.2 ± 0.2 | — | — |
+| | RTX 500, CUDA, tudo na GPU | 5 399 ± 245 | **84.5 ± 0.4** | 1.84 / 1.92 GB | 0.8 s |
+| | RTX 500, Vulkan, tudo na GPU | 4 266 ± 324 | 73.1 ± 5.5 | 1.78 GB | — |
+| | Arc 140T, Vulkan, tudo na GPU | 769 ± 47 | 30.7 ± 0.9 | (RAM partilhada) | — |
+| **Qwen3.5-4B** | CPU, 6 *threads* | 68 ± 0.4 | **14.0 ± 0.1** | — | 1.1 s |
+| | CPU, 6 *threads* fixadas nos núcleos P | 69 ± 0.3 | 14.3 ± 0.1 | — | — |
+| | CPU, 8 *threads* | 71 ± 0.5 | 13.9 ± 0.2 | — | — |
+| | CPU, 14 *threads* | 83 ± 0.5 | 6.8 ± 0.4 | — | — |
+| | CPU, 16 *threads* | 77 ± 3 | 4.4 ± 0.1 | — | — |
+| | RTX 500, CUDA, tudo na GPU | 2 302 ± 24 | **39.2 ± 0.3** | 3.28 / **3.51 GB** | 0.5 s |
+| | RTX 500, Vulkan, tudo na GPU | 1 865 ± 78 | 37.7 ± 0.7 | 3.22 / 3.46 GB | 2.9 s |
+| | Arc 140T, Vulkan, tudo na GPU | 322 ± 1 | 15.2 ± 0.1 | (RAM partilhada) | — |
+| **Qwen3.5-9B** | CPU, 6 *threads* | 37 ± 1 | 7.7 ± 0.1 | — | — |
+| | CPU, 8 *threads* | 38 ± 1 | **8.1 ± 0.03** | — | — |
+| | CPU, 14 *threads* | 44 ± 1 | 4.0 ± 0.4 | — | — |
+| | CPU, 16 *threads* | 45 ± 1 | 2.9 ± 0.2 | — | — |
+| | RTX 500, CUDA, ngl 16 de 32 + CPU | 739 ± 9 | 11.6 ± 0.03 | 3.38 / 3.47 GB | 1.9 s |
+| | RTX 500, CUDA, ngl 18 de 32 + CPU | 803 ± 14 | **11.9 ± 0.2** | 3.63 / 3.76 GB | 2.6 s |
+| | RTX 500, Vulkan, ngl 16 de 32 + CPU | 718 ± 17 | 6.8 ± 0.2 | 3.30 GB | — |
+| | Arc 140T, Vulkan, tudo na GPU | 186 ± 3 | 8.5 ± 0.2 | (RAM partilhada) | — |
+| **Gemma 4 26B-A4B** | CPU, 6 *threads* | 46 ± 1 | 11.3 ± 0.1 | — | — |
+| | CPU, 8 *threads* | 46 ± 0.3 | 11.7 ± 0.1 | — | — |
+| | RTX 500, CUDA, `-ngl 99 --n-cpu-moe 99` (*experts* no CPU) | 412 ± 5 | **16.0 ± 0.3** | 3.25 / 3.56 GB | 5.7 s |
+| | RTX 500, CUDA, ajuste automático (`--fit-target 256`) | 420 ± 5 | 16.0 ± 0.3 | 3.57 GB | — |
+| | RTX 500, Vulkan, `-ngl 99 --n-cpu-moe 99` | 256 ± 4 | 9.4 ± 1.9 | 3.20 GB | — |
+
+O que **não coube** ou falhou: Qwen3.5-9B com 20 ou mais camadas na RTX (falta de memória);
+Qwen3.5-4B inteiro na RTX com contexto de **16K** (falta de memória; com 8K ocupa 3.51 GB). Não foram
+medidos: Gemma 4 26B-A4B com 14–16 *threads* e na Arc, consumo em bateria, visão (*mmproj*),
+contextos longos, Qwen3.6-35B-A3B e MiniCPM5.
+
+#### O que as medições mudam
+
+1. **Rápido = Qwen3.5-4B na RTX 500: mantém-se.** 39 tok/s com CUDA e 38 com Vulkan, no topo da
+   estimativa (30–40). Carrega em 0.5 s (CUDA) ou 2.9 s (Vulkan) com o ficheiro em cache.
+2. **A margem de memória do Rápido é menor do que se pensava.** Ocupa 3.51 GB com 8K de contexto
+   (estimativa: 3.3 GB) e não carrega com 16K. Consequências: fixar o contexto do Rápido em 8K nesta
+   GPU; o *mmproj* de visão (+0.67 GB) **não cabe ao lado dele** na RTX (conta: 3.5 + 0.67 > 3.8 GB
+   utilizáveis; não testado) — a visão deve correr no CPU/Arc ou pelo Equilibrado.
+3. **O CPU é mais lento do que o estimado.** 2B: 30 tok/s (estimativa 35–45); 4B: 14 (15–20); 9B: 8.1
+   (8–10). A largura de banda efetiva é ~40–45 GB/s, não os 55–65 assumidos em 5.2. No modo voz, o
+   Rápido no CPU dá 14 tok/s, não 15–20.
+4. **Número de *threads*: 6 a 8, nunca todas.** Com 14 *threads* a geração cai para metade e com 16
+   para um terço (4B: 14.0 → 6.8 → 4.4 tok/s): os dois núcleos LP-E atrasam todas as outras. 6 e 8
+   *threads* dão o mesmo, dentro da margem, e fixar as *threads* nos núcleos P não muda nada. Regra
+   para o Cortex: `-t` = número de núcleos P (6 neste PC), nunca o total de núcleos. O *prefill*
+   ganha ~20% com 14 *threads*, o que não compensa.
+5. **Arc 140T contra CPU:** a geração é igual ou ligeiramente melhor (2B: 30.7 contra 30.4; 4B: 15.2
+   contra 14.0; 9B: 8.5 contra 8.1), como previsto, e o ***prefill* é 4.5–5× mais rápido** (4B: 322
+   contra 71 tok/s). Vale a pena como recurso quando a RTX está ocupada (modo voz) e para *prompts*
+   longos, e deixa o CPU livre. Não substitui a RTX: o 4B na RTX é 2.6× mais rápido.
+6. **Equilibrado = Qwen3.5-9B: utilizável, mas só "mais lento".** 11.9 tok/s com CUDA e 18 camadas na
+   GPU (estimativa 10–14); pela regra da secção 6.2 (5–15 tok/s) fica como "✓ (mais lento)". O ganho
+   sobre o CPU sozinho é de 47% na geração e de 20× no *prefill*. Com 18 camadas sobram ~30 MiB de
+   VRAM com 8K de contexto; **16 camadas (11.6 tok/s)** é a escolha segura.
+7. **Com Vulkan, o *offload* parcial é pior do que o CPU sozinho.** 9B: 6.8 tok/s (CPU: 8.1); Gemma 4
+   26B-A4B: 9.4 (CPU: 11.7). Com tudo na GPU, o Vulkan fica a 4–13% do CUDA. Consequência para a
+   secção 6.1: o build Vulkan serve como omissão para modelos que cabem inteiros; **em NVIDIA, os
+   perfis com divisão GPU + CPU devem usar o build CUDA**; sem CUDA, neste PC é melhor correr o 9B só
+   no CPU ou inteiro na Arc (8.5 tok/s) do que dividi-lo com a RTX por Vulkan.
+8. **Inteligente = Gemma 4 26B-A4B: mantém-se e é mais rápido do que o Equilibrado.** 16.0 tok/s com
+   CUDA (estimativa 12–18), contra 11.9 do 9B; só no CPU dá 11.7. O ajuste automático do llama.cpp
+   (`--fit-target`) chega ao mesmo valor que a configuração manual, por isso o Cortex pode usá-lo em
+   vez de calcular camadas. Custa 17 GB de RAM e 5.7 s a carregar (em cache). Faz sentido testar o
+   Gemma 4 26B-A4B também como Equilibrado em máquinas com 32 GB; o 9B continua a ser a escolha
+   quando a memória é curta ou quando outras aplicações precisam dela.
+9. **Conversa rápida do modo voz (Qwen3.5-2B na RTX):** 84 tok/s e 1.92 GB com 8K (estimativas:
+   60–80 e ~1.6 GB). Com a fala para texto (~0.75 GB, estimado) o modo voz fica em ~2.7 GB, dentro
+   da GPU.
+10. **Fórmula do teste de arranque (6.2):** `tok/s(modelo) ≈ tok/s(sonda) × tamanho(sonda) ÷
+    tamanho(modelo) × 0.8` é prudente de mais no CPU: a partir do 2B (30.4 tok/s) prevê 11.4 para o 4B
+    e 5.5 para o 9B; o medido foi 14.0 e 8.1. Sem o fator 0.8 acerta no 4B (14.2) e ainda fica abaixo
+    no 9B (6.9). Sugestão: retirar o 0.8 no CPU e mantê-lo para a GPU até haver mais medições.
 
 **NPU (OpenVINO):** exige exportar o modelo a INT4 simétrico (canal ou grupo 128), contexto
 estático (MAX_PROMPT_LEN 1 024 por omissão, alargável por *chunks*), compilação inicial lenta
@@ -706,27 +832,29 @@ poupança clara de energia, acrescentar "NPU (experimental)" no modo avançado, 
 
 ### 6.4 Orçamento da GPU neste PC
 
-A RTX 500 tem 4 094 MiB; descontando o contexto CUDA e a margem do `--fit` ficam **~3.5 GB úteis**
-(estimativa). O Rápido (Qwen3.5-4B Q4_K_M 2.74 GB + KV de 8K ~0.3 GB + *buffers*) ocupa **~3.3 GB**;
-a voz local do relatório 06 (fala para texto ~0.75 GB + conversa rápida Qwen3.5-2B ~1.6 GB) ocupa
-**~2.4 GB**. **Não cabem juntos.**
+A RTX 500 tem 4 094 MiB, dos quais o CUDA vê **3 789 MiB utilizáveis (medido)**. O Rápido
+(Qwen3.5-4B Q4_K_M 2.74 GB + KV de 8K + *buffers*) ocupa **3.51 GB (medido;** a estimativa era ~3.3
+GB**)** e não carrega com contexto de 16K; a voz local do relatório 06 (fala para texto ~0.75 GB,
+estimado + conversa rápida Qwen3.5-2B **1.92 GB medidos**, estimativa ~1.6 GB) ocupa **~2.7 GB**.
+**Não cabem juntos.** Medições na secção 5.4.
 
 **Regra: um só "dono" da GPU de cada vez**, gerido por um pequeno gestor de memória no Cortex que
 soma o que cada componente pediu e descarrega antes de carregar.
 
 | Carga | Modelo | Memória (est.) | Modo chat | Modo voz | Alternativa / NPU |
 |---|---|---|---|---|---|
-| **Chat — Rápido** | Qwen3.5-4B Q4_K_M | ~3.3 GB (+0.67 GB de *mmproj* quando há imagem) | **RTX 500** | CPU (15–20 tok/s) ou descarregado | — |
+| **Chat — Rápido** | Qwen3.5-4B Q4_K_M | **3.5 GB (medido, 8K)**; o *mmproj* (+0.67 GB) já não cabe na RTX ao mesmo tempo | **RTX 500** (39 tok/s medido) | CPU (**14 tok/s medido**; estimativa 15–20), Arc 140T (15 tok/s medido) ou descarregado | — |
 | **Chat — Equilibrado / Inteligente** | Qwen3.5-9B / Gemma 4 26B-A4B | 6.6 / 18 GB | RTX (camadas parciais ou atenção/KV) + CPU; enquanto estão ativos, o Rápido sai da GPU | CPU | — |
 | **Decisor** | Laya Q8 (+ Kev-4B para dúvidas) | 0.45 GB (+3.0 GB) | **CPU** (Kev-4B: CPU ou Arc) | **CPU** | NPU: não por agora |
 | **Embeddings** | harrier-oss-v1-0.6b Q8 (+ Qwen3-Reranker-0.6B) | ~0.65 GB (+0.65) | **CPU** nas consultas; **Arc 140T** (Vulkan) na indexação em massa | CPU | NPU (experiência) |
 | **Fala para texto** | Nemotron 3.5 ASR Streaming 0.6B INT8 | ~0.75 GB | CPU (ditado ocasional) | **RTX 500** | **NPU (experiência)** — libertaria ~0.75 GB da GPU |
 | **Texto para fala** | kokoro_tts_eu_pt | ~0.3 GB | CPU | **CPU** | — |
-| **Conversa rápida (voz)** | Qwen3.5-2B Q4_K_M | ~1.6 GB | — | **RTX 500** | CPU (35–45 tok/s) |
+| **Conversa rápida (voz)** | Qwen3.5-2B Q4_K_M | **1.9 GB (medido, 8K)**; estimativa ~1.6 GB | — | **RTX 500** (84 tok/s medido) | CPU (**30 tok/s medido**; estimativa 35–45) |
 
-Totais na RTX 500: **modo chat ≈ 3.3 GB**; **modo voz ≈ 2.4 GB**. Ao entrar no modo voz, o Rápido é
-descarregado da GPU (volta a carregar em 1–2 s a partir da cache de páginas, estimativa) e as
-respostas de texto que surgirem nesse período correm no CPU.
+Totais na RTX 500: **modo chat ≈ 3.5 GB (medido)**; **modo voz ≈ 2.7 GB** (1.9 medidos + 0.75
+estimados). Ao entrar no modo voz, o Rápido é descarregado da GPU (volta a carregar em **0.5 s com
+CUDA ou 2.9 s com Vulkan**, medido a partir da cache de páginas) e as respostas de texto que surgirem
+nesse período correm no CPU.
 
 **Alternativa mais simples (a medir):** usar o próprio Qwen3.5-4B como conversa rápida no modo voz e
 pôr a fala para texto no CPU (ou na NPU). A GPU fica com um só LLM e evita-se carregar dois modelos de
@@ -735,7 +863,8 @@ verificado**.
 
 **Papel da Arc 140T:** segundo dispositivo Vulkan para trabalho em lote (indexar embeddings,
 *reranker*, decisões do Kev-4B), para o CPU ficar livre para a interface. Como partilha a RAM, não
-acelera a descodificação do chat.
+acelera a descodificação do chat — **confirmado pela medição** (5.4): gera ao ritmo do CPU (4B: 15.2
+contra 14.0 tok/s), mas lê o *prompt* 4.5–5× mais depressa (322 contra 71 tok/s).
 
 ---
 
@@ -779,16 +908,19 @@ somar VRAM dedicada + RAM para MoE com *offload*; nunca escolher um modelo cujo 
 
 ### 7.3 Recomendação para ESTE PC
 
-| Perfil | Modelo | Descarga | Onde corre | tok/s est. |
+| Perfil | Modelo | Descarga | Onde corre | tok/s (medido a 16/12/2026 ou estimado) |
 |---|---|---|---|---|
-| **Rápido** | Qwen3.5-4B Q4_K_M (*thinking* desligado) | 2.74 GB | RTX 500 (100% das camadas); no modo voz passa para o CPU (6.4) | 30–40 (CPU: 15–20) |
-| **Equilibrado + Visão** | Qwen3.5-9B Q4_K_M + mmproj | 6.6 GB | RTX parcial + CPU | 10–14 |
-| **Inteligente** | Gemma 4 26B-A4B UD-Q4_K_M (*thinking* ligado) | 18.1 GB | CPU (*experts*) + RTX (atenção/KV) | 12–18 |
-| *Código (Ver todos)* | Qwen3.6-35B-A3B UD-Q4_K_M ou MiniCPM5-15B-A2.5B | 22.1 / 9.8 GB | CPU + RTX | 13–20 / 18–25 |
-| *PT-PT (Ver todos)* | AMALIA-9B | ~5.5 GB | RTX parcial + CPU | 10–14 |
+| **Rápido** | Qwen3.5-4B Q4_K_M (*thinking* desligado) | 2.74 GB | RTX 500 (100% das camadas, contexto 8K); no modo voz passa para o CPU (6.4) | **39 medido** (Vulkan 38; CPU 14; Arc 15). Estimativa: 30–40 (CPU 15–20) |
+| **Equilibrado + Visão** | Qwen3.5-9B Q4_K_M + mmproj | 6.6 GB | RTX parcial (16 de 32 camadas, **build CUDA**) + CPU | **12 medido** (só CPU 8.1; Vulkan parcial 6.8). Estimativa: 10–14 |
+| **Inteligente** | Gemma 4 26B-A4B UD-Q4_K_M (*thinking* ligado) | 18.1 GB | CPU (*experts*) + RTX (atenção/KV), **build CUDA** | **16 medido** (só CPU 11.7; Vulkan 9.4). Estimativa: 12–18 |
+| *Código (Ver todos)* | Qwen3.6-35B-A3B UD-Q4_K_M ou MiniCPM5-15B-A2.5B | 22.1 / 9.8 GB | CPU + RTX | 13–20 / 18–25 (estimado) |
+| *PT-PT (Ver todos)* | AMALIA-9B | ~5.5 GB | RTX parcial + CPU | 10–14 (estimado; o Qwen3.5-9B, do mesmo tamanho, mediu 12) |
 | **Embeddings** | harrier-oss-v1-0.6b (+ Qwen3-Reranker-0.6B) | ~1.2 GB | CPU/GPU | — |
-| **Decisor** | Laya-multilingual (+ Kev-4B opcional) | 0.45 (+3.0) GB | CPU (+GPU) | ms |
+| **Decisor** | Laya-multilingual (+ Kev-4B opcional) | 0.45 (+3.0) GB | CPU (+GPU) | ms (estimado) |
 | **Voz** | Whisper large-v3-turbo (já existe) | 1.6 GB | CPU | — |
+
+Em todos os perfis, o motor deve usar **6 *threads*** neste PC (o número de núcleos P); com 16 a
+geração no CPU cai para um terço (5.4).
 
 Total ~30 GB de disco (de 570 GB livres). Não se carregam todos ao mesmo tempo: o *Rápido* e o
 Decisor ficam residentes; *Equilibrado*/*Inteligente* carregam a pedido.

@@ -123,14 +123,15 @@ Isto vai notar-se em históricos longos ([02](02-arquitetura-e-funcionalidades.m
 
 **Hardware deste PC:** Core Ultra 7 265H (16 threads, com NPU), 30 GB de RAM, RTX 500 Ada com 4 GB e Arc 140T.
 
-| Perfil mostrado ao utilizador | Modelo local recomendado | Onde corre | Velocidade estimada |
+| Perfil mostrado ao utilizador | Modelo local recomendado | Onde corre | Velocidade medida (16/12/2026) |
 |---|---|---|---|
-| Rápido | Qwen3.5-4B | Inteiro na RTX 500 | 30–40 tok/s |
-| Equilibrado + Visão | Qwen3.5-9B | GPU + CPU | 10–14 tok/s |
-| Inteligente | Gemma 4 26B-A4B (MoE) | CPU, com a atenção na GPU | 12–18 tok/s |
+| Rápido | Qwen3.5-4B | Inteiro na RTX 500 (contexto de 8K) | 39 tok/s |
+| Equilibrado + Visão | Qwen3.5-9B | GPU (CUDA) + CPU | 12 tok/s (só CPU: 8) |
+| Inteligente | Gemma 4 26B-A4B (MoE) | CPU, com a atenção na GPU (CUDA) | 16 tok/s (só CPU: 12) |
 | (automático) Embeddings | harrier-oss-v1-0.6b | CPU/GPU | — |
 | (automático) Decisor | Laya-multilingual (0,45 GB) | CPU/NPU | ms |
 
+- **Medições:** llama.cpp b12977, Q4_K_M, `llama-bench` com 3 repetições ([05 §5.4](05-modelos-locais.md)). No processador, usar 6 a 8 threads: com 16, a geração cai para um terço. Com Vulkan, dividir o modelo entre a placa e o processador é mais lento do que o processador sozinho, por isso Equilibrado e Inteligente pedem o build CUDA numa placa NVIDIA. O Arc 140T gera à velocidade do processador, mas lê o prompt 4 a 5 vezes mais depressa.
 - **Cloud (gateway):** Rápido = Haiku 5.5, Equilibrado = Sonnet 5.5, Inteligente = Opus 5.5. O Fable 5.2 fica só em "Ver todos os modelos".
 - **Decisor:** Laya local primeiro, Kev-4B para as dúvidas e Haiku 5.5 na cloud. É o mesmo Decisor no chat, na voz, nas aprovações e nos agentes.
 - **Português europeu:** o AMALIA-9B é o único modelo feito para PT-PT. É preciso um pequeno teste antes de escolher o modelo por defeito.

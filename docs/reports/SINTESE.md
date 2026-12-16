@@ -88,6 +88,8 @@ Um interruptor, **"Mostrar opções avançadas"**, desligado na primeira instala
 | Equilibrado | Qwen3.5-9B (vê imagens) | Sonnet 5.5 |
 | Inteligente | Gemma 4 26B-A4B | Opus 5.5 |
 
+**Medido neste PC** (16/12/2026, RTX 500 com 4 GB): Rápido 39 tok/s, Equilibrado 12, Inteligente 16. Só com o processador: 14, 8 e 12. A app deve usar 6 a 8 threads, nunca todas.
+
 **Em computadores fracos** (8 GB, sem placa gráfica), os perfis usam modelos mais pequenos: Rápido = Qwen3.5-2B (1,3 GB), Equilibrado = Qwen3.5-4B. O perfil Inteligente usa a cloud ou aparece como "Não disponível neste computador".
 
 **Onde o modelo corre** é escolhido sozinho ("Automático"): placa gráfica dedicada, depois a integrada, depois o processador, que funciona sempre. Um teste curto no primeiro arranque mostra o que o computador aguenta, por exemplo "Rápido ✓ · Equilibrado ✓ (mais lento) · Inteligente ✗". A escolha manual fica no modo avançado.
