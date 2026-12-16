@@ -414,7 +414,10 @@ export class ConnectionsPage {
     if (state.view === this.view && showAdvanced.get() === this.advanced) return;
     this.view = state.view;
     this.advanced = showAdvanced.get();
-    this.group = groupOf(state.view);
+    const group = groupOf(state.view);
+    // Another group starts at its top, not where the last one was scrolled to.
+    if (group !== this.group) this.el.scrollTop = 0;
+    this.group = group;
     this.showGroup();
   }
 
