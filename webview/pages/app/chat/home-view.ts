@@ -4,6 +4,7 @@ import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { greeting } from '../core/clock';
+import { sentence } from '../core/i18n';
 import { state } from '../core/state';
 import { openConnections } from '../core/connections';
 import { openSettings } from '../settings/index';
@@ -64,9 +65,7 @@ export class HomeView {
       ? h(
           'h1',
           { class: 'greeting' },
-          'Ready for a session in ',
-          h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, icon('folder', 26), state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'),
-          '?'
+          sentence('Ready for a session in {0}?', h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, icon('folder', 26), state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
         )
       : agent
         ? h('h1', { class: 'greeting' }, `What should ${agent.name} do?`)
