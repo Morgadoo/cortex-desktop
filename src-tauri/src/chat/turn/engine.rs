@@ -433,6 +433,7 @@ async fn traced_turn(
         run,
         calls: Vec::new(),
         scope,
+        checkpointed: false,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await

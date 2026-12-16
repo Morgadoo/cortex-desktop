@@ -130,7 +130,7 @@ export type Capability = "storage" | "model" | `connection:${string}`;
 /**
  * Which changes the Changes panel shows.
  */
-export type ChangesMode = "uncommitted" | "branch";
+export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
 
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
@@ -157,6 +157,33 @@ topP?: number | null,
  * Instructions for this conversation, added to the standing ones.
  */
 instructions: string, };
+
+/**
+ * One restore point of a task.
+ */
+export type Checkpoint = { 
+/**
+ * Its number in the task, the last part of its ref; never reused while points exist.
+ */
+n: number, commit: string, at: string, kind: CheckpointKind, 
+/**
+ * For a turn's point, the turn it was made before (the chat's user messages, counted from 1).
+ */
+turn: number | null, 
+/**
+ * The chat whose turn it was made before, or where the user made it.
+ */
+conversation: string | null, };
+
+/**
+ * Why a point was made.
+ */
+export type CheckpointKind = "turn" | "manual" | "undo";
+
+/**
+ * The user's choice of how many points each task keeps.
+ */
+export type CheckpointSettings = { keep: number, };
 
 export type Classification = "public" | "internal" | "confidential" | "restricted";
 
@@ -402,6 +429,12 @@ export type LiveWorkflow = { at: string, name: string, steps: Array<string>, };
  * An id the app itself writes for a chat, Projeto, code task or agent run (`p-loja`).
  */
 export type LocalId = string;
+
+/**
+ * A point asked for, and whether it is new: one with the same files as the newest point is not
+ * made again, and that one comes back instead.
+ */
+export type Made = { checkpoint: Checkpoint, created: boolean, };
 
 /**
  * An IANA media type (`text/markdown`, `image/svg+xml`), optionally with parameters.
@@ -673,6 +706,11 @@ remote: string | null, addedAt: string, };
  * How long to keep an artifact. There is no version cap (decision C3): retention is a policy.
  */
 export type Retention = { policy?: Slug, until?: Timestamp, };
+
+/**
+ * What a file or hunk goes back to: the left side of the diff the panel shows.
+ */
+export type RevertTo = { "kind": "head" } | { "kind": "base" } | { "kind": "point", n: number, };
 
 /**
  * Where a sub-agent's run stands, as the page and the delegating model see it.
