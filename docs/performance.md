@@ -110,6 +110,24 @@ streamed piece redraws the sidebar and the whole main view, re-converts the whol
 Markdown (500 times its length in all) and re-translates 28 interface nodes; the re-render
 time nearly triples from the first quarter of the answer to the last.
 
+**After R1.3** (`incremental-streaming-render`), recorded on 2026-12-16 on branch
+`feat/incremental-streaming-render` (on `ac27a95`), same machine, profile, build type, display
+and method (developer tools in their own window). The machine was busier than for the baseline
+(other agents building): the 1-minute load was 3.2–10.0.
+
+| Runs | Load (1 min) | Frames | Re-render p50 ms | p95 ms | max ms | First-quarter p95 | Last-quarter p95 | Growth | Frame interval p50 / p95 ms | Sidebar renders | Main renders | Markdown conversions | Characters parsed | Translated nodes per frame |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 5, light (03:26–03:30 UTC) | 3.2–10.0 | 1001 | **1** (1) | **1** (1–2) | 6 (4–7) | 2 (1–2) | 1 (1–2) | **1.0** (0.5–1.0) | 17 / 29 | **1** | 1 | 1073 | **350,344** | **0.03** |
+| 2, dark (03:31 UTC) | 6–8 | 1001 | 1 | 1 | 5–6 | 1–2 | 1 | 0.5–1.0 | 17 / 28–31 | 1 | 1 | 1073 | 350,344 | 0.03 |
+
+A streaming frame now patches only the live turn: the sidebar and the main view are drawn once,
+when the turn starts (the replay ends before the turn would, so the second render at the end is
+not in the count). Each frame converts again only the Markdown block that grew, 17.5 times the
+answer's length in all instead of 500, and translation no longer walks the answer's new nodes.
+With frames of 1–2 ms, WebKit's whole-millisecond clock makes the growth ratio coarse: it moves
+between 0.5 and 1.0 from run to run, and does not rise with the answer's length. The time between
+frames (17 ms median, from 30) is now mostly software painting on `xvfb`.
+
 The automated Linux journey (`run.sh perf`, empty profile under `xvfb`) has no row yet: this
 machine's development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and
 Python's `selenium`. Neither has a run on a real (GPU-composited) desktop.
@@ -120,9 +138,9 @@ Python's `selenium`. Neither has a run on a real (GPU-composited) desktop.
 |---|---|
 | File reads in the 2nd and later turn of a chat whose state did not change | 0 for the turn's state (the conversation file excepted); baseline 135 |
 | Turn preparation, fixture profile, release build, quiet machine | p95 ≤ 2.5 ms: 5× lower than the 12.6 ms baseline |
-| Re-render time per frame while streaming 20,000 characters (`:99` or `xvfb`) | p95 ≤ 4 ms (baseline 12 ms), and last-quarter p95 ≤ 1.5 × first-quarter p95 (baseline 2.8 ×) |
-| Markdown characters parsed while streaming one 20,000-character answer | ≤ 50 × the answer's length (1,000,000); baseline 500 × |
-| Sidebar renders while streaming one answer | ≤ 2 (start and end); baseline 1001 |
+| Re-render time per frame while streaming 20,000 characters (`:99` or `xvfb`) | p95 ≤ 4 ms (baseline 12 ms), and last-quarter p95 ≤ 1.5 × first-quarter p95 (baseline 2.8 ×); after R1.3: p95 1 ms, growth 0.5–1.0 |
+| Markdown characters parsed while streaming one 20,000-character answer | ≤ 50 × the answer's length (1,000,000); baseline 500 ×; after R1.3: 17.5 × |
+| Sidebar renders while streaming one answer | ≤ 2 (start and end); baseline 1001; after R1.3: 1 |
 
 The design proposed ≤ 50 ms for turn preparation and ≤ 16 ms per frame as provisional values.
 The baseline is already under both on this machine, so they would not hold R1.2 and R1.3 to
