@@ -4,7 +4,8 @@ import type { ProfileChoice, ProfileModels, ProfileSettings } from '../core/gene
 import { PROFILE_LABEL, PROFILE_PROMISE, PROFILES } from '../core/profiles';
 import { showAdvanced } from '../core/prefs';
 import { clear } from '../ui/h';
-import { switchInput } from '../ui/ui';
+import { button, switchInput } from '../ui/ui';
+import { openWelcome } from '../pages/welcome';
 import { reloadModels } from '../core/models';
 import { row } from './row';
 import { api } from '../core/api';
@@ -154,6 +155,26 @@ export async function profilesCard(providers: Provider[]): Promise<HTMLElement> 
   return card(h('h3', {}, 'Model profiles'), h('p', { class: 'muted' }, 'Which model Fast, Balanced and Smart use. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.'), body);
 }
 
+/** Advanced: the first-run welcome again (pages/welcome.ts), from its first step. */
+function welcomeCard(closeSettings: () => void): HTMLElement {
+  return card(
+    h('h3', {}, 'Welcome'),
+    h('p', { class: 'muted' }, 'Walk through the first-run setup again: where you work, a service, your profile.'),
+    h(
+      'div',
+      { class: 'card-actions start' },
+      button({
+        variant: 'secondary',
+        label: 'Set up again',
+        onClick: () => {
+          closeSettings();
+          openWelcome('place');
+        },
+      })
+    )
+  );
+}
+
 export function providerCard(provider: Provider): HTMLElement {
   const details = h('details', { class: 'card provider', open: false });
   const status = h('span', { class: `status-badge ${provider.ready ? 'ok' : ''}` }, provider.ready ? 'Active' : provider.settings.hasKey ? 'Disabled' : provider.local ? 'Local' : 'Not set up');
@@ -239,7 +260,7 @@ export function providerCard(provider: Provider): HTMLElement {
   return details;
 }
 
-export async function renderProviders(content: HTMLElement) {
+export async function renderProviders(content: HTMLElement, closeSettings: () => void = () => {}) {
   const providers = await api.providers();
   content.append(h('p', { class: 'muted intro' }, 'Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.'));
   const list = h('div', { class: 'provider-list' });
@@ -249,6 +270,7 @@ export async function renderProviders(content: HTMLElement) {
   content.append(await backupModelCard());
   content.append(await reviewModelCard());
   if (showAdvanced.get()) content.append(await profilesCard(providers));
+  if (showAdvanced.get()) content.append(welcomeCard(closeSettings));
   content.append(await autoModelCard());
   content.append(await localModelsCard());
   content.append(await mediaCard());

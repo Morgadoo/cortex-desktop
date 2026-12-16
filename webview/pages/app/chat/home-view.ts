@@ -8,6 +8,7 @@ import { navigate, state } from '../core/state';
 import { openSettings } from '../settings/index';
 import { button } from '../ui/ui';
 import { textPref, workdir } from '../core/prefs';
+import { PLACE_SUGGESTION, workPlace } from '../core/welcome';
 import { confirmDialog, toast } from '../ui/overlay';
 import { viewCache } from './views';
 import { reported, shown } from '../core/call';
@@ -32,6 +33,13 @@ const BANNER_APPS = ['M', 'S', 'G', 'N'];
 const connectBanner = textPref('connectBannerDismissed');
 let bannerDismissed = connectBanner.get() === '1';
 let showMoreSuggestions = false;
+
+/** The suggestions shown, led by one for where the person works (the welcome's first step). */
+function homeSuggestions(): typeof SUGGESTIONS {
+  const place = workPlace.get();
+  const lead = place ? [{ icon: 'sparkle', text: PLACE_SUGGESTION[place] }] : [];
+  return [...lead, ...SUGGESTIONS.filter((s) => showMoreSuggestions || !s.more)];
+}
 
 export class HomeView {
   readonly el = h('div', { class: 'home' });
@@ -123,7 +131,7 @@ export class HomeView {
         : h(
             'div',
             { class: 'suggestions' },
-            SUGGESTIONS.filter((s) => showMoreSuggestions || !s.more).map((s) =>
+            homeSuggestions().map((s) =>
               h(
                 'button',
                 {

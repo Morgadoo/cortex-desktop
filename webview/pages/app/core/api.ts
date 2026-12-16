@@ -22,6 +22,7 @@ import type {
   Part,
   ProfileSettings,
   ProfilesView,
+  KeyCheck,
   Project,
   ProviderSettings,
   ProviderView,
@@ -112,6 +113,8 @@ export const api = {
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),
   setDefaultModel: (reference: string) => call<void>('chat_set_default_model', { reference }),
   testModel: (reference: string) => call<string>('chat_test_model', { reference }),
+  /** Asks a provider whether it accepts a key, without saving it or spending tokens. */
+  checkProviderKey: (vendor: string, apiKey: string) => call<KeyCheck>('chat_check_provider_key', { vendor, apiKey }),
   modelProfiles: () => call<ProfilesView>('chat_model_profiles'),
   setModelProfiles: (settings: ProfileSettings) => call<void>('chat_set_model_profiles', { settings }),
 

@@ -12,9 +12,9 @@
 
 ## 3. The dialog and its entry points
 
-- [ ] 3.1 Add `webview/pages/app/pages/welcome.ts` (`openWelcome`) and `webview/styles/app/pages/welcome.css` (in `order.txt`), as in design D2, light and dark through existing tokens
-- [ ] 3.2 `shell/main.ts` opens it at startup per D4; `settings/providers.ts` gets "Set up again" behind advanced options; `api.checkProviderKey` in `core/api.ts`
-- [ ] 3.3 `chat/home-view.ts`: the first suggestion by place (D5)
+- [x] 3.1 Add `webview/pages/app/pages/welcome.ts` (`openWelcome`) and `webview/styles/app/pages/welcome.css` (in `order.txt`), as in design D2, light and dark through existing tokens
+- [x] 3.2 `shell/main.ts` opens it at startup per D4; `settings/providers.ts` gets "Set up again" behind advanced options; `api.checkProviderKey` in `core/api.ts`
+- [x] 3.3 `chat/home-view.ts`: the first suggestion by place (D5)
 
 ## 4. Translations
 

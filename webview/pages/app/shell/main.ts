@@ -41,6 +41,8 @@ import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, 
 import { startFluentEmoji } from '../ui/emoji-fluent';
 import { refreshAudioSettings } from '../voice/audio';
 import { workdir } from '../core/prefs';
+import { shouldShowWelcome, welcomeDone, welcomeResume } from '../core/welcome';
+import { openWelcome } from '../pages/welcome';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
@@ -390,7 +392,11 @@ async function start() {
   }
   void takeLink();
   changed();
-  if (!state.models.length) void openSettings('providers');
+  // A fresh profile gets the welcome (core/welcome.ts); the providers are asked only until it is done.
+  const resumeAt = welcomeResume.get() || null;
+  const providers = welcomeDone.get() ? [] : await api.providers().catch(() => []);
+  if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
+  else if (!state.models.length) void openSettings('providers');
 }
 
 void start();
