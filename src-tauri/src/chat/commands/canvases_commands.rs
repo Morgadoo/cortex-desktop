@@ -376,7 +376,7 @@ pub async fn chat_gallery(
 /// What the gallery's miniatures of artifacts `ids` are drawn from: the start of each source,
 /// read in memory (nothing is written). At most a screen or two of cards per call.
 #[tauri::command]
-pub async fn chat_gallery_previews(
+pub(crate) async fn chat_gallery_previews(
     app: AppHandle,
     ids: Vec<String>,
 ) -> Result<Vec<crate::chat::gallery::PreviewSource>, String> {
@@ -388,7 +388,7 @@ pub async fn chat_gallery_previews(
 
 /// Records that the artifact panel opened an artifact, for the gallery's "Opened 2 h ago".
 #[tauri::command]
-pub async fn chat_artifact_opened(app: AppHandle, id: String) -> Result<(), String> {
+pub(crate) async fn chat_artifact_opened(app: AppHandle, id: String) -> Result<(), String> {
     let dir = config_dir(&app)?;
     tokio::task::spawn_blocking(move || crate::chat::gallery::mark_opened(&dir, &id))
         .await
