@@ -242,18 +242,20 @@ def _():
     got = []
     open_nav = lambda key: js_click(f".sidebar [data-nav='{key}']", last=False)
     current = lambda: d.execute_script("return document.querySelector('.sidebar [aria-current=page]')?.dataset.nav || ''")
-    for key, heading in [("projects", "Projects"), ("agents", "Agents"), ("chat", None), ("library", "Knowledge"), ("connections", None)]:
+    for key, heading in [("projects", "Projects"), ("agents", "Agents"), ("chat", None), ("library", "Library"), ("connections", None)]:
         open_nav(key)
         time.sleep(1.5)
         assert current() == key, (key, current())
         got.append(f"{key}={q('main h1').text if heading else 'ok'}")
-    # The pillar's list stays while Library or Connections is open; Library's tabs reach its pages.
+    # The pillar's list stays while Library or Connections is open; the Library's tabs reach each
+    # kind (R2.10), and its search looks across them.
     open_nav("library")
     time.sleep(1)
-    for tab in ["Skills", "Apps"]:
-        d.find_element(By.XPATH, f"//*[contains(@class,'library-tabs')]//button[normalize-space(.)='{tab}']").click()
+    for tab in ["memories", "files", "instructions"]:
+        js_click(f".library-tabs [data-tab='{tab}']", last=False)
         time.sleep(1.5)
-        got.append(f"{tab}={q('main h1').text}")
+        assert current() == "library", (tab, current())
+        got.append(f"{tab}={q('.library-body h1').text}")
     # Keyboard: ↓ from Chat moves to the next entry; Ctrl+Shift+4 opens Agents.
     d.execute_script("document.querySelector(\".sidebar [data-nav='chat']\").focus()")
     d.switch_to.active_element.send_keys(Keys.ARROW_DOWN)

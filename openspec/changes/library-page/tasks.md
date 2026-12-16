@@ -19,7 +19,7 @@
 
 ## 4. User journeys
 
-- [ ] 4.1 `e2e/user-journeys/checklist.py` (navigation step reaches Skills and Apps through the Library's tabs) and `adapt.py` (Memories through the Library)
+- [x] 4.1 `e2e/user-journeys/checklist.py` (navigation step reaches Skills and Apps through the Library's tabs) and `adapt.py` (Memories through the Library) (written, not run: tauri-driver is not installed here)
 
 ## 5. Verification in the app
 
