@@ -27,4 +27,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 No new user-facing strings (nothing to translate); run the checks in CONTRIBUTING.md "Before you push", the kit's tests, and `bash scripts/openspec.sh validate local-model-defaults --strict`; all pass
+- [x] 6.1 No new user-facing strings (nothing to translate); run the checks in CONTRIBUTING.md "Before you push", the kit's tests, and `bash scripts/openspec.sh validate local-model-defaults --strict`; all pass

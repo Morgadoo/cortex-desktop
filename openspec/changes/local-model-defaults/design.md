@@ -16,7 +16,7 @@
 
 ### D1. The defaults are data next to `CATALOG`
 
-`local_models.rs` gets `PROVISIONAL_DEFAULTS: [ProfileDefault; 3]`, each with the profile, a display name, a family (`qwen3.5`, `gemma4`) and a size in billions, and a doc comment that says they are provisional until C4 and where the numbers come from. Layer: `chat::models`, the same as `profiles.rs`, which already uses `local_models`.
+`local_models.rs` gets `ProfileDefault` (a family such as `qwen3.5` or `gemma4`, and a size in billions) and `provisional_default(profile)`, one exhaustive `match` with the model name in a comment per arm, and a doc comment that says the defaults are provisional until C4 and where the numbers come from. Layer: `chat::models`, the same as `profiles.rs`, which already uses `local_models`.
 
 The models are not added to `CATALOG`: the built-in runtime (candle) cannot load them, and offering a download that cannot run breaks "never promise what the app does not do". R5.4 replaces `CATALOG` with hardware profiles and reads the same defaults.
 
