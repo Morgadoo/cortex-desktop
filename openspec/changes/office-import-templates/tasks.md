@@ -32,8 +32,8 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On the test display, with a fresh HOME and the in-memory Secret Service: import one `.docx`, one `.pptx` and one `.xlsx` (written by a script in the scratch folder), create a document from a template, take screenshots, then delete every artifact made through the gallery and stop the app
+- [x] 5.1 On the test display, with a fresh HOME and the in-memory Secret Service: import one `.docx`, one `.pptx` and one `.xlsx` (written by a script in the scratch folder), create a document from a template, take screenshots, then delete every artifact made through the gallery and stop the app
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate office-import-templates --strict`; all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate office-import-templates --strict`; all pass

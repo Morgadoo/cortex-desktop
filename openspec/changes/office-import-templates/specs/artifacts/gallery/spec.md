@@ -28,4 +28,4 @@ The gallery SHALL offer a Create menu with Document, Presentation, Sheet, App an
 
 #### Scenario: Templates and import in the menu
 - **WHEN** the user opens the Create menu
-- **THEN** it lists, under "From a template", Report, Letter, Meeting notes and Presentation, and then "Import a file…"
+- **THEN** it lists, under "From a template", Report, Letter, Meeting notes and Simple presentation, and then "Import a file…"

@@ -50,7 +50,7 @@ file cannot exhaust memory, fetch anything or run code. Four built-in templates.
 | `commands/canvases_commands.rs`: `chat_import_office`, `chat_create_from_template` | 3 | thin: decode base64, call the layer below in a blocking task |
 | `webview/pages/app/canvas/office-import.ts` | window | pick or receive a file, call the import, open the artifact, show the report |
 | `webview/pages/app/canvas/templates.ts` (+ `.test.ts`) | window | the four templates, written from translated strings |
-| `canvas/gallery.ts`, `gallery-model.ts`, `chat/composer/attachments.ts` | window | the Create menu entries, the "Imported from" line, the drop choice |
+| `canvas/gallery.ts`, `gallery-model.ts`, `chat/composer/attachments.ts` | window | the Create menu entries, the "Imported from" line, the drop choice, a delete question that names no chat for an artifact of none |
 
 `toolkit/` already holds canvases, sheets and exports and uses `chat::artifacts` (layer 0), so
 no layer rule changes. The converters are pure (`&[u8]` → Markdown/CSV + report) and tested

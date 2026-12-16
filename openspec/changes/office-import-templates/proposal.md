@@ -49,7 +49,7 @@ comes in, rules 1 and 2 of the round trip), §6.6 (templates); the merged specs
   or `.xlsx` dropped on (or attached to) the chat's message box asks whether to attach it as
   text, as today, or import it as an artifact of that chat.
 - **Templates**: the gallery's Create menu gains "From a template" with Report, Letter, Meeting
-  notes (documents) and Presentation (a simple deck). Choosing one creates the artifact, written
+  notes (documents) and Simple presentation (a five-slide deck). Choosing one creates the artifact, written
   in the interface language, and opens it in the panel ready to edit; no chat and no model are
   involved.
 - A gallery card of an imported artifact says "Imported from report.docx".

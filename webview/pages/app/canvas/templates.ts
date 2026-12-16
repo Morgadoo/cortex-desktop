@@ -95,7 +95,7 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'report', type: 'document', label: 'Report', icon: 'file', write: report },
   { id: 'letter', type: 'document', label: 'Letter', icon: 'pencil', write: letter },
   { id: 'meeting', type: 'document', label: 'Meeting notes', icon: 'checklist', write: meeting },
-  { id: 'deck', type: 'slides', label: 'Presentation', icon: 'monitor', write: deck },
+  { id: 'deck', type: 'slides', label: 'Simple presentation', icon: 'monitor', write: deck },
 ];
 
 /** What the backend is asked to create from template `id`: its type, title and Markdown. */

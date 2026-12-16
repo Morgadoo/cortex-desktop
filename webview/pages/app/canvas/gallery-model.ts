@@ -182,15 +182,18 @@ export function createTypes(advanced: boolean): CreateType[] {
 }
 
 /** The confirmation before deleting, as one whole sentence for one version and for several. */
-export function deleteQuestion(title: string, versions: number): string {
-  return plural(
-    versions,
-    {
-      one: 'Delete “{1}”? It is removed from this computer. The chat it came from stays.',
-      other: 'Delete “{1}” and its {0} versions? They are removed from this computer. The chat it came from stays.',
-    },
-    title || 'Untitled'
-  );
+export function deleteQuestion(title: string, versions: number, fromChat = true): string {
+  // An imported file or a template's artifact came from no chat: the question names none.
+  const forms = fromChat
+    ? {
+        one: 'Delete “{1}”? It is removed from this computer. The chat it came from stays.',
+        other: 'Delete “{1}” and its {0} versions? They are removed from this computer. The chat it came from stays.',
+      }
+    : {
+        one: 'Delete “{1}”? It is removed from this computer.',
+        other: 'Delete “{1}” and its {0} versions? They are removed from this computer.',
+      };
+  return plural(versions, forms, title || 'Untitled');
 }
 
 /** How many artifacts are shown, as a whole sentence. */

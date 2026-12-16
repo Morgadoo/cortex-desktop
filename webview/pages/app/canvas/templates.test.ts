@@ -13,7 +13,7 @@ test('the four templates, in the menu order', () => {
       ['report', 'document', 'Report'],
       ['letter', 'document', 'Letter'],
       ['meeting', 'document', 'Meeting notes'],
-      ['deck', 'slides', 'Presentation'],
+      ['deck', 'slides', 'Simple presentation'],
     ]
   );
 });
@@ -46,7 +46,7 @@ test('the letter and the meeting notes', () => {
 test('the deck is Marp with five slides', () => {
   const { artifactType, title, content } = fromTemplate('deck');
   assert.equal(artifactType, 'slides');
-  assert.equal(title, 'Presentation');
+  assert.equal(title, 'Simple presentation');
   assert.match(content, /^---\nmarp: true\npaginate: true\n---\n\n# Presentation title\n/);
   // Four breaks between five slides, after the front matter.
   const body = content.slice(content.indexOf('---\n\n') + 5);
