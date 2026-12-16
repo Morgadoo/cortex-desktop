@@ -29,6 +29,7 @@ import { changed, navigate, state } from '../core/state';
 import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
 import { showContext } from './chat-settings';
+import { showAdvanced } from '../core/prefs';
 
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
@@ -192,7 +193,8 @@ export class ChatView {
       await api.updateConversation({ id: this.id, pinned: !summary?.pinned });
       await refreshConversations();
     });
-    const meter = usageMeter(this.id, state.usage.get(this.id), c?.usage);
+    // Token counts are for the curious: Settings → General → Show advanced options.
+    const meter = showAdvanced.get() ? usageMeter(this.id, state.usage.get(this.id), c?.usage) : null;
     // The chat at a glance (Open WebUI's chat overview): every message you sent, where earlier
     // turns were summarized for the model, and a jump to each.
     const prompts = (c?.turns ?? []).filter((t) => t.role === 'user' && t.index >= 0);
@@ -271,7 +273,7 @@ export class ChatView {
           .catch(() => (this.changeCount = -1))
           .then(() => this.renderHeader());
       }
-      debugBtn = trigger({ icon: 'tool', label: 'Debug', title: "The session's raw history and usage", chevron: false, onClick: () => openDebug(this.id) });
+      if (showAdvanced.get()) debugBtn = trigger({ icon: 'tool', label: 'Debug', title: "The session's raw history and usage", chevron: false, onClick: () => openDebug(this.id) });
       filesBtn = trigger({ icon: 'folder', label: 'Files', title: 'Browse the files in this folder', chevron: false, onClick: () => openFiles(this.id, workdir.split(/[\\/]/).pop() ?? workdir) });
       if (this.changeCount !== -1) {
         terminalBtn = trigger({ icon: 'terminal', label: 'Terminal', title: 'Background commands in this folder', chevron: false, onClick: () => openTerminal(this.id, workdir.split(/[\\/]/).pop() ?? workdir) });

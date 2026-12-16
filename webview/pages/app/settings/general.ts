@@ -15,9 +15,11 @@ import {
   setFinishSound,
   setFollowStream,
   setFollowUps,
+  changed,
   setTemporaryByDefault,
   temporaryByDefault,
 } from '../core/state';
+import { showAdvanced } from '../core/prefs';
 import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
@@ -144,7 +146,18 @@ export async function renderGeneral(content: HTMLElement) {
     await discordCard(),
     await diagnosticsCard(),
     shortcutsCard(),
-    resetCard()
+    resetCard(),
+    card(
+      row(
+        'Show advanced options',
+        'Shows the token counter in a chat’s header and the Debug panel in Code sessions.',
+        switchInput(showAdvanced.get(), (v) => {
+          showAdvanced.set(v);
+          // Open chats draw their header again.
+          changed();
+        })
+      )
+    )
   );
 }
 
