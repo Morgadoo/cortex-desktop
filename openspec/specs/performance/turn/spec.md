@@ -32,13 +32,24 @@ A change to a state file SHALL be reflected in the next turn that starts after t
 - **WHEN** a skill folder is deleted between two turns
 - **THEN** the second turn does not list that skill
 
-### Requirement: Project digest without opening other chats
-In a project that shares chats, building the digest of the project's other chats SHALL NOT open their conversation files; it SHALL use what was recorded when each of those chats was last saved.
+### Requirement: Sibling cards without opening other chats
+In a project that shares chats, gathering the cards of the project's other chats for a turn SHALL NOT open their conversation files; it SHALL use what was recorded when each of those chats was last saved.
 
-#### Scenario: Digest of eight chats
-- **WHEN** a turn runs in a project with eight other chats and sharing on
+#### Scenario: Cards of eight chats
+- **WHEN** a turn runs in a project with eight other chats that have cards and sharing on
 - **THEN** the turn opens none of those eight conversation files
 
-#### Scenario: Digest reflects the other chat's last answer
-- **WHEN** another chat in the project finishes a turn and then a turn starts in this chat
-- **THEN** this chat's digest contains the start of that other chat's latest answer
+#### Scenario: Cards reflect the other chat's latest card
+- **WHEN** another chat in the project saves a new card and then a turn starts in this chat
+- **THEN** this chat's prompt contains the new card, and preparing the turn reads only that chat's file
+
+### Requirement: The project notebook is read once while unchanged
+Preparing a turn in a project chat SHALL read the project's notebook from the artifact store only when it changed since an earlier turn in the same app session read it, and SHALL find it without reading any manifest that did not change.
+
+#### Scenario: Two turns, no change
+- **WHEN** two turns run in a chat of a project with a notebook and nothing changed between them
+- **THEN** preparing the second turn reads no file of the notebook
+
+#### Scenario: The notebook changed
+- **WHEN** Cortex or the person saves the notebook between two turns
+- **THEN** the second turn's prompt contains the new notebook
