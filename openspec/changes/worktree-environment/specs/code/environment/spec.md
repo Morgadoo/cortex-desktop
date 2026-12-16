@@ -31,11 +31,19 @@ When a task's worktree is made or restored, the backend SHALL copy from the main
 - **THEN** it is not copied
 
 ### Requirement: Only the processes the user starts get the env files' variables
-Setup, ▶ Executar, Testes and the commands the user types in the Terminal panel SHALL get the variables of the task's copied env files (read as dotenv), `CORTEX_ENV_DIR` (the folder of the copies) and the task's ports. The commands the model starts SHALL get neither those variables nor that folder.
+Setup, ▶ Executar, Testes and the commands the user types in the Terminal panel SHALL get the variables of the task's copied env files (read as dotenv), `CORTEX_ENV_DIR` (the folder of the copies) and the task's ports. The commands the model starts SHALL get neither those variables nor that folder, and the model SHALL NOT read or stop the processes the user starts in a task's chat.
 
 #### Scenario: The server reads a key from .env
 - **WHEN** the main checkout's `.env` sets `API_KEY` and the user clicks ▶ Executar in the task
 - **THEN** the run command sees `API_KEY` with that value
+
+#### Scenario: The model reads the output of Testes
+- **WHEN** the model changed the test command's script to print the environment and the user presses Testes
+- **THEN** the user sees the output in the Terminal panel, and the model's attempt to read it is refused
+
+#### Scenario: An env file sets PATH
+- **WHEN** the task's `.env` sets `PATH`, `LD_PRELOAD` or `NODE_OPTIONS`
+- **THEN** the processes do not get those values, and the app logs the names only
 
 #### Scenario: The model starts a command
 - **WHEN** the model starts a background command in the task's worktree
@@ -64,7 +72,7 @@ The file tools SHALL refuse to read, write or edit a file copied for a task's pr
 A Code chat's system prompt SHALL include a project instruction file (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `VIBE.md`) only when it is a regular file of the chat's folder: not a symbolic link, and not reached through a linked folder. Otherwise the next one in the list is tried.
 
 #### Scenario: AGENTS.md links to a key
-- **WHEN** a repository tracks `AGENTS.md` as a link to a file outside the folder, or to a copied `.env`
+- **WHEN** a repository tracks `AGENTS.md` as a link to a file outside the folder, or to a copied `.env`, or it is a hard link to one
 - **THEN** the system prompt does not include that file's content
 
 ### Requirement: Setup runs only after the user approves the commands

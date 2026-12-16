@@ -337,8 +337,9 @@ impl Runner<'_> {
                 .to_string()
         };
         match name {
-            terminal::READ => match self.terminals().get(&arg("id")) {
-                Some(view) if view.conversation_id == self.id => {
+            // Never a command the user started with the task's local settings (`for_model`).
+            terminal::READ => match self.terminals().for_model(&arg("id"), self.id) {
+                Ok(view) => {
                     let chars = arguments
                         .get("chars")
                         .and_then(Value::as_u64)
@@ -356,16 +357,14 @@ impl Runner<'_> {
                         is_error: false,
                     }
                 }
-                _ => fail("There is no background command with that id here."),
+                Err(e) => fail(&e.to_string()),
             },
-            terminal::STOP => match self.terminals().get(&arg("id")) {
-                Some(view) if view.conversation_id == self.id => {
-                    match self.terminals().stop(&view.id) {
-                        Ok(()) => tools::Outcome::ok("Stopped."),
-                        Err(e) => fail(&e.to_string()),
-                    }
-                }
-                _ => fail("There is no background command with that id here."),
+            terminal::STOP => match self.terminals().for_model(&arg("id"), self.id) {
+                Ok(view) => match self.terminals().stop(&view.id) {
+                    Ok(()) => tools::Outcome::ok("Stopped."),
+                    Err(e) => fail(&e.to_string()),
+                },
+                Err(e) => fail(&e.to_string()),
             },
             _ => {
                 // The session's own folder as its scope has it: a folder the chat was not
@@ -412,7 +411,10 @@ impl Runner<'_> {
                 let env = store::load_conversation(self.config_dir, self.id)
                     .map(|c| crate::chat::code::process_env(self.config_dir, &c))
                     .unwrap_or_default();
-                match self.terminals().start(self.id, &dir, &arg("command"), &env) {
+                match self
+                    .terminals()
+                    .start(self.id, &dir, &arg("command"), &env, false)
+                {
                     Ok(id) => {
                         // A moment for the first lines (a server's address, an early error).
                         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;

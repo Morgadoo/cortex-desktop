@@ -391,7 +391,8 @@ pub fn chat_terminal_list(
 }
 
 /// Starts a background command the user typed in the Terminal panel, with the ports and the
-/// env files' variables of the chat's code task.
+/// env files' variables of the chat's code task; in a task's chat its output is kept from the
+/// model, since it may hold them.
 #[tauri::command]
 pub async fn chat_terminal_start(
     app: AppHandle,
@@ -407,7 +408,7 @@ pub async fn chat_terminal_start(
         .ok_or("This conversation has no folder.")?;
     state
         .part::<Terminals>()
-        .start(&conversation_id, &dir, &command, &env)
+        .start(&conversation_id, &dir, &command, &env, !env.is_empty())
         .map_err(String::from)
 }
 

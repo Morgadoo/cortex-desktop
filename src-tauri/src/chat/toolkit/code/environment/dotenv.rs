@@ -120,21 +120,68 @@ pub(super) fn parse(text: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Names an env file may not set: they change what a shell, a loader or an interpreter runs
+/// (the command's own approval would not cover that), or where it looks for its files. Upper
+/// case; compared ignoring case, as Windows does.
+const BLOCKED: &[&str] = &[
+    "PATH",
+    "BASH_ENV",
+    "ENV",
+    "SHELLOPTS",
+    "BASHOPTS",
+    "PS4",
+    "PROMPT_COMMAND",
+    "IFS",
+    "HOME",
+    "SHELL",
+    "ZDOTDIR",
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "PYTHONSTARTUP",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "PERL5OPT",
+    "PERL5LIB",
+    "RUBYOPT",
+    "RUBYLIB",
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "COMSPEC",
+    "PATHEXT",
+];
+/// Prefixes an env file may not set: the loaders' (`LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`), git's
+/// (`GIT_SSH_COMMAND`), bash's exported functions and the app's own.
+const BLOCKED_PREFIXES: &[&str] = &["LD_", "DYLD_", "GIT_", "BASH_FUNC_", "CORTEX_"];
+
+/// Whether an env file may set `key`.
+pub(super) fn allowed(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    !BLOCKED.contains(&upper.as_str()) && !BLOCKED_PREFIXES.iter().any(|p| upper.starts_with(p))
+}
+
 /// The variables of the env files among `copies` (relative paths in `dir`, the task's folder
-/// of copies), in their order, a later file's value winning. `CORTEX_` names are the app's and
-/// are skipped.
+/// of copies), in their order, a later file's value winning. Names that are not [`allowed`]
+/// are dropped, and logged by name only.
 pub(super) fn read(dir: &Path, copies: &[String], named: &[String]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for rel in copies.iter().filter(|rel| is_env_file(rel, named)) {
         let Ok(text) = std::fs::read_to_string(dir.join(rel)) else {
             continue;
         };
+        let mut dropped: Vec<String> = Vec::new();
         for (key, value) in parse(&text) {
-            if key.starts_with("CORTEX_") {
+            if !allowed(&key) {
+                dropped.push(key);
                 continue;
             }
             out.retain(|(k, _)| *k != key);
             out.push((key, value));
+        }
+        if !dropped.is_empty() {
+            log::warn!(
+                "{rel}: not passing {} to the task's processes: an env file may not set them",
+                dropped.join(", ")
+            );
         }
     }
     out

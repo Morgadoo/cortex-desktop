@@ -30,7 +30,9 @@
 - [x] 4.6 Two tasks' terminal processes get different `PORT` values; Run and the user's terminal see the `.env` values, the model's command sees neither them, `CORTEX_ENV_DIR` nor a `.env` file
 - [x] 4.7 Dotenv parsing: comments, `export`, quotes, escapes, multi-line values, bad names; a file's `PORT` does not win over the task's
 - [x] 4.8 Commands with bidirectional, zero-width or other invisible characters are refused; approval follows the hash computed again from the stored commands
-- [x] 4.9 An instruction file that is a link (to a file outside the folder, to `.env`) or behind a linked folder is not put in the prompt
+- [x] 4.9 An instruction file that is a link (to a file outside the folder, to `.env`) or behind a linked folder, a hard link or a FIFO is not put in the prompt; it is opened once with `O_NOFOLLOW` and checked on the open file
+- [x] 4.10 The model's `terminal_read` and `terminal_stop` refuse the user's Run, Tests and typed commands of a task chat; the user's panel shows them
+- [x] 4.11 Env files cannot set `PATH`, `LD_*`, `NODE_OPTIONS` and the other blocked names
 
 ## 5. The interface (design D8)
 

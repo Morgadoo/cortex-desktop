@@ -718,4 +718,17 @@ fn instruction_files_that_are_links_are_not_read() {
         "{text}"
     );
     assert!(!text.contains("sekrit"), "{text}");
+    // A hard link to a secret (a task's copied `.env` in the app's data, say) is refused too,
+    // and so is a FIFO, which is not waited on.
+    std::fs::remove_file(dir.join("VIBE.md")).unwrap();
+    std::fs::hard_link(dir.join(".env"), dir.join("VIBE.md")).unwrap();
+    assert!(!prompt(dir.to_str().unwrap()).contains("sekrit"));
+    std::fs::remove_file(dir.join("VIBE.md")).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(dir.join("VIBE.md"))
+        .status()
+        .is_ok_and(|s| s.success());
+    if made {
+        assert!(!prompt(dir.to_str().unwrap()).contains("<project_instructions>"));
+    }
 }

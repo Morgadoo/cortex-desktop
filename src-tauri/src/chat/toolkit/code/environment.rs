@@ -527,6 +527,7 @@ pub(in crate::chat) fn start(
         &task.worktree,
         &text,
         &task_user_env(&task),
+        true,
     )?;
     if command == TaskCommand::Setup {
         task.environment.setup = SetupState::Started;

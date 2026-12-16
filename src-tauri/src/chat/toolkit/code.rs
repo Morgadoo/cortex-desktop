@@ -86,12 +86,44 @@ pub(crate) fn prompt(dir: &str) -> String {
 }
 
 /// The first of the project's instruction files in `dir` that is a regular file of the folder
-/// itself: not a link, nor reached through a linked folder, so a repository cannot point
-/// `AGENTS.md` at a secret (a key, a task's copied `.env`) and have it put in the prompt.
+/// itself: not a link, nor reached through a linked folder, nor a hard link, so a repository
+/// (or a command the model ran) cannot point `AGENTS.md` at a secret (a key, a task's copied
+/// `.env`) and have it put in the prompt.
 fn instructions(dir: &Path) -> Option<(&'static str, String)> {
     let root = dir.canonicalize().ok()?;
-    INSTRUCTION_FILES.iter().find_map(|name| {
-        let file = root.join(name);
+    INSTRUCTION_FILES
+        .iter()
+        .find_map(|name| Some((*name, read_instructions(&root, name)?)))
+}
+
+/// `name` under the canonical folder `root`, when it is a plain file of it. The folders on the
+/// way must be real ones; on Unix the file is then opened once without following a final link
+/// (`O_NOFOLLOW`) and the open file itself is checked and read: a regular file with no other
+/// name (a hard link to a secret has two), so nothing can be swapped in between the check and
+/// the read. Elsewhere the path is checked, then read.
+fn read_instructions(root: &Path, name: &str) -> Option<String> {
+    use std::io::Read as _;
+    let file = root.join(name);
+    let parent = file.parent()?;
+    if parent.canonicalize().ok()? != parent {
+        return None;
+    }
+    #[cfg(unix)]
+    let handle = {
+        use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+        let handle = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&file)
+            .ok()?;
+        let meta = handle.metadata().ok()?;
+        if !meta.file_type().is_file() || meta.nlink() != 1 || meta.len() > INSTRUCTION_BYTES {
+            return None;
+        }
+        handle
+    };
+    #[cfg(not(unix))]
+    let handle = {
         let meta = std::fs::symlink_metadata(&file).ok()?;
         let plain = meta.file_type().is_file()
             && meta.len() <= INSTRUCTION_BYTES
@@ -99,9 +131,14 @@ fn instructions(dir: &Path) -> Option<(&'static str, String)> {
         if !plain {
             return None;
         }
-        let text = crate::chat::at_rest::read_to_string(&file).ok()?;
-        Some((*name, text))
-    })
+        std::fs::File::open(&file).ok()?
+    };
+    let mut bytes = Vec::new();
+    handle
+        .take(INSTRUCTION_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    String::from_utf8(bytes).ok()
 }
 
 fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {

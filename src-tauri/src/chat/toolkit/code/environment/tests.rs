@@ -306,8 +306,48 @@ fn only_the_users_processes_get_the_env_files_variables() {
         .all(|(k, _)| k == "PORT" || k.starts_with("CORTEX_PORT")));
     assert!(!format!("{model:?}").contains("sekrit"));
     assert!(!format!("{model:?}").contains("task-files"));
-    // A file's PORT does not override the task's.
+    // Names that change what a shell, loader or interpreter runs are dropped.
     let store = PathBuf::from(task.environment.files.as_ref().unwrap());
+    std::fs::write(
+        store.join(".env"),
+        "API_KEY=k\nPATH=/evil\nLD_PRELOAD=/evil.so\ndyld_insert_libraries=x\nBASH_ENV=/e\n\
+         ENV=/e\nSHELLOPTS=xtrace\nBASHOPTS=x\nPS4=$(x)\nNODE_OPTIONS=--require=/e\n\
+         PYTHONSTARTUP=/e\nPYTHONPATH=/e\nPERL5OPT=-Me\nRUBYOPT=-re\nGIT_SSH_COMMAND=x\n\
+         IFS=x\nHOME=/e\nSHELL=/e\nCORTEX_ENV_DIR=/e\nDATABASE_URL=postgres://x\n",
+    )
+    .unwrap();
+    let names: Vec<String> = user_env(&w.config, &chat)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect();
+    for kept in ["API_KEY", "DATABASE_URL", "LOCAL", "S"] {
+        assert!(names.iter().any(|n| n == kept), "{kept} was dropped");
+    }
+    for name in &names {
+        assert!(
+            dotenv::allowed(name) || name.starts_with("CORTEX_") || name == "PORT",
+            "{name} was passed"
+        );
+    }
+    assert_eq!(
+        user_env(&w.config, &chat)
+            .iter()
+            .find(|(k, _)| k == "CORTEX_ENV_DIR")
+            .map(|(_, v)| v.clone()),
+        task.environment.files.clone(),
+        "a file cannot move the folder"
+    );
+    for bad in [
+        "PATH",
+        "Path",
+        "LD_LIBRARY_PATH",
+        "GIT_DIR",
+        "BASH_FUNC_x%%",
+        "HOME",
+    ] {
+        assert!(!dotenv::allowed(bad), "{bad}");
+    }
+    // A file's PORT does not override the task's.
     std::fs::write(store.join(".env.local"), "PORT=3000\nCORTEX_PORT=1\n").unwrap();
     let user = user_env(&w.config, &chat);
     let ports: Vec<_> = user.iter().filter(|(k, _)| k == "PORT").collect();
@@ -602,6 +642,7 @@ async fn two_tasks_processes_get_different_ports() {
             &first.worktree,
             "echo typed $PORT $API_KEY",
             &user_env(&w.config, &w.chat(&first)),
+            true,
         )
         .unwrap();
     let models = terminals
@@ -610,6 +651,7 @@ async fn two_tasks_processes_get_different_ports() {
             &first.worktree,
             "echo model $PORT [$API_KEY] [$CORTEX_ENV_DIR] [$(cat .env 2>&1)]",
             &process_env(&w.config, &w.chat(&first)),
+            false,
         )
         .unwrap();
     let output = |id: &str| terminals.get(id).map(|v| v.output).unwrap_or_default();
@@ -651,6 +693,13 @@ async fn two_tasks_processes_get_different_ports() {
         "{model}"
     );
     assert!(!model.contains("sekrit"), "{model}");
+    // The model cannot read what the user's Run, Tests or typed command printed (a test changed
+    // to `printenv` would print the keys); it reads its own command.
+    let chat = &first.conversations[0];
+    for id in [&ids[0], &typed] {
+        assert!(terminals.for_model(id, chat).is_err(), "{id}");
+    }
+    assert!(terminals.for_model(&models, chat).is_ok());
     // Starting the setup marks it as started.
     start(
         &w.config,
