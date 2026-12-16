@@ -19,7 +19,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
 | ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
 | ⏳ | **R1.2 cache do estado do turno** | branch `feat/turn-state-cache` | Em implementação; meta: 0 leituras num turno sem mudanças, p95 ≤ 2,5 ms. |
-| ⏳ | **R1.3 streaming incremental** | branch `feat/incremental-streaming-render` | Em implementação; meta: p95 ≤ 4 ms por fotograma; corrige o aviso "Sem resposta". |
+| ⏳ | **R2.1 esquema das definições, R2.5 lista de modelos, R2.13 cabeçalho dos artefactos, R2.15 exportar Word e PDF** | branches `feat/<nome>` | Em implementação. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
@@ -56,6 +56,9 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | **R1.1 medições de base** (turno 12,6 ms p95, 135 leituras; fotograma 12 ms p95) | PR #32 |
 | 2026-12-16 | **R1.7 diagramas sem Internet, apps sem rede** | PR #34 |
 | 2026-12-16 | **R1.8 registo das páginas lidas** | PR #35 |
+| 2026-12-16 | **R1.3 streaming incremental** (fotograma 12 → 1 ms p95; barra lateral 1001 → 1 redesenho) | PR #37 |
+| 2026-12-16 | **R2.4 perfis de modelo** (Rápido, Equilibrado, Inteligente, Privado) | PR #38 |
+| 2026-12-16 | **R2.11 armazém de artefactos**, cifrado por defeito (B5) | PR #39 |
 
 ## Bloqueado ou à espera
 
@@ -128,6 +131,10 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **Ecrã de testes partilhado:** a app só abre uma instância de cada vez; vários agentes a testar ao mesmo tempo atropelam-se. Testes na app passam a ser feitos um de cada vez.
 
 - **Seguimentos da R1:** a viagem automática de desempenho precisa de `tauri-driver`, `WebKitWebDriver` e `dbus-launch` (não estão na toolbox). As apps ainda carregam scripts de três CDNs até haver bibliotecas próprias (R2/R8). `npm audit`: 3 avisos baixos do katex dentro do mermaid e do marp (resolve com marp-core 5 ou mermaid 12). Teste sem rede física, exportação SVG/PNG e tema escuro dos diagramas por fazer.
+
+- **R2.11, a saber:** o armazém de artefactos é sempre cifrado (B5), mesmo com o interruptor global desligado; a app cria a chave no porta-chaves do sistema no primeiro arranque (já criou uma neste PC). Desligar o interruptor já não apaga a chave. Os blobs têm o nome do hash simples (não com chave, como dizia D7): quem tiver a pasta consegue confirmar se lá está um ficheiro que já conhece, mas não lê conteúdos.
+- **Teste instável:** `script_tools::tests::an_unreadable_record_takes_no_tool_for_never_signed` falhou uma vez com o PC carregado e passa sozinho. Investigar.
+- **Dependências do `npm`:** depois de fundir algo que mexe no `package.json`, correr `npm ci --ignore-scripts` no checkout principal antes de copiar `node_modules` para worktrees novas.
 
 ## Perguntas em aberto
 
