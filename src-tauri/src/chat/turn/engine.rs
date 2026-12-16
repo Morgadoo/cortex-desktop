@@ -538,7 +538,7 @@ fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Con
         Ok(c) => c,
         Err(_) => {
             let mut c = Conversation::new(id.to_string(), request.project_id.clone(), None);
-            c.workdir = request.workdir.clone().filter(|d| !d.trim().is_empty());
+            crate::chat::code::set_workdir(&mut c, request.workdir.as_deref());
             c.folders = request.folders.clone();
             c.agent_id = request.agent_id.clone();
             c.temporary = request.temporary;

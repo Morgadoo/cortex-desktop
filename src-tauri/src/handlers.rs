@@ -174,6 +174,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_recover_conversation,
         crate::chat::commands::chat_refresh_openapi_server,
         crate::chat::commands::chat_remember_files,
+        crate::chat::commands::chat_remove_worktree,
         crate::chat::commands::chat_reset_agent_env,
         crate::chat::commands::chat_restore_canvas,
         crate::chat::commands::chat_restore_conversation,

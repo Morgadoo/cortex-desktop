@@ -176,6 +176,7 @@ export type Command =
   | 'chat_recover_conversation'
   | 'chat_refresh_openapi_server'
   | 'chat_remember_files'
+  | 'chat_remove_worktree'
   | 'chat_reset_agent_env'
   | 'chat_restore_canvas'
   | 'chat_restore_conversation'

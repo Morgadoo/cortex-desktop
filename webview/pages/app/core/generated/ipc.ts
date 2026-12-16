@@ -128,6 +128,11 @@ export type Capabilities = { requested: Array<Capability>, granted: Array<Capabi
 export type Capability = "storage" | "model" | `connection:${string}`;
 
 /**
+ * Which changes the Changes panel shows.
+ */
+export type ChangesMode = "uncommitted" | "branch";
+
+/**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
 export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
@@ -595,6 +600,11 @@ checksKey: boolean, };
 export type Relation = "transformed" | "summarized" | "translated" | "excerpted" | "copied";
 
 /**
+ * What removing a worktree did, or why it did not.
+ */
+export type Removal = { "kind": "removed", snapshot: string | null, } | { "kind": "atRisk", uncommitted: number, unpushed: number, };
+
+/**
  * Hints for the viewer; never needed to read the content.
  */
 export type Render = { renderer: Slug, theme?: string, 
@@ -892,4 +902,27 @@ export type Workflow = { production?: LiveWorkflow, id: string, name: string, de
  * Ships with the app; editing one saves a copy of your own.
  */
 builtin: boolean, };
+
+/**
+ * Where a Code chat's worktree came from, so its branch can be reviewed against its start and the
+ * worktree removed without touching the repository's main checkout. Worked out from git by the
+ * backend, never taken from the page. R3.2 moves these into the code task.
+ */
+export type Worktree = { 
+/**
+ * The folder of the repository's main checkout.
+ */
+repo: string, 
+/**
+ * The worktree's branch (`HEAD` when it was detached).
+ */
+branch: string, 
+/**
+ * The commit the branch started from: the left side of the branch diff.
+ */
+baseCommit: string, 
+/**
+ * The folder was removed ("Remove worktree"); the branch and its commits are kept.
+ */
+removed: boolean, };
 
