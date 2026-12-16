@@ -4,7 +4,7 @@
 
 Roadmap phase **R2 (Simples e avançado)**, package R2.1. Report 02 §5.4 (phase 2, "Esquema declarativo de definições (Rust → ts-rs)") and §5.2 ("As definições são declaradas uma vez, num esquema, e daí saem o diálogo, o índice de pesquisa, `cortex-desktop config` e os modos simples e avançado"); report 04 M2 and §3.5.
 
-Today the settings dialog's sections (`SECTIONS`) and its search index (`SETTINGS_INDEX`, 61 entries) are two hand-written lists in `webview/pages/app/settings/index.ts`. Nothing says which settings are basic and which advanced, so R2.2 (`settings-basic-advanced`), which splits the dialog into Básico and Avançado behind "Mostrar opções avançadas", has nothing to read the split from. The canonical vision fixes Básico at four sections and about fifteen settings; to get there, every setting needs a declared section and level first.
+Today the settings dialog's sections (`SECTIONS`) and its search index (`SETTINGS_INDEX`, 60 entries) are two hand-written lists in `webview/pages/app/settings/index.ts`. Nothing says which settings are basic and which advanced, so R2.2 (`settings-basic-advanced`), which splits the dialog into Básico and Avançado behind "Mostrar opções avançadas", has nothing to read the split from. The canonical vision fixes Básico at four sections and about fifteen settings; to get there, every setting needs a declared section and level first.
 
 ## What Changes
 
@@ -25,7 +25,7 @@ None.
 
 ## Impact
 
-- New `src-tauri/src/settings/schema.rs` (settings/ module of the app crate), compiled for tests and the `typescript` feature only until something in Rust reads it.
+- New `src-tauri/src/settings/schema.rs` (settings/ module of the app crate), compiled for tests only (the export runs as a test) until something in the app reads it.
 - `scripts/generate-types.sh` (writes and checks `core/generated/settings.ts`), `scripts/ui-strings.mjs` (reads the labels and keywords from the generated schema, so the catalogue keeps them).
 - Webview: `settings/index.ts` (no more hand-written lists), new `settings/schema.ts` and `settings/schema.test.ts`, generated `core/generated/ipc.ts` and `core/generated/settings.ts`.
 - No new user-facing strings; the translation catalogue is unchanged.

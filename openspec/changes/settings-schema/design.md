@@ -4,7 +4,7 @@
 
 See proposal.md for why. Current behaviour, `master` at `ee42746`:
 
-- `webview/pages/app/settings/index.ts` holds `SECTIONS` (six sections: Profile, Providers & models, Audio in the group "General settings"; Permissions, General, Appearance in "App settings", each with an icon) and `SETTINGS_INDEX` (61 `[label, section, keywords]` triples). The search box filters the index by every typed word against `label + keywords`; a hit opens its section and scrolls to the first card heading or row label that starts with the hit's label, then flashes it.
+- `webview/pages/app/settings/index.ts` holds `SECTIONS` (six sections: Profile, Providers & models, Audio in the group "General settings"; Permissions, General, Appearance in "App settings", each with an icon) and `SETTINGS_INDEX` (60 `[label, section, keywords]` triples). The search box filters the index by every typed word against `label + keywords`; a hit opens its section and scrolls to the first card heading or row label that starts with the hit's label, then flashes it.
 - Each section is drawn by its own function (`renderProfile`, `renderProviders`, …); cards are built by hand with `card`, `row` and `switchInput`.
 - Setting values live in several places: device and account settings (`src-tauri/src/settings.rs`), chat files in Rust (browser preferences, diagnostics preferences), and the window's local storage (`core/prefs.ts`, `core/state.ts`, `theme/`).
 - One card is already advanced-only: "Model profiles" (R2.4), drawn by `settings/providers.ts` only while `prefs.showAdvanced` is on.
@@ -51,7 +51,7 @@ pub const SCHEMA: SettingsSchema = …;
 - The setting order is the order of today's search index, which is the order the search lists hits in.
 - Levels follow report 04 §1.5 and §3.5: "Essencial" is `basic`; "Avançado", "Programador" and "Remover ou fundir" are `advanced`; where §3.5 overrides §1.5 ("Sugerir perguntas seguintes" goes to Avançado) §3.5 wins. That gives 14 basic settings, close to the canonical "cerca de 15". Nothing reads the level in this package.
 
-Layer: `settings/` of the app crate (docs/architecture.md, "The rest of the app crate"); it depends on nothing but `serde` and its own constants. Since nothing in the app reads it yet, the module is compiled under `#[cfg(any(test, feature = "typescript"))]` rather than carrying dead code into the binary; R2.2 or `cortex-desktop config` lifts the gate when they read it in Rust.
+Layer: `settings/` of the app crate (docs/architecture.md, "The rest of the app crate"); it depends on nothing but `serde` and its own constants. Since nothing in the app reads it yet (the export runs as a test, D2), the module is compiled under `#[cfg(test)]` rather than carrying dead code into the binary; R2.2 or `cortex-desktop config` lifts the gate when they read it in Rust.
 
 ### D2. Export: types through ts-rs, values through a generated module
 
@@ -81,7 +81,7 @@ A pure module (no DOM), so its behaviour is unit-tested:
 
 ### D4. The translation catalogue keeps the same strings
 
-`scripts/ui-strings.mjs` excludes `core/generated/` because it held only type declarations. It now also reads `core/generated/settings.ts` (the one generated file with interface text), and treats the schema's code-valued keys (`section`, `level`, `options`, `default`) as code like `id` and `icon`. Labels, group headings and keywords stay in the catalogue, so `catalog.json` and the five translation files do not change; `node scripts/ui-strings.mjs --check` proves it.
+`scripts/ui-strings.mjs` excludes `core/generated/` because it held only type declarations. It now also reads `core/generated/settings.ts` (the one generated file with interface text). The schema's code values (ids, section and level names, icon names, choice options) are lower-case identifiers, which the scanner already takes for code, so no new rule is needed. Labels, group headings and keywords stay in the catalogue, so `catalog.json` and the five translation files do not change; `node scripts/ui-strings.mjs --check` proves it.
 
 ### D5. Tests
 
