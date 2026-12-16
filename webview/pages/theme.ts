@@ -5,10 +5,13 @@
  * first paint.
  */
 import { isDark, THEME_KEY, themePref } from './app/theme/stored-theme';
+import { syncWindowTheme } from './app/theme/window-theme';
 
 (function () {
   const apply = () => {
-    document.documentElement.dataset.theme = isDark(themePref.get()) ? 'dark' : 'light';
+    const theme = themePref.get();
+    document.documentElement.dataset.theme = isDark(theme) ? 'dark' : 'light';
+    syncWindowTheme(theme);
   };
 
   apply();
