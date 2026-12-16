@@ -9,6 +9,7 @@ export type SettingId =
   | "launch-at-startup"
   | "suggest-follow-ups"
   | "autocomplete-as-you-type"
+  | "i-m-a-programmer"
   | "sync-between-devices"
   | "set-up-again"
   | "language"
@@ -186,6 +187,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Autocomplete as you type",
       keywords: "autocomplete suggest complete typing tab continuation",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "i-m-a-programmer",
+      section: "profile",
+      level: "advanced",
+      label: "I’m a programmer",
+      keywords: "programmer developer coding code repository git sidebar",
       value: {
         type: "switch",
         default: false

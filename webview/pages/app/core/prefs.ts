@@ -112,7 +112,7 @@ export const workdir = textPref('workdir');
 export const showAdvanced = flag('cortex.showAdvanced', false);
 
 /**
- * "I'm a programmer", from the welcome's last step: off by default. The sidebar shows the Code
- * entry when it is on (roadmap R2.7); the welcome only stores it.
+ * "I'm a programmer", from the welcome's last step or Settings → Profile: off by default. The
+ * sidebar and Ctrl+K show the Code pillar when it is on (`core/pillars.ts → codeVisible`).
  */
 export const programmer = flag('cortex.programmer', false);

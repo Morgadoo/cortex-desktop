@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { cwd } from 'node:process';
 import test from 'node:test';
-import { BOTTOM_ENTRIES, codeVisible, isLibraryPage, navEntries, PILLARS, pillarOf, pillarView, type ChatPlace, type NavConditions } from './pillars';
+import { BOTTOM_ENTRIES, codeSessionCount, codeVisible, isLibraryPage, navEntries, palettePillars, PILLARS, pillarOf, pillarView, type ChatPlace, type NavConditions } from './pillars';
 import { back, forward, navigate, state } from './state';
 
 const FRESH: NavConditions = { advanced: false, programmer: false, codeSessions: 0 };
@@ -31,6 +31,48 @@ test('Code shows with advanced options, "I\'m a programmer" or a Code session, i
   }
   assert.equal(codeVisible(FRESH), false);
   assert.deepEqual([...PILLARS], ['chat', 'projects', 'code', 'agents']);
+});
+
+test("R2.7: Code shows in exactly the canon's three ways, each on its own", () => {
+  // Advanced options, "I'm a programmer", a repository opened (a Code session): each alone.
+  assert.equal(codeVisible({ ...FRESH, advanced: true }), true);
+  assert.equal(codeVisible({ ...FRESH, programmer: true }), true);
+  assert.equal(codeVisible({ ...FRESH, codeSessions: codeSessionCount([{ workdir: '/home/me/repo' }]) }), true);
+  // None of them: hidden, whatever chats exist outside Code.
+  assert.equal(codeVisible({ ...FRESH, codeSessions: codeSessionCount([{ workdir: null }, {}, { workdir: '' }]) }), false);
+});
+
+test('a Code session is a chat with a working folder, archived or not', () => {
+  const chats = [
+    { workdir: '/home/me/repo', archived: true },
+    { workdir: null, archived: false },
+    { workdir: '/home/me/notes', archived: false },
+  ];
+  assert.equal(codeSessionCount(chats), 2);
+  assert.equal(codeSessionCount(chats.slice(0, 1)), 1);
+  assert.equal(codeSessionCount([]), 0);
+});
+
+test('Ctrl+K offers the pillars the sidebar shows: no Code while its entry is hidden', () => {
+  assert.deepEqual(palettePillars(FRESH, 'chat'), ['chat', 'projects', 'agents']);
+  for (const c of [
+    { ...FRESH, advanced: true },
+    { ...FRESH, programmer: true },
+    { ...FRESH, codeSessions: 3 },
+  ]) {
+    assert.deepEqual(palettePillars(c, 'agents'), ['chat', 'projects', 'code', 'agents'], JSON.stringify(c));
+  }
+  // Reached by its shortcut, Code is the pillar in use and the palette offers it too.
+  assert.deepEqual(palettePillars(FRESH, 'code'), ['chat', 'projects', 'code', 'agents']);
+  for (const current of PILLARS) for (const c of [FRESH, { ...FRESH, programmer: true }]) assert.deepEqual(palettePillars(c, current), navEntries(c, current).pillars);
+});
+
+test('Ctrl+K builds its pillar actions from the same conditions as the sidebar', () => {
+  const read = (file: string) => readFileSync(join(cwd(), 'webview/pages/app/shell', file), 'utf8');
+  assert.match(read('search.ts'), /palettePillars\(navConditions\(\), state\.pillar\)/);
+  assert.match(read('sidebar.ts'), /navEntries\(navConditions\(\), state\.pillar\)/);
+  // No pillar action listed by hand next to them.
+  assert.ok(!read('search.ts').includes("openPillar('code')"));
 });
 
 test('Code shows while it is the pillar in use, even when its entry would be hidden', () => {

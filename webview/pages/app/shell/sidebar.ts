@@ -8,13 +8,12 @@ import { newAgent, orgOrder } from '../pages/agents';
 import { agentName, avatar } from '../pages/agent-list';
 import { back, forward, type Page } from '../core/state';
 import { isLibraryPage, navEntries, type BottomEntry, type Pillar } from '../core/pillars';
-import { programmer, showAdvanced } from '../core/prefs';
 import { menuKey } from '../ui/menu-keys';
 import { call, shown } from '../core/call';
 import { openWhatsNew, renderFooter } from './footer';
 import { renderConversations } from './chat-list';
 import { renderProjects } from './projects';
-import { newChat, openPillar, sidebar } from './nav';
+import { navConditions, newChat, openPillar, sidebar } from './nav';
 import { openSearchMode } from '../chat/searchmode';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -134,7 +133,7 @@ function draw() {
     h('button', { class: 'icon-btn', title: 'Search conversations (Ctrl+K)', on: { click: openSearch } }, icon('search', 18))
   );
 
-  const entries = navEntries({ advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: state.conversations.filter((c) => c.workdir).length }, state.pillar);
+  const entries = navEntries(navConditions(), state.pillar);
   // A pillar is the current place unless a page outside the pillars (Library's, Connections) is shown.
   const outside = isLibraryPage(v) || isPage('connections');
   const pillarActive = (p: Pillar) => !outside && state.pillar === p;

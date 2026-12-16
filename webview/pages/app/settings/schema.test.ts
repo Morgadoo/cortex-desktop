@@ -5,7 +5,7 @@ import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault 
 import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
-import { showAdvanced } from '../core/prefs';
+import { programmer, showAdvanced } from '../core/prefs';
 import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
@@ -122,4 +122,25 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   // Off on a new install (the canonical vision).
   assert.equal(declared('show-advanced-options'), showAdvanced.get());
   assert.equal(showAdvanced.get(), false);
+  // The welcome's switch, offered again in Profile (R2.7): off until the user says so.
+  assert.equal(declared('i-m-a-programmer'), programmer.get());
+  assert.equal(programmer.get(), false);
+});
+
+test('the search also finds a setting by its label or keywords in the interface language', () => {
+  const pt: Record<string, string> = {
+    'I’m a programmer': 'Sou programador',
+    'programmer developer coding code repository git sidebar': 'programador desenvolvedor programação código repositório git barra lateral',
+  };
+  const translated = (text: string) => pt[text] ?? null;
+  assert.deepEqual(
+    searchSettings('programador', translated).map((s) => s.id),
+    ['i-m-a-programmer']
+  );
+  assert.deepEqual(
+    searchSettings('sou programador', translated).map((s) => s.id),
+    ['i-m-a-programmer']
+  );
+  // English still works with the interface in another language.
+  assert.ok(searchSettings('programmer', translated).some((s) => s.id === 'i-m-a-programmer'));
 });

@@ -9,13 +9,22 @@ import { openSettings } from '../settings/index';
 import { changed, navigate, state } from '../core/state';
 import { openLibrary } from '../core/library';
 import { openConnections } from '../core/connections';
-import { newChat, openPillar } from './nav';
+import { navConditions, newChat, openPillar } from './nav';
+import { palettePillars, type Pillar } from '../core/pillars';
 import { showAdvanced } from '../core/prefs';
 import { openArchived } from './chat-list';
 import { openWhatsNew } from './footer';
 
 // ---------------------------------------------------------------------------------------------
 // Search
+
+/** How Ctrl+K names each pillar's action, with its default shortcut. */
+const PILLAR_ACTION: Record<Pillar, { label: string; icon: string; keys: string }> = {
+  chat: { label: 'Chat', icon: 'chat', keys: 'Ctrl+Shift+1' },
+  projects: { label: 'Projects', icon: 'folder', keys: 'Ctrl+Shift+2' },
+  code: { label: 'Code', icon: 'code', keys: 'Ctrl+Shift+3' },
+  agents: { label: 'Agents', icon: 'user', keys: 'Ctrl+Shift+4' },
+};
 
 /** Opens a chat and scrolls to one of its messages once it is on screen. */
 function openAt(id: string, index: number) {
@@ -64,11 +73,8 @@ export function openSearch() {
     };
     const actions: { label: string; icon: string; keys?: string; run: () => void }[] = [
       { label: 'New chat', icon: 'plus', keys: 'Ctrl+N', run: newChat },
-      // The pillars (`core/pillars.ts`); R2.7 decides when Code is offered.
-      { label: 'Chat', icon: 'chat', keys: 'Ctrl+Shift+1', run: () => openPillar('chat') },
-      { label: 'Projects', icon: 'folder', keys: 'Ctrl+Shift+2', run: () => openPillar('projects') },
-      { label: 'Code', icon: 'code', keys: 'Ctrl+Shift+3', run: () => openPillar('code') },
-      { label: 'Agents', icon: 'user', keys: 'Ctrl+Shift+4', run: () => openPillar('agents') },
+      // The pillars the sidebar shows (`core/pillars.ts`): no Code while its entry is hidden.
+      ...palettePillars(navConditions(), state.pillar).map((p) => ({ ...PILLAR_ACTION[p], run: () => openPillar(p) })),
       {
         label: showAdvanced.get() ? 'Hide advanced options' : 'Show advanced options',
         icon: 'settings',
