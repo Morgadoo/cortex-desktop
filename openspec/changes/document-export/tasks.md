@@ -15,9 +15,9 @@
 
 ## 3. Command and window
 
-- [ ] 3.1 `chat_export_document` in `commands/exports_commands.rs` (design D6); regenerate `handlers.rs` and the TypeScript types
-- [ ] 3.2 `webview/pages/app/canvas/document-export.ts` (entries as data, menu button) and the one-place change in `canvas.ts`; toasts
-- [ ] 3.3 Translate the new strings (`node scripts/ui-strings.mjs`, then pt, es, fr, de, ar); `npm run check:i18n`
+- [x] 3.1 `chat_export_document` in `commands/exports_commands.rs` (design D6); regenerate `handlers.rs` and the TypeScript types
+- [x] 3.2 `webview/pages/app/canvas/document-export.ts` (entries as data, menu button) and the one-place change in `canvas.ts`; toasts
+- [x] 3.3 Translate the new strings (`node scripts/ui-strings.mjs`, then pt, es, fr, de, ar); `npm run check:i18n`
 
 ## 4. Verification in the app
 

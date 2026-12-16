@@ -189,6 +189,38 @@ pub async fn chat_export_canvas(app: AppHandle, id: String) -> Result<bool, Stri
     Ok(true)
 }
 
+/// Exports a document to Word or PDF, to a file the user picks, and records the export in its
+/// envelope. `None` when the user cancels.
+#[tauri::command]
+pub async fn chat_export_document(
+    app: AppHandle,
+    id: String,
+    format: crate::chat::document_export::DocumentFormat,
+) -> Result<Option<crate::chat::document_export::DocumentExport>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let dir = config_dir(&app)?;
+    let title = crate::chat::document_export::title(&dir, &id)?;
+    let ext = format.extension();
+    let Some(path) = crate::support::dialogs::save_file(
+        app.dialog()
+            .file()
+            .set_file_name(format!("{}.{ext}", sanitize_file_name(&title)))
+            .add_filter(format.filter(), &[ext]),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::document_export::export_to(&dir, &id, format, &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(Some)
+    .map_err(String::from)
+}
+
 /// A diagnostics file for a bug report: versions, platform, settings and counts, never what was
 /// said, typed or stored. Saved where the user picks.
 #[tauri::command]

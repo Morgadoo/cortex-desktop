@@ -95,6 +95,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_export_conversation,
         crate::chat::commands::chat_export_conversation_json,
         crate::chat::commands::chat_export_diagnostics,
+        crate::chat::commands::chat_export_document,
         crate::chat::commands::chat_export_skill_catalog,
         crate::chat::commands::chat_extraction,
         crate::chat::commands::chat_favicon,

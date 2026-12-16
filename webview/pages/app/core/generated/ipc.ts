@@ -244,6 +244,20 @@ export type Derivation = { artifactId: Uuid7, versionId: Uuid7, contentHash: Con
 tool?: string, };
 
 /**
+ * What the window is told after an export.
+ */
+export type DocumentExport = { 
+/**
+ * Characters the PDF's fonts could not show, written as `?`; always 0 for Word.
+ */
+replaced: number, };
+
+/**
+ * The formats a document exports to.
+ */
+export type DocumentFormat = "docx" | "pdf";
+
+/**
  * The text encoding of a text source; UTF-8 is the only one.
  */
 export type Encoding = "utf-8";

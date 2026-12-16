@@ -17,6 +17,8 @@ import { appUrl } from './app-files';
 import { appCodeText, appFrame, codeView, openAppWindow } from './app-view';
 import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, reviewActions, reviewOf, type View } from './artifact-model';
 import { diffView } from './changes';
+// Adds Word and PDF to the document Export menu.
+import './document-export';
 import { diagramFrame, exportDiagram, isMarp } from './diagrams';
 import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
