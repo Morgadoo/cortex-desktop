@@ -1,0 +1,259 @@
+"""The project page (roadmap R4.1), as a user drives it, with no model: creating a project opens its
+page; its tabs switch by click and from the keyboard, and Back and Forward walk them; the
+instructions are edited and saved on the page; a fact added on the Memories tab applies to the
+project only; the Chats tab lists the project's chats and no other; New chat starts one in it.
+
+    python3 projects.py OUT
+
+The profile is seeded before the app starts (seed() below): a project "Lisbon trip" with two chats,
+a project "Work" with one, and one chat in no project, written as the app writes them (plain JSON;
+a fresh profile has no encryption at rest). Each step prints `pass` or `FAIL`, with a screenshot
+after it in OUT."""
+import json
+import os
+import pathlib
+import sys
+import time
+
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+from common import connect, screenshot, wait_for
+
+OUT = pathlib.Path(sys.argv[1])
+results = []
+
+TRIP, WORK = "lisbon-trip", "work"
+CHATS = [  # id, title, project, updated
+    ("trip-hotels", "Hotels in Alfama", TRIP, "2026-05-02T10:00:00Z"),
+    ("trip-food", "Where to eat", TRIP, "2026-05-01T10:00:00Z"),
+    ("work-budget", "Q3 budget", WORK, "2026-05-03T10:00:00Z"),
+    ("loose", "A chat in no project", None, "2026-05-04T10:00:00Z"),
+]
+
+
+def seed():
+    """The projects and chats the Chats tab is checked against, in the test profile run.sh made."""
+    home = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop" / "chat"
+    (home / "conversations").mkdir(parents=True, exist_ok=True)
+    project = lambda pid, name: {"id": pid, "name": name, "instructions": "", "tone": "", "icon": "", "libraryId": None, "shareChats": True}
+    (home / "projects.json").write_text(json.dumps([project(TRIP, "Lisbon trip"), project(WORK, "Work")]))
+    for cid, title, pid, updated in CHATS:
+        chat = {"schema": 2, "id": cid, "title": title, "projectId": pid, "createdAt": updated, "updatedAt": updated, "messages": []}
+        (home / "conversations" / f"{cid}.json").write_text(json.dumps(chat))
+
+
+seed()
+d = connect()
+js = d.execute_script
+
+
+def step(name):
+    def wrap(fn):
+        try:
+            detail = fn() or ""
+            results.append((name, "pass", detail))
+        except Exception as e:  # noqa: BLE001 — a journey reports, it does not raise
+            results.append((name, "FAIL", f"{type(e).__name__}: {str(e)[:300]}"))
+        print(f"{results[-1][1]:5} projects: {name}: {results[-1][2]}", flush=True)
+        try:
+            screenshot(d, OUT / f"projects-{len(results):02d}.png")
+        except Exception:  # noqa: BLE001
+            pass
+        return fn
+    return wrap
+
+
+def invoke(command, args=None):
+    """A backend command, to check what the page shows against the record."""
+    d.set_script_timeout(30)
+    out = d.execute_async_script(
+        "const done = arguments[arguments.length - 1];"
+        "window.__TAURI__.core.invoke(arguments[0], arguments[1]).then(done, (e) => done({ error: String(e) }));",
+        command, args or {})
+    assert not (isinstance(out, dict) and "error" in out), out
+    return out
+
+
+def click(text, scope="body"):
+    """The last visible button reading `text` inside the last `scope`."""
+    ok = js("""const scopes = [...document.querySelectorAll(arguments[1])]; const scope = scopes[scopes.length - 1];
+               const b = scope && [...scope.querySelectorAll('button')].filter((b) => b.offsetParent && b.textContent.trim() === arguments[0]).pop();
+               if (!b || b.disabled) return false; b.scrollIntoView({ block: 'center' }); b.click(); return true;""", text, scope)
+    assert ok, f"no button {text!r} in {scope}"
+
+
+def heading():
+    return js("return document.querySelector('.project-page h1')?.textContent || ''")
+
+
+def tabs():
+    return js("return [...document.querySelectorAll('.project-tabs [role=tab]')].map(t => t.dataset.tab)")
+
+
+def selected():
+    return js("return document.querySelector('.project-tabs [aria-selected=true]')?.dataset.tab || ''")
+
+
+def focused():
+    return js("return document.activeElement?.dataset?.tab || ''")
+
+
+def press(key):
+    d.switch_to.active_element.send_keys(key)
+    time.sleep(0.4)
+
+
+def chat_rows():
+    return js("return [...document.querySelectorAll('.project-chat-row .project-chat-title')].map(e => e.textContent)")
+
+
+state = {}
+
+
+@step("creating a project opens its page")
+def _():
+    js("document.querySelector(\".sidebar [data-nav='projects']\").click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.projects-page')"), 10), "the Projects page did not open"
+    click("New project", ".projects-page")
+    assert wait_for(lambda: js("return !!document.querySelector('.modal input')"), 10), "no name prompt"
+    box = d.find_element(By.CSS_SELECTOR, ".modal input")
+    box.send_keys("Garden plans")
+    box.send_keys(Keys.RETURN)
+    assert wait_for(lambda: heading() == "Garden plans", 10), f"the page shows {heading()!r}"
+    assert tabs() == ["notebook", "decisions", "files", "chats", "memories"], tabs()
+    assert selected() == "chats", selected()
+    assert js("return document.querySelector('.sidebar [aria-current=page]')?.dataset.nav") == "projects"
+    project = next(p for p in invoke("chat_list_projects") if p["name"] == "Garden plans")
+    state["id"] = project["id"]
+    return f"page of {heading()!r}, tabs {tabs()}"
+
+
+@step("Notebook and Decisions say they are empty, without promising anything")
+def _():
+    texts = []
+    for tab in ("notebook", "decisions"):
+        js(f"document.querySelector(\".project-tabs [data-tab='{tab}']\").click()")
+        assert wait_for(lambda: selected() == tab, 5), selected()
+        text = js("return document.querySelector('.project-panel').innerText")
+        assert "instructions" in text and "soon" not in text.lower(), text
+        texts.append(text.splitlines()[0])
+    return " / ".join(texts)
+
+
+@step("tabs switch from the keyboard: arrows move the focus, Enter opens, the row wraps")
+def _():
+    js("document.querySelector(\".project-tabs [data-tab='chats']\").click()")
+    assert wait_for(lambda: selected() == "chats", 5)
+    js("document.querySelector(\".project-tabs [aria-selected=true]\").focus()")
+    press(Keys.ARROW_RIGHT)
+    assert focused() == "memories", focused()
+    assert selected() == "chats", "moving the focus must not open the tab"
+    press(Keys.RETURN)
+    assert wait_for(lambda: selected() == "memories", 5), selected()
+    assert focused() == "memories", f"the focus left the tab: {focused()!r}"
+    assert js("return document.querySelector('.project-panel').getAttribute('aria-labelledby')") == "project-tab-memories"
+    press(Keys.ARROW_RIGHT)
+    assert focused() == "notebook", f"→ on the last tab went to {focused()!r}"
+    press(Keys.END)
+    assert focused() == "memories"
+    press(Keys.HOME)
+    assert focused() == "notebook"
+    ring = js("return getComputedStyle(document.activeElement).boxShadow")
+    assert ring and ring != "none", "no focus ring"
+    return "→, Enter, wrap, Home, End; focus ring shown"
+
+
+@step("Back and Forward walk the tabs")
+def _():
+    js("document.querySelector(\".project-tabs [data-tab='files']\").click()")
+    assert wait_for(lambda: selected() == "files", 5)
+    js("document.querySelector(\".sidebar button[title='Back']\").click()")
+    assert wait_for(lambda: selected() == "memories", 5), f"Back opened {selected()!r}"
+    js("document.querySelector(\".sidebar button[title='Forward']\").click()")
+    assert wait_for(lambda: selected() == "files", 5), f"Forward opened {selected()!r}"
+    return "files → Back → memories → Forward → files"
+
+
+@step("editing the instructions saves them")
+def _():
+    text = "We are planning a vegetable garden.\nKeep answers short."
+    click("Add instructions", ".project-instructions")
+    assert wait_for(lambda: js("return !!document.querySelector('.project-instructions textarea')"), 5), "no editor"
+    box = d.find_element(By.CSS_SELECTOR, ".project-instructions textarea")
+    # Enter (without Ctrl) is a new line in the instructions; the driver drops a "\n" in the text.
+    first, second = text.split("\n")
+    box.send_keys(first, Keys.ENTER, second)
+    # Switching tabs keeps an edit in progress.
+    js("document.querySelector(\".project-tabs [data-tab='chats']\").click()")
+    assert wait_for(lambda: selected() == "chats", 5)
+    assert js("return document.querySelector('.project-instructions textarea')?.value") == text, "the draft was lost"
+    click("Save", ".project-instructions")
+    assert wait_for(lambda: js("return document.querySelector('.project-instructions-text')?.textContent") == text, 5), "the page does not show the saved text"
+    saved = next(p for p in invoke("chat_list_projects") if p["id"] == state["id"])["instructions"]
+    assert saved == text, saved
+    # Escape cancels an edit.
+    click("Edit", ".project-instructions")
+    box = d.find_element(By.CSS_SELECTOR, ".project-instructions textarea")
+    box.send_keys(" Not this.")
+    box.send_keys(Keys.ESCAPE)
+    assert wait_for(lambda: js("return document.querySelector('.project-instructions-text')?.textContent") == text, 5), "Escape did not cancel"
+    return "saved, read back from the store; Escape cancels"
+
+
+@step("a fact added on the Memories tab applies to this project only")
+def _():
+    js("document.querySelector(\".project-tabs [data-tab='memories']\").click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.project-memories .memory-add input')"), 10), "no add field"
+    box = d.find_element(By.CSS_SELECTOR, ".project-memories .memory-add input")
+    box.send_keys("We plant tomatoes in April")
+    box.send_keys(Keys.RETURN)
+    assert wait_for(lambda: "We plant tomatoes in April" in js("return document.querySelector('.project-memories').innerText"), 10), "the fact is not listed"
+    fact = next(m for m in invoke("chat_get_memories")["items"] if m["text"] == "We plant tomatoes in April")
+    assert fact.get("scope") == f"project:{state['id']}", fact
+    count = js("return document.querySelector(\".project-tabs [data-tab='memories'] .tab-count\")?.textContent")
+    assert count == "1", count
+    # Not on another project's page.
+    js("[...document.querySelectorAll('.sidebar .conv-link.project')].find(e => e.textContent.includes('Lisbon trip')).click()")
+    assert wait_for(lambda: heading() == "Lisbon trip", 10), heading()
+    js("document.querySelector(\".project-tabs [data-tab='memories']\").click()")
+    time.sleep(1)
+    assert "We plant tomatoes" not in js("return document.querySelector('.project-panel').innerText")
+    # Leave the profile as it was.
+    invoke("chat_delete_memory", {"id": fact["id"]})
+    return f"scope {fact['scope']}"
+
+
+@step("the Chats tab lists the project's chats and no other; a chat opens and Back returns")
+def _():
+    js("[...document.querySelectorAll('.sidebar .conv-link.project')].find(e => e.textContent.includes('Lisbon trip')).click()")
+    assert wait_for(lambda: heading() == "Lisbon trip", 10)
+    assert wait_for(lambda: selected() == "chats", 5), selected()
+    assert wait_for(lambda: chat_rows() == ["Hotels in Alfama", "Where to eat"], 10), chat_rows()
+    assert js("return document.querySelector(\".project-tabs [data-tab='chats'] .tab-count\")?.textContent") == "2"
+    js("document.querySelector(\".project-chat-row[data-chat-id='trip-food']\").click()")
+    assert wait_for(lambda: not js("return !!document.querySelector('.project-page')"), 10), "the chat did not open"
+    js("document.querySelector(\".sidebar button[title='Back']\").click()")
+    assert wait_for(lambda: heading() == "Lisbon trip" and selected() == "chats", 10), "Back did not return to the page"
+    return f"{chat_rows()}"
+
+
+@step("New chat starts a chat in the project")
+def _():
+    click("New chat", ".project-title")
+    assert wait_for(lambda: "Lisbon trip" in (js("return document.querySelector('.greeting')?.textContent") or ""), 10), "not a new chat in the project"
+    return js("return document.querySelector('.greeting').textContent")
+
+
+@step("the page in a narrow window")
+def _():
+    d.set_window_size(640, 800)
+    js("[...document.querySelectorAll('.sidebar .conv-link.project')].find(e => e.textContent.includes('Lisbon trip'))?.click()")
+    time.sleep(1)
+    overflow = js("const p = document.querySelector('.project-page'); return p ? p.scrollWidth - p.clientWidth : -1")
+    d.set_window_size(1280, 840)
+    assert overflow == 0, f"the page scrolls sideways by {overflow}px"
+
+
+d.quit()
+sys.exit(1 if any(r[1] == "FAIL" for r in results) else 0)
