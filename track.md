@@ -111,7 +111,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | De quem depende | Bloqueia |
 |---|---|---|---|
 | 💬 | Testar os nomes "Artefactos" e "Receita de dados" com três pessoas não técnicas | Dono | R2 (só os nomes na interface) |
-| 💬 | Teste dos modelos em português europeu | Dono (ou um conjunto de teste preparado por mim e avaliado por ele) | Modelo por defeito em R5 |
+| 💬 | Teste cego dos modelos em português europeu (C4). O conjunto está pronto em [`scripts/pt-pt-test/`](scripts/pt-pt-test/README.md): 16 pedidos, script para qualquer servidor compatível com a OpenAI, folha baralhada e chave à parte. Até lá, os defeitos locais são provisórios (R5.1) | Dono | Defeito definitivo do modelo local em PT-PT |
 | 💬 | Revogar a chave OAuth antiga da Google e fechar os alertas de segredos #1 e #2 | Dono | Nada no roteiro |
 | 💬 | Equipa-piloto de 3 a 5 pessoas para o Hub | Dono | R11 |
 | 💬 | Parecer jurídico sobre cópias de páginas de terceiros; condições de uso da API da DGEG | Dono | R10 (partilha de cópias); receitas de exemplo |
@@ -163,7 +163,7 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 
 - **R0, o que ficou para depois:**
   - A interface em português ainda tratava o utilizador por "você": resolvido no branch `i18n/pt-tu` (Sonnet pelo gateway, revisto por mim; 14 propostas erradas descartadas, onde "seu" era de terceiros).
-  - Os modelos servidos pelo gateway não estão no catálogo, por isso contam como "não raciocinam" e o nível de pensamento fica escondido. O motor já não lhes pedia raciocínio. Corrigir em R5 (catálogo para modelos de gateways).
+  - Os modelos servidos pelo gateway não estavam no catálogo e contavam como "não raciocinam". Resolvido em R5.1: usam a entrada do catálogo do fabricante com o mesmo id (Sonnet, Haiku, qwen3.8).
   - A OpenAI desliga `tts-1`, `tts-1-hd` e `gpt-4o-mini-tts` a 6/1/2027. A R0 deixou de adivinhar `tts-1`; o "ler em voz alta" com o fornecedor OpenAI deixa de funcionar nessa data. A voz local chega em R7.
   - A pílula de aprovação continua no Chat: os modos de aprovação controlam todas as ferramentas. Decidir em R2 (Básico/Avançado).
   - Os pedidos de pasta dos worktrees ainda vão para as permissões globais: resolve-se em `R1.4`.

@@ -34,3 +34,7 @@ e2e/user-journeys/out/
 
 # Python's bytecode cache
 __pycache__/
+
+# The PT-PT blind test's answers, sheet and key (scripts/pt-pt-test/README.md)
+scripts/pt-pt-test/out/
+__pycache__/
