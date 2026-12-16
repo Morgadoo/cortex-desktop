@@ -1,0 +1,111 @@
+/**
+ * The Código pillar's sidebar list (report 08 §5.4): each repository a header that folds, with
+ * its count of active tasks; under it each task with its status badge (A trabalhar, Precisa de
+ * ti, Para rever, Inativa, queued with its place); archived tasks behind a row of their own; and
+ * the Code chats that belong to no task under "No repository". The statuses come from the
+ * backend (`chat_task_states`, then `chat://code-task` as they change); nothing here polls.
+ */
+import { groupCodeList, taskBadge, type RepoGroup } from '../chat/code-status';
+import type { CodeTask } from '../core/generated/ipc';
+import { plural } from '../core/plural';
+import { json } from '../core/prefs';
+import { changed, navigate, state } from '../core/state';
+import { h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { archivedChatsLink } from './chat-list';
+import { conversationLink, sectionHeading } from './nav';
+
+/** Folded repositories, remembered on this device. */
+const foldedPref = json<string[]>('cortex.codeFolded', () => []);
+/** Repositories whose archived tasks are shown, until the app restarts. */
+const showingArchived = new Set<string>();
+
+function toggleFolded(repoId: string) {
+  const folded = new Set(foldedPref.get());
+  if (!folded.delete(repoId)) folded.add(repoId);
+  foldedPref.set([...folded]);
+  changed();
+}
+
+function taskRow(task: CodeTask): HTMLElement[] {
+  const [first, ...others] = task.conversations;
+  const open = state.view.kind === 'chat' && task.conversations.includes(state.view.id);
+  const running = task.conversations.some((id) => state.live.has(id) && !state.live.get(id)?.error);
+  const row = h(
+    'div',
+    {
+      class: `conv-link nested code-task-row${open ? ' active' : ''}`,
+      title: `${task.title}\n${task.branch}`,
+      on: { click: () => first && navigate({ kind: 'chat', id: first }) },
+    },
+    h('span', { class: 'conv-title no-translate' }, task.title),
+    running ? h('span', { class: 'dots small' }) : null,
+    taskBadge(task)
+  );
+  // The task's other chats (another agent, a chat started in its worktree) sit under it.
+  const extra = others.map((id) => {
+    const c = state.conversations.find((s) => s.id === id);
+    return c && !c.archived ? conversationLink(c.id, c.title, c.pinned, true) : null;
+  });
+  return [row, ...extra.filter((e): e is HTMLElement => e !== null)];
+}
+
+function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
+  const { repo, active, archived } = group;
+  const count = active.length;
+  const head = h(
+    'button',
+    {
+      class: 'conv-link code-repo-row',
+      'aria-expanded': folded ? 'false' : 'true',
+      title: repo.path,
+      on: { click: () => toggleFolded(repo.id) },
+    },
+    h('span', { class: `code-repo-chevron${folded ? ' folded' : ''}` }, icon('chevron', 14)),
+    h('span', { class: 'conv-title no-translate' }, repo.name),
+    h('span', { class: 'code-repo-count app-text', title: plural(count, { one: 'One active task', other: '{0} active tasks' }) }, String(count))
+  );
+  if (folded) return [head];
+  const out: HTMLElement[] = [head];
+  for (const task of active) out.push(...taskRow(task));
+  if (!active.length) out.push(h('p', { class: 'sidebar-empty nested' }, 'No active tasks.'));
+  if (archived.length) {
+    const showing = showingArchived.has(repo.id);
+    out.push(
+      h(
+        'button',
+        {
+          class: 'nav-link sub code-archived-row',
+          'aria-expanded': showing ? 'true' : 'false',
+          on: {
+            click: () => {
+              if (!showingArchived.delete(repo.id)) showingArchived.add(repo.id);
+              changed();
+            },
+          },
+        },
+        icon('archive', 14),
+        h('span', { class: 'nav-label' }, plural(archived.length, { one: 'One archived task', other: '{0} archived tasks' }))
+      )
+    );
+    if (showing) for (const task of archived) out.push(...taskRow(task));
+  }
+  return out;
+}
+
+/** The Code pillar's list under the navigation. */
+export function renderCodeList(): HTMLElement {
+  const newSession = h('button', { class: 'icon-btn tiny', title: 'New session', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15));
+  const section = h('div', { class: 'sidebar-section code-list' }, sectionHeading('Tasks', newSession));
+  const { groups, loose } = groupCodeList(state.repos, state.codeTasks, state.conversations);
+  const folded = new Set(foldedPref.get());
+  if (!groups.length && !loose.length) section.append(h('p', { class: 'sidebar-empty' }, 'No sessions yet'));
+  for (const group of groups) section.append(...repoGroup(group, folded.has(group.repo.id)));
+  if (loose.length) {
+    section.append(h('div', { class: 'sidebar-date' }, 'No repository'));
+    for (const c of loose) section.append(conversationLink(c.id, c.title, c.pinned));
+  }
+  const archivedChats = archivedChatsLink();
+  if (archivedChats) section.append(archivedChats);
+  return section;
+}

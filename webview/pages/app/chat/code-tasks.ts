@@ -1,7 +1,7 @@
 /**
  * The Código pillar's repositories and their code tasks, listed on the Code home: add a
- * repository, start a task, open, archive or restore it. A minimal list; R3.3 groups tasks in the
- * sidebar. Every change is one backend command: the page names a repository and a title, never a
+ * repository, start a task, open, archive or restore it, each task with its status badge. The
+ * sidebar groups the same tasks by repository (`shell/code-list.ts`). Every change is one backend command: the page names a repository and a title, never a
  * folder for a chat, a branch or a permission.
  */
 import { clear, h } from '../ui/h';
@@ -12,7 +12,8 @@ import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { changed, navigate, state } from '../core/state';
-import type { CodeTask, Removal, Repo } from '../core/generated/ipc';
+import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
+import { setCodeTasks, taskBadge } from './code-status';
 import { repositoryOf } from './workdir';
 
 /** The folder's last name, as a list shows it. */
@@ -65,8 +66,12 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
 export function codeTasks(): HTMLElement {
   const el = h('section', { class: 'code-tasks' });
   const refresh = async () => {
-    const [repos, tasks, settings] = await Promise.all([call<Repo[]>('chat_repo_list'), call<CodeTask[]>('chat_task_list', {}), api.appSettings().catch(() => null)]).catch(() => [null, null, null] as const);
-    if (!repos || !tasks) return;
+    const [repos, tasks, statuses, settings] = await Promise.all([call<Repo[]>('chat_repo_list'), call<CodeTask[]>('chat_task_list', {}), call<CodeTaskStatus[]>('chat_task_states'), api.appSettings().catch(() => null)]).catch(
+      () => [null, null, null, null] as const
+    );
+    if (!repos || !tasks || !statuses) return;
+    // The sidebar lists the same tasks.
+    setCodeTasks(repos, tasks, statuses);
     // A new task's chat belongs in the conversation list too.
     state.conversations = await api.conversations().catch(() => state.conversations);
     changed();
@@ -167,7 +172,8 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
     { class: 'code-task-open', title: task.worktree, disabled: !chat },
     icon('branch', 14),
     h('span', { class: 'code-task-name no-translate' }, task.title),
-    h('span', { class: 'muted code-task-branch no-translate' }, task.branch)
+    h('span', { class: 'muted code-task-branch no-translate' }, task.branch),
+    taskBadge(task)
   );
   open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
   const action =

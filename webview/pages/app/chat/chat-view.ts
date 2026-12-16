@@ -19,6 +19,7 @@ import { pendingUser, refreshConversations, temporaryChats } from './send';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
 import { renderApprovals, renderQuestion } from './approvals';
+import { queueNotice } from './code-status';
 import { avatarHue } from './home-view';
 import { api, type Conversation, type Part } from '../core/api';
 import { actionFor } from '../core/shortcuts';
@@ -391,7 +392,7 @@ export class ChatView {
     const live = this.patchLive();
     const approval = renderApprovals();
     const question = live?.question ? renderQuestion(this.id, live.question) : null;
-    clear(this.overlay, approval, question);
+    clear(this.overlay, queueNotice(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
     if (this.stickToBottom && followStreamOn()) this.scrollToBottom(false);

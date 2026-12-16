@@ -76,6 +76,12 @@ pub enum SettingValue {
     Text {
         default: &'static str,
     },
+    /// A whole number between `min` and `max`.
+    Number {
+        default: u32,
+        min: u32,
+        max: u32,
+    },
     /// A card of several values (the provider list, readability): no single default.
     Group,
     /// Something to do rather than a value kept (export, import).
@@ -109,7 +115,7 @@ pub struct SettingsSchema {
 }
 
 use SettingLevel::{Advanced, Basic};
-use SettingValue::{Action, Choice, Group, Switch, Text};
+use SettingValue::{Action, Choice, Group, Number, Switch, Text};
 use SettingsSection::{
     Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
 };
@@ -469,6 +475,20 @@ const SETTINGS: &[SettingDef] = &[
         "shell commands run bash",
         Group,
     ),
+    // How many code tasks' turns run at once; more wait in a queue (R3.3). Advanced: the
+    // default suits everyone, and only someone running many tasks changes it.
+    setting(
+        "code-tasks-at-once",
+        Some(Tools),
+        Advanced,
+        "Code tasks running at once",
+        "code tasks parallel concurrent limit queue worktrees running at once",
+        Number {
+            default: 3,
+            min: 1,
+            max: 10,
+        },
+    ),
     setting(
         "computer-use",
         Some(Tools),
@@ -735,6 +755,15 @@ mod tests {
     }
 
     #[test]
+    fn a_number_default_is_in_its_range() {
+        for s in SCHEMA.settings {
+            if let Number { default, min, max } = s.value {
+                assert!(min <= default && default <= max, "{}'s default", s.id);
+            }
+        }
+    }
+
+    #[test]
     fn a_choice_default_is_one_of_its_options() {
         for s in SCHEMA.settings {
             if let Choice { options, default } = s.value {
@@ -762,6 +791,11 @@ mod tests {
         let browser = crate::inapp_browser::Prefs::default();
         assert!(
             matches!(find("open-links-in-app").value, Switch { default } if default == browser.in_app)
+        );
+        let tasks = crate::chat::code::TaskSettings::default();
+        let (low, high) = crate::chat::code::MAX_RUNNING_RANGE;
+        assert!(
+            matches!(find("code-tasks-at-once").value, Number { default, min, max } if default == tasks.max_running && (min, max) == (low, high))
         );
         let diagnostics = crate::reporting::DiagnosticsPrefs::default();
         assert!(

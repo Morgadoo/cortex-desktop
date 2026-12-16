@@ -1,0 +1,122 @@
+/**
+ * The Código sidebar's model: tasks grouped by repository with the Code chats that have no task,
+ * each task's status from what the backend sent (or the task's own record before that), and the
+ * badge a status event turns into.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { activityOf, applyTaskStatus, badge, groupCodeList } from './code-status';
+import type { CodeTask, Repo, TaskActivity } from '../core/generated/ipc';
+import { state } from '../core/state';
+
+// `changed()` redraws on the next frame; there is no frame here.
+(globalThis as { requestAnimationFrame?: (f: () => void) => number }).requestAnimationFrame = () => 0;
+
+const repo = (id: string, name = id): Repo => ({ id, path: `/src/${name}`, name, defaultBranch: 'main', remote: null, addedAt: '2026-12-01T00:00:00Z' });
+
+function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTask {
+  return {
+    id,
+    repoId,
+    title: `Task ${id}`,
+    branch: `cortex/${id}`,
+    baseBranch: 'main',
+    baseCommit: 'abc',
+    worktree: `/wt/${id}`,
+    state: 'active',
+    conversations: [`chat-${id}`],
+    snapshot: null,
+    lastRun: null,
+    createdAt: `2026-12-1${id.length}T00:00:00Z`,
+    updatedAt: '2026-12-16T00:00:00Z',
+    ...over,
+  };
+}
+
+const chat = (id: string, over: Partial<{ archived: boolean; projectId: string | null; agentId: string | null; workdir: string | null; codeTaskId: string | null }> = {}) => ({
+  id,
+  archived: false,
+  projectId: null,
+  agentId: null,
+  workdir: '/src/app',
+  codeTaskId: null,
+  ...over,
+});
+
+test('tasks are grouped by repository, active and archived apart, newest first', () => {
+  const repos = [repo('r1', 'app'), repo('r2', 'site')];
+  const tasks = [task('a', 'r1', { createdAt: '2026-12-10T00:00:00Z' }), task('b', 'r1', { createdAt: '2026-12-12T00:00:00Z' }), task('c', 'r1', { state: 'archived' }), task('d', 'r2')];
+  const { groups } = groupCodeList(repos, tasks, []);
+  assert.deepEqual(
+    groups.map((g) => [g.repo.name, g.active.map((t) => t.id), g.archived.map((t) => t.id)]),
+    [
+      ['app', ['b', 'a'], ['c']],
+      ['site', ['d'], []],
+    ]
+  );
+});
+
+test('Code chats with no known task are listed under no repository', () => {
+  const repos = [repo('r1')];
+  const tasks = [task('a', 'r1'), task('orphan', 'gone')];
+  const chats = [
+    chat('chat-a', { codeTaskId: 'a' }), // a task's own chat: under its task
+    chat('main-checkout'), // a Code chat with no task
+    chat('of-removed-repo', { codeTaskId: 'orphan' }), // its repository is no longer listed
+    chat('of-unknown', { codeTaskId: 'nope' }),
+    chat('plain', { workdir: null }), // not a Code chat
+    chat('archived', { archived: true }),
+    chat('in-project', { projectId: 'p' }),
+    chat('agent-run', { agentId: 'g' }),
+  ];
+  assert.deepEqual(
+    groupCodeList(repos, tasks, chats).loose.map((c) => c.id),
+    ['main-checkout', 'of-removed-repo', 'of-unknown']
+  );
+});
+
+test('a status comes from the backend, else from the task record', () => {
+  const statuses = new Map<string, TaskActivity>();
+  assert.deepEqual(activityOf(task('a', 'r'), statuses), { kind: 'idle' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '' } }), statuses), { kind: 'toReview' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'failed', at: '' } }), statuses), { kind: 'needsYou', reason: 'failed' });
+  assert.deepEqual(activityOf(task('a', 'r', { state: 'archived', lastRun: { end: 'changes', at: '' } }), statuses), { kind: 'archived' });
+  statuses.set('a', { kind: 'running' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '' } }), statuses), { kind: 'running' });
+});
+
+test('each status has its badge', () => {
+  const cases: [TaskActivity, string, string][] = [
+    [{ kind: 'queued', position: 2 }, 'Queued · 2', 'queued'],
+    [{ kind: 'running' }, 'Working', 'running'],
+    [{ kind: 'needsYou', reason: 'approval' }, 'Needs you', 'needs'],
+    [{ kind: 'needsYou', reason: 'question' }, 'Needs you', 'needs'],
+    [{ kind: 'needsYou', reason: 'failed' }, 'Needs you', 'needs'],
+    [{ kind: 'toReview' }, 'To review', 'review'],
+    [{ kind: 'idle' }, 'Inactive', 'idle'],
+    [{ kind: 'archived' }, 'Archived task', 'idle'],
+  ];
+  for (const [activity, label, tone] of cases) {
+    const b = badge(activity);
+    assert.equal(b.label, label);
+    assert.equal(b.tone, tone);
+    assert.ok(b.title.length > 10);
+  }
+  assert.match(badge({ kind: 'needsYou', reason: 'failed' }).title, /failed/);
+});
+
+test('a status event changes the task badge, and an unknown task asks for a reload', () => {
+  state.codeTasks = [task('a', 'r1')];
+  state.taskStatus = new Map();
+  const label = () => badge(activityOf(state.codeTasks[0]!, state.taskStatus)).label;
+  assert.equal(label(), 'Inactive');
+  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'queued', position: 1 } }), false);
+  assert.equal(label(), 'Queued · 1');
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'running' } });
+  assert.equal(label(), 'Working');
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'needsYou', reason: 'approval' } });
+  assert.equal(label(), 'Needs you');
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'toReview' } });
+  assert.equal(label(), 'To review');
+  assert.equal(applyTaskStatus({ taskId: 'new', activity: { kind: 'running' } }), true);
+});

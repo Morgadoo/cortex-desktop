@@ -66,7 +66,7 @@ pub(in crate::chat) async fn run_turn(
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
 ) {
-    run_turn_on(Arc::new(TauriHost::new(app)), request, cancel).await
+    run_turn_on(Arc::new(TauriHost::turn(app, &request)), request, cancel).await
 }
 
 /// [`run_turn`] on any [`Host`].

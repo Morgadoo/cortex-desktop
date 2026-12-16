@@ -1,0 +1,363 @@
+//! What a code task is doing, as its badge shows it, and the queue that keeps the number of task
+//! turns running at once under the user's limit (report 08 §5.3 point 3, §5.4).
+//!
+//! A task's status is *live* while one of its turns is queued or running, worked out from the
+//! events the turn already emits ([`signal`]) and from its host's approvals; otherwise it is the
+//! *resting* status kept in the task ([`resting`]): how its last run ended. The queue ([`Runs`])
+//! is generic over what a queued turn needs to start, so it is tested without a window; the
+//! turn layer (`turn/task_slots.rs`) keeps the real one in `ChatState` and starts the turns.
+
+use std::collections::{HashMap, VecDeque};
+use std::path::Path;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use super::{git, CodeTask, TaskState};
+use crate::chat::events::ChatEvent;
+use crate::support::settings_file::SettingsFile;
+
+/// Why a task needs the user.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum Waiting {
+    /// Its turn asks to approve a call.
+    Approval,
+    /// Its turn asked a question (`ask_user`).
+    Question,
+    /// Its last run ended with an error.
+    Failed,
+}
+
+/// What a task is doing, as its badge shows it.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum TaskActivity {
+    /// A turn waits for a free slot; 1 is the next to start.
+    Queued { position: u32 },
+    /// A turn of its chat is running ("A trabalhar").
+    Running,
+    /// "Precisa de ti".
+    NeedsYou { reason: Waiting },
+    /// The last run finished with changes or commits in the worktree ("Para rever").
+    ToReview,
+    /// "Inativa".
+    Idle,
+    /// "Arquivada".
+    Archived,
+}
+
+/// A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct CodeTaskStatus {
+    pub task_id: String,
+    pub activity: TaskActivity,
+}
+
+/// How a task's run ended.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum RunEnd {
+    /// The worktree has uncommitted changes or commits since the task's base.
+    Changes,
+    NoChanges,
+    Failed,
+}
+
+/// The end of a task's last run, kept in the task so its badge survives a restart.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct LastRun {
+    pub end: RunEnd,
+    pub at: DateTime<Utc>,
+}
+
+/// The status of a task none of whose turns is queued or running.
+pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
+    if task.state == TaskState::Archived {
+        return TaskActivity::Archived;
+    }
+    match task.last_run.map(|r| r.end) {
+        Some(RunEnd::Changes) => TaskActivity::ToReview,
+        Some(RunEnd::Failed) => TaskActivity::NeedsYou {
+            reason: Waiting::Failed,
+        },
+        Some(RunEnd::NoChanges) | None => TaskActivity::Idle,
+    }
+}
+
+/// Whether the worktree at `dir` has anything to review: uncommitted changes (untracked files
+/// included) or commits since `base`.
+pub(crate) fn has_work(dir: &Path, base: &str) -> bool {
+    let dirty = git(dir, &["status", "--porcelain"]).is_some_and(|s| !s.trim().is_empty());
+    dirty
+        || git(dir, &["rev-list", "--count", &format!("{base}..HEAD")])
+            .and_then(|n| n.trim().parse::<u64>().ok())
+            .is_some_and(|n| n > 0)
+}
+
+/// How a run ended, from whether it failed and what is in its worktree.
+pub(crate) fn run_end(failed: bool, task: &CodeTask) -> RunEnd {
+    if failed {
+        RunEnd::Failed
+    } else if has_work(Path::new(&task.worktree), &task.base_commit) {
+        RunEnd::Changes
+    } else {
+        RunEnd::NoChanges
+    }
+}
+
+/// The user's limit on task turns running at once, in `chat/code-tasks.json`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct TaskSettings {
+    pub max_running: u32,
+}
+
+/// The fewest and most task turns the limit allows.
+pub const MAX_RUNNING_RANGE: (u32, u32) = (1, 10);
+
+impl Default for TaskSettings {
+    fn default() -> Self {
+        Self { max_running: 3 }
+    }
+}
+
+const SETTINGS: SettingsFile<TaskSettings> = SettingsFile::sealed("chat/code-tasks.json");
+
+/// The saved settings, the limit kept in its range.
+pub(crate) fn load_settings(config_dir: &Path) -> TaskSettings {
+    let saved = SETTINGS.load(config_dir);
+    TaskSettings {
+        max_running: saved
+            .max_running
+            .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
+    }
+}
+
+/// Saves the settings, the limit brought into its range; returns what was saved.
+pub(crate) fn save_settings(
+    config_dir: &Path,
+    settings: TaskSettings,
+) -> Result<TaskSettings, crate::chat::error::ChatError> {
+    let settings = TaskSettings {
+        max_running: settings
+            .max_running
+            .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
+    };
+    SETTINGS.save(config_dir, &settings)?;
+    Ok(settings)
+}
+
+/// A change in a running turn's state, read from what it emits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Signal {
+    /// The turn started (or went on after a wait).
+    Running,
+    Waiting(Waiting),
+    /// A wait ended: the question was answered, the approval given or refused.
+    Resumed,
+    /// The turn hit an error; it ends next.
+    Failed,
+}
+
+/// The status change an event of a turn makes, with the conversation it is about, if any. Text
+/// and the like make none, so most events cost nothing more.
+pub(crate) fn signal(event: &ChatEvent) -> Option<(&str, Signal)> {
+    match event {
+        ChatEvent::Started { conversation_id } => Some((conversation_id, Signal::Running)),
+        ChatEvent::Question {
+            conversation_id, ..
+        } => Some((conversation_id, Signal::Waiting(Waiting::Question))),
+        ChatEvent::ToolEnd {
+            conversation_id, ..
+        } => Some((conversation_id, Signal::Resumed)),
+        ChatEvent::Error {
+            conversation_id, ..
+        } => Some((conversation_id, Signal::Failed)),
+        _ => None,
+    }
+}
+
+/// A task turn holding a slot.
+#[derive(Debug, Clone)]
+struct Running {
+    task: String,
+    waiting: Option<Waiting>,
+    failed: bool,
+}
+
+/// What [`Runs::end`] tells about the turn that ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Ended {
+    pub task: String,
+    /// The turn emitted an error.
+    pub failed: bool,
+}
+
+/// A queued turn that now holds a slot, to be started by the caller.
+#[derive(Debug)]
+pub(crate) struct Started<T> {
+    pub task: String,
+    pub item: T,
+}
+
+struct Queued<T> {
+    conversation: String,
+    task: String,
+    item: T,
+}
+
+/// The task turns running and those waiting for a slot, first in first out. One slot is one turn
+/// from its start to its end, waits for the user included.
+pub(crate) struct Runs<T> {
+    running: HashMap<String, Running>,
+    queue: VecDeque<Queued<T>>,
+}
+
+impl<T> Default for Runs<T> {
+    fn default() -> Self {
+        Self {
+            running: HashMap::new(),
+            queue: VecDeque::new(),
+        }
+    }
+}
+
+impl<T> Runs<T> {
+    /// A turn of `task` in `conversation` asks to run. With a slot free and nobody ahead it takes
+    /// the slot and `item` comes back to be started; otherwise it joins the back of the queue.
+    pub(crate) fn admit(
+        &mut self,
+        conversation: &str,
+        task: &str,
+        limit: u32,
+        item: T,
+    ) -> Option<T> {
+        if self.queue.is_empty() && self.has_room(limit) {
+            self.hold(conversation, task);
+            return Some(item);
+        }
+        self.queue.push_back(Queued {
+            conversation: conversation.to_string(),
+            task: task.to_string(),
+            item,
+        });
+        None
+    }
+
+    /// The turn in `conversation` ended (finished, failed or cancelled): its slot frees, and the
+    /// queued turns that now fit take slots, in order.
+    pub(crate) fn end(
+        &mut self,
+        conversation: &str,
+        limit: u32,
+    ) -> (Option<Ended>, Vec<Started<T>>) {
+        let ended = self.running.remove(conversation).map(|r| Ended {
+            task: r.task,
+            failed: r.failed,
+        });
+        (ended, self.pump(limit))
+    }
+
+    /// Starts queued turns, in order, while there is room under `limit`.
+    pub(crate) fn pump(&mut self, limit: u32) -> Vec<Started<T>> {
+        let mut started = Vec::new();
+        while self.has_room(limit) {
+            let Some(next) = self.queue.pop_front() else {
+                break;
+            };
+            self.hold(&next.conversation, &next.task);
+            started.push(Started {
+                task: next.task,
+                item: next.item,
+            });
+        }
+        started
+    }
+
+    /// Takes a queued turn out of the queue, with its task and item; `None` when it is not queued.
+    pub(crate) fn withdraw(&mut self, conversation: &str) -> Option<(String, T)> {
+        let at = self
+            .queue
+            .iter()
+            .position(|q| q.conversation == conversation)?;
+        self.queue.remove(at).map(|q| (q.task, q.item))
+    }
+
+    /// Applies `signal` to the running turn in `conversation`; returns its task when that changed
+    /// the turn's state. A conversation that is not a running task turn is ignored.
+    pub(crate) fn observe(&mut self, conversation: &str, signal: Signal) -> Option<String> {
+        let run = self.running.get_mut(conversation)?;
+        let before = (run.waiting, run.failed);
+        match signal {
+            Signal::Running | Signal::Resumed => run.waiting = None,
+            Signal::Waiting(why) => run.waiting = Some(why),
+            Signal::Failed => run.failed = true,
+        }
+        // A failure shows once the turn ends, as the task's resting status.
+        (before.0 != run.waiting).then(|| run.task.clone())
+    }
+
+    /// The live status of `task`: the most urgent of its turns' (waiting, then running, then
+    /// queued), or `None` when none of them is queued or running.
+    pub(crate) fn live(&self, task: &str) -> Option<TaskActivity> {
+        let mine = || self.running.values().filter(|r| r.task == task);
+        if let Some(reason) = mine().find_map(|r| r.waiting) {
+            return Some(TaskActivity::NeedsYou { reason });
+        }
+        if mine().next().is_some() {
+            return Some(TaskActivity::Running);
+        }
+        self.queue
+            .iter()
+            .position(|q| q.task == task)
+            .map(|i| TaskActivity::Queued {
+                position: u32::try_from(i + 1).unwrap_or(u32::MAX),
+            })
+    }
+
+    /// The tasks with a queued turn, in queue order, each once.
+    pub(crate) fn queued(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for q in &self.queue {
+            if !out.contains(&q.task) {
+                out.push(q.task.clone());
+            }
+        }
+        out
+    }
+
+    fn has_room(&self, limit: u32) -> bool {
+        self.running.len() < limit.max(1) as usize
+    }
+
+    fn hold(&mut self, conversation: &str, task: &str) {
+        self.running.insert(
+            conversation.to_string(),
+            Running {
+                task: task.to_string(),
+                waiting: None,
+                failed: false,
+            },
+        );
+    }
+}
+
+/// The status of `task`: live when a turn of it is queued or running, resting otherwise.
+pub(crate) fn status_of<T>(runs: &Runs<T>, task: &CodeTask) -> CodeTaskStatus {
+    CodeTaskStatus {
+        task_id: task.id.clone(),
+        activity: runs.live(&task.id).unwrap_or_else(|| resting(task)),
+    }
+}
+
+#[cfg(test)]
+mod tests;

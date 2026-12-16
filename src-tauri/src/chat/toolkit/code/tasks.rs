@@ -38,8 +38,8 @@ pub struct Repo {
     pub added_at: DateTime<Utc>,
 }
 
-/// Where a task is in its life. R3.3 and R3.8 add the states of a running task, its pull request
-/// and a worktree gone missing.
+/// Where a task is in its life. What it is doing (running, waiting, to review) is its status
+/// ([`super::TaskActivity`]); R3.8 adds the states of its pull request and a worktree gone missing.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
@@ -72,6 +72,9 @@ pub struct CodeTask {
     /// The ref holding the uncommitted changes kept when the task was last archived, until
     /// restoring puts them back.
     pub snapshot: Option<String>,
+    /// How its last run ended, for its status between runs ([`super::resting`]).
+    #[serde(default)]
+    pub last_run: Option<super::LastRun>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -340,6 +343,7 @@ pub(in crate::chat) fn create_task(
         state: TaskState::Active,
         conversations: vec![uuid::Uuid::new_v4().to_string()],
         snapshot: None,
+        last_run: None,
         created_at: now,
         updated_at: now,
     };
@@ -441,6 +445,22 @@ pub(in crate::chat) fn restore_task(
     Ok(task)
 }
 
+/// Works out how a run of the task ended (from `failed` and its worktree) and keeps it in the
+/// task; returns the task as saved. A task archived meanwhile keeps its state.
+pub(in crate::chat) fn record_run(
+    config_dir: &Path,
+    task_id: &str,
+    failed: bool,
+) -> Result<CodeTask, ChatError> {
+    let mut task = load_task(config_dir, task_id)?;
+    task.last_run = Some(super::LastRun {
+        end: super::run_end(failed, &task),
+        at: Utc::now(),
+    });
+    save_task(config_dir, &mut task)?;
+    Ok(task)
+}
+
 /// Links a new chat that works in the linked worktree `dir` (described by `record`) to its task:
 /// the active task whose worktree it is, or a new one for it in its repository, which is added
 /// if needed. `chat_send` admitted the folder, so the repository is one the user approved.
@@ -479,6 +499,7 @@ pub(in crate::chat) fn join_task(
         state: TaskState::Active,
         conversations: vec![chat.id.clone()],
         snapshot: None,
+        last_run: None,
         created_at: now,
         updated_at: now,
     };

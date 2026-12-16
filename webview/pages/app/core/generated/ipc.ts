@@ -215,7 +215,16 @@ conversations: Array<string>,
  * The ref holding the uncommitted changes kept when the task was last archived, until
  * restoring puts them back.
  */
-snapshot: string | null, createdAt: string, updatedAt: string, };
+snapshot: string | null, 
+/**
+ * How its last run ended, for its status between runs ([`super::resting`]).
+ */
+lastRun: LastRun | null, createdAt: string, updatedAt: string, };
+
+/**
+ * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
+ */
+export type CodeTaskStatus = { taskId: string, activity: TaskActivity, };
 
 export type Comment = { at: string, text: string, };
 
@@ -414,6 +423,11 @@ export type KeyCheck = "valid" | "refused" | "unreachable" | "failed" | "unsuppo
  * A BCP 47 language tag in the simple form the schema accepts (`pt-PT`, `en`, `zh-Hant-TW`).
  */
 export type LanguageTag = string;
+
+/**
+ * The end of a task's last run, kept in the task so its badge survives a restart.
+ */
+export type LastRun = { end: RunEnd, at: string, };
 
 /**
  * An SPDX license expression (`CC-BY-4.0`, `GPL-3.0-or-later OR MIT`).
@@ -713,6 +727,11 @@ export type Retention = { policy?: Slug, until?: Timestamp, };
 export type RevertTo = { "kind": "head" } | { "kind": "base" } | { "kind": "point", n: number, };
 
 /**
+ * How a task's run ended.
+ */
+export type RunEnd = "changes" | "noChanges" | "failed";
+
+/**
  * Where a sub-agent's run stands, as the page and the delegating model see it.
  */
 export type RunStatus = "running" | "done" | "failed";
@@ -781,7 +800,7 @@ export type SettingLevel = "basic" | "advanced";
 /**
  * What kind of value a setting is, and its value when nothing is stored.
  */
-export type SettingValue = { "type": "switch", default: boolean, } | { "type": "choice", options: Array<string>, default: string | null, } | { "type": "text", default: string, } | { "type": "group" } | { "type": "action" };
+export type SettingValue = { "type": "switch", default: boolean, } | { "type": "choice", options: Array<string>, default: string | null, } | { "type": "text", default: string, } | { "type": "number", default: number, min: number, max: number, } | { "type": "group" } | { "type": "action" };
 
 /**
  * The whole schema: sections in navigation order, settings in the order the search lists them.
@@ -906,8 +925,18 @@ webhook?: string,
 comments?: Array<Comment>, };
 
 /**
- * Where a task is in its life. R3.3 and R3.8 add the states of a running task, its pull request
- * and a worktree gone missing.
+ * What a task is doing, as its badge shows it.
+ */
+export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" };
+
+/**
+ * The user's limit on task turns running at once, in `chat/code-tasks.json`.
+ */
+export type TaskSettings = { maxRunning: number, };
+
+/**
+ * Where a task is in its life. What it is doing (running, waiting, to review) is its status
+ * ([`super::TaskActivity`]); R3.8 adds the states of its pull request and a worktree gone missing.
  */
 export type TaskState = "active" | "archived";
 
@@ -993,6 +1022,11 @@ kind: 'answer' | 'prompt',
 current: number, total: number, };
 
 export type Visibility = "private" | "project" | "organization";
+
+/**
+ * Why a task needs the user.
+ */
+export type Waiting = "approval" | "question" | "failed";
 
 /**
  * A workflow as the app shows it: with its production version, when one is marked.

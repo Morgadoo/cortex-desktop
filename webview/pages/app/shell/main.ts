@@ -43,6 +43,8 @@ import { openWelcome } from '../pages/welcome';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
+import { applyTaskStatus, loadCodeTasks, refreshBadges } from '../chat/code-status';
+import type { CodeTaskStatus } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
 import { isPillar } from '../core/pillars';
@@ -296,6 +298,11 @@ async function start() {
 
   void listen<ChatEvent>('chat://event', onChatEvent);
   window.addEventListener('chat:conversations-changed', () => void refreshConversations());
+  // A code task's status changed (queued, working, needs you, to review…): its badge follows.
+  void listen<CodeTaskStatus>('chat://code-task', (status) => {
+    if (applyTaskStatus(status)) void loadCodeTasks();
+    else refreshBadges(status.taskId);
+  });
   void listen<ApprovalRequest>('tool:approval_request', (request) => {
     state.approvals.push(request);
     changed();
@@ -372,6 +379,7 @@ async function start() {
   state.instructions = instructions;
   state.projects = projects;
   state.conversations = conversations;
+  void loadCodeTasks();
   state.skills = await api.skills().catch(() => []);
   await reloadAgents().catch(() => undefined);
   // A manager agent changed its organization (manage_agents): the lists follow.

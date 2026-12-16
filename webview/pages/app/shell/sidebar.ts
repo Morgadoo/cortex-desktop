@@ -12,6 +12,7 @@ import { menuKey } from '../ui/menu-keys';
 import { call, shown } from '../core/call';
 import { openWhatsNew, renderFooter } from './footer';
 import { renderConversations } from './chat-list';
+import { renderCodeList } from './code-list';
 import { renderProjects } from './projects';
 import { navConditions, newChat, openPillar, sidebar } from './nav';
 import { openSearchMode } from '../chat/searchmode';
@@ -153,7 +154,7 @@ function draw() {
   nav.append(navItem('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => navItem(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p)));
   hubs.append(...entries.bottom.map((b) => navItem(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b)));
 
-  const list = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderConversations('sessions') : state.pillar === 'agents' ? renderAgents(isPage('scheduled')) : renderConversations('chats');
+  const list = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderCodeList() : state.pillar === 'agents' ? renderAgents(isPage('scheduled')) : renderConversations();
   const scroll = h('div', { class: 'sidebar-scroll' }, list);
   clear(sidebar, top, nav, scroll, hubs, renderFooter());
 }

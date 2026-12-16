@@ -49,13 +49,15 @@ pub fn chat_send(
     let cancel = state
         .begin(&request.conversation_id)
         .ok_or("This conversation is already answering.")?;
-    tauri::async_runtime::spawn(engine::run_turn(app, request, cancel));
+    // A code task's turn waits for a slot when the limit is reached.
+    crate::chat::task_slots::send(&app, request, cancel);
     Ok(())
 }
 
+/// Stops a running turn, or takes a code task's queued turn out of the queue.
 #[tauri::command]
-pub fn chat_cancel(state: State<'_, ChatState>, conversation_id: String) -> bool {
-    state.cancel(&conversation_id)
+pub fn chat_cancel(app: AppHandle, state: State<'_, ChatState>, conversation_id: String) -> bool {
+    crate::chat::task_slots::cancel(&app, &conversation_id) || state.cancel(&conversation_id)
 }
 
 #[tauri::command]

@@ -63,7 +63,8 @@ pub mod turn;
 use turn::deferred;
 use turn::scope;
 pub use turn::{
-    builtins, context, engine, functions, headless_host, hooks, host, prompt, subagents, tools,
+    builtins, context, engine, functions, headless_host, hooks, host, prompt, subagents,
+    task_slots, tools,
 };
 mod state;
 pub use state::ChatState;
