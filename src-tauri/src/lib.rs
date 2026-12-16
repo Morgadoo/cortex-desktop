@@ -24,6 +24,10 @@ mod unhandled_keys;
 mod updater;
 mod webview;
 
+// Linked before any code calls it, so the app's `typescript` feature can declare the artifact
+// envelope for the window; the storage engine change will be its first real user.
+use cortex_artifacts as _;
+
 #[doc(hidden)]
 pub use tools::connectors::mcp::{
     CustomHeader, HttpAuth, McpConnector, McpServerConfig, McpTransport, NoToolCache,

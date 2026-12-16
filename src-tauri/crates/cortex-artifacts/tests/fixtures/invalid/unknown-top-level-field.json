@@ -1,0 +1,88 @@
+{
+  "$schema": "urn:cortex:schema:artifact-envelope:1",
+  "schemaVersion": 1,
+  "id": "01a25f3b-2b78-71cf-a794-ba4200b839c5",
+  "type": "source",
+  "subtype": "legislation",
+  "title": "Regulamento (UE) 2024/1689 (Regulamento da Inteligência Artificial)",
+  "description": "Texto oficial do Regulamento da IA no Jornal Oficial da União Europeia.",
+  "language": "pt-PT",
+  "tags": [
+    "topic:legislacao-de-ia",
+    "ue"
+  ],
+  "source": {
+    "path": "source/snapshot.md",
+    "format": "markdown",
+    "mediaType": "text/markdown",
+    "encoding": "utf-8"
+  },
+  "head": "01a25f3b-2b78-7885-8a88-f6a356b5eb4e",
+  "versions": [
+    {
+      "id": "01a25f3b-2b78-7885-8a88-f6a356b5eb4e",
+      "created": "2026-12-10T09:14:03Z",
+      "contentHash": "sha256:48c19db40a43083c3e4644f42c42d3c246b5d2518ca94f4cb39b7f55eb14a725",
+      "parents": [],
+      "author": {
+        "id": "user:local"
+      },
+      "message": "Primeira leitura"
+    }
+  ],
+  "provenance": {
+    "createdBy": {
+      "id": "user:local"
+    },
+    "origin": {
+      "chatId": "c-5b21e0",
+      "projectId": "p-regulacao"
+    },
+    "sources": [
+      {
+        "kind": "web",
+        "ref": "http://data.europa.eu/eli/reg/2024/1689/oj",
+        "hash": "sha256:ead109e1bac435e91164c90c134535b50198b2cba4485aaeccd76417e2af7672",
+        "retrievedAt": "2026-12-10T09:14:03Z"
+      }
+    ],
+    "aiGenerated": "none"
+  },
+  "owner": "user:local",
+  "visibility": "organization",
+  "permissions": [
+    {
+      "who": "group:regulacao",
+      "can": "view"
+    }
+  ],
+  "classification": "public",
+  "license": "CC-BY-4.0",
+  "createdAt": "2026-12-10T09:14:03Z",
+  "modifiedAt": "2026-12-10T09:14:03Z",
+  "render": {
+    "renderer": "markdown"
+  },
+  "extensions": {
+    "hub:canonicalUrl": "http://data.europa.eu/eli/reg/2024/1689/oj",
+    "hub:canonicalKey": "sha256:d533e5cca8f7afc57ed142a5e0af32807423dc10c9f958576f112f4a8b846a78",
+    "hub:sourceKind": "legislation",
+    "hub:publisher": "Serviço das Publicações da União Europeia",
+    "hub:identifiers": {
+      "celex": "32024R1689",
+      "eli": "http://data.europa.eu/eli/reg/2024/1689/oj"
+    },
+    "hub:copyPolicy": "full",
+    "hub:changeFrequency": "rare",
+    "hub:snapshots": [
+      {
+        "hash": "sha256:ead109e1bac435e91164c90c134535b50198b2cba4485aaeccd76417e2af7672",
+        "mediaType": "text/html",
+        "retrievedAt": "2026-12-10T09:14:03Z",
+        "requestUrl": "http://publications.europa.eu/resource/celex/32024R1689",
+        "textHash": "sha256:bb6af3af551aca5325f29066bf163412aeaeacaa3affb8edd7920aa3f05eeffa"
+      }
+    ]
+  },
+  "folder": "2026/regulamento-ia"
+}
