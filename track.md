@@ -18,16 +18,15 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 |---|---|---|---|
 | ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
 | ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
-| ⏳ | **R1.4 permissões por sessão** | branch `feat/session-scope-permissions` | Em implementação; com revisão de segurança. |
-| ⏳ | **Medições dos modelos neste PC** | `docs/reports/05-modelos-locais.md` | Relatório por volta das 02:30; depois atualizar a síntese, a visão canónica e o relatório principal. |
+| ⏳ | **R1.7 aplicações sem rede, depois R1.8 registo das páginas lidas** | branches `feat/app-sandbox-offline`, `feat/page-read-provenance` | Em implementação. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ Rever e fundir R1.6, R1.1 e R1.4 à medida que terminam (rebase sobre o `master`).
-2. ⏭️ Lançar R1.2 e R1.3 (dependem dos números de R1.1), R1.5, R1.7 e R1.8.
-3. ⏭️ Atualizar a visão canónica e B3 com `artifact.json` e os 30 tipos do envelope.
-4. ⏭️ Commit das medições dos modelos (novo branch).
+1. ⏭️ Rever e fundir R1.6, R1.1, R1.7 e R1.8 à medida que terminam.
+2. ⏭️ Lançar R1.2 e R1.3 quando houver os números de R1.1.
+3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
+4. ⏭️ Fechar R1 e passar às propostas OpenSpec da R2.
 
 ## Feito
 
@@ -47,6 +46,11 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | Propostas OpenSpec da fase R1 (7 alterações) | PR #19 |
 | 2026-12-16 | CI só corre o que a alteração afeta | PR #20 |
 | 2026-12-16 | Interface portuguesa com "tu" (319 frases) | PR #22 |
+| 2026-12-16 | Velocidades dos modelos medidas neste PC (Rápido 39, Equilibrado 12, Inteligente 16 tok/s com CUDA) | PR #24 |
+| 2026-12-16 | `artifact.json` e os 30 tipos na visão canónica | PR #25 |
+| 2026-12-16 | CI do `master` deixa de se cancelar a si próprio | PR #26 |
+| 2026-12-16 | **R1.4 permissões por sessão** (com revisão de segurança) | PR #27 |
+| 2026-12-16 | **R1.5 edições pontuais nos canvas** (testada na app) | PR #28 |
 
 ## Bloqueado ou à espera
 
@@ -112,6 +116,11 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **Permissões guardadas pelo dono:** as definições têm uma pasta antiga gravada com `%20` (anterior à R0). Fica como está; a R0 só corrige escolhas novas.
 - **Teste na app em Xvfb:** os atalhos globais e o seletor de pastas do GTK respondem mal sem gestor de janelas. Uma vez o texto foi parar ao chat e criou uma sessão de código por engano; parei-a e apaguei-a (está nos eliminados durante 30 dias).
 - **Envelope v1, decisões minhas** (o dono delegou a revisão dos campos): ficheiro `artifact.json` (não `artefacto.json`, como dizia B3), ids UUIDv7, crate próprio `cortex-artifacts`. Atualizar a visão canónica e B3 depois de fundir o #15. B5 manda cifrar por defeito: aplicar em R2.
+
+- **Falha da otimização do CI (corrigida no #26):** no `master`, um push só de documentação cancelava a corrida anterior e não corria nada; a R0 chegou ao `master` sem validação do CI. Agora cada push ao `master` corre até ao fim.
+- **R1.4, a saber:** uma pasta de código escolhida antes da R1.4 tem de ser escolhida de novo ("This folder was not approved for Code chats."). As pastas acrescentadas a um chat só são verificadas quando entram, não a cada turno (são só de leitura). Os comandos da shell ainda correm no PC (contentor só mais tarde, C1). Foi também fechada uma falha antiga: um agente lia qualquer caminho ao partilhar ficheiros com outro.
+- **Frases antigas por traduzir:** "Versão 2 of 2", "1 line added, 1 line removed" (histórico dos canvas). Juntar numa passagem de tradução.
+- **Ecrã de testes partilhado:** a app só abre uma instância de cada vez; vários agentes a testar ao mesmo tempo atropelam-se. Testes na app passam a ser feitos um de cada vez.
 
 ## Perguntas em aberto
 
