@@ -20,6 +20,7 @@ import { turnEnded } from '../chat/turn-end';
 import { clear, h } from '../ui/h';
 import { toast } from '../ui/overlay';
 import { startUiLanguage } from '../core/i18n';
+import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
 import { ConnectorsPage, PlaceholderPage } from '../pages/connectors';
 import { SkillsPage, reviewRecording } from '../pages/skills';
@@ -166,6 +167,65 @@ async function startWake() {
   }
 }
 
+/** A desktop notification for a reply that finished while the window was in the background. */
+function notifyFinished(id: string, failed: boolean) {
+  const summary = state.conversations.find((c) => c.id === id);
+  // Scheduled tasks post their own notification.
+  if (summary?.taskId) return;
+  const live = state.live.get(id);
+  const text = (live?.parts ?? [])
+    .filter((p): p is Extract<typeof p, { kind: 'text' }> => p.kind === 'text')
+    .map((p) => p.text)
+    .join(' ');
+  const plain = text
+    .replace(/```[\s\S]*?```/g, ' [code] ')
+    .replace(/[#*_`>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const body = failed ? `The reply could not finish${live?.error ? `: ${live.error}` : '.'}` : plain || 'Your answer is ready.';
+  void callQuiet('chat_notify', { title: summary?.title || 'Cortex', body });
+  if (finishSoundOn()) playChime();
+}
+
+/**
+ * What the page does with each event a turn streams (`chat://event`). Exported so the render
+ * measurement (core/perf.ts) replays a synthetic answer through this same path.
+ */
+export function onChatEvent(event: ChatEvent) {
+  const id = event.conversationId;
+  // A scheduled run starts a conversation the page has not seen yet.
+  if (event.type === 'started' && !state.conversations.some((c) => c.id === id)) void refreshConversations();
+  if (applyEvent(event)) {
+    const live = state.live.get(id);
+    if (live) recordStepTimes(id, live.starts, live.ends);
+    // A failed turn keeps its live state, so the partial reply and the error stay on screen
+    // until the next send; a finished one is replaced by what was saved.
+    const failed = event.type === 'error';
+    if (!SOLO_CHAT && (failed || (event.type === 'done' && !event.cancelled)) && !document.hasFocus() && finishNotificationsOn()) notifyFinished(id, failed);
+    void refreshConversations();
+    const chat = viewCache.chat;
+    // A chat ended while the user is looking elsewhere (another chat, a page, the new-chat
+    // page): the sidebar marks it unread. Its view may still be cached, so ask what is shown.
+    const onScreen = state.view.kind === 'chat' && state.view.id === id;
+    if (!onScreen && (failed || (event.type === 'done' && !event.cancelled))) {
+      void callQuiet('chat_set_conversation', { update: { id, unread: true } }).then(() => refreshConversations());
+    }
+    if (chat && chat.key === `chat:${id}`) {
+      void chat.finished().then(() => {
+        if (!failed) state.live.delete(id);
+        chat.renderTranscript();
+        chat.update();
+        if (event.type === 'done' && !event.cancelled) chat.readLatestAloud();
+        turnEnded(id, event.type === 'done' && !event.cancelled);
+      });
+    } else {
+      if (!failed) state.live.delete(id);
+      if (failed) toast(event.message, 'error');
+    }
+  }
+  changed();
+}
+
 // ---------------------------------------------------------------------------------------------
 // Startup
 
@@ -193,63 +253,25 @@ async function start() {
   document.body.append(h('div', { class: 'app' }, sidebar, main));
   applyBackdrop();
   subscribe(() => {
+    perfCount('sidebar');
     renderSidebar();
+    perfCount('main');
     renderMain();
   });
-
-  /** A desktop notification for a reply that finished while the window was in the background. */
-  const notifyFinished = (id: string, failed: boolean) => {
-    const summary = state.conversations.find((c) => c.id === id);
-    // Scheduled tasks post their own notification.
-    if (summary?.taskId) return;
-    const live = state.live.get(id);
-    const text = (live?.parts ?? [])
-      .filter((p): p is Extract<typeof p, { kind: 'text' }> => p.kind === 'text')
-      .map((p) => p.text)
-      .join(' ');
-    const plain = text
-      .replace(/```[\s\S]*?```/g, ' [code] ')
-      .replace(/[#*_`>|]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const body = failed ? `The reply could not finish${live?.error ? `: ${live.error}` : '.'}` : plain || 'Your answer is ready.';
-    void callQuiet('chat_notify', { title: summary?.title || 'Cortex', body });
-    if (finishSoundOn()) playChime();
-  };
-  void listen<ChatEvent>('chat://event', (event) => {
-    const id = event.conversationId;
-    // A scheduled run starts a conversation the page has not seen yet.
-    if (event.type === 'started' && !state.conversations.some((c) => c.id === id)) void refreshConversations();
-    if (applyEvent(event)) {
-      const live = state.live.get(id);
-      if (live) recordStepTimes(id, live.starts, live.ends);
-      // A failed turn keeps its live state, so the partial reply and the error stay on screen
-      // until the next send; a finished one is replaced by what was saved.
-      const failed = event.type === 'error';
-      if (!SOLO_CHAT && (failed || (event.type === 'done' && !event.cancelled)) && !document.hasFocus() && finishNotificationsOn()) notifyFinished(id, failed);
-      void refreshConversations();
-      const chat = viewCache.chat;
-      // A chat ended while the user is looking elsewhere (another chat, a page, the new-chat
-      // page): the sidebar marks it unread. Its view may still be cached, so ask what is shown.
-      const onScreen = state.view.kind === 'chat' && state.view.id === id;
-      if (!onScreen && (failed || (event.type === 'done' && !event.cancelled))) {
-        void callQuiet('chat_set_conversation', { update: { id, unread: true } }).then(() => refreshConversations());
-      }
-      if (chat && chat.key === `chat:${id}`) {
-        void chat.finished().then(() => {
-          if (!failed) state.live.delete(id);
-          chat.renderTranscript();
-          chat.update();
-          if (event.type === 'done' && !event.cancelled) chat.readLatestAloud();
-          turnEnded(id, event.type === 'done' && !event.cancelled);
-        });
-      } else {
-        if (!failed) state.live.delete(id);
-        if (failed) toast(event.message, 'error');
-      }
-    }
-    changed();
+  // The render measurement, only when its flag is on (docs/performance.md).
+  installPerf({
+    feed: onChatEvent,
+    open: (id) => {
+      const from = state.view;
+      navigate({ kind: 'chat', id }, false);
+      return () => {
+        state.live.delete(id);
+        navigate(from, false);
+      };
+    },
   });
+
+  void listen<ChatEvent>('chat://event', onChatEvent);
   window.addEventListener('chat:conversations-changed', () => void refreshConversations());
   void listen<ApprovalRequest>('tool:approval_request', (request) => {
     state.approvals.push(request);

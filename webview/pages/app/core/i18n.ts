@@ -8,6 +8,7 @@
  * users wrote is never changed, and it stays out of answers, messages, titles and code.
  */
 import { tauriInvoke } from '../../../shared/tauri';
+import { perfCount } from './perf';
 import { textPref } from './prefs';
 
 /** Where the chosen language is kept; the small windows watch it for a change. */
@@ -159,6 +160,7 @@ function walkAppText(root: Element) {
 }
 
 function translateText(node: Text) {
+  perfCount('translated');
   const now = node.data;
   if (shown.get(node) === now) return;
   if (userText(node.parentElement)) return;

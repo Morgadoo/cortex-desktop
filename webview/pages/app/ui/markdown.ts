@@ -2,6 +2,7 @@
 import DOMPurify from 'dompurify';
 import katex from 'katex';
 import { marked } from 'marked';
+import { perfCount } from '../core/perf';
 import { h } from './h';
 import { icon } from './icons';
 
@@ -139,6 +140,8 @@ export function extractWriting(text: string): { text: string; blocks: string[] }
 }
 
 export function markdown(text: string, options: { breaks?: boolean } = {}): DocumentFragment {
+  perfCount('markdown');
+  perfCount('markdownChars', text.length);
   const writing = extractWriting(text);
   text = writing.text;
   const math = extractMath(text);

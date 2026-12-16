@@ -14,8 +14,8 @@
 ## 3. Render measurement mode
 
 - [ ] 3.1 Move the body of the `chat://event` listener in `shell/main.ts` into an exported `onChatEvent(event)` called by `listen`; verify by hand that streaming, stop and finish behave as before
-- [ ] 3.2 Add `core/perf-corpus.ts` (deterministic Markdown of exact length with every block kind) with `core/perf-corpus.test.ts`; verify `npm test perf` passes
-- [ ] 3.3 Add `core/perf.ts`: flag check at startup, frame timing around the listener loop in `changed()`, counters for `renderSidebar`, `renderMain` and i18n translation calls, percentile and quarter-growth helpers, and `window.cortexPerf.replay()`; add `core/perf.test.ts` for the pure helpers; verify `npm test perf` passes and that with the flag off `window.cortexPerf` is undefined
+- [x] 3.2 Add `core/perf-corpus.ts` (deterministic Markdown of exact length with every block kind) with `core/perf-corpus.test.ts`; verify `npm test perf` passes
+- [x] 3.3 Add `core/perf.ts`: flag check at startup, frame timing around the listener loop in `changed()`, counters for `renderSidebar`, `renderMain` and i18n translation calls, percentile and quarter-growth helpers, and `window.cortexPerf.replay()`; add `core/perf.test.ts` for the pure helpers; verify `npm test perf` passes and that with the flag off `window.cortexPerf` is undefined
 - [ ] 3.4 Verify in the running app (light and dark themes) that `await cortexPerf.replay()` prints the report, writes nothing to the chat list and leaves the app usable
 
 ## 4. Linux journey
