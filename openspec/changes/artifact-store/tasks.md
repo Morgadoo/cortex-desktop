@@ -2,9 +2,9 @@
 
 ## 1. The store (`cortex-store::artifacts`)
 
-- [ ] 1.1 Add `cortex-artifacts` and `flate2` to `cortex-store`; add `artifacts.rs` and `artifacts/blobs.rs` with `ArtifactStore` (`open`, `local`, `create`, `save`, `load`, `list`, `tree`, `files`) as in design D1 to D3: blobs gzip-compressed, written once through a temporary file, checked on read; `source/` view; manifest written last under `file_lock`; every file through `at_rest`
-- [ ] 1.2 Tests in `artifacts/tests.rs`: `versions_grow_and_old_ones_stay_readable` (more than 50), `an_unchanged_save_adds_no_version_and_writes_no_blob`, `identical_content_is_one_blob`, `a_title_change_alone_adds_no_version`, `the_store_reopens_with_everything`, `a_damaged_blob_is_an_error`, `sealed_folders_hide_the_title_and_plain_ones_show_it`, `a_multi_file_version_round_trips`, `an_invalid_manifest_is_not_listed`
-- [ ] 1.3 Integration test `cortex-store/tests/artifact_store_sealed.rs` (own process, so the at-rest key does not race other tests): with encryption on, no file under the store holds the content or the title in the clear, and everything reads back
+- [x] 1.1 Add `cortex-artifacts` and `flate2` to `cortex-store`; add `artifacts.rs` and `artifacts/blobs.rs` with `ArtifactStore` (`open`, `local`, `create`, `save`, `load`, `list`, `tree`, `files`) as in design D1 to D3: blobs gzip-compressed, written once through a temporary file, checked on read; `source/` view; manifest written last under `file_lock`; every file through `at_rest`
+- [x] 1.2 Tests in `artifacts/tests.rs`: `versions_grow_and_old_ones_stay_readable` (more than 50), `an_unchanged_save_adds_no_version_and_writes_no_blob`, `identical_content_is_one_blob`, `a_title_change_alone_adds_no_version`, `the_store_reopens_with_everything`, `a_damaged_blob_is_an_error`, `sealed_folders_hide_the_title_and_plain_ones_show_it`, `a_multi_file_version_round_trips`, `an_invalid_manifest_is_not_listed`
+- [x] 1.3 Integration test `cortex-store/tests/artifact_store_sealed.rs` (own process, so the at-rest key does not race other tests): with encryption on, no file under the store holds the content or the title in the clear, and everything reads back
 
 ## 2. Canvases on the store
 

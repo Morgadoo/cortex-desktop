@@ -1,0 +1,302 @@
+use super::*;
+
+use cortex_artifacts::{BlobKey, Encoding, Slug};
+
+fn markdown_source() -> Source {
+    Source {
+        path: "source/document.md".try_into().unwrap(),
+        format: Slug::try_from("markdown").unwrap(),
+        media_type: "text/markdown".try_into().unwrap(),
+        encoding: Some(Encoding::Utf8),
+    }
+}
+
+fn doc(text: &str) -> Vec<ContentFile> {
+    vec![ContentFile {
+        path: "source/document.md".try_into().unwrap(),
+        media_type: "text/markdown".try_into().unwrap(),
+        bytes: text.as_bytes().to_vec(),
+    }]
+}
+
+fn create(store: &ArtifactStore, title: &str, text: &str) -> Envelope {
+    store
+        .create(Create {
+            artifact_type: ArtifactType::Document,
+            title: title.into(),
+            source: markdown_source(),
+            files: doc(text),
+            author: Actor::local_user(),
+            ai_generated: AiGenerated::None,
+            origin: None,
+        })
+        .unwrap()
+}
+
+fn save(store: &ArtifactStore, id: &Uuid7, text: &str) -> (Envelope, Saved) {
+    store
+        .save(
+            id,
+            Save {
+                source: markdown_source(),
+                files: doc(text),
+                author: Actor::local_user(),
+                message: None,
+                title: None,
+            },
+        )
+        .unwrap()
+}
+
+fn text_of(store: &ArtifactStore, version: &Version) -> String {
+    let files = store.files(version).unwrap();
+    String::from_utf8(files[0].1.clone()).unwrap()
+}
+
+/// Every blob file under the store.
+fn blob_files(store: &ArtifactStore) -> Vec<PathBuf> {
+    walkdir::WalkDir::new(store.root().join("blobs"))
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.into_path())
+        .collect()
+}
+
+#[test]
+fn versions_grow_and_old_ones_stay_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let first = create(&store, "Plan", "draft 0");
+    for n in 1..=60 {
+        let (_, saved) = save(&store, &first.id, &format!("draft {n}"));
+        assert!(matches!(saved, Saved::Added(_)));
+    }
+    let envelope = store.load(&first.id).unwrap();
+    assert_eq!(envelope.versions.len(), 61, "no cap (C3)");
+    assert_eq!(text_of(&store, &envelope.versions[0]), "draft 0");
+    assert_eq!(
+        text_of(&store, envelope.head_version().unwrap()),
+        "draft 60"
+    );
+    assert_eq!(envelope.versions[1].parents, vec![envelope.versions[0].id]);
+}
+
+#[test]
+fn an_unchanged_save_adds_no_version_and_writes_no_blob() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let first = create(&store, "Plan", "same");
+    let blobs = blob_files(&store);
+    let (envelope, saved) = save(&store, &first.id, "same");
+    assert_eq!(saved, Saved::Unchanged);
+    assert_eq!(envelope.versions.len(), 1);
+    assert_eq!(
+        store.load(&first.id).unwrap(),
+        first,
+        "nothing was rewritten"
+    );
+    assert_eq!(blob_files(&store), blobs);
+}
+
+#[test]
+fn identical_content_is_one_blob() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let a = create(&store, "One", "the same text");
+    // A file and its tree.
+    assert_eq!(blob_files(&store).len(), 2);
+    let b = create(&store, "Two", "the same text");
+    assert_ne!(a.id, b.id);
+    assert_eq!(a.versions[0].content_hash, b.versions[0].content_hash);
+    assert_eq!(
+        blob_files(&store).len(),
+        2,
+        "the second artifact wrote no blob"
+    );
+    // Going back to earlier content reuses its blobs too.
+    save(&store, &a.id, "other");
+    assert_eq!(blob_files(&store).len(), 4);
+    save(&store, &a.id, "the same text");
+    assert_eq!(blob_files(&store).len(), 4);
+    assert_eq!(store.load(&a.id).unwrap().versions.len(), 3);
+}
+
+#[test]
+fn a_title_change_alone_adds_no_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let first = create(&store, "Plan", "text");
+    let (envelope, saved) = store
+        .save(
+            &first.id,
+            Save {
+                source: markdown_source(),
+                files: doc("text"),
+                author: Actor::local_user(),
+                message: None,
+                title: Some("Trip plan".into()),
+            },
+        )
+        .unwrap();
+    assert_eq!(saved, Saved::Unchanged);
+    assert_eq!(envelope.title, "Trip plan");
+    assert_eq!(store.load(&first.id).unwrap().title, "Trip plan");
+    assert_eq!(store.load(&first.id).unwrap().versions.len(), 1);
+}
+
+#[test]
+fn the_store_reopens_with_everything() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = {
+        let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+        let first = create(&store, "Notes", "# Notes\nhello");
+        save(&store, &first.id, "# Notes\nhello world");
+        first.id
+    };
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let listed = store.list();
+    assert_eq!(listed.len(), 1);
+    let envelope = store.load(&id).unwrap();
+    assert_eq!(envelope, listed[0]);
+    assert_eq!(envelope.versions.len(), 2);
+    assert_eq!(text_of(&store, &envelope.versions[0]), "# Notes\nhello");
+    assert_eq!(
+        text_of(&store, envelope.head_version().unwrap()),
+        "# Notes\nhello world"
+    );
+    // The head is also a plain file in the folder, for people.
+    let folder = store.folder(&id).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(folder.join("source/document.md")).unwrap(),
+        "# Notes\nhello world"
+    );
+}
+
+#[test]
+fn a_damaged_blob_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let first = create(&store, "Plan", "the real text");
+    let hash = ContentHash::of(b"the real text");
+    let blob = under(store.root(), BlobKey::of(&hash).as_str());
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut gz, b"a forged text").unwrap();
+    std::fs::write(&blob, gz.finish().unwrap()).unwrap();
+    let err = store.files(&first.versions[0]).unwrap_err();
+    assert!(err.to_string().contains("damaged"), "{err}");
+}
+
+#[test]
+fn sealed_folders_hide_the_title_and_plain_ones_show_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let sealed = ArtifactStore::open(dir.path().join("sealed"), StoreKind::Sealed);
+    let plain = ArtifactStore::open(dir.path().join("plain"), StoreKind::Plain);
+    let a = create(&sealed, "Plano secreto", "x");
+    let b = create(&plain, "Plano secreto", "x");
+    let a_folder = sealed.folder(&a.id).unwrap();
+    assert_eq!(
+        a_folder.file_name().unwrap().to_string_lossy(),
+        a.id.to_string()
+    );
+    let names: Vec<String> = walkdir::WalkDir::new(sealed.root())
+        .into_iter()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_lowercase())
+        .collect();
+    assert!(!names.iter().any(|n| n.contains("secreto")), "{names:?}");
+    let b_folder = plain.folder(&b.id).unwrap();
+    assert_eq!(
+        b_folder.file_name().unwrap().to_string_lossy(),
+        format!("plano-secreto-{}", b.id.last8())
+    );
+    assert_eq!(plain.load(&b.id).unwrap(), b);
+    // Renaming keeps the folder.
+    plain
+        .save(
+            &b.id,
+            Save {
+                source: markdown_source(),
+                files: doc("x"),
+                author: Actor::local_user(),
+                message: None,
+                title: Some("Another name".into()),
+            },
+        )
+        .unwrap();
+    assert_eq!(plain.folder(&b.id).unwrap(), b_folder);
+}
+
+#[test]
+fn a_multi_file_version_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let file = |path: &str, media: &str, text: &str| ContentFile {
+        path: path.try_into().unwrap(),
+        media_type: media.try_into().unwrap(),
+        bytes: text.as_bytes().to_vec(),
+    };
+    let source = Source {
+        path: "source/index.html".try_into().unwrap(),
+        format: Slug::try_from("html").unwrap(),
+        media_type: "text/html".try_into().unwrap(),
+        encoding: Some(Encoding::Utf8),
+    };
+    let files = vec![
+        file("source/index.html", "text/html", "<link href=style.css>"),
+        file("source/style.css", "text/css", "h1{color:red}"),
+        file("source/js/app.js", "text/javascript", "1"),
+    ];
+    let app = store
+        .create(Create {
+            artifact_type: ArtifactType::App,
+            title: "App".into(),
+            source: source.clone(),
+            files: files.clone(),
+            author: Actor::local_user(),
+            ai_generated: AiGenerated::Generated,
+            origin: None,
+        })
+        .unwrap();
+    assert_eq!(app.assets.as_ref().unwrap().len(), 2);
+    let back = store.files(&app.versions[0]).unwrap();
+    let mut paths: Vec<&str> = back.iter().map(|(p, _)| p.as_str()).collect();
+    paths.sort();
+    assert_eq!(
+        paths,
+        ["source/index.html", "source/js/app.js", "source/style.css"]
+    );
+    // Dropping a file removes it from the folder's view, not from the history.
+    let (after, _) = store
+        .save(
+            &app.id,
+            Save {
+                source,
+                files: files[..2].to_vec(),
+                author: Actor::local_user(),
+                message: None,
+                title: None,
+            },
+        )
+        .unwrap();
+    let folder = store.folder(&app.id).unwrap();
+    assert!(!folder.join("source/js/app.js").exists());
+    assert!(folder.join("source/style.css").exists());
+    assert_eq!(after.assets.as_ref().unwrap().len(), 1);
+    assert_eq!(store.files(&after.versions[0]).unwrap().len(), 3);
+}
+
+#[test]
+fn an_invalid_manifest_is_not_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    create(&store, "Good", "x");
+    let bad = store.artifacts_dir().join("2026").join("not-an-artifact");
+    std::fs::create_dir_all(&bad).unwrap();
+    std::fs::write(bad.join(MANIFEST), r#"{"schemaVersion": 1}"#).unwrap();
+    assert_eq!(store.list().len(), 1);
+    assert!(matches!(
+        store.load(&Uuid7::new()),
+        Err(StoreError::NotFound { .. })
+    ));
+}
