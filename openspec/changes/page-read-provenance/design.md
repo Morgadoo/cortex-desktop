@@ -38,12 +38,12 @@ pub struct PageRead {
     pub at: DateTime<Utc>,            // when the response arrived
     pub url: String,                  // as asked for, userinfo removed
     pub final_url: String,            // after redirects, userinfo removed
-    pub status: u16,
+    pub status: Option<u16>,          // absent for browser_view, which sees no HTTP status
     #[serde(default)] pub title: String,
     #[serde(default)] pub content_type: String,
     #[serde(default)] pub bytes: Option<u64>,     // body size when known
     pub text_sha256: String,          // hex SHA-256 of the text handed on (to the model, the reader or the library)
-    pub via: String,                  // "reader" | "browser_fetch" | "browser_navigate" | "browser_view" | "library"
+    pub via: Via,                     // enum, serialized "reader" | "browser_fetch" | "browser_navigate" | "browser_view" | "library"
     #[serde(default)] pub conversation: Option<String>,
     #[serde(default)] pub agent: Option<String>,
     #[serde(default)] pub run: Option<String>,
@@ -77,6 +77,16 @@ Pure Rust file I/O through the existing `at_rest` and `file_lock` helpers, the s
 ### Safety
 
 No command runs and no network request is added: records are written after reads that already happened. Data stays in the user's folder, sealed when encryption is on. Addresses lose embedded credentials; query strings are kept because they identify the page, and the file is as private as the chats that caused the reads. A page's text is not stored, only its hash, so a page that contained injected instructions leaves nothing executable behind.
+
+### Implementation notes
+
+- `status` is optional: `browser_view` renders a page in a headless browser and never sees the HTTP status, so writing a made-up one would be false provenance.
+- `via` is an enum (`Via`), serialized in snake case: a closed set (CONTRIBUTING rule 5).
+- The `browser` connector now also returns `final_url` and `bytes` in its `fetch` and `navigate` results, so the turn can record the address after redirects (the model sees them too).
+- `agent` is the agent's id; `run` is the turn's trace id.
+- `turn/tools.rs` has one helper, `page_read`, that turns a page-reading tool's JSON (`browser` fetch or navigate, or `browser_view`) into a record; the `browser_view` handler records from its own result with it. The runner carries the session (`None` for a temporary conversation), set where it is built from the conversation.
+- Worker turns (sub-agents) run in temporary conversations, so their reads are not recorded; R9 may want them.
+- `list` has no caller in the app yet (R9 will be the first); it is the format's reference reader and is used by the tests.
 
 ## How it is tested
 
