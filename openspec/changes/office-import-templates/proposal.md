@@ -45,10 +45,10 @@ comes in, rules 1 and 2 of the round trip), §6.6 (templates); the merged specs
   can be defined or fetched), relationships that point outside the package are never followed,
   macros are never run, password-protected and old binary files are refused with a clear
   message.
-- **Where imports start**: the gallery's Create menu gains "Import a file…"; a `.docx`, `.pptx`
+- **Where imports start**: the gallery's "Create something new" row (from gallery-previews) gains an "Import a file" tile; a `.docx`, `.pptx`
   or `.xlsx` dropped on (or attached to) the chat's message box asks whether to attach it as
   text, as today, or import it as an artifact of that chat.
-- **Templates**: the gallery's Create menu gains "From a template" with Report, Letter, Meeting
+- **Templates**: a "From a template" tile in the same row opens a menu with Report, Letter, Meeting
   notes (documents) and Simple presentation (a five-slide deck). Choosing one creates the artifact, written
   in the interface language, and opens it in the panel ready to edit; no chat and no model are
   involved.
@@ -66,7 +66,7 @@ comes in, rules 1 and 2 of the round trip), §6.6 (templates); the merged specs
 
 ### Modified Capabilities
 
-- `artifacts/gallery`: the Create menu adds the templates and "Import a file…"; a card says
+- `artifacts/gallery`: the Create something new row adds the From a template and Import a file tiles; a card says
   when its artifact was imported from a file.
 
 ## Out of scope

@@ -113,7 +113,12 @@ function templateMenu(anchor: HTMLElement, created: Created) {
  */
 function createRow(created: Created): HTMLElement {
   const tile = (label: string, ic: string, kind: string, run: (el: HTMLElement) => void) => {
-    const el: HTMLButtonElement = h('button', { type: 'button', class: `create-tile kind-${kind}`, on: { click: () => run(el) } }, h('span', { class: 'create-tile-icon', 'aria-hidden': 'true' }, icon(ic, 22)), h('span', { class: 'create-tile-label' }, label));
+    const el: HTMLButtonElement = h(
+      'button',
+      { type: 'button', class: `create-tile kind-${kind}`, on: { click: () => run(el) } },
+      h('span', { class: 'create-tile-icon', 'aria-hidden': 'true' }, icon(ic, 22)),
+      h('span', { class: 'create-tile-label' }, label)
+    );
     return el;
   };
   const title = h('h2', { class: 'gallery-create-title', id: `gallery-create-${++describedBy}` }, 'Create something new');

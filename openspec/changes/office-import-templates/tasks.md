@@ -26,7 +26,7 @@
 - [x] 4.1 `chat_import_office` and `chat_create_from_template` in `commands/canvases_commands.rs`; `GalleryItem.imported` (the original's file name); regenerate `handlers.rs`, the permissions and the TypeScript types
 - [x] 4.2 `canvas/templates.ts` (design D7) with `templates.test.ts`: each template's Markdown has its headings, the deck has front matter and five slides, every string goes through `translate`
 - [x] 4.3 `canvas/office-import.ts`: import a picked or dropped file, open the artifact, toast and the left-out dialog (whole sentences, `plural()`)
-- [x] 4.4 Gallery: Create menu with "From a template" and "Import a file…" (the templates listed in `templates.ts`, tested), "Imported from" on the card (`sourceLabel`, tested)
+- [x] 4.4 Gallery: "From a template" and "Import a file" tiles in the Create something new row (the templates listed in `templates.ts`, tested), "Imported from" on the card (`sourceLabel`, tested)
 - [x] 4.5 Composer: a dropped or attached `.docx`/`.pptx`/`.xlsx` asks Attach as text / Import
 - [x] 4.6 Translate the new strings (`node scripts/ui-strings.mjs`, then pt with "tu", es, fr, de, ar); `npm run check:i18n`
 

@@ -89,10 +89,10 @@ Importing SHALL NOT follow a relationship that points outside the file, download
 - **THEN** the document is imported without it and the window says the macros were not imported and never run
 
 ### Requirement: Imports start from the gallery and the chat
-The gallery's Create menu SHALL offer "Import a file…", which imports the chosen `.docx`, `.pptx` or `.xlsx` and opens the new artifact in the panel. A `.docx`, `.pptx` or `.xlsx` dropped on or attached to a chat's message box SHALL ask whether to attach it as text or import it; importing SHALL make the artifact part of that chat and open it in the chat's panel.
+The gallery's "Create something new" row SHALL offer an "Import a file" tile, which imports the chosen `.docx`, `.pptx` or `.xlsx` and opens the new artifact in the panel. A `.docx`, `.pptx` or `.xlsx` dropped on or attached to a chat's message box SHALL ask whether to attach it as text or import it; importing SHALL make the artifact part of that chat and open it in the chat's panel.
 
 #### Scenario: Importing from the gallery
-- **WHEN** the person chooses Create → Import a file… and picks `budget.xlsx`
+- **WHEN** the person chooses the "Import a file" tile and picks `budget.xlsx`
 - **THEN** a sheet artifact is created, opened in the panel beside the gallery, and its card says "Imported from budget.xlsx"
 
 #### Scenario: Dropping on a chat

@@ -410,7 +410,7 @@ pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), Stri
 /// artifact, of chat `chat_id` when given; a file the import does not read is refused, not an
 /// error.
 #[tauri::command]
-pub async fn chat_import_office(
+pub(crate) async fn chat_import_office(
     app: AppHandle,
     name: String,
     data: String,
@@ -432,7 +432,7 @@ pub async fn chat_import_office(
 /// Creates a document or presentation from a built-in template, written by the window in the
 /// person's language; returns the new artifact's id.
 #[tauri::command]
-pub async fn chat_create_from_template(
+pub(crate) async fn chat_create_from_template(
     app: AppHandle,
     artifact_type: cortex_artifacts::ArtifactType,
     title: String,

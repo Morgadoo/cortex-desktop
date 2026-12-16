@@ -22,7 +22,7 @@ See proposal.md for why. What exists, `master` at `28873b5e`:
   `chat_read_document` and workbooks through `chat_read_spreadsheet`.
 - Exporting (R2.15): `document_export` writes Word with `docx-rs` from Markdown parsed by
   `pulldown-cmark`; the tests use that writer to produce real DOCX files.
-- The gallery's Create menu (`canvas/gallery.ts`, `gallery-model.ts::createTypes`) opens a new
+- The gallery's "Create something new" row (gallery-previews; `canvas/gallery.ts`, `gallery-model.ts::createTypes`) opens a new
   chat with a starter sentence.
 
 ## Goals / Non-Goals
@@ -50,7 +50,7 @@ file cannot exhaust memory, fetch anything or run code. Four built-in templates.
 | `commands/canvases_commands.rs`: `chat_import_office`, `chat_create_from_template` | 3 | thin: decode base64, call the layer below in a blocking task |
 | `webview/pages/app/canvas/office-import.ts` | window | pick or receive a file, call the import, open the artifact, show the report |
 | `webview/pages/app/canvas/templates.ts` (+ `.test.ts`) | window | the four templates, written from translated strings |
-| `canvas/gallery.ts`, `gallery-model.ts`, `chat/composer/attachments.ts` | window | the Create menu entries, the "Imported from" line, the drop choice, a delete question that names no chat for an artifact of none |
+| `canvas/gallery.ts`, `gallery-model.ts`, `chat/composer/attachments.ts` | window | the From a template and Import a file tiles, the "Imported from" line, the drop choice, a delete question that names no chat for an artifact of none |
 
 `toolkit/` already holds canvases, sheets and exports and uses `chat::artifacts` (layer 0), so
 no layer rule changes. The converters are pure (`&[u8]` → Markdown/CSV + report) and tested
@@ -188,9 +188,16 @@ The set:
 
 ### D8. Where imports start, and the report
 
-- Gallery: Create → "Import a file…" opens the system file picker (an `<input type=file
-  accept=".docx,.pptx,.xlsx">`), reads the file and calls `chat_import_office` with no chat; the
-  new artifact opens in the gallery's panel and the list reloads.
+- Gallery: the "Create something new" row of `gallery-previews` (which replaced the Create
+  button) gets two tiles of its own after the types and before "+": **From a template**, whose
+  click opens a small menu of the four templates (two clicks to a new artifact), and **Import a
+  file**, whose click opens the system file picker at once (an `<input type=file
+  accept=".docx,.pptx,.xlsx">`). *Why tiles and not entries behind "+"*: "+" opens a chat at
+  once and is the row's "anything else"; putting a menu behind it would add a click to that
+  path and hide the two ways to make something without a chat. The import reads the file and
+  calls `chat_import_office` with no chat; the new artifact opens in the gallery's panel, the
+  list reloads, and its card gets a miniature like any other (the import's and the template's
+  sources are ordinary Markdown or CSV heads, which `preview_sources` reads).
 - Chat: when a `.docx`, `.pptx` or `.xlsx` is dropped on or attached to the message box, a small
   dialog asks "Import as an artifact?" with **Attach as text** (today's behaviour) and
   **Import**. Import calls `chat_import_office` with the open chat's id (no chat on the home
