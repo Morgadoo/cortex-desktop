@@ -13,15 +13,15 @@
 
 ## 3. Window
 
-- [ ] 3.1 `canvas/gallery-model.ts` and `gallery-model.test.ts` (design D3, D7)
-- [ ] 3.2 `canvas/artifact-panel.ts`: `exportMenuFor(trigger, id)` reusing the panel's entries and `runExport` (design D4)
-- [ ] 3.3 `canvas/gallery.ts → GalleryPage`: toolbar, chips, cards with preview, open in the panel beside the grid, export, open its chat, delete with confirmation, empty state, footnote, Create menu; styles in light and dark through existing tokens (design D4)
-- [ ] 3.4 `core/library.ts`, `pages/library.ts`: the `artifacts` section replaces `resources` and `apps`; `shell/search.ts`; delete `pages/apps.ts` and `ResourcesPage`; update `core/library.test.ts` (design D5, D6)
-- [ ] 3.5 `e2e/user-journeys/checklist.py`: any step naming the removed tabs reaches Artifacts instead
+- [x] 3.1 `canvas/gallery-model.ts` and `gallery-model.test.ts` (design D3, D7)
+- [x] 3.2 `canvas/artifact-panel.ts`: `exportMenuFor(trigger, id)` reusing the panel's entries and `runExport` (design D4)
+- [x] 3.3 `canvas/gallery.ts → GalleryPage`: toolbar, chips, cards with preview, open in the panel beside the grid, export, open its chat, delete with confirmation, empty state, footnote, Create menu; styles in light and dark through existing tokens (design D4)
+- [x] 3.4 `core/library.ts`, `pages/library.ts`: the `artifacts` section replaces `resources` and `apps`; `shell/search.ts`; delete `pages/apps.ts` and `ResourcesPage`; update `core/library.test.ts` (design D5, D6)
+- [x] 3.5 `e2e/user-journeys/checklist.py`: any step naming the removed tabs reaches Artifacts instead
 
 ## 4. Translations
 
-- [ ] 4.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"); `npm run check:i18n` passes
+- [x] 4.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"); `npm run check:i18n` passes
 
 ## 5. Verification in the app
 

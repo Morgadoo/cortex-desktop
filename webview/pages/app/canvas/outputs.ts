@@ -1,7 +1,8 @@
 /**
- * What chats made: a chat's Outputs panel (Onyx's Craft outputs) and the Resources page across
- * all chats (LobeHub's resource library). Canvases, apps and sheets open in the side panel or as
- * text; images show as thumbnails; files can be saved anywhere.
+ * What a chat made: its Outputs panel (Onyx's Craft outputs), with its artifacts and the files
+ * its code left in its workspace. Canvases, apps and sheets open in the side panel or as text;
+ * images show as thumbnails; files can be saved anywhere. Every chat's artifacts together are the
+ * Library's Artifacts gallery (`gallery.ts`); workspace files are listed only here.
  */
 import { workspaceVideo } from '../chat/coderun';
 import { appFrame } from './app-view';
@@ -17,7 +18,7 @@ import { modal, toast } from '../ui/overlay';
 import { timeLabel } from '../core/clock';
 import { fileSize } from '../core/format';
 import { navigate, state } from '../core/state';
-import { iconButton, modalHeader, pageHeader } from '../ui/ui';
+import { iconButton, modalHeader } from '../ui/ui';
 
 export interface Output {
   conversationId: string;
@@ -224,61 +225,5 @@ export async function openOutputsPanel(conversationId: string) {
     clear(list, outputs.length ? outputs.map((o) => card(o, false)) : h('p', { class: 'muted small' }, 'Nothing yet. Canvases, apps, sheets, generated images and files this chat makes show up here.'));
   } catch (e) {
     clear(list, h('p', { class: 'error-text' }, String(e)));
-  }
-}
-
-/** Everything every chat made, by kind. */
-export class ResourcesPage {
-  readonly el = h('div', { class: 'page' });
-  readonly key = 'page:resources';
-  private kind: Output['kind'] | 'all' = 'all';
-  private query = '';
-  private all: Output[] = [];
-  private tabs = h('div', { class: 'tabs' });
-  private grid = h('div', { class: 'output-grid' });
-
-  constructor() {
-    const search = h('input', { class: 'input', placeholder: 'Search by name' });
-    search.addEventListener('input', () => {
-      this.query = search.value.trim().toLowerCase();
-      this.update();
-    });
-    this.el.append(
-      pageHeader('Resources', 'Everything your chats made: documents, apps, sheets, images and files, in one place. Uploaded files are under Settings → Privacy & permissions.'),
-      h('div', { class: 'tasks-bar' }, this.tabs),
-      h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
-      this.grid
-    );
-    void invoke<Output[]>('chat_outputs', { conversationId: null })
-      .then((o) => {
-        this.all = o;
-        this.update();
-      })
-      .catch((e) => clear(this.grid, h('p', { class: 'error-text' }, String(e))));
-    this.update();
-  }
-
-  update() {
-    clear(
-      this.tabs,
-      KINDS.map(([k, label]) =>
-        h(
-          'button',
-          {
-            class: `tab${this.kind === k ? ' active' : ''}`,
-            on: {
-              click: () => {
-                this.kind = k;
-                this.update();
-              },
-            },
-          },
-          label,
-          h('span', { class: 'tab-count' }, String(this.all.filter((o) => k === 'all' || o.kind === k).length))
-        )
-      )
-    );
-    const shown = this.all.filter((o) => (this.kind === 'all' || o.kind === this.kind) && (!this.query || o.title.toLowerCase().includes(this.query)));
-    clear(this.grid, shown.length ? shown.slice(0, 400).map((o) => card(o, true)) : h('p', { class: 'muted empty-line' }, this.all.length ? 'Nothing matches.' : 'Nothing yet.'));
   }
 }

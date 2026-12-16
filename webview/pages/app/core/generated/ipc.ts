@@ -318,7 +318,7 @@ projectId: string | null, created: Timestamp, modified: Timestamp, versions: num
 /**
  * The current version's size, all files together.
  */
-bytes: bigint, 
+bytes: number, 
 /**
  * The first characters of a text artifact's current source, as plain text; empty for apps,
  * images and large files.

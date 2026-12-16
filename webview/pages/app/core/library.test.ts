@@ -1,14 +1,14 @@
 /**
  * The Library (R2.10): every kind of knowledge is a section of one page, which tabs show in simple
- * and advanced mode, Sources reserved, the Artefactos slot, search across kinds, and that the
- * Library is the only way into knowledge outside a project.
+ * and advanced mode, Sources reserved, the Artefactos gallery (R2.12) in place of Resources and
+ * Apps, search across kinds, and that the Library is the only way into knowledge outside a project.
  */
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { cwd } from 'node:process';
 import test from 'node:test';
-import { ARTIFACT_SECTIONS, countsOf, groupBySection, isReserved, LIBRARY_SECTIONS, libraryView, openLibrary, searchLibrary, sectionDef, visibleTabs, type LibraryItem, type LibrarySection } from './library';
+import { ARTIFACT_SECTION, countsOf, groupBySection, isReserved, LIBRARY_SECTIONS, libraryView, openLibrary, searchLibrary, sectionDef, visibleTabs, type LibraryItem, type LibrarySection } from './library';
 import { state } from './state';
 
 test('every kind of the canonical vision is a section that says how to add one', () => {
@@ -22,22 +22,22 @@ test('every kind of the canonical vision is a section that says how to add one',
     assert.ok(def.empty.title && def.empty.body.length > 20, `${id} has no empty state`);
     assert.ok(def.empty.action, `${id} has no button to add one`);
   }
-  // And nothing else but the Artefactos slot and Sources.
+  // And nothing else but the Artefactos gallery and Sources.
   assert.deepEqual(
     LIBRARY_SECTIONS.map((s) => s.id),
-    [...kinds, ...ARTIFACT_SECTIONS, 'sources']
+    [...kinds, ARTIFACT_SECTION, 'sources']
   );
   assert.equal(new Set(LIBRARY_SECTIONS.map((s) => s.label)).size, LIBRARY_SECTIONS.length, 'two sections share a label');
 });
 
-test('simple mode shows the essentials, and kinds the user already has', () => {
-  assert.deepEqual(visibleTabs({ advanced: false, counts: {}, current: 'all' }), ['all', 'memories', 'pages', 'files', 'instructions']);
-  assert.deepEqual(visibleTabs({ advanced: false, counts: { skills: 2, apps: 1, workflows: 0 }, current: 'all' }), ['all', 'memories', 'pages', 'files', 'instructions', 'skills', 'apps']);
+test('simple mode shows the essentials and Artifacts, and kinds the user already has', () => {
+  assert.deepEqual(visibleTabs({ advanced: false, counts: {}, current: 'all' }), ['all', 'memories', 'pages', 'files', 'instructions', 'artifacts']);
+  assert.deepEqual(visibleTabs({ advanced: false, counts: { skills: 2, workflows: 0 }, current: 'all' }), ['all', 'memories', 'pages', 'files', 'instructions', 'skills', 'artifacts']);
 });
 
 test('the tab in use always shows', () => {
   assert.ok(visibleTabs({ advanced: false, counts: {}, current: 'skills' }).includes('skills'));
-  assert.ok(visibleTabs({ advanced: false, counts: {}, current: 'resources' }).includes('resources'));
+  assert.ok(visibleTabs({ advanced: false, counts: {}, current: 'workflows' }).includes('workflows'));
 });
 
 test('advanced mode shows every section, Sources last', () => {
@@ -56,12 +56,15 @@ test('Sources is reserved: hidden in simple mode, disabled, never searched', () 
   assert.deepEqual(searchLibrary(items, 'porto'), []);
 });
 
-test('the Artefactos slot is Resources and Apps, together, before Sources', () => {
-  assert.deepEqual([...ARTIFACT_SECTIONS], ['resources', 'apps']);
+test('Artifacts is one basic section, after the kinds of knowledge and before Sources', () => {
+  assert.equal(ARTIFACT_SECTION, 'artifacts');
+  const def = sectionDef('artifacts');
+  assert.equal(def.level, 'basic', 'simple mode shows it');
+  assert.equal(def.empty.action, null, 'an artifact is made by asking in a chat');
+  assert.match(def.empty.body, /in a chat/);
   const order = LIBRARY_SECTIONS.map((s) => s.id);
-  const at = order.indexOf('resources');
-  assert.equal(order[at + 1], 'apps');
-  assert.equal(order[at + 2], 'sources');
+  assert.equal(order[order.indexOf('artifacts') - 1], 'workflows');
+  assert.equal(order[order.indexOf('artifacts') + 1], 'sources');
 });
 
 const ITEMS: LibraryItem[] = [
@@ -139,7 +142,7 @@ test('knowledge is reached only through the Library', () => {
     assert.ok(!/page:\s*'(knowledge|skills|libraries|workflows|resources|apps)'/.test(text), `${file} opens a page the Library replaced`);
     // The kinds' pages are mounted only inside the Library.
     if (file !== 'pages/library.ts') {
-      for (const page of ['KnowledgePage', 'SkillsPage', 'LibrariesPage', 'WorkflowsPage', 'ResourcesPage', 'AppsPage']) {
+      for (const page of ['KnowledgePage', 'SkillsPage', 'LibrariesPage', 'WorkflowsPage', 'GalleryPage']) {
         assert.ok(!new RegExp(`new ${page}\\(`).test(text), `${file} builds ${page} outside the Library`);
       }
     }
@@ -147,6 +150,14 @@ test('knowledge is reached only through the Library', () => {
     if (file !== 'pages/library.ts' && file !== 'pages/instructions.ts') assert.ok(!/\bopenInstructions\(/.test(text), `${file} opens Instructions outside the Library`);
   }
   assert.ok(!files.includes('shell/library-tabs.ts'), 'the interim Library tabs are still there');
+  // Resources and Apps folded into the gallery (R2.12): no page of their own, no tab, no way in.
+  assert.ok(!files.includes('pages/apps.ts'), 'the Apps page is still there');
+  for (const file of files) {
+    const text = readFileSync(join(APP, file), 'utf8');
+    assert.ok(!/\b(ResourcesPage|AppsPage)\b/.test(text), `${file} still has the Resources or Apps page`);
+    assert.ok(!/openLibrary\('(resources|apps)'\)/.test(text), `${file} opens a removed Library tab`);
+    if (!file.startsWith('core/generated/')) assert.ok(!/'chat_list_apps'|'chat_outputs', \{ conversationId: null/.test(text), `${file} lists artifacts outside the gallery`);
+  }
   // Each way in that existed before opens the Library at its tab.
   const wayIn: [string, string][] = [
     ['shell/sidebar.ts', 'openLibrary()'],
@@ -157,6 +168,7 @@ test('knowledge is reached only through the Library', () => {
     ['chat/transcript.ts', "openLibrary('memories')"],
     ['chat/searchmode.ts', "openLibrary('pages')"],
     ['shell/search.ts', "openLibrary('workflows')"],
+    ['shell/search.ts', "openLibrary('artifacts')"],
   ];
   for (const [file, call] of wayIn) assert.ok(readFileSync(join(APP, file), 'utf8').includes(call), `${file} does not call ${call}`);
 });

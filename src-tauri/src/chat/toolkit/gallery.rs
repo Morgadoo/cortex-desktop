@@ -36,6 +36,7 @@ pub struct GalleryItem {
     pub modified: Timestamp,
     pub versions: usize,
     /// The current version's size, all files together.
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub bytes: u64,
     /// The first characters of a text artifact's current source, as plain text; empty for apps,
     /// images and large files.

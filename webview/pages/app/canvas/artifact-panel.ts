@@ -184,34 +184,53 @@ async function runExport(entry: ExportEntry, s: Shown) {
   if (saved) toast('Saved.');
 }
 
+/** The menu of `entries` under `anchor`; choosing one runs it on what `s` shows. */
+function showExports(anchor: HTMLElement, entries: ExportEntry[], s: Shown) {
+  const close = popover(
+    anchor,
+    h(
+      'div',
+      { class: 'menu' },
+      entries.map((entry) =>
+        h(
+          'button',
+          {
+            class: 'menu-item',
+            on: {
+              click: () => {
+                close();
+                void runExport(entry, s);
+              },
+            },
+          },
+          h('span', {}, entry.label)
+        )
+      )
+    )
+  );
+}
+
 /** The Export menu, built from the type's list. */
 function exportMenu(entries: ExportEntry[], s: Shown): HTMLElement {
   const trigger = button({ variant: 'subtle', size: 'sm', icon: 'download', label: 'Export', title: 'Export' });
-  trigger.addEventListener('click', () => {
-    const close = popover(
-      trigger,
-      h(
-        'div',
-        { class: 'menu' },
-        entries.map((entry) =>
-          h(
-            'button',
-            {
-              class: 'menu-item',
-              on: {
-                click: () => {
-                  close();
-                  void runExport(entry, s);
-                },
-              },
-            },
-            h('span', {}, entry.label)
-          )
-        )
-      )
-    );
-  });
+  trigger.addEventListener('click', () => showExports(trigger, entries, s));
   return trigger;
+}
+
+/**
+ * The Export menu of artifact `id` under `anchor`, from outside the panel (a gallery card): the
+ * same entries and the same exports as the panel's, on the current version, less those that need
+ * the drawing on screen (a diagram's SVG and PNG), which stay in the panel.
+ */
+export async function exportArtifactMenu(anchor: HTMLElement, id: string) {
+  const artifact = await reported(api.get(id)).catch(shown);
+  if (!artifact?.versions.length) return;
+  const s: Shown = { artifact, at: artifact.versions.length - 1, view: 'view', mode: 'plain', changes: false, saved: 0, frame: null, edit: null, actions: null };
+  showExports(
+    anchor,
+    headerModel(artifact).exports.filter((e) => e.action !== 'svg' && e.action !== 'png'),
+    s
+  );
 }
 
 /** "by you, 16 Dec, 10:42": who made a version and when. */
