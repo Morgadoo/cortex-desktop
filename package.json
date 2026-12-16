@@ -25,6 +25,12 @@
   "dependencies": {
     "@marp-team/marp-core": "4.4.0",
     "@tauri-apps/plugin-log": "^2.9.1",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
+    "@tiptap/extension-table": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
     "dompurify": "^3.5.1",
     "katex": "^0.18.11",
     "marked": "^16.4.2",
