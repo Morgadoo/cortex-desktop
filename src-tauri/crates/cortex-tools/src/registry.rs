@@ -17,6 +17,7 @@ use super::exposure::{ApprovalReason, Exposure, Gate, Scope};
 use super::hidden_text;
 use super::result_store::MAX_PREVIEW_BYTES;
 use crate::credentials::{Activity, ConnectorStatus, Interactive, Readiness, Stored};
+use crate::session_scope::SessionScope;
 use crate::state::{ConnectorState, ToolPolicy};
 use async_trait::async_trait;
 use log::{error, info, warn};
@@ -36,6 +37,9 @@ pub struct CallContext<'a> {
     /// The caller keeps long results itself (the chat engine saves them to a file that lasts),
     /// so the result comes back whole instead of as a preview in the in-memory store.
     pub whole: bool,
+    /// The folders and network the calling session may use. `None` is
+    /// [`SessionScope::global`]: only the folders open to every chat.
+    pub scope: Option<&'a SessionScope>,
 }
 
 pub struct ToolRegistry {
@@ -268,13 +272,22 @@ impl ToolRegistry {
         }
     }
 
-    fn manifest_of(&self, connector: &Arc<ConnectorHandle>) -> ConnectorManifest {
+    /// `scope`, when given, is the session the manifest is for: its folders can make a connector
+    /// ready, or offer more tools, than it is for every chat.
+    fn manifest_of(
+        &self,
+        connector: &Arc<ConnectorHandle>,
+        scope: Option<&SessionScope>,
+    ) -> ConnectorManifest {
         let descriptor = connector.descriptor();
         let capabilities = Capabilities {
             credentials: connector.as_credentialed().is_some(),
             session: connector.as_session().is_some(),
         };
-        let readiness = connector.readiness();
+        let readiness = match scope {
+            Some(scope) => connector.readiness_in(scope),
+            None => connector.readiness(),
+        };
         let activity = self.activity_of(&descriptor.id);
         let status = ConnectorStatus::derive(
             &readiness,
@@ -282,8 +295,11 @@ impl ToolRegistry {
             &activity,
             self.has_ever_succeeded(&descriptor.id),
         );
-        let tools: Vec<ToolDefinition> = connector
-            .tools()
+        let tools = match scope {
+            Some(scope) => connector.tools_in(scope),
+            None => connector.tools(),
+        };
+        let tools: Vec<ToolDefinition> = tools
             .into_iter()
             .map(|mut tool| {
                 if let Some(policy) = self.saved_tool_policy(&descriptor.id, &tool.name) {
@@ -326,14 +342,23 @@ impl ToolRegistry {
     pub fn all_manifests(&self) -> Vec<ConnectorManifest> {
         self.connectors()
             .iter()
-            .map(|connector| self.manifest_of(connector))
+            .map(|connector| self.manifest_of(connector, None))
+            .collect()
+    }
+
+    /// Every connector as one session sees it: ready, and with the tools it offers, given that
+    /// session's own folders as well as the ones open to every chat.
+    pub fn all_manifests_in(&self, scope: &SessionScope) -> Vec<ConnectorManifest> {
+        self.connectors()
+            .iter()
+            .map(|connector| self.manifest_of(connector, Some(scope)))
             .collect()
     }
 
     #[allow(dead_code)]
     pub fn get_manifest(&self, connector_id: &str) -> Option<ConnectorManifest> {
         self.get(connector_id)
-            .map(|connector| self.manifest_of(&connector))
+            .map(|connector| self.manifest_of(&connector, None))
     }
 
     /// Obtains credentials where the connector has any, then opens a session where it has one.

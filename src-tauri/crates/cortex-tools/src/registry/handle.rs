@@ -51,6 +51,40 @@ impl Connector for ConnectorHandle {
         self.inner.vetted()
     }
 
+    fn readiness_in(&self, scope: &SessionScope) -> Readiness {
+        self.inner.readiness_in(scope)
+    }
+
+    fn tools_in(&self, scope: &SessionScope) -> Vec<ToolDefinition> {
+        self.inner.tools_in(scope)
+    }
+
+    async fn invoke_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        if self.is_retired() {
+            return Err(ToolError::Retired);
+        }
+        self.inner.invoke_in(tool_name, input, scope).await
+    }
+
+    async fn invoke_read_only_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        if self.is_retired() {
+            return Err(ToolError::Retired);
+        }
+        self.inner
+            .invoke_read_only_in(tool_name, input, scope)
+            .await
+    }
+
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
         if self.is_retired() {
             return Err(ToolError::Retired);

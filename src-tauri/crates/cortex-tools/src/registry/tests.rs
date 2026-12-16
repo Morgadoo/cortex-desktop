@@ -1234,3 +1234,106 @@ fn tools_outside_the_registry_pass_the_same_gate_as_connectors() {
     ));
     assert_eq!(runs.load(Ordering::SeqCst), 3);
 }
+
+/// Answers with the folders of the scope a call came with, and is ready only for a session that
+/// has a folder of its own: the shape of the file and shell connectors.
+struct ScopeEcho;
+
+#[async_trait]
+impl Connector for ScopeEcho {
+    fn id(&self) -> &str {
+        "scope_echo"
+    }
+    fn descriptor(&self) -> ConnectorDescriptor {
+        ConnectorDescriptor {
+            id: "scope_echo".into(),
+            display_name: "Scope echo".into(),
+            description: None,
+            version: "1".into(),
+            icon: None,
+            auth: crate::credentials::AuthMechanism::None,
+        }
+    }
+    fn tools(&self) -> Vec<ToolDefinition> {
+        Vec::new()
+    }
+    fn tools_in(&self, scope: &crate::session_scope::SessionScope) -> Vec<ToolDefinition> {
+        scope
+            .roots
+            .iter()
+            .map(|_| ToolDefinition {
+                name: "roots".into(),
+                read_only: Some(true),
+                ..Default::default()
+            })
+            .take(1)
+            .collect()
+    }
+    fn readiness(&self) -> Readiness {
+        Readiness::blocked("no folder")
+    }
+    fn readiness_in(&self, scope: &crate::session_scope::SessionScope) -> Readiness {
+        if scope.has_own_roots() {
+            Readiness::Ready
+        } else {
+            self.readiness()
+        }
+    }
+    async fn invoke(&self, _tool: &str, _input: Value) -> Result<Value, ToolError> {
+        Ok(json!([]))
+    }
+    async fn invoke_in(
+        &self,
+        _tool: &str,
+        _input: Value,
+        scope: &crate::session_scope::SessionScope,
+    ) -> Result<Value, ToolError> {
+        Ok(json!(scope
+            .roots
+            .iter()
+            .map(|r| r.path.display().to_string())
+            .collect::<Vec<_>>()))
+    }
+}
+
+#[test]
+fn a_call_s_scope_reaches_the_connector() {
+    use crate::session_scope::{RootOrigin, ScopedRoot, SessionScope};
+    let registry = ToolRegistry::new();
+    registry.register(ScopeEcho);
+    let mut scope = SessionScope::global();
+    scope.roots.push(ScopedRoot {
+        path: "/work/a".into(),
+        write: true,
+        shell: true,
+        origin: RootOrigin::ChatFolder,
+    });
+    let call = |scope: Option<&SessionScope>| {
+        block_on(registry.dispatch_with_transport(
+            "scope_echo",
+            "roots",
+            json!({}),
+            true,
+            false,
+            false,
+            CallContext {
+                conversation: Some("a"),
+                whole: true,
+                scope,
+                ..Default::default()
+            },
+        ))
+    };
+    assert_eq!(call(Some(&scope)).unwrap(), json!(["/work/a"]));
+    // Without a scope the connector is as it is for every chat: here, not ready.
+    assert!(matches!(call(None), Err(ToolError::NotReady(_))));
+    // A session's manifest offers what its folders allow; the global one does not.
+    let offered = |manifests: Vec<ConnectorManifest>| {
+        manifests
+            .into_iter()
+            .find(|m| m.id == "scope_echo")
+            .map(|m| (m.readiness.is_ready(), m.tools.len()))
+    };
+    assert_eq!(offered(registry.all_manifests_in(&scope)), Some((true, 1)));
+    assert_eq!(offered(registry.all_manifests()), Some((false, 0)));
+}

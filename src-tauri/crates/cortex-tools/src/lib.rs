@@ -1,6 +1,7 @@
 //! The tool contract, with no window, keychain or network of its own: the [`registry`] and the
 //! connector trait every tool source implements, the approval and [`exposure`] rules that decide
-//! whether a call may run, [`credentials`] and connector [`state`], tool results kept for reading
+//! whether a call may run, the [`session_scope`] a call works in, [`credentials`] and connector
+//! [`state`], tool results kept for reading
 //! back, and their [`error`]s.
 //!
 //! [`echo`] is the smallest complete connector, a reference for writing one.
@@ -20,4 +21,5 @@ pub mod oauth;
 pub mod registry;
 pub mod result_reader;
 pub mod result_store;
+pub mod session_scope;
 pub mod state;

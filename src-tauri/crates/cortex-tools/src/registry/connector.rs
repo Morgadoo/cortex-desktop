@@ -7,6 +7,7 @@ use super::ToolRegistry;
 use crate::credentials::{
     Activity, AuthMechanism, ConnectorStatus, Interactive, Readiness, Stored,
 };
+use crate::session_scope::SessionScope;
 use crate::state::{ConnectorState, ToolPolicy};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -162,6 +163,42 @@ pub trait Connector: Send + Sync {
     }
 
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError>;
+
+    /// [`invoke`](Self::invoke) on behalf of one session. Only connectors that reach the
+    /// session's folders (files, shell) override it; the default ignores the scope, so a
+    /// connector that forgets to override it sees only the folders open to every chat and fails
+    /// closed for a session's own.
+    async fn invoke_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        _scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        self.invoke(tool_name, input).await
+    }
+
+    /// [`invoke_read_only`](Self::invoke_read_only) on behalf of one session; see
+    /// [`invoke_in`](Self::invoke_in).
+    async fn invoke_read_only_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        _scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        self.invoke_read_only(tool_name, input).await
+    }
+
+    /// [`readiness`](Self::readiness) for one session: a session's own folder can make the file
+    /// and shell connectors ready when no folder is open to every chat.
+    fn readiness_in(&self, _scope: &SessionScope) -> Readiness {
+        self.readiness()
+    }
+
+    /// [`tools`](Self::tools) for one session: the folders named in their descriptions, and
+    /// the write tools where the session may write.
+    fn tools_in(&self, _scope: &SessionScope) -> Vec<ToolDefinition> {
+        self.tools()
+    }
 
     fn check_read_only(&self, tool_name: &str) -> Result<(), ToolError> {
         if self
