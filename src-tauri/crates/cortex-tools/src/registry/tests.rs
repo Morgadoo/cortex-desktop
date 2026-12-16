@@ -219,6 +219,7 @@ impl ApprovalGate for Answer {
         _tool_name: &str,
         _input: &Value,
         _reason: Option<&ApprovalReason>,
+        _conversation: Option<&str>,
     ) -> ApprovalDecision {
         self.0
     }
@@ -570,7 +571,7 @@ fn read_only_access_is_checked_again_on_transport_retry() {
 fn missing_approval_gate_denies_the_request() {
     let registry = ToolRegistry::new();
     assert_eq!(
-        block_on(registry.request_approval("connector", "tool", &Value::Null, None)),
+        block_on(registry.request_approval("connector", "tool", &Value::Null, None, None)),
         ApprovalDecision::Deny
     );
 }

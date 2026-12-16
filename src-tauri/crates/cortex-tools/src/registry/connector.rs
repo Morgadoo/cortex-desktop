@@ -24,12 +24,15 @@ pub enum ApprovalDecision {
 
 #[async_trait]
 pub trait ApprovalGate: Send + Sync {
+    /// Asks the user about a call. `conversation` is the conversation the call belongs to, if
+    /// any: the card is drawn there only, and only that conversation's view may answer it.
     async fn request(
         &self,
         connector_id: &str,
         tool_name: &str,
         input: &Value,
         reason: Option<&ApprovalReason>,
+        conversation: Option<&str>,
     ) -> ApprovalDecision;
 }
 

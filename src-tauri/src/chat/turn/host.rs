@@ -112,15 +112,21 @@ impl Host for TauriHost {
         input: &Value,
         reason: Option<&str>,
     ) -> ApprovalDecision {
-        // The card names no chat, so the task waiting is told here.
+        // The card names its chat; the task waiting is told here, for its status.
         let waiting = |why| {
             if let Some(id) = &self.turn {
                 crate::chat::task_slots::waiting(&self.app, id, why);
             }
         };
         waiting(Some(crate::chat::code::Waiting::Approval));
-        let decision =
-            crate::chat::tools::request_approval_because(&self.app, tool, input, reason).await;
+        let decision = crate::chat::tools::request_approval_because(
+            &self.app,
+            tool,
+            input,
+            reason,
+            self.turn.as_deref(),
+        )
+        .await;
         waiting(None);
         decision
     }

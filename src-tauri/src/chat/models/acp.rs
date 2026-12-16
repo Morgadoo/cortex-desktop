@@ -388,6 +388,7 @@ pub async fn run(
         |params: Value| {
             let app = app2.clone();
             let agent_name = agent.name.clone();
+            let conversation_id = id.clone();
             async move {
                 let title = params["toolCall"]["title"]
                     .as_str()
@@ -402,7 +403,13 @@ pub async fn run(
                     read_only: false,
                 };
                 !matches!(
-                    crate::chat::approval::request_approval(&app, &gate, &params["toolCall"]).await,
+                    crate::chat::approval::request_approval(
+                        &app,
+                        &gate,
+                        &params["toolCall"],
+                        Some(&conversation_id),
+                    )
+                    .await,
                     crate::tools::registry::ApprovalDecision::Deny
                 )
             }

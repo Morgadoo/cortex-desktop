@@ -128,7 +128,8 @@ export class CompareView {
   }
 
   private render() {
-    clear(this.top, renderApprovals());
+    // Approvals of no conversation on top; each column's own in that column only.
+    clear(this.top, renderApprovals(null));
     clear(
       this.grid,
       this.columns.map((c) => {
@@ -137,6 +138,8 @@ export class CompareView {
         let body: HTMLElement | HTMLElement[];
         if (live) {
           body = [this.liveView(c.id, live).el];
+          const approval = renderApprovals(c.id, false);
+          if (approval) body.push(approval);
           if (live.question) body.push(renderQuestion(c.id, live.question));
         } else if (turn) {
           body = h('div', { class: 'turn turn-assistant' }, ...renderParts(turn.parts, false, `${c.id}:${turn.index}`));

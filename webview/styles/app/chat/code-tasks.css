@@ -33,3 +33,23 @@
 .sidebar-empty.nested{padding-left:34px}
 /* A queued task's chat: where it is in the queue (chat/code-status.ts → queueNotice). */
 .task-queued{display:flex;align-items:center;gap:12px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-elevated);color:var(--text-secondary);font-size:var(--fs-sm)}
+.approval-pointer{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-elevated);color:var(--text-secondary);font-size:var(--fs-sm)}
+.approval-pointer svg{flex:none;color:var(--warning)}
+/* A Code chat's header: the folder and the title shrink with an ellipsis (full text in their tooltips); the controls keep their size. */
+.code-crumbs{flex:1 1 auto;flex-wrap:nowrap}
+.code-crumbs .crumb-folder{flex:0 1 auto;max-width:33%;min-width:0;white-space:nowrap}
+.code-crumbs .crumb-folder svg,.code-crumbs .crumb-title svg,.code-crumbs .crumb-sep{flex:none}
+.code-crumbs .crumb-title{flex:0 1 auto;max-width:none}
+.code-crumbs .crumb-text{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.code-actions{flex:none;align-items:center}
+.code-actions .pill-btn{white-space:nowrap}
+/* The Código home: a page that scrolls from the top, not a centred greeting. */
+.home.code-home{align-items:flex-start}
+.code-home-inner{width:min(860px,100%);display:flex;flex-direction:column;gap:28px;margin:0 auto}
+.code-home-head{display:flex;flex-direction:column;gap:8px}
+.code-home-head p{margin:0}
+.code-home-title{display:flex;align-items:center;gap:10px;margin:0;font-size:var(--fs-2xl);font-weight:var(--fw-semibold);letter-spacing:-0.01em}
+.code-home-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.code-home-quick,.code-home-agents{display:flex;flex-direction:column;gap:12px}
+.code-home-quick .greeting{font-size:var(--fs-lg);letter-spacing:0}
+.code-home-quick .folder-pick svg{width:18px;height:18px}

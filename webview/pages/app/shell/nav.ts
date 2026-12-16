@@ -6,6 +6,7 @@ import { icon } from '../ui/icons';
 import { navigate, state } from '../core/state';
 import { codeSessionCount, pillarView, type NavConditions, type Pillar } from '../core/pillars';
 import { programmer, showAdvanced } from '../core/prefs';
+import { isWaiting } from '../chat/approval-scope';
 
 export const sidebar = h('aside', { class: 'sidebar' });
 
@@ -68,6 +69,8 @@ export function conversationLink(id: string, title: string, pinned: boolean, nes
     h('span', { class: 'conv-title' }, title),
     state.conversations.find((c) => c.id === id)?.unread ? h('span', { class: 'unread-dot' }) : null,
     running ? h('span', { class: 'dots small' }) : null,
+    // An approval waits in this chat; its card is drawn there only (`approval-scope.ts`).
+    isWaiting(state.approvals, id) ? h('span', { class: 'task-badge app-text needs', title: 'Waiting for you to approve a step.' }, 'Needs you') : null,
     more
   );
 }

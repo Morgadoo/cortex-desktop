@@ -37,9 +37,9 @@ test('placeholders may move in the translation', () => {
 
 test('strings that used to stay in English are in the catalog', () => {
   load(ptText);
-  // The approval modes, the model menu's tag and the theme buttons.
-  for (const key of ['Auto', 'Accept edits', 'reasoning', 'Light', 'Dark', 'System', 'Weekly', 'Details', 'More', 'Composer’s model']) assert.equal(translate(key), word(key));
-  assert.equal(translate('Accept edits'), 'Aceitar edições');
+  // The approval modes (named in plain words since R3.4), the model menu's tag and the theme buttons.
+  for (const key of ['Does it all', 'Edits on its own', 'Only plans', 'Asks before editing', 'reasoning', 'Light', 'Dark', 'System', 'Weekly', 'Details', 'More', 'Composer’s model']) assert.equal(translate(key), word(key));
+  assert.equal(translate('Edits on its own'), 'Edita sozinho');
   // A project's home, with or without an icon before it (the icon is a text node of its own).
   assert.equal(translate('New chat in Viagem a Lisboa'), 'Novo chat em Viagem a Lisboa');
   // The scheduled tasks' tabs: the state and its count are one phrase.

@@ -81,19 +81,28 @@ pub async fn set_connector_enabled(
     Ok(())
 }
 
+/// The user's answer to an approval card, given in the view of `conversation_id` (none for a view
+/// of no conversation). Refused when the request belongs to another conversation: the request
+/// keeps waiting for its own chat.
 #[tauri::command]
 pub fn respond_tool_approval(
     request_id: String,
+    conversation_id: Option<String>,
     approved: bool,
     always: Option<bool>,
     approvals: State<'_, super::approvals::PendingApprovals>,
-) {
+) -> Result<(), String> {
     let decision = match (approved, always.unwrap_or(false)) {
         (false, _) => ApprovalDecision::Deny,
         (true, false) => ApprovalDecision::Once,
         (true, true) => ApprovalDecision::Always,
     };
-    approvals.respond(&request_id, decision);
+    match approvals.respond(&request_id, conversation_id.as_deref(), decision) {
+        super::approvals::Answer::WrongConversation => {
+            Err("This approval belongs to another chat. Open that chat to answer it.".into())
+        }
+        super::approvals::Answer::Delivered | super::approvals::Answer::Unknown => Ok(()),
+    }
 }
 
 #[tauri::command]

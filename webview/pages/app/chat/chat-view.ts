@@ -18,7 +18,7 @@ import { LiveTurnView } from './live-turn';
 import { pendingUser, refreshConversations, temporaryChats } from './send';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
-import { renderApprovals, renderQuestion } from './approvals';
+import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
 import { queueNotice } from './code-status';
 import { avatarHue } from './home-view';
 import { api, type Conversation, type Part } from '../core/api';
@@ -33,6 +33,7 @@ import { trigger } from '../ui/ui';
 import { showContext } from './chat-settings';
 import { showAdvanced } from '../core/prefs';
 import { visible } from './simple-mode';
+import { codeHeader, crumbLabels } from './code-header';
 
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
@@ -50,6 +51,8 @@ export class ChatView {
   private stickyTarget: HTMLElement | null = null;
   private planPanel = h('aside', { class: 'plan-panel' });
   private sidePanel = h('aside', { class: 'side-panel' });
+  /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu; none yet. */
+  private runItems: HTMLElement[] = [];
   /** Files changed in the session's folder: undefined until asked, null while asking, -1 without git. */
   private changeCount: number | null | undefined = undefined;
   private stickToBottom = true;
@@ -201,20 +204,20 @@ export class ChatView {
     const title = summary?.title || c?.title || 'New chat';
     const project = state.projects.find((p) => p.id === (summary?.projectId ?? c?.projectId));
     const workdir = summary?.workdir ?? c?.workdir;
-    const titleBtn = h('button', { class: 'crumb-title' }, title, icon('chevron', 14));
+    const titleBtn = h('button', { class: 'crumb-title', title: workdir ? crumbLabels(title, workdir).titleTip : undefined }, h('span', { class: 'crumb-text' }, title), icon('chevron', 14));
     titleBtn.addEventListener('click', () => conversationMenu(titleBtn, this.id, title, summary?.pinned ?? false));
-    const pin = h('button', { class: `icon-btn${summary?.pinned ? ' active' : ''}`, title: summary?.pinned ? 'Unpin' : 'Pin' }, icon('pin', 18));
-    pin.addEventListener('click', async () => {
+    const togglePin = async () => {
       await api.updateConversation({ id: this.id, pinned: !summary?.pinned });
       await refreshConversations();
-    });
+    };
+    const pin = h('button', { class: `icon-btn${summary?.pinned ? ' active' : ''}`, title: summary?.pinned ? 'Unpin' : 'Pin' }, icon('pin', 18));
+    pin.addEventListener('click', () => void togglePin());
     // Token counts are for the curious: Settings → Show advanced options.
     const meter = showAdvanced.get() ? usageMeter(this.id, state.usage.get(this.id), c?.usage) : null;
     // The chat at a glance (Open WebUI's chat overview): every message you sent, where earlier
     // turns were summarized for the model, and a jump to each.
     const prompts = (c?.turns ?? []).filter((t) => t.role === 'user' && t.index >= 0);
-    const outlineBtn = prompts.length > 2 ? h('button', { class: 'icon-btn', title: 'Outline of this chat' }, icon('list', 18)) : null;
-    outlineBtn?.addEventListener('click', () => {
+    const showOutline = (anchor: HTMLElement) => {
       const cut = c?.compactedBefore ?? null;
       const items: HTMLElement[] = [];
       let marked = false;
@@ -244,16 +247,15 @@ export class ChatView {
           )
         );
       });
-      const close = popover(outlineBtn, h('div', { class: 'menu outline-menu' }, h('div', { class: 'menu-heading' }, `${prompts.length} messages`), items));
-    });
+      const close = popover(anchor, h('div', { class: 'menu outline-menu' }, h('div', { class: 'menu-heading' }, `${prompts.length} messages`), items));
+    };
+    const outlineBtn = prompts.length > 2 ? h('button', { class: 'icon-btn', title: 'Outline of this chat' }, icon('list', 18)) : null;
+    outlineBtn?.addEventListener('click', () => showOutline(outlineBtn));
     // Bookmarked messages of this chat, to jump to.
     const marks = summary?.bookmarks ?? [];
-    const marksBtn = marks.length
-      ? h('button', { class: 'icon-btn', title: `Bookmarks (${marks.length})`, 'aria-label': `Bookmarks (${marks.length})` }, icon('bookmark', 18), h('span', { class: 'badge-count' }, String(marks.length)))
-      : null;
-    marksBtn?.addEventListener('click', () => {
+    const showBookmarks = (anchor: HTMLElement) => {
       const close = popover(
-        marksBtn,
+        anchor,
         h(
           'div',
           { class: 'menu bookmarks-menu' },
@@ -276,42 +278,12 @@ export class ChatView {
           )
         )
       );
-    });
-    const exportBtn = h('button', { class: 'icon-btn', title: 'Share or export' }, icon('share', 18));
-    let changesBtn: HTMLElement | null = null;
-    let terminalBtn: HTMLElement | null = null;
-    let filesBtn: HTMLElement | null = null;
-    let debugBtn: HTMLElement | null = null;
-    if (workdir) {
-      if (this.changeCount === undefined) {
-        this.changeCount = null;
-        void loadChanges(this.id)
-          .then((c) => (this.changeCount = c.git ? c.files.length : -1))
-          .catch(() => (this.changeCount = -1))
-          .then(() => this.renderHeader());
-      }
-      if (showAdvanced.get()) debugBtn = trigger({ icon: 'tool', label: 'Debug', title: "The session's raw history and usage", chevron: false, onClick: () => openDebug(this.id) });
-      filesBtn = trigger({ icon: 'folder', label: 'Files', title: 'Browse the files in this folder', chevron: false, onClick: () => openFiles(this.id, workdir.split(/[\\/]/).pop() ?? workdir) });
-      if (this.changeCount !== -1) {
-        terminalBtn = trigger({ icon: 'terminal', label: 'Terminal', title: 'Background commands in this folder', chevron: false, onClick: () => openTerminal(this.id, workdir.split(/[\\/]/).pop() ?? workdir) });
-        changesBtn = trigger({
-          icon: 'file',
-          label: 'Changes',
-          title: 'Uncommitted changes in this folder',
-          chevron: false,
-          class: 'changes-btn',
-          trailing: this.changeCount ? h('span', { class: 'count-badge' }, String(this.changeCount)) : null,
-        });
-        changesBtn.addEventListener('click', () =>
-          openChanges(this.id, workdir.split(/[\\/]/).pop() ?? workdir, () => {
-            // The folder is gone: count again, which hides Changes and Terminal.
-            this.changeCount = undefined;
-            this.renderHeader();
-          })
-        );
-      }
-    }
-    exportBtn.addEventListener('click', () => {
+    };
+    const marksBtn = marks.length
+      ? h('button', { class: 'icon-btn', title: `Bookmarks (${marks.length})`, 'aria-label': `Bookmarks (${marks.length})` }, icon('bookmark', 18), h('span', { class: 'badge-count' }, String(marks.length)))
+      : null;
+    marksBtn?.addEventListener('click', () => showBookmarks(marksBtn));
+    const showShare = (anchor: HTMLElement) => {
       const item = (ic: string, label: string, hint: string, run: () => void) =>
         h(
           'button',
@@ -328,7 +300,7 @@ export class ChatView {
           h('span', {}, h('strong', {}, label), h('small', {}, hint))
         );
       const close = popover(
-        exportBtn,
+        anchor,
         h(
           'div',
           { class: 'menu' },
@@ -342,7 +314,21 @@ export class ChatView {
         'below',
         { focus: true }
       );
-    });
+    };
+    const exportBtn = h('button', { class: 'icon-btn', title: 'Share or export' }, icon('share', 18));
+    exportBtn.addEventListener('click', () => showShare(exportBtn));
+    const outputsBtn = h('button', { class: 'icon-btn', title: 'Outputs: what this chat made', on: { click: () => void openOutputsPanel(this.id) } }, icon('outputs', 17));
+    if (workdir) {
+      this.renderCodeHeader(workdir, title, titleBtn, {
+        usage: meter ? () => void showContext(this.id) : null,
+        outline: outlineBtn ? showOutline : null,
+        bookmarks: marks.length ? showBookmarks : null,
+        share: showShare,
+        pin: togglePin,
+        pinned: summary?.pinned ?? false,
+      });
+      return;
+    }
     clear(
       this.header,
       h(
@@ -350,22 +336,19 @@ export class ChatView {
         { class: 'crumbs' },
         temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
         project ? h('button', { class: 'crumb', on: { click: () => navigate({ kind: 'home', projectId: project.id }) } }, icon('folder', 15), project.name) : null,
-        workdir ? h('span', { class: 'crumb' }, icon('terminal', 15), workdir.split(/[\\/]/).pop() ?? workdir) : null,
-        project || workdir ? h('span', { class: 'crumb-sep' }, '/') : null,
+        project ? h('span', { class: 'crumb-sep' }, '/') : null,
         titleBtn
       ),
       h(
         'div',
         { class: 'header-actions' },
-        // Simple mode keeps the title, a Code session's tools and Share (`simple-mode.ts`).
+        // Simple mode keeps the title and Share (`simple-mode.ts`); a Code chat's header is `renderCodeHeader`.
         visible('header', showAdvanced.get()).flatMap((id) => {
           switch (id) {
             case 'title':
-              return [];
             case 'code':
-              return [filesBtn, terminalBtn, changesBtn];
             case 'debug':
-              return [debugBtn];
+              return [];
             case 'usage':
               return [meter];
             case 'outline':
@@ -373,7 +356,7 @@ export class ChatView {
             case 'bookmarks':
               return [marksBtn];
             case 'outputs':
-              return [h('button', { class: 'icon-btn', title: 'Outputs: what this chat made', on: { click: () => void openOutputsPanel(this.id) } }, icon('outputs', 17))];
+              return [outputsBtn];
             case 'pin':
               return [pin];
             case 'share':
@@ -384,15 +367,119 @@ export class ChatView {
     );
   }
 
+  /**
+   * A Code chat's header (`code-header.ts`): the folder and the title, each cut with an ellipsis
+   * and whole in its tooltip, then Changes (n), Terminal and ⋯ with everything else.
+   */
+  private renderCodeHeader(
+    workdir: string,
+    title: string,
+    titleBtn: HTMLElement,
+    open: {
+      usage: (() => void) | null;
+      outline: ((anchor: HTMLElement) => void) | null;
+      bookmarks: ((anchor: HTMLElement) => void) | null;
+      share: (anchor: HTMLElement) => void;
+      pin: () => Promise<void>;
+      pinned: boolean;
+    }
+  ) {
+    const labels = crumbLabels(title, workdir);
+    if (this.changeCount === undefined) {
+      this.changeCount = null;
+      void loadChanges(this.id)
+        .then((c) => (this.changeCount = c.git ? c.files.length : -1))
+        .catch(() => (this.changeCount = -1))
+        .then(() => this.renderHeader());
+    }
+    const { bar, menu } = codeHeader(showAdvanced.get(), this.changeCount !== -1);
+    const more = h('button', { class: 'icon-btn', title: 'More', 'aria-haspopup': 'menu' }, icon('more', 18));
+    const item = (ic: string, label: string, run: () => void) =>
+      h(
+        'button',
+        {
+          class: 'menu-item',
+          on: {
+            click: () => {
+              close();
+              run();
+            },
+          },
+        },
+        icon(ic, 16),
+        h('span', {}, label)
+      );
+    let close = () => {};
+    more.addEventListener('click', () => {
+      const entries = menu.flatMap((id): HTMLElement[] => {
+        switch (id) {
+          case 'files':
+            return [item('folder', 'Files', () => openFiles(this.id, labels.folder))];
+          case 'run':
+            // R3.5's Prepare, Run and Tests go here, as a group of their own.
+            return this.runItems.length ? [h('div', { class: 'menu-sep' }), ...this.runItems, h('div', { class: 'menu-sep' })] : [];
+          case 'debug':
+            return [item('tool', 'Debug', () => openDebug(this.id))];
+          case 'usage':
+            return open.usage ? [item('book', 'Usage and context', open.usage)] : [];
+          case 'outline':
+            return open.outline ? [item('list', 'Outline of this chat', () => open.outline?.(more))] : [];
+          case 'bookmarks':
+            return open.bookmarks ? [item('bookmark', 'Bookmarks', () => open.bookmarks?.(more))] : [];
+          case 'outputs':
+            return [item('outputs', 'Outputs: what this chat made', () => void openOutputsPanel(this.id))];
+          case 'pin':
+            return [item('pin', open.pinned ? 'Unpin' : 'Pin', () => void open.pin())];
+          case 'share':
+            return [item('share', 'Share or export', () => open.share(more))];
+        }
+      });
+      close = popover(more, h('div', { class: 'menu code-header-menu' }, entries), 'below', { focus: true });
+    });
+    const controls = bar.map((id) => {
+      switch (id) {
+        case 'changes': {
+          const n = this.changeCount;
+          const btn = trigger({ icon: 'file', label: typeof n === 'number' && n > 0 ? `Changes (${n})` : 'Changes', title: 'Uncommitted changes in this folder', chevron: false, class: 'changes-btn' });
+          btn.addEventListener('click', () =>
+            openChanges(this.id, labels.folder, () => {
+              // The folder is gone: count again, which hides Changes and Terminal.
+              this.changeCount = undefined;
+              this.renderHeader();
+            })
+          );
+          return btn;
+        }
+        case 'terminal':
+          return trigger({ icon: 'terminal', label: 'Terminal', title: 'Background commands in this folder', chevron: false, onClick: () => openTerminal(this.id, labels.folder) });
+        case 'more':
+          return more;
+      }
+    });
+    clear(
+      this.header,
+      h(
+        'div',
+        { class: 'crumbs code-crumbs' },
+        temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
+        h('span', { class: 'crumb crumb-folder no-translate', title: labels.folderTip }, icon('terminal', 15), h('span', { class: 'crumb-text' }, labels.folder)),
+        h('span', { class: 'crumb-sep' }, '/'),
+        titleBtn
+      ),
+      h('div', { class: 'header-actions code-actions' }, controls)
+    );
+  }
+
   update() {
     // The reply started, or a send failed before it did: the notice under the last message follows.
     // So do the answers' rows and activity lines when "Show advanced options" was turned.
     if (this.conversation && (replyPending(this.id) !== this.drawnPending || showAdvanced.get() !== this.drawnAdvanced)) this.renderTranscript();
     this.renderHeader();
     const live = this.patchLive();
-    const approval = renderApprovals();
+    // Only this chat's approvals; another chat that waits gets a pointer, never its card.
+    const approval = renderApprovals(this.id);
     const question = live?.question ? renderQuestion(this.id, live.question) : null;
-    clear(this.overlay, queueNotice(this.id), approval, question);
+    clear(this.overlay, queueNotice(this.id), approvalPointer(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
     if (this.stickToBottom && followStreamOn()) this.scrollToBottom(false);
