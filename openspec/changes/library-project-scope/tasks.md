@@ -18,7 +18,7 @@
 
 ## 4. User journey and app check
 
-- [ ] 4.1 Steps in `e2e/user-journeys/projects.py` (design D7). Verify: run it, or record why not
+- [x] 4.1 Steps in `e2e/user-journeys/projects.py` (design D7). Verify: run it, or record why not (ran `e2e/user-journeys/run.sh projects`: 13 of 13 pass)
 - [ ] 4.2 On :99 with a fresh test profile: the control, each tab in a project scope, Everything, the choice after a reload, "View in Library"; screenshots; the instance stopped by pid
 
 ## 5. Checks

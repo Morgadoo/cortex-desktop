@@ -2,6 +2,9 @@
 page; its tabs switch by click and from the keyboard, and Back and Forward walk them; the
 instructions are edited and saved on the page; a fact added on the Memories tab applies to the
 project only; a project opens at its Notebook; the Chats tab lists the project's chats and no other; New chat starts one in it.
+And the Library's project scope (R4.8): "View in Library" opens the Library scoped to the project,
+Memories lists only its facts, Pages says it is not kept per project, Everything shows every fact,
+and the scope chosen is remembered after a reload.
 
     python3 projects.py OUT
 
@@ -260,6 +263,75 @@ def _():
     overflow = js("const p = document.querySelector('.project-page'); return p ? p.scrollWidth - p.clientWidth : -1")
     d.set_window_size(1280, 840)
     assert overflow == 0, f"the page scrolls sideways by {overflow}px"
+
+
+def library_scope():
+    return js("return document.querySelector('.library-scope select')?.value ?? null")
+
+
+def library_text():
+    return js("return document.querySelector('.library-body')?.innerText || ''")
+
+
+def library_tab(tab):
+    js(f"document.querySelector(\".library-tabs [data-tab='{tab}']\").click()")
+    assert wait_for(lambda: js(f"return document.querySelector(\".library-tabs [data-tab='{tab}']\")?.getAttribute('aria-selected')") == "true", 10), f"the {tab} tab did not open"
+
+
+@step("View in Library opens the Library scoped to the project, with its counts")
+def _():
+    invoke("chat_add_memory", {"text": "We travel in May", "projectId": TRIP})
+    invoke("chat_add_memory", {"text": "I live in Porto", "projectId": None})
+    js("[...document.querySelectorAll('.sidebar .conv-link.project')].find(e => e.textContent.includes('Lisbon trip')).click()")
+    assert wait_for(lambda: heading() == "Lisbon trip", 10), heading()
+    js("document.querySelector(\".project-title button[title='View in Library']\").click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.library-page')"), 10), "the Library did not open"
+    assert library_scope() == TRIP, library_scope()
+    assert js("return document.querySelector('.library-scope-all').getAttribute('aria-pressed')") == "false"
+    count = lambda: js("return document.querySelector(\".library-tabs [data-tab='memories'] .tab-count\")?.textContent")
+    assert wait_for(lambda: count() == "1", 10), f"Memories counts {count()!r}"
+    # A kind with no project scope says so on its card, with no count.
+    card = js("return document.querySelector(\".library-card[data-section='pages']\").innerText")
+    assert "not kept per project" in card, card
+    return f"scope {library_scope()}, Memories {count()}"
+
+
+@step("in the project scope Memories lists only the project's facts, and Pages says it has no project scope")
+def _():
+    library_tab("memories")
+    assert wait_for(lambda: "We travel in May" in library_text(), 10), library_text()[:300]
+    assert "I live in Porto" not in library_text(), "a fact of everywhere is listed in the project scope"
+    library_tab("pages")
+    assert wait_for(lambda: "not kept per project" in library_text(), 10), library_text()[:300]
+    assert js("return [...document.querySelectorAll('.library-body button')].some(b => b.textContent.trim() === 'Show everything')")
+    return "1 fact; Pages: not kept per project"
+
+
+@step("Everything shows every fact again")
+def _():
+    js("document.querySelector('.library-scope-all').click()")
+    assert wait_for(lambda: library_scope() == "", 10), library_scope()
+    library_tab("memories")
+    assert wait_for(lambda: "I live in Porto" in library_text() and "We travel in May" in library_text(), 10), library_text()[:300]
+    return "both facts listed"
+
+
+@step("the scope chosen is remembered after a reload")
+def _():
+    js("const s = document.querySelector('.library-scope select'); s.value = arguments[0]; s.dispatchEvent(new Event('change'));", TRIP)
+    assert wait_for(lambda: library_scope() == TRIP, 10), library_scope()
+    d.refresh()
+    assert wait_for(lambda: js("return !!document.querySelector('.sidebar')"), 30), "the app did not reload"
+    time.sleep(1)
+    js("document.querySelector(\".sidebar [data-nav='library']\").click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.library-page')"), 10), "the Library did not open"
+    assert wait_for(lambda: library_scope() == TRIP, 10), f"the Library opened at {library_scope()!r}"
+    # Leave the profile as it was.
+    js("document.querySelector('.library-scope-all').click()")
+    for m in invoke("chat_get_memories")["items"]:
+        if m["text"] in ("We travel in May", "I live in Porto"):
+            invoke("chat_delete_memory", {"id": m["id"]})
+    return f"reopened at {TRIP}"
 
 
 d.quit()
