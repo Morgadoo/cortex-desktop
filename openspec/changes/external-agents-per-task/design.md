@@ -76,7 +76,7 @@ pub struct AgentUsage { pub runs: u32, pub unmeasured: u32, pub tokens: Option<u
 pub struct Cost { pub amount: f64, pub currency: String }   // ISO 4217
 ```
 
-An ACP session cost counts as its increase over `cost_seen` (0 for a new session; a value lower than before counts in full, as a new session would). Costs add up per currency. A run with neither tokens nor money is `unmeasured`. `tokens` and `costs` stay empty until something is reported: the page shows "cost unknown", never a zero or an estimate. A failed run counts like any other: the agent may have spent before failing.
+An ACP session cost counts as its increase over `cost_seen` (0 for a new session; a value lower than before counts in full, as a new session would). Costs add up per currency. A run with neither tokens nor money is `unmeasured`. `tokens` and `costs` stay empty until something is reported: the page shows "cost unknown", never a zero or an estimate. A run that fails (the agent errors or closes before answering) records nothing: the driver returns no report for it, so its spending, if any, stays unknown rather than guessed. A cancelled run is recorded with what it reported.
 
 ### D5. The turn (layer 2, `turn/external.rs`)
 
