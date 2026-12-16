@@ -1,5 +1,6 @@
 /** The page's state, and the live turns Rust streams into it. */
 import type { ApprovalMode, ApprovalRequest, ChatEvent, Agent, ConversationSummary, Instructions, UsageTotals, Skill, Model, Part, Project, Speed } from './api';
+import { perfFrame } from './perf';
 import { choice, flag } from './prefs';
 
 export type Page = 'connectors' | 'skills' | 'scheduled' | 'apps' | 'agents' | 'knowledge' | 'libraries' | 'workflows' | 'chats' | 'resources';
@@ -106,7 +107,9 @@ export function changed() {
   scheduled = true;
   requestAnimationFrame(() => {
     scheduled = false;
-    for (const listener of listeners) listener();
+    perfFrame(() => {
+      for (const listener of listeners) listener();
+    });
   });
 }
 

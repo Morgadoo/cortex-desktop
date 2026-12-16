@@ -1,0 +1,131 @@
+# Performance
+
+What Cortex measures about its own speed, how to reproduce each number, the numbers recorded so
+far, and the budget changes are held to. Nothing here runs in CI: CI runners are too noisy for
+timing limits. A pull request that makes a measure worse than its budget says why.
+
+Roadmap phase R1 (package R1.1, `perf-baseline`) set this up; R1.2 (`turn-state-cache`) and
+R1.3 (`incremental-streaming-render`) are measured against the baseline below.
+
+## The measures
+
+| Measure | What it is |
+|---|---|
+| **Turn preparation time** | Wall-clock time from choosing a turn's tools to having its fitted system prompt (`tools_for_turn` and `system_prompt` in `src-tauri/src/chat/turn/engine.rs`). It runs before the first model request, so the user waits for it on every message. |
+| **Reads per turn** | Files read from disk in that span, counted per thread by `cortex-store/src/io_stats.rs`: every call of `at_rest::read` and of the plain branch of `settings_file::read_json`, a missing file included. Folder listings and `stat` calls do not count. |
+| **Frame time while streaming** | Time the page spends re-rendering in one animation frame (the listeners of `changed()` in `core/state.ts`) while a synthetic answer streams, one 20-character piece per frame. The report also gives the time between frames, which adds style, layout and paint. |
+| **Sidebar renders while streaming** | Calls of `renderSidebar()` during that answer. The main view's renders, Markdown conversions (and the characters they parsed) and translated text nodes are counted beside it. |
+
+Every app build logs the first two at `debug` level, one line per turn:
+`turn prepared in 12.34 ms (56 reads, 7890 prompt chars, 34 tools)`.
+
+## How to reproduce them
+
+**Turn preparation and reads** (any OS; no window, model or network):
+
+```sh
+cd src-tauri && cargo test --release --features cortex/test-utils -p cortex perf_baseline -- --ignored --nocapture
+```
+
+`perf_baseline_turn` (in `src-tauri/src/chat/turn/engine/perf_tests.rs`) seeds a temporary
+profile with a project that shares its chats, 8 other chats of 40 messages in it, 200 memories,
+30 knowledge pages, 20 skills, 5 libraries, 60 canvases over 10 chats and 40 KB of standing
+instructions; then runs 1 warm-up turn and 10 measured turns in one chat against a scripted model
+that answers "ok", and prints one JSON line:
+
+```json
+{"turns":10,"prepare_ms":{"p50":…,"p95":…,"max":…,"first":…},"reads":{"first":…,"later_p50":…},"prompt_chars":…,"tools":…}
+```
+
+`first` is the warm-up turn (the chat's first). Percentiles are nearest-rank, so with 10 turns
+the p95 is the slowest measured turn. The release profile builds with LTO and one codegen unit,
+so the first run compiles for a long time.
+
+**Streaming render, by hand** (any OS, in the app's developer tools console):
+
+```js
+localStorage.setItem('cortex.perf', '1'); location.reload()   // then:
+await cortexPerf.replay()                                       // { chars: 20000, chunk: 20 } by default
+localStorage.removeItem('cortex.perf'); location.reload()      // when done
+```
+
+The replay opens a chat that exists only in the page, streams a deterministic 20,000-character
+Markdown answer (`core/perf-corpus.ts`: headings, paragraphs, a list, a table, two code blocks and
+a formula in every 2,000 characters) through `onChatEvent`, the handler every real `chat://event`
+goes through, then goes back to the view it started from. No model is called, nothing is written
+to disk and no request leaves the computer. The report is printed with `console.table` and written
+to the app's log file as a `[Cortex perf] {…}` line. (WebKitGTK's console shows a pending promise or `undefined` for
+the `await` line at once; the table follows about 30 seconds later.) Without the flag, none of this code runs and
+`window.cortexPerf` does not exist.
+
+**Streaming render, automated** (Linux; needs what the user journeys need: `xvfb-run`,
+`dbus-launch`, `WebKitWebDriver`, `tauri-driver` and Python's `selenium`):
+
+```sh
+npm run build:webview && (cd src-tauri && cargo build) && e2e/user-journeys/run.sh perf
+```
+
+It starts the debug app with an empty profile under `xvfb`, runs the replay three times in the
+light theme, and writes every run and their median to `e2e/user-journeys/out/perf.json`. `xvfb`
+renders in software, so compare these numbers only with other `xvfb` runs.
+
+## Baseline
+
+Recorded on 2026-12-16 at commit `cdec85b` (branch `feat/perf-baseline`, on `b0093ae`). Machine:
+Intel Core Ultra 7 265H (16 threads), 30 GB, Fedora 45 (Linux 7.3.8), rustc 1.100.1, WebKitGTK
+2.54.3. Other builds were running on the machine; the load average at each run is noted, and
+the quiet runs (1-minute load under 3) are the baseline.
+
+### Turn preparation (fixture profile, release build)
+
+Each run is one `perf_baseline_turn` process (1 warm-up and 10 measured turns); five runs, and
+the row gives the median of each column across them. The profile is in a temporary folder, so
+every read is served from the page cache: the time is CPU (parsing, sealing checks, prompt
+assembly), not disk.
+
+| Runs | Load (1 min) | p50 ms | p95 ms | max ms | First turn ms | Reads, first turn | Reads, later turns (median) | Prompt chars | Tools |
+|---|---|---|---|---|---|---|---|---|---|
+| 5, quiet (03:00 UTC) | 2.1–2.7 | **9.9** (9.6–10.7) | **12.6** (12.2–14.6) | 12.6 | 30.2 (29.0–31.8) | **144** | **135** | 75,877 | 31 |
+| 7, busy (02:45 UTC) | 5.2–11.0 | 17.7 (9.8–28.6) | 21.3 (13.5–67.7) | 21.3 | 55.9 | 144 | 135 | 75,877 | 31 |
+
+These rows predate R1.4: on master the timed span also covers `turn_scope` (the session scope,
+which reads the chat's task and the workbench settings), so a rerun there may read a few more files.
+Reads do not change between turns of an unchanged chat (135 every time): nothing is kept
+between turns. For scale, a debug build with the owner's small real profile logged
+`turn prepared in 326.69 ms (17 reads, 4402 prompt chars, 39 tools)` for a new chat on :99.
+
+### Streaming render (20,000 characters, 20 per frame)
+
+The owner's profile (3 conversations, 1 project, interface in Portuguese), debug build, light
+theme, on the virtual display `:99` (Xvfb, 1440×900, software rendering), with the developer
+tools open in their own window. Five replays; the row gives the median of each field, with the
+range. WebKit rounds `performance.now()` to whole milliseconds, so frame times are integers.
+
+| Runs | Load (1 min) | Frames | Re-render p50 ms | p95 ms | max ms | First-quarter p95 | Last-quarter p95 | Growth | Frame interval p50 / p95 ms | Sidebar renders | Main renders | Markdown conversions | Characters parsed | Translated nodes per frame |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 5, light (02:52–02:55 UTC) | 3.0–6.5 | 1001 | **8** (7–8) | **12** (11–14) | 23 (21–27) | 6 (5–6) | 14 (14–18) | **2.8** (2.3–3.0) | 30 / 39 | **1001** | 1001 | **1000** | **10,010,000** | 28 |
+
+One more replay in the dark theme gave the same counts and a re-render p95 of 19 ms. Every
+streamed piece redraws the sidebar and the whole main view, re-converts the whole answer's
+Markdown (500 times its length in all) and re-translates 28 interface nodes; the re-render
+time nearly triples from the first quarter of the answer to the last.
+
+The automated Linux journey (`run.sh perf`, empty profile under `xvfb`) has no row yet: this
+machine's development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and
+Python's `selenium`. Neither has a run on a real (GPU-composited) desktop.
+
+## Budget
+
+| Measure | Budget after R1.2 / R1.3 |
+|---|---|
+| File reads in the 2nd and later turn of a chat whose state did not change | 0 for the turn's state (the conversation file excepted); baseline 135 |
+| Turn preparation, fixture profile, release build, quiet machine | p95 ≤ 2.5 ms: 5× lower than the 12.6 ms baseline |
+| Re-render time per frame while streaming 20,000 characters (`:99` or `xvfb`) | p95 ≤ 4 ms (baseline 12 ms), and last-quarter p95 ≤ 1.5 × first-quarter p95 (baseline 2.8 ×) |
+| Markdown characters parsed while streaming one 20,000-character answer | ≤ 50 × the answer's length (1,000,000); baseline 500 × |
+| Sidebar renders while streaming one answer | ≤ 2 (start and end); baseline 1001 |
+
+The design proposed ≤ 50 ms for turn preparation and ≤ 16 ms per frame as provisional values.
+The baseline is already under both on this machine, so they would not hold R1.2 and R1.3 to
+anything; the values above come from the baseline instead, with the method unchanged. Re-render
+time is the page's own work in a frame; the time between frames on `xvfb` also counts software
+painting and is reported, not budgeted, until a real-desktop run is recorded.
