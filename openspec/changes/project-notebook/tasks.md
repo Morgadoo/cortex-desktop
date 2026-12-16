@@ -24,4 +24,4 @@
 ## 5. Checks
 
 - [x] 5.1 In the running app (fresh profile with the Secret Service mock, claude-haiku-5-5): two chats in a project; the notebook updates; an edit survives the next consolidation; "Using:" shows; screenshots
-- [ ] 5.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate project-notebook --strict`
+- [x] 5.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate project-notebook --strict`
