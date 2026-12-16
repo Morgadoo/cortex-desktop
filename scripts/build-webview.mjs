@@ -5,6 +5,7 @@
 //   webview/static/            →  dist/            pages, styles/ and images/, copied as they are
 //   webview/styles/app/        →  dist/styles/app.css   the app's stylesheet, by interface folder, joined in order.txt's order
 //   webview/pages/             →  dist/scripts/    one bundle per entry below
+//   node_modules (mermaid, marp) → dist/vendor/    one self-contained classic script each, for the diagram frame
 //
 // dist/ is gitignored and rebuilt every run, so it cannot drift from its sources. Only the
 // folders this script owns are cleared.
@@ -24,6 +25,7 @@ const srcDir = join(repoRoot, 'webview')
 const staticDir = join(srcDir, 'static')
 const outDir = join(repoRoot, 'src-tauri', 'dist')
 const scriptsDir = join(outDir, 'scripts')
+const vendorDir = join(outDir, 'vendor')
 
 // "<source relative to webview/>": "<output name in dist/scripts/>", one bundle each.
 // A listed source that is missing is a build failure.
@@ -34,6 +36,16 @@ const entries = {
   'pages/dictate.ts': 'dictate.js',
   'pages/record.ts': 'record.js',
   'pages/theme.ts': 'theme.js',
+}
+
+// "<output name in dist/vendor/>": [the global the script sets, the source that exports it]. The
+// diagram frame (DIAGRAM_HTML in src-tauri/src/chat/toolkit/canvas.rs) loads these from
+// `cortexapp://localhost/_vendor/<name>`, so diagrams and slides draw without Internet. The names
+// must match LIBRARIES there. Classic scripts rather than ES modules: a module is fetched in CORS
+// mode, which WebKitGTK refuses from the frame's opaque origin to the app's own scheme.
+const vendorEntries = {
+  'mermaid.js': ['cortexMermaid', "export { default as mermaid } from 'mermaid'"],
+  'marp.js': ['cortexMarp', "export { Marp } from '@marp-team/marp-core'"],
 }
 
 function fail(message) {
@@ -55,7 +67,7 @@ for (const [sourceRel] of pairs) {
 
 mkdirSync(outDir, { recursive: true })
 const staticEntries = readdirSync(staticDir).filter((name) => name !== '.DS_Store')
-for (const name of [...staticEntries, 'scripts']) {
+for (const name of [...staticEntries, 'scripts', 'vendor']) {
   rmSync(join(outDir, name), { recursive: true, force: true })
 }
 for (const name of staticEntries) {
@@ -104,6 +116,42 @@ try {
   )
 } catch {
   fail('esbuild failed')
+}
+
+// The vendor bundles: one file each, with every dynamic import inlined (no splitting), because
+// the frame can load only the exact names the app serves.
+try {
+  await Promise.all(
+    Object.entries(vendorEntries).map(([outName, [globalName, contents]]) =>
+      build({
+        stdin: { contents, resolveDir: repoRoot, loader: 'js' },
+        outfile: join(vendorDir, outName),
+        bundle: true,
+        splitting: false,
+        format: 'iife',
+        globalName,
+        platform: 'browser',
+        target: 'es2020',
+        minify: true,
+        legalComments: 'eof',
+        logLevel: 'warning',
+      })
+    )
+  )
+} catch {
+  fail('esbuild failed on the vendor bundles')
+}
+// A bundle that still loads code from a URL would fail offline, which is what they are for. CSS
+// `@import`s of web fonts in Marp's themes are not code: the frame's policy blocks them and the
+// slides fall back to local fonts.
+for (const name of Object.keys(vendorEntries)) {
+  const path = join(vendorDir, name)
+  if (!isFile(path)) fail(`vendor bundle not written at ${path}`)
+  const code = readFileSync(path, 'utf8')
+  // The app checks a served bundle starts like this (Tauri answers a missing file with index.html).
+  if (!code.startsWith(`var ${vendorEntries[name][0]}=`)) fail(`${name} does not start by setting ${vendorEntries[name][0]}`)
+  if (/(?<!@)\bimport\s*\(?\s*["'`]https?:|\bfrom\s*["'`]https?:/.test(code)) fail(`${name} imports from the network`)
+  console.log(`build-webview: vendor/${name} ${(statSync(path).size / 1024).toFixed(0)} KiB`)
 }
 
 console.log(`build-webview: copied ${staticEntries.length} static entr${staticEntries.length === 1 ? 'y' : 'ies'} and wrote ${pairs.length} bundle(s) to ${outDir}`)
