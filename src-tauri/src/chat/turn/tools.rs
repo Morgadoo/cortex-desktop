@@ -281,7 +281,7 @@ pub(in crate::chat::turn) async fn execute(
             ApprovalDecision::Once | ApprovalDecision::Always => true,
         }
     } else {
-        matches!(mode, ApprovalMode::Autonomous | ApprovalMode::Auto)
+        mode_approves(tool, mode)
     };
     let context = CallContext {
         conversation: Some(conversation_id),
@@ -321,6 +321,17 @@ pub(in crate::chat::turn) async fn execute(
             Outcome::ok(value_text(&value))
         }
         Err(e) => Outcome::err(e.to_ipc_string()),
+    }
+}
+
+/// Whether the approval mode itself lets a call run without asking, which settles the registry's
+/// per-tool policy (`Ask` for any tool that declares none): Auto and Full auto for every call,
+/// "Edits on its own" for file changes. Without it, that mode still asked before every edit.
+fn mode_approves(tool: &ChatTool, mode: ApprovalMode) -> bool {
+    match mode {
+        ApprovalMode::Autonomous | ApprovalMode::Auto => true,
+        ApprovalMode::AcceptEdits => tool.connector_id.as_deref() == Some("filesystem"),
+        ApprovalMode::Ask | ApprovalMode::Plan | ApprovalMode::Unattended => false,
     }
 }
 
@@ -450,6 +461,23 @@ mod tests {
         assert!(needs_approval(&shell, &none, ApprovalMode::AcceptEdits));
         assert!(!needs_approval(&read, &none, ApprovalMode::Ask));
         assert!(!needs_approval(&ask_user_tool(), &none, ApprovalMode::Ask));
+    }
+
+    #[test]
+    fn edits_on_its_own_changes_files_without_the_registry_asking() {
+        let write = tool(Some("filesystem"), false);
+        let shell = tool(Some("bash"), false);
+        assert!(mode_approves(&write, ApprovalMode::AcceptEdits));
+        assert!(!mode_approves(&shell, ApprovalMode::AcceptEdits));
+        assert!(mode_approves(&shell, ApprovalMode::Auto));
+        assert!(mode_approves(&shell, ApprovalMode::Autonomous));
+        for mode in [
+            ApprovalMode::Ask,
+            ApprovalMode::Plan,
+            ApprovalMode::Unattended,
+        ] {
+            assert!(!mode_approves(&write, mode));
+        }
     }
 
     #[test]
