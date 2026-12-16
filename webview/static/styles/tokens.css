@@ -61,7 +61,7 @@
   --border-strong: rgba(0, 0, 0, 0.14);
   --text: #1b1a17;
   --text-secondary: #4d4a44;
-  --text-muted: #85817a;
+  --text-muted: #6b675f; /* 5.39:1 on --bg, 4.99 on the sidebar, 4.81 on a bubble (AA asks 4.5) */
   --accent: #0f766e;
   --accent-strong: #115e59;
   --accent-soft: rgba(15, 118, 110, 0.1);
@@ -195,7 +195,7 @@ html[data-material="glass"][data-theme="light"] {
     --cortex-bg: #FFFFFF;
 
     --cortex-text: #1A1523;
-    --cortex-text-muted: #8A8299;
+    --cortex-text-muted: #6b675f; /* 5.63:1 on --cortex-bg */
 
     --cortex-border-strong: #D4CFE6;
 
