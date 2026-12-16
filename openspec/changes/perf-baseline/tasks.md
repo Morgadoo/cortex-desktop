@@ -7,9 +7,9 @@
 
 ## 2. Turn timing
 
-- [ ] 2.1 In `turn/engine.rs` `run`, time `tools_for_turn` plus `system_prompt` with `Instant` and `io_stats::count`, and log `turn prepared in … ms (… reads, … prompt chars, … tools)` at debug level; verify the line appears when a `TestHost` turn runs with logging captured (`a_turn_logs_its_preparation`)
-- [ ] 2.2 Add `turn/engine/perf_tests.rs` with the seeded fixture builder (project sharing chats, 8 chats of 40 messages, 200 memories, 30 pages, 20 skills, 5 libraries, 60 canvases over 10 chats, 40 KB of instructions) and the smoke test `perf_fixture_builds_a_full_profile`; verify it passes in `cargo test`
-- [ ] 2.3 Add the ignored test `perf_baseline_turn` (1 warm-up and 10 measured turns, one JSON line on stdout); verify the documented `cargo test --release … -- --ignored --nocapture` command prints the line and that a plain `cargo test` skips it
+- [x] 2.1 In `turn/engine.rs` `run`, time `tools_for_turn` plus `system_prompt` with `Instant` and `io_stats::count`, and log `turn prepared in … ms (… reads, … prompt chars, … tools)` at debug level; verify the line appears when a `TestHost` turn runs with logging captured (`a_turn_logs_its_preparation`)
+- [x] 2.2 Add `turn/engine/perf_tests.rs` with the seeded fixture builder (project sharing chats, 8 chats of 40 messages, 200 memories, 30 pages, 20 skills, 5 libraries, 60 canvases over 10 chats, 40 KB of instructions) and the smoke test `perf_fixture_builds_a_full_profile`; verify it passes in `cargo test`
+- [x] 2.3 Add the ignored test `perf_baseline_turn` (1 warm-up and 10 measured turns, one JSON line on stdout); verify the documented `cargo test --release … -- --ignored --nocapture` command prints the line and that a plain `cargo test` skips it
 
 ## 3. Render measurement mode
 

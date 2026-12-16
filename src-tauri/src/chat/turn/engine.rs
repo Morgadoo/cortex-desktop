@@ -4,7 +4,7 @@
 use crate::chat::error::ChatError;
 use chrono::Utc;
 use futures::StreamExt;
-use log::{info, warn};
+use log::{debug, info, warn};
 use rig_core::completion::message::{Message, ToolCall, ToolResultContent};
 use rig_core::completion::options::Effort;
 use rig_core::completion::CompletionRequest;
@@ -355,24 +355,36 @@ async fn traced_turn(
         .and_then(|a| a.fallback_model.clone())
         .or_else(|| providers::load(&config_dir).backup_model)
         .filter(|f| f != &request.model);
-    let scope = turn_scope(host, &config_dir, &conversation, agent.as_ref());
-    let (mut offered, defer) = tools_for_turn(
-        registry,
-        &bench(host),
-        &config_dir,
-        request,
-        &conversation,
-        agent.as_ref(),
-        &scope,
-    );
-    let (system, window) = system_prompt(
-        &config_dir,
-        run,
-        request,
-        &mut conversation,
-        &agent,
-        &mut offered,
-        defer,
+    // Preparing the turn is synchronous, so counting this thread's reads around it is exact. The
+    // line is how a slow first token is told apart from a slow model (docs/performance.md).
+    let started = std::time::Instant::now();
+    let ((scope, offered, defer, system, window), reads) = cortex_store::io_stats::count(|| {
+        let scope = turn_scope(host, &config_dir, &conversation, agent.as_ref());
+        let (mut offered, defer) = tools_for_turn(
+            registry,
+            &bench(host),
+            &config_dir,
+            request,
+            &conversation,
+            agent.as_ref(),
+            &scope,
+        );
+        let (system, window) = system_prompt(
+            &config_dir,
+            run,
+            request,
+            &mut conversation,
+            &agent,
+            &mut offered,
+            defer,
+        );
+        (scope, offered, defer, system, window)
+    });
+    debug!(
+        "turn prepared in {:.2} ms ({reads} reads, {} prompt chars, {} tools)",
+        started.elapsed().as_secs_f64() * 1000.0,
+        system.chars().count(),
+        offered.len()
     );
     let reasoning = providers::supports_reasoning(&request.model);
     // Personal data in what the user typed is swapped for placeholders before a cloud request.
@@ -772,6 +784,8 @@ pub use tool_output::*;
 mod turn_parts;
 use turn_parts::*;
 
+#[cfg(test)]
+mod perf_tests;
 #[cfg(test)]
 mod turn_tests;
 
