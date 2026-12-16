@@ -17,9 +17,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. On master every run finishes: with the path
+# filter, a later documentation-only push runs nothing, so cancelling the run before it would leave
+# the code it brought never checked.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
