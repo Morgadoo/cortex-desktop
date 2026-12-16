@@ -11,7 +11,7 @@
 //! runs, each read is noted with the file's stamp taken before the read, so a write that lands
 //! between the stamp and the read makes the cached value look stale rather than fresh.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use crate::file_cache::{stamp, Stamp};
@@ -22,24 +22,31 @@ pub(crate) type Files = Vec<(PathBuf, Option<Stamp>)>;
 /// One file in a recording, and whether it was read (rather than only noted).
 type Recorded = (PathBuf, Option<Stamp>, bool);
 
+/// This thread's reads: how many, and the files of each recording in progress.
+struct Reads {
+    count: u64,
+    /// One list per nested [`record`], each file marked read (or only noted); empty (and free)
+    /// when nothing records.
+    recording: Vec<Vec<Recorded>>,
+}
+
 thread_local! {
-    // Process-wide: a counter of this thread's reads, for measurement; holds no state the app
-    // depends on, and a thread-local cannot be shared with the code that reads files by path.
-    static READS: Cell<u64> = const { Cell::new(0) };
-    // Process-wide for the same reason: the files read by the loads running on this thread, one
-    // list per nested `record`, each file marked read (or only noted); empty (and free) when
-    // nothing records.
-    static RECORDING: RefCell<Vec<Vec<Recorded>>> = const { RefCell::new(Vec::new()) };
+    // Process-wide: this thread's reads, for measurement and for the file cache to learn what a
+    // loader read; it holds no state the app depends on between calls, and a thread-local
+    // cannot be shared with the code that reads files by path.
+    static READS: RefCell<Reads> = const {
+        RefCell::new(Reads { count: 0, recording: Vec::new() })
+    };
 }
 
 /// Adds one read of `path` to this thread's count, and to every recording in progress.
 pub(crate) fn add_read(path: &Path) {
-    READS.with(|r| r.set(r.get().wrapping_add(1)));
-    RECORDING.with(|frames| {
-        let mut frames = frames.borrow_mut();
-        if !frames.is_empty() {
+    READS.with(|r| {
+        let mut r = r.borrow_mut();
+        r.count = r.count.wrapping_add(1);
+        if !r.recording.is_empty() {
             let stamped = (path.to_path_buf(), stamp(path), true);
-            for frame in frames.iter_mut() {
+            for frame in r.recording.iter_mut() {
                 frame.push(stamped.clone());
             }
         }
@@ -49,8 +56,8 @@ pub(crate) fn add_read(path: &Path) {
 /// Adds files a cached value was made from to every recording in progress, so a load that uses
 /// a cached value still depends on the files behind it.
 pub(crate) fn note(files: &[(PathBuf, Option<Stamp>)]) {
-    RECORDING.with(|frames| {
-        for frame in frames.borrow_mut().iter_mut() {
+    READS.with(|r| {
+        for frame in r.borrow_mut().recording.iter_mut() {
             frame.extend(files.iter().map(|(p, s)| (p.clone(), *s, false)));
         }
     });
@@ -64,17 +71,17 @@ pub(crate) fn record<R>(f: impl FnOnce() -> R) -> (R, Files) {
 }
 
 fn recorded<R>(f: impl FnOnce() -> R) -> (R, Vec<Recorded>) {
-    RECORDING.with(|frames| frames.borrow_mut().push(Vec::new()));
+    READS.with(|r| r.borrow_mut().recording.push(Vec::new()));
     // Popped even when `f` panics, so a later recording on this thread starts clean.
     struct Pop;
     impl Drop for Pop {
         fn drop(&mut self) {
-            RECORDING.with(|frames| frames.borrow_mut().pop());
+            READS.with(|r| r.borrow_mut().recording.pop());
         }
     }
     let pop = Pop;
     let out = f();
-    let files = RECORDING.with(|frames| frames.borrow_mut().last_mut().map(std::mem::take));
+    let files = READS.with(|r| r.borrow_mut().recording.last_mut().map(std::mem::take));
     drop(pop);
     (out, files.unwrap_or_default())
 }
@@ -89,9 +96,10 @@ pub fn files_read<R>(f: impl FnOnce() -> R) -> (R, Vec<PathBuf>) {
 
 /// Runs `f` and returns its result with the number of files this thread read while it ran.
 pub fn count<R>(f: impl FnOnce() -> R) -> (R, u64) {
-    let before = READS.with(Cell::get);
+    let total = || READS.with(|r| r.borrow().count);
+    let before = total();
     let out = f();
-    (out, READS.with(Cell::get).wrapping_sub(before))
+    (out, total().wrapping_sub(before))
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@
 //! every file the loader reads through [`crate::at_rest::read`] or
 //! [`crate::settings_file::read_json`], a missing one included (it is cached as absent until it
 //! appears). A loader that lists a folder names it, and a new or removed entry in that folder, or
-//! in a folder directly inside it, changes the folder's own stamp.
+//! in any folder below it, changes that folder's own stamp.
 
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
@@ -71,7 +71,7 @@ pub struct FileCache {
 
 impl FileCache {
     /// The value for `key`, made by `load` the first time and again whenever a file `load` read,
-    /// or one of `folders` (or a folder directly inside one), has changed since. `key` must name
+    /// or one of `folders` (or a folder below one), has changed since. `key` must name
     /// everything `load` depends on besides files, such as the settings folder.
     pub fn get_or_load<T: Send + Sync + 'static>(
         &self,
@@ -144,18 +144,26 @@ impl FileCache {
     }
 }
 
-/// The stamps of `folders` and of the folders directly inside them.
+/// How deep below a watched folder its folders are stamped: deeper than any loader looks (a
+/// skill's supporting files go five levels down).
+const FOLDER_DEPTH: usize = 6;
+
+/// The stamps of `folders` and of every folder below them, to [`FOLDER_DEPTH`] levels.
 fn folder_stamps(folders: &[PathBuf]) -> Files {
-    let mut out = Files::new();
-    for folder in folders {
-        out.push((folder.clone(), stamp(folder)));
+    fn walk(folder: &Path, depth: usize, out: &mut Files) {
+        out.push((folder.to_path_buf(), stamp(folder)));
+        if depth == FOLDER_DEPTH {
+            return;
+        }
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                let s = stamp(&path);
-                out.push((path, s));
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&entry.path(), depth + 1, out);
             }
         }
+    }
+    let mut out = Files::new();
+    for folder in folders {
+        walk(folder, 0, &mut out);
     }
     out
 }
@@ -267,8 +275,10 @@ mod tests {
         assert_eq!(*cache.get_or_load("s", &folders, names), ["a"]);
         std::fs::create_dir(skills.join("b")).unwrap();
         assert_eq!(*cache.get_or_load("s", &folders, names), ["a", "b"]);
-        // A file added inside a folder directly in it counts as well (a skill's own files).
-        std::fs::write(skills.join("a").join("notes.md"), "x").unwrap();
+        // A file added inside a folder below it counts as well (a skill's own files).
+        std::fs::create_dir_all(skills.join("a").join("refs")).unwrap();
+        cache.get_or_load("s", &folders, names);
+        std::fs::write(skills.join("a").join("refs").join("notes.md"), "x").unwrap();
         let runs = AtomicUsize::new(0);
         cache.get_or_load("s", &folders, || {
             runs.fetch_add(1, Ordering::SeqCst);
