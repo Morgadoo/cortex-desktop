@@ -58,7 +58,7 @@ pub(super) const SKIP_DIRS: &[&str] = &[
 
 /// The folder's files, relative and sorted; git's own list when it is a repository, so ignored
 /// files stay out.
-pub fn files(dir: &str) -> (Vec<String>, bool) {
+pub(crate) fn files(dir: &str) -> (Vec<String>, bool) {
     let git = std::process::Command::new("git")
         .args(["ls-files", "--cached", "--others", "--exclude-standard"])
         .current_dir(dir)
