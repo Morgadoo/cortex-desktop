@@ -106,9 +106,9 @@ A new `webview/styles/app/pages/project-page.css`, added to `order.txt` after `p
 
 ### D10. Tests
 
-- `core/project-page.test.ts`: the five tabs in the canon's order with labels and icons; the default tab; `projectView`/`openProject` record history and select Projects, and Back/Forward walk tabs; `projectChats` keeps only the project's unarchived chats, newest first; `projectMemories`/`projectScope`; `nextTab` for ←/→ (wrapping), Home, End and other keys; `isProjectShown`; a source check that no module but `core/project-page.ts` builds `kind: 'project'` views and that no module opens a project with `{ kind: 'home', projectId }` except the New chat paths.
+- `core/project-page.test.ts`: the five tabs in the canon's order with labels and icons; the default tab; `projectView`/`openProject` record history and select Projects, and Back/Forward walk tabs; `projectChats` keeps only the project's unarchived chats, newest first; `projectMemories`/`projectScope`; `nextTab` for ←/→ (wrapping), Home, End and other keys; `isProjectShown`; a source check that no module but `core/project-page.ts` builds `kind: 'project'` views, that only the router builds the page, and that the sidebar, the Projects page (rows and `newProject`) and a chat's crumb open a project with `openProject`.
 - `core/pillars.test.ts`: the project view belongs to Projects.
-- Rust `grounding/memory.rs`: `add_in_project` scopes the fact; `None` is global.
+- Rust `grounding/memory.rs`: `add_in_project` scopes the fact; `None` (or an empty id) is global. The short `memory::add`, now used only by tests, becomes `#[cfg(test)]`; `recall.rs` builds its scope with the same `project_scope`.
 - User journey `e2e/user-journeys/projects.py` (offline, no model; run by `run.sh projects`): creating a project opens its page with the five tabs; ←/→ then Enter switches tabs, and a click does too; Back returns to the previous tab; editing the instructions saves them (read back with `chat_list_projects`) and they show after a reload; the Chats tab of a seeded project lists only its own chats (the profile is seeded with conversations in two projects and one outside); a memory added on the page is scoped to the project; the sidebar row opens the page.
 
 ### D11. Approval and sandboxing
