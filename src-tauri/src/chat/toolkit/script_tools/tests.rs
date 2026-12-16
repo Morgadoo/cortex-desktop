@@ -1496,6 +1496,31 @@ impl crate::tools::auth::SecretStore for UnreadableRecord {
     }
 }
 
+/// A write of the record that runs after its folder was forgotten, or now keeps its record in
+/// another store, is dropped: a late write started by an earlier save must not replace the record.
+#[tokio::test]
+async fn a_stale_write_does_not_replace_the_record() {
+    let store = crate::tools::auth::InMemorySecrets::with(&[]);
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    ensure_signing_key_in(d, &store).await;
+    create(d, "", &json!({ "name": "stale_w", "description": "Kept.", "script": "function main() { return 1; }" }))
+        .await
+        .unwrap();
+    promote(d, "stale_w", None).await.unwrap();
+    keep_latest(d, &store).await;
+    let record = store.load(&latest_entry(d)).await.unwrap();
+    assert!(record.as_deref().is_some_and(|r| r.contains("stale_w")));
+    forget_signing_key(d);
+    keep_latest(d, &store).await;
+    assert_eq!(store.load(&latest_entry(d)).await.unwrap(), record);
+    let other = crate::tools::auth::InMemorySecrets::with(&[]);
+    ensure_signing_key_in(d, &other).await;
+    keep_latest(d, &store).await;
+    assert_eq!(store.load(&latest_entry(d)).await.unwrap(), record);
+    forget_signing_key(d);
+}
+
 /// When the record of latest signatures cannot be read at start, no tool there is taken for
 /// one the app never signed: one stripped of its signature, with its signed copy and History
 /// removed, is written again, not promoted. The record is not written over, and tools the app

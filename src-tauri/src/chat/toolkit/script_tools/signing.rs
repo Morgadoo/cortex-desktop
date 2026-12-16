@@ -156,14 +156,24 @@ pub(super) fn record_latest(config_dir: &Path, name: &str, signature: &str, seq:
 /// so a slower earlier write never leaves an older record behind.
 pub(super) async fn keep_latest(config_dir: &Path, store: &crate::tools::auth::Secrets) {
     let _one_at_a_time = super::TRUST.writing.lock().await;
-    let record: std::collections::BTreeMap<String, Latest> = ledger()
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .latest
-        .iter()
-        .filter(|((dir, _), _)| dir == config_dir)
-        .map(|((_, name), latest)| (name.clone(), latest.clone()))
-        .collect();
+    let record: std::collections::BTreeMap<String, Latest> = {
+        let ledger = ledger().lock().unwrap_or_else(|p| p.into_inner());
+        // A write started for a folder that was forgotten since, or now keeps its record in
+        // another store, is stale: running it would replace that record with this one.
+        let still_ours = ledger
+            .stores
+            .iter()
+            .any(|(dir, kept)| dir == config_dir && std::sync::Arc::ptr_eq(kept, store));
+        if !still_ours {
+            return;
+        }
+        ledger
+            .latest
+            .iter()
+            .filter(|((dir, _), _)| dir == config_dir)
+            .map(|((_, name), latest)| (name.clone(), latest.clone()))
+            .collect()
+    };
     let text = serde_json::to_string(&record).unwrap_or_default();
     if let Err(e) = store.store(&latest_entry(config_dir), &text).await {
         log::warn!("the record of tools' latest signatures was not kept: {e}");
