@@ -1,6 +1,6 @@
 //! Asking the user to approve a tool call: the card on the page, the wait for an answer, and
-//! the audit entry. In the bottom layer, so anything that runs a call (the engine, a coding
-//! agent's back end) asks the same way.
+//! the audit entry. In the bottom layer, so anything that runs a call asks the same way; turns,
+//! the engine's and an external agent's alike, ask through their host (`turn/host.rs`).
 
 use std::time::Duration;
 
@@ -15,18 +15,9 @@ use crate::tools::registry::ApprovalDecision;
 const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 
 /// Asks the page to approve a call, with the payload the registry's own gate uses, so one
-/// approval card serves both. `conversation` is the conversation whose turn asks: the card is
-/// drawn in that chat only, and only its view may answer (`PendingApprovals::respond`).
-pub(crate) async fn request_approval(
-    app: &AppHandle,
-    tool: &ChatTool,
-    input: &Value,
-    conversation: Option<&str>,
-) -> ApprovalDecision {
-    request_approval_because(app, tool, input, None, conversation).await
-}
-
-/// Asks with a reason Auto mode gave, shown on the card.
+/// approval card serves both, and the reason Auto mode gave, shown on the card. `conversation`
+/// is the conversation whose turn asks: the card is drawn in that chat only, and only its view
+/// may answer (`PendingApprovals::respond`).
 pub(crate) async fn request_approval_because(
     app: &AppHandle,
     tool: &ChatTool,

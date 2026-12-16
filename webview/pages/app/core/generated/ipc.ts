@@ -91,9 +91,60 @@ canManageAgents?: boolean,
 reportsTo?: string, createdAt: string, };
 
 /**
+ * The session one of the task's chats has with one external agent.
+ */
+export type AgentSession = { 
+/**
+ * The task's chat it belongs to.
+ */
+conversation: string, 
+/**
+ * The agent, as a model reference (`acp/claude-code`, `agentcli/codex`).
+ */
+agent: string, 
+/**
+ * The agent's name, as the task shows it.
+ */
+name: string, 
+/**
+ * The id the agent gave its session; empty for a program that has none.
+ */
+sessionId: string, 
+/**
+ * How its last turn began.
+ */
+resume: Resume, 
+/**
+ * The session's cumulative cost the agent last reported (ACP's `usage_update`), so the next
+ * report adds only what was spent since.
+ */
+costSeen: Cost | null, at: string, };
+
+/**
  * What an agent's conversations cost this calendar month.
  */
 export type AgentSpend = { runs: number, tokens: number, cost: number, };
+
+/**
+ * What the task's external agents reported, added up.
+ */
+export type AgentUsage = { 
+/**
+ * Runs of an external agent in the task.
+ */
+runs: number, 
+/**
+ * Runs that reported neither tokens nor money.
+ */
+unmeasured: number, 
+/**
+ * Tokens reported; `None` until a run reports some.
+ */
+tokens: number | null, 
+/**
+ * Money reported, one entry per currency; empty until a run reports some.
+ */
+costs: Array<Cost>, };
 
 /**
  * Whether a model wrote the content; exported as IPTC `digitalSourceType`.
@@ -259,7 +310,20 @@ pr: TaskPr | null,
 /**
  * Set once its branch is merged: through its PR, locally, or outside the app.
  */
-merged: Merged | null, createdAt: string, updatedAt: string, };
+merged: Merged | null, 
+/**
+ * The external agent that runs the task's turns in place of the composer's model, as a model
+ * reference (`acp/claude-code`); `None` for Cortex's own engine (R3.10).
+ */
+agent: string | null, 
+/**
+ * The sessions its chats have with external agents, to resume them (R3.10).
+ */
+agentSessions: Array<AgentSession>, 
+/**
+ * What those agents reported they spent.
+ */
+agentUsage: AgentUsage, createdAt: string, updatedAt: string, };
 
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
@@ -352,6 +416,11 @@ bookmarks: Array<[number, string]>, };
  * What a copy did.
  */
 export type CopyOutcome = { "kind": "copied", path: string, } | { "kind": "exists", path: string, } | { "kind": "refused", reason: Refusal, };
+
+/**
+ * An amount of money an agent reported, in an ISO 4217 currency.
+ */
+export type Cost = { amount: number, currency: string, };
 
 export type Damaged = { id: string, 
 /**
@@ -917,6 +986,11 @@ ports: Array<string>,
  * Env files to copy from the main checkout, relative to its root.
  */
 env: Array<string>, };
+
+/**
+ * How a run's session began.
+ */
+export type Resume = "new" | "resumed" | "unsupported" | "failed";
 
 /**
  * How long to keep an artifact. There is no version cap (decision C3): retention is a policy.

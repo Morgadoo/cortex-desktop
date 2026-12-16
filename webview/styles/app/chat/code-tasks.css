@@ -13,6 +13,10 @@
 .code-task-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .code-task-branch{font-family:var(--font-mono);font-size:var(--fs-sm);white-space:nowrap}
 .code-task.archived .code-task-name{color:var(--text-secondary)}
+/* The external agent that runs a task and what it reported (R3.10). */
+.code-task-agent{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;font-size:var(--fs-sm);white-space:nowrap}
+.code-task-agent > span + span::before{content:"·";margin-right:6px;color:var(--text-muted)}
+.task-new-dialog .field{margin-top:12px}
 .code-task-empty{margin:0;padding:8px 12px;font-size:var(--fs-sm)}
 .code-task-archived summary{padding:6px 12px;font-size:var(--fs-sm);color:var(--text-secondary);cursor:pointer;border-top:1px solid var(--border)}
 .code-tasks-add{display:flex;flex-wrap:wrap;gap:8px}
@@ -33,6 +37,10 @@
 .sidebar-empty.nested{padding-left:34px}
 /* A queued task's chat: where it is in the queue (chat/code-status.ts → queueNotice). */
 .task-queued{display:flex;align-items:center;gap:12px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-elevated);color:var(--text-secondary);font-size:var(--fs-sm)}
+/* A task run by an external agent: which one, above its chat's message box (chat/task-agent.ts). */
+.task-agent-line{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:6px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-elevated);color:var(--text-secondary);font-size:var(--fs-sm)}
+.task-agent-line svg{flex:none}
+.task-agent-line strong{color:var(--text);font-weight:var(--fw-semibold)}
 .approval-pointer{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--bg-elevated);color:var(--text-secondary);font-size:var(--fs-sm)}
 .approval-pointer svg{flex:none;color:var(--warning)}
 /* A Code chat's header: the folder and the title shrink with an ellipsis (full text in their tooltips); the controls keep their size. */

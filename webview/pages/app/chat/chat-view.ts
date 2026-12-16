@@ -22,6 +22,7 @@ import { userParts } from './composer/composer';
 import { composer } from './composer/current';
 import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
 import { queueNotice } from './code-status';
+import { taskAgentLine } from './task-agent';
 import { avatarHue } from './home-view';
 import { api, type Conversation, type Part } from '../core/api';
 import { actionFor } from '../core/shortcuts';
@@ -499,7 +500,7 @@ export class ChatView {
     // Only this chat's approvals; another chat that waits gets a pointer, never its card.
     const approval = renderApprovals(this.id);
     const question = live?.question ? renderQuestion(this.id, live.question) : null;
-    clear(this.overlay, queueNotice(this.id), approvalPointer(this.id), approval, question);
+    clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
     if (this.stickToBottom && followStreamOn()) this.scrollToBottom(false);

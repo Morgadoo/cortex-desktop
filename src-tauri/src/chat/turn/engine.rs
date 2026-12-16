@@ -216,9 +216,6 @@ fn queue_turn(
     wait
 }
 
-/// What a back end that needs the desktop app says where there is none.
-const NO_APP: &str = "This model runs only in the desktop app.";
-
 /// Waits for the turn to be cancelled; never resolves otherwise.
 async fn cancelled(cancel: &mut watch::Receiver<bool>) {
     loop {
@@ -323,23 +320,16 @@ async fn traced_turn(
         return answer_with_pipe(host, request, &config_dir, conversation, &mut cancel, &pipe)
             .await;
     }
-    if let Some(acp_agent) = crate::chat::acp::find(&config_dir, &request.model) {
-        let app = host
-            .app()
-            .ok_or_else(|| ChatError::Invalid(NO_APP.into()))?;
-        let cancelled =
-            crate::chat::acp::run(app, &config_dir, conversation.clone(), &acp_agent, cancel)
-                .await?;
-        name_unless(named, host, request, conversation);
-        return Ok(cancelled);
-    }
-    if let Some(cli) = crate::chat::agent_cli::find(&request.model) {
-        let app = host
-            .app()
-            .ok_or_else(|| ChatError::Invalid(NO_APP.into()))?;
-        let cancelled =
-            crate::chat::agent_cli::run(app, &config_dir, conversation.clone(), cli, cancel)
-                .await?;
+    if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
+        let cancelled = crate::chat::external_turn::run(
+            host,
+            &config_dir,
+            conversation.clone(),
+            &request.model,
+            agent,
+            cancel,
+        )
+        .await?;
         name_unless(named, host, request, conversation);
         return Ok(cancelled);
     }

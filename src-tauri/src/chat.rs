@@ -32,8 +32,8 @@ pub use storage::{
 use storage::{backup, index};
 pub mod models;
 pub use models::{
-    acp, agent_cli, arena, batched_qwen2, connect, key_check, local_models, privacy, profiles,
-    providers, router,
+    acp, agent_cli, agent_process, arena, batched_qwen2, connect, key_check, local_models, privacy,
+    profiles, providers, router,
 };
 pub mod grounding;
 pub use grounding::{
@@ -63,8 +63,8 @@ pub mod turn;
 use turn::deferred;
 use turn::scope;
 pub use turn::{
-    builtins, context, engine, functions, headless_host, hooks, host, prompt, subagents,
-    task_slots, tools,
+    builtins, context, engine, external_turn, functions, headless_host, hooks, host, prompt,
+    subagents, task_slots, tools,
 };
 mod state;
 pub use state::ChatState;

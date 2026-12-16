@@ -1,26 +1,25 @@
 //! Agents that speak the Agent Client Protocol (ACP, from Zed) as models a chat can use, as
 //! OpenBot offers: Claude Code (`claude-code-acp`), Codex (`codex-acp`), Gemini CLI
 //! (`gemini --experimental-acp`) or any agent the user adds by command. A turn starts the agent,
-//! opens a session in the chat's folder and sends the conversation as the prompt over JSON-RPC
-//! on stdio; its message and thoughts stream into the chat, its tool calls show as notes, and
-//! its permission requests come to the user as approval cards.
+//! loads the session it kept for the chat (`session/load`, when the agent can) or opens a new one
+//! in the chat's folder, and sends the prompt over JSON-RPC on stdio; its message and thoughts
+//! stream back, its tool calls show as notes, its permission requests go to the user, and the
+//! usage it reports is read. The turn itself, with the chat and its code task, is
+//! `turn/external_turn.rs`.
 
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use chrono::Utc;
-use log::{info, warn};
-use rig_core::completion::Message;
+use log::warn;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::AppHandle;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::watch;
 
-use crate::chat::events::{emit, ChatEvent};
+use super::agent_process::{self, Cost, Reported, Resume, RunOutcome, RunSpec};
 use crate::chat::providers::ModelView;
-use crate::chat::store::{self, Conversation};
+use crate::chat::store;
 
 pub const VENDOR: &str = "acp";
 const TIMEOUT_SECS: u64 = 30 * 60;
@@ -171,29 +170,62 @@ pub(in crate::chat::models) fn pick_option(options: &Value, allow: bool) -> Opti
         .map(str::to_string)
 }
 
-/// Runs one prompt with an agent program: initialize, new session, prompt; streams events to
-/// `on_event` and asks `permit` about permission requests. Returns the stop reason.
-pub(in crate::chat::models) async fn drive<F, P, Fut>(
-    program: &Path,
-    args: &[String],
-    cwd: &Path,
-    prompt: &str,
+/// The program that starts `agent`, or why it cannot start.
+pub(in crate::chat) fn program(agent: &AcpAgent) -> Result<PathBuf, ChatError> {
+    locate(&agent.command).ok_or_else(|| {
+        ChatError::Invalid(format!(
+            "{} is not installed: `{}` was not found.",
+            agent.name, agent.command
+        ))
+    })
+}
+
+/// What a usage notification adds to the run's report: ACP's `usage_update` carries the
+/// session's cumulative cost, `token_usage` one model call's tokens. `usage_update.used` is the
+/// context window's fill, not spending, and is ignored.
+fn add_usage(update: &Value, reported: &mut Reported) -> bool {
+    match update["sessionUpdate"].as_str() {
+        Some("usage_update") => {
+            if let Some(cost) = update.get("cost").and_then(Cost::from_json) {
+                reported.session_cost = Some(cost);
+            }
+            true
+        }
+        Some("token_usage") => {
+            if let Some(n) = update["usage"]["totalTokens"].as_u64() {
+                reported.tokens = Some(reported.tokens.unwrap_or(0) + n);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+// The ids of our requests.
+const INITIALIZE: u64 = 1;
+const NEW: u64 = 2;
+const PROMPT: u64 = 3;
+const LOAD: u64 = 4;
+
+/// Runs one prompt with an agent program: initialize, then load the stored session when there is
+/// one and the agent can (else a new session with the whole chat), then prompt; streams events to
+/// `on_event` and asks `permit` about permission requests. The history an agent replays while it
+/// loads a session is not passed on: the chat already shows it.
+pub(in crate::chat) async fn drive<F, P, Fut>(
+    spec: RunSpec<'_>,
     mut on_event: F,
     permit: P,
     mut cancel: watch::Receiver<bool>,
-) -> Result<String, ChatError>
+) -> Result<RunOutcome, ChatError>
 where
     F: FnMut(Event),
     P: Fn(Value) -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let mut child = tokio::process::Command::new(program)
-        .args(args)
-        .current_dir(cwd)
+    let mut child = agent_process::command(spec.program, spec.args, spec.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
         .spawn()
         .map_err(|e| ChatError::Invalid(format!("The agent could not start: {e}")))?;
     let mut stdin = child
@@ -222,15 +254,20 @@ where
                 .await
                 .map_err(|e| ChatError::Invalid(format!("The agent stopped listening: {e}")))
         };
-    let cwd_text = cwd.to_string_lossy().to_string();
-    send(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}}}), &mut stdin).await?;
+    let cwd_text = spec.cwd.to_string_lossy().to_string();
+    let new_session = json!({"jsonrpc": "2.0", "id": NEW, "method": "session/new", "params": {"cwd": cwd_text, "mcpServers": []}});
+    let prompt = |session: &str, text: &str| json!({"jsonrpc": "2.0", "id": PROMPT, "method": "session/prompt", "params": {"sessionId": session, "prompt": [{"type": "text", "text": text}]}});
+    send(json!({"jsonrpc": "2.0", "id": INITIALIZE, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}}}), &mut stdin).await?;
     let mut session: Option<String> = None;
+    let mut resume = Resume::New;
+    let mut loading = false;
+    let mut reported = Reported::default();
     let deadline = tokio::time::sleep(std::time::Duration::from_secs(TIMEOUT_SECS));
     tokio::pin!(deadline);
-    let result = loop {
+    let stop = loop {
         let line = tokio::select! {
             l = lines.next_line() => l.map_err(ChatError::internal)?,
-            () = wait_cancel(&mut cancel) => {
+            () = agent_process::wait_cancel(&mut cancel) => {
                 if let Some(s) = &session {
                     let _ = send(json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": s}}), &mut stdin).await;
                 }
@@ -240,17 +277,7 @@ where
             () = &mut deadline => break Err(ChatError::Invalid("The agent ran for 30 minutes and was stopped.".into())),
         };
         let Some(line) = line else {
-            let detail: String = errors
-                .await
-                .unwrap_or_default()
-                .trim()
-                .chars()
-                .rev()
-                .take(500)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
+            let detail = agent_process::tail(&errors.await.unwrap_or_default(), 500);
             return Err(if detail.is_empty() {
                 ChatError::Invalid("The agent closed before answering.".into())
             } else {
@@ -262,20 +289,64 @@ where
         };
         // Answers to our requests.
         if msg.get("method").is_none() {
+            let id = msg["id"].as_u64();
             if let Some(err) = msg.get("error") {
+                // A session that will not load: a new one, with the whole chat.
+                if id == Some(LOAD) {
+                    warn!(
+                        "the agent could not load its session: {}",
+                        err["message"].as_str().unwrap_or("error")
+                    );
+                    loading = false;
+                    resume = Resume::Failed;
+                    send(new_session.clone(), &mut stdin).await?;
+                    continue;
+                }
                 break Err(ChatError::Invalid(format!(
                     "The agent refused: {}",
                     err["message"].as_str().unwrap_or("error")
                 )));
             }
-            match msg["id"].as_u64() {
-                Some(1) => send(json!({"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": cwd_text, "mcpServers": []}}), &mut stdin).await?,
-                Some(2) => {
-                    let s = msg["result"]["sessionId"].as_str().ok_or_else(|| ChatError::Invalid("The agent opened no session.".into()))?.to_string();
-                    send(json!({"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": s, "prompt": [{"type": "text", "text": prompt}]}}), &mut stdin).await?;
+            match id {
+                Some(INITIALIZE) => {
+                    let can_load = msg["result"]["agentCapabilities"]["loadSession"] == true;
+                    match spec.resume {
+                        Some(stored) if can_load => {
+                            loading = true;
+                            send(json!({"jsonrpc": "2.0", "id": LOAD, "method": "session/load", "params": {"sessionId": stored, "cwd": cwd_text, "mcpServers": []}}), &mut stdin).await?;
+                        }
+                        Some(_) => {
+                            resume = Resume::Unsupported;
+                            send(new_session.clone(), &mut stdin).await?;
+                        }
+                        None => send(new_session.clone(), &mut stdin).await?,
+                    }
+                }
+                Some(LOAD) => {
+                    loading = false;
+                    resume = Resume::Resumed;
+                    let s = spec.resume.unwrap_or_default().to_string();
+                    send(prompt(&s, &spec.prompt.latest), &mut stdin).await?;
                     session = Some(s);
                 }
-                Some(3) => break Ok(msg["result"]["stopReason"].as_str().unwrap_or("end_turn").to_string()),
+                Some(NEW) => {
+                    let s = msg["result"]["sessionId"]
+                        .as_str()
+                        .ok_or_else(|| ChatError::Invalid("The agent opened no session.".into()))?
+                        .to_string();
+                    send(prompt(&s, &spec.prompt.full), &mut stdin).await?;
+                    session = Some(s);
+                }
+                Some(PROMPT) => {
+                    if let Some(n) = msg["result"]["usage"]["totalTokens"].as_u64() {
+                        // The turn's own total wins over the calls added up.
+                        reported.tokens = Some(n);
+                    }
+                    break Ok(msg["result"]["stopReason"]
+                        .as_str()
+                        .unwrap_or("end_turn")
+                        .to_string());
+                }
                 _ => {}
             }
             continue;
@@ -283,7 +354,11 @@ where
         let method = msg["method"].as_str().unwrap_or_default();
         match (method, msg.get("id")) {
             ("session/update", None) => {
-                if let Some(e) = update_event(&msg["params"]["update"]) {
+                let update = &msg["params"]["update"];
+                if loading || add_usage(update, &mut reported) {
+                    continue;
+                }
+                if let Some(e) = update_event(update) {
                     on_event(e);
                 }
             }
@@ -301,141 +376,12 @@ where
         }
     };
     let _ = child.kill().await;
-    result
-}
-
-async fn wait_cancel(cancel: &mut watch::Receiver<bool>) {
-    loop {
-        if *cancel.borrow() {
-            return;
-        }
-        if cancel.changed().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    }
-}
-
-/// Runs the turn with an ACP agent; returns whether it was cancelled.
-pub async fn run(
-    app: &AppHandle,
-    config_dir: &Path,
-    mut conversation: Conversation,
-    agent: &AcpAgent,
-    cancel: watch::Receiver<bool>,
-) -> Result<bool, ChatError> {
-    let id = conversation.id.clone();
-    let program = locate(&agent.command)
-        .ok_or_else(|| {
-            format!(
-                "{} is not installed: `{}` was not found.",
-                agent.name, agent.command
-            )
-        })
-        .map_err(ChatError::Invalid)?;
-    let prompt = crate::chat::agent_cli::prompt(&conversation);
-    if prompt.trim().is_empty() {
-        return Err(ChatError::Invalid("There is nothing to send.".into()));
-    }
-    let cwd = match conversation
-        .workdir
-        .as_deref()
-        .filter(|d| Path::new(d).is_dir())
-    {
-        Some(d) => PathBuf::from(d),
-        None => {
-            let d = store::chat_dir(config_dir)
-                .join("agent-runs")
-                .join(&conversation.id);
-            std::fs::create_dir_all(&d).map_err(ChatError::internal)?;
-            d
-        }
-    };
-    info!("running the ACP agent {} in {}", agent.name, cwd.display());
-    let mut text = String::new();
-    let app2 = app.clone();
-    let name = agent.name.clone();
-    let stop = drive(
-        &program,
-        &agent.args,
-        &cwd,
-        &prompt,
-        |event| match event {
-            Event::Text(t) => {
-                text.push_str(&t);
-                emit(
-                    app,
-                    ChatEvent::Text {
-                        conversation_id: id.clone(),
-                        text: t,
-                    },
-                );
-            }
-            Event::Thought(t) => emit(
-                app,
-                ChatEvent::Reasoning {
-                    conversation_id: id.clone(),
-                    text: t,
-                },
-            ),
-            Event::Tool(title) => emit(
-                app,
-                ChatEvent::Notice {
-                    conversation_id: id.clone(),
-                    text: format!("{name}: {title}"),
-                },
-            ),
-        },
-        |params: Value| {
-            let app = app2.clone();
-            let agent_name = agent.name.clone();
-            let conversation_id = id.clone();
-            async move {
-                let title = params["toolCall"]["title"]
-                    .as_str()
-                    .unwrap_or("an action")
-                    .to_string();
-                let gate = cortex_kernel::tool::ChatTool {
-                    name: title.clone(),
-                    description: String::new(),
-                    parameters: Value::Null,
-                    connector_id: Some(agent_name),
-                    tool_name: title,
-                    read_only: false,
-                };
-                !matches!(
-                    crate::chat::approval::request_approval(
-                        &app,
-                        &gate,
-                        &params["toolCall"],
-                        Some(&conversation_id),
-                    )
-                    .await,
-                    crate::tools::registry::ApprovalDecision::Deny
-                )
-            }
-        },
-        cancel,
-    )
-    .await?;
-    let cancelled = stop == "cancelled";
-    if !cancelled && text.trim().is_empty() {
-        warn!("{} gave no answer (stop: {stop})", agent.name);
-        return Err(ChatError::Invalid(format!(
-            "{} gave no answer ({stop}).",
-            agent.name
-        )));
-    }
-    if !text.trim().is_empty() {
-        conversation
-            .messages
-            .push(Message::assistant(text.trim_end().to_string()));
-        conversation
-            .times
-            .push((conversation.messages.len() - 1, Utc::now()));
-        conversation.updated_at = Utc::now();
-        store::save_conversation(config_dir, &conversation)?;
-    }
-    Ok(cancelled)
+    stop.map(|stop| RunOutcome {
+        stop,
+        session,
+        resume,
+        reported,
+    })
 }
 
 #[cfg(test)]
@@ -526,11 +472,19 @@ for line in sys.stdin:
         let mut events = Vec::new();
         let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let asked2 = asked.clone();
-        let stop = drive(
-            &python,
-            &[script.to_string_lossy().into_owned()],
-            dir.path(),
-            "hello",
+        let args = [script.to_string_lossy().into_owned()];
+        let prompt = agent_process::Prompt {
+            full: "hello".into(),
+            latest: "hello".into(),
+        };
+        let run = drive(
+            RunSpec {
+                program: &python,
+                args: &args,
+                cwd: dir.path(),
+                prompt: &prompt,
+                resume: None,
+            },
             |e| events.push(e),
             move |p: Value| {
                 asked2.lock().unwrap().push(
@@ -545,7 +499,10 @@ for line in sys.stdin:
         )
         .await
         .unwrap();
-        assert_eq!(stop, "end_turn");
+        assert_eq!(run.stop, "end_turn");
+        assert_eq!(run.session.as_deref(), Some("s1"));
+        assert_eq!(run.resume, Resume::New);
+        assert_eq!(run.reported, Reported::default());
         assert_eq!(asked.lock().unwrap().as_slice(), ["Write notes.md"]);
         assert_eq!(events[0], Event::Thought("Thinking".into()));
         assert_eq!(events[1], Event::Tool("Write notes.md".into()));

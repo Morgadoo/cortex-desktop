@@ -1,31 +1,44 @@
 //! Coding agents that run as command-line programs (Claude Code, Codex, Gemini CLI) as models
 //! a chat can use, as LobeHub, Osaurus and OpenBot offer. A turn runs the program once,
-//! non-interactively, with the conversation so far as its prompt, in the chat's folder (or a
-//! folder of its own), and its output streams into the chat as the answer. The program works
-//! with its own tools, login and permission settings; Cortex's tools are not offered to it.
+//! non-interactively, in the chat's folder (or a folder of its own); its answer streams into the
+//! chat. Claude Code and Codex print JSON events, from which the answer, the session id (to
+//! resume with `--resume` / `exec resume` next time) and the usage they report are read; Gemini
+//! CLI prints text and cannot resume. The program works with its own tools, login and permission
+//! settings; Cortex's tools are not offered to it. The turn itself is `turn/external_turn.rs`.
 
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use chrono::Utc;
-use log::{info, warn};
+use log::warn;
 use rig_core::completion::Message;
-use tauri::AppHandle;
-use tokio::io::AsyncReadExt;
+use serde_json::Value;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::sync::watch;
 
-use crate::chat::events::{emit, ChatEvent};
+use super::agent_process::{self, Cost, Prompt, Reported, Resume, RunOutcome, RunSpec};
 use crate::chat::providers::ModelView;
 use crate::chat::store::{self, Conversation};
 
 /// The vendor part of these models' references: `agentcli/claude-code`.
 pub const VENDOR: &str = "agentcli";
 
+/// How a program's output reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Output {
+    /// Plain text: the answer, as it comes. No session, no usage.
+    Text,
+    /// Claude Code's `--output-format stream-json`.
+    ClaudeStream,
+    /// Codex's `exec --json`.
+    CodexJson,
+}
+
 pub struct Cli {
     pub id: &'static str,
     pub name: &'static str,
     pub program: &'static str,
+    pub output: Output,
 }
 
 pub const CLIS: &[Cli] = &[
@@ -33,20 +46,23 @@ pub const CLIS: &[Cli] = &[
         id: "claude-code",
         name: "Claude Code",
         program: "claude",
+        output: Output::ClaudeStream,
     },
     Cli {
         id: "codex",
         name: "Codex",
         program: "codex",
+        output: Output::CodexJson,
     },
     Cli {
         id: "gemini",
         name: "Gemini CLI",
         program: "gemini",
+        output: Output::Text,
     },
 ];
 
-/// Characters of earlier conversation passed with each prompt.
+/// Characters of earlier conversation passed with a prompt that starts a session.
 const HISTORY_CHARS: usize = 40_000;
 /// Longest a run may take.
 const TIMEOUT_SECS: u64 = 30 * 60;
@@ -76,8 +92,23 @@ fn is_executable(path: &Path) -> bool {
     path.is_file() || path.with_extension("exe").is_file() || path.with_extension("cmd").is_file()
 }
 
+/// The program that runs `cli`, or why it cannot run.
+pub(in crate::chat) fn program(cli: &Cli) -> Result<PathBuf, ChatError> {
+    locate(cli.program).ok_or_else(|| {
+        ChatError::Invalid(format!(
+            "{} is not installed: `{}` was not found on PATH.",
+            cli.name, cli.program
+        ))
+    })
+}
+
+/// Whether the program can go on with an earlier session.
+pub(in crate::chat) fn can_resume(cli: &Cli) -> bool {
+    cli.output != Output::Text
+}
+
 /// The agent programs installed on this computer, as models.
-pub(in crate::chat::models) fn installed() -> Vec<ModelView> {
+pub(in crate::chat) fn installed() -> Vec<ModelView> {
     CLIS.iter()
         .filter(|c| locate(c.program).is_some())
         .map(|c| ModelView {
@@ -93,24 +124,37 @@ pub(in crate::chat::models) fn installed() -> Vec<ModelView> {
         .collect()
 }
 
-/// The command line for one non-interactive run.
-pub(in crate::chat::models) fn args(cli: &Cli, prompt: &str) -> Vec<String> {
-    match cli.id {
-        "claude-code" => vec![
-            "-p".into(),
-            prompt.into(),
-            "--output-format".into(),
-            "text".into(),
-        ],
-        "codex" => vec!["exec".into(), "--skip-git-repo-check".into(), prompt.into()],
-        _ => vec!["-p".into(), prompt.into()],
+/// The command line for one non-interactive run, resuming `resume` when given.
+pub(in crate::chat) fn args(cli: &Cli, prompt: &str, resume: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    match cli.output {
+        Output::ClaudeStream => {
+            out.extend(["-p".into(), prompt.into()]);
+            out.extend(["--output-format", "stream-json", "--verbose"].map(String::from));
+            if let Some(id) = resume {
+                out.extend(["--resume".into(), id.into()]);
+            }
+        }
+        Output::CodexJson => {
+            out.extend(["exec", "--json", "--skip-git-repo-check"].map(String::from));
+            if let Some(id) = resume {
+                out.extend(["resume".into(), id.into()]);
+            }
+            out.push(prompt.into());
+        }
+        Output::Text => out.extend(["-p".into(), prompt.into()]),
     }
+    out
 }
 
-/// The prompt: the conversation so far, then what the user says now.
-pub(in crate::chat::models) fn prompt(conversation: &Conversation) -> String {
+/// The prompt: the conversation so far, then what the user says now (for a new session), and
+/// what the user says now alone (for a resumed one).
+pub(in crate::chat) fn prompt(conversation: &Conversation) -> Prompt {
     let Some(last) = store::last_prompt(conversation) else {
-        return String::new();
+        return Prompt {
+            full: String::new(),
+            latest: String::new(),
+        };
     };
     let now = match &conversation.messages[last] {
         Message::User { content } => content
@@ -126,60 +170,219 @@ pub(in crate::chat::models) fn prompt(conversation: &Conversation) -> String {
     let mut earlier = conversation.clone();
     earlier.messages.truncate(last);
     let history = crate::chat::store::chat_transcript(&earlier, HISTORY_CHARS);
-    if earlier.messages.is_empty() || history.trim().is_empty() {
-        now
+    let full = if earlier.messages.is_empty() || history.trim().is_empty() {
+        now.clone()
     } else {
         format!("The conversation so far, for context:\n\n{history}\n\n---\n\nThe user now says:\n\n{now}")
+    };
+    Prompt { full, latest: now }
+}
+
+/// What the program printed, read as it comes.
+#[derive(Debug, Default)]
+struct Reading {
+    /// The answer streamed so far.
+    text: String,
+    /// Lines that were not the program's JSON, kept in case nothing else is an answer.
+    raw: String,
+    session: Option<String>,
+    reported: Reported,
+    /// A `result` line's answer, used when no message streamed.
+    result: Option<String>,
+    /// An error the program reported in its events.
+    error: Option<String>,
+}
+
+impl Reading {
+    fn say(&mut self, chunk: String, on_text: &mut impl FnMut(String)) {
+        if chunk.is_empty() {
+            return;
+        }
+        self.text.push_str(&chunk);
+        on_text(chunk);
+    }
+
+    /// A whole message: a later one starts a new paragraph.
+    fn message(&mut self, text: &str, on_text: &mut impl FnMut(String)) {
+        if text.is_empty() {
+            return;
+        }
+        let gap = if self.text.is_empty() { "" } else { "\n\n" };
+        self.say(format!("{gap}{text}"), on_text);
+    }
+
+    /// One line of Claude Code's `stream-json` or Codex's `--json` output.
+    fn line(&mut self, output: Output, line: &str, on_text: &mut impl FnMut(String)) {
+        let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+            if !line.trim().is_empty() {
+                self.raw.push_str(line);
+                self.raw.push('\n');
+            }
+            return;
+        };
+        match (output, v["type"].as_str().unwrap_or_default()) {
+            (Output::ClaudeStream, "system") | (Output::CodexJson, "thread.started") => {
+                if let Some(id) = v["session_id"].as_str().or(v["thread_id"].as_str()) {
+                    self.session = Some(id.to_string());
+                }
+            }
+            (Output::ClaudeStream, "assistant") => {
+                let text: String = v["message"]["content"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|c| c["type"] == "text")
+                    .filter_map(|c| c["text"].as_str())
+                    .collect();
+                self.message(&text, on_text);
+            }
+            (Output::ClaudeStream, "result") => self.claude_result(&v),
+            (Output::CodexJson, "item.completed") => {
+                let item = &v["item"];
+                let kind = item["type"].as_str().or(item["item_type"].as_str());
+                if matches!(kind, Some("agent_message" | "assistant_message")) {
+                    self.message(item["text"].as_str().unwrap_or_default(), on_text);
+                }
+            }
+            (Output::CodexJson, "turn.completed") => {
+                // Cached input is part of input_tokens.
+                let u = &v["usage"];
+                let parts = ["input_tokens", "output_tokens"].map(|k| u[k].as_u64());
+                if parts.iter().any(Option::is_some) {
+                    let n: u64 = parts.iter().flatten().sum();
+                    self.reported.tokens = Some(self.reported.tokens.unwrap_or(0) + n);
+                }
+            }
+            (Output::CodexJson, "turn.failed" | "error") => {
+                self.error = v["error"]["message"]
+                    .as_str()
+                    .or(v["message"].as_str())
+                    .map(str::to_string);
+            }
+            _ => {}
+        }
+    }
+
+    /// Claude Code's last line: the session, the run's cost and tokens, and its answer.
+    fn claude_result(&mut self, v: &Value) {
+        if let Some(id) = v["session_id"].as_str() {
+            self.session = Some(id.to_string());
+        }
+        self.reported.cost = v["total_cost_usd"].as_f64().and_then(Cost::usd);
+        let u = &v["usage"];
+        let parts = [
+            "input_tokens",
+            "output_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+        ]
+        .map(|k| u[k].as_u64());
+        if parts.iter().any(Option::is_some) {
+            self.reported.tokens = Some(parts.iter().flatten().sum());
+        }
+        let text = v["result"].as_str().map(str::to_string);
+        if v["is_error"] == true {
+            self.error = text;
+        } else {
+            self.result = text;
+        }
     }
 }
 
-/// The folder a run works in: the chat's own folder, or one kept for this conversation.
-fn workdir(config_dir: &Path, conversation: &Conversation) -> Result<PathBuf, ChatError> {
-    if let Some(dir) = conversation
-        .workdir
-        .as_deref()
-        .filter(|d| Path::new(d).is_dir())
-    {
-        return Ok(PathBuf::from(dir));
-    }
-    let dir = store::chat_dir(config_dir)
-        .join("agent-runs")
-        .join(&conversation.id);
-    std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
-    Ok(dir)
+/// One run of the program: what it said, and how it ended.
+struct Once {
+    reading: Reading,
+    cancelled: bool,
+    succeeded: bool,
+    stderr: String,
 }
 
-/// Runs the turn with the program; returns whether it was cancelled. The user's message is
-/// already in the conversation.
-pub async fn run(
-    app: &AppHandle,
-    config_dir: &Path,
-    mut conversation: Conversation,
+/// Streams plain text as it comes, whole UTF-8 characters only; returns whether it was cut short
+/// (cancelled, or out of time).
+async fn read_text(
+    stdout: &mut tokio::process::ChildStdout,
+    reading: &mut Reading,
+    on_text: &mut impl FnMut(String),
+    cancel: &mut watch::Receiver<bool>,
+    deadline: std::pin::Pin<&mut tokio::time::Sleep>,
+) -> Result<Option<Cut>, ChatError> {
+    let mut deadline = deadline;
+    let mut buf = vec![0u8; 4096];
+    let mut pending: Vec<u8> = Vec::new();
+    loop {
+        tokio::select! {
+            read = stdout.read(&mut buf) => {
+                let n = read.map_err(ChatError::internal)?;
+                if n == 0 {
+                    return Ok(None);
+                }
+                pending.extend_from_slice(&buf[..n]);
+                // A split character waits for its other bytes.
+                let valid = match std::str::from_utf8(&pending) {
+                    Ok(_) => pending.len(),
+                    Err(e) => e.valid_up_to(),
+                };
+                let chunk = String::from_utf8_lossy(&pending[..valid]).into_owned();
+                pending.drain(..valid);
+                reading.say(chunk, on_text);
+            }
+            () = agent_process::wait_cancel(cancel) => return Ok(Some(Cut::Cancelled)),
+            () = &mut deadline => return Ok(Some(Cut::TimedOut)),
+        }
+    }
+}
+
+/// Why a run stopped before the program ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cut {
+    Cancelled,
+    TimedOut,
+}
+
+/// Reads the program's JSON lines; returns whether it was cut short.
+async fn read_lines(
+    output: Output,
+    stdout: tokio::process::ChildStdout,
+    reading: &mut Reading,
+    on_text: &mut impl FnMut(String),
+    cancel: &mut watch::Receiver<bool>,
+    deadline: std::pin::Pin<&mut tokio::time::Sleep>,
+) -> Result<Option<Cut>, ChatError> {
+    let mut deadline = deadline;
+    let mut lines = BufReader::new(stdout).lines();
+    let cut = loop {
+        tokio::select! {
+            line = lines.next_line() => match line.map_err(ChatError::internal)? {
+                Some(line) => reading.line(output, &line, on_text),
+                None => break None,
+            },
+            () = agent_process::wait_cancel(cancel) => break Some(Cut::Cancelled),
+            () = &mut deadline => break Some(Cut::TimedOut),
+        }
+    };
+    // Nothing streamed: the result line's answer, else what the program printed that was not its
+    // JSON (an older or newer format), so a format change loses the session, not the answer.
+    if reading.text.is_empty() {
+        let fallback = reading
+            .result
+            .take()
+            .unwrap_or_else(|| std::mem::take(&mut reading.raw));
+        reading.say(fallback, on_text);
+    }
+    Ok(cut)
+}
+
+async fn run_once(
     cli: &Cli,
-    mut cancel: watch::Receiver<bool>,
-) -> Result<bool, ChatError> {
-    let id = conversation.id.clone();
-    let program = locate(cli.program)
-        .ok_or_else(|| {
-            format!(
-                "{} is not installed: `{}` was not found on PATH.",
-                cli.name, cli.program
-            )
-        })
-        .map_err(ChatError::Invalid)?;
-    let prompt = prompt(&conversation);
-    if prompt.trim().is_empty() {
-        return Err(ChatError::Invalid("There is nothing to send.".into()));
-    }
-    let dir = workdir(config_dir, &conversation)?;
-    info!("running {} in {}", cli.name, dir.display());
-    let mut child = tokio::process::Command::new(&program)
-        .args(args(cli, &prompt))
-        .current_dir(&dir)
+    spec: &RunSpec<'_>,
+    args: Vec<String>,
+    on_text: &mut impl FnMut(String),
+    cancel: &mut watch::Receiver<bool>,
+) -> Result<Once, ChatError> {
+    let mut child = agent_process::command(spec.program, &args, spec.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
         .spawn()
         .map_err(|e| ChatError::Invalid(format!("{} could not start: {e}", cli.name)))?;
     let mut stdout = child
@@ -195,115 +398,97 @@ pub async fn run(
         let _ = stderr.read_to_string(&mut text).await;
         text
     });
-    let mut text = String::new();
-    let mut buf = vec![0u8; 4096];
-    let mut pending: Vec<u8> = Vec::new();
+    let mut reading = Reading::default();
     let deadline = tokio::time::sleep(std::time::Duration::from_secs(TIMEOUT_SECS));
     tokio::pin!(deadline);
-    let mut cancelled = false;
-    loop {
-        tokio::select! {
-            read = stdout.read(&mut buf) => {
-                let n = read.map_err(ChatError::internal)?;
-                if n == 0 {
-                    break;
-                }
-                pending.extend_from_slice(&buf[..n]);
-                // Only whole UTF-8 characters go out; a split one waits for its other bytes.
-                let valid = match std::str::from_utf8(&pending) {
-                    Ok(_) => pending.len(),
-                    Err(e) => e.valid_up_to(),
-                };
-                let chunk = String::from_utf8_lossy(&pending[..valid]).into_owned();
-                pending.drain(..valid);
-                if !chunk.is_empty() {
-                    text.push_str(&chunk);
-                    emit(app, ChatEvent::Text { conversation_id: id.clone(), text: chunk });
-                }
-            }
-            () = wait_cancel(&mut cancel) => {
-                cancelled = true;
-                let _ = child.kill().await;
-                break;
-            }
-            () = &mut deadline => {
-                let _ = child.kill().await;
-                emit(app, ChatEvent::Notice { conversation_id: id.clone(), text: format!("{} ran for 30 minutes and was stopped.", cli.name) });
-                break;
-            }
-        }
+    let cut = if cli.output == Output::Text {
+        read_text(&mut stdout, &mut reading, on_text, cancel, deadline).await?
+    } else {
+        read_lines(cli.output, stdout, &mut reading, on_text, cancel, deadline).await?
+    };
+    if cut.is_some() {
+        let _ = child.kill().await;
     }
     let status = child.wait().await.ok();
-    let stderr = errors.await.unwrap_or_default();
-    if !cancelled && text.trim().is_empty() {
-        let detail: String = stderr
-            .trim()
-            .chars()
-            .rev()
-            .take(600)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect();
-        warn!("{} gave no answer ({status:?}): {detail}", cli.name);
+    let mut stderr = errors.await.unwrap_or_default();
+    if cut == Some(Cut::TimedOut) {
+        stderr = format!("{} ran for 30 minutes and was stopped.", cli.name);
+    } else if let Some(e) = reading.error.take() {
+        stderr = format!("{e}\n{stderr}");
+    }
+    Ok(Once {
+        reading,
+        cancelled: cut == Some(Cut::Cancelled),
+        succeeded: cut.is_none() && status.is_some_and(|s| s.success()),
+        stderr,
+    })
+}
+
+/// Runs one turn with the program: resuming the stored session when the program can (with the
+/// new message only), else a new session with the whole chat. A resume that ends with no answer
+/// and a failure (the session is gone) runs once more as a new session; the failed attempt
+/// produced nothing.
+pub(in crate::chat) async fn drive(
+    cli: &Cli,
+    spec: RunSpec<'_>,
+    mut on_text: impl FnMut(String),
+    mut cancel: watch::Receiver<bool>,
+) -> Result<RunOutcome, ChatError> {
+    let (mut once, mut resume) = match spec.resume {
+        Some(id) if can_resume(cli) => {
+            let args = args(cli, &spec.prompt.latest, Some(id));
+            (
+                run_once(cli, &spec, args, &mut on_text, &mut cancel).await?,
+                Resume::Resumed,
+            )
+        }
+        stored => {
+            let args = args(cli, &spec.prompt.full, None);
+            let resume = if stored.is_some() {
+                Resume::Unsupported
+            } else {
+                Resume::New
+            };
+            (
+                run_once(cli, &spec, args, &mut on_text, &mut cancel).await?,
+                resume,
+            )
+        }
+    };
+    if resume == Resume::Resumed
+        && !once.cancelled
+        && !once.succeeded
+        && once.reading.text.trim().is_empty()
+    {
+        warn!(
+            "{} could not resume its session: {}",
+            cli.name,
+            agent_process::tail(&once.stderr, 300)
+        );
+        let args = args(cli, &spec.prompt.full, None);
+        once = run_once(cli, &spec, args, &mut on_text, &mut cancel).await?;
+        resume = Resume::Failed;
+    }
+    if !once.cancelled && once.reading.text.trim().is_empty() {
+        let detail = agent_process::tail(&once.stderr, 600);
+        warn!("{} gave no answer: {detail}", cli.name);
         return Err(if detail.is_empty() {
             ChatError::Invalid(format!("{} gave no answer.", cli.name))
         } else {
             ChatError::Invalid(format!("{} gave no answer: {detail}", cli.name))
         });
     }
-    if !text.trim().is_empty() {
-        conversation
-            .messages
-            .push(Message::assistant(text.trim_end().to_string()));
-        conversation
-            .times
-            .push((conversation.messages.len() - 1, Utc::now()));
-        conversation.updated_at = Utc::now();
-        store::save_conversation(config_dir, &conversation)?;
-    }
-    Ok(cancelled)
-}
-
-/// Waits for the turn to be cancelled; never resolves otherwise.
-async fn wait_cancel(cancel: &mut watch::Receiver<bool>) {
-    loop {
-        if *cancel.borrow() {
-            return;
-        }
-        if cancel.changed().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    }
+    Ok(RunOutcome {
+        stop: if once.cancelled {
+            "cancelled".into()
+        } else {
+            "end_turn".into()
+        },
+        session: once.reading.session,
+        resume,
+        reported: once.reading.reported,
+    })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn references_and_command_lines() {
-        assert_eq!(find("agentcli/codex").map(|c| c.name), Some("Codex"));
-        assert!(find("agentcli/other").is_none());
-        assert!(find("openai/codex").is_none());
-        let claude = find("agentcli/claude-code").unwrap();
-        assert_eq!(args(claude, "hi"), ["-p", "hi", "--output-format", "text"]);
-        assert_eq!(
-            args(find("agentcli/codex").unwrap(), "hi"),
-            ["exec", "--skip-git-repo-check", "hi"]
-        );
-        assert_eq!(args(find("agentcli/gemini").unwrap(), "hi"), ["-p", "hi"]);
-    }
-
-    #[test]
-    fn the_prompt_carries_the_conversation() {
-        let mut c = Conversation::new("x".into(), None, None);
-        c.messages.push(Message::user("Write a parser"));
-        assert_eq!(prompt(&c), "Write a parser");
-        c.messages.push(Message::assistant("Done: parser.rs"));
-        c.messages.push(Message::user("Now add tests"));
-        let p = prompt(&c);
-        assert!(p.contains("Write a parser") && p.contains("Done: parser.rs"));
-        assert!(p.trim_end().ends_with("Now add tests"));
-    }
-}
+mod tests;

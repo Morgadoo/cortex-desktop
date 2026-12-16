@@ -43,6 +43,9 @@ pub trait Host: Send + Sync {
         input: &Value,
         reason: Option<&str>,
     ) -> ApprovalDecision;
+    /// The turn starts (`Some`) or stops (`None`) waiting for the user, for its code task's
+    /// status ("Precisa de ti"). [`Host::approve`] calls it around every approval card.
+    fn waiting(&self, _why: Option<crate::chat::code::Waiting>) {}
     /// A system notification.
     fn notify(&self, title: &str, body: &str);
     /// The desktop app, for what is not behind this trait yet.
@@ -113,12 +116,7 @@ impl Host for TauriHost {
         reason: Option<&str>,
     ) -> ApprovalDecision {
         // The card names its chat; the task waiting is told here, for its status.
-        let waiting = |why| {
-            if let Some(id) = &self.turn {
-                crate::chat::task_slots::waiting(&self.app, id, why);
-            }
-        };
-        waiting(Some(crate::chat::code::Waiting::Approval));
+        self.waiting(Some(crate::chat::code::Waiting::Approval));
         let decision = crate::chat::tools::request_approval_because(
             &self.app,
             tool,
@@ -127,8 +125,14 @@ impl Host for TauriHost {
             self.turn.as_deref(),
         )
         .await;
-        waiting(None);
+        self.waiting(None);
         decision
+    }
+
+    fn waiting(&self, why: Option<crate::chat::code::Waiting>) {
+        if let Some(id) = &self.turn {
+            crate::chat::task_slots::waiting(&self.app, id, why);
+        }
     }
 
     fn notify(&self, title: &str, body: &str) {
@@ -163,6 +167,8 @@ pub(crate) mod testing {
         pub answer: Mutex<ApprovalDecision>,
         /// What [`Host::code_folders`] answers.
         pub code_folders: Mutex<Vec<PathBuf>>,
+        /// Each wait the turn reported, in order ([`Host::waiting`]).
+        pub waits: Mutex<Vec<Option<crate::chat::code::Waiting>>>,
     }
 
     impl TestHost {
@@ -178,6 +184,7 @@ pub(crate) mod testing {
                 cards: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
                 code_folders: Mutex::new(Vec::new()),
+                waits: Mutex::new(Vec::new()),
             }
         }
 
@@ -239,13 +246,21 @@ pub(crate) mod testing {
             input: &Value,
             reason: Option<&str>,
         ) -> ApprovalDecision {
+            // As the app's host: the turn waits while the card is up.
+            self.waiting(Some(crate::chat::code::Waiting::Approval));
             self.approvals.lock().unwrap().push(tool.name.clone());
             self.cards.lock().unwrap().push(input.clone());
             self.reasons
                 .lock()
                 .unwrap()
                 .push(reason.unwrap_or_default().to_string());
-            *self.answer.lock().unwrap()
+            let answer = *self.answer.lock().unwrap();
+            self.waiting(None);
+            answer
+        }
+
+        fn waiting(&self, why: Option<crate::chat::code::Waiting>) {
+            self.waits.lock().unwrap().push(why);
         }
 
         fn notify(&self, title: &str, _body: &str) {

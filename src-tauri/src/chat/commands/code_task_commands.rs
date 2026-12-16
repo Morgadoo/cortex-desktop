@@ -1,7 +1,8 @@
 //! Code tasks from their pull request to their cleanup (R3.8): drafting and opening the PR,
 //! pushing, reading its CI, the failing checks for "Corrigir CI", merging, cleaning up, and
-//! putting the task records right at start. The page names a task, never a folder, a branch or
-//! a remote; every step is a button the user pressed.
+//! putting the task records right at start; and who runs a task, Cortex or an external agent
+//! (R3.10). The page names a task, never a folder, a branch or a remote; every step is a button
+//! the user pressed.
 
 use super::*;
 use crate::chat::code::{self, Forges};
@@ -160,4 +161,26 @@ pub(crate) async fn chat_task_reconcile(app: AppHandle) -> Result<Vec<code::Reco
 pub(crate) async fn chat_task_forget(app: AppHandle, task_id: String) -> Result<(), String> {
     let config = config_dir(&app)?;
     blocking(move || code::forget_task(&config, &task_id)).await
+}
+
+/// The external agents a new task can be run by now: ACP agents, then agent programs on `PATH`.
+#[tauri::command]
+pub(crate) fn chat_task_agents(
+    app: AppHandle,
+) -> Result<Vec<crate::chat::providers::ModelView>, String> {
+    Ok(crate::chat::agent_process::available(&config_dir(&app)?))
+}
+
+/// Sets who runs a task: an external agent (a model reference from `chat_task_agents`), or
+/// Cortex's own engine when `agent` is `None`.
+#[tauri::command]
+pub(crate) fn chat_task_set_agent(
+    app: AppHandle,
+    task_id: String,
+    agent: Option<String>,
+) -> Result<crate::chat::code::CodeTask, String> {
+    let config = config_dir(&app)?;
+    let task = crate::chat::code::set_task_agent(&config, &task_id, agent.as_deref())?;
+    crate::chat::task_slots::announce(&app, &task);
+    Ok(task)
 }

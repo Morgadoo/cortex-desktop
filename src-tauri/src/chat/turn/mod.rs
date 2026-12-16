@@ -6,6 +6,7 @@ pub mod builtins;
 pub mod context;
 pub(super) mod deferred;
 pub mod engine;
+pub mod external_turn;
 pub mod functions;
 pub mod headless_host;
 pub mod hooks;

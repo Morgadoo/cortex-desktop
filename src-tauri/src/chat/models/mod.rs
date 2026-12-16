@@ -4,6 +4,7 @@
 
 pub mod acp;
 pub mod agent_cli;
+pub mod agent_process;
 pub mod arena;
 pub mod batched_qwen2;
 pub mod connect;

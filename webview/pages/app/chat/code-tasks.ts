@@ -2,20 +2,23 @@
  * The Código pillar's repositories and their code tasks, listed on the Code home: add a
  * repository, start a task, open, archive or restore it, each task with its status badge. The
  * sidebar groups the same tasks by repository (`shell/code-list.ts`). Every change is one backend command: the page names a repository and a title, never a
- * folder for a chat, a branch or a permission.
+ * folder for a chat, a branch or a permission. A task can be run by an external agent (R3.10): New
+ * task offers the choice when one is available, and the task's row shows what the agent reported
+ * it spent, or that the cost is unknown.
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { button, iconButton } from '../ui/ui';
-import { confirmDialog, promptText, toast } from '../ui/overlay';
+import { button, field, iconButton } from '../ui/ui';
+import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { changed, navigate, state } from '../core/state';
-import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
+import type { CodeTask, ModelView, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { setCodeTasks, taskBadge } from './code-status';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
+import { agentLine, availableAgents, RUN_BY_HINT, runBySelect } from './task-agent';
 
 /** The folder's last name, as a list shows it. */
 const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -105,12 +108,51 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
   return { el, refresh };
 }
 
-/** Asks for a task's title and creates it in `repo`; one backend command. */
+/**
+ * Asks for the task's title and, when an external agent is available, who runs it (Cortex first);
+ * resolves to null when cancelled. With no agent it is the plain title prompt.
+ */
+async function askTask(agents: ModelView[]): Promise<{ title: string; agent: string | null } | null> {
+  if (!agents.length) {
+    const title = await promptText('New task', '', 'What the task is about');
+    return title ? { title, agent: null } : null;
+  }
+  let result: { title: string; agent: string | null } | null = null;
+  await modal((close) => {
+    const input = h('input', { class: 'input', placeholder: 'What the task is about' });
+    const runBy = runBySelect(agents, null);
+    const submit = () => {
+      const title = input.value.trim();
+      if (!title) return void input.focus();
+      result = { title, agent: runBy.value || null };
+      close();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      // Else the same key press reaches the button that opened the dialog, focused again on closing.
+      e.preventDefault();
+      submit();
+    });
+    queueMicrotask(() => input.focus());
+    return h(
+      'div',
+      { class: 'dialog-small task-new-dialog' },
+      h('h2', {}, 'New task'),
+      input,
+      field('Run by', runBy, RUN_BY_HINT),
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Create'))
+    );
+  });
+  return result;
+}
+
+/** Asks for a task's title (and who runs it) and creates it in `repo`; one backend command. */
 export async function newTask(repo: Repo, refresh: () => Promise<void>) {
-  const title = await promptText('New task', '', 'What the task is about');
-  if (!title) return;
+  const agents = await availableAgents();
+  const asked = await askTask(agents);
+  if (!asked) return;
   try {
-    const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title });
+    const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: asked.title, agent: asked.agent });
     toast(`Task created on the branch ${task.branch}.`);
     await refresh();
   } catch {
@@ -183,6 +225,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
     icon('branch', 14),
     h('span', { class: 'code-task-name no-translate' }, task.title),
     h('span', { class: 'muted code-task-branch no-translate' }, task.branch),
+    agentLine(task),
     taskBadge(task)
   );
   open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));

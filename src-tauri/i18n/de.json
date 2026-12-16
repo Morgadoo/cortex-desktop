@@ -3121,5 +3121,16 @@
  "This artifact is not one file, so it cannot be copied into the repository.": "Dieses Artefakt ist nicht eine einzelne Datei und kann daher nicht ins Repository kopiert werden.",
  "This task has no deliverables yet. Documents and diagrams the assistant makes in its chat show here.": "Diese Aufgabe hat noch keine Ergebnisse. Dokumente und Diagramme, die der Assistent in ihrem Chat erstellt, erscheinen hier.",
  "What the assistant made in this task: documents, diagrams and other artifacts": "Was der Assistent in dieser Aufgabe erstellt hat: Dokumente, Diagramme und andere Artefakte",
- "Write this artifact as a file in the task’s folder": "Dieses Artefakt als Datei in den Ordner der Aufgabe schreiben"
+ "Write this artifact as a file in the task’s folder": "Dieses Artefakt als Datei in den Ordner der Aufgabe schreiben",
+ "{0} cannot resume sessions, so it started a new one with a summary of this chat.": "{0} kann keine Sitzungen fortsetzen und hat daher eine neue mit einer Zusammenfassung dieses Chats begonnen.",
+ "{0} could not resume its earlier session, so it started a new one with a summary of this chat.": "{0} konnte die frühere Sitzung nicht fortsetzen und hat daher eine neue mit einer Zusammenfassung dieses Chats begonnen.",
+ "{0} runs not measured": "{0, plural, one {Ein Lauf nicht gemessen} other {# Läufe nicht gemessen}}",
+ "An external agent works in the task with its own tools and permissions.": "Ein externer Agent arbeitet in der Aufgabe mit eigenen Werkzeugen und Berechtigungen.",
+ "Cortex": "Cortex",
+ "cost unknown": "Kosten unbekannt",
+ "Run by": "Ausgeführt von",
+ "What the agent reported; nothing is estimated.": "Was der Agent gemeldet hat; nichts wird geschätzt.",
+ "One run not measured": "{0, plural, one {Ein Lauf nicht gemessen} other {# Läufe nicht gemessen}}",
+ "This task is run by {0}.": "Diese Aufgabe wird von {0} ausgeführt.",
+ "Who runs this task?": "Wer führt diese Aufgabe aus?"
 }
