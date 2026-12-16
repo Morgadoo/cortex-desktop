@@ -141,7 +141,7 @@ export function extractWriting(text: string): { text: string; blocks: string[] }
 
 export function markdown(text: string, options: { breaks?: boolean } = {}): DocumentFragment {
   perfCount('markdown');
-  perfCount('markdownChars', text.length);
+  perfCount('markdown-chars', text.length);
   const writing = extractWriting(text);
   text = writing.text;
   const math = extractMath(text);

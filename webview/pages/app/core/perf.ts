@@ -19,7 +19,7 @@ const FLAG = textPref('cortex.perf');
 export const perfOn = FLAG.get() === '1';
 
 /** What the hooks count while a replay records. */
-export type Counter = 'sidebar' | 'main' | 'markdown' | 'markdownChars' | 'translated';
+export type Counter = 'sidebar' | 'main' | 'markdown' | 'markdown-chars' | 'translated';
 
 const counts = new Map<Counter, number>();
 const frames: number[] = [];
@@ -146,12 +146,13 @@ async function replay(host: ReplayHost, options: { chars?: number; chunk?: numbe
     sidebarRenders: count('sidebar'),
     mainRenders: count('main'),
     markdownParses: count('markdown'),
-    markdownChars: count('markdownChars'),
+    markdownChars: count('markdown-chars'),
     translatedPerFrame: round(count('translated') / Math.max(1, frames.length)),
     totalMs: Math.round(performance.now() - started),
   };
   last = report;
-  console.table(report);
+  // One row per number: a table of the nested report would show only its nested objects.
+  console.table(Object.fromEntries(Object.entries(report).flatMap(([k, v]) => (typeof v === 'object' ? Object.entries(v).map(([s, n]) => [`${k}.${s}`, n]) : [[k, v]]))));
   // Also in the app's log file, where a run started without the developer tools can be read.
   logInfo(`[Cortex perf] ${JSON.stringify(report)}`);
   return report;
