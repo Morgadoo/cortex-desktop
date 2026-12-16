@@ -110,6 +110,48 @@ fn on_read_tool_output<'a>(
     })
 }
 
+/// The arguments a built-in gets from the chat, never from the model: the chat to reply in, the
+/// chat a saved fact or skill came from, and the chat's project and agent for scoped memory and
+/// search.
+fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
+    // A follow-up in this chat: the task needs to know which one.
+    if name == builtins::SCHEDULE_TASK {
+        if let Some(map) = arguments.as_object_mut() {
+            map.insert("reply_in".into(), Value::String(r.id.to_string()));
+        }
+    }
+    // A saved fact or skill keeps a link to the chat it came from.
+    if name == builtins::REMEMBER || name == builtins::SAVE_SKILL {
+        if let Some(map) = arguments.as_object_mut() {
+            map.insert("conversation".into(), Value::String(r.id.to_string()));
+        }
+    }
+    // Scoped memory and search: the chat's project and agent, which the model never chooses.
+    if matches!(
+        name,
+        builtins::REMEMBER
+            | builtins::MEMORY_SEARCH
+            | builtins::SEARCH_CHATS
+            | builtins::SEARCH_PROJECT
+    ) {
+        let project = store::load_conversation(r.config_dir, r.id)
+            .ok()
+            .and_then(|c| c.project_id);
+        if let Some(map) = arguments.as_object_mut() {
+            map.remove("_project");
+            map.remove("_agent");
+            if let Some(project) = project {
+                map.insert("_project".into(), Value::String(project));
+            }
+            if let Some(agent) = r.agent {
+                map.insert("_agent".into(), Value::String(agent.id.clone()));
+            }
+            // Project search leaves the asking chat out: it is already in the context.
+            map.insert("_conversation".into(), Value::String(r.id.to_string()));
+        }
+    }
+}
+
 #[allow(unused_variables, unused_mut)]
 fn on_builtin<'a>(
     r: &'a Runner<'a>,
@@ -205,34 +247,7 @@ fn on_builtin<'a>(
             }
         }
         let mut arguments = arguments;
-        // A follow-up in this chat: the task needs to know which one.
-        if name == builtins::SCHEDULE_TASK {
-            if let Some(map) = arguments.as_object_mut() {
-                map.insert("reply_in".into(), Value::String(r.id.to_string()));
-            }
-        }
-        // A saved fact or skill keeps a link to the chat it came from.
-        if name == builtins::REMEMBER || name == builtins::SAVE_SKILL {
-            if let Some(map) = arguments.as_object_mut() {
-                map.insert("conversation".into(), Value::String(r.id.to_string()));
-            }
-        }
-        // Scoped memory: the chat's project and agent, which the model never chooses.
-        if name == builtins::REMEMBER || name == builtins::MEMORY_SEARCH {
-            let project = store::load_conversation(r.config_dir, r.id)
-                .ok()
-                .and_then(|c| c.project_id);
-            if let Some(map) = arguments.as_object_mut() {
-                map.remove("_project");
-                map.remove("_agent");
-                if let Some(project) = project {
-                    map.insert("_project".into(), Value::String(project));
-                }
-                if let Some(agent) = r.agent {
-                    map.insert("_agent".into(), Value::String(agent.id.clone()));
-                }
-            }
-        }
+        set_hidden_arguments(r, name, &mut arguments);
         let mut outcome = builtins::run(r.config_dir, name, &arguments).await;
         if !outcome.is_error {
             outcome.text.push_str(&scores_note(&skill_scores));

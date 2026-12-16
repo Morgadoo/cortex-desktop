@@ -19,6 +19,8 @@ pub const KNOWLEDGE_READ: &str = "knowledge_read";
 pub const KNOWLEDGE_SEARCH: &str = "knowledge_search";
 pub const SEARCH_CHATS: &str = "search_chats";
 pub const READ_CHAT: &str = "read_chat";
+/// One project's chats, cards and files; offered only in a chat that belongs to a project.
+pub const SEARCH_PROJECT: &str = "search_project";
 pub const NOTIFY: &str = "notify";
 pub const CALENDAR_EVENTS: &str = "calendar_events";
 pub const FIND_CONTACT: &str = "find_contact";
@@ -55,4 +57,5 @@ pub const NAMES: &[&str] = &[
     KNOWLEDGE_SEARCH,
     SEARCH_CHATS,
     READ_CHAT,
+    SEARCH_PROJECT,
 ];

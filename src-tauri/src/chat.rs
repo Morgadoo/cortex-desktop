@@ -37,8 +37,8 @@ pub use models::{
 };
 pub mod grounding;
 pub use grounding::{
-    calendar, chat_cards, embeddings, extraction, knowledge, libraries, memory, reader, retrieval,
-    search, search_all,
+    calendar, chat_cards, embeddings, extraction, knowledge, libraries, memory, project_search,
+    reader, retrieval, search, search_all,
 };
 use grounding::{favicon, preview};
 pub mod toolkit;

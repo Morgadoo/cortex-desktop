@@ -45,6 +45,7 @@ const ACTIONS: Record<string, string> = {
   manage_agents: 'Managed agents',
   schedule_task: 'Scheduled a task',
   search_library: 'Searched your libraries',
+  search_project: 'Searched the project',
 };
 
 const BUILTIN_ICONS: Record<string, string> = {
@@ -59,6 +60,7 @@ const BUILTIN_ICONS: Record<string, string> = {
   manage_agents: 'workflow',
   schedule_task: 'clock',
   search_library: 'library',
+  search_project: 'folder',
   run_code: 'terminal',
   knowledge_write: 'book',
   terminal_start: 'terminal',

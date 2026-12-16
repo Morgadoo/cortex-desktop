@@ -92,6 +92,8 @@ export function resultRows(part: Extract<Part, { kind: 'tool' }>): { heading: st
         .map((x) => {
           const href = [x.url, x.href, x.link].find((v): v is string => typeof v === 'string');
           const path = typeof x.path === 'string' ? x.path : '';
+          // A search_project hit from a chat: what was said, and the chat it is in.
+          if (typeof x.chat === 'string' && typeof x.text === 'string') return { title: x.text, source: typeof x.title === 'string' ? x.title : '', href };
           const title = [x.title, x.document, x.name, x.text, path, href].find((v): v is string => typeof v === 'string' && v.length > 0) ?? '';
           const source = href ? host(href) : typeof x.library === 'string' ? x.library : path ? (path.split(/[\\/]/).slice(-2, -1)[0] ?? '') : '';
           return { title, source, href };
@@ -416,6 +418,7 @@ const KINDS: [RegExp, PluralForms][] = [
   [/^delegate$/, { one: '{0} sub-agent run', other: '{0} sub-agent runs' }],
   [/^update_plan$/, { one: '{0} plan update', other: '{0} plan updates' }],
   [/^search_library$/, { one: '{0} library search', other: '{0} library searches' }],
+  [/^search_project$/, { one: '{0} project search', other: '{0} project searches' }],
 ];
 
 /** A sub-agent step's title, by how the sub-agents ran. */

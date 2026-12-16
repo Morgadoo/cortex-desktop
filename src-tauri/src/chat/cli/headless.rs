@@ -44,6 +44,7 @@ const READ_ONLY: &[&str] = &[
     builtins::KNOWLEDGE_SEARCH,
     builtins::SEARCH_CHATS,
     builtins::READ_CHAT,
+    builtins::SEARCH_PROJECT,
     builtins::CALENDAR_EVENTS,
     builtins::FIND_CONTACT,
 ];

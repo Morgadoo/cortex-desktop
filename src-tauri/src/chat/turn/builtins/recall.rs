@@ -150,21 +150,74 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value) -> Outcome {
         .filter(|s| s.project_id.is_some() && !s.share_with_project)
         .map(|s| s.id)
         .collect();
-    let hits: Vec<_> = crate::chat::index::search_chats(config_dir, &query)
+    // In a project chat, the project's chats, unless the model asks for everything.
+    let project = Some(str_arg("_project")).filter(|p| !p.is_empty() && !everywhere(args));
+    let in_scope = |s: &crate::chat::store::ConversationSummary| {
+        project
+            .as_deref()
+            .is_none_or(|p| s.project_id.as_deref() == Some(p))
+    };
+    let hits: Vec<_> = crate::chat::index::search_chats_in(config_dir, &query, &in_scope)
         .into_iter()
         .filter(|h| !kept_out.contains(&h.id))
         .collect();
     if hits.is_empty() {
-        return ok(json!({ "query": query, "conversations": [], "note": "No earlier conversation matched; try other words." }).to_string());
+        let note = if project.is_some() {
+            "No conversation of this project matched; try other words, or pass everywhere: true to search all conversations."
+        } else {
+            "No earlier conversation matched; try other words."
+        };
+        return ok(json!({ "query": query, "conversations": [], "note": note }).to_string());
     }
     let rows: Vec<Value> = hits
             .iter()
             .map(|h| json!({ "id": h.id, "title": h.title, "date": h.updated_at.format("%Y-%m-%d").to_string(), "snippet": h.snippet }))
             .collect();
-    ok(
-        serde_json::to_string_pretty(&json!({ "query": query, "conversations": rows }))
-            .unwrap_or_default(),
+    let scope = if project.is_some() { "project" } else { "all" };
+    ok(serde_json::to_string_pretty(
+        &json!({ "query": query, "scope": scope, "conversations": rows }),
     )
+    .unwrap_or_default())
+}
+
+/// Whether `search_chats` was asked to search every conversation.
+fn everywhere(args: &Value) -> bool {
+    args.get("everywhere")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// `SEARCH_PROJECT`.
+pub(super) async fn search_project(config_dir: &Path, args: &Value) -> Outcome {
+    let str_arg = |key: &str| text_arg(args, key);
+    let query = str_arg("query");
+    if query.is_empty() {
+        return err("Give a search query.");
+    }
+    // Set by the engine from the chat, never by the model.
+    let Some(project) = crate::chat::store::load_projects(config_dir)
+        .into_iter()
+        .find(|p| p.id == str_arg("_project"))
+    else {
+        return err("This chat is not in a project; use search_chats instead.");
+    };
+    let (found, note) = crate::chat::project_search::search(
+        config_dir,
+        &project,
+        &str_arg("_conversation"),
+        &query,
+    )
+    .await;
+    let results: Vec<Value> = found.iter().map(|f| f.to_json()).collect();
+    let note = match (results.is_empty(), note) {
+        (true, note) => note.unwrap_or_else(|| "Nothing in this project matched; try other words.".into()),
+        (false, Some(note)) => note,
+        (false, None) => "Cite each result you use by writing its cite tag, as it is, right after the claim it supports.".into(),
+    };
+    ok(serde_json::to_string_pretty(
+        &json!({ "query": query, "project": project.name, "results": results, "note": note }),
+    )
+    .unwrap_or_default())
 }
 
 /// `MEMORY_SEARCH`.

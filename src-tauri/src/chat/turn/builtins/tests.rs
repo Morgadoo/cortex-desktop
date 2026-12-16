@@ -342,3 +342,60 @@ async fn a_chat_kept_out_of_its_project_is_not_found_or_read() {
             .is_error
     );
 }
+
+#[tokio::test]
+async fn search_chats_in_a_project_chat_keeps_to_the_project_unless_asked() {
+    use rig_core::completion::Message;
+    let dir = tempfile::tempdir().unwrap();
+    for (id, project) in [("mine", Some("p")), ("theirs", Some("q")), ("loose", None)] {
+        let mut c =
+            crate::chat::store::Conversation::new(id.into(), project.map(str::to_string), None);
+        c.title = format!("Tiles {id}");
+        c.messages = vec![Message::user("Which azulejo tiles?")];
+        crate::chat::store::save_conversation(dir.path(), &c).unwrap();
+    }
+    let ids = |text: &str| {
+        ["mine", "theirs", "loose"]
+            .into_iter()
+            .filter(|id| text.contains(&format!("\"{id}\"")))
+            .collect::<Vec<_>>()
+    };
+    let scoped = run(
+        dir.path(),
+        SEARCH_CHATS,
+        &json!({"query": "azulejo", "_project": "p"}),
+    )
+    .await;
+    assert_eq!(ids(&scoped.text), vec!["mine"], "{}", scoped.text);
+    assert!(scoped.text.contains("\"scope\": \"project\""));
+    let all = run(
+        dir.path(),
+        SEARCH_CHATS,
+        &json!({"query": "azulejo", "_project": "p", "everywhere": true}),
+    )
+    .await;
+    assert_eq!(ids(&all.text), vec!["mine", "theirs", "loose"]);
+    // Nothing in the project: the answer says how to search the rest.
+    let none = run(
+        dir.path(),
+        SEARCH_CHATS,
+        &json!({"query": "azulejo", "_project": "empty"}),
+    )
+    .await;
+    assert!(none.text.contains("everywhere"), "{}", none.text);
+    // Outside a project, everything.
+    let loose = run(dir.path(), SEARCH_CHATS, &json!({"query": "azulejo"})).await;
+    assert_eq!(ids(&loose.text).len(), 3);
+}
+
+#[tokio::test]
+async fn search_project_needs_the_chats_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = run(dir.path(), SEARCH_PROJECT, &json!({"query": "Alfama"})).await;
+    assert!(outside.is_error && outside.text.contains("search_chats"));
+    assert!(
+        run(dir.path(), SEARCH_PROJECT, &json!({"query": ""}))
+            .await
+            .is_error
+    );
+}
