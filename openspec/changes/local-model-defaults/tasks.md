@@ -23,7 +23,7 @@
 
 ## 5. Tracking
 
-- [ ] 5.1 track.md: C4 waits for the owner, with the kit's path; drop the R0 note on gateway models; plan row R5.1 in progress
+- [x] 5.1 track.md: C4 waits for the owner, with the kit's path; drop the R0 note on gateway models; plan row R5.1 in progress
 
 ## 6. Checks
 
