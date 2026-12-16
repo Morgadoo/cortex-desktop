@@ -652,7 +652,7 @@ export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<Sett
  * A section of the settings dialog, in the navigation's order: the four basic ones of the
  * canonical vision, then the advanced ones.
  */
-export type SettingsSection = "profile" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "connections" | "shortcuts" | "updates" | "developer";
+export type SettingsSection = "profile" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
 
 export type Skill = { name: string, description: string, body: string, 
 /**

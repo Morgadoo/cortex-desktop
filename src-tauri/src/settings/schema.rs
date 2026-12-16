@@ -7,7 +7,8 @@
 //! Levels follow report 04 (§1.5, §3.5): what everyone needs is basic, the rest advanced. The
 //! dialog shows the four basic sections and their basic settings (fifteen, with the "Show advanced
 //! options" switch), and the rest only with that switch on, or when asked for one section or found
-//! by the search.
+//! by the search. Connections (web search, MCP, calendars, messengers…) are not settings: they
+//! are set up in Ligações (R2.8, `pages/connections.ts`).
 //!
 //! Only tests read this in Rust today (the export and the checks below), hence `#[cfg(test)]` on
 //! the module; the levels are applied in the window, from its generated copy. Whatever first reads
@@ -31,8 +32,6 @@ pub enum SettingsSection {
     Tools,
     Search,
     Agents,
-    /// Connectors waiting for the Ligações hub (R2.8).
-    Connections,
     Shortcuts,
     Updates,
     Developer,
@@ -112,8 +111,7 @@ pub struct SettingsSchema {
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Switch, Text};
 use SettingsSection::{
-    Agents, Appearance, Connections, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools,
-    Updates,
+    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
 };
 
 /// A basic section: always in the navigation, under no heading.
@@ -174,7 +172,6 @@ const SECTIONS: &[SectionDef] = &[
     advanced(Tools, "Tools and access", "tool", "Advanced"),
     advanced(Search, "Search and documents", "search", "Advanced"),
     advanced(Agents, "Agents and automation", "workflow", "Advanced"),
-    advanced(Connections, "Connections", "plug", "Advanced"),
     advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
     advanced(Updates, "Updates", "download", "Advanced"),
     advanced(Developer, "Developer", "code", "Advanced"),
@@ -519,62 +516,6 @@ const SETTINGS: &[SettingDef] = &[
         Group,
     ),
     setting(
-        "web-search",
-        Some(Connections),
-        Advanced,
-        "Web search",
-        "searxng brave tavily engine internet",
-        Group,
-    ),
-    setting(
-        "mcp-servers",
-        Some(Connections),
-        Advanced,
-        "MCP servers",
-        "mcp connectors model context protocol",
-        Group,
-    ),
-    setting(
-        "openapi-servers",
-        Some(Connections),
-        Advanced,
-        "API tool servers (OpenAPI)",
-        "openapi swagger rest tools",
-        Group,
-    ),
-    setting(
-        "calendars-and-contacts",
-        Some(Connections),
-        Advanced,
-        "Calendars and contacts",
-        "calendar ics ical contacts vcard vcf google proton outlook icloud schedule agenda",
-        Group,
-    ),
-    setting(
-        "telegram",
-        Some(Connections),
-        Advanced,
-        "Telegram",
-        "telegram phone mobile bot channel message agent away remote",
-        Group,
-    ),
-    setting(
-        "slack",
-        Some(Connections),
-        Advanced,
-        "Slack",
-        "slack bot socket mode workspace channel message agent",
-        Group,
-    ),
-    setting(
-        "discord",
-        Some(Connections),
-        Advanced,
-        "Discord",
-        "discord bot server gateway channel direct message agent",
-        Group,
-    ),
-    setting(
         "quick-ask-shortcut",
         Some(Shortcuts),
         Advanced,
@@ -899,6 +840,43 @@ mod tests {
             if def.level == Advanced {
                 assert_eq!(s.level, Advanced, "{} is basic in {section:?}", s.id);
             }
+        }
+    }
+
+    /// Connections are set up only in Ligações (R2.8): no setting here configures one. Ids and
+    /// labels, not keywords: the local API keeps "mcp" as a keyword, being Cortex serving others.
+    #[test]
+    fn no_setting_configures_a_connection() {
+        const CONNECTIONS: &[&str] = &[
+            "web search",
+            "web-search",
+            "mcp",
+            "openapi",
+            "api tool",
+            "calendar",
+            "contacts",
+            "telegram",
+            "slack",
+            "discord",
+            "connector",
+            "connection",
+        ];
+        for s in SCHEMA.settings {
+            let text = format!("{} {}", s.id, s.label).to_lowercase();
+            for word in CONNECTIONS {
+                assert!(
+                    !text.contains(word),
+                    "{} configures a connection ({word}): it belongs in Ligações",
+                    s.id
+                );
+            }
+        }
+        for def in SCHEMA.sections {
+            assert!(
+                !def.label.to_lowercase().contains("connection"),
+                "{:?} is a connections section",
+                def.id
+            );
         }
     }
 

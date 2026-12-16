@@ -46,13 +46,6 @@ export type SettingId =
   | "document-extraction"
   | "agent-workbench"
   | "vault"
-  | "web-search"
-  | "mcp-servers"
-  | "openapi-servers"
-  | "calendars-and-contacts"
-  | "telegram"
-  | "slack"
-  | "discord"
   | "quick-ask-shortcut"
   | "keyboard-shortcuts"
   | "vim-keys"
@@ -118,13 +111,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "agents",
       label: "Agents and automation",
       icon: "workflow",
-      group: "Advanced",
-      level: "advanced"
-    },
-    {
-      id: "connections",
-      label: "Connections",
-      icon: "plug",
       group: "Advanced",
       level: "advanced"
     },
@@ -590,76 +576,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Vault",
       keywords: "secrets tokens api keys passwords agents environment variables keychain",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "web-search",
-      section: "connections",
-      level: "advanced",
-      label: "Web search",
-      keywords: "searxng brave tavily engine internet",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "mcp-servers",
-      section: "connections",
-      level: "advanced",
-      label: "MCP servers",
-      keywords: "mcp connectors model context protocol",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "openapi-servers",
-      section: "connections",
-      level: "advanced",
-      label: "API tool servers (OpenAPI)",
-      keywords: "openapi swagger rest tools",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "calendars-and-contacts",
-      section: "connections",
-      level: "advanced",
-      label: "Calendars and contacts",
-      keywords: "calendar ics ical contacts vcard vcf google proton outlook icloud schedule agenda",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "telegram",
-      section: "connections",
-      level: "advanced",
-      label: "Telegram",
-      keywords: "telegram phone mobile bot channel message agent away remote",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "slack",
-      section: "connections",
-      level: "advanced",
-      label: "Slack",
-      keywords: "slack bot socket mode workspace channel message agent",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "discord",
-      section: "connections",
-      level: "advanced",
-      label: "Discord",
-      keywords: "discord bot server gateway channel direct message agent",
       value: {
         type: "group"
       }
