@@ -201,6 +201,17 @@ pub fn get_config_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| format!("Could not find config directory: {e}"))
 }
 
+/// Where code tasks' git worktrees live: a folder the app owns, outside the repositories and the
+/// user's own folders. Local data rather than data, so that on Windows a checkout with its
+/// dependencies does not roam with the profile.
+pub fn worktrees_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    app_handle
+        .path()
+        .app_local_data_dir()
+        .map(|dir| dir.join("worktrees"))
+        .map_err(|e| format!("Could not find the app's data folder: {e}"))
+}
+
 /// Uses the account id as a path segment, which [`AccountId`] validation makes safe.
 pub fn account_config_dir(app_handle: &AppHandle, account: &AccountId) -> Result<PathBuf, String> {
     get_config_dir(app_handle).map(|dir| dir.join("accounts").join(account.as_str()))

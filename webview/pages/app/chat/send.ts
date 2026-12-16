@@ -9,6 +9,7 @@ import { modalHeader } from '../ui/ui';
 import { followUps } from './queue';
 import { viewCache } from './views';
 import { call, reported } from '../core/call';
+import type { CodeTask, Repo } from '../core/generated/ipc';
 
 export async function regenerate(conversationId: string) {
   const model = state.model;
@@ -31,18 +32,19 @@ export async function send(text: string, conversationId: string | null, images: 
     return false;
   }
   if (!conversationId && compareModels.length > 1) return sendComparison(text, images);
-  const id = conversationId ?? newId();
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
   const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
-  let workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;
-  // A new Code session can work in its own git worktree, on a branch of its own.
+  const workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;
+  // A new Code session can be a task: its own worktree and branch, made with its chat in one
+  // backend call; the message then goes to that chat.
+  let id = conversationId ?? newId();
   if (workdir && worktreeNext()) {
     try {
-      // The worktree becomes this chat's folder only; no other chat can reach it.
-      const [folder, branch] = await call<[string, string]>('chat_create_worktree', { dir: workdir, name: text.split('\n')[0]!.slice(0, 60) });
-      workdir = folder;
-      toast(`Working in a new worktree on ${branch}.`);
+      const repo = await call<Repo>('chat_repo_add', { path: workdir });
+      const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: text.split('\n')[0]!.slice(0, 60) });
+      id = task.conversations[0]!;
+      toast(`Working in a new worktree on ${task.branch}.`);
     } catch {
       return false;
     }

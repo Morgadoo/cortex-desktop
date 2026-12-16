@@ -78,9 +78,10 @@ pub struct Conversation {
     /// Folders the user added to this chat from the composer, readable in this chat only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<String>,
-    /// The git worktree `workdir` is, when it is one: recorded when the chat is created.
+    /// The code task (Código pillar) the conversation belongs to: its repository, branch and
+    /// worktree. Named apart from `task_id`, which is the scheduled task that started a chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub worktree: Option<Worktree>,
+    pub code_task_id: Option<String>,
     /// The agent the conversation runs as.
     #[serde(default)]
     pub agent_id: Option<String>,
@@ -146,24 +147,6 @@ pub struct Conversation {
     pub usage: cortex_kernel::context::UsageTotals,
 }
 
-/// Where a Code chat's worktree came from, so its branch can be reviewed against its start and the
-/// worktree removed without touching the repository's main checkout. Worked out from git by the
-/// backend, never taken from the page. R3.2 moves these into the code task.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub struct Worktree {
-    /// The folder of the repository's main checkout.
-    pub repo: String,
-    /// The worktree's branch (`HEAD` when it was detached).
-    pub branch: String,
-    /// The commit the branch started from: the left side of the branch diff.
-    pub base_commit: String,
-    /// The folder was removed ("Remove worktree"); the branch and its commits are kept.
-    #[serde(default)]
-    pub removed: bool,
-}
-
 impl Conversation {
     pub fn new(id: String, project_id: Option<String>, model: Option<String>) -> Self {
         let now = Utc::now();
@@ -176,7 +159,7 @@ impl Conversation {
             pinned: false,
             workdir: None,
             folders: Vec::new(),
-            worktree: None,
+            code_task_id: None,
             agent_id: None,
             task_id: None,
             unread: false,
@@ -326,6 +309,9 @@ pub struct ConversationSummary {
     pub workdir: Option<String>,
     pub agent_id: Option<String>,
     pub task_id: Option<String>,
+    /// The code task the conversation belongs to, for grouping Code chats by repository.
+    #[serde(default)]
+    pub code_task_id: Option<String>,
     pub unread: bool,
     pub pinned: bool,
     pub created_at: DateTime<Utc>,

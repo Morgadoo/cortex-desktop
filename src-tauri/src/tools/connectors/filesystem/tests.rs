@@ -718,6 +718,7 @@ async fn protected_folders_stay_refused_inside_a_session_root() {
     let connector = FilesystemConnector::with_protected(
         Vec::new(),
         vec![app_dir.canonicalize().unwrap()],
+        Vec::new(),
         false,
     );
     let scope = code_chat(dir.path());
@@ -738,4 +739,60 @@ async fn protected_folders_stay_refused_inside_a_session_root() {
         .await;
     assert!(matches!(written, Err(ToolError::AccessDenied(_))));
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "{}");
+}
+
+/// A code task's worktree sits in the app's local data, which is protected: the task's chat still
+/// works in it, while the rest of the app's data, also through a link out of the worktree, stays
+/// refused.
+#[tokio::test]
+async fn a_task_worktree_inside_the_app_data_is_open_to_its_chat() {
+    let dir = tempdir().unwrap();
+    let data = dir.path().join("cortex-data");
+    let tree = data.join("worktrees").join("app-1234abcd").join("fix-it");
+    std::fs::create_dir_all(&tree).unwrap();
+    std::fs::write(data.join("secrets.json"), "{}").unwrap();
+    std::fs::write(tree.join("main.rs"), "fn main() {}").unwrap();
+    let connector = FilesystemConnector::with_protected(
+        Vec::new(),
+        vec![data.canonicalize().unwrap()],
+        vec![data.join("worktrees")],
+        false,
+    );
+    let scope = code_chat(&tree);
+    let read = connector
+        .invoke_in("fs_read", json!({ "path": tree.join("main.rs") }), &scope)
+        .await;
+    assert!(read.is_ok(), "{read:?}");
+    let written = connector
+        .invoke_in(
+            "fs_write",
+            json!({ "path": tree.join("lib.rs"), "content": "pub fn x() {}" }),
+            &scope,
+        )
+        .await;
+    assert!(written.is_ok(), "{written:?}");
+    // A chat whose root is the whole data folder still cannot read the app's own files.
+    let wide = code_chat(&data);
+    let secret = connector
+        .invoke_in(
+            "fs_read",
+            json!({ "path": data.join("secrets.json") }),
+            &wide,
+        )
+        .await;
+    assert!(
+        matches!(secret, Err(ToolError::AccessDenied(_))),
+        "{secret:?}"
+    );
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(data.join("secrets.json"), tree.join("link.json")).unwrap();
+        let through = connector
+            .invoke_in("fs_read", json!({ "path": tree.join("link.json") }), &scope)
+            .await;
+        assert!(
+            matches!(&through, Err(ToolError::AccessDenied(_))),
+            "{through:?}"
+        );
+    }
 }

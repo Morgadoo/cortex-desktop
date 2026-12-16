@@ -75,7 +75,11 @@ export function promptText(title: string, value = '', placeholder = ''): Promise
       close();
     };
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submit();
+      if (e.key !== 'Enter') return;
+      // Else the same key press reaches the button that opened the prompt, focused again on
+      // closing, and opens it once more.
+      e.preventDefault();
+      submit();
     });
     return h(
       'div',

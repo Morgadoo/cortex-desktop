@@ -1,8 +1,9 @@
 //! A coding session's folder: its files, the uncommitted changes and the branch's, commits, new
-//! worktrees and what a chat records about the worktree it works in.
+//! worktrees and what git says about the worktree a chat works in.
 
 use super::*;
 use crate::chat::error::ChatError;
+use std::path::PathBuf;
 
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -23,8 +24,21 @@ pub struct Changes {
     /// The unified diff, cut to a size the page can show.
     pub diff: String,
     pub truncated: bool,
-    /// The chat's worktree, when it has one; filled in by the command, which knows the chat.
-    pub worktree: Option<crate::chat::store::Worktree>,
+    /// The chat's code task, while its worktree is there; filled in by the command, which knows
+    /// the chat.
+    pub task: Option<super::CodeTask>,
+}
+
+/// Where a linked worktree came from, worked out from git: the main checkout, the branch and the
+/// commit the branch started from. A code task keeps these (see [`super::tasks`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worktree {
+    /// The folder of the repository's main checkout.
+    pub repo: String,
+    /// The worktree's branch (`HEAD` when it was detached).
+    pub branch: String,
+    /// The commit the branch started from: the left side of the branch diff.
+    pub base_commit: String,
 }
 
 /// Which changes the Changes panel shows.
@@ -144,7 +158,7 @@ fn diff_against(dir: &str, range: Option<&str>, untracked: bool) -> Changes {
             files: Vec::new(),
             diff: String::new(),
             truncated: false,
-            worktree: None,
+            task: None,
         };
     };
     let with_range = |args: &[&str]| -> Vec<String> {
@@ -196,22 +210,33 @@ fn diff_against(dir: &str, range: Option<&str>, untracked: bool) -> Changes {
         files,
         diff,
         truncated,
-        worktree: None,
+        task: None,
     }
 }
 
-/// Gives a new chat its Code folder and, when that folder is a linked worktree, the record of it.
-/// Worked out from git here, never sent by the page; `chat_send` has already admitted the folder.
-pub(in crate::chat) fn set_workdir(chat: &mut crate::chat::store::Conversation, dir: Option<&str>) {
+/// Gives a new chat its Code folder and, when that folder is a linked worktree, links the chat to
+/// that worktree's code task (made for it if there is none). Worked out from git here, never sent
+/// by the page; `chat_send` has already admitted the folder.
+pub(in crate::chat) fn set_workdir(
+    config_dir: &Path,
+    chat: &mut crate::chat::store::Conversation,
+    dir: Option<&str>,
+) {
     chat.workdir = dir.filter(|d| !d.trim().is_empty()).map(str::to_string);
-    chat.worktree = chat.workdir.as_deref().and_then(worktree_record);
+    let Some(dir) = chat.workdir.clone() else {
+        return;
+    };
+    if let Some(record) = worktree_record(&dir) {
+        if let Err(e) = super::tasks::join_task(config_dir, chat, &dir, &record) {
+            log::warn!("the chat's worktree has no code task: {e}");
+        }
+    }
 }
 
-/// What a chat records about its folder when that folder is a linked git worktree: the main
-/// checkout, the branch, and the commit the branch started from (where it meets the main
-/// checkout's HEAD; for a worktree just made from that HEAD, the HEAD itself). `None` for a
-/// main checkout or a folder outside git.
-pub(in crate::chat) fn worktree_record(dir: &str) -> Option<crate::chat::store::Worktree> {
+/// What git says about a folder that is a linked worktree: the main checkout, the branch, and the
+/// commit the branch started from (where it meets the main checkout's HEAD; for a worktree just
+/// made from that HEAD, the HEAD itself). `None` for a main checkout or a folder outside git.
+pub(in crate::chat) fn worktree_record(dir: &str) -> Option<Worktree> {
     let path = Path::new(dir);
     let resolve = |which: &str| {
         // Relative to `dir` when git prints it relative.
@@ -235,11 +260,10 @@ pub(in crate::chat) fn worktree_record(dir: &str) -> Option<crate::chat::store::
     let base_commit = repo_head
         .and_then(|other| git(path, &["merge-base", "HEAD", other.trim()]))
         .map_or(head, |base| base.trim().to_string());
-    Some(crate::chat::store::Worktree {
+    Some(Worktree {
         repo,
         branch,
         base_commit,
-        removed: false,
     })
 }
 
@@ -279,45 +303,28 @@ pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
         .to_string())
 }
 
-/// A session's own copy of a repository (Vibe's worktrees): a git worktree beside it, on a new
-/// branch from the current commit, so the session's changes stay apart from the main checkout.
-/// Returns the worktree's folder and branch.
+/// A task's own copy of a repository (Vibe's worktrees): a git worktree in `parent`, on a new
+/// branch `cortex/<slug>` from `base`, so its changes stay apart from the main checkout and from
+/// every other task. `-2`, `-3`… are added while the folder or the branch exists. Returns the
+/// worktree's folder and branch.
 pub(in crate::chat) fn create_worktree(
-    dir: &str,
+    repo: &Path,
+    parent: &Path,
     name: &str,
-) -> Result<(String, String), ChatError> {
-    let path = Path::new(dir);
-    let top = git(path, &["rev-parse", "--show-toplevel"])
-        .map(|t| t.trim().to_string())
-        .ok_or_else(|| ChatError::Invalid("This folder is not a git repository.".into()))?;
-    let top = Path::new(&top);
-    let repo = top
-        .file_name()
-        .map_or_else(|| "repo".to_string(), |n| n.to_string_lossy().into_owned());
-    let mut slug: String = name
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect::<String>()
-        .split('-')
-        .filter(|w| !w.is_empty())
-        .take(5)
-        .collect::<Vec<_>>()
-        .join("-");
+    base: &str,
+) -> Result<(PathBuf, String), ChatError> {
+    // Five words at most, as branch names go.
+    let words: Vec<&str> = name.split_whitespace().take(5).collect();
+    let mut slug = crate::support::names::slug(&words.join(" "), 48);
     if slug.is_empty() {
         slug = chrono::Local::now().format("%Y%m%d-%H%M").to_string();
     }
-    let parent = top.parent().ok_or_else(|| {
-        ChatError::Invalid("The repository has no parent folder for a worktree.".into())
-    })?;
-    let (mut folder, mut branch) = (
-        parent.join(format!("{repo}-{slug}")),
-        format!("cortex/{slug}"),
-    );
+    std::fs::create_dir_all(parent).map_err(ChatError::internal)?;
+    let (mut folder, mut branch) = (parent.join(&slug), format!("cortex/{slug}"));
     let mut n = 2;
     while folder.exists()
         || git(
-            top,
+            repo,
             &[
                 "rev-parse",
                 "--verify",
@@ -327,15 +334,16 @@ pub(in crate::chat) fn create_worktree(
         )
         .is_some_and(|o| !o.trim().is_empty())
     {
-        folder = parent.join(format!("{repo}-{slug}-{n}"));
+        folder = parent.join(format!("{slug}-{n}"));
         branch = format!("cortex/{slug}-{n}");
         n += 1;
     }
     let out = Command::new("git")
         .arg("-C")
-        .arg(top)
-        .args(["worktree", "add", "-b", &branch])
+        .arg(repo)
+        .args(["worktree", "add", "-q", "-b", &branch])
         .arg(&folder)
+        .arg(base)
         .env("LC_ALL", "C")
         .output()
         .map_err(ChatError::internal)?;
@@ -345,5 +353,5 @@ pub(in crate::chat) fn create_worktree(
             String::from_utf8_lossy(&out.stderr).trim()
         )));
     }
-    Ok((folder.to_string_lossy().into_owned(), branch))
+    Ok((folder, branch))
 }

@@ -24,7 +24,7 @@ struct FilesystemCore {
     allowed_roots: RwLock<Vec<PathBuf>>,
     /// Cortex's own settings, credentials metadata and web storage, out of reach even inside an
     /// allowed folder, so injected instructions cannot repoint a connector or lift a session.
-    protected: Vec<PathBuf>,
+    protected: Protected,
     write_enabled: RwLock<bool>,
     max_file_size_bytes: u64,
     max_results: usize,
@@ -34,7 +34,10 @@ impl FilesystemCore {
     fn new(allowed_roots: Vec<PathBuf>, protected: Vec<PathBuf>, write_enabled: bool) -> Self {
         Self {
             allowed_roots: RwLock::new(allowed_roots),
-            protected,
+            protected: Protected {
+                dirs: protected,
+                open: Vec::new(),
+            },
             write_enabled: RwLock::new(write_enabled),
             max_file_size_bytes: MAX_FILE_SIZE_BYTES,
             max_results: DEFAULT_MAX_RESULTS,
@@ -84,15 +87,22 @@ impl FilesystemCore {
 
     /// Resolved per operation: a directory created after startup canonicalizes differently
     /// (on Windows, with a `\\?\` prefix) from the path it was configured as.
-    fn protected_paths(&self) -> Vec<PathBuf> {
-        self.protected
-            .iter()
-            .map(|path| path.canonicalize().unwrap_or_else(|_| path.clone()))
-            .collect()
+    fn protected_paths(&self) -> Protected {
+        let canonical = |paths: &[PathBuf]| {
+            paths
+                .iter()
+                .map(|path| path.canonicalize().unwrap_or_else(|_| path.clone()))
+                .collect()
+        };
+        Protected {
+            dirs: canonical(&self.protected.dirs),
+            open: canonical(&self.protected.open),
+        }
     }
 
-    fn is_protected(protected: &[PathBuf], canonical: &Path) -> bool {
-        protected.iter().any(|dir| canonical.starts_with(dir))
+    fn is_protected(protected: &Protected, canonical: &Path) -> bool {
+        protected.dirs.iter().any(|dir| canonical.starts_with(dir))
+            && !protected.open.iter().any(|dir| canonical.starts_with(dir))
     }
 
     fn resolve_allowed_path(&self, path: &str, roots: &[Root]) -> Result<PathBuf, ToolError> {
@@ -206,6 +216,14 @@ impl FilesystemCore {
     }
 }
 
+/// The app's own folders, out of reach of every call, and the places inside them that are not
+/// the app's data but work it keeps for the user: code tasks' worktrees. Paths are compared
+/// canonical, so a link from an open place back into the app's data is still refused.
+struct Protected {
+    dirs: Vec<PathBuf>,
+    open: Vec<PathBuf>,
+}
+
 /// A folder one call may reach, and whether it may write there.
 struct Root {
     path: PathBuf,
@@ -225,22 +243,32 @@ pub struct FilesystemConnector {
 impl FilesystemConnector {
     #[cfg(test)]
     pub fn new(allowed_roots: Vec<PathBuf>, write_enabled: bool) -> Self {
-        Self::with_protected(allowed_roots, Vec::new(), write_enabled)
+        Self::with_protected(allowed_roots, Vec::new(), Vec::new(), write_enabled)
     }
 
     fn with_protected(
         allowed_roots: Vec<PathBuf>,
         protected: Vec<PathBuf>,
+        open: Vec<PathBuf>,
         write_enabled: bool,
     ) -> Self {
-        Self {
-            core: FilesystemCore::new(allowed_roots, protected, write_enabled),
-        }
+        let mut core = FilesystemCore::new(allowed_roots, protected, write_enabled);
+        core.protected.open = open;
+        Self { core }
     }
 
     pub fn from_settings(app_handle: &AppHandle, account: &AccountId) -> Self {
         let (allowed_roots, write_enabled) = load_filesystem_settings(app_handle, account);
-        Self::with_protected(allowed_roots, app_directories(app_handle), write_enabled)
+        // Code tasks' worktrees are inside the app's local data, but they are the user's work.
+        let open = crate::settings::worktrees_dir(app_handle)
+            .into_iter()
+            .collect();
+        Self::with_protected(
+            allowed_roots,
+            app_directories(app_handle),
+            open,
+            write_enabled,
+        )
     }
 }
 

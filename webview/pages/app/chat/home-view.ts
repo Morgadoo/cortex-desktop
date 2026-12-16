@@ -1,4 +1,4 @@
-/** The home screen: greeting, four suggestions, the connect banner, set-up when no model exists, and the folder for a Code session. */
+/** The home screen: greeting, four suggestions, the connect banner, set-up when no model exists, and for Code the folder, the repositories and their tasks. */
 import { api } from '../core/api';
 import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
@@ -18,6 +18,7 @@ import { reported, shown } from '../core/call';
 import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
 import { composer } from './composer/current';
+import { codeTasks } from './code-tasks';
 
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
@@ -79,7 +80,7 @@ export class HomeView {
       code && state.workdir
         ? h(
             'label',
-            { class: 'worktree-toggle', title: 'The session works in a git worktree beside the repository, on a branch of its own, so the main checkout stays as it is' },
+            { class: 'worktree-toggle', title: 'The session becomes a task: a git worktree in Cortex’s own folder, on a branch of its own, so the main checkout stays as it is' },
             (() => {
               const box = h('input', { type: 'checkbox', checked: worktreeNext() });
               box.addEventListener('change', () => setWorktreeNext(box.checked));
@@ -174,6 +175,7 @@ export class HomeView {
         noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, banner, composer.el),
         noModels ? null : worktreeToggle,
         noModels ? null : suggestions,
+        code ? codeTasks() : null,
         agent ? agentPanel(agent.id) : null
       )
     );
