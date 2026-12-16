@@ -26,7 +26,7 @@ With advanced options off, the composer's `+` menu SHALL show Upload files, Fold
 - **THEN** messages sent from this composer offer no web search, and Tools ▸ Web search shows off too
 
 ### Requirement: The chat header shows the essentials in simple mode
-With advanced options off, the chat header SHALL show the title (which opens the conversation menu), a Code session's Files, Terminal and Changes, and Share or export. The token meter, Debug, outline, bookmarks, outputs and pin SHALL show only with advanced options on.
+With advanced options off, the chat header SHALL show the title (which opens the conversation menu), a Code session's controls as capability `code/pillar` defines them (Changes and Terminal in the bar, Files in its ⋯ menu), and Share or export (in a Code session, inside ⋯). The token meter, Debug, outline, bookmarks, outputs and pin SHALL show only with advanced options on.
 
 #### Scenario: Header in simple mode
 - **WHEN** advanced options are off and a chat with bookmarks and more than two messages is open
@@ -35,6 +35,10 @@ With advanced options off, the chat header SHALL show the title (which opens the
 #### Scenario: Header in advanced mode
 - **WHEN** advanced options are on
 - **THEN** the header shows every element it showed before this change
+
+#### Scenario: A Code session in simple mode
+- **WHEN** advanced options are off and a Code session in a git repository is open
+- **THEN** the bar shows the folder, the title, Changes, Terminal and ⋯, and ⋯ lists Files and Share or export
 
 ### Requirement: An answer shows four actions and ⋯ in simple mode
 With advanced options off, the row under a finished answer SHALL show Copy, Regenerate (on the last answer), Good, Bad and ⋯, besides the version switcher and the time. ⋯ SHALL open a menu with labelled entries for the other actions that apply to the answer: fold, bookmark, edit, branch from here, translate, ask about this answer and read aloud. With advanced options on, the row SHALL show every action as an icon.
