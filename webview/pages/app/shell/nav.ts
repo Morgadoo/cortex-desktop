@@ -24,10 +24,11 @@ export function navConditions(): NavConditions {
 /**
  * A new chat for making an artifact (the gallery's Create menu): the canvas option, or image
  * creation, on, and a first sentence in the message box for the user to finish. Set once the
- * home view has attached the composer, which would otherwise bring back the home draft.
+ * home view has attached the composer, which would otherwise bring back the home draft. With a
+ * project (the Library scoped to one, R4.8) the chat starts in it.
  */
-export function newChatFor(starter: string, mode: 'canvas' | 'image') {
-  navigate({ kind: 'home' });
+export function newChatFor(starter: string, mode: 'canvas' | 'image', projectId: string | null = null) {
+  navigate(projectId ? { kind: 'home', projectId } : { kind: 'home' });
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       if (mode === 'image') composer.setImage(composer.image ?? { shape: 'square', count: 1, template: null });

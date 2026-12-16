@@ -1,6 +1,7 @@
 /**
  * The Library's Memories and Pages tabs (`pages/library.ts`): the short facts the assistant keeps,
- * and the longer pages the model and the user write, each with its editor.
+ * and the longer pages the model and the user write, each with its editor. In a project scope
+ * (R4.8) Memories lists only the facts that apply in that project.
  */
 import { api, type Memories } from '../core/api';
 import { clear, h } from '../ui/h';
@@ -14,6 +15,7 @@ import { button, emptyState, iconButton, modalHeader, pageHeader, switchInput } 
 import { learningRows } from './learning';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
+import { memoryProject } from '../core/library';
 
 export interface KnowledgePageData {
   id: string;
@@ -99,7 +101,11 @@ export class KnowledgePage {
   /** Hidden while there are no memories. */
   private readonly clearAll = h('button', { class: 'btn btn-danger', hidden: true }, 'Delete all');
 
-  constructor(only: KnowledgeKind) {
+  /** `project`: show only the facts that apply in that project, and add new ones to it. */
+  constructor(
+    only: KnowledgeKind,
+    private readonly project: string | null = null
+  ) {
     this.tab = only;
     const clearAll = this.clearAll;
     clearAll.addEventListener('click', async () => {
@@ -119,7 +125,10 @@ export class KnowledgePage {
     this.el.append(
       only === 'pages'
         ? pageHeader('Pages', 'Longer notes the assistant recalls when they are relevant. It writes them as you chat; you can edit them.', newPage, history)
-        : pageHeader('Memories', 'Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.', history, clearAll),
+        : project
+          ? // The switches and "Delete all" act on every fact, so they stay in Everything.
+            pageHeader('Memories', 'Facts that apply only in this project. The assistant saves them as you chat in it; you can add, edit and remove them.', history)
+          : pageHeader('Memories', 'Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.', history, clearAll),
       this.body
     );
     void api.memories().then((m) => this.set(m));
@@ -181,6 +190,7 @@ export class KnowledgePage {
 
   private render() {
     const m = this.memories;
+    const items = this.project ? m.items.filter((i) => memoryProject(i.scope) === this.project) : m.items;
     const toggle = h(
       'section',
       { class: 'card' },
@@ -208,7 +218,7 @@ export class KnowledgePage {
     const add = async () => {
       if (!input.value.trim()) return;
       try {
-        this.set(await reported(api.addMemory(input.value)));
+        this.set(await reported(api.addMemory(input.value, this.project)));
       } catch {
         // Already shown.
       }
@@ -255,7 +265,7 @@ export class KnowledgePage {
         label
       );
     const filters =
-      m.items.length > 3
+      items.length > 3
         ? h(
             'div',
             { class: 'memory-filters' },
@@ -282,14 +292,14 @@ export class KnowledgePage {
         : null;
     const since = this.memoryDays ? Date.now() - this.memoryDays * 86_400_000 : 0;
     const words = this.memoryQuery.toLowerCase().split(/\s+/).filter(Boolean);
-    const matching = m.items.filter(
+    const matching = items.filter(
       (i) =>
         (this.memorySource === 'all' || (this.memorySource === 'assistant') === (i.source === 'assistant')) &&
         (!since || Date.parse(i.createdAt) >= since) &&
         (!this.memoryCategory || i.category === this.memoryCategory) &&
         words.every((w) => i.text.toLowerCase().includes(w))
     );
-    const list = m.items.length
+    const list = items.length
       ? h(
           'div',
           { class: 'memory-list' },
@@ -351,9 +361,11 @@ export class KnowledgePage {
             );
           })
         )
-      : emptyState('book', 'Nothing saved yet', 'The assistant saves lasting facts as you chat, like your role, your projects and how you like answers.');
+      : this.project
+        ? emptyState('book', 'No facts in this project yet', 'The assistant saves facts here as you chat in this project. You can also add one above.')
+        : emptyState('book', 'Nothing saved yet', 'The assistant saves lasting facts as you chat, like your role, your projects and how you like answers.');
     // The switches govern both kinds; they sit with the facts, which the assistant changes most.
-    clear(this.body, ...(this.tab === 'pages' ? [this.renderPages()] : [toggle, adder, list]));
+    clear(this.body, ...(this.tab === 'pages' ? [this.renderPages()] : this.project ? [adder, list] : [toggle, adder, list]));
   }
 
   update() {}

@@ -29,7 +29,7 @@ import { reloadAgents } from '../pages/agent-list';
 import { TasksPage } from '../pages/tasks';
 import { ChatsPage } from '../pages/chatspage';
 import { LibraryPage } from '../pages/library';
-import { libraryKey, type LibraryTab } from '../core/library';
+import { libraryKey, type LibraryScope, type LibraryTab } from '../core/library';
 import { openSettings } from '../settings/index';
 import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
@@ -75,7 +75,7 @@ function viewKey(): string {
   const v = state.view;
   if (v.kind === 'chat') return `chat:${v.id}`;
   if (v.kind === 'compare') return `compare:${v.columns.map((c) => c.id).join(',')}`;
-  if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : v.page === 'library' ? libraryKey(v.tab) : `page:${v.page}`;
+  if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : v.page === 'library' ? libraryKey(v.tab, v.scope) : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
   if (v.kind === 'board') return `board:${v.repoId}`;
   // Without the tab: switching tabs updates the page, which keeps its header and an edit in progress.
@@ -116,7 +116,7 @@ function renderMain() {
     viewCache.chat = chat;
     view = chat;
   } else if (v.kind === 'page') {
-    view = pageView(v.page, v.tab ?? 'all');
+    view = pageView(v.page, v.tab ?? 'all', v.scope ?? 'all');
   } else if (v.kind === 'compare') {
     view = new CompareView(v.prompt, v.columns);
   } else if (v.kind === 'agent') {
@@ -135,7 +135,7 @@ function renderMain() {
 }
 
 /** A full page. Knowledge outside a project is all in the Library, at one of its tabs. */
-function pageView(page: Page, tab: LibraryTab): View {
+function pageView(page: Page, tab: LibraryTab, scope: LibraryScope): View {
   switch (page) {
     case 'connections':
       return new ConnectionsPage();
@@ -148,7 +148,7 @@ function pageView(page: Page, tab: LibraryTab): View {
     case 'projects':
       return new ProjectsPage();
     case 'library':
-      return new LibraryPage(tab);
+      return new LibraryPage(tab, scope);
   }
 }
 

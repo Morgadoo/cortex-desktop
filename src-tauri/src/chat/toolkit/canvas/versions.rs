@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use cortex_artifacts::AiGenerated;
+use cortex_artifacts::{AiGenerated, LocalId, Origin};
 
 use super::{actor, canvas_of, envelope, no_canvas, stored, Canvas, Depth};
 use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Original, Save};
@@ -106,12 +106,58 @@ pub(in crate::chat) fn create_image(
     canvas_of(&store, &envelope, Depth::Head).ok_or_else(|| no_canvas(&id))?
 }
 
+/// Who an artifact the person made belongs to: a chat (it then rides in that chat's prompt), a
+/// project (made from the Library scoped to it, R4.8: it shows in the project's part of the
+/// Library), or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::chat) enum Owner<'a> {
+    None,
+    Chat(&'a str),
+    Project(&'a str),
+}
+
+impl<'a> Owner<'a> {
+    /// The owner a command names: the chat when it gives one, else the project, else none.
+    pub(in crate::chat) fn of(chat: Option<&'a str>, project: Option<&'a str>) -> Self {
+        match (chat, project) {
+            (Some(c), _) => Owner::Chat(c),
+            (None, Some(p)) => Owner::Project(p),
+            (None, None) => Owner::None,
+        }
+    }
+
+    /// The origin it gives the artifact. A project must exist: an unknown id is refused rather
+    /// than filed under a project no one can open.
+    fn origin(self, config_dir: &Path) -> Result<Option<Origin>, ChatError> {
+        match self {
+            Owner::None => Ok(None),
+            Owner::Chat(chat) => super::origin_of(config_dir, chat).map(Some),
+            Owner::Project(project) => {
+                if !crate::chat::store::load_projects(config_dir)
+                    .iter()
+                    .any(|p| p.id == project)
+                {
+                    return Err(ChatError::Invalid(format!(
+                        "There is no project `{project}`."
+                    )));
+                }
+                let project_id = LocalId::try_from(project)
+                    .map_err(|_| ChatError::Invalid(format!("invalid project id `{project}`")))?;
+                Ok(Some(Origin {
+                    project_id: Some(project_id),
+                    ..Origin::default()
+                }))
+            }
+        }
+    }
+}
+
 /// Creates a document, presentation or sheet the person made without the assistant: an
-/// imported file, kept as `original`, or a template. It belongs to chat `chat` when one is given
-/// (it then rides in that chat's prompt), else to none; either way the person can edit it.
+/// imported file, kept as `original`, or a template, owned by `owner`; either way the person can
+/// edit it.
 pub(in crate::chat) fn create_by_person(
     config_dir: &Path,
-    chat: Option<&str>,
+    owner: Owner<'_>,
     kind: &str,
     title: &str,
     content: &str,
@@ -124,7 +170,7 @@ pub(in crate::chat) fn create_by_person(
     }
     let artifact_type = stored::type_of(kind);
     let (source, files) = stored::content_files(kind, content, None)?;
-    let origin = chat.map(|c| super::origin_of(config_dir, c)).transpose()?;
+    let origin = owner.origin(config_dir)?;
     let title = crate::support::text::clip(title.trim(), 120);
     let new = Create {
         artifact_type,
@@ -153,6 +199,7 @@ pub(in crate::chat) fn create_by_person(
 /// template in the person's language; no chat, no model.
 pub(in crate::chat) fn create_from_template(
     config_dir: &Path,
+    owner: Owner<'_>,
     artifact_type: cortex_artifacts::ArtifactType,
     title: &str,
     content: &str,
@@ -160,7 +207,7 @@ pub(in crate::chat) fn create_from_template(
     match artifact_type {
         cortex_artifacts::ArtifactType::Document | cortex_artifacts::ArtifactType::Slides => {
             let kind = super::kind_of(artifact_type).unwrap_or("document");
-            create_by_person(config_dir, None, kind, title, content, None)
+            create_by_person(config_dir, owner, kind, title, content, None)
         }
         other => Err(ChatError::Invalid(format!(
             "There are no templates for `{}`.",

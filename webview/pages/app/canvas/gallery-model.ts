@@ -62,6 +62,16 @@ export function kindCounts(items: readonly GalleryItem[]): { kind: KindFilter; l
   ];
 }
 
+/**
+ * The Type select's options: "All types", then each type the user has, each with its count. None
+ * for an empty gallery, which then hides the select (as Origin hides itself with no repository):
+ * a select that can only say "All types · 0" filters nothing.
+ */
+export function typeOptions(items: readonly GalleryItem[]): { value: KindFilter; label: string; count: number }[] {
+  if (!items.length) return [];
+  return kindCounts(items).map((c) => ({ value: c.kind, label: c.kind === 'all' ? 'All types' : c.label, count: c.count }));
+}
+
 /** A chat as the gallery needs it to say where an artifact came from. */
 export interface ChatRef {
   id: string;

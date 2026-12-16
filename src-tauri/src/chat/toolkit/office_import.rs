@@ -196,14 +196,14 @@ fn stem(name: &str) -> String {
     }
 }
 
-/// Imports `bytes`, the file `name`, as a new artifact: of chat `chat` when it is given (it
-/// then rides in that chat's prompt and opens in its panel), else of no chat. The original is
+/// Imports `bytes`, the file `name`, as a new artifact owned by `owner`: a chat (it then rides
+/// in that chat's prompt and opens in its panel), a project (R4.8), or neither. The original is
 /// kept with it. A file the import does not read gives [`ImportOutcome::Refused`].
 pub(in crate::chat) fn import(
     config_dir: &Path,
     name: &str,
     bytes: Vec<u8>,
-    chat: Option<&str>,
+    owner: crate::chat::canvas::Owner<'_>,
 ) -> Result<ImportOutcome, ChatError> {
     let (format, converted) = match convert(name, &bytes) {
         Ok(c) => c,
@@ -213,7 +213,7 @@ pub(in crate::chat) fn import(
     let title = converted.title.unwrap_or_else(|| stem(name));
     let canvas = crate::chat::canvas::create_by_person(
         config_dir,
-        chat,
+        owner,
         format.kind(),
         &title,
         &converted.content,

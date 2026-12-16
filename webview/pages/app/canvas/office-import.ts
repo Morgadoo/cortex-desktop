@@ -92,7 +92,7 @@ function report(file: ImportedFile) {
  * Imports `file` as an artifact of chat `chatId` (none from the gallery) and says how it went;
  * the new artifact, or null when it was refused or failed (already said).
  */
-export async function importOffice(file: File, chatId: string | null): Promise<ImportedFile | null> {
+export async function importOffice(file: File, chatId: string | null, projectId: string | null = null): Promise<ImportedFile | null> {
   if (file.size > MAX_BYTES) {
     toast('This file is too large to import.', 'error');
     return null;
@@ -100,7 +100,7 @@ export async function importOffice(file: File, chatId: string | null): Promise<I
   toast(`Importing ${file.name}…`);
   try {
     const data = await blobToBase64(file);
-    const outcome = await call<ImportOutcome>('chat_import_office', { name: file.name, data, chatId });
+    const outcome = await call<ImportOutcome>('chat_import_office', { name: file.name, data, chatId, projectId });
     if (outcome.outcome === 'refused') {
       toast(refusalSentence(outcome.reason), 'error');
       return null;

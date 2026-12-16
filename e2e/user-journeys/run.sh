@@ -16,7 +16,7 @@
 #   code-offline  the same without a model: the journey writes the tasks' changes itself
 #   projects    the project page (R4.1), no model: creating a project opens it, its tabs by click
 #               and keyboard, Back and Forward over tabs, instructions saved, a project fact, the
-#               Chats tab against a seeded profile
+#               Chats tab against a seeded profile, and the Library's project scope (R4.8)
 #
 #   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh [checklist|multitask|adapt|perf|code|code-offline|projects|all]
 #   e2e/user-journeys/run.sh perf

@@ -17,6 +17,7 @@ import {
   galleryView,
   gridOf,
   kindCounts,
+  typeOptions,
   kindLabel,
   needsSource,
   originChoices,
@@ -89,6 +90,21 @@ test('the type filter lists only the types the user has, with counts', () => {
     kindCounts([]).map((c) => c.kind),
     ['all']
   );
+});
+
+test('the Type select offers All types and each type with its count, and nothing in an empty gallery', () => {
+  const options = typeOptions(ITEMS);
+  assert.deepEqual(options[0], { value: 'all', label: 'All types', count: ITEMS.length });
+  assert.deepEqual(
+    options.slice(1).map((o) => o.value),
+    kindCounts(ITEMS)
+      .slice(1)
+      .map((c) => c.kind)
+  );
+  // An empty gallery has no options: the page hides the select rather than draw it empty.
+  assert.deepEqual(typeOptions([]), []);
+  const page = readFileSync(join(cwd(), 'webview/pages/app/canvas/gallery.ts'), 'utf8');
+  assert.match(page, /this\.typeSelect\.hidden = !types\.length;/);
 });
 
 const ids = (list: GalleryItem[]) => list.map((i) => i.id);

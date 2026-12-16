@@ -22,9 +22,9 @@ export type View =
   | { kind: 'board'; repoId: string }
   // A project's page at one of its tabs (`pages/project-home.ts`, `core/project-page.ts`).
   | { kind: 'project'; id: string; tab?: ProjectTab }
-  // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` by the
-  // Library only: the tab it opens at.
-  | { kind: 'page'; page: Page; group?: ConnectionGroup; tab?: LibraryTab };
+  // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` and
+  // `scope` by the Library only: the tab it opens at and the project it shows (none: everything).
+  | { kind: 'page'; page: Page; group?: ConnectionGroup; tab?: LibraryTab; scope?: string };
 
 export interface SubagentStatus {
   title: string;

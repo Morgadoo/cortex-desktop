@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::chat::artifacts::ArtifactStore;
+use crate::chat::canvas::Owner;
 
 fn docx() -> Vec<u8> {
     docx::tests::docx_of(
@@ -34,7 +35,7 @@ fn a_word_file_becomes_an_editable_document_that_keeps_its_original() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     let bytes = docx();
-    let file = imported(import(d, "plan.docx", bytes.clone(), None).unwrap());
+    let file = imported(import(d, "plan.docx", bytes.clone(), Owner::None).unwrap());
     assert_eq!(
         (file.kind.as_str(), file.title.as_str()),
         ("document", "Shop plan")
@@ -78,7 +79,7 @@ fn each_format_makes_its_type() {
     let mut wb = rust_xlsxwriter::Workbook::new();
     wb.add_worksheet().write_string(0, 0, "Total").unwrap();
     let xlsx = wb.save_to_buffer().unwrap();
-    let sheet = imported(import(dir.path(), "Budget 2027.xlsx", xlsx, None).unwrap());
+    let sheet = imported(import(dir.path(), "Budget 2027.xlsx", xlsx, Owner::None).unwrap());
     assert_eq!(
         (sheet.kind.as_str(), sheet.title.as_str()),
         ("sheet", "Budget 2027")
@@ -91,7 +92,7 @@ fn each_format_makes_its_type() {
     );
 
     let deck = pptx::tests::empty_deck();
-    let slides = imported(import(dir.path(), "talk.PPTX", deck, None).unwrap());
+    let slides = imported(import(dir.path(), "talk.PPTX", deck, Owner::None).unwrap());
     assert_eq!(
         (slides.kind.as_str(), slides.title.as_str()),
         ("slides", "talk")
@@ -101,9 +102,70 @@ fn each_format_makes_its_type() {
 #[test]
 fn a_file_imported_in_a_chat_belongs_to_it() {
     let dir = tempfile::tempdir().unwrap();
-    let file = imported(import(dir.path(), "plan.docx", docx(), Some("chat-1")).unwrap());
+    let file = imported(import(dir.path(), "plan.docx", docx(), Owner::Chat("chat-1")).unwrap());
     let canvas = crate::chat::canvas::load(dir.path(), &file.id).unwrap();
     assert_eq!(canvas.conversation_id, "chat-1");
+}
+
+/// A project "trip", as the projects file holds it.
+fn with_project(dir: &std::path::Path) {
+    let trip: crate::chat::store::Project = serde_json::from_value(
+        serde_json::json!({"id": "trip", "name": "Lisbon trip", "libraryId": null}),
+    )
+    .unwrap();
+    crate::chat::store::save_projects(dir, &[trip]).unwrap();
+}
+
+#[test]
+fn a_file_imported_in_a_project_belongs_to_it() {
+    // The Library scoped to a project (R4.8): the gallery lists the artifact under that project.
+    let dir = tempfile::tempdir().unwrap();
+    with_project(dir.path());
+    let file = imported(import(dir.path(), "plan.docx", docx(), Owner::Project("trip")).unwrap());
+    let item = crate::chat::gallery::list(dir.path())
+        .into_iter()
+        .find(|i| i.id == file.id)
+        .unwrap();
+    assert_eq!(item.project_id.as_deref(), Some("trip"));
+    assert_eq!(item.chat_id, None);
+    // A chat, when one is named too, wins: the artifact rides in that chat.
+    assert_eq!(
+        Owner::of(Some("chat-1"), Some("trip")),
+        Owner::Chat("chat-1")
+    );
+    assert_eq!(Owner::of(None, Some("trip")), Owner::Project("trip"));
+    assert_eq!(Owner::of(None, None), Owner::None);
+}
+
+#[test]
+fn a_template_made_in_a_project_belongs_to_it_and_an_unknown_project_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    with_project(dir.path());
+    let canvas = crate::chat::canvas::create_from_template(
+        dir.path(),
+        Owner::Project("trip"),
+        cortex_artifacts::ArtifactType::Document,
+        "Brief",
+        "# Brief\n",
+    )
+    .unwrap();
+    let item = crate::chat::gallery::list(dir.path())
+        .into_iter()
+        .find(|i| i.id == canvas.id)
+        .unwrap();
+    assert_eq!(item.project_id.as_deref(), Some("trip"));
+    assert!(crate::chat::canvas::create_from_template(
+        dir.path(),
+        Owner::Project("gone"),
+        cortex_artifacts::ArtifactType::Document,
+        "Brief",
+        "# Brief\n"
+    )
+    .is_err());
+    assert!(
+        crate::chat::gallery::list(dir.path()).len() == 1,
+        "a refused template made something"
+    );
 }
 
 #[test]
@@ -111,16 +173,16 @@ fn refused_files_make_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     assert_eq!(
-        refusal(import(d, "macros.docm", docx(), None).unwrap()),
+        refusal(import(d, "macros.docm", docx(), Owner::None).unwrap()),
         ImportRefusal::Unsupported
     );
     assert_eq!(
-        refusal(import(d, "notes.txt", b"hi".to_vec(), None).unwrap()),
+        refusal(import(d, "notes.txt", b"hi".to_vec(), Owner::None).unwrap()),
         ImportRefusal::Unsupported
     );
     let bomb = zip_of(&[("word/document.xml", &vec![b' '; 20 * 1024 * 1024])]);
     assert_eq!(
-        refusal(import(d, "bomb.docx", bomb, None).unwrap()),
+        refusal(import(d, "bomb.docx", bomb, Owner::None).unwrap()),
         ImportRefusal::Unsafe
     );
     let entity = zip_of(&[
@@ -134,11 +196,11 @@ fn refused_files_make_nothing() {
         ),
     ]);
     assert_eq!(
-        refusal(import(d, "xxe.docx", entity, None).unwrap()),
+        refusal(import(d, "xxe.docx", entity, Owner::None).unwrap()),
         ImportRefusal::Unsafe
     );
     assert_eq!(
-        refusal(import(d, "huge.xlsx", vec![0; 51 * 1024 * 1024], None).unwrap()),
+        refusal(import(d, "huge.xlsx", vec![0; 51 * 1024 * 1024], Owner::None).unwrap()),
         ImportRefusal::TooLarge
     );
     assert!(

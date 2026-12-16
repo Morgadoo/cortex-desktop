@@ -2,7 +2,8 @@
  * Instructions: how the assistant should answer, in the user's words. The Library's Instructions tab
  * shows them (`instructionsPanel`); the dialog edits them, with a preview.
  */
-import { api, type Instructions } from '../core/api';
+import { api, type Instructions, type Project } from '../core/api';
+import { openProject } from '../core/project-page';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
@@ -162,4 +163,21 @@ export function instructionsPanel(onSaved: () => void): HTMLElement {
   root.append(pageHeader('Instructions', 'How the assistant should address you and answer, in every chat outside a project.', button({ variant: 'primary', icon: 'edit', label: 'Edit instructions', onClick: edit })), body);
   render();
   return root;
+}
+
+/**
+ * The Library's Instructions tab in a project scope (R4.8): the project's instructions, read here
+ * and edited on the project page, their one editor (R4.1).
+ */
+export function projectInstructionsPanel(project: Pick<Project, 'id' | 'instructions'>): HTMLElement {
+  const edit = button({ variant: 'primary', icon: 'edit', label: 'Edit on the project page', onClick: () => openProject(project.id) });
+  const text = project.instructions.trim();
+  return h(
+    'div',
+    { class: 'page' },
+    pageHeader('Instructions', 'What every chat in this project is told, on top of your own instructions.', text ? edit : null),
+    text
+      ? h('section', { class: 'card' }, h('div', { class: 'no-translate instructions-custom' }, project.instructions))
+      : emptyState('edit', 'No instructions in this project', 'Write what every chat in this project should know, such as its goal and its rules.', edit)
+  );
 }
