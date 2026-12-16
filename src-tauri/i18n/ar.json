@@ -2883,7 +2883,6 @@
  "You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.": "ليست لديك عناصر بعد. اطلب مستندًا أو ورقة أو تطبيقًا في محادثة وسيظهر هنا.",
  "Comment on this line; Shift+click for a range": "علّق على هذا السطر؛ Shift+نقرة لنطاق",
  "A change to ask for, or a question about these lines": "تغيير تطلبه، أو سؤال عن هذه الأسطر",
- "Ctrl+Enter adds, Escape cancels": "Ctrl+Enter للإضافة، Escape للإلغاء",
  "Edit comment": "تعديل التعليق",
  "Remove comment": "إزالة التعليق",
  "line {0}": "السطر {0}",
@@ -2902,5 +2901,6 @@
  "This file is no longer in the diff; its comments are still sent.": "لم يعد هذا الملف في الفروقات؛ ومع ذلك تُرسل تعليقاته.",
  "Your comment": "تعليقك",
  "{0} comments waiting to be sent.": "{0, plural, zero {لا تعليقات بانتظار الإرسال.} one {تعليق واحد بانتظار الإرسال.} two {تعليقان بانتظار الإرسال.} few {# تعليقات بانتظار الإرسال.} many {# تعليقًا بانتظار الإرسال.} other {# تعليق بانتظار الإرسال.}}",
- "One comment waiting to be sent.": "{0, plural, zero {لا تعليقات بانتظار الإرسال.} one {تعليق واحد بانتظار الإرسال.} two {تعليقان بانتظار الإرسال.} few {# تعليقات بانتظار الإرسال.} many {# تعليقًا بانتظار الإرسال.} other {# تعليق بانتظار الإرسال.}}"
+ "One comment waiting to be sent.": "{0, plural, zero {لا تعليقات بانتظار الإرسال.} one {تعليق واحد بانتظار الإرسال.} two {تعليقان بانتظار الإرسال.} few {# تعليقات بانتظار الإرسال.} many {# تعليقًا بانتظار الإرسال.} other {# تعليق بانتظار الإرسال.}}",
+ "Ctrl+Enter to confirm, Escape to cancel": "Ctrl+Enter للتأكيد، Escape للإلغاء"
 }

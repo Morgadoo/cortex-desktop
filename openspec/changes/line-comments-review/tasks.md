@@ -28,7 +28,7 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On :99 with a fresh test HOME and a throwaway repository: a Code chat (claude-haiku-5-5) makes a change; comment a line in Unified and a range in Split, close and reopen the panel, edit and remove one, send; the agent makes a follow-up change; screenshots
+- [x] 5.1 On :99 with a fresh test HOME and a throwaway repository: a Code chat (claude-haiku-5-5) makes a change; comment a line in Unified and a range in Split, close and reopen the panel, edit and remove one, send; the agent makes a follow-up change; screenshots (done on Linux in Portuguese with claude-haiku-5-5, "Por confirmar" mode in a plain repository: the agent added `mul`; a comment on line 10 by its number in Unified, a range 13–16 picked from the keyboard in Split (Escape, Shift+↓ three times, Enter), both still there after closing and reopening; a third comment added and removed, the first edited; the count read "2 comentários à espera de serem enviados"; sending posted one message quoting `calc.py`, line 10 and lines 13–16 with their code, and the agent added the docstring and the `mul(2, 5)` line; the panel had no comments afterwards. The screenshots showed the selection after an edit stayed on the earlier row, and the hint said "adds" while editing: both fixed. Ramo mode is covered by the unit tests, not by this run)
 
 ## 6. Checks
 

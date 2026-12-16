@@ -112,7 +112,7 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
       { class: 'rv-form' },
       h('strong', { class: 'rv-label', id: labelId }, label),
       input,
-      h('div', { class: 'rv-actions' }, h('span', { class: 'muted rv-hint' }, 'Ctrl+Enter adds, Escape cancels'), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', on: { click: cancel } }, 'Cancel'), ok)
+      h('div', { class: 'rv-actions' }, h('span', { class: 'muted rv-hint' }, 'Ctrl+Enter to confirm, Escape to cancel'), h('button', { type: 'button', class: 'btn btn-secondary btn-sm', on: { click: cancel } }, 'Cancel'), ok)
     );
   };
 
@@ -143,9 +143,11 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
   /** Closes the form and returns the keyboard to the row it was about (or the file's Tab stop). */
   const closeForm = (row: number) => {
     form = null;
+    // The picked lines follow the keyboard back to the comment's row.
+    if (row >= 0) anchor = cursor = row;
     render();
     t.onChange();
-    focusRow(row >= 0 ? row : cursor);
+    focusRow(cursor);
   };
 
   const openForm = () => {

@@ -14,7 +14,8 @@
 .rv-row:not([aria-disabled]) :is(.rv-gutter, .rv-cell:not(.empty) .rv-num) { cursor: pointer; }
 .rv-row:not([aria-disabled]) :is(.rv-gutter, .rv-num):hover { background: var(--accent-soft); color: var(--accent); }
 /* The picked lines show while the diff or its comment form has the keyboard. */
-.rv-diff:focus-within .rv-row.selected { box-shadow: inset 3px 0 0 var(--accent); background-image: linear-gradient(var(--accent-soft), var(--accent-soft)); }
+.rv-diff:focus-within .rv-row.selected { box-shadow: inset 3px 0 0 var(--accent); }
+.rv-diff:focus-within :is(.rv-row.selected, .rv-row.selected .rv-cell) { background-image: linear-gradient(var(--accent-soft), var(--accent-soft)); }
 /* Inset: the file's box clips an outer ring. */
 .rv-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); border-radius: 0; }
 .rv-diff:focus-within .rv-row.selected:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }

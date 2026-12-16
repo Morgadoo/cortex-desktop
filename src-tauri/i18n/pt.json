@@ -2883,7 +2883,6 @@
  "You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.": "Ainda não tens artefactos. Pede um documento, uma folha ou uma aplicação num chat e ele aparece aqui.",
  "Comment on this line; Shift+click for a range": "Comentar esta linha; Shift+clique para um intervalo",
  "A change to ask for, or a question about these lines": "Uma alteração a pedir, ou uma pergunta sobre estas linhas",
- "Ctrl+Enter adds, Escape cancels": "Ctrl+Enter adiciona, Escape cancela",
  "Edit comment": "Editar comentário",
  "Remove comment": "Remover comentário",
  "line {0}": "linha {0}",
@@ -2902,5 +2901,6 @@
  "This file is no longer in the diff; its comments are still sent.": "Este ficheiro já não está no diff; os comentários dele são enviados na mesma.",
  "Your comment": "O teu comentário",
  "{0} comments waiting to be sent.": "{0, plural, one {Um comentário à espera de ser enviado.} many {# comentários à espera de serem enviados.} other {# comentários à espera de serem enviados.}}",
- "One comment waiting to be sent.": "{0, plural, one {Um comentário à espera de ser enviado.} many {# comentários à espera de serem enviados.} other {# comentários à espera de serem enviados.}}"
+ "One comment waiting to be sent.": "{0, plural, one {Um comentário à espera de ser enviado.} many {# comentários à espera de serem enviados.} other {# comentários à espera de serem enviados.}}",
+ "Ctrl+Enter to confirm, Escape to cancel": "Ctrl+Enter para confirmar, Escape para cancelar"
 }
