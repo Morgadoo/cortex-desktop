@@ -47,10 +47,16 @@ pub enum Refusal {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum CopyOutcome {
     /// Written; `path` is relative to the worktree, with forward slashes.
-    Copied { path: String },
+    Copied {
+        path: String,
+    },
     /// A file is there and replacing was not asked: nothing written.
-    Exists { path: String },
-    Refused { reason: Refusal },
+    Exists {
+        path: String,
+    },
+    Refused {
+        reason: Refusal,
+    },
 }
 
 /// The artifacts made in `conversation_id`'s code task (in any of its chats), newest change
@@ -103,7 +109,7 @@ pub(in crate::chat) fn safe_relative(path: &str) -> Result<Vec<String>, Refusal>
         return Err(Refusal::Outside);
     }
     let parts: Vec<&str> = path.split(['/', '\\']).collect();
-    if parts.iter().any(|p| *p == "..") {
+    if parts.contains(&"..") {
         return Err(Refusal::Outside);
     }
     if parts.iter().any(|p| p.eq_ignore_ascii_case(".git")) {

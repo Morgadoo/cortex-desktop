@@ -727,11 +727,9 @@ pub(crate) async fn chat_task_deliverables(
     conversation_id: String,
 ) -> Result<Vec<crate::chat::gallery::GalleryItem>, String> {
     let config = config_dir(&app)?;
-    tokio::task::spawn_blocking(move || {
-        crate::chat::code::deliverables(&config, &conversation_id)
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || crate::chat::code::deliverables(&config, &conversation_id))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Where "Copy to repository" proposes to put an artifact: `docs/<title>.<extension>`.

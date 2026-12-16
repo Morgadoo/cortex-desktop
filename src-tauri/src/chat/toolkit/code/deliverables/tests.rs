@@ -1,7 +1,7 @@
 //! A task's deliverables and "Copy to repository", against real, temporary git repositories.
 
-use super::*;
 use super::super::tasks::tests::World;
+use super::*;
 use crate::chat::code::{archive_task, changes, CodeTask, Repo};
 
 const DIAGRAM: &str = "graph TD\n  A[Login] --> B[Session]\n";
@@ -63,8 +63,9 @@ fn an_artifact_made_in_a_task_chat_records_the_task_and_its_repository() {
     assert!(origin(&w.config, &image.id).code_task_id.is_some());
 
     // A chat outside any task: its chat alone.
-    let plain = crate::chat::canvas::write(&w.config, "c1", None, Some("Notes"), "# Notes", "assistant")
-        .unwrap();
+    let plain =
+        crate::chat::canvas::write(&w.config, "c1", None, Some("Notes"), "# Notes", "assistant")
+            .unwrap();
     let o = origin(&w.config, &plain.id);
     assert!(o.chat_id.is_some());
     assert!(o.code_task_id.is_none() && o.repo_id.is_none());
@@ -100,7 +101,7 @@ fn the_gallery_and_the_task_list_its_deliverables() {
             .map(|i| i.id)
             .collect()
     };
-    assert_eq!(ids(&task.conversations[0]), [mine.clone()]);
+    assert_eq!(ids(&task.conversations[0]), std::slice::from_ref(&mine));
     assert_eq!(ids(&other.conversations[0]), [theirs]);
     assert!(ids("c1").is_empty(), "a chat outside a task has none");
 
@@ -144,7 +145,10 @@ fn the_proposed_path_is_in_docs_with_the_files_extension() {
         "assistant",
     )
     .unwrap();
-    assert_eq!(proposed_path(&w.config, &doc.id).unwrap(), "docs/artifact.md");
+    assert_eq!(
+        proposed_path(&w.config, &doc.id).unwrap(),
+        "docs/artifact.md"
+    );
 }
 
 #[test]
@@ -186,7 +190,13 @@ fn files_under(dir: &Path) -> Vec<String> {
         .filter_map(Result::ok)
         .filter(|e| !e.path().components().any(|c| c.as_os_str() == ".git"))
         .filter(|e| e.file_type().is_file())
-        .map(|e| e.path().strip_prefix(dir).unwrap().to_string_lossy().replace('\\', "/"))
+        .map(|e| {
+            e.path()
+                .strip_prefix(dir)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
         .collect();
     out.sort();
     out
@@ -244,7 +254,10 @@ fn a_copy_writes_inside_the_worktree_only() {
                 reason: Refusal::Link
             }
         );
-        assert_eq!(std::fs::read_to_string(outside.join("target.mmd")).unwrap(), "keep");
+        assert_eq!(
+            std::fs::read_to_string(outside.join("target.mmd")).unwrap(),
+            "keep"
+        );
         std::fs::remove_file(tree.join("docs")).unwrap();
         std::fs::remove_file(tree.join("link.mmd")).unwrap();
     }
@@ -263,7 +276,11 @@ fn a_copy_writes_inside_the_worktree_only() {
         }
     );
     std::fs::remove_dir(tree.join("dir")).unwrap();
-    assert_eq!(files_under(tree), before, "nothing was written in the worktree");
+    assert_eq!(
+        files_under(tree),
+        before,
+        "nothing was written in the worktree"
+    );
     let left: &[&str] = if cfg!(unix) { &["target.mmd"] } else { &[] };
     assert_eq!(files_under(&outside), left, "nothing was written outside");
 }
@@ -290,7 +307,10 @@ fn a_copied_file_is_an_uncommitted_change_of_the_task() {
         .find(|f| f.path.contains("architecture.mmd"))
         .unwrap_or_else(|| panic!("not in the changes: {:?}", listed.files));
     assert_eq!(file.status, "untracked");
-    assert!(!w.repo.join("docs").exists(), "the main checkout is unchanged");
+    assert!(
+        !w.repo.join("docs").exists(),
+        "the main checkout is unchanged"
+    );
 
     // Again: nothing written until replacing is asked.
     std::fs::write(&written, "mine").unwrap();
@@ -314,8 +334,9 @@ fn an_archived_task_or_a_plain_chat_artifact_is_not_copied() {
         return;
     };
     let id = diagram(&w.config, &task.conversations[0], "Architecture");
-    let plain = crate::chat::canvas::write(&w.config, "c1", None, Some("Notes"), "# N", "assistant")
-        .unwrap();
+    let plain =
+        crate::chat::canvas::write(&w.config, "c1", None, Some("Notes"), "# N", "assistant")
+            .unwrap();
     let gone = CopyOutcome::Refused {
         reason: Refusal::TaskGone,
     };

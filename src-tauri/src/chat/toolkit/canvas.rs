@@ -612,7 +612,10 @@ pub(in crate::chat) fn origin_of(
 }
 
 /// The code task artifact `id` was made in, as its origin names it.
-pub(in crate::chat) fn code_task_of(config_dir: &Path, id: &str) -> Result<Option<String>, ChatError> {
+pub(in crate::chat) fn code_task_of(
+    config_dir: &Path,
+    id: &str,
+) -> Result<Option<String>, ChatError> {
     let store = ArtifactStore::local(config_dir);
     Ok(envelope(&store, id)?
         .provenance
