@@ -70,7 +70,7 @@ impl BrowserConnector {
         method: Method,
         headers: HeaderMap,
         body: Option<Value>,
-    ) -> Result<(u16, String, String), ToolError> {
+    ) -> Result<Fetched, ToolError> {
         Self::validate_url(url)?;
 
         let mut request = self.http.request(method, url).headers(headers);
@@ -84,6 +84,7 @@ impl BrowserConnector {
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
 
         let status = response.status().as_u16();
+        let final_url = response.url().to_string();
         let content_type = response
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -104,8 +105,24 @@ impl BrowserConnector {
         }
 
         let body_text = String::from_utf8_lossy(&bytes).into_owned();
-        Ok((status, content_type, body_text))
+        Ok(Fetched {
+            status,
+            content_type,
+            body_text,
+            final_url,
+            bytes: bytes.len(),
+        })
     }
+}
+
+/// A response, read whole. The address after redirects and the size go back to the model with
+/// the content, and the chat records them in its page-read log.
+struct Fetched {
+    status: u16,
+    content_type: String,
+    body_text: String,
+    final_url: String,
+    bytes: usize,
 }
 
 #[async_trait]
@@ -204,7 +221,13 @@ impl BrowserConnector {
         let headers = Self::parse_headers(input.get("headers"))?;
         let body = input.get("body").cloned();
 
-        let (status, content_type, body_text) = self.http_fetch(url, method, headers, body).await?;
+        let Fetched {
+            status,
+            content_type,
+            body_text,
+            final_url,
+            bytes,
+        } = self.http_fetch(url, method, headers, body).await?;
 
         let content = match format {
             "html" => json!(body_text),
@@ -221,8 +244,10 @@ impl BrowserConnector {
 
         Ok(json!({
             "url": url,
+            "final_url": final_url,
             "status": status,
             "content_type": content_type,
+            "bytes": bytes,
             "format": format,
             "content": content,
         }))
@@ -237,8 +262,13 @@ impl BrowserConnector {
         let max_links = input.get("max_links").and_then(Value::as_u64).unwrap_or(30) as usize;
 
         let headers = Self::parse_headers(None)?;
-        let (status, content_type, body_text) =
-            self.http_fetch(url, Method::GET, headers, None).await?;
+        let Fetched {
+            status,
+            content_type,
+            body_text,
+            final_url,
+            bytes,
+        } = self.http_fetch(url, Method::GET, headers, None).await?;
 
         let title = extract_title(&body_text);
         let text = truncate_chars(html_to_text(&body_text), MAX_TEXT_CHARS);
@@ -246,8 +276,10 @@ impl BrowserConnector {
 
         Ok(json!({
             "url": url,
+            "final_url": final_url,
             "status": status,
             "content_type": content_type,
+            "bytes": bytes,
             "title": title,
             "content": text,
             "links": links,

@@ -891,7 +891,7 @@
  "Every hour",
  "Every month on day {0} at {1}",
  "Every recorded comparison is forgotten.",
- "Every recorded tool call and approval is removed from this computer.",
+ "Every recorded tool call, approval and page read is removed from this computer.",
  "Every run gets these as notes to follow, newest last, so you can steer the task without rewriting it.",
  "Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.",
  "Every subject",

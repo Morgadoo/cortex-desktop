@@ -7,6 +7,7 @@
 //! something waits for the user, and "accept edits" lets file edits through.
 
 use crate::chat::error::ChatError;
+use crate::chat::page_reads;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
@@ -196,7 +197,8 @@ async fn execute_external(
     }
 }
 
-/// Runs a connector tool call. `ask_user` is the engine's, not this function's.
+/// Runs a connector tool call. `ask_user` is the engine's, not this function's. A page the
+/// `browser` connector read is recorded for `reads` (none in a temporary chat).
 pub(in crate::chat::turn) async fn execute(
     host: &dyn Host,
     tool: &ChatTool,
@@ -204,6 +206,7 @@ pub(in crate::chat::turn) async fn execute(
     mode: ApprovalMode,
     conversation_id: &str,
     scope: &SessionScope,
+    reads: Option<&page_reads::Session>,
 ) -> Outcome {
     // A written tool's effect is read now, not when the turn began: access granted mid-turn
     // makes it change something from that call on.
@@ -301,9 +304,56 @@ pub(in crate::chat::turn) async fn execute(
         )
         .await
     {
-        Ok(value) => Outcome::ok(value_text(&value)),
+        Ok(value) => {
+            let via = match (connector_id, tool.tool_name.as_str()) {
+                (BROWSER, "fetch") => Some(page_reads::Via::BrowserFetch),
+                (BROWSER, "navigate") => Some(page_reads::Via::BrowserNavigate),
+                _ => None,
+            };
+            if let (Some(via), Some(session), Some(dir)) = (via, reads, config_dir.as_deref()) {
+                if let Some(read) = page_read(via, &value) {
+                    page_reads::record(dir, read.for_session(session));
+                }
+            }
+            Outcome::ok(value_text(&value))
+        }
         Err(e) => Outcome::err(e.to_ipc_string()),
     }
+}
+
+/// The connector that fetches web pages for the model.
+const BROWSER: &str = "browser";
+
+/// The page-read entry for what a page-reading tool returned (`browser` fetch or navigate, or
+/// `browser_view`): its `url`, `final_url`, `status`, `content_type`, `bytes` and `title` when
+/// present, and the hash of the text the model got (`content`, or `text`). `None` without a `url`.
+pub(in crate::chat::turn) fn page_read(
+    via: page_reads::Via,
+    value: &Value,
+) -> Option<page_reads::PageRead> {
+    let url = value.get("url").and_then(Value::as_str)?;
+    let text = match value.get("content").or_else(|| value.get("text")) {
+        Some(Value::String(text)) => text.clone(),
+        Some(other) => other.to_string(),
+        None => String::new(),
+    };
+    let field = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    Some(page_reads::PageRead {
+        status: value
+            .get("status")
+            .and_then(Value::as_u64)
+            .and_then(|s| u16::try_from(s).ok()),
+        title: field("title"),
+        content_type: field("content_type"),
+        bytes: value.get("bytes").and_then(Value::as_u64),
+        ..page_reads::PageRead::new(via, url, &text).final_url(&field("final_url"))
+    })
 }
 
 /// The connectors set up, as the library sync takes them.

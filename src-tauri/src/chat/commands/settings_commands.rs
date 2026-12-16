@@ -348,9 +348,12 @@ pub fn chat_audit_summary(app: AppHandle) -> Result<serde_json::Value, String> {
     }))
 }
 
+/// Clears the activity log, and the page-read log with it.
 #[tauri::command]
 pub fn chat_clear_audit(app: AppHandle) -> Result<(), String> {
-    crate::chat::audit::clear(&config_dir(&app)?).map_err(String::from)
+    let dir = config_dir(&app)?;
+    crate::chat::audit::clear(&dir).map_err(String::from)?;
+    crate::chat::page_reads::clear(&dir).map_err(String::from)
 }
 
 /// The document extraction engine (built-in, Tika or Docling); `change` sets it.
