@@ -187,6 +187,7 @@
  "4.5 seconds",
  "600 16px {0}",
  "700 24px {0}",
+ "A .git folder holds Git’s own files, so the session will work in {0} instead.",
  "a chat",
  "A copy of each conversation is kept before its first change of the day, for {0} days ({1} day{2} so far, newest {3}).",
  "A copy of each conversation is kept before its first change of the day, for {0} days.",

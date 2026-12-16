@@ -36,6 +36,7 @@
  "<!doctype html>": "<!doctype html>",
  "<!doctype html><title>{0}</title>": "<!doctype html><title>{0}</title>",
  "@@MATH{0}@@": "@@MATH{0}@@",
+ "A .git folder holds Git’s own files, so the session will work in {0} instead.": "Uma pasta .git guarda os ficheiros do próprio Git, por isso a sessão vai trabalhar em {0}.",
  "A ZIP export from Notion, Confluence or a notes app: each page becomes a document": "Uma exportação ZIP do Notion, do Confluence ou de uma aplicação de notas: cada página se torna um documento",
  "A copy of each conversation is kept before its first change of the day, for {0} days ({1} day{2} so far, newest {3}).": "É guardada uma cópia de cada conversa antes da sua primeira alteração do dia, durante {0} dias ({1} dia{2} até agora, a mais recente {3}).",
  "A copy of each conversation is kept before its first change of the day, for {0} days.": "É guardada uma cópia de cada conversa antes da sua primeira alteração do dia, durante {0} dias.",

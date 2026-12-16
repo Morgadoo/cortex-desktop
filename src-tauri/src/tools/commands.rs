@@ -296,7 +296,8 @@ pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
             .file()
             .set_title("Select folder")
             .blocking_pick_folder()
-            .map(|path| path.to_string())
+            .map(crate::support::dialogs::local_path)
+            .filter(|path| !path.is_empty())
     })
     .await
     .map_err(|e| e.to_string())

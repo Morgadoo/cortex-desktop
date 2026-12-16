@@ -8,7 +8,9 @@ import { navigate, state } from '../core/state';
 import { openSettings } from '../settings/index';
 import { button } from '../ui/ui';
 import { textPref, workdir } from '../core/prefs';
+import { toast } from '../ui/overlay';
 import { viewCache } from './views';
+import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
 import { composer } from './composer/current';
 
@@ -207,8 +209,11 @@ export function avatarHue(avatar: string): number {
 }
 
 async function pickWorkdir() {
-  const dir = await api.pickDirectory();
-  if (!dir) return;
+  const picked = await api.pickDirectory();
+  if (!picked) return;
+  const repository = repositoryOf(picked);
+  const dir = repository ?? picked;
+  if (repository) toast(`A .git folder holds Git’s own files, so the session will work in ${repository} instead.`);
   const settings = await api.appSettings();
   if (!settings.filesystem_allowed_roots.includes(dir)) settings.filesystem_allowed_roots.push(dir);
   settings.filesystem_write_enabled = true;
