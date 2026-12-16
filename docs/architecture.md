@@ -35,8 +35,9 @@ src-tauri/crates/         the AI core that needs no window
    cortex-retrieval       tokenizer and BM25
    cortex-traces          run traces, feedback and the artifact registry (SQLite)
    cortex-sandbox         the WebAssembly sandbox for tools the assistant writes
-   cortex-store           conversations, their index, backups and trash, version history,
-                          partial answers, settings files, encryption at rest, storage errors
+   cortex-store           the artifact store, conversations, their index, backups and trash,
+                          version history, partial answers, settings files, encryption at
+                          rest, storage errors
    cortex-tools           the tool contract: connector trait and registry, approval and
                           exposure rules, credentials, connector state, tool results
 ```
@@ -113,7 +114,8 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `chat/versions/` | `storage/versions.rs`; restoring is `automation/history.rs` |
 | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json` | `grounding/` |
 | `chat/agents.json`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json`, `agent-market.json` | `automation/` |
-| `chat/canvases/`, `sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
+| `chat/sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
+| `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`) |
 | `chat/audio.json` | `multimedia/audio.rs` |
 | `chat/privacy.json`, `arena.json`, `acp-agents.json` | `models/` |
 | `chat/hooks.json`, `functions.json`, `tool-outputs/` | `turn/` |
@@ -121,10 +123,12 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `chat/audit/`, `page-reads/`, `recent-files.json` | `storage/` |
 | OS keychain, service `io.github.morgadoo.cortex-desktop` | `tools/auth.rs`; the local profile's store is `storage/secrets.rs` |
 
-Planned, not written yet: the artifact store root `chat/artifact-store/`, with
-`artifacts/<year>/<folder>/artifact.json` beside `source/`, `assets/` and `exports/`, then
-`blobs/sha256/` and `index/`, as design D6 of the `artifact-envelope-v1` change lays it out.
-`cortex-artifacts` fixes the format and the folder names; a later change writes the files.
+The artifact store `chat/artifact-store/` holds `artifacts/<year>/<id>/artifact.json` (the
+envelope; folders are named by id so no title shows on disk) beside `source/` with the current
+version's files, and `blobs/sha256/<2 hex>/<64 hex>`: every file and version tree, gzip-compressed,
+named by its SHA-256. Versions have no limit. Every file is sealed when encryption at rest is on
+(design of the `artifact-store` change). There is no `index/` yet. Canvases saved before the
+store, in `chat/canvases/`, are no longer read (no migration).
 
 `chat/page-reads/<year-month>.jsonl` (`storage/page_reads.rs`) is a promise to later versions:
 one web page read per line, by the reader, the `browser` connector's `fetch` and `navigate`,

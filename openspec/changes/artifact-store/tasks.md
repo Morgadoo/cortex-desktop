@@ -8,16 +8,16 @@
 
 ## 2. Canvases on the store
 
-- [ ] 2.1 Re-export the module as `crate::chat::artifacts`; rewrite the storage half of `toolkit/canvas.rs` on `ArtifactStore` (design D4): kind ↔ type and files, multi-file apps as files, authors, origin chat, head-only listing, `MAX_VERSIONS` removed; keep every public function's signature
-- [ ] 2.2 Adjust the tests that looked at `chat/canvases/` (`turn/engine/perf_tests.rs`, `turn/engine/turn_tests.rs`) to the store; keep the existing canvas tests passing unchanged in what they assert
-- [ ] 2.3 Add canvas tests: `an_edit_is_one_version_in_the_store` (R1.5 targeted edit), `history_is_not_capped`, `a_multi_file_app_is_stored_as_files`, `old_canvas_files_are_ignored`
+- [x] 2.1 Re-export the module as `crate::chat::artifacts`; rewrite the storage half of `toolkit/canvas.rs` on `ArtifactStore` (design D4), with the canvas ↔ artifact mapping (kind ↔ type and files, multi-file apps as files, authors, head-only reads) in `toolkit/canvas/stored.rs` and the tests moved to `toolkit/canvas/tests.rs`; origin chat; `MAX_VERSIONS` removed; keep every public function's signature
+- [x] 2.2 Adjust the tests that looked at `chat/canvases/` (`turn/engine/perf_tests.rs`, `turn/engine/turn_tests.rs`) to the store; keep the existing canvas tests passing unchanged in what they assert
+- [x] 2.3 Add canvas tests: `an_edit_is_one_version_in_the_store` (R1.5 targeted edit), `history_is_not_capped`, `a_multi_file_app_is_stored_as_files`, `old_canvas_files_are_ignored`
 
 ## 3. Outputs, registry, sync
 
-- [ ] 3.1 `outputs.rs`: canvas entries from manifests and head trees (design D6); keep `outputs_gather_canvases_and_workspace_files` passing
-- [ ] 3.2 `cortex-traces::registry::track`; call it when a canvas is created; test `a_stored_artifact_has_one_row_without_a_hash`
-- [ ] 3.3 `storage/sync.rs` carries `chat/artifact-store` (keeping `chat/canvases`); `evals/trial.rs` leaves it out; extend the sync test's allowed-path check
-- [ ] 3.4 `docs/architecture.md` and `README.md`: where canvases live now
+- [x] 3.1 `outputs.rs`: canvas entries from manifests and head trees (design D6); keep `outputs_gather_canvases_and_workspace_files` passing
+- [x] 3.2 `cortex-traces::registry::track`; call it when a canvas is created; test `a_stored_artifact_has_one_row_without_a_hash`
+- [x] 3.3 `storage/sync.rs` carries `chat/artifact-store` (keeping `chat/canvases`); `evals/trial.rs` leaves it out; extend the sync test's allowed-path check
+- [x] 3.4 `docs/architecture.md` and `README.md`: where canvases live now
 
 ## 4. Translations
 

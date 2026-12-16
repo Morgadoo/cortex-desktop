@@ -1,6 +1,6 @@
 //! Encrypted sync between devices (Osaurus's): conversations, agents, knowledge, memories,
-//! projects, canvases and skills kept the same on each computer through a folder that a sync
-//! service mirrors (Syncthing, Nextcloud, Dropbox, iCloud Drive, OneDrive…).
+//! projects, artifacts (canvases) and skills kept the same on each computer through a folder that
+//! a sync service mirrors (Syncthing, Nextcloud, Dropbox, iCloud Drive, OneDrive…).
 //!
 //! Nothing is written there in the clear. Each file becomes one item, `items/<id>.cortex`, sealed
 //! with XChaCha20-Poly1305 under a key derived from the user's passphrase (Argon2id, with a salt
@@ -276,7 +276,14 @@ fn local_files(config_dir: &Path) -> BTreeMap<String, PathBuf> {
             }
         }
     }
-    for dir in ["chat/agents", "chat/canvases", "skills"] {
+    // `chat/canvases` holds canvases from before the artifact store, no longer read; it stays
+    // listed so they are not taken for deletions and removed on the other devices.
+    for dir in [
+        "chat/agents",
+        "chat/artifact-store",
+        "chat/canvases",
+        "skills",
+    ] {
         walk(&config_dir.join(dir), dir, &mut add);
     }
     out
@@ -318,6 +325,7 @@ fn allowed(path: &str) -> bool {
         && path.ends_with(".json")
         && path.matches('/').count() == 2)
         || path.starts_with("chat/agents/")
+        || path.starts_with("chat/artifact-store/")
         || path.starts_with("chat/canvases/")
         || path.starts_with("skills/"))
 }
@@ -866,6 +874,8 @@ mod tests {
             allowed("chat/conversations/abc.json")
                 && allowed("skills/x/SKILL.md")
                 && allowed("chat/agents.json")
+                && allowed("chat/artifact-store/artifacts/2026/x/artifact.json")
+                && allowed("chat/artifact-store/blobs/sha256/ab/abcd")
         );
         for bad in [
             "../x",

@@ -1,5 +1,6 @@
 //! What chats made (Onyx's Craft outputs, LobeHub's resource library): canvases, apps and
-//! sheets, and the files left in a chat's workspace by code it ran or images it generated.
+//! sheets (artifacts in the artifact store), and the files left in a chat's workspace by code it
+//! ran or images it generated.
 //! One chat's outputs fill its Outputs panel; everyone's fill the Resources page.
 
 use std::path::Path;
@@ -85,15 +86,38 @@ pub(in crate::chat::toolkit) fn files(config_dir: &Path, conversation_id: &str) 
         .collect()
 }
 
-fn canvases(list: Vec<crate::chat::canvas::Canvas>) -> Vec<Output> {
-    list.into_iter()
-        .map(|c| Output {
-            bytes: c.versions.last().map_or(0, |v| v.content.len() as u64),
-            at: c.versions.last().map(|v| v.at),
-            conversation_id: c.conversation_id,
-            kind: c.kind,
-            title: c.title,
-            id: c.id,
+/// The canvases in the artifact store, of one chat or of all: each from its manifest and its
+/// current version's tree (sizes), without reading any content.
+fn canvases(config_dir: &Path, chat: Option<&str>) -> Vec<Output> {
+    let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
+    store
+        .list()
+        .into_iter()
+        .filter_map(|e| {
+            let kind = crate::chat::canvas::kind_of(e.artifact_type)?;
+            let conversation_id = e
+                .provenance
+                .origin
+                .as_ref()
+                .and_then(|o| o.chat_id.as_ref())
+                .map(|c| c.to_string())
+                .unwrap_or_default();
+            if chat.is_some_and(|c| c != conversation_id) {
+                return None;
+            }
+            let head = e.head_version()?;
+            let bytes = store
+                .tree(head)
+                .map(|t| t.files().iter().map(|f| f.size).sum())
+                .unwrap_or(0);
+            Some(Output {
+                conversation_id,
+                kind: kind.into(),
+                title: e.title.clone(),
+                id: e.id.to_string(),
+                bytes,
+                at: Some(head.created.at()),
+            })
         })
         .collect()
 }
@@ -105,14 +129,14 @@ fn newest_first(mut out: Vec<Output>) -> Vec<Output> {
 
 /// What one chat made.
 pub(in crate::chat) fn for_conversation(config_dir: &Path, conversation_id: &str) -> Vec<Output> {
-    let mut out = canvases(crate::chat::canvas::list_for(config_dir, conversation_id));
+    let mut out = canvases(config_dir, Some(conversation_id));
     out.extend(files(config_dir, conversation_id));
     newest_first(out)
 }
 
 /// What every chat made.
 pub(crate) fn all(config_dir: &Path) -> Vec<Output> {
-    let mut out = canvases(crate::chat::canvas::list_all(config_dir));
+    let mut out = canvases(config_dir, None);
     let sandbox = crate::chat::store::chat_dir(config_dir).join("sandbox");
     for entry in std::fs::read_dir(sandbox).into_iter().flatten().flatten() {
         let id = entry.file_name().to_string_lossy().into_owned();
@@ -157,6 +181,9 @@ mod tests {
             mine.iter().find(|o| o.kind == "image").unwrap().id,
             "images/cat.png"
         );
+        // A canvas's size is its current version's, from the store.
+        let plan = mine.iter().find(|o| o.kind == "document").unwrap();
+        assert_eq!((plan.bytes, plan.at.is_some()), (6, true));
         assert_eq!(all(dir.path()).len(), 3);
         assert!(for_conversation(dir.path(), "other").is_empty());
     }
