@@ -1,7 +1,7 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
 import type { ChatEvent, UsageTotals } from '../core/api';
 import { openOutputsPanel } from '../canvas/outputs';
-import { applyEvent, followStreamOn } from '../core/state';
+import { applyEvent, followStreamOn, replyPending } from '../core/state';
 import { closePanel, enableAskAboutSelection, setPanelHost } from '../canvas/canvas';
 import { escapeHtml } from '../core/format';
 import { loadChanges, openChanges, openFiles, openDebug } from './changes';
@@ -54,6 +54,8 @@ export class ChatView {
   private liveView: LiveTurnView | null = null;
   /** What the plan panel shows, so it is redrawn only when that changes. */
   private planKey = '';
+  /** Whether a reply was on its way when the transcript was last drawn (it hides the "no answer" notice). */
+  private drawnPending = false;
 
   constructor(private id: string) {
     this.key = `chat:${id}`;
@@ -159,7 +161,9 @@ export class ChatView {
     this.changeCount = undefined;
     const c = this.conversation;
     if (!c) return;
-    const running = state.live.has(this.id);
+    // A message just sent counts as answered: its turn is about to start.
+    const running = replyPending(this.id);
+    this.drawnPending = running;
     const last = c.turns.length - 1;
     const divider = c.compactedBefore;
     let marked = false;
@@ -352,6 +356,8 @@ export class ChatView {
   }
 
   update() {
+    // The reply started, or a send failed before it did: the notice under the last message follows.
+    if (this.conversation && replyPending(this.id) !== this.drawnPending) this.renderTranscript();
     this.renderHeader();
     const live = this.patchLive();
     const approval = renderApprovals();

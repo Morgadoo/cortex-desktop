@@ -49,6 +49,8 @@ export async function send(text: string, conversationId: string | null, images: 
   }
   const temporary = !conversationId && temporaryNext;
   if (conversationId) followUps.delete(conversationId);
+  // Until the turn's `started` event, the message reads as being answered, not as unanswered.
+  state.awaiting.add(id);
   if (!conversationId) {
     pendingUser.set(id, { text, images });
     navigate({ kind: 'chat', id });
@@ -78,6 +80,9 @@ export async function send(text: string, conversationId: string | null, images: 
     temporaryNext = temporaryByDefault();
     void refreshConversations();
   } catch {
+    // Not sent: the message shows as unanswered again, with its "Answer now".
+    state.awaiting.delete(id);
+    changed();
     return false;
   }
   return true;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatEvent, Part } from './api';
-import { applyEvent, eventTopic, state } from './state';
+import { applyEvent, eventTopic, replyPending, state } from './state';
 
 /** An event without its conversation, per variant (`Omit` over the whole union would merge them). */
 type Bare = ChatEvent extends infer E ? (E extends ChatEvent ? Omit<E, 'conversationId'> : never) : never;
@@ -94,4 +94,21 @@ test('streaming events mark only their chat', () => {
   }
   // Text that opens a live turn the page had not seen also shows the chat running in the sidebar.
   assert.equal(eventTopic(ev({ type: 'text', text: 'x' }), true), 'all');
+});
+
+test('a sent message counts as answering until its turn starts, and after', () => {
+  state.live.delete(id);
+  state.awaiting.add(id);
+  assert.equal(replyPending(id), true, 'before the turn starts');
+  send({ type: 'started' });
+  assert.equal(state.awaiting.has(id), false);
+  assert.equal(replyPending(id), true, 'while it runs');
+  send({ type: 'done', cancelled: false });
+  state.live.delete(id);
+  assert.equal(replyPending(id), false, 'after it ends');
+  // A send whose turn never starts (an error first) does not stay "answering".
+  state.awaiting.add(id);
+  send({ type: 'error', message: 'no' });
+  assert.equal(state.awaiting.has(id), false);
+  state.live.delete(id);
 });

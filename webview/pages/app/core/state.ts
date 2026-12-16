@@ -78,6 +78,11 @@ export const state = {
   approval: storedMode(),
   instructions: { tone: '', custom: '', name: '' } as Instructions,
   live: new Map<string, LiveTurn>(),
+  /**
+   * Chats whose message was sent but whose turn has not started yet. They count as answering
+   * (see `replyPending`), so the "no answer" notice is not drawn in the moment before the start.
+   */
+  awaiting: new Set<string>(),
   approvals: [] as ApprovalRequest[],
   skills: [] as Skill[],
   agents: [] as Agent[],
@@ -120,6 +125,11 @@ export function changed(topic: Topic = 'all') {
       for (const listener of listeners) listener(topics);
     });
   });
+}
+
+/** A chat's reply is on its way: its turn is live, or its message was sent and the turn is about to start. */
+export function replyPending(id: string): boolean {
+  return state.live.has(id) || state.awaiting.has(id);
 }
 
 /**
@@ -188,6 +198,7 @@ export function applyEvent(event: ChatEvent): boolean {
   };
   switch (event.type) {
     case 'started':
+      state.awaiting.delete(id);
       state.live.set(id, { ...fresh(), seenStart: true });
       return false;
     case 'steered':
@@ -266,10 +277,12 @@ export function applyEvent(event: ChatEvent): boolean {
       ensure().compacting = false;
       return false;
     case 'error':
+      state.awaiting.delete(id);
       ensure().error = event.message;
       endSteps(ensure());
       return true;
     case 'done':
+      state.awaiting.delete(id);
       if (live) endSteps(live);
       return true;
   }
