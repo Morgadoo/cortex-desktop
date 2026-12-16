@@ -82,7 +82,7 @@ Mounted by `pages/library.ts` as the `artifacts` section, like the other kinds' 
 
 ### D6. What goes, and where non-artifacts are
 
-- `pages/apps.ts` (AppsPage) is deleted. The window no longer calls `chat_list_apps` or `chat_outputs` without a chat id; both commands are left as they are (their Rust functions are covered by existing tests, which this change does not touch), for a later clean-up.
+- `pages/apps.ts` (AppsPage) is deleted, and with it the command `chat_list_apps`, which nothing else calls (its `canvas::list_apps` stays for the canvas tests only; this also keeps the public functions of `chat` under the 400 that `measure-plan.py` allows, with the two new commands). The window no longer calls `chat_outputs` without a chat id; that form is left for a later clean-up (`outputs::all` is covered by an existing test).
 - `ResourcesPage` is removed from `canvas/outputs.ts`; `chat_outputs` and `openOutputsPanel` stay: a chat's Outputs panel lists its artifacts and its workspace files (code results, generated images, videos).
 - Uploaded files stay under Settings → Privacy & permissions (unchanged).
 

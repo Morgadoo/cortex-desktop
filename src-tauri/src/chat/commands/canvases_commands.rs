@@ -383,11 +383,6 @@ pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), Stri
         .map_err(String::from)
 }
 
-#[tauri::command]
-pub fn chat_list_apps(app: AppHandle) -> Result<Vec<crate::chat::canvas::Canvas>, String> {
-    Ok(crate::chat::canvas::list_apps(&config_dir(&app)?))
-}
-
 /// Opens a local dev server's page in Cortex's browser window (the Terminal panel's preview).
 #[tauri::command]
 pub fn chat_open_preview(app: AppHandle, url: String) -> Result<(), String> {

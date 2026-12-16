@@ -137,7 +137,6 @@ export type Command =
   | 'chat_library_connectors'
   | 'chat_link_preview'
   | 'chat_list_agents'
-  | 'chat_list_apps'
   | 'chat_list_canvases'
   | 'chat_list_conversations'
   | 'chat_list_libraries'

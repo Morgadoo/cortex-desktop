@@ -59,7 +59,6 @@ commands.allow = [
   "chat_gallery",
   "chat_get_canvas",
   "chat_link_preview",
-  "chat_list_apps",
   "chat_list_canvases",
   "chat_media_models",
   "chat_open_app_window",
