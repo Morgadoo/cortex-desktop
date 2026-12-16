@@ -671,7 +671,7 @@
  "Every hour": "Stündlich",
  "Every month on day {0} at {1}": "Monatlich am {0}. um {1}",
  "Every recorded comparison is forgotten.": "Jeder gespeicherte Vergleich wird vergessen.",
- "Every recorded tool call and approval is removed from this computer.": "Alle aufgezeichneten Tool-Aufrufe und Genehmigungen werden von diesem Computer entfernt.",
+ "Every recorded tool call, approval and page read is removed from this computer.": "Alle aufgezeichneten Tool-Aufrufe, Genehmigungen und gelesenen Seiten werden von diesem Computer entfernt.",
  "Every run gets these as notes to follow, newest last, so you can steer the task without rewriting it.": "Jeder Durchlauf befolgt diese Notizen, neueste zuletzt, damit du die Aufgabe steuern kannst, ohne sie neu zu schreiben.",
  "Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.": "Jede kurze Äußerung in der Nähe des Mikrofons wird zur Prüfung an die oben genannte Sprache-zu-Text-Funktion gesendet. Verwende die integrierte Engine (oder deinen eigenen Whisper-Server), damit sie auf diesem Computer bleibt.",
  "Every subject": "Alle Themen",

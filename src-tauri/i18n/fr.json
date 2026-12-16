@@ -671,7 +671,7 @@
  "Every hour": "Toutes les heures",
  "Every month on day {0} at {1}": "Chaque mois, le jour {0}, à {1}",
  "Every recorded comparison is forgotten.": "Toutes les comparaisons enregistrées seront oubliées.",
- "Every recorded tool call and approval is removed from this computer.": "Chaque appel d'outil et chaque approbation enregistrés sont supprimés de cet ordinateur.",
+ "Every recorded tool call, approval and page read is removed from this computer.": "Chaque appel d'outil, chaque approbation et chaque lecture de page enregistrés sont supprimés de cet ordinateur.",
  "Every run gets these as notes to follow, newest last, so you can steer the task without rewriting it.": "Chaque exécution suit ces notes, la plus récente en dernier, pour que vous puissiez guider la tâche sans la réécrire.",
  "Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.": "Chaque courte phrase prononcée près du microphone est envoyée à la reconnaissance vocale ci-dessus pour être vérifiée. Utilisez le moteur Intégré (ou votre propre serveur Whisper) pour la garder sur cet ordinateur.",
  "Every subject": "Tous les sujets",

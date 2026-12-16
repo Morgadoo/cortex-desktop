@@ -144,7 +144,7 @@ export function activityLogCard(): HTMLElement {
     variant: 'secondary',
     label: 'Clear',
     onClick: async () => {
-      if (!(await confirmDialog('Clear the activity log?', 'Every recorded tool call and approval is removed from this computer.', 'Clear'))) return;
+      if (!(await confirmDialog('Clear the activity log?', 'Every recorded tool call, approval and page read is removed from this computer.', 'Clear'))) return;
       await call('chat_clear_audit').catch(shown);
       load();
     },
