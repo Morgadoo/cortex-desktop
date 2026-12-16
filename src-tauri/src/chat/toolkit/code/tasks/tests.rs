@@ -278,7 +278,7 @@ fn archiving_keeps_the_branch_and_restoring_brings_the_work_back() {
         "only once"
     );
 
-    let restored = restore_task(&w.config, &w.approved, &task.id).unwrap();
+    let restored = restore_task(&w.config, &w.worktrees, &w.approved, &task.id).unwrap();
     assert_eq!(restored.state, TaskState::Active);
     assert_eq!(restored.snapshot, None);
     assert_eq!(Path::new(&restored.worktree), tree);
@@ -313,7 +313,7 @@ fn archiving_keeps_the_branch_and_restoring_brings_the_work_back() {
         Some(RootOrigin::Worktree)
     );
     assert!(
-        restore_task(&w.config, &w.approved, &task.id).is_err(),
+        restore_task(&w.config, &w.worktrees, &w.approved, &task.id).is_err(),
         "only archived ones"
     );
 }
@@ -334,7 +334,7 @@ fn a_worktree_deleted_by_hand_archives_and_a_deleted_branch_does_not_restore() {
     assert!(!listed.contains("gone"), "{listed}");
     // Its branch deleted by hand too: nothing to restore from.
     sh(&w.repo, &["branch", "-D", "cortex/gone"]);
-    let restored = restore_task(&w.config, &w.approved, &gone.id);
+    let restored = restore_task(&w.config, &w.worktrees, &w.approved, &gone.id);
     assert!(matches!(restored, Err(ChatError::Invalid(m)) if m.contains("cortex/gone")));
     assert_eq!(
         load_task(&w.config, &gone.id).unwrap().state,

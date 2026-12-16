@@ -108,6 +108,10 @@ fn input_text(input: &Value) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Why a call that changes something must ask in every mode: it names a file a code task keeps
+/// from the model's tools (a copied `.env`), which a shell command could still read.
+pub const HIDDEN: &str = "it names a file with this task's local settings, such as keys";
+
 /// Why a call that changes something must ask in every mode: it names one of the `protected`
 /// places (the app's own data, where its evaluations, permissions and audit log live), which the
 /// agent may never change on its own. Reading them is not gated here.

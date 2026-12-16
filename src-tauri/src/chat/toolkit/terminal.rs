@@ -127,12 +127,14 @@ pub(crate) fn definitions() -> Vec<ChatTool> {
 }
 
 impl Terminals {
-    /// Starts `command` in `dir` for `conversation_id`; returns its id.
+    /// Starts `command` in `dir` for `conversation_id`, with `env` added to its environment (a
+    /// code task's ports); returns its id.
     pub fn start(
         self: &Arc<Self>,
         conversation_id: &str,
         dir: &str,
         command: &str,
+        env: &[(String, String)],
     ) -> Result<String, ChatError> {
         let command = command.trim();
         if command.is_empty() {
@@ -159,6 +161,7 @@ impl Terminals {
         child.args(["-c", command]);
         let child = child
             .current_dir(dir)
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .env("FORCE_COLOR", "0")
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
@@ -338,6 +341,7 @@ mod tests {
                 "conv-t",
                 dir.path().to_str().unwrap(),
                 "echo hello; echo oops >&2; exit 3",
+                &[],
             )
             .unwrap();
         let slow = terminals
@@ -345,6 +349,7 @@ mod tests {
                 "conv-t",
                 dir.path().to_str().unwrap(),
                 "sleep 98765 & while true; do echo tick; sleep 0.1; done",
+                &[],
             )
             .unwrap();
         for _ in 0..50 {
@@ -386,7 +391,7 @@ mod tests {
         terminals.clear_finished("conv-t");
         assert!(terminals.list("conv-t").is_empty());
         assert!(terminals
-            .start("conv-t", dir.path().to_str().unwrap(), "  ")
+            .start("conv-t", dir.path().to_str().unwrap(), "  ", &[])
             .is_err());
     }
 }

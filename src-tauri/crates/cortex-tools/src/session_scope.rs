@@ -25,6 +25,10 @@ pub struct SessionScope {
     pub global_roots: bool,
     pub network: Network,
     pub runtime: Runtime,
+    /// Files inside the session's folders that its tools may not read, write or list: a code
+    /// task's copied `.env` and the like, there for the task's own processes. Only ever takes
+    /// away from what the folders give.
+    pub hidden: Vec<PathBuf>,
 }
 
 /// A folder one session may use, and what it may do there.
@@ -76,6 +80,7 @@ impl SessionScope {
             global_roots: true,
             network: Network::Open,
             runtime: Runtime::Sandbox,
+            hidden: Vec::new(),
         }
     }
 
@@ -105,6 +110,7 @@ mod tests {
         assert!(scope.global_roots);
         assert_eq!(scope.network, Network::Open);
         assert_eq!(scope.runtime, Runtime::Sandbox);
+        assert!(scope.hidden.is_empty());
         assert_eq!(SessionScope::default(), scope);
     }
 }

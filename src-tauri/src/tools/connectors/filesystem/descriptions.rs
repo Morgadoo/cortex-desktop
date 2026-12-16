@@ -82,3 +82,16 @@ pub(super) fn fs_edit_description(roots: &[String]) -> String {
         format_allowed_roots_block(roots)
     )
 }
+
+/// What the read and search tools say about the files a session is kept from: that they exist,
+/// so the model neither looks for them nor keeps trying.
+pub(super) fn hidden_note(names: &[String]) -> String {
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(
+        " These files exist for the task's run and test commands but hold local settings such as \
+         keys, so they are kept from these tools and will not open or be listed: {}.",
+        names.join(", ")
+    )
+}

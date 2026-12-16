@@ -385,7 +385,11 @@ impl Runner<'_> {
                 };
                 // Smart-approve: a command that is hard to undo, or that names the app's own
                 // data, asks even in Full auto.
-                let risky = tools::risk_here(Some(self.config_dir), &gate, arguments);
+                let risky =
+                    tools::risk_here(Some(self.config_dir), &gate, arguments).or_else(|| {
+                        tools::names_hidden(self.scope, &gate, arguments)
+                            .then_some(cortex_kernel::approval::HIDDEN)
+                    });
                 match agents::mode_for(self.agent, terminal::START, self.request.approval) {
                     ApprovalMode::Plan => return fail("Plan mode: nothing is started yet. Put this command in your plan."),
                     ApprovalMode::Unattended => return fail("This scheduled run may not start commands."),
@@ -402,12 +406,16 @@ impl Runner<'_> {
                         }
                     }
                     _ => {
-                        if self.host.approve(&gate, arguments, None).await == ApprovalDecision::Deny {
+                        if self.host.approve(&gate, arguments, risky).await == ApprovalDecision::Deny {
                             return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
                         }
                     }
                 }
-                match self.terminals().start(self.id, &dir, &arg("command")) {
+                // A code task's ports, so its servers do not collide with another task's.
+                let env = store::load_conversation(self.config_dir, self.id)
+                    .map(|c| crate::chat::code::process_env(self.config_dir, &c))
+                    .unwrap_or_default();
+                match self.terminals().start(self.id, &dir, &arg("command"), &env) {
                     Ok(id) => {
                         // A moment for the first lines (a server's address, an early error).
                         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;

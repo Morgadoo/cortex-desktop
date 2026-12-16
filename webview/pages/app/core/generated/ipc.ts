@@ -535,6 +535,16 @@ ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind
 export type Permission = { who: GranteeId, can: Access, };
 
 /**
+ * A port a task holds, and the name `cortex.json` gave it.
+ */
+export type PortLease = { name: string | null, port: number, };
+
+/**
+ * A port's variable, as the task's processes see it.
+ */
+export type PortVariable = { name: string, port: number, };
+
+/**
  * What the window is told after an export.
  */
 export type PresentationExport = { 
@@ -714,7 +724,37 @@ defaultBranch: string | null,
 /**
  * `origin`'s address (else the first remote's), without any user name or password in it.
  */
-remote: string | null, addedAt: string, };
+remote: string | null, addedAt: string, 
+/**
+ * The hash of the `cortex.json` whose commands the user approved for this repository
+ * (R3.5); a changed file has another hash and asks again.
+ */
+approvedConfig: string | null, };
+
+/**
+ * A repository's `cortex.json`: how to set up, run and test it in a new worktree.
+ */
+export type RepoConfig = { 
+/**
+ * Commands run once in a new worktree, in order (`npm ci`).
+ */
+setup: Array<string>, 
+/**
+ * The ▶ Executar command (a dev server).
+ */
+run: string | null, 
+/**
+ * The Testes command.
+ */
+test: string | null, 
+/**
+ * Names of the ports the project needs: each becomes `CORTEX_PORT_<NAME>`.
+ */
+ports: Array<string>, 
+/**
+ * Env files to copy from the main checkout, relative to its root.
+ */
+env: Array<string>, };
 
 /**
  * How long to keep an artifact. There is no version cap (decision C3): retention is a policy.
@@ -812,6 +852,11 @@ export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<Sett
  * canonical vision, then the advanced ones.
  */
 export type SettingsSection = "profile" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
+
+/**
+ * Where a task's setup commands stand.
+ */
+export type SetupState = "none" | "waiting" | "started";
 
 export type Skill = { name: string, description: string, body: string, 
 /**

@@ -462,12 +462,17 @@ fn turn_scope(
     } else {
         crate::tools::session_scope::Runtime::Sandbox
     };
+    let hidden = host
+        .config_dir()
+        .map(|dir| crate::chat::code::hidden_files(&dir, conversation))
+        .unwrap_or_default();
     crate::chat::scope::scope_for(
         conversation,
         agent,
         task.as_ref(),
         &state.code_folders(|| host.code_folders()),
         runtime,
+        hidden,
     )
 }
 

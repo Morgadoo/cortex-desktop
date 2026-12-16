@@ -16,13 +16,15 @@ use crate::tools::session_scope::{Network, RootOrigin, Runtime, ScopedRoot, Sess
 /// The scope of a turn in `conversation`, run as `agent` for `task`. `code_folders` are the
 /// folders approved for Code chats: the chat's folder is checked against them again here, so a
 /// conversation that got its folder some other way (an import, a file edited by hand) gets no
-/// access from it.
+/// access from it. `hidden` are files its tools are kept from: those copied into its code task's
+/// worktree for the task's processes.
 pub(in crate::chat::turn) fn scope_for(
     conversation: &Conversation,
     agent: Option<&Agent>,
     task: Option<&Task>,
     code_folders: &[PathBuf],
     runtime: Runtime,
+    hidden: Vec<PathBuf>,
 ) -> SessionScope {
     let mut roots = Vec::new();
     if let Some(dir) = conversation.workdir.as_deref() {
@@ -61,6 +63,7 @@ pub(in crate::chat::turn) fn scope_for(
             Network::Off
         },
         runtime,
+        hidden,
     }
 }
 
@@ -107,13 +110,20 @@ mod tests {
         let watched = tempfile::tempdir().unwrap();
         let folder = watched.path().to_str().unwrap();
         let run = Conversation::new("run".into(), None, None);
-        let scope = scope_for(&run, None, Some(&task(folder)), &[], Runtime::Sandbox);
+        let scope = scope_for(
+            &run,
+            None,
+            Some(&task(folder)),
+            &[],
+            Runtime::Sandbox,
+            Vec::new(),
+        );
         assert_eq!(scope.roots.len(), 1);
         let root = &scope.roots[0];
         assert_eq!(root.origin, RootOrigin::TaskFolder);
         assert!(!root.write && !root.shell);
         // An ordinary chat gets nothing from the task.
-        let chat = scope_for(&run, None, None, &[], Runtime::Sandbox);
+        let chat = scope_for(&run, None, None, &[], Runtime::Sandbox, Vec::new());
         assert!(chat.roots.is_empty());
         assert!(chat.global_roots);
     }
@@ -125,7 +135,7 @@ mod tests {
         let mut chat = Conversation::new("c".into(), None, None);
         chat.workdir = Some(dir.into());
         chat.folders = vec!["/added".into()];
-        let unapproved = scope_for(&chat, None, None, &[], Runtime::Sandbox);
+        let unapproved = scope_for(&chat, None, None, &[], Runtime::Sandbox, Vec::new());
         assert!(shell_folder(&unapproved).is_none());
         assert_eq!(unapproved.roots.len(), 1, "only the added folder");
         assert!(!unapproved.roots[0].write);
@@ -135,6 +145,7 @@ mod tests {
             None,
             &[code.path().to_path_buf()],
             Runtime::Sandbox,
+            Vec::new(),
         );
         let root = &approved.roots[0];
         assert_eq!(root.origin, RootOrigin::ChatFolder);
@@ -150,7 +161,9 @@ mod tests {
             name: "A".into(),
             ..Default::default()
         };
-        let scope = |agent: Option<&Agent>| scope_for(&chat, agent, None, &[], Runtime::Sandbox);
+        let scope = |agent: Option<&Agent>| {
+            scope_for(&chat, agent, None, &[], Runtime::Sandbox, Vec::new())
+        };
         assert_eq!(scope(None).network, Network::Off);
         assert_eq!(scope(Some(&agent)).network, Network::Off);
         agent.code_network = true;
@@ -199,7 +212,7 @@ mod tests {
         };
         let (first, second) = (create("First"), create("Second"));
         let chat = crate::chat::store::load_conversation(&config, &first.conversations[0]).unwrap();
-        let scope = scope_for(&chat, None, None, &approved, Runtime::Sandbox);
+        let scope = scope_for(&chat, None, None, &approved, Runtime::Sandbox, Vec::new());
         assert_eq!(scope.roots.len(), 1);
         let root = &scope.roots[0];
         assert_eq!(root.path, PathBuf::from(&first.worktree));
@@ -212,8 +225,10 @@ mod tests {
             .iter()
             .all(|r| !r.path.starts_with(&second.worktree) && !r.path.starts_with(&repo)));
         // A repository no longer approved gives its tasks nothing.
-        assert!(scope_for(&chat, None, None, &[], Runtime::Sandbox)
-            .roots
-            .is_empty());
+        assert!(
+            scope_for(&chat, None, None, &[], Runtime::Sandbox, Vec::new())
+                .roots
+                .is_empty()
+        );
     }
 }

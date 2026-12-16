@@ -30,6 +30,32 @@ pub(in crate::chat::turn) fn protected_places(config_dir: &std::path::Path) -> V
     out
 }
 
+/// Whether a call that changes something names a file the session's tools are kept from (a
+/// code task's copied `.env`): by its path inside one of the session's folders, or its name.
+/// The shell has no file-level sandbox yet, so such a command always asks (R3.5, design D4).
+pub(in crate::chat::turn) fn names_hidden(
+    scope: &SessionScope,
+    tool: &ChatTool,
+    input: &Value,
+) -> bool {
+    if scope.hidden.is_empty() {
+        return false;
+    }
+    let mut names: Vec<String> = Vec::new();
+    for file in &scope.hidden {
+        names.push(file.to_string_lossy().into_owned());
+        if let Some(name) = file.file_name() {
+            names.push(name.to_string_lossy().into_owned());
+        }
+        for root in &scope.roots {
+            if let Ok(rel) = file.strip_prefix(&root.path) {
+                names.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    cortex_kernel::approval::names_protected(tool, input, &names)
+}
+
 /// [`risk`], and the kernel's guardrail: a change that names the app's own data (where its
 /// evaluations, permissions and audit log live) is never made without the user.
 pub(in crate::chat::turn) fn risk_here(
@@ -246,11 +272,18 @@ pub(in crate::chat::turn) async fn execute(
         };
     }
     let config_dir = host.config_dir().ok();
-    let guarded = config_dir.as_deref().is_some_and(|d| {
+    let guarded = if config_dir.as_deref().is_some_and(|d| {
         cortex_kernel::approval::names_protected(tool, &input, &protected_places(d))
-    });
+    }) {
+        Some(cortex_kernel::approval::PROTECTED)
+    } else if names_hidden(scope, tool, &input) {
+        Some(cortex_kernel::approval::HIDDEN)
+    } else {
+        None
+    };
     if mode == ApprovalMode::Autonomous {
-        if let Some(why) = risk_here(config_dir.as_deref(), tool, &input) {
+        let why = risk_here(config_dir.as_deref(), tool, &input).or(guarded);
+        if let Some(why) = why {
             return Outcome {
                 text: format!(
                     "This call was not made: {why}, and nobody is watching this scheduled run to \
@@ -260,15 +293,8 @@ pub(in crate::chat::turn) async fn execute(
             };
         }
     }
-    let approved = if guarded || needs_approval(tool, &input, mode) {
-        match host
-            .approve(
-                tool,
-                &input,
-                guarded.then_some(cortex_kernel::approval::PROTECTED),
-            )
-            .await
-        {
+    let approved = if guarded.is_some() || needs_approval(tool, &input, mode) {
+        match host.approve(tool, &input, guarded).await {
             ApprovalDecision::Deny => {
                 return Outcome {
                     text: "The user declined this tool call. Do not retry it; ask what they \
@@ -493,5 +519,48 @@ mod tests {
         );
         assert!(risk_here(Some(dir), &shell, &json!({ "command": "cargo test" })).is_none());
         assert!(risk_here(None, &shell, &write).is_none());
+    }
+
+    /// A shell command that names a code task's copied `.env` (by name or path) always asks;
+    /// one that does not, and a read-only tool, are left to the usual rules.
+    #[test]
+    fn a_command_naming_a_hidden_file_asks() {
+        let shell = tool(Some("bash"), false);
+        let root = std::path::PathBuf::from("/work/tree");
+        let scope = SessionScope {
+            roots: vec![crate::tools::session_scope::ScopedRoot {
+                path: root.clone(),
+                write: true,
+                shell: true,
+                origin: crate::tools::session_scope::RootOrigin::Worktree,
+            }],
+            hidden: vec![root.join("config/local.json")],
+            ..SessionScope::global()
+        };
+        for command in [
+            "cat local.json",
+            "cp config/local.json /tmp/x",
+            "base64 /work/tree/config/local.json",
+        ] {
+            assert!(
+                names_hidden(&scope, &shell, &json!({ "command": command })),
+                "{command}"
+            );
+        }
+        assert!(!names_hidden(
+            &scope,
+            &shell,
+            &json!({ "command": "cargo test" })
+        ));
+        assert!(!names_hidden(
+            &scope,
+            &tool(Some("bash"), true),
+            &json!({ "command": "cat local.json" })
+        ));
+        assert!(!names_hidden(
+            &SessionScope::global(),
+            &shell,
+            &json!({ "command": "cat local.json" })
+        ));
     }
 }

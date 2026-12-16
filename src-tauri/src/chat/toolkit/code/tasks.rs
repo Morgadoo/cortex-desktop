@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::environment::{self, TaskEnvironment, PORT_RANGE};
 use super::{
     check_worktree_source, create_worktree, discard_new_worktree, git, picked, prune,
     remove_worktree, restore_worktree, PickedFolders, Removal, Worktree, NOT_APPROVED,
@@ -36,6 +37,10 @@ pub struct Repo {
     /// `origin`'s address (else the first remote's), without any user name or password in it.
     pub remote: Option<String>,
     pub added_at: DateTime<Utc>,
+    /// The hash of the `cortex.json` whose commands the user approved for this repository
+    /// (R3.5); a changed file has another hash and asks again.
+    #[serde(default)]
+    pub approved_config: Option<String>,
 }
 
 /// Where a task is in its life. What it is doing (running, waiting, to review) is its status
@@ -75,6 +80,9 @@ pub struct CodeTask {
     /// How its last run ended, for its status between runs ([`super::resting`]).
     #[serde(default)]
     pub last_run: Option<super::LastRun>,
+    /// Its configuration, ports and the files copied for its processes (R3.5).
+    #[serde(default)]
+    pub environment: TaskEnvironment,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -104,7 +112,7 @@ pub(in crate::chat) fn list_repos(config_dir: &Path) -> Vec<Repo> {
     store::read_json(&repos_path(config_dir)).unwrap_or_default()
 }
 
-fn find_repo(config_dir: &Path, repo_id: &str) -> Result<Repo, ChatError> {
+pub(super) fn find_repo(config_dir: &Path, repo_id: &str) -> Result<Repo, ChatError> {
     list_repos(config_dir)
         .into_iter()
         .find(|r| r.id == repo_id)
@@ -134,7 +142,7 @@ pub(in crate::chat) fn load_task(config_dir: &Path, task_id: &str) -> Result<Cod
         .ok_or_else(|| ChatError::Invalid("No such task.".into()))
 }
 
-fn save_task(config_dir: &Path, task: &mut CodeTask) -> Result<(), ChatError> {
+pub(super) fn save_task(config_dir: &Path, task: &mut CodeTask) -> Result<(), ChatError> {
     task.updated_at = Utc::now();
     let path = task_path(config_dir, &task.repo_id, &task.id)?;
     Ok(store::write_json(&path, task)?)
@@ -182,7 +190,27 @@ fn describe(top: &Path) -> Repo {
         default_branch,
         remote,
         added_at: Utc::now(),
+        approved_config: None,
     }
+}
+
+/// Records that the user approved the commands of the configuration with this hash for the
+/// repository.
+pub(super) fn set_approved_config(
+    config_dir: &Path,
+    repo_id: &str,
+    hash: &str,
+) -> Result<(), ChatError> {
+    let path = repos_path(config_dir);
+    let _one_writer = cortex_store::file_lock::hold(&path);
+    let mut repos = list_repos(config_dir);
+    let repo = repos
+        .iter_mut()
+        .find(|r| r.id == repo_id)
+        .ok_or_else(|| ChatError::Invalid("No such repository.".into()))?;
+    repo.approved_config = Some(hash.to_string());
+    store::write_json(&path, &repos)?;
+    Ok(())
 }
 
 /// The repository whose main checkout is `top` (canonical), added if it is not yet. The caller
@@ -306,15 +334,35 @@ fn base_of(
     Ok((branch, head))
 }
 
-/// Creates a task in one step: the branch and its worktree in the app's `worktrees` folder, the
-/// task's conversation with that worktree as its Code folder, and the task. The repository must
-/// still be an approved Code folder. If anything fails, nothing is left behind.
+/// Creates a task in one step: the branch and its worktree in the app's `worktrees` folder, its
+/// environment (configuration, copied files, ports), the task's conversation with that worktree
+/// as its Code folder, and the task. The repository must still be an approved Code folder. If
+/// anything fails, nothing is left behind.
 pub(in crate::chat) fn create_task(
     config_dir: &Path,
     worktrees: &Path,
     code_folders: &[PathBuf],
     repo_id: &str,
     title: &str,
+) -> Result<CodeTask, ChatError> {
+    create_task_in(
+        config_dir,
+        worktrees,
+        code_folders,
+        repo_id,
+        title,
+        PORT_RANGE,
+    )
+}
+
+/// [`create_task`] with its ports from `ports`.
+pub(super) fn create_task_in(
+    config_dir: &Path,
+    worktrees: &Path,
+    code_folders: &[PathBuf],
+    repo_id: &str,
+    title: &str,
+    ports: std::ops::RangeInclusive<u16>,
 ) -> Result<CodeTask, ChatError> {
     let title = crate::support::text::clip(title.trim(), 120);
     if title.is_empty() {
@@ -331,9 +379,27 @@ pub(in crate::chat) fn create_task(
         &base_commit,
     )?;
     let folder = folder.canonicalize().unwrap_or(folder);
+    let id = uuid::Uuid::new_v4().to_string();
+    let files = environment::files_dir(worktrees, &id);
+    let mut environment = environment::prepare(top, &folder, &files);
+    let names = environment
+        .config
+        .as_ref()
+        .map(|c| c.ports.clone())
+        .unwrap_or_default();
+    let (_ports_held, leases) =
+        match environment::reserve(config_dir, &id, &names, ports, environment::port_is_free) {
+            Ok(reserved) => reserved,
+            Err(e) => {
+                environment::discard_files(&mut environment);
+                discard_new_worktree(top, &folder, &branch);
+                return Err(e);
+            }
+        };
+    environment.ports = leases;
     let now = Utc::now();
     let mut task = CodeTask {
-        id: uuid::Uuid::new_v4().to_string(),
+        id,
         repo_id: repo.id.clone(),
         title: title.clone(),
         branch: branch.clone(),
@@ -344,6 +410,7 @@ pub(in crate::chat) fn create_task(
         conversations: vec![uuid::Uuid::new_v4().to_string()],
         snapshot: None,
         last_run: None,
+        environment,
         created_at: now,
         updated_at: now,
     };
@@ -358,6 +425,7 @@ pub(in crate::chat) fn create_task(
         }),
     };
     if let Err(e) = saved {
+        environment::discard_files(&mut task.environment);
         discard_new_worktree(top, &folder, &branch);
         return Err(e);
     }
@@ -392,16 +460,21 @@ pub(in crate::chat) fn archive_task(
     if let Removal::Removed { snapshot } = &removal {
         task.state = TaskState::Archived;
         task.snapshot.clone_from(snapshot);
+        // Its ports are free for other tasks, and its copied files go.
+        task.environment.ports.clear();
+        environment::discard_files(&mut task.environment);
         save_task(config_dir, &mut task)?;
     }
     Ok(removal)
 }
 
 /// Restores an archived task: its worktree again, from its branch, with the uncommitted changes
-/// kept when it was archived, and its chats pointed at it. The repository must still be an
+/// kept when it was archived, its environment prepared again (the configuration read anew,
+/// files copied, ports reserved), and its chats pointed at it. The repository must still be an
 /// approved Code folder and the branch must still exist.
 pub(in crate::chat) fn restore_task(
     config_dir: &Path,
+    worktrees: &Path,
     code_folders: &[PathBuf],
     task_id: &str,
 ) -> Result<CodeTask, ChatError> {
@@ -433,6 +506,26 @@ pub(in crate::chat) fn restore_task(
         task.snapshot = None;
     }
     let folder = folder.canonicalize().unwrap_or(folder);
+    let mut environment = environment::prepare(
+        Path::new(&repo.path),
+        &folder,
+        &environment::files_dir(worktrees, &task.id),
+    );
+    let names = environment
+        .config
+        .as_ref()
+        .map(|c| c.ports.clone())
+        .unwrap_or_default();
+    let (_ports_held, leases) = environment::reserve(
+        config_dir,
+        &task.id,
+        &names,
+        PORT_RANGE,
+        environment::port_is_free,
+    )
+    .inspect_err(|_| environment::discard_files(&mut environment))?;
+    environment.ports = leases;
+    task.environment = environment;
     task.worktree = folder.to_string_lossy().into_owned();
     task.state = TaskState::Active;
     save_task(config_dir, &mut task)?;
@@ -488,8 +581,12 @@ pub(in crate::chat) fn join_task(
         .map_err(ChatError::internal)?;
     let repo = register(config_dir, &top)?;
     let now = Utc::now();
+    let id = uuid::Uuid::new_v4().to_string();
+    // Ports only: the folder was made outside the app, so nothing is copied into it.
+    let (_ports_held, ports) =
+        environment::reserve(config_dir, &id, &[], PORT_RANGE, environment::port_is_free)?;
     let mut task = CodeTask {
-        id: uuid::Uuid::new_v4().to_string(),
+        id,
         repo_id: repo.id,
         title: record.branch.clone(),
         branch: record.branch.clone(),
@@ -500,6 +597,10 @@ pub(in crate::chat) fn join_task(
         conversations: vec![chat.id.clone()],
         snapshot: None,
         last_run: None,
+        environment: TaskEnvironment {
+            ports,
+            ..TaskEnvironment::default()
+        },
         created_at: now,
         updated_at: now,
     };
