@@ -60,6 +60,7 @@ fn task(state: TaskState, last_run: Option<RunEnd>) -> CodeTask {
         conversations: vec!["c".into()],
         snapshot: None,
         last_run: last_run.map(|end| LastRun { end, at: now }),
+        environment: Default::default(),
         created_at: now,
         updated_at: now,
     }

@@ -12,7 +12,7 @@ import { state } from '../core/state';
 // `changed()` redraws on the next frame; there is no frame here.
 (globalThis as { requestAnimationFrame?: (f: () => void) => number }).requestAnimationFrame = () => 0;
 
-const repo = (id: string, name = id): Repo => ({ id, path: `/src/${name}`, name, defaultBranch: 'main', remote: null, addedAt: '2026-12-01T00:00:00Z' });
+const repo = (id: string, name = id): Repo => ({ id, path: `/src/${name}`, name, defaultBranch: 'main', remote: null, addedAt: '2026-12-01T00:00:00Z', approvedConfig: null });
 
 function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTask {
   return {
@@ -27,6 +27,7 @@ function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTas
     conversations: [`chat-${id}`],
     snapshot: null,
     lastRun: null,
+    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none' },
     createdAt: `2026-12-1${id.length}T00:00:00Z`,
     updatedAt: '2026-12-16T00:00:00Z',
     ...over,

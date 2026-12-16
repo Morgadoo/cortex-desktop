@@ -219,7 +219,11 @@ snapshot: string | null,
 /**
  * How its last run ended, for its status between runs ([`super::resting`]).
  */
-lastRun: LastRun | null, createdAt: string, updatedAt: string, };
+lastRun: LastRun | null, 
+/**
+ * Its configuration, ports and the files copied for its processes (R3.5).
+ */
+environment: TaskEnvironment, createdAt: string, updatedAt: string, };
 
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
@@ -973,6 +977,39 @@ comments?: Array<Comment>, };
  * What a task is doing, as its badge shows it.
  */
 export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" };
+
+/**
+ * A command from `cortex.json` the user starts from the task's header.
+ */
+export type TaskCommand = "setup" | "run" | "test";
+
+/**
+ * What a task's worktree was given: its configuration as read when the worktree was made, the
+ * ports it holds and the files copied for its processes.
+ */
+export type TaskEnvironment = { config: RepoConfig | null, 
+/**
+ * What the user approves: the configuration's hash.
+ */
+configHash: string | null, 
+/**
+ * Why `cortex.json` was not used.
+ */
+problem: string | null, ports: Array<PortLease>, 
+/**
+ * Files copied for the processes and kept from the model's tools, relative to the worktree.
+ */
+hidden: Array<string>, 
+/**
+ * The app's folder holding those copies (`<local data>/task-files/<task>`).
+ */
+files: string | null, setup: SetupState, };
+
+/**
+ * A task's environment for its header: what is configured, whether the user approved it, and
+ * the variables its processes get.
+ */
+export type TaskEnvironmentView = { taskId: string, environment: TaskEnvironment, approved: boolean, variables: Array<PortVariable>, };
 
 /**
  * The user's limit on task turns running at once, in `chat/code-tasks.json`.
