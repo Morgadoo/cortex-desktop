@@ -45,7 +45,7 @@ pub(super) struct World {
 
 impl World {
     /// The world, with `origin` when `remote`; `None` where git is missing.
-    pub fn new(remote: bool) -> Option<Self> {
+    pub(super) fn new(remote: bool) -> Option<Self> {
         Command::new("git").arg("--version").output().ok()?;
         let base = tempfile::tempdir().unwrap();
         let root = base.path().canonicalize().unwrap();
@@ -78,7 +78,7 @@ impl World {
         })
     }
 
-    pub fn add(&self) -> Repo {
+    pub(super) fn add(&self) -> Repo {
         add_repo(
             &self.config,
             &self.approved,
@@ -88,7 +88,7 @@ impl World {
         .unwrap()
     }
 
-    pub fn task(&self, repo: &Repo, title: &str) -> CodeTask {
+    pub(super) fn task(&self, repo: &Repo, title: &str) -> CodeTask {
         create_task(
             &self.config,
             &self.worktrees,
@@ -100,7 +100,7 @@ impl World {
     }
 
     /// Writes `file` in `dir` and commits it there.
-    pub fn commit(&self, dir: &Path, file: &str, text: &str, message: &str) {
+    pub(super) fn commit(&self, dir: &Path, file: &str, text: &str, message: &str) {
         std::fs::write(dir.join(file), text).unwrap();
         sh(dir, &["add", "-A"]);
         sh(dir, &["commit", "-qm", message]);
@@ -108,7 +108,7 @@ impl World {
 
     /// An executable script `name` with `body` (after `#!/bin/sh`).
     #[cfg(unix)]
-    pub fn script(&self, name: &str, body: &str) -> PathBuf {
+    pub(super) fn script(&self, name: &str, body: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt as _;
         let path = self.base.path().join(name);
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
@@ -117,7 +117,7 @@ impl World {
     }
 
     /// Forges whose CLIs do not exist.
-    pub fn no_forges(&self) -> Forges {
+    pub(super) fn no_forges(&self) -> Forges {
         Forges {
             gh: "/nonexistent/gh".into(),
             glab: "/nonexistent/glab".into(),

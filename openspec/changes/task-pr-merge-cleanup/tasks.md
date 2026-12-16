@@ -34,4 +34,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate task-pr-merge-cleanup --strict`; all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate task-pr-merge-cleanup --strict`; all pass; all pass (the record types moved to `task_pr/types.rs` to keep `task_pr.rs` under 800 lines)
