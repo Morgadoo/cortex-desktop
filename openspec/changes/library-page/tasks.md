@@ -23,7 +23,7 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On :99: open the Library from the sidebar, each tab, search across kinds, simple and advanced mode; screenshots light and dark; no owner's memory, skill or library created, edited or deleted
+- [x] 5.1 On :99: open the Library from the sidebar, each tab, search across kinds, simple and advanced mode; screenshots light and dark; no owner's memory, skill or library created, edited or deleted (light and dark, simple and advanced; theme and advanced switch restored)
 
 ## 6. Checks
 

@@ -14,7 +14,7 @@
 /* ------------------------------------------------------------------ the Library (pages/library.ts) */
 
 .library-page .page-header { align-items: center; }
-.library-search { flex: 0 1 340px; }
+.library-search { flex: 0 0 300px; }
 .library-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .library-tabs-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border-strong); }
 .library-tabs .tab.reserved { color: var(--text-muted); cursor: default; }
