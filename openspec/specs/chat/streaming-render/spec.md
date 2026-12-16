@@ -7,7 +7,7 @@ Defines how an answer is drawn while it streams in a chat: which parts of the wi
 ## Requirements
 
 ### Requirement: The sidebar is not rebuilt while an answer streams
-While an answer streams, the sidebar SHALL be re-rendered only when something it shows changes, such as a turn starting or ending, the chat list, the current view or the mode.
+While an answer streams, the sidebar SHALL be re-rendered only when something it shows changes, such as a turn starting or ending, the chat list, the current view or the pillar in use.
 
 #### Scenario: One long answer
 - **WHEN** a single answer of 20,000 characters streams with nothing else happening
