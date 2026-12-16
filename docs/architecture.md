@@ -273,3 +273,7 @@ Put it in the folder for its role, add it to that folder's `mod.rs` and to the f
 | `python3 scripts/generate-commands.py --check` | The command list and permissions match the code |
 | `python3 scripts/check-kernel-plan.py` | Every test the kernel plan cites exists and passes |
 | `e2e/user-journeys/run.sh` | The real app driven like a user, against a real model (see its README) |
+
+Performance is measured, not checked in CI: [performance.md](performance.md) has the commands that
+measure turn preparation and streaming render, the baseline numbers, and the budget changes are
+held to.

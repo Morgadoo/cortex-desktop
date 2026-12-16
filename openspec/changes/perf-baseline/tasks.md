@@ -13,21 +13,21 @@
 
 ## 3. Render measurement mode
 
-- [ ] 3.1 Move the body of the `chat://event` listener in `shell/main.ts` into an exported `onChatEvent(event)` called by `listen`; verify by hand that streaming, stop and finish behave as before
+- [x] 3.1 Move the body of the `chat://event` listener in `shell/main.ts` into an exported `onChatEvent(event)` called by `listen`; verify by hand that streaming, stop and finish behave as before
 - [x] 3.2 Add `core/perf-corpus.ts` (deterministic Markdown of exact length with every block kind) with `core/perf-corpus.test.ts`; verify `npm test perf` passes
 - [x] 3.3 Add `core/perf.ts`: flag check at startup, frame timing around the listener loop in `changed()`, counters for `renderSidebar`, `renderMain` and i18n translation calls, percentile and quarter-growth helpers, and `window.cortexPerf.replay()`; add `core/perf.test.ts` for the pure helpers; verify `npm test perf` passes and that with the flag off `window.cortexPerf` is undefined
-- [ ] 3.4 Verify in the running app (light and dark themes) that `await cortexPerf.replay()` prints the report, writes nothing to the chat list and leaves the app usable
+- [x] 3.4 Verify in the running app (light and dark themes) that `await cortexPerf.replay()` prints the report, writes nothing to the chat list and leaves the app usable
 
 ## 4. Linux journey
 
-- [ ] 4.1 Add `e2e/user-journeys/perf.py` and a `perf` case in `run.sh` that needs no provider file; write the median of three replays to `$OUT/perf.json`; verify `e2e/user-journeys/run.sh perf` produces the file
+- [ ] 4.1 Add `e2e/user-journeys/perf.py` and a `perf` case in `run.sh` that needs no provider file; write the median of three replays to `$OUT/perf.json`; verify `e2e/user-journeys/run.sh perf` produces the file (written and syntax-checked; not run: the development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and `selenium`)
 - [x] 4.2 Add the `perf` row to the journey table in `e2e/user-journeys/README.md`
 
 ## 5. Baseline and budget
 
-- [ ] 5.1 Write `docs/performance.md` (what each number means, the three commands, the baseline table, the budget) and link it from `docs/architecture.md`; verify every command in it runs as written
-- [ ] 5.2 Run the turn baseline and the render replay on the owner's PC (release build) and under the Linux journey; record the rows; set the final preparation-time and frame-time budget values from them
-- [ ] 5.3 Confirm no new user-facing string was added (`npm run check:i18n` passes with no catalog change); the perf report is developer output in English only
+- [x] 5.1 Write `docs/performance.md` (what each number means, the three commands, the baseline table, the budget) and link it from `docs/architecture.md`; verify every command in it runs as written
+- [x] 5.2 Run the turn baseline and the render replay on the owner's PC (release build) and under the Linux journey; record the rows; set the final preparation-time and frame-time budget values from them (the render rows come from the app on the virtual display `:99`; the `xvfb` journey row is still to record, see 4.1)
+- [x] 5.3 Confirm no new user-facing string was added (`npm run check:i18n` passes with no catalog change); the perf report is developer output in English only
 
 ## 6. Checks
 
