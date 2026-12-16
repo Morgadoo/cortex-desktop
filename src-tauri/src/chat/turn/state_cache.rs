@@ -12,8 +12,9 @@
 //! what it holds stays decrypted in memory between turns. Locking the app is not a feature yet;
 //! if it becomes one, it must clear this cache.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use cortex_store::artifacts::ArtifactStore;
 use cortex_store::file_cache::FileCache;
@@ -21,14 +22,18 @@ use cortex_store::file_cache::FileCache;
 use crate::chat::store::{self, Instructions, Project};
 use crate::chat::tools::ChatTool;
 use crate::chat::{
-    agents, calendar, canvas, computer, custom_tools, knowledge, libraries, memory, openapi,
-    providers, script_tools, skills, tasks, vault, workbench,
+    agents, calendar, canvas, computer, context, custom_tools, knowledge, libraries, memory,
+    openapi, providers, script_tools, skills, tasks, vault, workbench,
 };
 
 /// What the app's turns have read, kept in its `ChatState` (`part::<TurnStateCache>()`).
 #[derive(Default)]
 pub(crate) struct TurnStateCache {
     files: FileCache,
+    /// Each model's context window, by reference. The built-in catalog never changes while the
+    /// app runs, and looking up a reference it does not know (a gateway's, a local model's)
+    /// costs milliseconds.
+    windows: Mutex<HashMap<String, u64>>,
 }
 
 impl TurnStateCache {
@@ -52,6 +57,14 @@ impl TurnState<'_> {
     /// The settings folder.
     pub(crate) fn dir(&self) -> &Path {
         self.dir
+    }
+
+    /// The context window of the model `reference` (see [`context::context_window`]).
+    pub(crate) fn context_window(&self, reference: &str) -> u64 {
+        let mut windows = self.cache.windows.lock().unwrap_or_else(|p| p.into_inner());
+        *windows
+            .entry(reference.to_string())
+            .or_insert_with(|| context::context_window(reference))
     }
 
     /// The value `load` makes from this folder, reused while every file it read, and every

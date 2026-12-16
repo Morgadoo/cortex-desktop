@@ -114,6 +114,30 @@ pub fn rating_reasons(config_dir: &Path, since: DateTime<Utc>) -> Vec<(String, i
     .unwrap_or_default()
 }
 
+/// What one run had in front of it, recorded together: each `(kind, id, counted)` is attributed
+/// to `run` as present, and those `counted` are also [`loaded`] once more. One transaction, so
+/// one write to disk instead of one per item: a turn offers dozens of tools, skills and facts,
+/// and it waits for this before it asks the model.
+pub fn in_front(config_dir: &Path, run: &str, items: &[(&str, &str, bool)]) {
+    with(config_dir, |c| {
+        let tx = c.unchecked_transaction()?;
+        for (kind, id, counted) in items {
+            if *counted {
+                ensure(&tx, kind, id)?;
+                tx.prepare_cached(
+                    "UPDATE artifacts SET loaded = loaded + 1 WHERE kind = ?1 AND id = ?2",
+                )?
+                .execute(params![kind, id])?;
+            }
+            tx.prepare_cached(
+                "INSERT INTO run_artifacts (run, kind, id, used) VALUES (?1, ?2, ?3, 0) ON CONFLICT (run, kind, id) DO NOTHING",
+            )?
+            .execute(params![run, kind, id])?;
+        }
+        tx.commit()
+    });
+}
+
 /// Attribution: records that an artifact was put in front of the model in `run` (`used` false)
 /// or used in it (`used` true). A use also counts as having been there.
 pub fn attribute(config_dir: &Path, run: &str, kind: &str, id: &str, used: bool) {

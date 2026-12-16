@@ -610,10 +610,6 @@ fn system_prompt(
         .filter(|s| s.enabled)
         .map(|s| s.name.clone())
         .collect();
-    crate::chat::traces::loaded(config_dir, "skill", &listed_skills);
-    for name in &listed_skills {
-        crate::chat::traces::attribute(config_dir, run, "skill", name, false);
-    }
     let canvases = state.canvases_for(id);
     let latest_prompt = store::last_prompt(conversation)
         .and_then(|i| conversation.messages.get(i))
@@ -622,6 +618,7 @@ fn system_prompt(
     attribute_loaded(
         config_dir,
         run,
+        &listed_skills,
         offered,
         &memories,
         &pages,
@@ -678,7 +675,7 @@ fn system_prompt(
     if let Some(brief) = &request.system {
         prompt.replace_all("brief", brief.clone());
     }
-    let window = context::context_window(&request.model);
+    let window = state.context_window(&request.model);
     // Within its budget, the least useful sections give way; the context view shows what stayed.
     let (system, parts, dropped) = prompt.fit(window);
     if !dropped.is_empty() {
@@ -697,13 +694,15 @@ fn cancelled_outcome() -> tools::Outcome {
 
 use cortex_kernel::approval::{change_gate, ChangeGate};
 
-/// Attribution: what this run had in front of it, beyond skills: the tools offered, the facts
-/// listed and the knowledge pages recalled in full. A tool called, a page read and a skill opened
-/// are marked used as they happen, so a good or bad run can be traced to what it had and used.
+/// Attribution: what this run had in front of it: the skills listed, the tools offered, the
+/// facts listed and the knowledge pages recalled in full. A tool called, a page read and a skill
+/// opened are marked used as they happen, so a good or bad run can be traced to what it had and
+/// used. Recorded in one write: the turn waits for it before it asks the model.
 #[allow(clippy::too_many_arguments)]
 fn attribute_loaded(
     config_dir: &std::path::Path,
     run: &str,
+    skills: &[String],
     offered: &[tools::ChatTool],
     memories: &memory::Memories,
     pages: &[knowledge::Page],
@@ -711,27 +710,27 @@ fn attribute_loaded(
     project: Option<&str>,
     agent: Option<&str>,
 ) {
-    for tool in offered {
-        crate::chat::traces::attribute(config_dir, run, "tool", &tool.name, false);
-    }
     let facts: Vec<String> = memory::shown(memories, query, project, agent)
         .into_iter()
         .map(|m| m.id)
         .collect();
-    crate::chat::traces::loaded(config_dir, "memory", &facts);
-    for id in &facts {
-        crate::chat::traces::attribute(config_dir, run, "memory", id, false);
-    }
-    if memories.enabled {
-        let recalled: Vec<String> = knowledge::recalled(pages, query)
+    let recalled: Vec<&str> = if memories.enabled {
+        knowledge::recalled(pages, query)
             .into_iter()
-            .map(|p| p.id.clone())
-            .collect();
-        crate::chat::traces::loaded(config_dir, "page", &recalled);
-        for id in &recalled {
-            crate::chat::traces::attribute(config_dir, run, "page", id, false);
-        }
-    }
+            .map(|p| p.id.as_str())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    // Skills, facts and pages count as loaded; tools are only attributed to the run.
+    let items: Vec<(&str, &str, bool)> = skills
+        .iter()
+        .map(|s| ("skill", s.as_str(), true))
+        .chain(offered.iter().map(|t| ("tool", t.name.as_str(), false)))
+        .chain(facts.iter().map(|id| ("memory", id.as_str(), true)))
+        .chain(recalled.iter().map(|id| ("page", *id, true)))
+        .collect();
+    crate::chat::traces::in_front(config_dir, run, &items);
 }
 
 pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
