@@ -23,8 +23,8 @@
 
 ## 5. Verification in the app
 
-- [x] 5.1 On :99: open Settings in light theme before and after the change; every section looks the same; the search finds a few settings ("theme", "vim", "profiles", "backup") and opening one flashes its card; restore anything changed (done on Linux, light theme: the six sections and the five searches "theme", "vim", "profiles", "backup", "agent" look the same before and after, with the same hits in the same order; nothing changed)
+- [x] 5.1 On :99: open Settings in light theme before and after the change; every section looks the same; the search finds a few settings ("theme", "vim", "profiles", "backup") and opening one flashes its card; restore anything changed (done on Linux, light theme: the six sections and the five searches "theme", "vim", "profiles", "backup", "agent" look the same before and after, with the same hits in the same order, and choosing a hit opens the same section; nothing changed)
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate settings-schema --strict`; all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate settings-schema --strict`; all pass
