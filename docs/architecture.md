@@ -145,10 +145,22 @@ it through a temporary file. Moving a file between sealed and plain is a data mi
 | `webview/pages/app/core/generated/commands.ts` | `scripts/generate-commands.py` (every command name, as a TypeScript union) | `--check` |
 | `src-tauri/i18n/catalog.json` | `scripts/ui-strings.mjs` (`npm run i18n:catalog`) | `npm run check:i18n` |
 | `src-tauri/i18n/{ar,de,es,fr,pt}.json` | `scripts/translate_ui.py` | a Rust test: every catalog string translated |
+| `src-tauri/dist/vendor/{mermaid,marp}.js` (gitignored, under `dist/`) | `scripts/build-webview.mjs`, from the pinned `mermaid` and `@marp-team/marp-core` packages | the build fails if one is missing or imports from a URL |
 | `src-tauri/gen/schemas/` (gitignored, not committed) | `tauri-build`, on every build | no |
 | `src-tauri/crates/cortex-sandbox/wasm/js-runtime.wasm` | `scripts/build-js-runtime.sh` | no |
 | `src-tauri/icons/` | `npm run icons:desktop` | no |
 | `scripts/check-layers-allow.txt` | `scripts/check-layers.py --write` (empty now; keep it so) | `check-layers.py` |
+
+## The `cortexapp:` scheme
+
+Sandboxed frames load from `cortexapp://localhost/` (`http://cortexapp.localhost/` on Windows),
+answered by `serve_app_uri` in `app.rs`: `/emoji/…` (the emoji pack), `/_vendor/{mermaid,marp}.js`
+(the bundled diagram and slide libraries, from the embedded `vendor/` assets; any other name is
+404), `/sandbox/…` (files from code runs), `/_diagram` (the diagram frame, under its own closed
+policy) and `/<canvas id>/…` (mini apps, under `canvas::APP_CSP`: no outbound network). The two
+libraries add about 3.4 MB (Mermaid) and 3.8 MB (Marp) to `dist/`, about 0.8 and 1.0 MB once
+Tauri compresses them into the binary; they are loaded only into a frame that draws a diagram or
+a deck, never into the main page.
 
 ## Common changes
 

@@ -118,7 +118,7 @@ fn work_tools(out: &mut Vec<ChatTool>) {
                 "kind": {
                     "type": "string",
                     "enum": ["document", "app", "sheet"],
-                    "description": "document: Markdown. sheet: a spreadsheet table as CSV (first row is the header), which the user edits as a grid and downloads as Excel; for several sheets, start each with a line `## Sheet: Name` followed by its CSV. app: an interactive mini app, as one complete self-contained HTML document with inline CSS and JS (libraries only from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com); it runs sandboxed with a live preview."
+                    "description": "document: Markdown. sheet: a spreadsheet table as CSV (first row is the header), which the user edits as a grid and downloads as Excel; for several sheets, start each with a line `## Sheet: Name` followed by its CSV. app: an interactive mini app, as one complete self-contained HTML document with inline CSS and JS (libraries only from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com); it runs sandboxed with a live preview. Apps run offline: they cannot fetch data from the network; put the data in the app."
                 },
                 "title": { "type": "string" },
                 "content": { "type": "string", "description": "The full document, in Markdown (or the app's HTML), to create a canvas or rewrite it whole. Leave it out when sending `edits`." },

@@ -49,17 +49,75 @@ fn document_kind() -> String {
 
 /// What may run inside an app: inline code, and libraries from the common CDNs only. The app has
 /// no access to the chat's IPC; the iframe sandbox gives it a unique origin.
+///
+/// It has no outbound network either: `connect-src 'none'` closes `fetch`, XHR, WebSocket,
+/// `EventSource` and `sendBeacon`, and images and media come only from the app's own files,
+/// `data:` and `blob:`, so an image URL cannot carry data out. The script, style and font hosts
+/// stay because the model is told to use them; they serve published packages, so a request to
+/// them is not a channel anyone can read. Network access for apps waits for the app bridge.
 pub const APP_CSP: &str = "default-src 'none'; \
     script-src cortexapp: http://cortexapp.localhost 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; \
     style-src cortexapp: http://cortexapp.localhost 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; \
-    font-src cortexapp: http://cortexapp.localhost https://fonts.gstatic.com data:; img-src cortexapp: http://cortexapp.localhost data: blob: https:; media-src cortexapp: http://cortexapp.localhost data: blob: https:; \
-    connect-src https:; form-action 'none'; base-uri 'none'";
+    font-src cortexapp: http://cortexapp.localhost https://fonts.gstatic.com data:; \
+    img-src cortexapp: http://cortexapp.localhost data: blob:; \
+    media-src cortexapp: http://cortexapp.localhost data: blob:; \
+    connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src blob:";
+
+/// The diagram frame's policy: scripts only from the app (its inline script and the bundled
+/// libraries), no network at all. `'unsafe-inline'` styles are for what Mermaid and Marp inject.
+const DIAGRAM_CSP: &str = "default-src 'none'; \
+    script-src cortexapp: http://cortexapp.localhost 'unsafe-inline'; \
+    style-src 'unsafe-inline'; img-src data: blob:; font-src data:; \
+    connect-src 'none'; form-action 'none'; base-uri 'none'";
+
+/// The libraries the diagram frame loads, served at `cortexapp://localhost/_vendor/<name>` from the
+/// app's embedded `vendor/<name>`. `scripts/build-webview.mjs` writes them; the names match.
+const LIBRARIES: [&str; 2] = ["mermaid.js", "marp.js"];
+
+/// The path prefix, under the app protocol, of the bundled libraries.
+pub const LIB_PREFIX: &str = "/_vendor/";
+
+/// Serves one bundled library to the diagram frame. `asset` looks up an embedded file and
+/// returns its bytes. Only the names in [`LIBRARIES`] are looked up, so nothing from the request
+/// reaches a file path. Tauri's resolver answers a missing file with `index.html` (and a MIME
+/// type guessed from the name asked for), so a hit must start the way the build writes every
+/// bundle: `var cortex<Name>=`, the global the frame reads.
+pub(crate) fn serve_library(
+    name: &str,
+    asset: impl FnOnce(&str) -> Option<Vec<u8>>,
+) -> tauri::http::Response<Vec<u8>> {
+    let builder = tauri::http::Response::builder();
+    let found = LIBRARIES
+        .iter()
+        .find(|known| **known == name)
+        .and_then(|known| asset(&format!("vendor/{known}")))
+        .filter(|bytes| bytes.starts_with(b"var cortex"));
+    match found {
+        Some(bytes) => builder
+            .status(200)
+            .header("Content-Type", "text/javascript; charset=utf-8")
+            // Not cached: the same address serves a newer library after an update, and reading
+            // it from the app's own files costs nothing.
+            .header("Cache-Control", "no-store")
+            .body(bytes)
+            .unwrap_or_default(),
+        None => builder
+            .status(404)
+            .header("Content-Type", "text/plain")
+            .body(b"No such library".to_vec())
+            .unwrap_or_default(),
+    }
+}
 
 /// The address, under the app protocol, of the page that draws Mermaid diagrams.
 pub const DIAGRAM_PAGE: &str = "_diagram";
 
-/// Draws the Mermaid code (or Marp slides) in its URL's fragment with Mermaid from the CDN mini apps may use, and
-/// tells the conversation its height. Runs sandboxed, with no access to the app.
+/// Draws the Mermaid code (or Marp slides) in its URL's fragment with the libraries bundled in the
+/// app, and tells the conversation its height. Runs sandboxed, with no access to the app and no
+/// network. A library is a classic script added only when a frame draws something of its kind
+/// (an ES module import would be a CORS request, which WebKitGTK refuses from the frame's opaque
+/// origin); the address is a path from the root (the frame's own address is `/_diagram/`), so it
+/// resolves on Windows' `http://cortexapp.localhost` too.
 const DIAGRAM_HTML: &str = r#"<!doctype html><html><head><meta charset="utf-8">
 <style>html,body{margin:0;background:transparent;font-family:system-ui,sans-serif}#out{display:flex;justify-content:center;padding:8px}#out svg{max-width:100%;height:auto}.err{color:#e5866d;font:12px ui-monospace,monospace;white-space:pre-wrap;padding:8px}</style>
 </head><body><div id="out"></div>
@@ -71,11 +129,22 @@ const bg = params.get('bg') || '';
 if (/^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i.test(bg)) document.documentElement.style.background = document.body.style.background = bg;
 document.documentElement.style.colorScheme = params.get('theme') === 'light' ? 'light' : 'dark';
 const out = document.getElementById('out');
+// One of the app's bundled libraries, by the global its script sets; a script that fails while
+// starting still fires `load`, so its error is what is reported.
+let scriptError = '';
+window.addEventListener('error', (e) => { scriptError = e.message || ''; });
+const library = (file, global) => new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = '/_vendor/' + file;
+  script.onload = () => window[global] ? resolve(window[global]) : reject(new Error(scriptError || 'the ' + file + ' library did not start'));
+  script.onerror = () => reject(new Error('the ' + file + ' library did not load'));
+  document.head.append(script);
+});
 const report = () => parent.postMessage({ diagramKey: key, height: Math.ceil(document.documentElement.scrollHeight) }, '*');
 try {
   if (params.get('kind') === 'marp') {
     // A Marp deck: every slide, scaled to the card's width, one under the other.
-    const { Marp } = await import('https://cdn.jsdelivr.net/npm/@marp-team/marp-core@4.0.0/+esm');
+    const { Marp } = await library('marp.js', 'cortexMarp');
     const { html, css } = new Marp({ html: false, math: false }).render(params.get('code') || '');
     const style = document.createElement('style');
     style.textContent = css + ' .marpit{width:100%} .marpit > svg{display:block;width:100%;height:auto;margin:0 0 10px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.35)}';
@@ -83,7 +152,7 @@ try {
     out.style.display = 'block';
     out.innerHTML = html;
   } else {
-    const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs');
+    const { mermaid } = await library('mermaid.js', 'cortexMermaid');
     mermaid.initialize({ startOnLoad: false, theme: params.get('theme') === 'light' ? 'default' : 'dark', securityLevel: 'strict' });
     const { svg } = await mermaid.render('diagram', params.get('code') || '');
     out.innerHTML = svg;
@@ -230,7 +299,8 @@ pub(in crate::chat) fn app_html(content: &str) -> String {
 }
 
 /// The page of an app's own window: the app in the same sandboxed frame as inside Cortex, so it
-/// gets no more access in a window than it has in a chat.
+/// gets no more access in a window than it has in a chat. No `allow-popups`: a new window could
+/// carry data to an outside address.
 pub(in crate::chat::toolkit) fn window_html(id: &str, title: &str, windows: bool) -> String {
     let base = if windows {
         "http://cortexapp.localhost"
@@ -243,7 +313,7 @@ pub(in crate::chat::toolkit) fn window_html(id: &str, title: &str, windows: bool
         .replace('>', "&gt;");
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title><style>html,body{{margin:0;height:100%;background:#fff}}iframe{{border:0;width:100%;height:100%;display:block}}</style></head>\
-         <body><iframe sandbox=\"allow-scripts allow-forms allow-modals allow-popups\" src=\"{base}/{id}/\"></iframe></body></html>"
+         <body><iframe sandbox=\"allow-scripts allow-forms allow-modals\" src=\"{base}/{id}/\"></iframe></body></html>"
     )
 }
 
@@ -278,11 +348,11 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
         .next()
         .unwrap_or_default();
     if id == DIAGRAM_PAGE {
-        // Mermaid diagrams from answers, drawn in the same sandbox as mini apps.
+        // Mermaid diagrams from answers, drawn in the same sandbox as mini apps, offline.
         return builder
             .status(200)
             .header("Content-Type", "text/html; charset=utf-8")
-            .header("Content-Security-Policy", APP_CSP)
+            .header("Content-Security-Policy", DIAGRAM_CSP)
             .body(DIAGRAM_HTML.as_bytes().to_vec())
             .unwrap_or_default();
     }
@@ -588,6 +658,101 @@ mod tests {
         assert!(app_html("<p>hi</p>").contains("<body><p>hi</p></body>"));
     }
 
+    /// One directive of a policy, without its name.
+    fn directive<'a>(csp: &'a str, name: &str) -> &'a str {
+        csp.split(';')
+            .map(str::trim)
+            .find_map(|d| d.strip_prefix(name).filter(|rest| rest.starts_with(' ')))
+            .unwrap_or_else(|| panic!("no {name} in {csp}"))
+            .trim()
+    }
+
+    #[test]
+    fn the_app_policy_has_no_outbound_network() {
+        assert_eq!(directive(APP_CSP, "connect-src"), "'none'");
+        assert_eq!(directive(APP_CSP, "frame-src"), "'none'");
+        assert_eq!(directive(APP_CSP, "form-action"), "'none'");
+        // Images and media only from the app's own files, `data:` and `blob:`.
+        for name in ["img-src", "media-src"] {
+            for source in directive(APP_CSP, name).split_whitespace() {
+                assert!(
+                    ["cortexapp:", "http://cortexapp.localhost", "data:", "blob:"]
+                        .contains(&source),
+                    "{name}: {source}"
+                );
+            }
+        }
+        // Published libraries still load.
+        assert!(directive(APP_CSP, "script-src").contains("https://cdn.jsdelivr.net"));
+        // The same policy is what an app is served with.
+        let dir = tempfile::tempdir().unwrap();
+        let app = write_kind(
+            dir.path(),
+            "c",
+            None,
+            None,
+            "<p>x</p>",
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let served = serve(dir.path(), &format!("/{}/", app.id));
+        assert_eq!(served.headers()["Content-Security-Policy"], APP_CSP);
+    }
+
+    #[test]
+    fn the_diagram_page_has_its_own_closed_policy() {
+        let page = serve(Path::new("/nonexistent"), "/_diagram");
+        assert_eq!(page.status(), 200);
+        let csp = page.headers()["Content-Security-Policy"].to_str().unwrap();
+        assert_eq!(csp, DIAGRAM_CSP);
+        assert_eq!(directive(csp, "default-src"), "'none'");
+        assert_eq!(directive(csp, "connect-src"), "'none'");
+        assert_eq!(
+            directive(csp, "script-src"),
+            "cortexapp: http://cortexapp.localhost 'unsafe-inline'"
+        );
+        assert!(!csp.contains("https:") && !csp.contains("https://"));
+    }
+
+    #[test]
+    fn the_diagram_page_loads_libraries_from_the_app() {
+        assert!(!DIAGRAM_HTML.contains("https://"));
+        assert!(!DIAGRAM_HTML.contains("http://"));
+        for name in LIBRARIES {
+            assert!(DIAGRAM_HTML.contains(&format!("library('{name}'")));
+            assert!(DIAGRAM_HTML.contains(&format!("'{LIB_PREFIX}' + file")));
+        }
+    }
+
+    #[test]
+    fn only_known_libraries_are_served() {
+        let js = |path: &str| Some(format!("var cortexLib=1;//{path}").into_bytes());
+        let ok = serve_library("mermaid.js", js);
+        assert_eq!(ok.status(), 200);
+        assert_eq!(ok.body(), b"var cortexLib=1;//vendor/mermaid.js");
+        assert_eq!(
+            ok.headers()["Content-Type"],
+            "text/javascript; charset=utf-8"
+        );
+        assert_eq!(ok.headers()["Cache-Control"], "no-store");
+        assert_eq!(serve_library("marp.js", js).status(), 200);
+        for name in [
+            "../x",
+            "other.js",
+            "",
+            "vendor/mermaid.js",
+            "mermaid.js/",
+            "mermaid.mjs",
+        ] {
+            assert_eq!(serve_library(name, js).status(), 404, "{name}");
+        }
+        // A missing bundle comes back from Tauri's resolver as index.html: still a miss.
+        let html = |_: &str| Some(b"<!doctype html>".to_vec());
+        assert_eq!(serve_library("mermaid.js", html).status(), 404);
+        assert_eq!(serve_library("mermaid.js", |_| None).status(), 404);
+    }
+
     #[test]
     fn canvases_keep_versions_and_titles() {
         let dir = tempfile::tempdir().unwrap();
@@ -633,9 +798,10 @@ mod tests {
     }
 
     #[test]
-    fn an_app_window_frames_the_app_in_the_sandbox() {
+    fn an_app_window_frames_the_app_without_popups() {
         let page = window_html("abc", "Tip <calc>", false);
-        assert!(page.contains(r#"sandbox="allow-scripts allow-forms allow-modals allow-popups""#));
+        assert!(page.contains(r#"sandbox="allow-scripts allow-forms allow-modals""#));
+        assert!(!page.contains("allow-popups"));
         assert!(page.contains(r#"src="cortexapp://localhost/abc/""#));
         assert!(page.contains("<title>Tip &lt;calc&gt;</title>"));
         assert!(!page.contains("allow-same-origin"));

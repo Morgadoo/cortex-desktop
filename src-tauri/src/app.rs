@@ -110,6 +110,14 @@ fn serve_app_uri(
             Err(_) => failed(),
         };
     }
+    // Mermaid and Marp for the diagram frame, from the app's own embedded files.
+    if let Some(name) = request.uri().path().strip_prefix(chat::canvas::LIB_PREFIX) {
+        return chat::canvas::serve_library(name, |path| {
+            app.asset_resolver()
+                .get(path.to_string())
+                .map(|asset| asset.bytes)
+        });
+    }
     match crate::settings::get_config_dir(app) {
         Ok(dir) => match request.uri().path().strip_prefix("/sandbox/") {
             Some(rest) => chat::sandbox::serve_range(
