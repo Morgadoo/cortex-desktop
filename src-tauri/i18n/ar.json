@@ -2668,5 +2668,10 @@
  "Welcome": "الترحيب",
  "Welcome to Cortex": "مرحبًا بك في Cortex",
  "Where do I get a key?": "من أين أحصل على مفتاح؟",
- "Where will you use the assistant most? This only changes the suggestions you see.": "أين ستستخدم المساعد أكثر؟ هذا يغيّر الاقتراحات التي تراها فقط."
+ "Where will you use the assistant most? This only changes the suggestions you see.": "أين ستستخدم المساعد أكثر؟ هذا يغيّر الاقتراحات التي تراها فقط.",
+ "Saved as PDF.": "حُفظ بصيغة PDF.",
+ "Saved as Word.": "حُفظ بصيغة Word.",
+ "Some characters could not be written in the PDF. Export to Word to keep them.": "تعذّرت كتابة بعض الأحرف في ملف PDF. صدّر إلى Word للاحتفاظ بها.",
+ "Word (.docx)": "Word (.docx)",
+ "PDF": "PDF"
 }

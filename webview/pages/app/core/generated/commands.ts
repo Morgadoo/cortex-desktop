@@ -97,6 +97,7 @@ export type Command =
   | 'chat_export_conversation'
   | 'chat_export_conversation_json'
   | 'chat_export_diagnostics'
+  | 'chat_export_document'
   | 'chat_export_skill_catalog'
   | 'chat_extraction'
   | 'chat_favicon'

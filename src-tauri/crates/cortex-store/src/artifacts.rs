@@ -21,8 +21,9 @@ mod blobs;
 use std::path::{Path, PathBuf};
 
 use cortex_artifacts::{
-    Actor, AiGenerated, ArtifactType, Asset, Change, ContentHash, ContentPath, Envelope, MediaType,
-    NewArtifact, Origin, OwnerId, Saved, Source, StoreKind, Timestamp, Tree, Uuid7, Version,
+    Actor, AiGenerated, ArtifactType, Asset, Change, ContentHash, ContentPath, Envelope, Export,
+    ExportPath, MediaType, NewArtifact, Origin, OwnerId, Saved, Slug, Source, StoreKind, Timestamp,
+    Tree, Uuid7, Version,
 };
 
 use crate::error::StoreError;
@@ -63,6 +64,20 @@ pub struct Save {
     pub message: Option<String>,
     /// A new title; a title change alone updates the manifest without adding a version.
     pub title: Option<String>,
+}
+
+/// A file made from one version (a DOCX, a PDF) to record in the envelope's `exports`.
+#[derive(Clone, Debug)]
+pub struct NewExport {
+    /// `docx`, `pdf`…
+    pub format: Slug,
+    /// Where the copy is kept; a fixed name per format, so a sealed store shows no title.
+    pub path: ExportPath,
+    pub media_type: MediaType,
+    pub bytes: Vec<u8>,
+    pub tool: Option<String>,
+    /// The version that was rendered, which need not be the head by the time it is recorded.
+    pub from_version: Uuid7,
 }
 
 /// A folder of artifacts and its blobs.
@@ -254,6 +269,37 @@ impl ArtifactStore {
         }
         settings_file::write_json(&manifest, self.storage(), &envelope)?;
         Ok((envelope, saved))
+    }
+
+    /// Keeps a copy of an export under the artifact's `exports/` and records it in `exports`,
+    /// replacing an earlier export at the same path, so exporting again never grows the list.
+    /// The record names the version it was made from: a later save leaves it out of date.
+    pub fn record_export(&self, id: &Uuid7, export: NewExport) -> Result<Envelope, StoreError> {
+        let folder = self.folder(id).ok_or_else(|| not_found(id))?;
+        let manifest = folder.join(MANIFEST);
+        let _one_writer = crate::file_lock::hold(&manifest);
+        let mut envelope = read_manifest(&manifest)?;
+        let entry = Export {
+            format: export.format,
+            path: export.path,
+            media_type: export.media_type,
+            from_version: export.from_version,
+            content_hash: Some(ContentHash::of(&export.bytes)),
+            tool: export.tool,
+            created: Timestamp::now(),
+        };
+        let mut exports = envelope.exports.take().unwrap_or_default();
+        exports.retain(|e| e.path != entry.path);
+        exports.push(entry.clone());
+        envelope.exports = Some(exports);
+        envelope.validate().map_err(invalid)?;
+        blobs::write_atomically(
+            &under(&folder, entry.path.as_str()),
+            &export.bytes,
+            self.sealed(),
+        )?;
+        settings_file::write_json(&manifest, self.storage(), &envelope)?;
+        Ok(envelope)
     }
 
     /// The artifact's envelope.

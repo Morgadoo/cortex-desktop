@@ -124,6 +124,11 @@ tauri-plugin-single-instance = { version = "^2", features = ["deep-link"] }
 tauri-plugin-updater = "^2.14.1"
 rust_xlsxwriter = "0.102.0"
 calamine = "0.40.0"
+# Exporting a document: Markdown read with pulldown-cmark, written as Word with docx-rs (B10)
+# and as PDF with lopdf, which rig-core already builds.
+pulldown-cmark = { version = "0.13", default-features = false }
+docx-rs = { version = "0.4.22", default-features = false }
+lopdf = { version = "0.44", default-features = false }
 cortex-artifacts = { workspace = true }
 cortex-kernel = { workspace = true }
 cortex-retrieval = { workspace = true }

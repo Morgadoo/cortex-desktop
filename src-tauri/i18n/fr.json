@@ -2668,5 +2668,10 @@
  "Welcome": "Bienvenue",
  "Welcome to Cortex": "Bienvenue dans Cortex",
  "Where do I get a key?": "Où obtenir une clé ?",
- "Where will you use the assistant most? This only changes the suggestions you see.": "Où utiliserez-vous le plus l’assistant ? Cela ne change que les suggestions affichées."
+ "Where will you use the assistant most? This only changes the suggestions you see.": "Où utiliserez-vous le plus l’assistant ? Cela ne change que les suggestions affichées.",
+ "Saved as PDF.": "Enregistré en PDF.",
+ "Saved as Word.": "Enregistré en Word.",
+ "Some characters could not be written in the PDF. Export to Word to keep them.": "Certains caractères n’ont pas pu être écrits dans le PDF. Exportez en Word pour les conserver.",
+ "Word (.docx)": "Word (.docx)",
+ "PDF": "PDF"
 }
