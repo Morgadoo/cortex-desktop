@@ -229,6 +229,15 @@ const SETTINGS: &[SettingDef] = &[
         "sync devices encrypted syncthing dropbox icloud nextcloud onedrive passphrase other computer",
         Group,
     ),
+    // The first-run welcome again (R2.9): where you work, a service, your profile.
+    setting(
+        "set-up-again",
+        Some(Profile),
+        Advanced,
+        "Welcome",
+        "welcome set up again first run onboarding wizard start over",
+        Action,
+    ),
     setting(
         "language",
         Some(Appearance),

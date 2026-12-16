@@ -6,6 +6,8 @@
 - [x] 1.2 Rust tests: basic sections exactly the four, exactly 15 basic settings by id, no basic setting in an advanced section, only the switch without a section, every section used; earlier tests kept
 - [x] 1.3 Export `SettingId` (union of ids) into `core/generated/settings.ts`; run `LC_ALL=C bash scripts/generate-types.sh`
 
+- [x] 1.4 After rebasing on R2.9: its "Set up again" card becomes the advanced setting `set-up-again` of Profile, with its card in `CARDS` (`CardContext.close()` closes Settings first)
+
 ## 2. Cards registry
 
 - [x] 2.1 Section modules export their cards (`profileCards`, `providerCards`, `audioCards`, `permissionCards`, `generalCards`, `appearanceCards`) instead of `render…` functions; shared data through `ctx.once`

@@ -24,7 +24,7 @@ export const CARDS: Record<SettingId, Card> = {
 };
 
 /** A context for one drawing: shared data is loaded once, `redraw` draws everything again. */
-export function cardContext(redraw: () => void): CardContext {
+export function cardContext(redraw: () => void, close: () => void): CardContext {
   const loaded = new Map<string, Promise<unknown>>();
   return {
     once<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -36,6 +36,7 @@ export function cardContext(redraw: () => void): CardContext {
       return pending as Promise<T>;
     },
     redraw,
+    close,
   };
 }
 

@@ -71,7 +71,7 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       changed();
       levelChanged();
     };
-    const renderFoot = () => void drawCard('show-advanced-options', cardContext(levelChanged)).then((drawn) => clear(foot, ...[drawn].flat()));
+    const renderFoot = () => void drawCard('show-advanced-options', cardContext(levelChanged, close)).then((drawn) => clear(foot, ...[drawn].flat()));
 
     const renderNav = () => {
       clear(list);
@@ -143,7 +143,7 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       body.append(content);
       const ctx = cardContext(() => {
         if (token === drawing) void renderBody();
-      });
+      }, close);
       if (def.level === 'advanced') {
         // Opened from the search or a link while the switch is off.
         if (!advanced()) content.append(advancedHeading());

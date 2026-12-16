@@ -155,7 +155,7 @@ export async function profilesCard(providers: Provider[]): Promise<HTMLElement> 
   return card(h('h3', {}, 'Model profiles'), h('p', { class: 'muted' }, 'Which model Fast, Balanced and Smart use. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.'), body);
 }
 
-/** Advanced: the first-run welcome again (pages/welcome.ts), from its first step. */
+/** The first-run welcome again (pages/welcome.ts), from its first step; an advanced card of Profile. */
 function welcomeCard(closeSettings: () => void): HTMLElement {
   return card(
     h('h3', {}, 'Welcome'),
@@ -281,4 +281,5 @@ export const providerCards = {
   'acp-agents': acpCard,
   'web-search': searchCard,
   'semantic-search': embeddingCard,
+  'set-up-again': (ctx) => welcomeCard(ctx.close),
 } satisfies Cards;

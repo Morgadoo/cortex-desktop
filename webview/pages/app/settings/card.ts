@@ -14,6 +14,8 @@ export interface CardContext {
   once<T>(key: string, load: () => Promise<T>): Promise<T>;
   /** Draws the section again, for a choice that changes how the others look (the theme). */
   redraw(): void;
+  /** Closes Settings, for a card that leads somewhere else (the welcome). */
+  close(): void;
 }
 
 /** A setting's card, or the setting whose card draws it as one of its rows. */

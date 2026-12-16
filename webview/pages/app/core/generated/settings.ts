@@ -10,6 +10,7 @@ export type SettingId =
   | "suggest-follow-ups"
   | "autocomplete-as-you-type"
   | "sync-between-devices"
+  | "set-up-again"
   | "language"
   | "theme"
   | "readability"
@@ -212,6 +213,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "sync devices encrypted syncthing dropbox icloud nextcloud onedrive passphrase other computer",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "set-up-again",
+      section: "profile",
+      level: "advanced",
+      label: "Welcome",
+      keywords: "welcome set up again first run onboarding wizard start over",
+      value: {
+        type: "action"
       }
     },
     {

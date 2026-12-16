@@ -28,7 +28,7 @@ Where each setting goes (schema order is the drawing order inside a section and 
 
 | Section | Settings |
 |---|---|
-| Profile | **your-profile**, **notify-when-a-reply-is-ready**, **launch-at-startup**, suggest-follow-ups, autocomplete-as-you-type, sync-between-devices |
+| Profile | **your-profile**, **notify-when-a-reply-is-ready**, **launch-at-startup**, suggest-follow-ups, autocomplete-as-you-type, sync-between-devices, set-up-again *(R2.9's "Set up again": the welcome walks through where you work, a service and the profile, so it sits with the profile)* |
 | Appearance | **language**, **theme**, **readability**, **accent-colour**, background-and-palette, material, emoji, voice-orb-colour, clock |
 | Model | **providers-and-api-keys**, **built-in-models**, **speech-to-text**, **text-to-speech**, model-profiles, backup-model, images-and-voice, defaults-for-every-chat, voice-conversation, wake-word |
 | Privacy | **files**, **privacy-filter**, **your-data**, uploaded-files, shared-links, encrypt-data, storage-and-backups, new-chats-are-temporary |
@@ -45,6 +45,7 @@ That is 3 + 4 + 4 + 3 + 1 = **15 basic settings**, the canonical "cerca de 15", 
 - **Voice in Model (B8)**: speech to text and text to speech are basic; voice conversation and the wake word are advanced cards of Model; dictation anywhere is a shortcut (§3.5, "Atalhos e teclado").
 - **Terminal stays advanced** (§1.5 "Avançado → Ferramentas e acesso", R2.1's level). §3.5's basic "pedir antes de executar comandos" is not a setting: every command asks unless allowed, whatever the switch.
 - **Built-in models stay basic** (§1.5 "Essencial → Modelo → No computador (privado)"): it is how "Privado (no computador)" gets a model.
+- **R2.9's welcome card ("Set up again")** was drawn in Providers & models with the switch on; it becomes the advanced setting `set-up-again` of Profile. Its card closes Settings before opening the welcome, so `CardContext` also carries `close()`.
 - **Sync goes to Profile, the rest of the old Profile's data cards to Privacy** (§1.5 destinations). **Clock and voice orb colour go to Appearance** (advanced; their removal is R8).
 - The connectors (web search, MCP, OpenAPI, calendars, messengers) wait in "Connections" for R2.8 to move them to the Ligações hub.
 
