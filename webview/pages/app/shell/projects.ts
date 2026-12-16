@@ -14,7 +14,7 @@ export function renderProjects(): HTMLElement {
   add.addEventListener('click', async () => {
     const name = await promptText('New project', '', 'Project name');
     if (!name) return;
-    state.projects = await api.saveProject({ id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, shareChats: false });
+    state.projects = await api.saveProject({ id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, shareChats: true });
     changed();
   });
   const section = h('div', { class: 'sidebar-section' }, sectionHeading('Projects', add));
