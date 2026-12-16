@@ -27,4 +27,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Run CONTRIBUTING.md "Before you push" (typecheck, lint, build:webview, check:i18n, test, cargo fmt/clippy/test, check-layers, check-statics, measure-plan, generate-commands) and `bash scripts/openspec.sh validate library-page --strict`
+- [x] 6.1 Run CONTRIBUTING.md "Before you push" (typecheck, lint, build:webview, check:i18n, test, cargo fmt/clippy/test, check-layers, check-statics, measure-plan, generate-commands) and `bash scripts/openspec.sh validate library-page --strict`
