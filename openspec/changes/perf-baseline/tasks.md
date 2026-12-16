@@ -21,7 +21,7 @@
 ## 4. Linux journey
 
 - [ ] 4.1 Add `e2e/user-journeys/perf.py` and a `perf` case in `run.sh` that needs no provider file; write the median of three replays to `$OUT/perf.json`; verify `e2e/user-journeys/run.sh perf` produces the file
-- [ ] 4.2 Add the `perf` row to the journey table in `e2e/user-journeys/README.md`
+- [x] 4.2 Add the `perf` row to the journey table in `e2e/user-journeys/README.md`
 
 ## 5. Baseline and budget
 

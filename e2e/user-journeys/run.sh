@@ -8,11 +8,14 @@
 #               coming back after the app is killed mid-answer
 #   adapt       what the user says about themselves in one chat is remembered, shown to them, and
 #               used in the next chat without being said again
+#   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
+#               answer replayed three times, the median written to $OUT/perf.json; no model
 #
-#   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh [checklist|multitask|adapt|all]
+#   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh [checklist|multitask|adapt|perf|all]
+#   e2e/user-journeys/run.sh perf
 #
 # CORTEX_TEST_PROVIDERS is a chat/providers.json naming the model to use (its defaultModel); the
-# key goes in the provider's usual environment variable. Each run starts from an empty profile in
+# key goes in the provider's usual environment variable. `perf` needs neither. Each run starts from an empty profile in
 # a temporary folder; screenshots and results go to $OUT (default: e2e/user-journeys/out).
 #
 # Needs: xvfb-run, dbus-launch, WebKitWebDriver (webkit2gtk-driver), tauri-driver
@@ -23,7 +26,9 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 which="${1:-all}"
-: "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}"
+if [ "$which" != perf ]; then
+    : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}"
+fi
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
 OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
@@ -40,7 +45,7 @@ profile() {
     local dir="$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop"
     mkdir -p "$dir/chat"
     echo '{"updateChecks":false}' > "$dir/diagnostics.json"
-    cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json"
+    if [ -n "${CORTEX_TEST_PROVIDERS:-}" ]; then cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json"; fi
 }
 
 export WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1
@@ -78,6 +83,12 @@ if [ "$which" = adapt ] || [ "$which" = all ]; then
     profile
     start_driver
     python3 "$here/adapt.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver
+fi
+if [ "$which" = perf ] || [ "$which" = all ]; then
+    profile
+    start_driver
+    python3 "$here/perf.py" "$OUT" light | tee -a "$OUT/summary.txt" || status=1
     stop_driver
 fi
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi
