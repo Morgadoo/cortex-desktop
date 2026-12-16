@@ -23,8 +23,9 @@ use serde::{Deserialize, Serialize};
 pub const PORT: u16 = 8485;
 /// A conversation page: it loads nothing and runs no script.
 const CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-/// A mini app: its own inline script and styles run, but it reaches nothing over the network.
-const APP_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+/// A mini app: its own inline script and styles run, but it reaches nothing over the network,
+/// and closes the same channels as an app inside Cortex (`canvas::APP_CSP`).
+const APP_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -331,6 +332,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn shared_apps_cannot_frame_or_post() {
+        let directives: Vec<&str> = APP_CSP.split(';').map(str::trim).collect();
+        for closed in [
+            "connect-src 'none'",
+            "form-action 'none'",
+            "frame-src 'none'",
+            "img-src data: blob:",
+            "media-src data: blob:",
+        ] {
+            assert!(
+                directives.contains(&closed),
+                "{closed} missing from {APP_CSP}"
+            );
+        }
+        assert!(!APP_CSP.contains("https:"));
+    }
 
     #[test]
     fn tokens_are_strict() {

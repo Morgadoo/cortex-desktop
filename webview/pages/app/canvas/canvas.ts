@@ -42,12 +42,15 @@ export function openAppWindow(id: string) {
   void call('chat_open_app_window', { id }).catch(shown);
 }
 
-/** A sandboxed frame running a mini app: scripts run, but it has its own origin and no IPC. */
+/**
+ * A sandboxed frame running a mini app: scripts run, but it has its own origin and no IPC. No
+ * `allow-popups`: a new window could carry the app's data to an outside address.
+ */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
   return h('iframe', {
     class: 'app-frame',
     src: appUrl(id, version),
-    sandbox: 'allow-scripts allow-forms allow-modals allow-popups',
+    sandbox: 'allow-scripts allow-forms allow-modals',
     title: 'Mini app',
   });
 }

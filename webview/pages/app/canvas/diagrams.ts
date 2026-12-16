@@ -1,7 +1,8 @@
 /**
- * Mermaid diagrams in answers, as Vibe's canvas previews them. The page itself loads no
- * scripts from the web, so each diagram is drawn in the mini-app sandbox, which may load Mermaid
- * from its CDN; the frame reports its height so it fits the diagram.
+ * Mermaid diagrams in answers, as Vibe's canvas previews them. Each diagram is drawn in a
+ * sandboxed frame that loads Mermaid (or Marp) from the app's own files, so third-party rendering
+ * code never runs in this page and diagrams draw without Internet; the frame reports its height
+ * so it fits the diagram.
  */
 import { appUrl } from './app-files';
 import { h } from '../ui/h';
