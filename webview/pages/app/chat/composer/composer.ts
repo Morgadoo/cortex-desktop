@@ -345,6 +345,7 @@ export class Composer {
       }
       text += `\n\n<attachment name="${file.name}">\n${file.text}\n</attachment>`;
     }
+    // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
     if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.map((n) => `"${n}"`).join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
     const images = this.attachments.flatMap((a) => (a.image ? [a.image] : []));
     // Sent text is no longer a draft (sending from home moves to the new chat right away).

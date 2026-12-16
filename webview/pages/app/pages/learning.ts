@@ -4,6 +4,7 @@ import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
+import { plural } from '../core/plural';
 
 /** Learning on its own (learning.rs): a weekly knowledge review, and skills from agents' work. */
 export function learningRows(): HTMLElement {
@@ -202,7 +203,16 @@ function artifactRows(): HTMLElement {
               h(
                 'div',
                 { class: 'setting-row' },
-                h('div', {}, h('strong', {}, a.id), h('small', { class: 'muted' }, `${a.kind === 'skill' ? 'Skill' : 'Tool'}, ${a.status}, used ${a.used} times`)),
+                h(
+                  'div',
+                  {},
+                  h('strong', {}, a.id),
+                  h(
+                    'small',
+                    { class: 'muted' },
+                    a.kind === 'skill' ? plural(a.used, { one: 'Skill, {1}, used {0} time', other: 'Skill, {1}, used {0} times' }, a.status) : plural(a.used, { one: 'Tool, {1}, used {0} time', other: 'Tool, {1}, used {0} times' }, a.status)
+                  )
+                ),
                 h(
                   'label',
                   { class: 'row-gap' },

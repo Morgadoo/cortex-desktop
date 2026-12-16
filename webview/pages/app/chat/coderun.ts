@@ -7,6 +7,7 @@ import { fileSize } from '../core/format';
 import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
 import { openArtifact } from '../canvas/artifact-panel';
+import { plural } from '../core/plural';
 
 interface RunReport {
   language: string;
@@ -18,6 +19,9 @@ interface RunReport {
   files: { name: string; bytes: number; new: boolean }[];
   isolated: boolean;
 }
+
+/** An image being made, by how many were asked for. */
+const CREATING = { one: 'Creating an image…', other: 'Creating {0} images…' };
 
 const LANGUAGE_NAMES: Record<string, string> = { python: 'Python', javascript: 'JavaScript', bash: 'Bash' };
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -56,7 +60,7 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
   const count = typeof part.arguments.count === 'number' ? part.arguments.count : 1;
   let body: HTMLElement;
   if (running) {
-    body = h('div', { class: 'image-wait' }, h('span', { class: 'dots' }), count > 1 ? `Creating ${count} images…` : 'Creating the image…');
+    body = h('div', { class: 'image-wait' }, h('span', { class: 'dots' }), plural(count, CREATING));
   } else if (files.length) {
     const imgs = files.map((file, i) => {
       const url = workspaceUrl(conversationId, file);
@@ -81,7 +85,7 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
   return h(
     'div',
     { class: 'canvas-step' },
-    h('div', { class: 'canvas-label' }, running ? (count > 1 ? `Creating ${count} images…` : 'Creating an image…') : part.isError ? 'Could not create the image' : files.length > 1 ? `Created ${files.length} images` : 'Created an image'),
+    h('div', { class: 'canvas-label' }, running ? plural(count, CREATING) : part.isError ? 'Could not create the image' : plural(Math.max(1, files.length), { one: 'Created an image', other: 'Created {0} images' })),
     h('div', { class: 'image-card' }, body, h('div', { class: 'image-caption' }, h('span', { class: 'muted' }, prompt), copy))
   );
 }

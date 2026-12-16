@@ -14,6 +14,7 @@ import { composer } from './composer/current';
 import { viewCache } from './views';
 import { showAdvanced } from '../core/prefs';
 import { type EntryId, visible } from './simple-mode';
+import { plural } from '../core/plural';
 
 /**
  * A conversation's ⋯ menu, from its title in the chat or its row in the sidebar. Simple mode
@@ -328,12 +329,12 @@ export function selectMessages(conversationId: string) {
       'Delete',
       async () => {
         const indices = chosen().map((t) => Number(t.dataset.index));
-        if (!(await confirmDialog(`Delete ${indices.length === 1 ? 'this message' : `${indices.length} messages`}?`, 'Each message goes with the question or answer it belongs to, and any other versions of them.', 'Delete'))) return;
+        if (!(await confirmDialog(plural(indices.length, { one: 'Delete this message?', other: 'Delete {0} messages?' }), 'Each message goes with the question or answer it belongs to, and any other versions of them.', 'Delete'))) return;
         try {
           const n = await call<number>('chat_delete_exchanges', { id: conversationId, indices });
           exit();
           await reported(viewCache.chat?.refresh(false));
-          toast(`Deleted ${n} ${n === 1 ? 'exchange' : 'exchanges'}.`);
+          toast(plural(n, { one: 'Deleted {0} exchange.', other: 'Deleted {0} exchanges.' }));
         } catch {
           // Already shown.
         }

@@ -22,7 +22,7 @@ Every sentence the interface shows SHALL come from one catalog entry, with `{0}`
 - **THEN** the label reads "Versão 2 de 3"
 
 ### Requirement: Counts use each language's plural forms
-Text with a count SHALL be written as a pair of English sentences (one, other), and each bundled language SHALL translate the pair as one plural expression whose branch is chosen with that language's plural rules (`Intl.PluralRules`), with every form the language needs (Arabic: zero, one, two, few, many, other).
+Text with a count SHALL be written as a pair of English sentences (one, other), and each bundled language SHALL translate its plural sentence as one plural expression whose branch is chosen with that language's plural rules (`Intl.PluralRules`), with every form the language needs (Arabic: zero, one, two, few, many, other).
 
 #### Scenario: One tool and several tools in Portuguese
 - **WHEN** the interface is in Portuguese and an answer's activity line counts 1 command and 3 searches
@@ -38,7 +38,7 @@ Text with a count SHALL be written as a pair of English sentences (one, other), 
 
 #### Scenario: Days ago
 - **WHEN** a recent file was used 1 day ago, or 4 days ago
-- **THEN** it reads "yesterday", or the language's form of "{0} days ago" for 4
+- **THEN** it reads "Yesterday", or the language's form of "{0} days ago" for 4
 
 ### Requirement: The i18n check rejects sentences built from pieces
 `npm run check:i18n` SHALL fail when interface text in the page's source is joined with `+`, ends a word with a conditional suffix, is picked by comparing a count with 1, inserts words picked by a condition into a sentence, or splits a sentence across call arguments, naming the file, line and rule. A line SHALL be exempt only with an `i18n-ok:` comment giving a reason.

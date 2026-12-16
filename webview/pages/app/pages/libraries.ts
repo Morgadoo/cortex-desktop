@@ -8,6 +8,7 @@ import { modalHeader } from '../ui/ui';
 import { choice, json } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import { openConnections } from '../core/connections';
+import { plural } from '../core/plural';
 
 interface Doc {
   id: string;
@@ -227,7 +228,12 @@ export class LibrariesPage {
       try {
         const r = await call<{ added: number; skipped: string[] } | null>('chat_import_archive', { libraryId: lib.id });
         if (r) {
-          toast(`Added ${r.added} ${r.added === 1 ? 'page' : 'pages'}${r.skipped.length ? `; ${r.skipped.length} left out (${r.skipped.slice(0, 2).join('; ')})` : ''}.`, r.added ? 'info' : 'error');
+          toast(
+            r.skipped.length
+              ? plural(r.added, { one: 'Added {0} page; {1} left out ({2}).', other: 'Added {0} pages; {1} left out ({2}).' }, r.skipped.length, r.skipped.slice(0, 2).join('; '))
+              : plural(r.added, { one: 'Added {0} page.', other: 'Added {0} pages.' }),
+            r.added ? 'info' : 'error'
+          );
         }
       } catch {
         // Already shown.
@@ -305,7 +311,7 @@ export class LibrariesPage {
         { class: 'doc-row' },
         icon('plug', 16),
         h('span', { class: 'doc-name', dataset: { connector: id } }, id),
-        h('span', { class: 'muted' }, `${count} ${count === 1 ? 'document' : 'documents'}`),
+        h('span', { class: 'muted' }, plural(count, { one: '{0} document', other: '{0} documents' })),
         h(
           'button',
           {
@@ -551,7 +557,7 @@ export class LibrariesPage {
       h(
         'div',
         { class: 'menu' },
-        h('div', { class: 'menu-heading' }, ids.length > 1 ? `Move ${ids.length} documents to` : 'Move to'),
+        h('div', { class: 'menu-heading' }, plural(ids.length, { one: 'Move to', other: 'Move {0} documents to' })),
         others.map((l) =>
           h(
             'button',

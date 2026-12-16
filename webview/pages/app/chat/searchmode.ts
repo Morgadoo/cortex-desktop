@@ -12,6 +12,7 @@ import { navigate, state } from '../core/state';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { composer } from './composer/current';
 import { flag } from '../core/prefs';
+import { type PluralForms, plural } from '../core/plural';
 
 interface Card {
   kind: 'library' | 'knowledge' | 'chat' | 'web';
@@ -26,6 +27,14 @@ const KIND: Record<Card['kind'], [string, string]> = {
   knowledge: ['book', 'Knowledge'],
   chat: ['chat', 'Chat'],
   web: ['globe', 'Web'],
+};
+
+/** How many results of each kind, in the line above them. */
+const FOUND: Record<Card['kind'], PluralForms> = {
+  library: { one: '{0} library result', other: '{0} library results' },
+  knowledge: { one: '{0} knowledge result', other: '{0} knowledge results' },
+  chat: { one: '{0} chat', other: '{0} chats' },
+  web: { one: '{0} web result', other: '{0} web results' },
 };
 
 const searchWeb = flag('cortex.searchWeb', true);
@@ -88,7 +97,7 @@ export function openSearchMode(initial = '') {
         const r = await invoke<{ cards: Card[]; notes: string[] }>('chat_search_everything', { query, web });
         cards = r.cards;
         const counts = (['library', 'knowledge', 'chat', 'web'] as const).map((k) => [k, cards.filter((c) => c.kind === k).length] as const).filter(([, n]) => n);
-        clear(status, cards.length ? counts.map(([k, n]) => `${n} ${KIND[k][1].toLowerCase()}`).join(' · ') : 'Nothing found.', r.notes.length ? h('div', {}, r.notes.join(' ')) : null);
+        clear(status, cards.length ? counts.flatMap(([k, n], i) => [i ? ' · ' : '', h('span', {}, plural(n, FOUND[k]))]) : 'Nothing found.', r.notes.length ? h('div', {}, r.notes.join(' ')) : null);
         actions.hidden = !cards.length;
         clear(
           grid,

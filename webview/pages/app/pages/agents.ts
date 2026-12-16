@@ -13,6 +13,7 @@ import { button, modalHeader, switchInput } from '../ui/ui';
 import { openAgentMarket } from './agent-market';
 import { agentName, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
+import { plural } from '../core/plural';
 
 /** Tools an agent can be given, by the name the engine matches. */
 const TOOL_CHOICES: { id: string; label: string }[] = [
@@ -561,7 +562,7 @@ export class AgentsPage {
             'div',
             { class: 'agent-card-foot' },
             h('span', { class: `status-badge ${busy ? 'warn' : 'ok'}` }, busy ? 'Working' : 'Idle'),
-            h('span', { class: 'muted' }, `${runs.length} ${runs.length === 1 ? 'conversation' : 'conversations'}`),
+            h('span', { class: 'muted' }, plural(runs.length, { one: '{0} conversation', other: '{0} conversations' })),
             spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,
             unread ? h('span', { class: 'badge' }, `${unread} new`) : null
           )

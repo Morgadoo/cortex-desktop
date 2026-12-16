@@ -13,6 +13,7 @@ import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
 import { argumentHint, toolLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
+import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity } from './simple-mode';
 
 /**
@@ -112,9 +113,7 @@ function renderResults(results: { heading: string; rows: ResultRow[] }): HTMLEle
   return h(
     'div',
     { class: 'results-card' },
-    results.heading
-      ? h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted' }, `${results.rows.length} ${results.rows.length === 1 ? 'result' : 'results'}`))
-      : null,
+    results.heading ? h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted' }, plural(results.rows.length, RESULTS))) : null,
     shown.map((row) =>
       h(
         row.href ? 'a' : 'div',
@@ -128,17 +127,19 @@ function renderResults(results: { heading: string; rows: ResultRow[] }): HTMLEle
   );
 }
 
+const RESULTS = { one: '{0} result', other: '{0} results' };
+
 /** How a run of the same tool reads, by count. */
-const RUN_LABELS: Record<string, (n: number) => string> = {
-  browser__navigate: (n) => `Browsed ${n} pages`,
-  browser__fetch: (n) => `Fetched ${n} pages`,
-  web_search: (n) => `Searched the web · ${n} queries`,
-  filesystem__fs_read: (n) => `Read ${n} files`,
-  filesystem__fs_search: (n) => `Searched files · ${n} searches`,
-  filesystem__fs_write: (n) => `Wrote ${n} files`,
-  filesystem__fs_edit: (n) => `Edited ${n} files`,
-  bash__run: (n) => `Ran ${n} commands`,
-  remember: (n) => `Saved ${n} facts to knowledge`,
+const RUN_LABELS: Record<string, PluralForms> = {
+  browser__navigate: { one: 'Browsed {0} page', other: 'Browsed {0} pages' },
+  browser__fetch: { one: 'Fetched {0} page', other: 'Fetched {0} pages' },
+  web_search: { one: 'Searched the web · {0} query', other: 'Searched the web · {0} queries' },
+  filesystem__fs_read: { one: 'Read {0} file', other: 'Read {0} files' },
+  filesystem__fs_search: { one: 'Searched files · {0} search', other: 'Searched files · {0} searches' },
+  filesystem__fs_write: { one: 'Wrote {0} file', other: 'Wrote {0} files' },
+  filesystem__fs_edit: { one: 'Edited {0} file', other: 'Edited {0} files' },
+  bash__run: { one: 'Ran {0} command', other: 'Ran {0} commands' },
+  remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
 };
 
 /** One table row per call: the page or file it touched, or the query and its top hits. */
@@ -147,7 +148,7 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
   const status = running ? h('span', { class: 'step-icon spin inline' }, icon('wait', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'failed') : null;
   if (results?.heading) {
     return [
-      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted' }, `${results.rows.length} results`)),
+      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted' }, plural(results.rows.length, RESULTS))),
       ...results.rows
         .slice(0, 3)
         .map((row) =>
@@ -181,7 +182,8 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const label = toolLabel(first.name);
   const running = live && run.some((p) => p.output === null);
   const failed = run.filter((p) => p.isError).length;
-  const title = RUN_LABELS[first.name]?.(run.length) ?? `${label.connector ? `${label.connector} · ` : ''}${label.action} ×${run.length}`;
+  const forms = RUN_LABELS[first.name];
+  const title = forms ? plural(run.length, forms) : `${label.connector ? `${label.connector} · ` : ''}${label.action} ×${run.length}`;
   const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
     raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
@@ -299,14 +301,8 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
         'span',
         { class: 'step-title' },
         running
-          ? tasks.length === 1
-            ? 'Running a sub-agent'
-            : mode === 'sequential'
-              ? `Running ${tasks.length} sub-agents one after another`
-              : mode === 'debate'
-                ? `${tasks.length} agents debating`
-                : `Running ${tasks.length} sub-agents in parallel`
-          : `Ran ${tasks.length === 1 ? 'a sub-agent' : `${tasks.length} sub-agents`}${mode === 'debate' ? ' in a two-round debate' : mode === 'sequential' ? ' in turn' : ''} · ${doneCount} reported`
+          ? plural(tasks.length, mode === 'sequential' ? RUNNING_TURNS : mode === 'debate' ? RUNNING_DEBATE : RUNNING_PARALLEL)
+          : [plural(tasks.length, mode === 'debate' ? RAN_DEBATE : mode === 'sequential' ? RAN_TURNS : RAN), ' · ', plural(doneCount, { one: '{0} reported', other: '{0} reported' })]
       ),
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
@@ -408,18 +404,26 @@ function renderReasoning(text: string, live: boolean, duration: number | undefin
 }
 
 /** What each kind of tool call counts as in a group's header. */
-const KINDS: [RegExp, string, string][] = [
-  [/^web_search$/, 'search', 'searches'],
-  [/^browser__/, 'page', 'pages'],
-  [/^filesystem__fs_(read|search)$/, 'file lookup', 'file lookups'],
-  [/^filesystem__fs_(write|edit)$/, 'file change', 'file changes'],
-  [/^bash__/, 'command', 'commands'],
-  [/^(remember|forget)$/, 'memory update', 'memory updates'],
-  [/^use_skill$/, 'skill', 'skills'],
-  [/^delegate$/, 'sub-agent run', 'sub-agent runs'],
-  [/^update_plan$/, 'plan update', 'plan updates'],
-  [/^search_library$/, 'library search', 'library searches'],
+const KINDS: [RegExp, PluralForms][] = [
+  [/^web_search$/, { one: '{0} search', other: '{0} searches' }],
+  [/^browser__/, { one: '{0} page', other: '{0} pages' }],
+  [/^filesystem__fs_(read|search)$/, { one: '{0} file lookup', other: '{0} file lookups' }],
+  [/^filesystem__fs_(write|edit)$/, { one: '{0} file change', other: '{0} file changes' }],
+  [/^bash__/, { one: '{0} command', other: '{0} commands' }],
+  [/^(remember|forget)$/, { one: '{0} memory update', other: '{0} memory updates' }],
+  [/^use_skill$/, { one: '{0} skill', other: '{0} skills' }],
+  [/^delegate$/, { one: '{0} sub-agent run', other: '{0} sub-agent runs' }],
+  [/^update_plan$/, { one: '{0} plan update', other: '{0} plan updates' }],
+  [/^search_library$/, { one: '{0} library search', other: '{0} library searches' }],
 ];
+
+/** A sub-agent step's title, by how the sub-agents ran. */
+const RUNNING_PARALLEL = { one: 'Running a sub-agent', other: 'Running {0} sub-agents in parallel' };
+const RUNNING_TURNS = { one: 'Running a sub-agent', other: 'Running {0} sub-agents one after another' };
+const RUNNING_DEBATE = { one: 'Running a sub-agent', other: '{0} agents debating' };
+const RAN = { one: 'Ran a sub-agent', other: 'Ran {0} sub-agents' };
+const RAN_TURNS = { one: 'Ran a sub-agent in turn', other: 'Ran {0} sub-agents in turn' };
+const RAN_DEBATE = { one: 'Ran a sub-agent in a two-round debate', other: 'Ran {0} sub-agents in a two-round debate' };
 
 /** The header of a collapsed activity group: how much of what was done, e.g. "12 searches · 30 pages". */
 /** "Created index.html" or "Edited cart.py", as Vibe names file steps; null for other tools. */
@@ -439,42 +443,43 @@ function fileAction(part: Extract<Part, { kind: 'tool' }>): string | null {
   return part.name === 'filesystem__fs_edit' ? `Edited ${file}` : created ? `Created ${file}` : `Wrote ${file}`;
 }
 
-function groupSummary(parts: Part[], live: boolean): string {
+/**
+ * The header of an activity group, as phrases each translated whole and shown with " · " between
+ * them: "2 searches", "1 page".
+ */
+function groupSummary(parts: Part[], live: boolean): string[] {
   const last = parts[parts.length - 1];
-  if (!last) return '';
+  if (!last) return [];
   if (live) {
     const running = parts.filter((p) => p.kind === 'tool' && p.output === null).length;
-    if (running > 1) return `Running ${running} actions`;
-    return last.kind === 'tool' && last.output === null ? toolLabel(last.name).action : last.kind === 'reasoning' ? 'Thinking' : 'Working';
+    if (running > 1) return [plural(running, { one: 'Running {0} action', other: 'Running {0} actions' })];
+    return [last.kind === 'tool' && last.output === null ? toolLabel(last.name).action : last.kind === 'reasoning' ? 'Thinking' : 'Working'];
   }
   const tools = parts.filter((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool');
   if (!tools.length) {
     // "Thought for 4s", from the time measured while it streamed or the one stored with it.
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
     const took = seconds(ms || undefined);
-    return took ? `Thought for ${took}` : 'Thought';
+    return [took ? `Thought for ${took}` : 'Thought'];
   }
-  if (tools.length === 1) return fileAction(tools[0]!) ?? toolLabel(tools[0]!.name).action;
+  if (tools.length === 1) return [fileAction(tools[0]!) ?? toolLabel(tools[0]!.name).action];
   const counts = new Map<string, number>();
   let other = 0;
   const others: string[] = [];
   for (const t of tools) {
     const kind = KINDS.find(([re]) => re.test(t.name));
-    if (kind) counts.set(kind[1], (counts.get(kind[1]) ?? 0) + 1);
+    if (kind) counts.set(kind[1].one, (counts.get(kind[1].one) ?? 0) + 1);
     else {
       other += 1;
       const label = fileAction(t) ?? toolLabel(t.name).action;
       if (!others.includes(label)) others.push(label);
     }
   }
-  const labels = KINDS.filter(([, one]) => counts.has(one)).map(([, one, many]) => {
-    const n = counts.get(one)!;
-    return `${n} ${n === 1 ? one : many}`;
-  });
+  const labels = KINDS.filter(([, forms]) => counts.has(forms.one)).map(([, forms]) => plural(counts.get(forms.one)!, forms));
   // A few different steps read better by name ("Found tools · Create calendar event") than as a count.
   if (other && others.length <= 2) labels.push(...others);
-  else if (other) labels.push(`${other} ${other === 1 ? 'tool call' : 'tool calls'}`);
-  return labels.slice(0, 3).join(' · ');
+  else if (other) labels.push(plural(other, { one: '{0} tool call', other: '{0} tool calls' }));
+  return labels.slice(0, 3);
 }
 
 /** A run of activity steps, or one part shown on its own (text, a card, a pill, a notice). */
@@ -559,7 +564,19 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
     j = end;
   }
-  details.append(h('summary', {}, h('span', { class: 'activity-label' }, groupSummary(members, isTail)), icon('chevron', 14)), timeline);
+  details.append(
+    h(
+      'summary',
+      {},
+      h(
+        'span',
+        { class: 'activity-label' },
+        groupSummary(members, isTail).flatMap((phrase, i) => (i ? [' · ', h('span', {}, phrase)] : [h('span', {}, phrase)]))
+      ),
+      icon('chevron', 14)
+    ),
+    timeline
+  );
   return details;
 }
 
@@ -615,6 +632,13 @@ export function fadeInFresh(roots: Node[], fresh: number) {
 
 const KNOWLEDGE_TOOLS = ['remember', 'forget', 'knowledge_write', 'knowledge_read'];
 
+/** A knowledge page write, a whole sentence with or without the page's title. */
+function knowledgeWrite(how: 'writing' | 'updated' | 'saved', title: string): string {
+  if (how === 'writing') return title ? `Writing the knowledge page “${title}”` : 'Writing the knowledge page';
+  if (how === 'updated') return title ? `Updated the knowledge page “${title}”` : 'Updated the knowledge page';
+  return title ? `Saved the knowledge page “${title}”` : 'Saved the knowledge page';
+}
+
 /** A knowledge read or write as a pill in the answer; it opens the Knowledge page. */
 function knowledgePill(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
   const arg = (k: string) => String(part.arguments[k] ?? '').trim();
@@ -623,11 +647,11 @@ function knowledgePill(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
     if (part.isError) return part.name === 'remember' || part.name === 'knowledge_write' ? `Not saved: ${(part.output ?? '').replace(/^Not saved: /, '').split('.')[0]}` : 'Could not read knowledge';
     switch (part.name) {
       case 'remember':
-        return `${pending ? 'Saving' : 'Saved'} to knowledge: ${arg('fact')}`;
+        return pending ? `Saving to knowledge: ${arg('fact')}` : `Saved to knowledge: ${arg('fact')}`;
       case 'forget':
         return pending ? 'Removing a fact' : 'Removed a fact from knowledge';
       case 'knowledge_write':
-        return `${pending ? 'Writing' : arg('id') ? 'Updated' : 'Saved'} the knowledge page ${arg('title') ? `“${arg('title')}”` : ''}`.trim();
+        return knowledgeWrite(pending ? 'writing' : arg('id') ? 'updated' : 'saved', arg('title'));
       default: {
         let title = arg('title') || arg('id');
         try {
@@ -635,7 +659,7 @@ function knowledgePill(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
         } catch {
           /* plain text output */
         }
-        return `Read the knowledge page${title ? ` “${title}”` : ''}`;
+        return title ? `Read the knowledge page “${title}”` : 'Read the knowledge page';
       }
     }
   })();

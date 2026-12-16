@@ -13,6 +13,7 @@ import { button, card, modalHeader } from '../ui/ui';
 import { uploadsCard } from '../chat/uploads';
 import { sharedLinksCard } from '../canvas/share';
 import type { Cards } from './card';
+import { plural } from '../core/plural';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
@@ -79,7 +80,7 @@ export function importCodingSessions() {
         if (!picked.size) return toast('Pick the sessions to import.', 'error');
         try {
           const ids = await call<string[]>('chat_import_coding_sessions', { paths: [...picked] });
-          toast(`Imported ${ids.length} session${ids.length === 1 ? '' : 's'} as Code chats.`);
+          toast(plural(ids.length, { one: 'Imported {0} session as Code chats.', other: 'Imported {0} sessions as Code chats.' }));
           window.dispatchEvent(new Event('chat:conversations-changed'));
           close();
         } catch {
@@ -188,14 +189,22 @@ function storageCard(): HTMLElement {
         { class: 'muted' },
         `${health.conversations.toLocaleString()} conversations, ${size} on this device. `,
         health.newestBackup
-          ? `A copy of each conversation is kept before its first change of the day, for ${health.keepDays} days (${health.backupDays} day${health.backupDays === 1 ? '' : 's'} so far, newest ${health.newestBackup}).`
+          ? plural(
+              health.backupDays,
+              {
+                one: 'A copy of each conversation is kept before its first change of the day, for {1} days ({0} day so far, newest {2}).',
+                other: 'A copy of each conversation is kept before its first change of the day, for {1} days ({0} days so far, newest {2}).',
+              },
+              health.keepDays,
+              health.newestBackup ?? ''
+            )
           : `A copy of each conversation is kept before its first change of the day, for ${health.keepDays} days.`
       ),
       health.damaged.length
         ? h(
             'div',
             { class: 'data-warning' },
-            h('strong', {}, `${health.damaged.length} conversation file${health.damaged.length === 1 ? '' : 's'} cannot be read`),
+            h('strong', {}, plural(health.damaged.length, { one: '{0} conversation file cannot be read', other: '{0} conversation files cannot be read' })),
             health.damaged.map((d) =>
               h(
                 'div',
@@ -231,7 +240,7 @@ function storageCard(): HTMLElement {
                 'div',
                 { class: 'data-row' },
                 h('span', { class: 'grow' }, t.title),
-                h('span', { class: 'muted' }, `${t.daysLeft} day${t.daysLeft === 1 ? '' : 's'} left`),
+                h('span', { class: 'muted' }, plural(t.daysLeft, { one: '{0} day left', other: '{0} days left' })),
                 button({
                   variant: 'secondary',
                   size: 'sm',
@@ -331,7 +340,11 @@ function yourDataCard(): HTMLElement {
           try {
             const report = await call<{ imported: number; skipped: number; source: string } | null>('chat_import_conversations');
             if (!report) return;
-            toast(`Imported ${report.imported} ${report.source} conversation${report.imported === 1 ? '' : 's'}${report.skipped ? ` (${report.skipped} empty skipped)` : ''}.`);
+            toast(
+              report.skipped
+                ? plural(report.imported, { one: 'Imported {0} {1} conversation ({2} empty skipped).', other: 'Imported {0} {1} conversations ({2} empty skipped).' }, report.source, report.skipped)
+                : plural(report.imported, { one: 'Imported {0} {1} conversation.', other: 'Imported {0} {1} conversations.' }, report.source)
+            );
             window.dispatchEvent(new Event('chat:conversations-changed'));
           } catch {
             // Already shown.

@@ -27,7 +27,7 @@ Alternatives: a `t(key)` lookup in code would mean rewriting every view; giving 
 
 ### D2. A plural expression in the translation files
 
-A language's translation of both sentences of a pair is the same plural expression, a subset of ICU MessageFormat:
+A language's translation of the `other` sentence of a pair is a plural expression, a subset of ICU MessageFormat; the `one` sentence, shown only for 1, takes the same expression or a plain sentence:
 
 ```
 "{0} tools": "{0, plural, one {# ferramenta} many {# de ferramentas} other {# ferramentas}}"
@@ -37,7 +37,9 @@ A language's translation of both sentences of a pair is the same plural expressi
 
 `core/i18n.ts` keeps a plural translation as a template whose output is chosen at match time: the captured count (digits and `,` only) decides the branch; text that is not a number takes `other`. An exact key (an English `one` sentence without `{0}`, "Opened once") resolves its plural value for the count 1.
 
-The forms a language needs are those `Intl.PluralRules(lang).resolvedOptions().pluralCategories` lists: pt, es and fr have one, many (a million and more: "1 milhão de ficheiros") and other; de one and other; ar zero, one, two, few, many and other.
+The forms a language needs are those `Intl.PluralRules(lang).resolvedOptions().pluralCategories` lists: pt, es and fr have one, many (a million and more: "1 milhão de ficheiros") and other; de one and other; ar zero, one, two, few, many and other. The interface's `pt` is European Portuguese, so its rules are `pt-PT`'s (0 is plural); plain `pt` would follow Brazil's ("0 arquivo").
+
+A sentence without the count's slot (an English `one` sentence such as "Added the tool server {1}") resolves the expression for 1. The `other` sentence must hold `{0}`; the check says so.
 
 Rust's `keeps_placeholders` counts `{N, plural` as `{N}` and compares sets; when the English sentence has no `{N}` (a `one` sentence such as "Opened once"), the selector does not count.
 
@@ -51,7 +53,7 @@ The activity line (`chat/transcript.ts → groupSummary`) returns phrases, each 
 
 ### D5. `core/clock.ts`: whole greetings and `daysAgo()`
 
-`greeting(name)` returns one of six whole sentences ("Good morning, {0}. Ready when you are", "Good morning. Ready when you are", …). `daysAgo(at)` returns "today", "yesterday" or `plural(days, { one: '{0} day ago', other: '{0} days ago' })`; the `+` menu's recent files use it.
+`greeting(name)` returns one of six whole sentences ("Good morning, {0}. Ready when you are", "Good morning. Ready when you are", …). `daysAgo(at)` counts calendar days and returns "Today", "Yesterday" (capitalised: single lowercase words are not catalog text) or `plural(days, { one: '{0} day ago', other: '{0} days ago' })`; the `+` menu's recent files use it.
 
 ### D6. The rule in `check-i18n`
 
@@ -62,21 +64,21 @@ The activity line (`chat/transcript.ts → groupSummary`) returns phrases, each 
 | `plus` | the literal is an operand of `+` or the value of `+=` | `'Updated ' + time + ' ago'` |
 | `suffix` | in a template, a letter right before a slot whose expression is a condition with a quoted branch of up to 3 letters (or empty) | `` `tool${n === 1 ? '' : 's'}` `` |
 | `count` | the literal is the first branch of a condition on a comparison with 1 | `n === 1 ? '1 change' : …` |
-| `piece` | a template with words and spaces whose slot expression is a condition with a quoted branch made only of words | `` `Delete ${one ? 'this message' : 'these'}?` `` |
+| `piece` | a template with words and spaces whose slot expression is a `?:` condition with a quoted branch made only of words | `` `Delete ${one ? 'this message' : 'these'}?` `` |
 | `split` | a call argument ending in a letter and a space, or starting with a space and a lowercase letter, next to another argument | `h('h1', {}, 'Ready for a session in ', button, '?')` |
 
-Not flagged, on purpose: separators and text without letters, `${a} · ${b}` joins of independent values, a condition choosing between whole sentences, class names and other code (the catalog's own code filter). The rule's reach is the catalog's: text the catalog does not list (single lowercase words such as `' items'`) is not seen.
+Not flagged, on purpose: a default for a missing value (`${name ?? 'the agent'}`), separators and text without letters, `${a} · ${b}` joins of independent values, a condition choosing between whole sentences, class names and other code (the catalog's own code filter). The rule's reach is the catalog's: text the catalog does not list (single lowercase words such as `' items'`) is not seen.
 
 Opt-out: `// i18n-ok: <reason>` on the line or the line above; an empty reason does not count. Used for English sent to models and for developer-only text.
 
-`check-i18n` also reads every `{ one: …, other: … }` pair and fails when, for pt, es, fr, de or ar, the translation of either sentence is missing, is not a plural expression, or lacks a form the language needs; and when any plural expression in a translation file does not parse.
+`check-i18n` also reads every `{ one: …, other: … }` pair and fails when, for pt, es, fr, de or ar, a sentence has no translation, the `other` translation is not a plural expression with every form the language needs, or the `one` translation is an incomplete expression; when an `other` sentence lacks `{0}`; and when any plural expression in a translation file does not parse. It loads `core/plural.ts` itself (through esbuild's transform), so the page and the check read expressions the same way.
 
 ### D7. Tests
 
 - `core/plural.test.ts`: English picking; `parsePlural`; categories and branches for pt, en and ar at 0, 1, 2, 5, 11 and 100.
 - `core/i18n.test.ts`: a plural value through `translate()` for pt and ar; an exact `one` key; `sentence()`; "Version 2 of 3" with the real pt catalog.
 - `core/clock.test.ts`: the greetings and `daysAgo()`, and their Portuguese through the catalog.
-- `core/i18n-rule.test.ts`: `concatenations()` flags a sample of each rule, passes whole sentences and `plural()`, honours `i18n-ok` with a reason only.
+- `core/i18n-rule.test.ts`: `concatenations()` flags a sample of each rule, passes whole sentences and `plural()`, honours `i18n-ok` with a reason only. It imports `scripts/i18n-source.mjs`, typed by a small `scripts/i18n-source.d.mts`.
 
 ## Layers
 

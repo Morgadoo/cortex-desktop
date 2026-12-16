@@ -8,6 +8,7 @@ import { state } from '../core/state';
 import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
 import { call, callQuiet, invoke, reported, shown } from '../core/call';
 import { openSkillCatalog } from './skill-catalog';
+import { plural } from '../core/plural';
 
 // ---------------------------------------------------------------------------------------------
 // Skills
@@ -270,21 +271,25 @@ export class SkillsPage {
       await reported(this.load());
       const parts = [
         out.skills.length
-          ? `${out.skills.length} skill${out.skills.length === 1 ? '' : 's'} (${out.skills
-              .slice(0, 6)
-              .map((n) => `/${n}`)
-              .join(', ')}${out.skills.length > 6 ? '…' : ''})`
+          ? plural(
+              out.skills.length,
+              { one: 'Added {0} skill ({1}).', other: 'Added {0} skills ({1}).' },
+              `${out.skills
+                .slice(0, 6)
+                .map((n) => `/${n}`)
+                .join(', ')}${out.skills.length > 6 ? '…' : ''}`
+            )
           : '',
-        out.agents.length ? `${out.agents.length} agent${out.agents.length === 1 ? '' : 's'} (${out.agents.join(', ')})` : '',
-        out.servers.length ? `the tool server${out.servers.length === 1 ? '' : 's'} ${out.servers.join(', ')} under Connectors` : '',
-        out.hooks ? `${out.hooks} hook${out.hooks === 1 ? '' : 's'}, turned off until you review ${out.hooks === 1 ? 'it' : 'them'} in Settings → Developer → Hooks` : '',
+        out.agents.length ? plural(out.agents.length, { one: 'Added {0} agent ({1}).', other: 'Added {0} agents ({1}).' }, out.agents.join(', ')) : '',
+        out.servers.length ? plural(out.servers.length, { one: 'Added the tool server {1} under Connectors.', other: 'Added {0} tool servers under Connectors: {1}.' }, out.servers.join(', ')) : '',
+        out.hooks ? plural(out.hooks, { one: 'Added {0} hook, turned off until you review it in Settings → Developer → Hooks.', other: 'Added {0} hooks, turned off until you review them in Settings → Developer → Hooks.' }) : '',
       ].filter(Boolean);
       void modal((close) =>
         h(
           'div',
           { class: 'dialog-small' },
           modalHeader(`Imported ${out.plugins.join(', ')}`, close, { flush: true }),
-          h('p', {}, parts.length ? `Added ${parts.join('; ')}.` : 'Nothing could be added from it.'),
+          parts.length ? parts.map((part) => h('p', {}, part)) : h('p', {}, 'Nothing could be added from it.'),
           out.skipped.length ? h('p', { class: 'muted small' }, `Left out: ${out.skipped.join('; ')}.`) : null,
           h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), button({ variant: 'primary', label: 'Done', onClick: close }))
         )
@@ -530,7 +535,7 @@ export class SkillsPage {
           icon('skill', 18),
           h('strong', { class: 'skill-name' }, skill.name),
           skill.origin === 'user' ? h('span', { class: 'tag' }, 'Local') : null,
-          skill.files?.length ? h('span', { class: 'tag', title: skill.files.join('\n') }, `${skill.files.length} file${skill.files.length === 1 ? '' : 's'}`) : null,
+          skill.files?.length ? h('span', { class: 'tag', title: skill.files.join('\n') }, plural(skill.files.length, { one: '{0} file', other: '{0} files' })) : null,
           h('span', { class: 'skill-desc muted' }, skill.description),
           switchInput(skill.enabled, async (enabled) => this.set(await api.setSkillEnabled(skill.name, enabled)), skill.enabled ? 'Turn off' : 'Turn on')
         )
