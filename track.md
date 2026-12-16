@@ -16,17 +16,24 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R0, correções rápidas** (12 correções, um commit cada) | branch `fix/r0-correcoes-rapidas` | Sem migrações. A troca da voz `tts-1` depende de confirmar o modelo de substituição na página da OpenAI. Falta a minha revisão do diff e o teste na app. |
+| ⏳ | **Interface portuguesa com "tu"** (319 frases) e 3 frases que nunca eram traduzidas | branch `i18n/pt-tu`, sobre a R0 | Commit feito; falta o teste Rust das línguas (depois das medições) e o PR, depois de fundir o #17. |
+| ⏳ | **R0, correções rápidas** | PR #17 | Revisto por mim e testado na app; à espera do CI. |
 | ⏳ | **PR de `goal.md`, `track.md` e do plano** | branch `docs/goal-and-plan` | Plano escrito: 13 fases, cerca de 150 pacotes. Abro o PR depois de fundir o #15. |
-| ⏳ | **Envelope de artefactos v1** (primeira alteração OpenSpec) | branch `spec/artifact-envelope-v1` | Esquema JSON, exemplos e a especificação. |
+| ⏳ | **Envelope de artefactos v1**, especificação | PR #18 | Válida no OpenSpec; exemplos validados contra o esquema. A seguir: o crate `cortex-artifacts`. |
+| ⏳ | **Propostas OpenSpec da fase R1** (7 alterações) | PR #19 | Válidas; à espera do CI. |
+| ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
+| ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
+| ⏳ | **R1.4 permissões por sessão** | branch `feat/session-scope-permissions` | Em implementação; com revisão de segurança. |
 | ⏳ | **Medições dos modelos neste PC** | `docs/reports/05-modelos-locais.md` | Troca as velocidades estimadas por medidas; depois atualizar a síntese, a visão canónica e o relatório principal. |
 | ⏳ | **PR #15, relatórios da análise** | branch `docs/analise-2026-12` | À espera do job de Rust no CI; fundir quando passar. |
 | ⏳ | **PR #16, OpenSpec** | branch `chore/openspec` | À espera do CI; fundir depois do #15. |
 
+| ⏳ | **CI só corre o que a alteração afeta** (pedido do dono) | PR #20 | Um job novo num runner do GitHub decide o que corre; documentação não usa o runner próprio. O próprio PR corre tudo, porque muda o `ci.yml`. |
+
 ## A seguir
 
 1. ⏭️ Fundir os PRs #15 e #16; abrir e fundir o PR de `goal.md`, `track.md` e do plano.
-2. ⏭️ Rever o diff da R0, correr a app e tirar capturas de cada correção; abrir o PR da R0.
+2. ⏭️ Fundir os PRs #17 (R0) e #18 (envelope) quando o CI passar.
 3. ⏭️ Commit das medições dos modelos (novo branch, porque o #15 já terá sido fundido).
 4. ⏭️ **R1, base:** primeira alteração feita com OpenSpec do princípio ao fim (medir o desempenho do turno e do streaming; permissões por sessão).
 
@@ -91,6 +98,21 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **O plano é maior do que o cânone.** Partido em pacotes, R1–R7 e R9–R12 somam 66 a 111 semanas de uma pessoa, contra 41 a 49 na visão canónica; R2 sozinha dá 12 a 20 semanas, contra 3 a 4. Medir depois de R1 e corrigir as durações do cânone se a razão se mantiver.
 - **Conflitos dos relatórios com o cânone, resolvidos no plano:** o `bash` em contentor passou de R3 para `R6.9`, porque precisa da Ligação Podman; três itens que o relatório 09 punha em R0 foram para `R1.7` e `R2.14`; o ensaio-piloto de R11 começa depois de `R10.4`.
 - **`CONTRIBUTING.md`, regra 9**, dizia que os formatos só mudam com migração. Foi alinhada com "sem migrações até à primeira versão pública".
+
+- **Espaço em disco das compilações:** cada worktree com Rust compilado ocupa cerca de 58 GB (`src-tauri/target`). Há 546 GB livres. Regra: no máximo dois worktrees compilados ao mesmo tempo; apagar `src-tauri/target` de um worktree quando o seu PR é fundido.
+- **`core.fileMode=false` neste repositório:** um script novo precisa de `git update-index --chmod=+x`; foi o que faltou a `scripts/openspec.sh` (corrigido no #16).
+- **O CI tem um só runner próprio** (`cortex-desktop-ci`): os jobs dos vários PRs ficam em fila. O job de Rust demora 20 a 35 minutos, e o "Live" mais 13. O PR #20 resolve isto para os PRs seguintes. Os PRs de documentação já abertos (#15, #16, #18, #19) continuam à espera do CI completo: fundi-los sem o CI passar foi recusado pelas regras de segurança desta sessão, e eu não contorno isso.
+- **Medições e compilações não se misturam:** enquanto o agente das medições corre, não lanço compilações novas, para não falsear os números do processador.
+
+- **R0, o que ficou para depois:**
+  - A interface em português ainda tratava o utilizador por "você": resolvido no branch `i18n/pt-tu` (Sonnet pelo gateway, revisto por mim; 14 propostas erradas descartadas, onde "seu" era de terceiros).
+  - Os modelos servidos pelo gateway não estão no catálogo, por isso contam como "não raciocinam" e o nível de pensamento fica escondido. O motor já não lhes pedia raciocínio. Corrigir em R5 (catálogo para modelos de gateways).
+  - A OpenAI desliga `tts-1`, `tts-1-hd` e `gpt-4o-mini-tts` a 6/1/2027. A R0 deixou de adivinhar `tts-1`; o "ler em voz alta" com o fornecedor OpenAI deixa de funcionar nessa data. A voz local chega em R7.
+  - A pílula de aprovação continua no Chat: os modos de aprovação controlam todas as ferramentas. Decidir em R2 (Básico/Avançado).
+  - Os pedidos de pasta dos worktrees ainda vão para as permissões globais: resolve-se em `R1.4`.
+- **Permissões guardadas pelo dono:** as definições têm uma pasta antiga gravada com `%20` (anterior à R0). Fica como está; a R0 só corrige escolhas novas.
+- **Teste na app em Xvfb:** os atalhos globais e o seletor de pastas do GTK respondem mal sem gestor de janelas. Uma vez o texto foi parar ao chat e criou uma sessão de código por engano; parei-a e apaguei-a (está nos eliminados durante 30 dias).
+- **Envelope v1, decisões minhas** (o dono delegou a revisão dos campos): ficheiro `artifact.json` (não `artefacto.json`, como dizia B3), ids UUIDv7, crate próprio `cortex-artifacts`. Atualizar a visão canónica e B3 depois de fundir o #15. B5 manda cifrar por defeito: aplicar em R2.
 
 ## Perguntas em aberto
 
