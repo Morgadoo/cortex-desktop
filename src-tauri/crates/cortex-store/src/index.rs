@@ -18,9 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::store::{chat_dir, write_json, Conversation, ConversationSummary};
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 6;
+const INDEX_VERSION: u32 = 7;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
+/// Characters of the last answer kept per conversation for a project's digest.
+const EXCERPT_CHARS: usize = 400;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,6 +33,10 @@ struct Entry {
     summary: Option<ConversationSummary>,
     #[serde(default)]
     damaged: bool,
+    /// The start of the last answer, for a project's digest: kept here rather than in the
+    /// summary so the sidebar's rows do not carry it.
+    #[serde(default)]
+    excerpt: String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -107,6 +113,26 @@ fn preview(c: &Conversation) -> String {
     }
 }
 
+/// The start of the last answer with text in it, on one line: how the chat ended, for the
+/// project's other chats.
+fn answer_excerpt(c: &Conversation) -> String {
+    use rig_core::completion::message::{AssistantContent, Message};
+    let last = c.messages.iter().rev().find_map(|m| match m {
+        Message::Assistant(a) => a.content.iter().find_map(|x| match x {
+            AssistantContent::Text(t) if !t.text.trim().is_empty() => Some(t.text.as_str()),
+            _ => None,
+        }),
+        _ => None,
+    });
+    last.unwrap_or_default()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(EXCERPT_CHARS)
+        .collect()
+}
+
 /// What search reads: the title, then what was said, one message a line.
 fn searchable(c: &Conversation) -> String {
     let mut text = format!("{}\n", c.title);
@@ -130,8 +156,11 @@ fn searchable(c: &Conversation) -> String {
     text
 }
 
-/// Brings the index in line with the conversation files and returns it.
-fn synced<R>(config_dir: &Path, read: impl FnOnce(&IndexFile) -> R) -> R {
+/// Brings the index in line with the conversation files and returns it. The conversation
+/// `skip`, when given, keeps its entry as it is, even if its file changed: the caller leaves it
+/// out (a turn's own chat, saved a moment ago, which its digest does not show), and a later full
+/// listing brings it up to date.
+fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile) -> R) -> R {
     let mut cache = cache();
     let index = cache.entry(config_dir.to_path_buf()).or_insert_with(|| {
         crate::at_rest::read_to_string(index_dir(config_dir).join("conversations.json"))
@@ -166,6 +195,9 @@ fn synced<R>(config_dir: &Path, read: impl FnOnce(&IndexFile) -> R) -> R {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_millis());
         seen.push(id.clone());
+        if skip == Some(id.as_str()) && index.entries.contains_key(&id) {
+            continue;
+        }
         // A damaged entry is looked at again: the cause may have passed (a locked keychain).
         if index
             .entries
@@ -187,6 +219,7 @@ fn synced<R>(config_dir: &Path, read: impl FnOnce(&IndexFile) -> R) -> R {
                     size: meta.len(),
                     summary: None,
                     damaged: false,
+                    excerpt: String::new(),
                 }
             }
             Some(c) => {
@@ -199,6 +232,7 @@ fn synced<R>(config_dir: &Path, read: impl FnOnce(&IndexFile) -> R) -> R {
                     size: meta.len(),
                     summary: Some(summarize(&c)),
                     damaged: false,
+                    excerpt: answer_excerpt(&c),
                 }
             }
             None => {
@@ -210,6 +244,7 @@ fn synced<R>(config_dir: &Path, read: impl FnOnce(&IndexFile) -> R) -> R {
                     size: meta.len(),
                     summary: None,
                     damaged: true,
+                    excerpt: String::new(),
                 }
             }
         };
@@ -238,24 +273,50 @@ fn synced<R>(config_dir: &Path, read: impl FnOnce(&IndexFile) -> R) -> R {
 
 /// The sidebar rows: pinned first, then newest.
 pub fn list(config_dir: &Path) -> Vec<ConversationSummary> {
-    let mut out: Vec<ConversationSummary> = synced(config_dir, |index| {
+    let mut out: Vec<ConversationSummary> = synced(config_dir, None, |index| {
         index
             .entries
             .values()
             .filter_map(|e| e.summary.clone())
             .collect()
     });
-    out.sort_by(|a, b| {
+    sort_rows(&mut out, |s| s);
+    out
+}
+
+/// The sidebar's order: pinned first, then newest.
+fn sort_rows<T>(rows: &mut [T], summary: impl Fn(&T) -> &ConversationSummary) {
+    rows.sort_by(|a, b| {
+        let (a, b) = (summary(a), summary(b));
         b.pinned
             .cmp(&a.pinned)
             .then(b.updated_at.cmp(&a.updated_at))
     });
+}
+
+/// The rows of a project's conversations other than `except`, in the sidebar's order, each with
+/// the start of its last answer. Reads no conversation that is unchanged since it was indexed,
+/// and never `except`.
+pub fn project_rows(
+    config_dir: &Path,
+    project_id: &str,
+    except: &str,
+) -> Vec<(ConversationSummary, String)> {
+    let mut out: Vec<(ConversationSummary, String)> = synced(config_dir, Some(except), |index| {
+        index
+            .entries
+            .values()
+            .filter_map(|e| Some((e.summary.clone()?, e.excerpt.clone())))
+            .filter(|(s, _)| s.project_id.as_deref() == Some(project_id) && s.id != except)
+            .collect()
+    });
+    sort_rows(&mut out, |(s, _)| s);
     out
 }
 
 /// Conversation files that exist but cannot be read.
 pub fn damaged(config_dir: &Path) -> Vec<String> {
-    synced(config_dir, |index| {
+    synced(config_dir, None, |index| {
         index
             .entries
             .iter()
@@ -444,5 +505,80 @@ mod tests {
         delete_conversation(dir.path(), "11111111-1111-4111-8111-111111111111").unwrap();
         assert!(list(dir.path()).is_empty());
         assert!(search(dir.path(), "douro", 10).is_empty());
+    }
+
+    /// A project chat: one question and `answer`.
+    fn project_chat(id: &str, project: &str, answer: &str) -> Conversation {
+        let mut c = Conversation::new(id.into(), Some(project.into()), None);
+        c.title = format!("Chat {id}");
+        c.messages
+            .push(rig_core::completion::Message::user("Where are we?"));
+        c.messages
+            .push(rig_core::completion::Message::assistant(answer));
+        c
+    }
+
+    #[test]
+    fn the_index_keeps_the_last_answer_excerpt() {
+        let dir = tempfile::tempdir().unwrap();
+        let long = format!("First   line\n\n{}", "word ".repeat(200));
+        save_conversation(dir.path(), &project_chat("a", "p", &long)).unwrap();
+        let rows = project_rows(dir.path(), "p", "other");
+        assert_eq!(rows.len(), 1);
+        let excerpt = &rows[0].1;
+        assert!(excerpt.starts_with("First line word word"));
+        assert_eq!(excerpt.chars().count(), EXCERPT_CHARS);
+        // A later answer replaces it once the chat is saved again.
+        let mut c = project_chat("a", "p", &long);
+        c.messages
+            .push(rig_core::completion::Message::assistant("Done now."));
+        save_conversation(dir.path(), &c).unwrap();
+        assert_eq!(project_rows(dir.path(), "p", "other")[0].1, "Done now.");
+        // And it survives the index being read back from disk.
+        cache().remove(dir.path());
+        assert_eq!(project_rows(dir.path(), "p", "other")[0].1, "Done now.");
+    }
+
+    #[test]
+    fn project_digest_reads_no_conversation_file() {
+        let dir = tempfile::tempdir().unwrap();
+        for k in 0..8 {
+            let id = format!("chat-{k}");
+            save_conversation(dir.path(), &project_chat(&id, "p", &format!("Answer {k}.")))
+                .unwrap();
+        }
+        save_conversation(dir.path(), &project_chat("elsewhere", "q", "Not this one.")).unwrap();
+        save_conversation(dir.path(), &project_chat("me", "p", "My own.")).unwrap();
+        let first = crate::store::project_digest(dir.path(), "p", "me").unwrap();
+        assert_eq!(first.lines().count(), 8);
+        assert!(first.contains("\"Chat chat-3\"") && first.contains("): Answer 3."));
+        assert!(!first.contains("My own.") && !first.contains("Not this one."));
+        // The chat asking was just saved by its turn: it is not read to build its own digest.
+        let mut me = project_chat("me", "p", "My own.");
+        me.messages
+            .push(rig_core::completion::Message::user("And now?"));
+        save_conversation(dir.path(), &me).unwrap();
+        let (again, reads) =
+            crate::io_stats::files_read(|| crate::store::project_digest(dir.path(), "p", "me"));
+        assert_eq!(again.as_deref(), Some(first.as_str()));
+        assert!(reads.is_empty(), "read {reads:?}");
+        // Another chat that answered since is read once, and its new answer shows.
+        let mut other = project_chat("chat-2", "p", "Answer 2.");
+        other
+            .messages
+            .push(rig_core::completion::Message::assistant(
+                "Answer 2, revised.",
+            ));
+        save_conversation(dir.path(), &other).unwrap();
+        let (digest, reads) =
+            crate::io_stats::files_read(|| crate::store::project_digest(dir.path(), "p", "me"));
+        assert!(digest.unwrap().contains("Answer 2, revised."));
+        assert_eq!(reads.len(), 1, "read {reads:?}");
+        // The sidebar's listing still brings the skipped chat up to date.
+        let listed = list(dir.path());
+        assert_eq!(
+            listed.iter().find(|c| c.id == "me").unwrap().preview,
+            "And now?"
+        );
     }
 }
