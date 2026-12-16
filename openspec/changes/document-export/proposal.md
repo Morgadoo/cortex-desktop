@@ -25,7 +25,7 @@ Source: report 09 §12 (Office compatibility: DOCX and PDF out), §15 item 10 (d
   links, bullet and numbered lists (nested), tables, block quotes, code blocks and horizontal
   rules; images that are inside the document (a `data:` PNG or JPEG) are embedded, and images
   at an address are written as their description linked to the address (no download).
-- The export is an explicit action: the person picks "Word" or "PDF" in the document card's
+- The export is an explicit action: the person picks "Word" or "PDF" in the artifact panel's
   export menu and chooses where to save the file. Nothing runs outside the app, nothing is
   downloaded, no program needs to be installed.
 - Each export is recorded in the artifact's envelope (`exports[]`: format, `exports/` path,
@@ -33,8 +33,8 @@ Source: report 09 §12 (Office compatibility: DOCX and PDF out), §15 item 10 (d
   sealed like the rest of the store, in the artifact's `exports/` folder. A later edit makes
   the record out of date, as the envelope spec says. Exporting again in the same format
   replaces the record and the copy.
-- The document card's "Download as Markdown" button becomes an export menu with three entries:
-  Markdown (as today), Word and PDF. New strings in the five languages.
+- The artifact panel's Exportar menu for documents (R2.13, a list per type) gains two entries,
+  Word and PDF, after Markdown and Copy text. New strings in the five languages.
 
 ## Capabilities
 
@@ -55,8 +55,7 @@ the first writer.)
 - Organisation templates (a reference DOCX or theme, report 09 §6.6): exports use one built-in
   look.
 - Showing the export list and its "out of date" state in the panel: the common panel header
-  (R2.13) owns the panel's Exportar menu and will read `exports[]`; this change adds only the
-  entries to the existing document card.
+  (R2.13) owns the panel's Exportar menu; this change adds only its two entries.
 - Non-Latin scripts in the PDF (Arabic, Greek, Cyrillic, CJK): the PDF uses the standard PDF
   fonts, which cover Western European languages; characters outside them are replaced and the
   person is told to use Word instead (design D4). The Word export has no such limit.

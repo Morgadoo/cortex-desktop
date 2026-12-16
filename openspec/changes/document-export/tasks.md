@@ -16,12 +16,12 @@
 ## 3. Command and window
 
 - [x] 3.1 `chat_export_document` in `commands/exports_commands.rs` (design D6); regenerate `handlers.rs` and the TypeScript types
-- [x] 3.2 `webview/pages/app/canvas/document-export.ts` (entries as data, menu button) and the one-place change in `canvas.ts`; toasts
+- [x] 3.2 `webview/pages/app/canvas/document-export.ts`: Word and PDF added to the document Export menu of the artifact panel (R2.13) with `addExport`, imported once by `artifact-panel.ts`; toasts
 - [x] 3.3 Translate the new strings (`node scripts/ui-strings.mjs`, then pt, es, fr, de, ar); `npm run check:i18n`
 
 ## 4. Verification in the app
 
-- [x] 4.1 On the test display with a cheap model: create a document in a new chat, export it to Word and to PDF into a scratch folder, check both files (DOCX structure, PDF text); delete the test chat through the UI. LibreOffice is not installed on the build machine: the DOCX is checked structurally
+- [ ] 4.1 On the test display with a cheap model: create a document in a new chat, export it to Word and to PDF into a scratch folder, check both files (DOCX structure, PDF text); delete the test chat through the UI. LibreOffice is not installed on the build machine: the DOCX is checked structurally
 
 ## 5. Checks
 

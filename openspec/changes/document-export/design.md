@@ -154,11 +154,10 @@ and made again (envelope schema), and it travels with sync like the rest of the 
 
 `DocumentFormat` (`docx` | `pdf`) and `DocumentExport` are exported to TypeScript (ts-rs).
 
-Window: a new `webview/pages/app/canvas/document-export.ts` holds the export entries as data
-(`{ format, label, run }`: Markdown, Word, PDF) and a small menu button built from them with the
-existing `popover`. `canvas.ts` changes in one place: the document card's download icon
-becomes that button. The panel header (R2.13) can take the same entries into its data-driven
-Exportar menu. Toasts: "Saved as Word.", "Saved as PDF." and the D4 warning.
+Window: `webview/pages/app/canvas/document-export.ts` adds two entries to the document Export
+menu of the artifact panel header (R2.13) with `addExport('document', { id, label, run })`;
+`artifact-panel.ts` imports it once. Nothing else in the panel or the card changes. The
+export is of the head version, which is what the envelope records. Toasts: "Saved as Word.", "Saved as PDF." and the D4 warning.
 
 ### D7. Safety and approval
 

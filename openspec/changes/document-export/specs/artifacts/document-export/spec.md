@@ -61,10 +61,10 @@ Each export SHALL add to the artifact's `exports` an entry with the format (`doc
 - **WHEN** a document is exported to Word twice
 - **THEN** its envelope has one `docx` export, made from the current head
 
-### Requirement: The document card offers the exports
-The document card SHALL have an export menu with the entries Markdown, Word and PDF, in the person's interface language.
+### Requirement: The artifact panel offers the exports
+The Export menu of a document in the artifact panel SHALL list Word and PDF after its other entries, in the person's interface language.
 
-#### Scenario: Exporting from the card
-- **WHEN** the person opens the export menu of a document card and chooses Word
+#### Scenario: Exporting from the panel
+- **WHEN** the person opens the Export menu of a document in the artifact panel and chooses Word
 - **THEN** the save dialog opens with the document's title and the `.docx` extension
 - **AND** after saving, the window confirms that the document was saved as Word
