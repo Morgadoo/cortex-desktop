@@ -216,6 +216,14 @@ pub struct Origin {
     )]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub code_task_id: Option<LocalId>,
+    /// The repository of the code task in `code_task_id`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub repo_id: Option<LocalId>,
     #[serde(
         default,
         deserialize_with = "present",

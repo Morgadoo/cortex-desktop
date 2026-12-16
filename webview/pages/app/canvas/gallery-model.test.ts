@@ -5,7 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTypes, deleteQuestion, filterGallery, GALLERY_KINDS, kindCounts, kindLabel, shownCount, sourceLabel, type GalleryItem } from './gallery-model';
+import { createTypes, deleteQuestion, filterGallery, GALLERY_KINDS, kindCounts, kindLabel, originChoices, shownCount, sourceLabel, type GalleryItem } from './gallery-model';
+import type { TaskOrigin } from '../core/generated/ipc';
 import { kindOf } from './artifact-model';
 
 function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
@@ -20,6 +21,7 @@ function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
     versions: 1,
     bytes: 10,
     excerpt: '',
+    task: null,
     ...over,
   };
 }
@@ -118,4 +120,50 @@ test('the delete question is one whole sentence for one and for several versions
   assert.equal(deleteQuestion('Draft letter', 2), 'Delete “Draft letter” and its 2 versions? They are removed from this computer. The chat it came from stays.');
   assert.equal(shownCount(1), '1 artifact');
   assert.equal(shownCount(3), '3 artifacts');
+});
+
+/** A code task's origin, active unless `title` is null (the task is gone). */
+function task(id: string, title: string | null, repoId: string | null, repoName: string | null): TaskOrigin {
+  return { id, title, repoId, repoName, chatId: title ? `chat-${id}` : null, worktree: title ? `/w/${id}` : null, copyable: title !== null };
+}
+
+const TASK_ITEMS: GalleryItem[] = [
+  item('diagram', { artifactType: 'diagram', title: 'Architecture', chatId: 'ta', task: task('a', 'Login refactor', 'r1', 'shop-api') }),
+  item('review', { title: 'Review notes', chatId: 'tb', task: task('b', 'Fix the footer', 'r1', 'shop-api') }),
+  item('old', { title: 'Old plan', chatId: 'tc', task: task('c', null, 'r2', 'web') }),
+  item('plain', { title: 'Plain notes', chatId: 'c1' }),
+];
+
+test('a code task artifact says its task and repository', () => {
+  assert.equal(sourceLabel(TASK_ITEMS[0]!, CHATS, PROJECTS), 'Task Login refactor · shop-api');
+  assert.equal(sourceLabel(TASK_ITEMS[2]!, CHATS, PROJECTS), 'From a deleted task · web');
+  assert.equal(sourceLabel(item('x', { task: task('d', null, 'r9', null) }), CHATS, PROJECTS), 'From a deleted task');
+  assert.equal(sourceLabel(item('y', { task: task('e', 'Spike', null, null) }), CHATS, PROJECTS), 'Task Spike');
+  assert.equal(sourceLabel(TASK_ITEMS[3]!, CHATS, PROJECTS), 'From the chat Shop plans, in Renovation', 'a plain chat as before');
+});
+
+test('the origin filter lists repositories and their tasks, by name', () => {
+  assert.deepEqual(originChoices(TASK_ITEMS), [
+    {
+      value: 'repo:r1',
+      name: 'shop-api',
+      tasks: [
+        { value: 'task:b', name: 'Fix the footer' },
+        { value: 'task:a', name: 'Login refactor' },
+      ],
+    },
+    { value: 'repo:r2', name: 'web', tasks: [{ value: 'task:c', name: 'Deleted task' }] },
+  ]);
+  assert.deepEqual(originChoices(ITEMS), [], 'no task artifacts, no filter');
+});
+
+test('the gallery filters by task and by repository', () => {
+  const ids = (origin: 'all' | `repo:${string}` | `task:${string}`, kind: 'all' | 'diagram' = 'all') => filterGallery(TASK_ITEMS, { kind, query: '', sort: 'newest', origin }).map((i) => i.id);
+  assert.deepEqual(ids('task:a'), ['diagram']);
+  assert.deepEqual(ids('repo:r1').sort(), ['diagram', 'review']);
+  assert.deepEqual(ids('repo:r2'), ['old']);
+  assert.equal(ids('all').length, 4);
+  assert.deepEqual(ids('repo:r1', 'diagram'), ['diagram'], 'with the type filter');
+  const found = filterGallery(TASK_ITEMS, { kind: 'all', query: 'shop-api', sort: 'newest', sourceOf: (i) => sourceLabel(i, CHATS, PROJECTS) }).map((i) => i.id);
+  assert.deepEqual(found.sort(), ['diagram', 'review'], 'the task and repository are searched');
 });

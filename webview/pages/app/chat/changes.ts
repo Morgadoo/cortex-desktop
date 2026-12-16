@@ -1,7 +1,8 @@
 /**
  * A coding session's changes: the files touched and their diffs, uncommitted or (in a code task's
  * worktree) everything its branch committed, line comments for the agent on them (`review-diff.ts`),
- * and archiving the task when the work is done.
+ * the task's deliverables and copying one into the worktree (`deliverables.ts`), and archiving the
+ * task when the work is done.
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -15,6 +16,8 @@ import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 import { archiveTask } from './code-tasks';
 import { taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
+import { deliverablesButton } from './deliverables';
+import { openArtifact } from '../canvas/artifact-panel';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -102,8 +105,11 @@ function splitDiff(diff: string): Map<string, string[]> {
 
 const STATUS_LETTER: Record<ChangedFile['status'], string> = { modified: 'M', added: 'A', deleted: 'D', renamed: 'R', untracked: 'U' };
 
-/** The Changes panel; `onRemoved` runs after the user archived the chat's task (and removed its worktree) from it. */
-export function openChanges(conversationId: string, folder: string, onRemoved?: () => void) {
+/**
+ * The Changes panel; `onRemoved` runs after the user archived the chat's task (and removed its
+ * worktree) from it. `select` opens it on that file's uncommitted change (a copy just made).
+ */
+export function openChanges(conversationId: string, folder: string, onRemoved?: () => void, select?: string) {
   void modal((close) => {
     // Line comments waiting for the agent; sending them closes the panel to show the reply.
     const bar = reviewBar(conversationId, close);
@@ -153,6 +159,18 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       'Archive task'
     );
     removeBtn.addEventListener('click', () => void archive());
+    // The task's deliverables: opening one shows it beside the chat; a copy shows here at once.
+    const deliverables = deliverablesButton(conversationId, {
+      open: (item) => {
+        close();
+        void openArtifact(item.id).then((ok) => ok || toast('This artifact could not be opened.', 'error'));
+      },
+      copied: (path) => {
+        select = path;
+        setMode('uncommitted');
+      },
+    });
+    deliverables.el.hidden = true;
     const load = async () => {
       // "Restore points": the task's points on the left, the diff since the chosen one on the right.
       let points: HTMLElement | null = null;
@@ -180,8 +198,9 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       }
       const changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, task: null }) as Changes);
       task = changes.task;
-      modeSwitch.hidden = removeBtn.hidden = !task;
+      modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
       showPr();
+      if (task) void deliverables.reload();
       title.textContent = !changes.branch ? folder : mode === 'branch' && task ? `${folder} · ${changes.branch} · since ${task.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
       if (!changes.git) {
         clear(list);
@@ -286,18 +305,27 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         show(null, null);
         return;
       }
+      const rows = changes.files.map((f) => {
+        const row = h('button', { class: 'chg-row', title: f.path }, h('span', { class: `chg-letter ${f.status}` }, STATUS_LETTER[f.status]), h('span', { class: 'chg-path' }, f.path), stat(f.additions, f.deletions));
+        row.addEventListener('click', () => show(f, row));
+        return row;
+      });
       clear(
         list,
         // Committed work has nothing left to commit.
         mode === 'uncommitted' ? h('div', { class: 'commit-box' }, message, commit) : null,
         all,
-        changes.files.map((f) => {
-          const row = h('button', { class: 'chg-row', title: f.path }, h('span', { class: `chg-letter ${f.status}` }, STATUS_LETTER[f.status]), h('span', { class: 'chg-path' }, f.path), stat(f.additions, f.deletions));
-          row.addEventListener('click', () => show(f, row));
-          return row;
-        })
+        rows
       );
-      show(null, all);
+      // The file a copy just wrote is shown once, on its own.
+      const at = mode === 'uncommitted' && select ? changes.files.findIndex((f) => f.path === select) : -1;
+      const [file, row] = [changes.files[at], rows[at]];
+      select = undefined;
+      if (file && row) {
+        all.classList.remove('active');
+        show(file, row);
+        row.scrollIntoView({ block: 'nearest' });
+      } else show(null, all);
     };
     refresh.addEventListener('click', () => void load());
     // Archiving asks first; work that exists nowhere else gets a second, explicit warning.
@@ -378,7 +406,8 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       'div',
       { class: 'changes-modal' },
       modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, pullRequest, removeBtn, refresh] }),
-      prBar,
+      // The task's deliverables, then its pull request, on one line under the header.
+      h('div', { class: 'changes-bar' }, deliverables.el, prBar),
       bar.el,
       h('div', { class: 'changes-body' }, list, view)
     );

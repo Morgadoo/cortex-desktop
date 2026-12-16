@@ -70,3 +70,4 @@ canvas/presentation.css
 ui/focus-ring.css
 chat/code-tasks.css
 pages/repo-board.css
+chat/deliverables.css

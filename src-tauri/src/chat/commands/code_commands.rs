@@ -718,3 +718,40 @@ pub async fn chat_import_coding_sessions(
     .map_err(|e| e.to_string())?
     .map_err(String::from)
 }
+
+/// The artifacts made in a chat's code task, newest change first (R3.11): the Changes panel's
+/// Deliverables.
+#[tauri::command]
+pub(crate) async fn chat_task_deliverables(
+    app: AppHandle,
+    conversation_id: String,
+) -> Result<Vec<crate::chat::gallery::GalleryItem>, String> {
+    let config = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::code::deliverables(&config, &conversation_id))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Where "Copy to repository" proposes to put an artifact: `docs/<title>.<extension>`.
+#[tauri::command]
+pub(crate) fn chat_deliverable_path(app: AppHandle, id: String) -> Result<String, String> {
+    crate::chat::code::proposed_path(&config_dir(&app)?, &id).map_err(String::from)
+}
+
+/// "Copy to repository": writes an artifact's file at `path` in the worktree of the task it was
+/// made in, after the person confirmed the path (and, with `replace`, replacing a file).
+#[tauri::command]
+pub(crate) async fn chat_copy_artifact_to_repo(
+    app: AppHandle,
+    id: String,
+    path: String,
+    replace: bool,
+) -> Result<crate::chat::code::CopyOutcome, String> {
+    let config = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::code::copy_to_worktree(&config, &id, &path, replace)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
