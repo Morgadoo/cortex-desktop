@@ -25,7 +25,15 @@ The settings dialog SHALL build its section navigation, its search index and the
 - **WHEN** the search is given any setting's label, or any one of its keywords
 - **THEN** the search lists that setting
 
+## REMOVED Requirements
+
 ### Requirement: Levels are declared for the basic and advanced split
+**Reason**: The levels are now applied by the dialog, so the scenario "Declared but not applied" no longer holds.
+**Migration**: Replaced by "Levels split the dialog into basic and advanced" below.
+
+## ADDED Requirements
+
+### Requirement: Levels split the dialog into basic and advanced
 Each setting's level and section SHALL follow the classification of report 04 (§1.5 and §3.5) as applied in this change's design, the basic level SHALL hold exactly the four basic sections and fifteen settings, and the dialog SHALL show advanced settings only with "Show advanced options" on, or when the user asks for one section's advanced settings or opens one from the search.
 
 #### Scenario: Applied by the dialog
