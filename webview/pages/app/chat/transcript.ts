@@ -12,6 +12,8 @@ import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
 import { argumentHint, toolLabel } from './tool-labels';
+import { showAdvanced } from '../core/prefs';
+import { collapseActivity } from './simple-mode';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -564,11 +566,14 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
 /**
  * Text, and the activity between it, in the order the model produced them. Each run of activity
  * is one group: open while it is happening, folded under its last step once the answer follows.
+ * In simple mode a finished answer has a single group, where its first activity was.
  */
 export function renderParts(parts: Part[], live: boolean, key: string, durations: number[] = []): HTMLElement[] {
   const conversationId = key.split(':')[0] ?? '';
   let groups = 0;
-  return segmentParts(parts).map((segment) => {
+  // In simple mode a finished answer's tools are one line (`simple-mode.ts`).
+  const segments = live || showAdvanced.get() ? segmentParts(parts) : collapseActivity(segmentParts(parts));
+  return segments.map((segment) => {
     if (segment.kind === 'group') return renderGroup(parts, segment.indices, live, key, groups++, durations);
     const el = renderStandalone(parts[segment.index]!, live, conversationId);
     if (live && segment.index === parts.length - 1 && parts[segment.index]!.kind === 'text') el.classList.add('streaming');

@@ -10,56 +10,73 @@ import { changed, navigate, state } from '../core/state';
 import { lineDiff } from '../canvas/changes';
 import { hostOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
-import { button, iconButton, modalHeader } from '../ui/ui';
-import { json } from '../core/prefs';
+import { iconButton, modalHeader } from '../ui/ui';
+import { showAdvanced } from '../core/prefs';
+import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { viewCache } from './views';
-import { composer } from './composer/current';
 import { refreshConversations, regenerate } from './send';
 import { readAloudButton } from './speech';
+import { actionsButton, openAnswerActions } from './answer-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
 export const bookmarked = new Map<string, Set<number>>();
 
 /** Long answers can be folded to a few lines, to scroll past them (LobeHub). */
+const foldable = (turn: Turn) => textOf(turn.parts).length >= 2500;
+
+/** Folds or unfolds the answer `from` is in; true when it is folded now. */
+function foldAnswer(from: HTMLElement): boolean {
+  const el = from.closest('.turn-assistant');
+  if (!el) return false;
+  const folded = el.classList.toggle('answer-folded');
+  if (folded) el.scrollIntoView({ block: 'nearest' });
+  return folded;
+}
+
 function foldAnswerButton(turn: Turn): HTMLElement | null {
-  const length = textOf(turn.parts).length;
-  if (length < 2500) return null;
+  if (!foldable(turn)) return null;
   const button = h('button', { class: 'icon-btn small', title: 'Fold this answer' }, icon('chevronUp', 16));
   button.addEventListener('click', () => {
-    const el = button.closest('.turn-assistant');
-    if (!el) return;
-    const folded = el.classList.toggle('answer-folded');
+    const folded = foldAnswer(button);
     button.title = folded ? 'Unfold this answer' : 'Fold this answer';
     button.replaceChildren(icon(folded ? 'chevron' : 'chevronUp', 16));
-    if (folded) el.scrollIntoView({ block: 'nearest' });
   });
   return button;
 }
 
 /** Marks a message to find again: listed in the chat's header and in search (Ctrl+K). */
 export function bookmarkButton(turn: Turn, conversationId: string, size = 16): HTMLElement {
-  const on = () => bookmarked.get(conversationId)?.has(turn.index) ?? false;
-  const button = h('button', { class: `icon-btn small${on() ? ' active' : ''}`, title: on() ? 'Remove bookmark' : 'Bookmark' }, icon('bookmark', size));
+  const on = isBookmarked(turn, conversationId);
+  const button = h('button', { class: `icon-btn small${on ? ' active' : ''}`, title: on ? 'Remove bookmark' : 'Bookmark' }, icon('bookmark', size));
   button.addEventListener('click', async () => {
-    const next = !on();
-    try {
-      await call('chat_bookmark', { id: conversationId, index: turn.index, on: next });
-      const set = bookmarked.get(conversationId) ?? new Set<number>();
-      if (next) set.add(turn.index);
-      else set.delete(turn.index);
-      bookmarked.set(conversationId, set);
-      button.classList.toggle('active', next);
-      button.title = next ? 'Remove bookmark' : 'Bookmark';
-      toast(next ? 'Bookmarked. Find it in the chat header or with Ctrl+K.' : 'Bookmark removed.');
-      await reported(refreshConversations());
-    } catch {
-      // Already shown.
-    }
+    const next = await toggleBookmark(turn, conversationId);
+    if (next === null) return;
+    button.classList.toggle('active', next);
+    button.title = next ? 'Remove bookmark' : 'Bookmark';
   });
   return button;
+}
+
+const isBookmarked = (turn: Turn, conversationId: string) => bookmarked.get(conversationId)?.has(turn.index) ?? false;
+
+/** Bookmarks the message or removes its bookmark; the new state, or null when it failed (already shown). */
+async function toggleBookmark(turn: Turn, conversationId: string): Promise<boolean | null> {
+  const next = !isBookmarked(turn, conversationId);
+  try {
+    await call('chat_bookmark', { id: conversationId, index: turn.index, on: next });
+    const set = bookmarked.get(conversationId) ?? new Set<number>();
+    if (next) set.add(turn.index);
+    else set.delete(turn.index);
+    bookmarked.set(conversationId, set);
+    toast(next ? 'Bookmarked. Find it in the chat header or with Ctrl+K.' : 'Bookmark removed.');
+    await reported(refreshConversations());
+    return next;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -112,30 +129,34 @@ export async function printConversation(id: string, title: string) {
 /** A new chat that keeps this one up to here, with or without the files attached on the way. */
 function branchHereButton(turn: Turn, conversationId: string): HTMLElement {
   const button = h('button', { class: 'icon-btn small', title: 'Branch from here' }, icon('branch', 16));
-  button.addEventListener('click', () => {
-    const go = async (withoutFiles: boolean) => {
-      close();
-      try {
-        const branch = await reported(api.forkConversation(conversationId, turn.index, withoutFiles));
-        await reported(refreshConversations());
-        navigate({ kind: 'chat', id: branch });
-        toast(withoutFiles ? 'Branched from that answer, without the attached files.' : 'Branched from that answer.');
-      } catch {
-        // Already shown.
-      }
-    };
-    const close = popover(
-      button,
-      h(
-        'div',
-        { class: 'menu' },
-        h('div', { class: 'menu-heading' }, 'New chat up to this answer'),
-        h('button', { class: 'menu-item', on: { click: () => void go(false) } }, icon('branch', 15), h('span', {}, 'With attached files')),
-        h('button', { class: 'menu-item', on: { click: () => void go(true) } }, icon('file', 15), h('span', {}, 'Without attached files'))
-      )
-    );
-  });
+  button.addEventListener('click', () => openBranchHere(button, turn, conversationId));
   return button;
+}
+
+function openBranchHere(anchor: HTMLElement, turn: Turn, conversationId: string) {
+  const go = async (withoutFiles: boolean) => {
+    close();
+    try {
+      const branch = await reported(api.forkConversation(conversationId, turn.index, withoutFiles));
+      await reported(refreshConversations());
+      navigate({ kind: 'chat', id: branch });
+      toast(withoutFiles ? 'Branched from that answer, without the attached files.' : 'Branched from that answer.');
+    } catch {
+      // Already shown.
+    }
+  };
+  const close = popover(
+    anchor,
+    h(
+      'div',
+      { class: 'menu' },
+      h('div', { class: 'menu-heading' }, 'New chat up to this answer'),
+      h('button', { class: 'menu-item', on: { click: () => void go(false) } }, icon('branch', 15), h('span', {}, 'With attached files')),
+      h('button', { class: 'menu-item', on: { click: () => void go(true) } }, icon('file', 15), h('span', {}, 'Without attached files'))
+    ),
+    'below',
+    { focus: true }
+  );
 }
 
 /** Scrolls to a turn by its index and flashes it. */
@@ -151,7 +172,6 @@ export function scrollToTurn(index: number) {
 
 const TRANSLATE_TO = ['English', 'Português', 'Español', 'Français', 'Deutsch', 'Italiano', '日本語', '中文'];
 
-/** Translates an answer below itself (LibreChat, LobeHub); the conversation keeps the original. */
 /** Saves an edited message in place; no new reply is asked for. */
 async function rewrite(conversationId: string, index: number, text: string) {
   try {
@@ -166,142 +186,72 @@ async function rewrite(conversationId: string, index: number, text: string) {
 /** Edit an answer in place, e.g. to correct it before it is built on (LibreChat, LobeHub). */
 function editAnswerButton(turn: Turn, conversationId: string): HTMLElement {
   const button = h('button', { class: 'icon-btn small', title: 'Edit answer' }, icon('edit', 16));
-  button.addEventListener('click', () => {
-    const el = button.closest('.turn-assistant');
-    const texts = turn.parts.filter((p): p is Extract<Part, { kind: 'text' }> => p.kind === 'text');
-    if (!el || !texts.length) return;
-    const area = h('textarea', { class: 'input textarea edit-area', rows: 8 });
-    area.value = texts[texts.length - 1]!.text;
-    area.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') void viewCache.chat?.refresh(false);
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void rewrite(conversationId, turn.index, area.value);
-    });
-    el.replaceChildren(
-      h(
-        'div',
-        { class: 'edit-box' },
-        area,
-        h(
-          'div',
-          { class: 'dialog-actions' },
-          h('small', { class: 'muted' }, 'The final text of this answer; tool steps stay as they were.'),
-          h('span', { class: 'spacer' }),
-          h('button', { class: 'btn btn-secondary', on: { click: () => void viewCache.chat?.refresh(false) } }, 'Cancel'),
-          h('button', { class: 'btn btn-primary', on: { click: () => void rewrite(conversationId, turn.index, area.value) } }, 'Save')
-        )
-      )
-    );
-    area.style.height = `${Math.min(520, Math.max(160, area.scrollHeight + 4))}px`;
-    area.focus();
-  });
+  button.addEventListener('click', () => editAnswer(button, turn, conversationId));
   return button;
 }
 
-interface AnswerAction {
-  name: string;
-  prompt: string;
-}
-
-const DEFAULT_ANSWER_ACTIONS: AnswerAction[] = [
-  { name: 'Summarize', prompt: 'Summarize that answer in three short bullet points.' },
-  { name: 'Explain more simply', prompt: 'Explain that answer again in plain words, as to someone new to the subject.' },
-  { name: 'Make a checklist', prompt: 'Turn that answer into a checklist of concrete steps, as a Markdown task list.' },
-  { name: 'Find the weak points', prompt: 'What in that answer is most likely wrong, missing or oversimplified? Be specific.' },
-];
-
-/** The actions under each answer: the built-in ones until the user changes the list. */
-const answerActionsPref = json<AnswerAction[] | null>('cortex.answerActions', () => null);
-
-function answerActions(): AnswerAction[] {
-  const saved = answerActionsPref.get();
-  if (Array.isArray(saved)) return saved.filter((a) => a && typeof a.name === 'string' && typeof a.prompt === 'string');
-  return DEFAULT_ANSWER_ACTIONS;
-}
-
-function saveAnswerActions(actions: AnswerAction[]) {
-  if (!answerActionsPref.set(actions)) toast('The actions could not be saved.', 'error');
-}
-
-/** Edits the list of answer actions: a name and the prompt each one sends. */
-function editAnswerActions() {
-  void modal((close) => {
-    const rows = h('div', { class: 'action-rows' });
-    const addRow = (a: AnswerAction) => {
-      const name = h('input', { class: 'input', value: a.name, placeholder: 'Name' });
-      const prompt = h('textarea', { class: 'input textarea', rows: 2, placeholder: 'What to ask about the answer' });
-      prompt.value = a.prompt;
-      const row = h('div', { class: 'action-row' }, h('div', { class: 'action-fields' }, name, prompt), iconButton({ icon: 'trash', title: 'Remove', size: 'sm', onClick: () => row.remove() }));
-      rows.append(row);
-    };
-    answerActions().forEach(addRow);
-    const save = () => {
-      const list = [...rows.querySelectorAll('.action-row')]
-        .map((r) => ({ name: (r.querySelector('input') as HTMLInputElement).value.trim(), prompt: (r.querySelector('textarea') as HTMLTextAreaElement).value.trim() }))
-        .filter((a) => a.name && a.prompt);
-      saveAnswerActions(list);
-      close();
-      toast('Actions saved.');
-    };
-    return h(
+/** Turns the answer `from` is in into an editor of its final text. */
+function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
+  const el = from.closest('.turn-assistant');
+  const texts = turn.parts.filter((p): p is Extract<Part, { kind: 'text' }> => p.kind === 'text');
+  if (!el || !texts.length) return;
+  const area = h('textarea', { class: 'input textarea edit-area', rows: 8 });
+  area.value = texts[texts.length - 1]!.text;
+  area.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') void viewCache.chat?.refresh(false);
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void rewrite(conversationId, turn.index, area.value);
+  });
+  el.replaceChildren(
+    h(
       'div',
-      { class: 'dialog-small wide' },
-      modalHeader('Answer actions', close, { flush: true }),
-      h('p', { class: 'muted small' }, 'Each action asks about the answer it is under, as a new message in the chat. Write {{answer}} to put the answer’s text in the prompt yourself.'),
-      rows,
+      { class: 'edit-box' },
+      area,
       h(
         'div',
         { class: 'dialog-actions' },
-        button({
-          variant: 'secondary',
-          icon: 'plus',
-          label: 'Add an action',
-          onClick: () => {
-            addRow({ name: '', prompt: '' });
-            const last = rows.lastElementChild;
-            last?.scrollIntoView({ block: 'nearest' });
-            last?.querySelector('input')?.focus();
-          },
-        }),
-        button({
-          variant: 'subtle',
-          label: 'Restore the built-in ones',
-          onClick: () => {
-            clear(rows);
-            DEFAULT_ANSWER_ACTIONS.forEach(addRow);
-          },
-        }),
+        h('small', { class: 'muted' }, 'The final text of this answer; tool steps stay as they were.'),
         h('span', { class: 'spacer' }),
-        button({ variant: 'secondary', label: 'Cancel', onClick: close }),
-        button({ variant: 'primary', label: 'Save', onClick: save })
+        h('button', { class: 'btn btn-secondary', on: { click: () => void viewCache.chat?.refresh(false) } }, 'Cancel'),
+        h('button', { class: 'btn btn-primary', on: { click: () => void rewrite(conversationId, turn.index, area.value) } }, 'Save')
       )
-    );
-  });
+    )
+  );
+  area.style.height = `${Math.min(520, Math.max(160, area.scrollHeight + 4))}px`;
+  area.focus();
 }
 
-/**
- * Actions on an answer (Open WebUI's message actions): prompts of your own about it, sent as the
- * next message. An earlier answer is quoted so the model knows which one is meant.
- */
-function actionsButton(turn: Turn, isLast: boolean): HTMLElement {
-  const b = h('button', { class: 'icon-btn small', title: 'Actions' }, icon('bolt', 16));
-  b.addEventListener('click', () => {
-    const answer = textOf(turn.parts);
-    const run = (a: AnswerAction) => {
-      close();
-      const withAnswer = a.prompt.includes('{{answer}}');
-      const prompt = withAnswer ? a.prompt.split('{{answer}}').join(answer) : a.prompt;
-      if (!isLast && !withAnswer) composer.setQuote(answer.length > 1500 ? `${answer.slice(0, 1500)}…` : answer);
-      composer.setText(prompt);
-      void composer.submit();
-    };
-    const close = popover(
-      b,
-      h(
-        'div',
-        { class: 'menu' },
-        h('div', { class: 'menu-heading' }, 'Ask about this answer'),
-        ...answerActions().map((a) => h('button', { class: 'menu-item', title: a.prompt, on: { click: () => run(a) } }, icon('bolt', 15), h('span', {}, a.name))),
-        h('div', { class: 'menu-sep' }),
+function translateButton(turn: Turn): HTMLElement {
+  const button = h('button', { class: 'icon-btn small', title: 'Translate' }, icon('globe', 16));
+  button.addEventListener('click', () => openTranslate(button, turn));
+  return button;
+}
+
+/** Translates an answer below itself (LibreChat, LobeHub); the conversation keeps the original. */
+function openTranslate(anchor: HTMLElement, turn: Turn) {
+  const show = async (language: string) => {
+    const host = anchor.closest('.turn');
+    if (!host || !state.model) return;
+    host.querySelector('.translation')?.remove();
+    const box = h('div', { class: 'translation' }, h('div', { class: 'translation-head' }, icon('globe', 14), `Translating into ${language}…`));
+    host.querySelector('.turn-actions')?.before(box);
+    try {
+      const text = await call<string>('chat_translate', { model: state.model, text: textOf(turn.parts), language });
+      clear(
+        box,
+        h('div', { class: 'translation-head' }, icon('globe', 14), language, h('span', { class: 'spacer' }), h('button', { class: 'link-btn', on: { click: () => box.remove() } }, 'Hide')),
+        h('div', { class: 'markdown' }, markdown(text))
+      );
+    } catch {
+      box.remove();
+    }
+  };
+  const close = popover(
+    anchor,
+    h(
+      'div',
+      { class: 'menu' },
+      h('div', { class: 'menu-heading' }, 'Translate into'),
+      TRANSLATE_TO.map((l) =>
         h(
           'button',
           {
@@ -309,79 +259,31 @@ function actionsButton(turn: Turn, isLast: boolean): HTMLElement {
             on: {
               click: () => {
                 close();
-                editAnswerActions();
+                void show(l);
               },
             },
           },
-          icon('settings', 15),
-          h('span', {}, 'Edit actions…')
+          l
         )
       ),
-      'above'
-    );
-  });
-  return b;
-}
-
-function translateButton(turn: Turn): HTMLElement {
-  const button = h('button', { class: 'icon-btn small', title: 'Translate' }, icon('globe', 16));
-  button.addEventListener('click', () => {
-    const show = async (language: string) => {
-      const host = button.closest('.turn');
-      if (!host || !state.model) return;
-      host.querySelector('.translation')?.remove();
-      const box = h('div', { class: 'translation' }, h('div', { class: 'translation-head' }, icon('globe', 14), `Translating into ${language}…`));
-      host.querySelector('.turn-actions')?.before(box);
-      try {
-        const text = await call<string>('chat_translate', { model: state.model, text: textOf(turn.parts), language });
-        clear(
-          box,
-          h('div', { class: 'translation-head' }, icon('globe', 14), language, h('span', { class: 'spacer' }), h('button', { class: 'link-btn', on: { click: () => box.remove() } }, 'Hide')),
-          h('div', { class: 'markdown' }, markdown(text))
-        );
-      } catch {
-        box.remove();
-      }
-    };
-    const close = popover(
-      button,
       h(
-        'div',
-        { class: 'menu' },
-        h('div', { class: 'menu-heading' }, 'Translate into'),
-        TRANSLATE_TO.map((l) =>
-          h(
-            'button',
-            {
-              class: 'menu-item',
-              on: {
-                click: () => {
-                  close();
-                  void show(l);
-                },
-              },
-            },
-            l
-          )
-        ),
-        h(
-          'button',
-          {
-            class: 'menu-item',
-            on: {
-              click: async () => {
-                close();
-                const other = await promptText('Translate into', '', 'Any language');
-                if (other) void show(other);
-              },
+        'button',
+        {
+          class: 'menu-item',
+          on: {
+            click: async () => {
+              close();
+              const other = await promptText('Translate into', '', 'Any language');
+              if (other) void show(other);
             },
           },
-          'Other…'
-        )
+        },
+        'Other…'
       )
-    );
-  });
-  return button;
+    ),
+    'below',
+    { focus: true }
+  );
 }
 
 /** Removes a sent message and the reply to it, to tidy a conversation. */
@@ -609,26 +511,90 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     copy.replaceChildren(icon('check', 16));
     setTimeout(() => copy.replaceChildren(icon('copy', 16)), 1200);
   });
+  const entries: Record<EntryId<'turn'>, () => HTMLElement | null> = {
+    good: () => h('button', { class: `icon-btn small${turn.rating > 0 ? ' active-good' : ''}`, title: 'Good reply', on: { click: rate(1) } }, icon('thumbUp', 16)),
+    bad: () => h('button', { class: `icon-btn small${turn.rating < 0 ? ' active-bad' : ''}`, title: 'Bad reply', on: { click: rate(-1) } }, icon('thumbDown', 16)),
+    regenerate: () => (isLast ? h('button', { class: 'icon-btn small', title: 'Regenerate', on: { click: () => void regenerate(conversation.id) } }, icon('retry', 16)) : null),
+    copy: () => copy,
+    fold: () => foldAnswerButton(turn),
+    bookmark: () => bookmarkButton(turn, conversation.id),
+    edit: () => editAnswerButton(turn, conversation.id),
+    branch: () => (isLast ? null : branchHereButton(turn, conversation.id)),
+    translate: () => translateButton(turn),
+    actions: () => actionsButton(turn, isLast),
+    'read-aloud': () => readAloudButton(textOf(turn.parts)),
+    more: () => moreActionsButton(conversation, turn, isLast),
+  };
+  // Simple mode: four actions and ⋯ (`simple-mode.ts`); advanced: every icon.
   const actions = h(
     'div',
     { class: 'turn-actions' },
     branch,
-    h('button', { class: `icon-btn small${turn.rating > 0 ? ' active-good' : ''}`, title: 'Good reply', on: { click: rate(1) } }, icon('thumbUp', 16)),
-    h('button', { class: `icon-btn small${turn.rating < 0 ? ' active-bad' : ''}`, title: 'Bad reply', on: { click: rate(-1) } }, icon('thumbDown', 16)),
-    isLast ? h('button', { class: 'icon-btn small', title: 'Regenerate', on: { click: () => void regenerate(conversation.id) } }, icon('retry', 16)) : null,
-    copy,
-    foldAnswerButton(turn),
-    bookmarkButton(turn, conversation.id),
-    editAnswerButton(turn, conversation.id),
-    isLast ? null : branchHereButton(turn, conversation.id),
-    translateButton(turn),
-    actionsButton(turn, isLast),
-    readAloudButton(textOf(turn.parts)),
+    visible('turn', showAdvanced.get()).map((id) => entries[id]()),
     h('span', { class: 'spacer' }),
     h('span', { class: 'turn-time' }, timeLabel(turn.time))
   );
   return actions;
 }
+
+/**
+ * Simple mode's ⋯ under an answer: the actions that are icons in advanced mode, by name. Those
+ * that open a menu open it here; read aloud puts its button in the row, where it is stopped.
+ */
+function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boolean): HTMLElement {
+  const more = h('button', { class: 'icon-btn small', title: 'More actions', 'aria-haspopup': 'menu' }, icon('more', 16));
+  more.addEventListener('click', () => {
+    const entry = (ic: string, label: string, run: () => void) =>
+      h(
+        'button',
+        {
+          class: 'menu-item',
+          on: {
+            click: () => {
+              close();
+              run();
+            },
+          },
+        },
+        icon(ic, 16),
+        h('span', {}, label)
+      );
+    const folded = Boolean(more.closest('.answer-folded'));
+    const rows: Partial<Record<EntryId<'turn'>, () => HTMLElement | null>> = {
+      fold: () => (foldable(turn) ? entry(folded ? 'chevron' : 'chevronUp', folded ? 'Unfold this answer' : 'Fold this answer', () => foldAnswer(more)) : null),
+      bookmark: () => entry('bookmark', isBookmarked(turn, conversation.id) ? 'Remove bookmark' : 'Bookmark', () => void toggleBookmark(turn, conversation.id)),
+      edit: () => entry('edit', 'Edit answer', () => editAnswer(more, turn, conversation.id)),
+      branch: () => (isLast ? null : entry('branch', 'Branch from here…', () => openBranchHere(more, turn, conversation.id))),
+      translate: () => entry('globe', 'Translate…', () => openTranslate(more, turn)),
+      actions: () => entry('bolt', 'Ask about this answer…', () => openAnswerActions(more, turn, isLast)),
+      'read-aloud': () =>
+        entry('speaker', 'Read aloud', () => {
+          const row = more.closest('.turn-actions');
+          let speaker = row?.querySelector<HTMLElement>('.read-aloud-promoted') ?? null;
+          if (!speaker) {
+            speaker = readAloudButton(textOf(turn.parts));
+            speaker.classList.add('read-aloud-promoted');
+            more.after(speaker);
+          }
+          speaker.click();
+        }),
+    };
+    const close = popover(
+      more,
+      h(
+        'div',
+        { class: 'menu' },
+        MORE.map((id) => rows[id]?.() ?? null)
+      ),
+      'below',
+      { focus: true }
+    );
+  });
+  return more;
+}
+
+/** What simple mode's ⋯ lists, in order. */
+const MORE = moreOf('turn');
 
 /** ‹ 2 / 3 ›: earlier answers to the last prompt, kept when it was regenerated. */
 export function versionSwitcher(conversationId: string, versions: { from: number; current: number; total: number; kind: string }): HTMLElement {

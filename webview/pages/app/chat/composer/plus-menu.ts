@@ -1,4 +1,7 @@
-/** The + menu: attach, tools, connectors, image creation and the other options for the next message. */
+/**
+ * The + menu: attach, tools, connectors, image creation and the other options for the next
+ * message. In simple mode it shows four entries and More… (`simple-mode.ts`).
+ */
 import { api } from '../../core/api';
 import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
@@ -13,6 +16,8 @@ import { button } from '../../ui/ui';
 import { grantFolder } from './pickers';
 import { Composer } from './composer';
 import { call, invoke } from '../../core/call';
+import { showAdvanced } from '../../core/prefs';
+import { type EntryId, moreOf, visible } from '../simple-mode';
 
 const methods = {
   /** Vibe's + menu: upload, then a flyout for each kind of context. */
@@ -27,7 +32,8 @@ const methods = {
     const item = (ic: string, label: string, onClick: () => void) => h('button', { class: 'menu-item', on: { click: done(onClick), mouseenter: () => flyout.classList.remove('open') } }, icon(ic, 17), h('span', {}, label));
     const sub = (ic: string, label: string, fill: () => Promise<(HTMLElement | null)[]>) => {
       const row = h('button', { class: 'menu-item has-sub' }, icon(ic, 17), h('span', { class: 'grow' }, label), icon('chevronRight', 15));
-      const show = async () => {
+      // Opened from the keyboard (→, Enter), the focus follows into the submenu.
+      const show = async (focus = false) => {
         menu.querySelectorAll('.has-sub.active').forEach((el) => el.classList.remove('active'));
         row.classList.add('active');
         flyout.style.top = `${row.offsetTop - 6}px`;
@@ -40,10 +46,12 @@ const methods = {
           const r = flyout.getBoundingClientRect();
           const over = r.bottom - (window.innerHeight - 8);
           if (over > 0) flyout.style.top = `${row.offsetTop - 6 - Math.min(over, r.top - 8)}px`;
+          if (focus && !flyout.contains(document.activeElement)) flyout.querySelector<HTMLElement>('button, input')?.focus();
         }
       };
       row.addEventListener('mouseenter', () => void show());
-      row.addEventListener('click', () => void show());
+      // A click from the keyboard has no pointer, so `detail` is 0.
+      row.addEventListener('click', (e) => void show(e.detail === 0));
       return row;
     };
     const entry = (ic: string, label: string, hint: string | null, onClick: () => void, selected = false) =>
@@ -277,43 +285,83 @@ const methods = {
       ];
     };
 
+    // Simple mode's switch for web search: the same per-composer switch as Tools ▸ Web search.
+    const webSearch = () => {
+      const names = TOOL_GROUPS[0]!.names;
+      const on = h('input', { type: 'checkbox', class: 'switch', checked: !names.every((n) => toolsOff.has(n)) });
+      on.addEventListener('change', () => {
+        for (const n of names) on.checked ? toolsOff.delete(n) : toolsOff.add(n);
+      });
+      return h('label', { class: 'menu-item static', title: 'Search the web and cite sources', on: { mouseenter: () => flyout.classList.remove('open') } }, icon('globe', 17), h('span', { class: 'grow' }, 'Web search'), on);
+    };
+    const entries: Record<EntryId<'plus'>, () => (HTMLElement | null)[]> = {
+      upload: () => [item('upload', 'Upload files', () => this.pickFiles())],
+      recent: () => [sub('clock', 'Recent files', recent)],
+      improve: () => [item('sparkle', 'Improve prompt (Ctrl+E)', () => void this.extendPrompt())],
+      folders: () => [sub('folder', 'Folders', folders)],
+      skills: () => [sub('skill', 'Skills', skills)],
+      knowledge: () => [sub('book', 'Knowledge', knowledge)],
+      connectors: () => [sub('plug', 'Connectors', connectors)],
+      projects: () => [sub('folder', 'Projects', projects)],
+      libraries: () => [sub('library', 'Libraries', libraries)],
+      workflows: () => [sub('workflow', 'Workflows', workflows)],
+      chats: () => [sub('chat', 'Other chats', chats)],
+      canvas: () => [
+        item('file', 'Canvas', () => {
+          this.useCanvas = true;
+          this.renderChips();
+          this.focus();
+        }),
+      ],
+      image: () => [
+        item('image', 'Create an image', () => {
+          this.setImage(this.image ?? { shape: 'square', count: 1, template: null });
+          this.focus();
+        }),
+      ],
+      tools: () => [sub('tool', 'Tools', tools)],
+      'web-search': () => [webSearch()],
+      reset: () => [
+        sep(),
+        item('reset', 'Reset input', () => {
+          this.setText('');
+          this.attachments = [];
+          this.folder = null;
+          this.library = null;
+          this.workflow = null;
+          this.quote = null;
+          this.useCanvas = false;
+          this.setImage(null);
+          this.renderChips();
+          this.renderBar();
+        }),
+      ],
+      // Simple mode: the rest of the menu, in place, until the menu closes.
+      more: () => {
+        const more = h('button', { class: 'menu-item more-entries', on: { mouseenter: () => flyout.classList.remove('open') } }, icon('more', 17), h('span', {}, 'More…'));
+        more.addEventListener('click', () => {
+          const pop = menu.closest<HTMLElement>('.popover');
+          const before = pop?.getBoundingClientRect();
+          const rest = moreOf('plus').flatMap((id) => entries[id]());
+          more.replaceWith(...rest.filter((el): el is HTMLElement => el !== null));
+          // The menu grew: one opened above the + grows upward, one below stays on screen.
+          if (pop && before) {
+            const after = pop.getBoundingClientRect();
+            const above = before.bottom <= anchor.getBoundingClientRect().top + 1;
+            const top = above ? before.bottom - after.height : Math.min(after.top, window.innerHeight - 8 - after.height);
+            pop.style.top = `${Math.max(8, top)}px`;
+          }
+          rest.find((el) => el?.matches('button'))?.focus();
+        });
+        return [sep(), more];
+      },
+    };
     menu.append(
-      item('upload', 'Upload files', () => this.pickFiles()),
-      sub('clock', 'Recent files', recent),
-      item('sparkle', 'Improve prompt (Ctrl+E)', () => void this.extendPrompt()),
-      sub('folder', 'Folders', folders),
-      sub('skill', 'Skills', skills),
-      sub('book', 'Knowledge', knowledge),
-      sub('plug', 'Connectors', connectors),
-      sub('folder', 'Projects', projects),
-      sub('library', 'Libraries', libraries),
-      sub('workflow', 'Workflows', workflows),
-      sub('chat', 'Other chats', chats),
-      item('file', 'Canvas', () => {
-        this.useCanvas = true;
-        this.renderChips();
-        this.focus();
-      }),
-      item('image', 'Create an image', () => {
-        this.setImage(this.image ?? { shape: 'square', count: 1, template: null });
-        this.focus();
-      }),
-      sub('tool', 'Tools', tools),
-      sep(),
-      item('reset', 'Reset input', () => {
-        this.setText('');
-        this.attachments = [];
-        this.folder = null;
-        this.library = null;
-        this.workflow = null;
-        this.quote = null;
-        this.useCanvas = false;
-        this.setImage(null);
-        this.renderChips();
-        this.renderBar();
-      })
+      ...visible('plus', showAdvanced.get())
+        .flatMap((id) => entries[id]())
+        .filter((el): el is HTMLElement => el !== null)
     );
-    close = popover(anchor, h('div', { class: 'plus-wrap' }, menu, flyout), 'below');
+    close = popover(anchor, h('div', { class: 'plus-wrap' }, menu, flyout), 'below', { focus: true });
   },
 };
 

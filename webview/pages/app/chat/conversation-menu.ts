@@ -12,8 +12,16 @@ import { call, reported, shown } from '../core/call';
 import { openChatSettings } from './chat-settings';
 import { composer } from './composer/current';
 import { viewCache } from './views';
+import { showAdvanced } from '../core/prefs';
+import { type EntryId, visible } from './simple-mode';
 
+/**
+ * A conversation's ⋯ menu, from its title in the chat or its row in the sidebar. Simple mode
+ * shows six entries, with the exports under "Share or export…" (`simple-mode.ts`).
+ */
 export function conversationMenu(anchor: HTMLElement, id: string, title: string, pinned: boolean) {
+  // The open menu: this one, or the "Share or export" one that replaced it.
+  let close = () => {};
   const item = (ic: string, label: string, action: () => void, danger = false) =>
     h(
       'button',
@@ -29,11 +37,13 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
       icon(ic, 16),
       label
     );
-  const close = popover(
-    anchor,
-    h(
-      'div',
-      { class: 'menu' },
+  const exportMarkdown = () => item('download', 'Export as Markdown', () => void api.exportConversation(id).then((saved) => saved && toast('Conversation exported.')));
+  const copyLink = () => item('link', 'Copy link', () => void navigator.clipboard.writeText(`cortex://chat/${id}`).then(() => toast('Link copied. It opens this chat in Cortex on this computer.')));
+  const exportPdf = () => item('download', 'Print or save as PDF', () => void printConversation(id, title));
+  const exportPng = () => item('image', 'Export as image', () => void exportImage(id));
+  const archived = state.conversations.find((c) => c.id === id)?.archived;
+  const entries: Record<EntryId<'conversation'>, () => HTMLElement[]> = {
+    rename: () => [
       item('edit', 'Rename', async () => {
         const next = await promptText('Rename conversation', title);
         if (next) {
@@ -41,18 +51,24 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
           await refreshConversations();
         }
       }),
+    ],
+    pin: () => [
       item('pin', pinned ? 'Unpin' : 'Pin', async () => {
         await api.updateConversation({ id, pinned: !pinned });
         await refreshConversations();
       }),
-      item('folder', 'Move to project', () => void moveToProject(id)),
+    ],
+    move: () => [item('folder', 'Move to project', () => void moveToProject(id))],
+    branch: () => [
       item('branch', 'Branch into a new chat', async () => {
         const branch = await api.forkConversation(id);
         await refreshConversations();
         navigate({ kind: 'chat', id: branch });
         toast('Branched. This chat continues from the same point.');
       }),
-      ...(state.agents.length
+    ],
+    agent: () =>
+      state.agents.length
         ? [
             item('sparkle', 'Continue with an agent…', () => {
               // Hand the conversation to an agent (LobeHub's forward): a copy it carries on.
@@ -86,21 +102,26 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
                       h('span', {}, a.name)
                     )
                   )
-                )
+                ),
+                'below',
+                { focus: true }
               );
             }),
           ]
-        : []),
+        : [],
+    select: () => [
       item('check', 'Select messages', () => {
         if (state.view.kind !== 'chat' || state.view.id !== id) navigate({ kind: 'chat', id });
         setTimeout(() => selectMessages(id), state.view.kind === 'chat' && state.view.id === id ? 0 : 400);
       }),
-      item('download', 'Export as Markdown', () => void api.exportConversation(id).then((saved) => saved && toast('Conversation exported.'))),
-      item('link', 'Copy link', () => void navigator.clipboard.writeText(`cortex://chat/${id}`).then(() => toast('Link copied. It opens this chat in Cortex on this computer.'))),
-      ...(state.view.kind === 'chat' && state.view.id !== id ? [item('columns', 'Open beside this chat', () => openChatBeside(id))] : []),
-      item('expand', 'Open in new window', () => void call('chat_open_chat_window', { id }).catch(shown)),
-      item('download', 'Print or save as PDF', () => void printConversation(id, title)),
-      item('image', 'Export as image', () => void exportImage(id)),
+    ],
+    markdown: () => [exportMarkdown()],
+    link: () => [copyLink()],
+    beside: () => (state.view.kind === 'chat' && state.view.id !== id ? [item('columns', 'Open beside this chat', () => openChatBeside(id))] : []),
+    window: () => [item('expand', 'Open in new window', () => void call('chat_open_chat_window', { id }).catch(shown))],
+    pdf: () => [exportPdf()],
+    image: () => [exportPng()],
+    json: () => [
       item(
         'code',
         'Export as JSON',
@@ -109,12 +130,16 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
             .then((saved) => saved && toast('Conversation exported.'))
             .catch(shown)
       ),
-      item('settings', 'Chat settings…', () => void openChatSettings(id)),
+    ],
+    settings: () => [item('settings', 'Chat settings…', () => void openChatSettings(id))],
+    unread: () => [
       item('dot', 'Mark as unread', async () => {
         await api.updateConversation({ id, unread: true });
         await refreshConversations();
         if (state.view.kind === 'chat' && state.view.id === id) navigate({ kind: 'home' });
       }),
+    ],
+    tags: () => [
       item('tag', 'Tags…', async () => {
         const current = state.conversations.find((c) => c.id === id)?.tags ?? [];
         const next = await promptText('Tags (comma separated)', current.join(', '));
@@ -122,13 +147,23 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         await api.updateConversation({ id, tags: next.split(',') });
         await refreshConversations();
       }),
-      item('archive', state.conversations.find((c) => c.id === id)?.archived ? 'Unarchive' : 'Archive', async () => {
-        const archived = !state.conversations.find((c) => c.id === id)?.archived;
-        await api.updateConversation({ id, archived });
-        if (archived && state.view.kind === 'chat' && state.view.id === id) navigate({ kind: 'home' });
-        await refreshConversations();
-        toast(archived ? 'Archived. Find it under Archived at the end of the list.' : 'Back in your conversations.');
+    ],
+    // Simple mode: the exports, one step further, at the same place.
+    'share-export': () => [
+      item('share', 'Share or export…', () => {
+        close = popover(anchor, h('div', { class: 'menu' }, h('div', { class: 'menu-heading' }, 'Share or export'), exportMarkdown(), exportPdf(), exportPng(), copyLink()), 'below', { focus: true });
       }),
+    ],
+    archive: () => [
+      item('archive', archived ? 'Unarchive' : 'Archive', async () => {
+        const archive = !state.conversations.find((c) => c.id === id)?.archived;
+        await api.updateConversation({ id, archived: archive });
+        if (archive && state.view.kind === 'chat' && state.view.id === id) navigate({ kind: 'home' });
+        await refreshConversations();
+        toast(archive ? 'Archived. Find it under Archived at the end of the list.' : 'Back in your conversations.');
+      }),
+    ],
+    delete: () => [
       h('div', { class: 'menu-sep' }),
       item(
         'trash',
@@ -141,8 +176,18 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
           }
         },
         true
-      )
-    )
+      ),
+    ],
+  };
+  close = popover(
+    anchor,
+    h(
+      'div',
+      { class: 'menu' },
+      visible('conversation', showAdvanced.get()).flatMap((key) => entries[key]())
+    ),
+    'below',
+    { focus: true }
   );
 }
 

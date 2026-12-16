@@ -7,6 +7,8 @@
 .menu { min-width: 240px; max-width: 380px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; }
 .menu-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm); text-align: left; width: 100%; font-weight: 500; }
 .menu-item:hover { background: var(--bg-hover); }
+/* Moved to by the arrow keys: the entry shows where the focus is, as under the pointer. */
+.menu-item:focus-visible { background: var(--bg-hover); outline: none; }
 .menu-item > span { flex: 1; min-width: 0; }
 .menu-item.selected { background: var(--bg-active); }
 .menu-item.danger { color: var(--danger); }

@@ -1,5 +1,6 @@
 /** What floats over the page: modal dialogs, prompts, confirmations, popovers and toasts. */
 import { h } from './h';
+import { menuKey } from './menu-keys';
 
 /** A modal dialog over the page. Resolves when closed. */
 export function modal(build: (close: () => void) => HTMLElement, wide = false): Promise<void> {
@@ -77,8 +78,54 @@ export function confirmDialog(title: string, body: string, action = 'Delete', da
   ).then(() => ok);
 }
 
-/** A floating menu anchored under `anchor`; closes on outside click. */
-export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'below' | 'above' = 'below'): () => void {
+/** What can take the focus in a menu: its entries and switches, when shown. */
+function entriesOf(scope: Element): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]):not([type="hidden"])')].filter((el) => el.getClientRects().length > 0 && !el.closest('.flyout:not(.open)'));
+}
+
+/**
+ * Escape and the arrow keys in an open popover (`menu-keys.ts` says what each key does). The
+ * entries are those of the open flyout when the focus is in it (the + menu's submenus), else
+ * those of the popover outside its flyouts.
+ */
+function menuKeys(pop: HTMLElement, anchor: HTMLElement, close: () => void) {
+  return (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    // The slash menu hangs from the composer's text: the composer owns those keys.
+    if (target === anchor && anchor.matches('textarea, input')) return;
+    const inside = Boolean(target && pop.contains(target));
+    if (e.key !== 'Escape' && !inside) return;
+    const flyout = target?.closest<HTMLElement>('.flyout') ?? null;
+    const scope = flyout ?? pop;
+    const entries = entriesOf(scope).filter((el) => flyout || !el.closest('.flyout'));
+    const action = menuKey(e.key, {
+      index: target ? entries.indexOf(target) : -1,
+      count: entries.length,
+      inSub: Boolean(flyout),
+      onSub: Boolean(target?.classList.contains('has-sub')),
+      inText: Boolean(target?.matches('input:not([type="checkbox"]), textarea')),
+    });
+    if (!action) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (action.kind === 'close') {
+      close();
+      // Back where the menu was opened from, so the keyboard carries on there.
+      if (inside) anchor.focus();
+    } else if (action.kind === 'move') entries[action.index]?.focus();
+    else if (action.kind === 'openSub') target?.click();
+    else {
+      flyout?.classList.remove('open');
+      pop.querySelector<HTMLElement>('.has-sub.active')?.focus();
+    }
+  };
+}
+
+/**
+ * A floating menu anchored under `anchor`; closes on outside click and on Escape. With
+ * `focus`, the focus goes to its first entry, for menus that are moved through by keyboard.
+ */
+export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'below' | 'above' = 'below', options: { focus?: boolean } = {}): () => void {
   document.querySelectorAll('.popover').forEach((p) => p.remove());
   const pop = h('div', { class: 'popover' }, content);
   document.body.append(pop);
@@ -94,11 +141,21 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   const close = () => {
     pop.remove();
     document.removeEventListener('mousedown', outside, true);
+    document.removeEventListener('keydown', onKey, true);
   };
   const outside = (e: MouseEvent) => {
     if (!pop.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
   };
+  const keys = menuKeys(pop, anchor, close);
+  // A popover removed by the next one opening never had its close called: it lets keys pass.
+  const onKey = (e: KeyboardEvent) => (pop.isConnected ? keys(e) : document.removeEventListener('keydown', onKey, true));
+  // Capture: an Escape for the menu must not also close what is behind it (a side panel).
+  document.addEventListener('keydown', onKey, true);
   setTimeout(() => document.addEventListener('mousedown', outside, true));
+  if (options.focus)
+    entriesOf(pop)
+      .find((el) => !el.closest('.flyout'))
+      ?.focus();
   return close;
 }
 
