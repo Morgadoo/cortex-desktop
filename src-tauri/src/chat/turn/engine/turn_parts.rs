@@ -80,7 +80,7 @@ pub(super) fn add_turn_sections(
     defer: bool,
     memories: &memory::Memories,
     pages: &[knowledge::Page],
-    latest_prompt: &str,
+    recalled: &[&knowledge::Page],
 ) {
     use crate::chat::prompt::{ESSENTIAL, OPTIONAL, USEFUL};
     if let Some(secrets) = crate::chat::vault::prompt(&crate::chat::vault::granted(
@@ -134,7 +134,7 @@ pub(super) fn add_turn_sections(
     }
     // Knowledge pages that matter for this message come in full; the rest by title.
     if memories.enabled {
-        if let Some(section) = knowledge::prompt(pages, latest_prompt) {
+        if let Some(section) = knowledge::prompt_recalled(pages, recalled) {
             prompt.push("knowledge pages", OPTIONAL, section);
         }
     }

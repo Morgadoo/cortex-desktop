@@ -166,7 +166,14 @@ pub(in crate::chat) fn recalled<'a>(pages: &'a [Page], query: &str) -> Vec<&'a P
 }
 
 /// The system-prompt section: the pages that matter for `query` in full, the rest by title.
+#[cfg(test)]
 pub(crate) fn prompt(pages: &[Page], query: &str) -> Option<String> {
+    prompt_recalled(pages, &recalled(pages, query))
+}
+
+/// [`prompt`], with the pages [`recalled`] for the query already found: a turn finds them once
+/// for the prompt and for its record of what it had.
+pub(crate) fn prompt_recalled(pages: &[Page], recalled: &[&Page]) -> Option<String> {
     if pages.is_empty() {
         return Some(
             "\n\nKnowledge pages: none yet. When the user shares lasting, detailed context (a project, \
@@ -174,14 +181,13 @@ pub(crate) fn prompt(pages: &[Page], query: &str) -> Option<String> {
                 .into(),
         );
     }
-    let recalled = recalled(pages, query);
     let mut out = String::from(
         "\n\nKnowledge pages: the user's knowledge base. Pages relevant to this message are below; \
          read others with `knowledge_read`, search with `knowledge_search`, and create or update one \
          with `knowledge_write` when you learn something lasting. When an answer uses a page, cite it \
          inline as [Knowledge: Page title].",
     );
-    for page in &recalled {
+    for page in recalled {
         let body: String = crate::support::text::clip(&page.body, RECALL_CHARS);
         out.push_str(&format!(
             "\n\n<knowledge_page id=\"{}\" title=\"{}\">\n{}\n</knowledge_page>",

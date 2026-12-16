@@ -615,17 +615,19 @@ fn system_prompt(
         .and_then(|i| conversation.messages.get(i))
         .map(crate::chat::context::message_text)
         .unwrap_or_default();
-    attribute_loaded(
-        config_dir,
-        run,
-        &listed_skills,
-        offered,
+    // The facts and pages that fit this message, chosen once for the prompt and the record.
+    let shown = memory::shown(
         &memories,
-        &pages,
         &latest_prompt,
         project.as_ref().map(|p| p.id.as_str()),
         agent.as_ref().map(|a| a.id.as_str()),
     );
+    let recalled = if memories.enabled {
+        knowledge::recalled(&pages, &latest_prompt)
+    } else {
+        Vec::new()
+    };
+    attribute_loaded(config_dir, run, &listed_skills, offered, &shown, &recalled);
     let library_list = state.libraries();
     let mut prompt = preamble_prompt(
         &Context {
@@ -633,6 +635,7 @@ fn system_prompt(
             project: project.as_ref(),
             workdir: conversation.workdir.as_deref(),
             memories: Some(&memories),
+            memories_shown: Some(&shown),
             skills: &skill_list,
             canvases: &canvases,
             agent: agent.as_ref(),
@@ -670,7 +673,7 @@ fn system_prompt(
         defer,
         &memories,
         &pages,
-        &latest_prompt,
+        &recalled,
     );
     if let Some(brief) = &request.system {
         prompt.replace_all("brief", brief.clone());
@@ -698,37 +701,21 @@ use cortex_kernel::approval::{change_gate, ChangeGate};
 /// facts listed and the knowledge pages recalled in full. A tool called, a page read and a skill
 /// opened are marked used as they happen, so a good or bad run can be traced to what it had and
 /// used. Recorded in one write: the turn waits for it before it asks the model.
-#[allow(clippy::too_many_arguments)]
 fn attribute_loaded(
     config_dir: &std::path::Path,
     run: &str,
     skills: &[String],
     offered: &[tools::ChatTool],
-    memories: &memory::Memories,
-    pages: &[knowledge::Page],
-    query: &str,
-    project: Option<&str>,
-    agent: Option<&str>,
+    facts: &[memory::Memory],
+    recalled: &[&knowledge::Page],
 ) {
-    let facts: Vec<String> = memory::shown(memories, query, project, agent)
-        .into_iter()
-        .map(|m| m.id)
-        .collect();
-    let recalled: Vec<&str> = if memories.enabled {
-        knowledge::recalled(pages, query)
-            .into_iter()
-            .map(|p| p.id.as_str())
-            .collect()
-    } else {
-        Vec::new()
-    };
     // Skills, facts and pages count as loaded; tools are only attributed to the run.
     let items: Vec<(&str, &str, bool)> = skills
         .iter()
         .map(|s| ("skill", s.as_str(), true))
         .chain(offered.iter().map(|t| ("tool", t.name.as_str(), false)))
-        .chain(facts.iter().map(|id| ("memory", id.as_str(), true)))
-        .chain(recalled.iter().map(|id| ("page", *id, true)))
+        .chain(facts.iter().map(|m| ("memory", m.id.as_str(), true)))
+        .chain(recalled.iter().map(|p| ("page", p.id.as_str(), true)))
         .collect();
     crate::chat::traces::in_front(config_dir, run, &items);
 }

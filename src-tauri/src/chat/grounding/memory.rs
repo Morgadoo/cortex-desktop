@@ -231,12 +231,30 @@ pub(in crate::chat) fn prompt_for(
     project: Option<&str>,
     agent: Option<&str>,
 ) -> Option<String> {
+    prompt_shown(
+        memories,
+        shown(memories, query, project, agent),
+        project,
+        agent,
+    )
+}
+
+/// [`prompt_for`], with the facts [`shown`] for the query already chosen: a turn chooses them
+/// once for the prompt and for its record of what it had.
+pub(in crate::chat) fn prompt_shown(
+    memories: &Memories,
+    shown: Vec<Memory>,
+    project: Option<&str>,
+    agent: Option<&str>,
+) -> Option<String> {
     if !memories.enabled {
         return None;
     }
     let shown = Memories {
-        items: shown(memories, query, project, agent),
-        ..memories.clone()
+        enabled: memories.enabled,
+        update: memories.update,
+        items: shown,
+        keep_sensitive_out: memories.keep_sensitive_out,
     };
     let mut out = render(&shown)?;
     let more = memories

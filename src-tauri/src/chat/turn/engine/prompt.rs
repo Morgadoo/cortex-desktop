@@ -55,6 +55,8 @@ pub struct Context<'a> {
     pub project: Option<&'a Project>,
     pub workdir: Option<&'a str>,
     pub memories: Option<&'a memory::Memories>,
+    /// The facts chosen for this message, when the caller has chosen them already.
+    pub memories_shown: Option<&'a [memory::Memory]>,
     pub skills: &'a [skills::Skill],
     pub canvases: &'a [canvas::Canvas],
     pub agent: Option<&'a agents::Agent>,
@@ -110,12 +112,14 @@ pub(in crate::chat::turn) fn preamble_prompt(
     }
     p.push("how to use tools", USEFUL, tool_guidance(tools));
     if let Some(memories) = context.memories.and_then(|m| {
-        memory::prompt_for(
-            m,
-            context.query,
+        let (project, agent) = (
             project.map(|p| p.id.as_str()),
             context.agent.map(|a| a.id.as_str()),
-        )
+        );
+        match context.memories_shown {
+            Some(shown) => memory::prompt_shown(m, shown.to_vec(), project, agent),
+            None => memory::prompt_for(m, context.query, project, agent),
+        }
     }) {
         p.push("memories", USEFUL, memories);
     }
