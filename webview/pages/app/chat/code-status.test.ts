@@ -81,11 +81,11 @@ test('Code chats with no known task are listed under no repository', () => {
 test('a status comes from the backend, else from the task record', () => {
   const statuses = new Map<string, TaskActivity>();
   assert.deepEqual(activityOf(task('a', 'r'), statuses), { kind: 'idle' });
-  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '' } }), statuses), { kind: 'toReview' });
-  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'failed', at: '' } }), statuses), { kind: 'needsYou', reason: 'failed' });
-  assert.deepEqual(activityOf(task('a', 'r', { state: 'archived', lastRun: { end: 'changes', at: '' } }), statuses), { kind: 'archived' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null } }), statuses), { kind: 'toReview' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'failed', at: '', changes: null } }), statuses), { kind: 'needsYou', reason: 'failed' });
+  assert.deepEqual(activityOf(task('a', 'r', { state: 'archived', lastRun: { end: 'changes', at: '', changes: null } }), statuses), { kind: 'archived' });
   statuses.set('a', { kind: 'running' });
-  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '' } }), statuses), { kind: 'running' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null } }), statuses), { kind: 'running' });
 });
 
 test('each status has its badge', () => {
@@ -113,15 +113,15 @@ test('a status event changes the task badge, and an unknown task asks for a relo
   state.taskStatus = new Map();
   const label = () => badge(activityOf(state.codeTasks[0]!, state.taskStatus)).label;
   assert.equal(label(), 'Inactive');
-  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'queued', position: 1 } }), false);
+  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'queued', position: 1 }, lastRun: null }), false);
   assert.equal(label(), 'Queued · 1');
-  applyTaskStatus({ taskId: 'a', activity: { kind: 'running' } });
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'running' }, lastRun: null });
   assert.equal(label(), 'Working');
-  applyTaskStatus({ taskId: 'a', activity: { kind: 'needsYou', reason: 'approval' } });
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'needsYou', reason: 'approval' }, lastRun: null });
   assert.equal(label(), 'Needs you');
-  applyTaskStatus({ taskId: 'a', activity: { kind: 'toReview' } });
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'toReview' }, lastRun: null });
   assert.equal(label(), 'To review');
-  assert.equal(applyTaskStatus({ taskId: 'new', activity: { kind: 'running' } }), true);
+  assert.equal(applyTaskStatus({ taskId: 'new', activity: { kind: 'running' }, lastRun: null }), true);
 });
 
 test('pull requests, merges and orphans have their badges, from events or the record', () => {
@@ -136,10 +136,10 @@ test('pull requests, merges and orphans have their badges, from events or the re
   for (const [activity, label, tone] of cases) assert.deepEqual([badge(activity).label, badge(activity).tone], [label, tone]);
   const none = new Map<string, TaskActivity>();
   const pr: TaskPr = { forge: 'github', number: 4, url: '', title: '', state: 'open', checks: [], ci: 'failing', head: null, checkedAt: '' };
-  const changes = { lastRun: { end: 'changes', at: '' } } as const;
+  const changes = { lastRun: { end: 'changes', at: '', changes: null } } as const;
   // An open PR says more than "to review"; a failed run says more than the PR.
   assert.deepEqual(activityOf(task('a', 'r', { ...changes, pr }), none), { kind: 'prOpen', ci: 'failing' });
-  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'failed', at: '' }, pr }), none), { kind: 'needsYou', reason: 'failed' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'failed', at: '', changes: null }, pr }), none), { kind: 'needsYou', reason: 'failed' });
   assert.deepEqual(activityOf(task('a', 'r', { ...changes, pr: { ...pr, state: 'closed' } }), none), { kind: 'toReview' });
   const merged = { at: '', via: 'local', commit: 'c', into: 'main', result: null } as const;
   assert.deepEqual(activityOf(task('a', 'r', { pr, merged }), none), { kind: 'merged' });
@@ -151,6 +151,6 @@ test('pull requests, merges and orphans have their badges, from events or the re
   );
   // Its record changed with these statuses: the caller reloads the tasks.
   state.codeTasks = [task('a', 'r1')];
-  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'prOpen', ci: 'running' } }), true);
-  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'running' } }), false);
+  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'prOpen', ci: 'running' }, lastRun: null }), true);
+  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'running' }, lastRun: null }), false);
 });

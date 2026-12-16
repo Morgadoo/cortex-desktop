@@ -1,0 +1,126 @@
+/**
+ * The repository board's model: each status in its column (R3.3's and R3.8's), a status event
+ * moving a card, archived tasks hidden until asked for, the order in a column, and where the
+ * arrow keys move the focus.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { archivedCount, boardColumns, columnOf, lastActivity, moveFocus, type Column } from './repo-board-model';
+import { applyTaskStatus } from '../chat/code-status';
+import type { CodeTask, TaskActivity } from '../core/generated/ipc';
+import { state } from '../core/state';
+
+// `changed()` redraws on the next frame; there is no frame here.
+(globalThis as { requestAnimationFrame?: (f: () => void) => number }).requestAnimationFrame = () => 0;
+
+function task(id: string, over: Partial<CodeTask> = {}): CodeTask {
+  return {
+    id,
+    repoId: 'r',
+    title: `Task ${id}`,
+    branch: `cortex/${id}`,
+    baseBranch: 'main',
+    baseCommit: 'abc',
+    worktree: `/wt/${id}`,
+    state: 'active',
+    conversations: [`chat-${id}`],
+    snapshot: null,
+    lastRun: null,
+    pr: null,
+    merged: null,
+    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none' },
+    createdAt: '2026-12-10T00:00:00Z',
+    updatedAt: '2026-12-10T00:00:00Z',
+    ...over,
+  } as CodeTask;
+}
+
+const ids = (columns: Record<Column, CodeTask[]>) => Object.fromEntries(Object.entries(columns).map(([c, ts]) => [c, ts.map((t) => t.id)]));
+
+test('each status maps to its column', () => {
+  const cases: [TaskActivity, Column][] = [
+    [{ kind: 'queued', position: 1 }, 'queued'],
+    [{ kind: 'idle' }, 'queued'],
+    [{ kind: 'running' }, 'working'],
+    [{ kind: 'needsYou', reason: 'approval' }, 'needsYou'],
+    [{ kind: 'needsYou', reason: 'question' }, 'needsYou'],
+    [{ kind: 'needsYou', reason: 'failed' }, 'needsYou'],
+    [{ kind: 'toReview' }, 'toReview'],
+    [{ kind: 'archived' }, 'done'],
+    // R3.8: a PR waits for review, a failing check for the user; merged is done; an orphan needs the user.
+    [{ kind: 'prOpen', ci: 'none' }, 'toReview'],
+    [{ kind: 'prOpen', ci: 'running' }, 'toReview'],
+    [{ kind: 'prOpen', ci: 'passing' }, 'toReview'],
+    [{ kind: 'prOpen', ci: 'failing' }, 'needsYou'],
+    [{ kind: 'merged' }, 'done'],
+    [{ kind: 'orphan' }, 'needsYou'],
+  ];
+  for (const [activity, column] of cases) assert.equal(columnOf(activity), column, JSON.stringify(activity));
+});
+
+test('three tasks in three states fill three columns; other repositories stay off', () => {
+  const tasks = [task('a'), task('b'), task('c'), task('x', { repoId: 'other' })];
+  const statuses = new Map<string, TaskActivity>([
+    ['a', { kind: 'running' }],
+    ['b', { kind: 'needsYou', reason: 'approval' }],
+    ['c', { kind: 'toReview' }],
+    ['x', { kind: 'running' }],
+  ]);
+  assert.deepEqual(ids(boardColumns('r', tasks, statuses, new Map(), false)), { queued: [], working: ['a'], needsYou: ['b'], toReview: ['c'], done: [] });
+});
+
+test('a status event moves a card', () => {
+  state.codeTasks = [task('a')];
+  state.taskStatus = new Map();
+  state.taskSeen = new Map();
+  const column = () => Object.entries(ids(boardColumns('r', state.codeTasks, state.taskStatus, state.taskSeen, false))).find(([, list]) => list.includes('a'))?.[0];
+  assert.equal(column(), 'queued');
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'running' }, lastRun: null }, 1000);
+  assert.equal(column(), 'working');
+  const lastRun = { end: 'changes', at: '2026-12-16T10:00:00Z', changes: { files: 2, additions: 12, deletions: 3 } } as const;
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'toReview' }, lastRun }, 2000);
+  assert.equal(column(), 'toReview');
+  // The event's last run (with its count) reaches the card; a queue position does not erase it.
+  assert.deepEqual(state.codeTasks[0]!.lastRun, lastRun);
+  applyTaskStatus({ taskId: 'a', activity: { kind: 'queued', position: 1 }, lastRun: null }, 3000);
+  assert.equal(column(), 'queued');
+  assert.deepEqual(state.codeTasks[0]!.lastRun, lastRun);
+  assert.equal(state.taskSeen.get('a'), 3000);
+});
+
+test('archived tasks are hidden unless asked for, and then are done', () => {
+  const tasks = [task('a'), task('z', { state: 'archived' })];
+  const none = new Map<string, TaskActivity>();
+  assert.equal(archivedCount('r', tasks), 1);
+  assert.deepEqual(ids(boardColumns('r', tasks, none, new Map(), false)).done, []);
+  assert.deepEqual(ids(boardColumns('r', tasks, none, new Map(), true)).done, ['z']);
+  // Merged tasks are done and shown without the switch.
+  const merged = task('m', { merged: { at: '', via: 'local', commit: 'c', into: 'main', result: null } });
+  assert.deepEqual(ids(boardColumns('r', [...tasks, merged], none, new Map(), false)).done, ['m']);
+});
+
+test('a column puts the most recent activity first', () => {
+  const old = task('old', { updatedAt: '2026-12-01T00:00:00Z' });
+  const ran = task('ran', { updatedAt: '2026-12-01T00:00:00Z', lastRun: { end: 'noChanges', at: '2026-12-15T00:00:00Z', changes: null } });
+  const seen = task('seen', { updatedAt: '2026-12-01T00:00:00Z' });
+  const at = new Map([['seen', Date.parse('2026-12-16T00:00:00Z')]]);
+  assert.equal(lastActivity(ran, new Map()), Date.parse('2026-12-15T00:00:00Z'));
+  assert.deepEqual(ids(boardColumns('r', [old, ran, seen], new Map(), at, false)).queued, ['seen', 'ran', 'old']);
+});
+
+test('the arrow keys move between cards', () => {
+  // Columns with 2, 0, 0, 3 and 1 cards.
+  const lengths = [2, 0, 0, 3, 1];
+  assert.deepEqual(moveFocus(lengths, { col: 0, row: 0 }, 'ArrowDown'), { col: 0, row: 1 });
+  assert.deepEqual(moveFocus(lengths, { col: 0, row: 1 }, 'ArrowDown'), { col: 0, row: 1 }, 'stops at the last card');
+  assert.deepEqual(moveFocus(lengths, { col: 0, row: 0 }, 'ArrowUp'), { col: 0, row: 0 }, 'stops at the first card');
+  // Right skips the empty columns; the row is kept, or the last card of a shorter column.
+  assert.deepEqual(moveFocus(lengths, { col: 0, row: 1 }, 'ArrowRight'), { col: 3, row: 1 });
+  assert.deepEqual(moveFocus(lengths, { col: 3, row: 2 }, 'ArrowRight'), { col: 4, row: 0 });
+  assert.deepEqual(moveFocus(lengths, { col: 4, row: 0 }, 'ArrowRight'), { col: 4, row: 0 }, 'nothing further right');
+  assert.deepEqual(moveFocus(lengths, { col: 3, row: 2 }, 'ArrowLeft'), { col: 0, row: 1 });
+  assert.deepEqual(moveFocus(lengths, { col: 3, row: 1 }, 'Home'), { col: 3, row: 0 });
+  assert.deepEqual(moveFocus(lengths, { col: 3, row: 0 }, 'End'), { col: 3, row: 2 });
+  assert.equal(moveFocus(lengths, { col: 0, row: 0 }, 'a'), null, 'other keys are not the board’s');
+  assert.equal(moveFocus(lengths, { col: 0, row: 0 }, 'Enter'), null);
+});

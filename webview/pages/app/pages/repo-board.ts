@@ -1,0 +1,236 @@
+/**
+ * A repository's task board (report 08 §5.4, §7 phase 5): its tasks in five columns, Queued,
+ * Working, Needs you, To review and Done, each card with its branch, badge, last activity, the
+ * change count of its last run and its quick actions. The columns are the statuses the backend
+ * works out (`chat://code-task`, kept in the state by `chat/code-status.ts`), so the board only
+ * redraws when one changes: no polling, and no dragging, since a column is not the user's to set.
+ * The arrow keys move between cards and Enter opens one (`repo-board-model.ts → moveFocus`).
+ */
+import type { CodeTask } from '../core/generated/ipc';
+import { daysAgo, timeLabel } from '../core/clock';
+import { plural } from '../core/plural';
+import { navigate, state } from '../core/state';
+import { clear, h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
+import { activityOf, badge, loadCodeTasks, taskBadge } from '../chat/code-status';
+import { newTask, taskActions } from '../chat/code-tasks';
+import { openChanges } from '../chat/changes';
+import { refreshConversations } from '../chat/send';
+import { ciSummary } from '../chat/task-pr';
+import { archivedCount, boardColumns, COLUMNS, type Column, lastActivity, moveFocus, type Spot } from './repo-board-model';
+
+const TITLES: Record<Column, string> = {
+  queued: 'Queued',
+  working: 'Working',
+  needsYou: 'Needs you',
+  toReview: 'To review',
+  done: 'Done / merged',
+};
+
+const EMPTY: Record<Column, string> = {
+  queued: 'Nothing waiting to start.',
+  working: 'Nothing running.',
+  needsYou: 'Nothing waits for you.',
+  toReview: 'Nothing to review.',
+  done: 'Nothing done yet.',
+};
+
+/** Loads the tasks again after an action; the board redraws from the state. */
+async function reload() {
+  await loadCodeTasks();
+  await refreshConversations();
+}
+
+/** When the task last did something, short: the time today, else how many days ago. */
+function activityLabel(at: number): string {
+  if (!at) return '';
+  const today = new Date().toDateString() === new Date(at).toDateString();
+  return today ? timeLabel(at) : daysAgo(at);
+}
+
+export class RepoBoardPage {
+  readonly el = h('div', { class: 'page repo-board-page' });
+  readonly key: string;
+  private showArchived = false;
+  /** The task whose card is in the tab order (the last focused). */
+  private current: string | null = null;
+  private drawn = '';
+  private cards: HTMLElement[][] = [];
+
+  constructor(private repoId: string) {
+    this.key = `board:${repoId}`;
+    this.update();
+  }
+
+  /** What the board shows, to redraw only when it changes. */
+  private signature(): string {
+    const repo = state.repos.find((r) => r.id === this.repoId);
+    const tasks = state.codeTasks.filter((t) => t.repoId === this.repoId);
+    return JSON.stringify([repo, this.showArchived, tasks.map((t) => [t, state.taskStatus.get(t.id) ?? null, state.taskSeen.get(t.id) ?? 0])]);
+  }
+
+  update() {
+    const signature = this.signature();
+    if (signature === this.drawn) return;
+    this.drawn = signature;
+    const hadFocus = this.el.contains(document.activeElement);
+    this.draw();
+    if (hadFocus) this.focusCurrent();
+  }
+
+  private draw() {
+    const repo = state.repos.find((r) => r.id === this.repoId);
+    if (!repo) {
+      clear(this.el, emptyState('columns', 'This repository is not listed', 'It was removed from Cortex, or has not loaded yet.', button({ label: 'Open the Code home', onClick: () => navigate({ kind: 'home', code: true }) })));
+      return;
+    }
+    const archived = archivedCount(repo.id, state.codeTasks);
+    const toggle = button({
+      size: 'sm',
+      variant: 'subtle',
+      icon: 'archive',
+      label: archived ? plural(archived, { one: 'Show the archived task', other: 'Show the {0} archived tasks' }) : 'No archived tasks',
+      disabled: archived === 0,
+      onClick: () => {
+        this.showArchived = !this.showArchived;
+        this.update();
+      },
+    });
+    toggle.setAttribute('aria-pressed', String(this.showArchived));
+    const columns = boardColumns(repo.id, state.codeTasks, state.taskStatus, state.taskSeen, this.showArchived);
+    // The card in the tab order: the last focused if it is still on the board, else the first.
+    const all = COLUMNS.flatMap((c) => columns[c]);
+    if (!all.some((t) => t.id === this.current)) this.current = all[0]?.id ?? null;
+    this.cards = COLUMNS.map((c) => columns[c].map((task) => this.card(task)));
+    clear(
+      this.el,
+      pageHeader(repo.name, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path, toggle, button({ variant: 'primary', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, reload) })),
+      h(
+        'div',
+        { class: 'repo-board' },
+        COLUMNS.map((column, i) => {
+          const id = `board-col-${column}`;
+          const cards = this.cards[i] ?? [];
+          return h(
+            'section',
+            { class: `board-column ${column}` },
+            h('h2', { class: 'board-column-head', id }, h('span', {}, TITLES[column]), h('span', { class: 'board-count' }, String(cards.length))),
+            h('div', { class: 'board-cards', role: 'list', 'aria-labelledby': id }, cards.length ? cards : h('p', { class: 'muted board-empty' }, EMPTY[column]))
+          );
+        })
+      )
+    );
+    // The repository's name and path are the user's.
+    this.el.querySelector('.page-header h1')?.classList.add('no-translate');
+    this.el.querySelector('.page-header p')?.classList.add('no-translate');
+  }
+
+  private card(task: CodeTask): HTMLElement {
+    const chat = task.conversations[0];
+    const b = badge(activityOf(task, state.taskStatus));
+    const at = lastActivity(task, state.taskSeen);
+    // A run that changed nothing shows no count: "0 files" says less than nothing.
+    const changes = task.lastRun?.changes?.files ? task.lastRun.changes : null;
+    const open = () => chat && navigate({ kind: 'chat', id: chat });
+    const changesBtn = button({
+      size: 'sm',
+      variant: 'subtle',
+      icon: 'file',
+      label: 'Changes',
+      disabled: !chat || task.state !== 'active',
+      onClick: () => chat && openChanges(chat, task.title, () => void reload()),
+    });
+    const card = h(
+      'div',
+      {
+        class: `board-card${task.state === 'active' ? '' : ` ${task.state}`}`,
+        role: 'listitem',
+        tabindex: task.id === this.current ? '0' : '-1',
+        'aria-label': `${task.title}. Status: ${b.label}`,
+        'data-task-id': task.id,
+        on: {
+          click: (e: Event) => {
+            if (!(e.target as Element).closest('button')) open();
+          },
+          keydown: (e: Event) => this.onKey(e as KeyboardEvent, task, open),
+          focus: () => {
+            this.current = task.id;
+          },
+        },
+      },
+      h('div', { class: 'board-card-title no-translate', title: task.title }, task.title),
+      h('div', { class: 'board-card-branch no-translate', title: task.branch }, icon('branch', 13), h('span', {}, task.branch)),
+      task.pr ? prLine(task) : null,
+      h(
+        'div',
+        { class: 'board-card-meta muted' },
+        taskBadge(task),
+        at ? h('span', { class: 'board-card-time', title: new Date(at).toLocaleString() }, icon('clock', 13), activityLabel(at)) : null,
+        changes
+          ? h(
+              'span',
+              { class: 'board-card-changes', title: 'Changed since the task began, when its last run ended' },
+              plural(changes.files, { one: 'One file', other: '{0} files' }),
+              h('span', { class: 'board-add' }, `+${changes.additions}`),
+              h('span', { class: 'board-del' }, `−${changes.deletions}`)
+            )
+          : null
+      ),
+      h('div', { class: 'board-card-actions' }, iconButton({ icon: 'chat', title: 'Open the chat', size: 'sm', onClick: open }), changesBtn, taskActions(task, reload))
+    );
+    return card;
+  }
+
+  private spotOf(taskId: string): Spot | null {
+    for (const [col, cards] of this.cards.entries()) {
+      const row = cards.findIndex((c) => c.dataset.taskId === taskId);
+      if (row >= 0) return { col, row };
+    }
+    return null;
+  }
+
+  private onKey(e: KeyboardEvent, task: CodeTask, open: () => void) {
+    // Keys pressed on a card's own buttons are theirs.
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open();
+      return;
+    }
+    const at = this.spotOf(task.id);
+    if (!at) return;
+    // Right to left, the first column is on the right: the arrows follow what the user sees.
+    const rtl = getComputedStyle(this.el).direction === 'rtl';
+    const key = rtl && e.key === 'ArrowLeft' ? 'ArrowRight' : rtl && e.key === 'ArrowRight' ? 'ArrowLeft' : e.key;
+    const to = moveFocus(
+      this.cards.map((c) => c.length),
+      at,
+      key
+    );
+    if (!to) return;
+    e.preventDefault();
+    const next = this.cards[to.col]?.[to.row];
+    if (next) this.focusCard(next);
+  }
+
+  private focusCard(card: HTMLElement) {
+    for (const c of this.cards.flat()) c.tabIndex = c === card ? 0 : -1;
+    this.current = card.dataset.taskId ?? null;
+    card.focus();
+  }
+
+  /** After a redraw, the focus goes back to the card of the task that had it. */
+  private focusCurrent() {
+    const card = this.cards.flat().find((c) => c.dataset.taskId === this.current);
+    if (card) card.focus();
+  }
+}
+
+/** A task's pull request under its title: its number and what its checks say. */
+function prLine(task: CodeTask): HTMLElement | null {
+  const pr = task.pr;
+  if (!pr) return null;
+  const ci = ciSummary(pr);
+  return h('div', { class: `board-card-pr ${ci.tone}` }, icon('branch', 13), h('span', { class: 'no-translate' }, `#${pr.number}`), h('span', {}, ci.text));
+}

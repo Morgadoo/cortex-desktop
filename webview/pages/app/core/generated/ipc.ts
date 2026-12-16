@@ -128,6 +128,12 @@ export type Capabilities = { requested: Array<Capability>, granted: Array<Capabi
 export type Capability = "storage" | "model" | `connection:${string}`;
 
 /**
+ * What a task's worktree changed since its base, as a board card shows it: files, and lines
+ * added and removed, committed or not, new files included.
+ */
+export type ChangeCount = { files: number, additions: number, deletions: number, };
+
+/**
  * Which changes the Changes panel shows.
  */
 export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
@@ -258,7 +264,12 @@ merged: Merged | null, createdAt: string, updatedAt: string, };
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
  */
-export type CodeTaskStatus = { taskId: string, activity: TaskActivity, };
+export type CodeTaskStatus = { taskId: string, activity: TaskActivity, 
+/**
+ * The task's last run, so a board shows what it changed without another call. `None` also
+ * when the status says nothing new about it (a queue position): the page keeps what it had.
+ */
+lastRun: LastRun | null, };
 
 export type Comment = { at: string, text: string, };
 
@@ -475,7 +486,12 @@ export type LanguageTag = string;
 /**
  * The end of a task's last run, kept in the task so its badge survives a restart.
  */
-export type LastRun = { end: RunEnd, at: string, };
+export type LastRun = { end: RunEnd, at: string, 
+/**
+ * What the worktree changed since the base when the run ended; `None` when git could not
+ * tell (the worktree or the base is gone).
+ */
+changes: ChangeCount | null, };
 
 /**
  * An SPDX license expression (`CC-BY-4.0`, `GPL-3.0-or-later OR MIT`).

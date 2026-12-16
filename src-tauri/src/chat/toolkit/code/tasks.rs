@@ -565,6 +565,7 @@ pub(in crate::chat) fn record_run(
     task.last_run = Some(super::LastRun {
         end: super::run_end(failed, &task),
         at: Utc::now(),
+        changes: super::change_count(Path::new(&task.worktree), &task.base_commit),
     });
     save_task(config_dir, &mut task)?;
     Ok(task)
