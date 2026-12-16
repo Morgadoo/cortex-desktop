@@ -31,9 +31,9 @@
 
 ## 5. TypeScript types and documentation
 
-- [ ] 5.1 Derive `ts_rs::TS` on the envelope types under the `typescript` feature, forward the app crate's `typescript` feature to `cortex-artifacts/typescript`, add `-p cortex-artifacts` to `scripts/generate-types.sh`, regenerate `webview/pages/app/core/generated/ipc.ts`, and verify `bash scripts/generate-types.sh --check` passes
-- [ ] 5.2 Document the crate in `docs/architecture.md` (crate list, "Generated and committed files" for the schema and examples, "Where data lives" noting the store root of design D6 as planned) and add a crate-level doc comment pointing to the schema; verify the links resolve and `python3 scripts/check-statics.py` passes
-- [ ] 5.3 Confirm no user-facing string is added (the envelope has none; type names in the UI come with the gallery change, in all five languages); verify `npm run check:i18n` passes unchanged
+- [x] 5.1 Derive `ts_rs::TS` on the envelope types under the `typescript` feature, forward the app crate's `typescript` feature to `cortex-artifacts/typescript`, add `-p cortex-artifacts` to `scripts/generate-types.sh`, regenerate `webview/pages/app/core/generated/ipc.ts`, and verify `bash scripts/generate-types.sh --check` passes
+- [x] 5.2 Document the crate in `docs/architecture.md` (crate list, "Generated and committed files" for the schema and examples, "Where data lives" noting the store root of design D6 as planned) and add a crate-level doc comment pointing to the schema; verify the links resolve and `python3 scripts/check-statics.py` passes
+- [x] 5.3 Confirm no user-facing string is added (the envelope has none; type names in the UI come with the gallery change, in all five languages); verify `npm run check:i18n` passes unchanged
 
 ## 6. Checks
 

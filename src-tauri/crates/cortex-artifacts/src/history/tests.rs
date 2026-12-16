@@ -2,7 +2,8 @@
 //! describe them.
 
 use super::*;
-use crate::envelope::{AiGenerated, ArtifactType, NewArtifact, Source};
+use crate::artifact_type::ArtifactType;
+use crate::envelope::{AiGenerated, NewArtifact, Source};
 use crate::examples;
 use crate::values::{AuthorId, ModelId, OwnerId, UserId};
 

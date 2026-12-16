@@ -18,7 +18,7 @@ unicode-normalization = "0.1.24"
 uuid = { version = "1.16.0", features = ["v7", "serde"] }
 # `present` (envelope.rs) is a serde attribute ts-rs cannot read; it changes nothing in the
 # TypeScript type, so its warning is noise.
-ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
+ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl", "no-serde-warnings"] }
 
 [features]
 # TypeScript declarations of the envelope for the window (scripts/generate-types.sh).

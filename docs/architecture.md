@@ -29,6 +29,8 @@ webview/                  the interface: TypeScript, no framework, bundled by es
    ↕  Tauri IPC: commands (src-tauri/src/handlers.rs) and events (chat://event, …)
 src-tauri/src/            the app crate: window, IPC, and the chat engine
 src-tauri/crates/         the AI core that needs no window
+   cortex-artifacts       the artifact envelope v1 (artifact.json): types, validation, content
+                          addressing and versions; a leaf that depends on no other Cortex crate
    cortex-kernel          the agent loop, approval policy, context, prompt, privacy, evals
    cortex-retrieval       tokenizer and BM25
    cortex-traces          run traces, feedback and the artifact registry (SQLite)
@@ -119,6 +121,11 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `chat/audit/`, `recent-files.json` | `storage/` |
 | OS keychain, service `io.github.morgadoo.cortex-desktop` | `tools/auth.rs`; the local profile's store is `storage/secrets.rs` |
 
+Planned, not written yet: the artifact store root `chat/artifact-store/`, with
+`artifacts/<year>/<folder>/artifact.json` beside `source/`, `assets/` and `exports/`, then
+`blobs/sha256/` and `index/`, as design D6 of the `artifact-envelope-v1` change lays it out.
+`cortex-artifacts` fixes the format and the folder names; a later change writes the files.
+
 A settings file is declared once, with its path and whether it is sealed:
 
 ```rust
@@ -133,6 +140,7 @@ it through a temporary file. Moving a file between sealed and plain is a data mi
 | File | Made by | Checked in CI |
 |---|---|---|
 | `src-tauri/src/handlers.rs`, `src-tauri/permissions/commands.toml` | `scripts/generate-commands.py` | `--check` |
+| `docs/schemas/artifact-envelope-v1.schema.json`, `docs/schemas/examples/*.json` | by hand: a schema change is a new file (`…-v2`) | `cortex-artifacts` tests: the examples and the invalid fixtures in `crates/cortex-artifacts/tests/fixtures/` against the schema and the Rust types |
 | `webview/pages/app/core/generated/ipc.ts` | `scripts/generate-types.sh` (ts-rs, from Rust types marked `typescript`) | `--check` |
 | `webview/pages/app/core/generated/commands.ts` | `scripts/generate-commands.py` (every command name, as a TypeScript union) | `--check` |
 | `src-tauri/i18n/catalog.json` | `scripts/ui-strings.mjs` (`npm run i18n:catalog`) | `npm run check:i18n` |
@@ -185,8 +193,9 @@ one area at a time. Agents and scheduled tasks are generated too.
   `"std::ops::Not::not"`) needs `ts(as = "Option<T>", optional)`.
 - A `&'static str` that holds one of a few words is better declared as their union:
   `ts(type = "'user' | 'assistant'")`.
-- `cortex-kernel` has its own `typescript` feature, turned on by the app's; types from other
-  crates need the same before the app's types can name them.
+- `cortex-kernel`, `cortex-store` and `cortex-artifacts` have their own `typescript` feature,
+  turned on by the app's; types from other crates need the same before the app's types can
+  name them.
 
 ### A built-in tool
 

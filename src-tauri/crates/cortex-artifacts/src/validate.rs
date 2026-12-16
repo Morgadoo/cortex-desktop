@@ -8,7 +8,8 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-use crate::envelope::{ArtifactType, Envelope, Visibility};
+use crate::artifact_type::ArtifactType;
+use crate::envelope::{Envelope, Visibility};
 use crate::values::{InvalidValue, Uuid7};
 
 /// Why a manifest was refused.

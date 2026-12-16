@@ -137,7 +137,7 @@ ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
 [features]
 test-utils = []
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
-typescript = ["dep:ts-rs", "cortex-kernel/typescript", "cortex-store/typescript"]
+typescript = ["dep:ts-rs", "cortex-artifacts/typescript", "cortex-kernel/typescript", "cortex-store/typescript"]
 
 [lints]
 workspace = true

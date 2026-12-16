@@ -584,7 +584,11 @@ impl From<SourcePath> for ContentPath {
 
 /// What an app may use: the browser storage of its frame, the models, or one Ligação.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "string"))]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(type = "\"storage\" | \"model\" | `connection:${string}`")
+)]
 pub enum Capability {
     Storage,
     Model,
