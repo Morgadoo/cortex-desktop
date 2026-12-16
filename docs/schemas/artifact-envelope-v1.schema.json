@@ -1,0 +1,546 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cortex:schema:artifact-envelope:1",
+  "title": "Cortex artifact envelope, version 1",
+  "description": "The manifest (artifact.json) every Cortex artifact has, whatever its type. The content lives beside it in an open format. See openspec/changes/artifact-envelope-v1/design.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "type",
+    "title",
+    "source",
+    "head",
+    "versions",
+    "provenance",
+    "owner",
+    "visibility",
+    "classification",
+    "createdAt",
+    "modifiedAt"
+  ],
+  "properties": {
+    "$schema": {
+      "description": "Optional pointer to this schema. A URN, so no tool ever fetches it.",
+      "const": "urn:cortex:schema:artifact-envelope:1"
+    },
+    "schemaVersion": {
+      "description": "Version of the envelope schema. A reader rejects a manifest with a version it does not know.",
+      "const": 1
+    },
+    "id": {
+      "description": "Stable identity of the artifact: a UUID version 7 (RFC 9562), lower case. Never changes, not even when the artifact is moved, renamed or published.",
+      "$ref": "#/$defs/uuidv7"
+    },
+    "type": {
+      "description": "What kind of artifact this is, from a closed vocabulary. A new type needs a new schema version.",
+      "$ref": "#/$defs/artifactType"
+    },
+    "subtype": {
+      "description": "Open, per-type variant (report, letter, mindmap, timeline, flashcards, dataset, dashboard...). Lower-case kebab-case.",
+      "$ref": "#/$defs/slug"
+    },
+    "title": {
+      "description": "Human title, in the artifact's language.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "description": {
+      "description": "One-paragraph summary.",
+      "type": "string",
+      "maxLength": 4000
+    },
+    "language": {
+      "description": "Main language of the content, as a BCP 47 tag (pt-PT, en, de).",
+      "$ref": "#/$defs/languageTag"
+    },
+    "tags": {
+      "description": "Free labels. A prefix gives a namespace (topic:legislacao-de-ia).",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[^\\s,][^,]*$"
+      }
+    },
+    "source": {
+      "description": "The canonical content: the entry file, in an open, text-based format where the type has one.",
+      "$ref": "#/$defs/source"
+    },
+    "assets": {
+      "description": "Other files of the current content (images a document embeds, the files of an app). Their hashes live in the version's tree.",
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/asset" }
+    },
+    "head": {
+      "description": "Id of the current version. Must name an entry of versions.",
+      "$ref": "#/$defs/uuidv7"
+    },
+    "versions": {
+      "description": "Append-only list of content versions, oldest first. No cap: content is deduplicated by hash.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/version" }
+    },
+    "versioning": {
+      "description": "store: versions and blobs kept by Cortex (default). git: the folder is in a git repository and git keeps the history.",
+      "enum": ["store", "git"],
+      "default": "store"
+    },
+    "provenance": {
+      "description": "Who made the artifact, where, from what (aligned with W3C PROV).",
+      "$ref": "#/$defs/provenance"
+    },
+    "owner": {
+      "description": "Who owns the artifact: a user or a group.",
+      "$ref": "#/$defs/ownerPrincipal"
+    },
+    "projectId": {
+      "description": "The Projeto the artifact belongs to now (may differ from where it was born). Required when visibility is project.",
+      "$ref": "#/$defs/localId"
+    },
+    "visibility": {
+      "description": "Who may see it: private (only the owner), project (members of projectId), organization (the organization, narrowed by group permissions). New artifacts are private.",
+      "enum": ["private", "project", "organization"],
+      "default": "private"
+    },
+    "permissions": {
+      "description": "Grants on top of visibility. Recorded everywhere, enforced only where a server checks them.",
+      "type": "array",
+      "maxItems": 256,
+      "items": { "$ref": "#/$defs/permission" }
+    },
+    "classification": {
+      "description": "Sensitivity. Decides which models may read the artifact and whether it may be published.",
+      "enum": ["public", "internal", "confidential", "restricted"],
+      "default": "internal"
+    },
+    "retention": {
+      "description": "How long to keep it. Absent means keep until the owner deletes it.",
+      "$ref": "#/$defs/retention"
+    },
+    "license": {
+      "description": "SPDX license expression (CC-BY-4.0, GPL-3.0-or-later, LicenseRef-...).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9.+:()\\- ]+$"
+    },
+    "createdAt": {
+      "description": "When the artifact was created (UTC).",
+      "$ref": "#/$defs/timestamp"
+    },
+    "modifiedAt": {
+      "description": "When the manifest last changed (UTC): a new version, or new metadata.",
+      "$ref": "#/$defs/timestamp"
+    },
+    "render": {
+      "description": "Hints for the viewer. Never required to read the content.",
+      "$ref": "#/$defs/render"
+    },
+    "exports": {
+      "description": "Files derived from a version (DOCX, PDF, PPTX...). They can be deleted and made again.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "$ref": "#/$defs/export" }
+    },
+    "capabilities": {
+      "description": "Only for type app: what the app asked for and what was granted, for which version.",
+      "$ref": "#/$defs/capabilities"
+    },
+    "extensions": {
+      "description": "Fields Cortex does not interpret, under a namespace prefix (hub:, org:...). Preserved byte for byte in meaning on every read and write.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,31}:[A-Za-z][A-Za-z0-9._-]{0,63}$"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "A project-visible artifact names its project.",
+      "if": {
+        "properties": { "visibility": { "const": "project" } },
+        "required": ["visibility"]
+      },
+      "then": { "required": ["projectId"] }
+    },
+    {
+      "description": "Only apps have capabilities.",
+      "if": {
+        "properties": { "type": { "not": { "const": "app" } } },
+        "required": ["type"]
+      },
+      "then": { "not": { "required": ["capabilities"] } }
+    }
+  ],
+  "$defs": {
+    "artifactType": {
+      "oneOf": [
+        {
+          "title": "User types",
+          "description": "The fifteen types a person creates and opens.",
+          "enum": [
+            "document",
+            "sheet",
+            "slides",
+            "app",
+            "image",
+            "diagram",
+            "code",
+            "whiteboard",
+            "data",
+            "model3d",
+            "page",
+            "audio",
+            "video",
+            "notebook",
+            "form"
+          ]
+        },
+        {
+          "title": "Internal types",
+          "description": "What Cortex keeps to work: skills, tools, agents, workflows, Biblioteca entries, project notebooks, decisions, organization templates and policies.",
+          "enum": [
+            "skill",
+            "tool",
+            "agent",
+            "workflow",
+            "memory",
+            "knowledge-page",
+            "instruction",
+            "project-notebook",
+            "decision",
+            "template",
+            "policy"
+          ]
+        },
+        {
+          "title": "Hub types",
+          "description": "Records of the Hub (R9 to R12).",
+          "enum": ["source", "recipe", "topic", "entity"]
+        }
+      ]
+    },
+    "uuidv7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "hash": {
+      "description": "SHA-256 of the bytes, full length, lower-case hex, with the algorithm as prefix.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "timestamp": {
+      "description": "RFC 3339 date-time in UTC.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "languageTag": {
+      "type": "string",
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+    },
+    "mediaType": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*(;.*)?$"
+    },
+    "localId": {
+      "description": "An id of a chat, project, code task or agent run, as the app writes it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "relativePath": {
+      "description": "A path inside the artifact folder: forward slashes, no leading slash, no . or .. segment, no characters Windows forbids.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))(?:[^/\\\\:*?\"<>|\\u0000-\\u001f]+/)*[^/\\\\:*?\"<>|\\u0000-\\u001f]+$"
+    },
+    "authorPrincipal": {
+      "description": "Who did something: user:, agent: or model:, followed by its id.",
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^(user|agent|model):\\S+$"
+    },
+    "ownerPrincipal": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^(user|group):\\S+$"
+    },
+    "granteePrincipal": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^(user|agent|group):\\S+$"
+    },
+    "actor": {
+      "description": "An agent in the PROV sense: the person, Cortex agent or model that acted, and for whom.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/authorPrincipal" },
+        "model": {
+          "description": "The model that wrote the content, when id is an agent or a user using a model.",
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^model:\\S+$"
+        },
+        "onBehalfOf": {
+          "description": "The person an agent or model acted for (prov:actedOnBehalfOf).",
+          "type": "string",
+          "maxLength": 256,
+          "pattern": "^user:\\S+$"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "format", "mediaType"],
+      "properties": {
+        "path": {
+          "allOf": [
+            { "$ref": "#/$defs/relativePath" },
+            { "type": "string", "pattern": "^source/" }
+          ]
+        },
+        "format": {
+          "description": "The open format, as a short name (markdown, marp, csv, html, mermaid, excalidraw, vega-lite, openscad, ipynb, skill-md, yaml...).",
+          "$ref": "#/$defs/slug"
+        },
+        "mediaType": { "$ref": "#/$defs/mediaType" },
+        "encoding": {
+          "description": "Text encoding of a text source. Always utf-8 when present.",
+          "const": "utf-8"
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "mediaType"],
+      "properties": {
+        "path": {
+          "allOf": [
+            { "$ref": "#/$defs/relativePath" },
+            { "type": "string", "pattern": "^(source|assets)/" }
+          ]
+        },
+        "mediaType": { "$ref": "#/$defs/mediaType" }
+      }
+    },
+    "version": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "created", "contentHash", "parents", "author"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuidv7" },
+        "created": { "$ref": "#/$defs/timestamp" },
+        "contentHash": {
+          "description": "Hash of the version's tree: the canonical JSON list of every content file (path, hash, size). The tree and each file are blobs.",
+          "$ref": "#/$defs/hash"
+        },
+        "parents": {
+          "description": "Ids of the versions this one was made from: none for the first, one for an edit, two for a merge of a conflict.",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/uuidv7" }
+        },
+        "author": { "$ref": "#/$defs/actor" },
+        "message": {
+          "description": "Short note on what changed.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "channel": {
+          "description": "A named marker such as production (agents, workflows): the version that runs.",
+          "$ref": "#/$defs/slug"
+        }
+      }
+    },
+    "origin": {
+      "description": "Where the artifact was born. Every field is optional; ids are the app's own.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "chatId": { "$ref": "#/$defs/localId" },
+        "projectId": { "$ref": "#/$defs/localId" },
+        "codeTaskId": { "$ref": "#/$defs/localId" },
+        "agentRunId": { "$ref": "#/$defs/localId" }
+      }
+    },
+    "derivation": {
+      "description": "prov:wasDerivedFrom another artifact, at a given version.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifactId", "versionId", "contentHash", "relation"],
+      "properties": {
+        "artifactId": { "$ref": "#/$defs/uuidv7" },
+        "versionId": { "$ref": "#/$defs/uuidv7" },
+        "contentHash": { "$ref": "#/$defs/hash" },
+        "relation": {
+          "description": "transformed: converted to another type or format. summarized, translated: rewritten. excerpted: quotes part of it (prov:wasQuotedFrom). copied: a duplicate or remix.",
+          "enum": ["transformed", "summarized", "translated", "excerpted", "copied"]
+        },
+        "tool": {
+          "description": "The converter or model that did it (pandoc 3.6, model:sonnet-5.5).",
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "sourceRef": {
+      "description": "Outside material the artifact used (a file, a web page, a Ligação). sourceId points to the Hub source record.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "ref"],
+      "properties": {
+        "kind": { "enum": ["file", "web", "connection", "library"] },
+        "ref": {
+          "description": "What it was: upload:<name>, a URL, connection:<id>/<item>, library:<id>/<file>.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "hash": {
+          "description": "Hash of the copy kept in blobs/sha256/.",
+          "$ref": "#/$defs/hash"
+        },
+        "retrievedAt": { "$ref": "#/$defs/timestamp" },
+        "sourceId": {
+          "description": "Id of an artifact of type source (the Hub record of this material).",
+          "$ref": "#/$defs/uuidv7"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["createdBy", "aiGenerated"],
+      "properties": {
+        "createdBy": { "$ref": "#/$defs/actor" },
+        "origin": { "$ref": "#/$defs/origin" },
+        "derivedFrom": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/derivation" }
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": { "$ref": "#/$defs/sourceRef" }
+        },
+        "aiGenerated": {
+          "description": "none: made by people. assisted: people and a model. generated: made by a model. Maps to IPTC digitalSourceType on export.",
+          "enum": ["none", "assisted", "generated"]
+        }
+      }
+    },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["who", "can"],
+      "properties": {
+        "who": { "$ref": "#/$defs/granteePrincipal" },
+        "can": { "enum": ["view", "comment", "edit", "manage"] }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "description": "Name of a retention policy (default, or one an organization pack defines).",
+          "$ref": "#/$defs/slug"
+        },
+        "until": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "render": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["renderer"],
+      "properties": {
+        "renderer": {
+          "description": "The viewer to open it with (markdown, marp, mermaid, sheet-grid, app-frame...).",
+          "$ref": "#/$defs/slug"
+        },
+        "theme": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "options": {
+          "description": "Viewer-specific options; ignored by viewers that do not know them.",
+          "type": "object"
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "path", "mediaType", "fromVersion", "created"],
+      "properties": {
+        "format": { "$ref": "#/$defs/slug" },
+        "path": {
+          "allOf": [
+            { "$ref": "#/$defs/relativePath" },
+            { "type": "string", "pattern": "^exports/" }
+          ]
+        },
+        "mediaType": { "$ref": "#/$defs/mediaType" },
+        "fromVersion": {
+          "description": "Id of the version it was made from; a newer head makes it out of date.",
+          "$ref": "#/$defs/uuidv7"
+        },
+        "contentHash": { "$ref": "#/$defs/hash" },
+        "tool": { "type": "string", "maxLength": 200 },
+        "created": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested", "granted"],
+      "properties": {
+        "requested": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/capability" }
+        },
+        "granted": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/capability" }
+        },
+        "grantedForVersion": {
+          "description": "Grants hold for this version only; a new version asks again.",
+          "$ref": "#/$defs/uuidv7"
+        }
+      }
+    },
+    "capability": {
+      "description": "storage, model, or connection:<id>.",
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(storage|model|connection:[A-Za-z0-9._-]+)$"
+    }
+  }
+}
