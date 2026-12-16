@@ -34,15 +34,15 @@ fn out(dir: &Path, args: &[&str]) -> String {
 /// A temporary place with a repository `app` (one commit on `main`), the app's config folder and
 /// its `worktrees` folder, and the repository approved for Code work.
 pub(in crate::chat::toolkit::code) struct World {
-    pub base: tempfile::TempDir,
-    pub repo: PathBuf,
-    pub config: PathBuf,
-    pub worktrees: PathBuf,
-    pub approved: Vec<PathBuf>,
+    pub(in crate::chat::toolkit::code) base: tempfile::TempDir,
+    pub(in crate::chat::toolkit::code) repo: PathBuf,
+    pub(in crate::chat::toolkit::code) config: PathBuf,
+    pub(in crate::chat::toolkit::code) worktrees: PathBuf,
+    pub(in crate::chat::toolkit::code) approved: Vec<PathBuf>,
 }
 
 impl World {
-    pub fn new() -> Option<Self> {
+    pub(in crate::chat::toolkit::code) fn new() -> Option<Self> {
         Command::new("git").arg("--version").output().ok()?;
         let base = tempfile::tempdir().unwrap();
         let root = base.path().canonicalize().unwrap();
@@ -64,7 +64,7 @@ impl World {
         })
     }
 
-    pub fn add(&self) -> Repo {
+    pub(in crate::chat::toolkit::code) fn add(&self) -> Repo {
         add_repo(
             &self.config,
             &self.approved,
@@ -74,7 +74,7 @@ impl World {
         .unwrap()
     }
 
-    pub fn task(&self, repo: &Repo, title: &str) -> CodeTask {
+    pub(in crate::chat::toolkit::code) fn task(&self, repo: &Repo, title: &str) -> CodeTask {
         create_task(
             &self.config,
             &self.worktrees,
