@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1070" viewBox="0 0 1600 1070" font-family="Inter, 'DejaVu Sans', Arial, sans-serif">
+<rect width="1600" height="1070" fill="#faf8f4"/>
+<rect x="64.0" y="50.0" width="8.0" height="82.0" rx="4" fill="#0f766e"/>
+<text x="92.0" y="88.0" font-size="40" font-weight="700" fill="#1f1d1a" text-anchor="start">Código: do repositório ao merge</text>
+<text x="92.0" y="124.0" font-size="22" font-weight="400" fill="#6b675f" text-anchor="start">Cada tarefa tem o seu chat, o seu worktree e o seu branch, por isso várias correm ao mesmo tempo.</text>
+<line x1="64.0" y1="1012.0" x2="1536.0" y2="1012.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="64.0" y="1044.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="start">Cortex Desktop · síntese da análise</text>
+<text x="1536.0" y="1044.0" font-size="19" font-weight="600" fill="#6b675f" text-anchor="end">6 / 10</text>
+<path d="M200.0 268.0 L271.4 268.0" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="274.4,268.0 262.0,273.7 262.0,262.3" fill="#4f46e5" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="144.0" cy="268.0" r="46" fill="#eceafd"/>
+<g transform="translate(120.0 244.0) scale(2.0)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h13v14H6a2 2 0 0 0 0 4h13M6 3a2 2 0 0 0-2 2v14M9 7h6"/></g>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="144.0" y="352.0">Repositório</tspan></text>
+<path d="M387.4 268.0 L458.9 268.0" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="461.9,268.0 449.4,273.7 449.4,262.3" fill="#4f46e5" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="331.4" cy="268.0" r="46" fill="#eceafd"/>
+<g transform="translate(307.4 244.0) scale(2.0)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3 5-6"/></g>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="331.4" y="352.0">Tarefa</tspan></text>
+<path d="M574.9 268.0 L646.3 268.0" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="649.3,268.0 636.9,273.7 636.9,262.3" fill="#4f46e5" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="518.9" cy="268.0" r="46" fill="#eceafd"/>
+<g transform="translate(494.9 244.0) scale(2.0)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-12 2-12 7"/></g>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="518.9" y="352.0">worktree +</tspan><tspan x="518.9" y="379.0">branch</tspan></text>
+<path d="M762.3 268.0 L833.7 268.0" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="836.7,268.0 824.3,273.7 824.3,262.3" fill="#4f46e5" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="706.3" cy="268.0" r="46" fill="#eceafd"/>
+<g transform="translate(682.3 244.0) scale(2.0)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/><path d="M9.5 12.5v2M14.5 12.5v2M3 12.5v3M21 12.5v3"/></g>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="706.3" y="352.0">Agente trabalha</tspan></text>
+<path d="M949.7 268.0 L1021.1 268.0" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1024.1,268.0 1011.7,273.7 1011.7,262.3" fill="#4f46e5" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="893.7" cy="268.0" r="46" fill="#e3f1ee" stroke="#0f766e" stroke-width="2"/>
+<g transform="translate(869.7 244.0) scale(2.0)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v8M8 8h8M8 18h8"/></g>
+<rect x="857.5" y="183.0" width="72.3" height="30.0" rx="15.0" fill="#0f766e"/>
+<text x="893.7" y="203.9" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">és tu</text>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="893.7" y="352.0">Rever diff</tspan></text>
+<path d="M1137.1 268.0 L1208.6 268.0" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1211.6,268.0 1199.1,273.7 1199.1,262.3" fill="#4f46e5" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="1081.1" cy="268.0" r="46" fill="#eceafd"/>
+<g transform="translate(1057.1 244.0) scale(2.0)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-3M14 3.5L11.5 6 14 8.5"/></g>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1081.1" y="352.0">PR</tspan></text>
+<path d="M1324.6 268.0 L1396.0 268.0" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1399.0,268.0 1386.6,273.7 1386.6,262.3" fill="#4f46e5" stroke="#4f46e5" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="1268.6" cy="268.0" r="46" fill="#e3f1ee" stroke="#0f766e" stroke-width="2"/>
+<g transform="translate(1244.6 244.0) scale(2.0)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="13" r="2"/><path d="M6 7v10M6 7c0 5 5 6 10 6"/></g>
+<rect x="1232.4" y="183.0" width="72.3" height="30.0" rx="15.0" fill="#0f766e"/>
+<text x="1268.6" y="203.9" font-size="17" font-weight="700" fill="#ffffff" text-anchor="middle">és tu</text>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1268.6" y="352.0">Merge</tspan></text>
+<circle cx="1456.0" cy="268.0" r="46" fill="#eceafd"/>
+<g transform="translate(1432.0 244.0) scale(2.0)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></g>
+<text font-size="21" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1456.0" y="352.0">Limpeza</tspan></text>
+<path d="M261.42857142857144 404V414a10 10 0 0 0 10 10H1516.0a10 10 0 0 0 10-10V404" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="577.9" y="406.0" width="631.7" height="38.0" rx="19" fill="#faf8f4" stroke="#4f46e5" stroke-width="1.5"/>
+<text x="893.7" y="432.0" font-size="20" font-weight="600" fill="#4f46e5" text-anchor="middle">uma Tarefa = chat + worktree + branch + PR + estado</text>
+<rect x="64.0" y="482.0" width="1472.0" height="440.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="478.0" width="1472.0" height="440.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="116.0" cy="522.0" r="24" fill="#eceafd"/>
+<g transform="translate(99.8 505.8) scale(1.35)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h13v14H6a2 2 0 0 0 0 4h13M6 3a2 2 0 0 0-2 2v14M9 7h6"/></g>
+<text x="154.0" y="530.0" font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start">Repositório</text>
+<text x="290.0" y="530.0" font-size="21" font-weight="400" fill="#6b675f" text-anchor="start" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace">loja-online</text>
+<text x="1508.0" y="530.0" font-size="20" font-weight="400" fill="#6b675f" text-anchor="end">três tarefas em paralelo, cada uma no seu worktree</text>
+<rect x="88.0" y="562.0" width="458.7" height="332.0" rx="14" fill="#f1eee8"/>
+<circle cx="118.0" cy="596.0" r="8" fill="#4f46e5"/>
+<text x="138.0" y="604.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">A trabalhar</text>
+<text x="522.7" y="604.0" font-size="20" font-weight="600" fill="#6b675f" text-anchor="end">1</text>
+<rect x="104.0" y="630.0" width="426.7" height="252.0" rx="12" fill="#1f1d1a" opacity="0.05"/>
+<rect x="104.0" y="626.0" width="426.7" height="252.0" rx="12" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<text x="126.0" y="668.0" font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start">Corrigir o login</text>
+<rect x="126.0" y="686.0" width="273.3" height="34.0" rx="8" fill="#eceafd"/>
+<g transform="translate(136.4 693.4) scale(0.8)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-12 2-12 7"/></g>
+<text x="164.0" y="709.0" font-size="17" font-weight="400" fill="#4f46e5" text-anchor="start" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace">tarefa/corrigir-login</text>
+<text x="126.0" y="762.0" font-size="20" font-weight="400" fill="#1f1d1a" text-anchor="start">O agente está a editar 3 ficheiros.</text>
+<rect x="126.0" y="818.0" width="382.7" height="12.0" rx="6" fill="#f1eee8"/>
+<rect x="126.0" y="818.0" width="210.5" height="12.0" rx="6" fill="#4f46e5"/>
+<text x="126.0" y="860.0" font-size="17" font-weight="400" fill="#6b675f" text-anchor="start">a meio</text>
+<rect x="570.7" y="562.0" width="458.7" height="332.0" rx="14" fill="#f1eee8"/>
+<circle cx="600.7" cy="596.0" r="8" fill="#faf8f4" stroke="#0f766e" stroke-width="3.5"/>
+<text x="620.7" y="604.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Precisa de ti</text>
+<text x="1005.3" y="604.0" font-size="20" font-weight="600" fill="#6b675f" text-anchor="end">1</text>
+<rect x="586.7" y="630.0" width="426.7" height="252.0" rx="12" fill="#1f1d1a" opacity="0.05"/>
+<rect x="586.7" y="626.0" width="426.7" height="252.0" rx="12" fill="#ffffff" stroke="#0f766e" stroke-width="2.5"/>
+<text x="608.7" y="668.0" font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start">Exportar para CSV</text>
+<rect x="608.7" y="686.0" width="252.3" height="34.0" rx="8" fill="#eceafd"/>
+<g transform="translate(619.1 693.4) scale(0.8)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-12 2-12 7"/></g>
+<text x="646.7" y="709.0" font-size="17" font-weight="400" fill="#4f46e5" text-anchor="start" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace">tarefa/exportar-csv</text>
+<text x="608.7" y="762.0" font-size="20" font-weight="400" fill="#1f1d1a" text-anchor="start">Pede aprovação para correr os testes.</text>
+<rect x="608.7" y="804.0" width="150.0" height="48.0" rx="10" fill="#0f766e"/>
+<text x="683.7" y="835.0" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">Aprovar</text>
+<rect x="770.7" y="804.0" width="150.0" height="48.0" rx="10" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<text x="845.7" y="835.0" font-size="20" font-weight="600" fill="#1f1d1a" text-anchor="middle">Recusar</text>
+<rect x="1053.3" y="562.0" width="458.7" height="332.0" rx="14" fill="#f1eee8"/>
+<g transform="translate(1071.9 584.6) scale(0.95)" fill="none" stroke="#0f766e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></g>
+<text x="1103.3" y="604.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Para rever</text>
+<text x="1488.0" y="604.0" font-size="20" font-weight="600" fill="#6b675f" text-anchor="end">1</text>
+<rect x="1069.3" y="630.0" width="426.7" height="252.0" rx="12" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1069.3" y="626.0" width="426.7" height="252.0" rx="12" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<text x="1091.3" y="668.0" font-size="23" font-weight="700" fill="#1f1d1a" text-anchor="start">Atualizar dependências</text>
+<rect x="1091.3" y="686.0" width="273.3" height="34.0" rx="8" fill="#eceafd"/>
+<g transform="translate(1101.7 693.4) scale(0.8)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-12 2-12 7"/></g>
+<text x="1129.3" y="709.0" font-size="17" font-weight="400" fill="#4f46e5" text-anchor="start" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace">tarefa/atualizar-deps</text>
+<text x="1091.3" y="762.0" font-size="20" font-weight="400" fill="#1f1d1a" text-anchor="start">+128 −34 em 6 ficheiros</text>
+<rect x="1091.3" y="804.0" width="150.0" height="48.0" rx="10" fill="#0f766e"/>
+<text x="1166.3" y="835.0" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">Rever diff</text>
+<rect x="1253.3" y="804.0" width="150.0" height="48.0" rx="10" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<text x="1328.3" y="835.0" font-size="20" font-weight="600" fill="#1f1d1a" text-anchor="middle">Abrir PR</text>
+<rect x="64.0" y="942.0" width="1472.0" height="56.0" rx="14" fill="#f1eee8"/>
+<g transform="translate(85.0 955.0) scale(1.25)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></g>
+<text x="132.0" y="977.0" font-size="20" font-weight="400" fill="#1f1d1a" text-anchor="start">A limpeza remove o worktree e o branch depois do merge, e nunca apaga trabalho por guardar.</text>
+</svg>

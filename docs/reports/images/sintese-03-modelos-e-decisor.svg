@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1130" viewBox="0 0 1600 1130" font-family="Inter, 'DejaVu Sans', Arial, sans-serif">
+<rect width="1600" height="1130" fill="#faf8f4"/>
+<rect x="64.0" y="50.0" width="8.0" height="82.0" rx="4" fill="#0f766e"/>
+<text x="92.0" y="88.0" font-size="40" font-weight="700" fill="#1f1d1a" text-anchor="start">Modelos por perfil e o Decisor</text>
+<text x="92.0" y="124.0" font-size="22" font-weight="400" fill="#6b675f" text-anchor="start">Tu escolhes a intenção; o Decisor encaminha cada pedido para o sítio certo.</text>
+<line x1="64.0" y1="1072.0" x2="1536.0" y2="1072.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="64.0" y="1104.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="start">Cortex Desktop · síntese da análise</text>
+<text x="1536.0" y="1104.0" font-size="19" font-weight="600" fill="#6b675f" text-anchor="end">3 / 10</text>
+<rect x="64.0" y="180.0" width="440.0" height="404.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="176.0" width="440.0" height="404.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="116.0" cy="226.0" r="26" fill="#e3f1ee"/>
+<g transform="translate(98.0 208.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>
+<text x="156.0" y="222.0" font-size="25" font-weight="700" fill="#1f1d1a" text-anchor="start">Privado (no computador)</text>
+<text x="156.0" y="248.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">modelos locais para este PC</text>
+<line x1="88.0" y1="276.0" x2="480.0" y2="276.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="116.0" cy="325.0" r="22" fill="#f1eee8"/>
+<g transform="translate(100.4 309.4) scale(1.3)" fill="none" stroke="#1f1d1a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></g>
+<text x="156.0" y="308.0" font-size="16" font-weight="700" fill="#6b675f" text-anchor="start" letter-spacing="1.1">RÁPIDO</text>
+<text x="156.0" y="336.0" font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start">Qwen3.5-4B</text>
+<text x="156.0" y="360.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">≈ 30–40 tok/s (estimativa)</text>
+<line x1="88.0" y1="374.0" x2="480.0" y2="374.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="116.0" cy="423.0" r="22" fill="#f1eee8"/>
+<g transform="translate(100.4 407.4) scale(1.3)" fill="none" stroke="#1f1d1a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M5 7h14M5 7l-2.5 6a2.8 2.8 0 0 0 5 0zM19 7l-2.5 6a2.8 2.8 0 0 0 5 0z"/></g>
+<text x="156.0" y="406.0" font-size="16" font-weight="700" fill="#6b675f" text-anchor="start" letter-spacing="1.1">EQUILIBRADO</text>
+<text x="156.0" y="434.0" font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start">Qwen3.5-9B</text>
+<text x="156.0" y="458.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">com visão · ≈ 10–14 tok/s</text>
+<line x1="88.0" y1="472.0" x2="480.0" y2="472.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="116.0" cy="521.0" r="22" fill="#f1eee8"/>
+<g transform="translate(100.4 505.4) scale(1.3)" fill="none" stroke="#1f1d1a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8z"/></g>
+<text x="156.0" y="504.0" font-size="16" font-weight="700" fill="#6b675f" text-anchor="start" letter-spacing="1.1">INTELIGENTE</text>
+<text x="156.0" y="532.0" font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start">Gemma 4 26B-A4B</text>
+<text x="156.0" y="556.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">≈ 12–18 tok/s (estimativa)</text>
+<rect x="1096.0" y="180.0" width="440.0" height="404.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1096.0" y="176.0" width="440.0" height="404.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1148.0" cy="226.0" r="26" fill="#e3f1ee"/>
+<g transform="translate(1130.0 208.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6-1.2A4.6 4.6 0 0 1 17 18z"/></g>
+<text x="1188.0" y="222.0" font-size="25" font-weight="700" fill="#1f1d1a" text-anchor="start">Cloud</text>
+<text x="1188.0" y="248.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">pelo gateway</text>
+<line x1="1120.0" y1="276.0" x2="1512.0" y2="276.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="1148.0" cy="325.0" r="22" fill="#f1eee8"/>
+<g transform="translate(1132.4 309.4) scale(1.3)" fill="none" stroke="#1f1d1a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></g>
+<text x="1188.0" y="308.0" font-size="16" font-weight="700" fill="#6b675f" text-anchor="start" letter-spacing="1.1">RÁPIDO</text>
+<text x="1188.0" y="336.0" font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start">Haiku 5.5</text>
+<text x="1188.0" y="360.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">respostas rápidas</text>
+<line x1="1120.0" y1="374.0" x2="1512.0" y2="374.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="1148.0" cy="423.0" r="22" fill="#f1eee8"/>
+<g transform="translate(1132.4 407.4) scale(1.3)" fill="none" stroke="#1f1d1a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M5 7h14M5 7l-2.5 6a2.8 2.8 0 0 0 5 0zM19 7l-2.5 6a2.8 2.8 0 0 0 5 0z"/></g>
+<text x="1188.0" y="406.0" font-size="16" font-weight="700" fill="#6b675f" text-anchor="start" letter-spacing="1.1">EQUILIBRADO</text>
+<text x="1188.0" y="434.0" font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start">Sonnet 5.5</text>
+<text x="1188.0" y="458.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">uso geral</text>
+<line x1="1120.0" y1="472.0" x2="1512.0" y2="472.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="1148.0" cy="521.0" r="22" fill="#f1eee8"/>
+<g transform="translate(1132.4 505.4) scale(1.3)" fill="none" stroke="#1f1d1a" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8z"/></g>
+<text x="1188.0" y="504.0" font-size="16" font-weight="700" fill="#6b675f" text-anchor="start" letter-spacing="1.1">INTELIGENTE</text>
+<text x="1188.0" y="532.0" font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start">Opus 5.5</text>
+<text x="1188.0" y="556.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">trabalho difícil</text>
+<rect x="701.7" y="178.0" width="196.6" height="52.0" rx="26.0" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<text x="800.0" y="211.7" font-size="22" font-weight="600" fill="#1f1d1a" text-anchor="middle">O teu pedido</text>
+<path d="M800.0 232.0 L800.0 262.0" fill="none" stroke="#1f1d1a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="800.0,265.0 794.3,252.6 805.7,252.6" fill="#1f1d1a" stroke="#1f1d1a" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="800.0" cy="392.0" r="124" fill="#e3f1ee"/>
+<circle cx="800.0" cy="392.0" r="108" fill="#0f766e"/>
+<g transform="translate(779.6 319.6) scale(1.7)" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h6M9 12c4 0 4-6 8-6h4M9 12c4 0 4 6 8 6h4M18.5 3.5L21 6l-2.5 2.5M18.5 15.5L21 18l-2.5 2.5"/></g>
+<text x="800.0" y="404.0" font-size="36" font-weight="700" fill="#ffffff" text-anchor="middle">Decisor</text>
+<text x="800.0" y="434.0" font-size="19" font-weight="400" fill="#d9f0eb" text-anchor="middle">Laya-multilingual</text>
+<text x="800.0" y="458.0" font-size="19" font-weight="400" fill="#d9f0eb" text-anchor="middle">local primeiro</text>
+<path d="M676.0 392.0 L516.0 392.0" fill="none" stroke="#0f766e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="513.0,392.0 525.4,386.3 525.4,397.7" fill="#0f766e" stroke="#0f766e" stroke-width="2" stroke-linejoin="round"/>
+<path d="M924.0 392.0 L1084.0 392.0" fill="none" stroke="#0f766e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1087.0,392.0 1074.6,397.7 1074.6,386.3" fill="#0f766e" stroke="#0f766e" stroke-width="2" stroke-linejoin="round"/>
+<text x="596.0" y="374.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="middle">simples ou</text>
+<text x="596.0" y="420.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="middle">sensível</text>
+<text x="1004.0" y="374.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="middle">difícil ou</text>
+<text x="1004.0" y="420.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="middle">incerto</text>
+<text x="64.0" y="640.0" font-size="26" font-weight="700" fill="#1f1d1a" text-anchor="start">Em cada pedido, o Decisor escolhe uma de cinco saídas</text>
+<rect x="64.0" y="672.0" width="278.0" height="262.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="668.0" width="278.0" height="262.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="112.0" cy="718.0" r="26" fill="#e3f1ee"/>
+<g transform="translate(94.0 700.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></g>
+<text x="318.0" y="726.0" font-size="30" font-weight="700" fill="#cfe5e0" text-anchor="end">1</text>
+<text font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="86.0" y="782.0">Responder já</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="86.0" y="814.0">quando o pedido é</tspan><tspan x="86.0" y="839.0">simples e a confiança é</tspan><tspan x="86.0" y="864.0">alta</tspan></text>
+<text font-size="19" font-weight="700" fill="#0f766e" text-anchor="start"><tspan x="86.0" y="908.0">→ perfil Rápido</tspan></text>
+<rect x="362.5" y="672.0" width="278.0" height="262.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="362.5" y="668.0" width="278.0" height="262.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="410.5" cy="718.0" r="26" fill="#e3f1ee"/>
+<g transform="translate(392.5 700.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5a4 4 0 0 0-4.8 5.3L4 16.500V20h3.5l5.700-5.700a4 4 0 0 0 5.300-4.800l-2.500 2.500-2.500-.5-.5-2.500z"/></g>
+<text x="616.5" y="726.0" font-size="30" font-weight="700" fill="#cfe5e0" text-anchor="end">2</text>
+<text font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="384.5" y="782.0">Usar ferramenta</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="384.5" y="814.0">quando precisa de dados</tspan><tspan x="384.5" y="839.0">ou de agir</tspan></text>
+<text font-size="19" font-weight="700" fill="#0f766e" text-anchor="start"><tspan x="384.5" y="883.0">→ ferramenta ou</tspan><tspan x="384.5" y="908.0">ligação</tspan></text>
+<rect x="661.0" y="672.0" width="278.0" height="262.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="661.0" y="668.0" width="278.0" height="262.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="709.0" cy="718.0" r="26" fill="#e3f1ee"/>
+<g transform="translate(691.0 700.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/></g>
+<text x="915.0" y="726.0" font-size="30" font-weight="700" fill="#cfe5e0" text-anchor="end">3</text>
+<text font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="683.0" y="782.0">Escalar para</tspan><tspan x="683.0" y="812.0">raciocínio</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="683.0" y="844.0">quando é difícil ou</tspan><tspan x="683.0" y="869.0">incerto</tspan></text>
+<text font-size="19" font-weight="700" fill="#0f766e" text-anchor="start"><tspan x="683.0" y="908.0">→ perfil Inteligente</tspan></text>
+<rect x="959.5" y="672.0" width="278.0" height="262.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="959.5" y="668.0" width="278.0" height="262.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1007.5" cy="718.0" r="26" fill="#e3f1ee"/>
+<g transform="translate(989.5 700.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"/></g>
+<text x="1213.5" y="726.0" font-size="30" font-weight="700" fill="#cfe5e0" text-anchor="end">4</text>
+<text font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="981.5" y="782.0">Pedir confirmação</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="981.5" y="814.0">quando a ação tem risco</tspan></text>
+<text font-size="19" font-weight="700" fill="#0f766e" text-anchor="start"><tspan x="981.5" y="908.0">→ pergunta-te primeiro</tspan></text>
+<rect x="1258.0" y="672.0" width="278.0" height="262.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1258.0" y="668.0" width="278.0" height="262.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1306.0" cy="718.0" r="26" fill="#e3f1ee"/>
+<g transform="translate(1288.0 700.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/></g>
+<text x="1512.0" y="726.0" font-size="30" font-weight="700" fill="#cfe5e0" text-anchor="end">5</text>
+<text font-size="24" font-weight="700" fill="#1f1d1a" text-anchor="start"><tspan x="1280.0" y="782.0">Ficar local</tspan></text>
+<text font-size="19" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="1280.0" y="814.0">quando há dados</tspan><tspan x="1280.0" y="839.0">sensíveis</tspan></text>
+<text font-size="19" font-weight="700" fill="#0f766e" text-anchor="start"><tspan x="1280.0" y="883.0">→ nada sai do</tspan><tspan x="1280.0" y="908.0">computador</tspan></text>
+<rect x="64.0" y="954.0" width="1472.0" height="96.0" rx="14" fill="#f1eee8"/>
+<g transform="translate(86.0 984.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h6M9 12c4 0 4-6 8-6h4M9 12c4 0 4 6 8 6h4M18.5 3.5L21 6l-2.5 2.5M18.5 15.5L21 18l-2.5 2.5"/></g>
+<text x="140.0" y="992.0" font-size="20" font-weight="400" fill="#1f1d1a" text-anchor="start">Laya local primeiro, Kev-4B para as dúvidas, Haiku 5.5 na cloud.</text>
+<text x="140.0" y="1022.0" font-size="20" font-weight="600" fill="#1f1d1a" text-anchor="start">É o mesmo Decisor no chat, na voz, nas aprovações e nos agentes.</text>
+</svg>

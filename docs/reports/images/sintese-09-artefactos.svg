@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1254" viewBox="0 0 1600 1254" font-family="Inter, 'DejaVu Sans', Arial, sans-serif">
+<rect width="1600" height="1254" fill="#faf8f4"/>
+<rect x="64.0" y="50.0" width="8.0" height="82.0" rx="4" fill="#0f766e"/>
+<text x="92.0" y="88.0" font-size="40" font-weight="700" fill="#1f1d1a" text-anchor="start">Artefactos: tipos diferentes, um só esquema</text>
+<text x="92.0" y="124.0" font-size="22" font-weight="400" fill="#6b675f" text-anchor="start">Quinze tipos numa lista fechada. Mostram-se de maneiras diferentes, mas descrevem-se todos com o mesmo envelope.</text>
+<line x1="64.0" y1="1196.0" x2="1536.0" y2="1196.0" stroke="#ddd8ce" stroke-width="1.5" stroke-linecap="round"/>
+<text x="64.0" y="1228.0" font-size="19" font-weight="400" fill="#6b675f" text-anchor="start">Cortex Desktop · síntese da análise</text>
+<text x="1536.0" y="1228.0" font-size="19" font-weight="600" fill="#6b675f" text-anchor="end">9 / 10</text>
+<text x="64.0" y="196.0" font-size="18" font-weight="700" fill="#0f766e" text-anchor="start" letter-spacing="1.3">ESSENCIAL</text>
+<text x="205.4" y="196.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">7 tipos</text>
+<rect x="64.0" y="216.0" width="196.6" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="212.0" width="196.6" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="162.3" cy="254.0" r="25" fill="#e3f1ee"/>
+<g transform="translate(144.3 236.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="162.3" y="316.0">Documento</tspan></text>
+<rect x="276.6" y="216.0" width="196.6" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="276.6" y="212.0" width="196.6" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="374.9" cy="254.0" r="25" fill="#e3f1ee"/>
+<g transform="translate(356.9 236.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.500h17M3.5 14.500h17M9.500 4.500v15M15 9.500v10"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="374.9" y="316.0">Folha</tspan></text>
+<rect x="489.1" y="216.0" width="196.6" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="489.1" y="212.0" width="196.6" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="587.4" cy="254.0" r="25" fill="#e3f1ee"/>
+<g transform="translate(569.4 236.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2M7 12l3-3 2.500 2 4-4"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="587.4" y="316.0">Apresentação</tspan></text>
+<rect x="701.7" y="216.0" width="196.6" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="701.7" y="212.0" width="196.6" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="800.0" cy="254.0" r="25" fill="#e3f1ee"/>
+<g transform="translate(782.0 236.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 9h18M6 6.800h.1M8.500 6.800h.1"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="800.0" y="316.0">Aplicação</tspan></text>
+<rect x="914.3" y="216.0" width="196.6" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="914.3" y="212.0" width="196.6" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1012.6" cy="254.0" r="25" fill="#e3f1ee"/>
+<g transform="translate(994.6 236.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.500" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.700"/><path d="M4 17.500l5-4.500 3.500 3 3-2.500 4.500 4"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1012.6" y="316.0">Imagem</tspan></text>
+<rect x="1126.9" y="216.0" width="196.6" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1126.9" y="212.0" width="196.6" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1225.1" cy="254.0" r="25" fill="#e3f1ee"/>
+<g transform="translate(1207.1 236.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1225.1" y="316.0">Diagrama</tspan></text>
+<rect x="1339.4" y="216.0" width="196.6" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1339.4" y="212.0" width="196.6" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1437.7" cy="254.0" r="25" fill="#e3f1ee"/>
+<g transform="translate(1419.7 236.0) scale(1.5)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1437.7" y="316.0">Código</tspan></text>
+<text x="64.0" y="386.0" font-size="18" font-weight="700" fill="#4f46e5" text-anchor="start" letter-spacing="1.3">A SEGUIR</text>
+<text x="184.3" y="386.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">5 tipos</text>
+<rect x="64.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="147.0" cy="444.0" r="25" fill="#eceafd"/>
+<g transform="translate(129.0 426.0) scale(1.5)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM14 6.500l3.500 3.500M13 20c2-2 3 1 5-1s2.500-1 3 0"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="147.0" y="506.0">Quadro branco</tspan></text>
+<rect x="246.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="246.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="329.0" cy="444.0" r="25" fill="#eceafd"/>
+<g transform="translate(311.0 426.0) scale(1.5)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16M8 17v-5M12 17V8M16 17v-7"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="329.0" y="496.0">Dados e</tspan><tspan x="329.0" y="519.0">gráficos</tspan></text>
+<rect x="428.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="428.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="511.0" cy="444.0" r="25" fill="#eceafd"/>
+<g transform="translate(493.0 426.0) scale(1.5)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12L4 7.500M12 12v9"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="511.0" y="506.0">3D e CAD</tspan></text>
+<rect x="610.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="610.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="693.0" cy="444.0" r="25" fill="#eceafd"/>
+<g transform="translate(675.0 426.0) scale(1.5)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.2 3 3.2 15 0 18M12 3c-3.2 3-3.2 15 0 18"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="693.0" y="506.0">Página</tspan></text>
+<rect x="792.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="792.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="875.0" cy="444.0" r="25" fill="#eceafd"/>
+<g transform="translate(857.0 426.0) scale(1.5)" fill="none" stroke="#4f46e5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.500v3"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="875.0" y="506.0">Áudio</tspan></text>
+<text x="1006.0" y="386.0" font-size="18" font-weight="700" fill="#8a857b" text-anchor="start" letter-spacing="1.3">MAIS TARDE</text>
+<text x="1158.6" y="386.0" font-size="18" font-weight="400" fill="#6b675f" text-anchor="start">3 tipos</text>
+<rect x="1006.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1006.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1089.0" cy="444.0" r="25" fill="#f1eee8"/>
+<g transform="translate(1071.0 426.0) scale(1.5)" fill="none" stroke="#8a857b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="M10 9l5 3-5 3z"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1089.0" y="506.0">Vídeo</tspan></text>
+<rect x="1188.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1188.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1271.0" cy="444.0" r="25" fill="#f1eee8"/>
+<g transform="translate(1253.0 426.0) scale(1.5)" fill="none" stroke="#8a857b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-2-1.5-5-2-8-2v13c3 0 6 .5 8 2 2-1.5 5-2 8-2V5c-3 0-6 .5-8 2zM12 7v13"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1271.0" y="506.0">Notebook</tspan></text>
+<rect x="1370.0" y="406.0" width="166.0" height="132.0" rx="14" fill="#1f1d1a" opacity="0.05"/>
+<rect x="1370.0" y="402.0" width="166.0" height="132.0" rx="14" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<circle cx="1453.0" cy="444.0" r="25" fill="#f1eee8"/>
+<g transform="translate(1435.0 426.0) scale(1.5)" fill="none" stroke="#8a857b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h3M8 12h8M8 16h8M14 7.500l1 1 2-2"/></g>
+<text font-size="19" font-weight="700" fill="#1f1d1a" text-anchor="middle"><tspan x="1453.0" y="506.0">Formulário</tspan></text>
+<path d="M800.0 540.0 L800.0 598.0" fill="none" stroke="#0f766e" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="800.0,601.0 793.3,586.9 806.7,586.9" fill="#0f766e" stroke="#0f766e" stroke-width="2" stroke-linejoin="round"/>
+<rect x="635.0" y="548.0" width="330.0" height="34.0" rx="17" fill="#faf8f4" stroke="#0f766e" stroke-width="1.5"/>
+<text x="800.0" y="571.0" font-size="19" font-weight="600" fill="#0f766e" text-anchor="middle">todos com o mesmo envelope</text>
+<rect x="64.0" y="614.0" width="1472.0" height="312.0" rx="22" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="610.0" width="1472.0" height="312.0" rx="22" fill="#e3f1ee" stroke="#b9dcd5" stroke-width="1.5"/>
+<circle cx="112.0" cy="656.0" r="24" fill="#ffffff"/>
+<g transform="translate(95.2 639.2) scale(1.4)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="148.0" y="664.0" font-size="26" font-weight="700" fill="#1f1d1a" text-anchor="start" font-family="'DejaVu Sans Mono', 'Liberation Mono', monospace">artefacto.json</text>
+<text x="393.7" y="664.0" font-size="20" font-weight="400" fill="#6b675f" text-anchor="start">o envelope que todos os artefactos partilham</text>
+<rect x="92.0" y="694.0" width="342.0" height="96.0" rx="12" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="116.0" cy="724.0" r="5" fill="#0f766e"/>
+<text x="132.0" y="731.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">identidade</text>
+<text font-size="17" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="112.0" y="758.0">identificador estável</tspan></text>
+<rect x="450.0" y="694.0" width="342.0" height="96.0" rx="12" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="474.0" cy="724.0" r="5" fill="#0f766e"/>
+<text x="490.0" y="731.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">tipo</text>
+<text font-size="17" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="470.0" y="758.0">de um vocabulário controlado</tspan></text>
+<rect x="808.0" y="694.0" width="342.0" height="96.0" rx="12" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="832.0" cy="724.0" r="5" fill="#0f766e"/>
+<text x="848.0" y="731.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">formato aberto de origem</text>
+<text font-size="17" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="828.0" y="758.0">em texto e comparável linha a linha</tspan></text>
+<rect x="1166.0" y="694.0" width="342.0" height="96.0" rx="12" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="1190.0" cy="724.0" r="5" fill="#0f766e"/>
+<text x="1206.0" y="731.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">versões com hash</text>
+<text font-size="17" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="1186.0" y="758.0">cada versão fica identificada</tspan></text>
+<rect x="92.0" y="804.0" width="342.0" height="96.0" rx="12" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="116.0" cy="834.0" r="5" fill="#0f766e"/>
+<text x="132.0" y="841.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">origem</text>
+<text font-size="17" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="112.0" y="868.0">quem, que modelo, que chat, projeto</tspan><tspan x="112.0" y="890.0">ou tarefa, derivado de</tspan></text>
+<rect x="450.0" y="804.0" width="342.0" height="96.0" rx="12" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="474.0" cy="834.0" r="5" fill="#0f766e"/>
+<text x="490.0" y="841.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">dono e visibilidade</text>
+<text font-size="17" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="470.0" y="868.0">privado · projeto · organização</tspan></text>
+<rect x="808.0" y="804.0" width="342.0" height="96.0" rx="12" fill="#ffffff" stroke="#cfe5e0" stroke-width="1.5"/>
+<circle cx="832.0" cy="834.0" r="5" fill="#0f766e"/>
+<text x="848.0" y="841.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">etiquetas</text>
+<text font-size="17" font-weight="400" fill="#6b675f" text-anchor="start"><tspan x="828.0" y="868.0">e classificação</tspan></text>
+<rect x="1166.0" y="804.0" width="342.0" height="96.0" rx="12" fill="#0f766e"/>
+<text font-size="17" font-weight="600" fill="#fff" text-anchor="start"><tspan x="1186.0" y="834.0">O mesmo envelope descreve</tspan><tspan x="1186.0" y="856.0">competências, agentes, fluxos,</tspan><tspan x="1186.0" y="878.0">cadernos e decisões.</tspan></text>
+<rect x="64.0" y="950.0" width="1472.0" height="154.0" rx="18" fill="#1f1d1a" opacity="0.05"/>
+<rect x="64.0" y="946.0" width="1472.0" height="154.0" rx="18" fill="#ffffff" stroke="#ddd8ce" stroke-width="1.5"/>
+<text x="92.0" y="986.0" font-size="22" font-weight="700" fill="#1f1d1a" text-anchor="start">Transformar de um tipo noutro, com a origem registada</text>
+<rect x="162.8" y="1011.0" width="212.4" height="42.0" rx="21" fill="#e3f1ee" stroke="#0f766e" stroke-width="1.5"/>
+<g transform="translate(177.4 1020.6) scale(0.95)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM14 6.500l3.500 3.500M13 20c2-2 3 1 5-1s2.500-1 3 0"/></g>
+<text x="208.8" y="1039.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">Quadro branco</text>
+<path d="M389.2 1032.0 L526.2 1032.0" fill="none" stroke="#0f766e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="529.2,1032.0 516.8,1037.7 516.8,1026.3" fill="#0f766e" stroke="#0f766e" stroke-width="2" stroke-linejoin="round"/>
+<rect x="542.2" y="1011.0" width="161.5" height="42.0" rx="21" fill="#e3f1ee" stroke="#0f766e" stroke-width="1.5"/>
+<g transform="translate(556.8 1020.6) scale(0.95)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></g>
+<text x="588.2" y="1039.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">Diagrama</text>
+<text x="623.0" y="1080.0" font-size="17" font-weight="400" fill="#6b675f" text-anchor="middle">derivado de: Quadro branco</text>
+<path d="M717.8 1032.0 L858.6 1032.0" fill="none" stroke="#0f766e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="861.6,1032.0 849.2,1037.7 849.2,1026.3" fill="#0f766e" stroke="#0f766e" stroke-width="2" stroke-linejoin="round"/>
+<rect x="874.6" y="1011.0" width="204.8" height="42.0" rx="21" fill="#e3f1ee" stroke="#0f766e" stroke-width="1.5"/>
+<g transform="translate(889.2 1020.6) scale(0.95)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v3M8 21l4-2 4 2M7 12l3-3 2.500 2 4-4"/></g>
+<text x="920.6" y="1039.0" font-size="20" font-weight="700" fill="#1f1d1a" text-anchor="start">Apresentação</text>
+<text x="977.0" y="1080.0" font-size="17" font-weight="400" fill="#6b675f" text-anchor="middle">derivado de: Diagrama</text>
+<path d="M1093.4 1032.0 L1223.1 1032.0" fill="none" stroke="#8a857b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="1226.1,1032.0 1213.7,1037.7 1213.7,1026.3" fill="#8a857b" stroke="#8a857b" stroke-width="2" stroke-linejoin="round"/>
+<rect x="1239.1" y="1011.0" width="183.7" height="42.0" rx="21" fill="#ffffff" stroke="#8a857b" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="1331.0" y="1039.0" font-size="20" font-weight="700" fill="#44403c" text-anchor="middle">PPTX ou PDF</text>
+<text x="1331.0" y="1080.0" font-size="17" font-weight="400" fill="#6b675f" text-anchor="middle">exportação</text>
+<rect x="64.0" y="1120.0" width="1472.0" height="56.0" rx="14" fill="#f1eee8"/>
+<g transform="translate(85.6 1133.6) scale(1.2)" fill="none" stroke="#0f766e" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="11" width="13" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g>
+<text x="132" y="1155" font-size="20" fill="#1f1d1a"><tspan font-weight="700">Formatos abertos como verdade;</tspan> DOCX, PPTX e XLSX para importar e exportar.</text>
+</svg>

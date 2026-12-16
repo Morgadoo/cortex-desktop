@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840">
+  <style>
+    text{font-family:'Noto Sans','Inter','DejaVu Sans',sans-serif;fill:#1b1a17}
+    .canvas{fill:#e9e6df}.bg{fill:#fbfaf7}.side{fill:#f1efea}.panel{fill:#f6f4ef}
+    .card{fill:#fff;stroke:#e2dfd8;stroke-width:1}
+    .sel{fill:#e2f2ef}.selc{fill:#e2f2ef;stroke:#0f766e;stroke-width:1.5}
+    .acc{fill:#0f766e}.at{fill:#0f766e}.mut{fill:#77736b}.w{fill:#fff}
+    .h0{font-size:20px;font-weight:700}.h1{font-size:24px;font-weight:700}.h2{font-size:16px;font-weight:700}.h3{font-size:13.5px;font-weight:600}
+    .b{font-size:13px}.s{font-size:11.5px}.xs{font-size:10.5px}
+    .ann{fill:#9a3412;font-size:12.5px}.annbox{fill:#fff7ed;stroke:#fdba74}
+    .chip{fill:#fff;stroke:#d9d5cd}
+    .mk{fill:#c2410c}.mkt{fill:#fff;font-size:11px;font-weight:700}
+  </style>
+  <rect class="canvas" width="1280" height="840"/>
+  <text x="20" y="32" class="h0">Wireframe 06 · Página do projeto: Caderno · Decisões · Ficheiros · Chats · Memórias</text>
+
+  <rect x="20" y="50" width="1240" height="770" rx="12" class="bg" stroke="#cfcac0"/>
+  <path d="M32 50h188v770H32a12 12 0 0 1-12-12V62a12 12 0 0 1 12-12z" class="side"/>
+  <line x1="220" y1="50" x2="220" y2="820" stroke="#dedad2"/>
+  <!-- sidebar (simple mode) -->
+  <circle cx="42" cy="80" r="9" class="acc"/><text x="58" y="85" class="h3">Cortex</text>
+  <rect x="32" y="100" width="176" height="34" rx="9" class="acc"/><text x="50" y="122" class="b w" style="font-weight:600">+  Novo chat</text>
+  <text x="54" y="166" class="b">Chat</text>
+  <rect x="28" y="176" width="184" height="30" rx="8" class="sel"/><text x="54" y="196" class="b at" style="font-weight:600">Projetos</text>
+  <rect x="44" y="214" width="3" height="14" class="acc"/><text x="62" y="224" class="b">Viagem ao Japão</text>
+  <text x="62" y="248" class="b">Remodelação da cozinha</text>
+  <text x="62" y="272" class="b">Tese de mestrado</text>
+  <text x="54" y="306" class="b">Agentes</text>
+  <text x="54" y="732" class="b">Biblioteca</text>
+  <text x="54" y="762" class="b">Ligações</text>
+  <text x="54" y="792" class="b">Definições</text>
+
+  <!-- centre -->
+  <text x="248" y="84" class="s mut">Projetos  /</text>
+  <rect x="248" y="96" width="40" height="40" rx="10" fill="#fde68a"/><text x="260" y="123" class="h2">J</text>
+  <text x="300" y="116" class="h1">Viagem ao Japão</text>
+  <text x="300" y="134" class="s mut">5 chats · 4 ficheiros · 3 decisões · caderno atualizado há 2 h</text>
+  <text x="796" y="116" class="s mut">Partilhar ▾   ⋯</text>
+
+  <rect x="248" y="152" width="640" height="78" rx="14" class="card"/>
+  <text x="268" y="184" class="b mut" style="font-size:14px">Novo chat neste projeto… (já sabe o caderno e as decisões)</text>
+  <circle cx="276" cy="210" r="12" fill="none" stroke="#d9d5cd"/><text x="271" y="215" class="b">+</text>
+  <rect x="716" y="197" width="116" height="26" rx="13" class="selc"/><text x="730" y="215" class="s at" style="font-weight:600">Equilibrado ▾</text>
+  <circle cx="860" cy="210" r="14" class="acc"/>
+
+  <rect x="248" y="248" width="86" height="30" rx="8" fill="#1b1a17"/><text x="264" y="268" class="b w">Caderno</text>
+  <text x="352" y="268" class="b">Decisões</text><rect x="412" y="256" width="20" height="16" rx="8" fill="#fef3c7"/><text x="418" y="268" class="xs" style="fill:#92400e">1</text>
+  <text x="450" y="268" class="b">Ficheiros</text>
+  <text x="530" y="268" class="b">Chats</text>
+  <text x="590" y="268" class="b">Memórias</text>
+  <line x1="248" y1="288" x2="888" y2="288" stroke="#e2dfd8"/>
+
+  <!-- Caderno content -->
+  <rect x="248" y="300" width="640" height="320" rx="10" class="card"/>
+  <text x="266" y="326" class="h3">Caderno do projeto</text><text x="760" y="326" class="s mut">resumo vivo · Editar</text>
+  <text x="266" y="352" class="b" style="font-weight:600">Objetivo</text>
+  <text x="266" y="372" class="b">Duas semanas no Japão, 3 a 17 de abril, dois adultos, até 3 000 €.</text>
+  <text x="266" y="400" class="b" style="font-weight:600">Onde estamos</text>
+  <text x="266" y="420" class="b">• Voos Lisboa–Tóquio reservados (ficheiro voos-lisboa-toquio.pdf).</text>
+  <text x="266" y="440" class="b">• Itinerário de 14 dias em rascunho: Tóquio, Hakone, Quioto, Nara, Osaka.</text>
+  <text x="266" y="460" class="b">• Orçamento estimado: 2 740 € (chat “Orçamento e câmbio”).</text>
+  <text x="266" y="488" class="b" style="font-weight:600">Em aberto</text>
+  <text x="266" y="508" class="b">• Comprar o JR Pass ou bilhetes avulsos? (decisão proposta)</text>
+  <text x="266" y="528" class="b">• Hotel em Quioto: 3 opções guardadas.</text>
+  <line x1="266" y1="546" x2="870" y2="546" stroke="#eeebe5"/>
+  <text x="266" y="568" class="xs mut">Atualizado em segundo plano a partir dos 5 chats e dos ficheiros. Cada frase liga à sua origem.</text>
+  <text x="266" y="590" class="s at">Ver de onde vem cada linha</text>
+
+  <rect x="248" y="636" width="640" height="164" rx="10" class="annbox"/>
+  <text x="264" y="660" class="ann" style="font-weight:700">Porquê</text>
+  <text x="264" y="682" class="ann">Hoje, instruções, tom, ficheiros e “Usar outros chats como contexto” vivem num diálogo</text>
+  <text x="264" y="702" class="ann">“Definições do projeto” escondido no menu ⋯. A “página” de projeto é só o ecrã inicial.</text>
+  <text x="264" y="724" class="ann">Proposta: o projeto é um lugar. As abas Caderno · Decisões · Ficheiros · Chats · Memórias</text>
+  <text x="264" y="744" class="ann">mostram o conhecimento partilhado por todos os chats e agentes do projeto.</text>
+  <text x="264" y="766" class="ann">Conhecimento fora de projetos fica na Biblioteca; as ligações usadas</text>
+  <text x="264" y="786" class="ann">configuram-se no hub Ligações.</text>
+
+  <!-- right panel -->
+  <rect x="908" y="50" width="352" height="770" class="panel"/>
+  <line x1="908" y1="50" x2="908" y2="820" stroke="#dedad2"/>
+  <text x="928" y="84" class="h2">Neste projeto</text>
+  <text x="928" y="104" class="s mut">Usado em todos os chats e agentes daqui.</text>
+
+  <rect x="924" y="118" width="320" height="176" rx="10" class="card"/>
+  <text x="940" y="142" class="h3">Decisões</text><text x="1180" y="142" class="s at">Ver todas</text>
+  <rect x="940" y="154" width="62" height="18" rx="9" fill="#dcfce7"/><text x="948" y="167" class="xs" style="fill:#166534;font-weight:600">aceite</text>
+  <text x="1010" y="167" class="b">Viajar de comboio entre cidades</text>
+  <text x="1010" y="183" class="xs mut">do chat “Comboios”, 10 mar.</text>
+  <rect x="940" y="196" width="72" height="18" rx="9" fill="#fef3c7"/><text x="946" y="209" class="xs" style="fill:#92400e;font-weight:600">proposta</text>
+  <text x="1020" y="209" class="b">Comprar JR Pass de 14 dias</text>
+  <text x="1020" y="225" class="s at">Aceitar</text><text x="1076" y="225" class="s mut">Rejeitar</text>
+  <rect x="940" y="240" width="96" height="18" rx="9" fill="#f1efea"/><text x="946" y="253" class="xs mut" style="font-weight:600">substituída</text>
+  <text x="1044" y="253" class="b mut">Orçamento 2 500 €</text>
+  <text x="1044" y="269" class="xs mut">→ substituída por 3 000 €</text>
+
+  <rect x="924" y="304" width="320" height="130" rx="10" class="card"/>
+  <text x="940" y="328" class="h3">Ficheiros (4)</text><text x="1166" y="328" class="s at">+ Adicionar</text>
+  <text x="940" y="352" class="b">voos-lisboa-toquio.pdf</text>
+  <text x="940" y="374" class="b">reservas-hotel.pdf</text>
+  <text x="940" y="396" class="b">orcamento.xlsx</text>
+  <text x="940" y="418" class="b">notas-passaporte.md</text>
+
+  <rect x="924" y="444" width="320" height="150" rx="10" class="card"/>
+  <text x="940" y="468" class="h3">Memórias</text><text x="1180" y="468" class="s at">Ver tudo</text>
+  <rect x="940" y="480" width="130" height="24" rx="12" class="chip"/><text x="952" y="497" class="s">Alergia a marisco ×</text>
+  <rect x="1076" y="480" width="160" height="24" rx="12" class="chip"/><text x="1088" y="497" class="s">Prefere hotéis ryokan ×</text>
+  <rect x="940" y="512" width="110" height="24" rx="12" class="chip"/><text x="952" y="529" class="s">Sem roaming ×</text>
+  <text x="940" y="560" class="b">Partilhar resumos entre chats</text>
+  <rect x="1196" y="548" width="32" height="18" rx="9" class="acc"/><circle cx="1219" cy="557" r="6" fill="#fff"/>
+  <text x="940" y="580" class="xs mut">Cada chat novo vê um resumo dos outros.</text>
+
+  <rect x="924" y="604" width="320" height="76" rx="10" class="card"/>
+  <text x="940" y="628" class="h3">Ligações usadas</text><text x="1186" y="628" class="s at">Gerir</text>
+  <rect x="940" y="640" width="18" height="18" rx="5" fill="#bfdbfe"/><text x="966" y="654" class="b">Google Drive · pasta “Japão”</text>
+
+  <rect x="924" y="690" width="320" height="90" rx="10" class="card"/>
+  <text x="940" y="714" class="h3">Agentes do projeto</text><text x="1194" y="714" class="s at">+ Novo</text>
+  <circle cx="952" cy="742" r="12" fill="#ede9fe"/><text x="947" y="747" class="s" style="font-weight:700">P</text>
+  <text x="972" y="739" class="b">Planeador de viagens</text>
+  <text x="972" y="756" class="xs mut">Verifica preços às segundas, 9:00</text>
+  <text x="940" y="774" class="xs mut">Lê o mesmo caderno e as mesmas decisões.</text>
+
+  <circle cx="908" cy="118" r="10" class="mk"/><text x="904" y="122" class="mkt">1</text>
+  <circle cx="908" cy="444" r="10" class="mk"/><text x="904" y="448" class="mkt">2</text>
+  <circle cx="248" cy="300" r="10" class="mk"/><text x="244" y="304" class="mkt">3</text>
+</svg>
