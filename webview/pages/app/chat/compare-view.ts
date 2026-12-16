@@ -3,10 +3,10 @@ import { api, type Turn } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { navigate, state } from '../core/state';
+import { navigate, state, type LiveTurn } from '../core/state';
 import { flag } from '../core/prefs';
 import { callQuiet, invoke } from '../core/call';
-import { renderLiveTurn } from './live-turn';
+import { LiveTurnView } from './live-turn';
 import { modelName, refreshConversations, setCompareModels } from './send';
 import { renderApprovals, renderQuestion } from './approvals';
 import { renderParts } from './transcript';
@@ -71,6 +71,8 @@ export class CompareView {
   private top = h('div', {});
   private saved = new Map<string, Turn | null>();
   private blind = blindCompare();
+  /** Each streaming column's live view, kept across frames (two answers stream at once here). */
+  private liveViews = new Map<string, LiveTurnView>();
 
   constructor(
     prompt: string,
@@ -132,10 +134,10 @@ export class CompareView {
       this.columns.map((c) => {
         const live = state.live.get(c.id);
         const turn = this.saved.get(c.id);
-        let body: HTMLElement;
+        let body: HTMLElement | HTMLElement[];
         if (live) {
-          body = renderLiveTurn(c.id, live);
-          if (live.question) body.append(renderQuestion(c.id, live.question));
+          body = [this.liveView(c.id, live).el];
+          if (live.question) body.push(renderQuestion(c.id, live.question));
         } else if (turn) {
           body = h('div', { class: 'turn turn-assistant' }, ...renderParts(turn.parts, false, `${c.id}:${turn.index}`));
         } else {
@@ -155,11 +157,32 @@ export class CompareView {
     );
   }
 
+  /** The column's live view, brought up to date; a new turn gets a new one. */
+  private liveView(id: string, live: LiveTurn): LiveTurnView {
+    let view = this.liveViews.get(id);
+    if (view?.turn !== live) {
+      view = new LiveTurnView(id, live);
+      this.liveViews.set(id, view);
+    }
+    view.update();
+    return view;
+  }
+
   update() {
     // A finished column reloads what was saved, so its final answer replaces the stream.
     for (const c of this.columns) {
       if (state.live.has(c.id)) this.saved.delete(c.id);
+      else this.liveViews.delete(c.id);
     }
     this.render();
+  }
+
+  /** A streaming frame: only the live views of the columns that streamed. */
+  updateLive(ids: Set<string>) {
+    for (const c of this.columns) {
+      const live = state.live.get(c.id);
+      if (live && ids.has(c.id) && this.liveViews.get(c.id)?.turn === live) this.liveView(c.id, live);
+      else if (ids.has(c.id)) return this.update();
+    }
   }
 }

@@ -37,7 +37,7 @@ import { openSettings } from '../settings/index';
 import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
 import { stepZoom, applyBackdrop, backdropLayer } from '../theme/appearance';
-import { applyEvent, changed, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe } from '../core/state';
+import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe } from '../core/state';
 import { startFluentEmoji } from '../ui/emoji-fluent';
 import { refreshAudioSettings } from '../voice/audio';
 import { workdir } from '../core/prefs';
@@ -51,6 +51,8 @@ interface View {
   readonly el: HTMLElement;
   readonly key: string;
   update(): void;
+  /** Redraws only the live turns of these chats, if shown; views without one ignore streaming frames. */
+  updateLive?(ids: Set<string>): void;
   dispose?(): void;
 }
 
@@ -71,6 +73,24 @@ function viewKey(): string {
   if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
   return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${state.mode}`;
+}
+
+/**
+ * The chats shown running in the sidebar when it was last drawn: the only thing a streaming
+ * event can change there (shell/nav.ts draws a dot for each).
+ */
+let sidebarRunning = '';
+function runningChats(): string {
+  return [...state.live]
+    .filter(([, live]) => !live.error)
+    .map(([id]) => id)
+    .sort()
+    .join(',');
+}
+
+/** A streaming frame: only the live turns of the chats in `ids`, if the view shows them. */
+function renderLive(ids: Set<string>) {
+  view?.updateLive?.(ids);
 }
 
 function renderMain() {
@@ -195,7 +215,9 @@ export function onChatEvent(event: ChatEvent) {
   const id = event.conversationId;
   // A scheduled run starts a conversation the page has not seen yet.
   if (event.type === 'started' && !state.conversations.some((c) => c.id === id)) void refreshConversations();
-  if (applyEvent(event)) {
+  const had = state.live.has(id);
+  const ended = applyEvent(event);
+  if (ended) {
     const live = state.live.get(id);
     if (live) recordStepTimes(id, live.starts, live.ends);
     // A failed turn keeps its live state, so the partial reply and the error stay on screen
@@ -223,7 +245,7 @@ export function onChatEvent(event: ChatEvent) {
       if (failed) toast(event.message, 'error');
     }
   }
-  changed();
+  changed(ended ? 'all' : eventTopic(event, !had && state.live.has(id)));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -252,11 +274,17 @@ async function start() {
 
   document.body.append(h('div', { class: 'app' }, sidebar, main));
   applyBackdrop();
-  subscribe(() => {
-    perfCount('sidebar');
-    renderSidebar();
-    perfCount('main');
-    renderMain();
+  subscribe((topics) => {
+    const running = runningChats();
+    if (topics.all || running !== sidebarRunning) {
+      sidebarRunning = running;
+      perfCount('sidebar');
+      renderSidebar();
+    }
+    if (topics.all) {
+      perfCount('main');
+      renderMain();
+    } else renderLive(topics.live);
   });
   // The render measurement, only when its flag is on (docs/performance.md).
   installPerf({
