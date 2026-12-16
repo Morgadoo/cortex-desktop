@@ -118,7 +118,7 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 
 | ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
 |---|---|---|---|---|---|---|---|
-| R1.1 `perf-baseline` | Medição do turno e do render, com números de base escritos; fixa o orçamento de desempenho | `src-tauri/src/chat/turn/engine.rs`, `webview/pages/app/shell/main.ts`, `docs/` | 02 §5.4 f0, §1.7 | — | S | Números reproduzíveis com um comando documentado | `[ ]` |
+| R1.1 `perf-baseline` | Medição do turno e do render, com números de base escritos; fixa o orçamento de desempenho | `src-tauri/src/chat/turn/engine.rs`, `webview/pages/app/shell/main.ts`, `docs/` | 02 §5.4 f0, §1.7 | — | S | Números reproduzíveis com um comando documentado | `[x]` |
 | R1.2 `turn-state-cache` | Cache de estado em `ChatState` com invalidação por escrita; resumo de projeto guardado no fim do turno | `src-tauri/src/chat/turn/engine.rs`, `src-tauri/crates/cortex-store/` | 02 §5.4 f1 | R1.1 | M | Teste: segundo turno sem leituras repetidas; editar instruções reflete-se no turno seguinte | `[ ]` |
 | R1.3 `incremental-streaming-render` | Só o último bloco de Markdown é redesenhado; barra lateral parada; tradução só em nós novos | `webview/pages/app/chat/chat-view.ts`, `webview/pages/app/shell/main.ts`, `webview/pages/app/core/i18n.ts` | 02 §5.4 f1, §1.7 | R1.1 | M | Teste `.test.ts` do render incremental; resposta longa na app | `[ ]` |
 | R1.4 `session-scope-permissions` | `Scope { roots, network, runtime }` por sessão no registo de ferramentas; raiz de ficheiros por conversa | `src-tauri/crates/cortex-tools/`, `src-tauri/src/tools/connectors/`, `webview/pages/app/chat/send.ts` | 02 §5.1 n.º 3, §5.2; 08 §7 f0 | — | M | Teste: sessão A não lê a raiz da sessão B; revisão de segurança | `[x]` |
@@ -600,4 +600,5 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-16 | R0 (12 pacotes) | Correções rápidas; testada na app | #17 |
 | 2026-12-16 | R1.4 | Permissões por sessão; teste manual na app por fazer | #27 |
 | 2026-12-16 | R1.5 | Edições pontuais nos canvas; testada na app | #28 |
+| 2026-12-16 | R1.1 | Medições de base; metas para R1.2 e R1.3 | #32 |
 | 2026-12-16 | R1.6 | Envelope v1: especificação e crate `cortex-artifacts` | #18, #30 |
