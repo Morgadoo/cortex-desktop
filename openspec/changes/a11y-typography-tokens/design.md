@@ -23,7 +23,7 @@ See proposal.md for why. Current behaviour, `master` at `e5e0bdb`:
 
 - Sizes: the existing scale. Literal pixel sizes map to the nearest step, never below `--fs-2xs`: 9–11 → `2xs`, 11.5–12 → `xs`, 12.5–13 → `sm`, 13.5–14 → `md`, 15 → `base`, 16–18 → `lg`, 20 → `xl`, 22–24 → `2xl`. `rem` sizes map the same way (×16). `em` and `%` stay: they scale from a tokenized parent.
 - Weights: `--fw-regular: 400`, `--fw-medium: 500`, `--fw-semibold: 600`, `--fw-bold: 700`, `--fw-heavy: 800` (exact values: no visual change).
-- Line heights: `--lh-none: 1`, `--lh-tight: 1.25` (1.2–1.25), `--lh-snug: 1.35` (1.3–1.35, 1.3em), `--lh-normal: 1.5` (1.5–1.55), `--lh-relaxed: 1.65` (1.6–1.7). A pixel line height stays where it matches a fixed box height (badges).
+- Line heights: `--lh-none: 1`, `--lh-tight: 1.25` (1.2–1.25), `--lh-snug: 1.35` (1.3–1.35, 1.3em), `--lh-normal: 1.5`, `--lh-body: 1.55` (the page body, reasoning, code), `--lh-relaxed: 1.65` (1.6–1.7). A pixel line height stays where it matches a fixed box height (badges).
 - Target: `--target-min: 32px`.
 - `font:` shorthands with a literal size become `font-size`/`font-weight`/`line-height`/`font-family` longhands with tokens; monospace stacks become `var(--font-mono)`.
 - Undefined names: `--card` → `--bg-elevated`, `--muted` → `--text-muted`, `--text-2` → `--text-secondary`, `--text-3` → `--text-muted`, `--hover` → `--bg-hover`, `--surface-2` → `--bg-active`, `--text-xs`/`--text-sm` → `--fs-xs`/`--fs-sm`; `--font-serif` is defined (`Georgia, "Times New Roman", serif`) since the reader uses it. Fallbacks such as `var(--text-muted, var(--muted))` collapse to the token.
@@ -58,9 +58,9 @@ Reads every `.css` under `webview/styles/app/` and `webview/static/styles/` exce
 3. `line-height` that is a unitless literal number (pixel heights allowed, D1).
 4. A colour literal anywhere in a value: `#hex`, `rgb[a]()`, `hsl[a]()`, `oklch()`, or a named colour other than `transparent`/`currentColor`/`inherit`. Exception: `hsl(var(--agent-hue) …)`, a colour computed from a per-agent hue set in TypeScript.
 5. `var(--name)` with no fallback where `--name` is defined neither in a stylesheet nor set from TypeScript (`setProperty('--name'` or a `'--name':` style key).
-6. A selector with `:focus` or `:focus-visible` that sets `outline: none|0` and none of `box-shadow`, `border-color`, `outline-color`, `text-decoration` in the same rule (except the global `:focus { outline: none }` reset, whose `:focus-visible` partner draws the ring, and the composer textarea, whose box draws it on `:focus-within`: both listed in the script with the reason).
+6. A selector with `:focus` or `:focus-visible` that sets `outline: none|0` and none of `box-shadow`, `border-color`, `outline-color`, `text-decoration` in the same rule (except the global `:focus { outline: none }` reset, whose `:focus-visible` partner draws the ring, listed in the script with the reason).
 
-Run as the last step of `npm run lint`, and as `npm run check:tokens` alone. Tests: `scripts/check-tokens.mjs --self-test` runs the rules on inline samples (each rule one failing and one passing sample), called by the script's own run so a broken rule fails lint.
+Run as the last step of `npm run lint`, and as `npm run check:tokens` alone. Every run first checks the rules on inline samples (each rule one failing and one passing sample), so a broken rule fails lint instead of passing everything.
 
 ### D4. Contrast: `theme/contrast.ts` (layer: theme, pure) and tests
 
@@ -78,7 +78,8 @@ Run as the last step of `npm run lint`, and as `npm run check:tokens` alone. Tes
 
 ### D5. Focus, targets and motion (stylesheets)
 
-- `.menu-item:focus-visible` keeps the hover background and adds `box-shadow: inset 0 0 0 2px var(--accent)`; the same ring for `.nav-link`, `.conv-link`, `.seg`, `.chip`, `.suggestion` if their own rules override the global one (checked by D3 rule 6 and in the app).
+- `.menu-item:focus-visible` keeps the hover background and adds `box-shadow: inset 0 0 0 2px var(--accent)`.
+- The global ring is `:where(…):focus-visible { box-shadow: var(--focus-ring) }`, and any later rule that gives a control a shadow of its own at equal specificity hid it: `.btn-primary`, `.btn-secondary`, `.send-btn`, `.swatch`, `.seg.active`, `.sheet-tab.active`, and the glass material's primary buttons. A new stylesheet `ui/focus-ring.css`, last in `order.txt`, draws the ring on those controls with higher specificity (`:is(.btn, .icon-btn, .send-btn, .swatch, .seg, …):focus-visible`), and `glass.css` does the same for its primary buttons.
 - Small and tiny icon buttons: `:where(.icon-btn) { position: relative }` (lowest specificity, so a button placed absolutely stays so) and `.icon-btn.small::after, .icon-btn.tiny::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--target-min)) / 2)) }`: the visible size is unchanged and the hit area is 32 px. No icon button uses `::after` today (checked).
 - Reduced motion: the media query also sets `scroll-behavior: auto !important`, as the in-app setting does.
 

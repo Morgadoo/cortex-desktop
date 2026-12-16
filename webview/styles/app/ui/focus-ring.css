@@ -1,0 +1,5 @@
+/* The keyboard focus ring, last in the cascade so no component's own shadow (a primary button's
+   lift, a selected segment's raise, a swatch's rim) hides it. The global rule in
+   design-system-components.css draws it everywhere else; menu entries draw theirs inside. */
+:is(.btn, .icon-btn, .send-btn, .swatch, .seg, .sheet-tab, .mini-tab, .tab, .chip, .pill-btn, .suggestion, .knowledge-card):focus-visible { box-shadow: var(--focus-ring); }
+.menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }

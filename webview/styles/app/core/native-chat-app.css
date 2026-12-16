@@ -15,7 +15,7 @@ html, body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.55 var(--font-sans);
+  font: var(--fs-md)/var(--lh-body) var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 button:disabled { cursor: default; opacity: 0.4; }
 input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--accent-strong); }
-kbd { font: 12px ui-monospace, monospace; color: var(--text-muted); margin-left: auto; }
+kbd { font: var(--fs-xs) var(--font-mono); color: var(--text-muted); margin-left: auto; }
 .icon { flex-shrink: 0; display: block; }
 .muted { color: var(--text-muted); }
 .spacer { flex: 1; }

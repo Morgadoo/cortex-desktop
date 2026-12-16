@@ -19,7 +19,7 @@
 .library-tabs-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border-strong); }
 .library-tabs .tab.reserved { color: var(--text-muted); cursor: default; }
 .library-tabs .tab.reserved:hover { background: none; color: var(--text-muted); }
-.tab-soon { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: 600; color: var(--text-muted); background: var(--bg-active); }
+.tab-soon { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--text-muted); background: var(--bg-active); }
 
 /* A kind's page mounted inside the Library: no padding or scroll of its own, a smaller heading. */
 .library-body > .page { padding: 0; overflow: visible; max-width: none; margin: 0; flex: none; }
@@ -43,7 +43,7 @@
 .library-group .section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .library-result { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 12px; border-radius: var(--radius-sm); background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .library-result:hover, .library-result:focus-visible { background: var(--bg-hover); }
-.library-result .result-title { font-weight: 600; }
+.library-result .result-title { font-weight: var(--fw-semibold); }
 .library-result-detail { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 /* The Instructions tab. */

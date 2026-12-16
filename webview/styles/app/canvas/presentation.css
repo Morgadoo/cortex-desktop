@@ -12,10 +12,10 @@
 .slides-stage-probe { position: absolute; visibility: hidden; width: 0; height: 0; }
 
 /* Present: the slide alone on black, over everything; the hint fades and the counter dims when idle. */
-.presenting { position: fixed; inset: 0; z-index: 200; background: #000; cursor: pointer; outline: none; }
+.presenting { position: fixed; inset: 0; z-index: 200; background: var(--media-bg); cursor: pointer; outline: none; }
 .presenting-stage { position: absolute; inset: 0; }
 .presenting .slides-frame { position: absolute; inset: 0; }
-.presenting-counter, .presenting-hint { position: absolute; bottom: 14px; font-size: var(--fs-sm); color: rgb(255 255 255 / 0.75); background: rgb(0 0 0 / 0.45); padding: 3px 10px; border-radius: var(--radius-md); transition: opacity 0.4s; pointer-events: none; }
+.presenting-counter, .presenting-hint { position: absolute; bottom: 14px; font-size: var(--fs-sm); color: var(--presenting-ink); background: var(--presenting-chip); padding: 3px 10px; border-radius: var(--radius-md); transition: opacity 0.4s; pointer-events: none; }
 .presenting-counter { right: 16px; font-variant-numeric: tabular-nums; }
 .presenting-hint { left: 16px; }
 .presenting.idle { cursor: none; }

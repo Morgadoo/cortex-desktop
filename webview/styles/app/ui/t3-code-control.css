@@ -4,7 +4,7 @@
    Compact 32px controls on an 8px radius; the primary action is the accent with an inset
    highlight; secondary is an outline on the raised surface; everything presses to 97%. */
 
-.btn { min-height: 32px; padding: 0 11px; font-weight: 500; border-radius: var(--radius-md); }
+.btn { min-height: 32px; padding: 0 11px; font-weight: var(--fw-medium); border-radius: var(--radius-md); }
 .btn-sm { min-height: 28px; padding: 0 9px; border-radius: var(--radius-sm); }
 .btn-primary { background: var(--primary-btn); color: var(--primary-btn-text); border-color: var(--primary-btn); box-shadow: var(--control-highlight), 0 1px 2px color-mix(in srgb, var(--accent) 24%, transparent); }
 .btn-primary:hover:not(:disabled) { filter: none; background: color-mix(in srgb, var(--primary-btn) 90%, var(--bg)); box-shadow: var(--control-highlight); }
@@ -20,7 +20,12 @@
 .icon-btn { width: 32px; height: 32px; color: var(--text-muted); border-radius: var(--radius-md); }
 .icon-btn.small { width: 28px; height: 28px; border-radius: var(--radius-sm); }
 .icon-btn.tiny { width: 22px; height: 22px; }
-.pill-btn { min-height: 30px; padding: 0 8px; color: var(--text-muted); font-size: var(--fs-sm); font-weight: 500; }
+/* Drawn smaller, but the pointer target stays --target-min (32 px): an invisible layer around the
+   button takes the click. `:where` keeps the position weakest, so a button placed absolutely
+   elsewhere stays so. */
+:where(.icon-btn) { position: relative; }
+.icon-btn.small::after, .icon-btn.tiny::after { content: ""; position: absolute; inset: min(0px, calc((100% - var(--target-min)) / 2)); }
+.pill-btn { min-height: 30px; padding: 0 8px; color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .pill-btn:hover { color: var(--text); }
 
 .send-btn { width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--primary-btn); color: var(--primary-btn-text); box-shadow: var(--control-highlight); }

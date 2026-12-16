@@ -10,7 +10,7 @@
 
 .bubble-text { white-space: pre-wrap; }
 .bubble-text.folded { max-height: 15em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, black 65%, transparent); mask-image: linear-gradient(to bottom, black 65%, transparent); }
-.fold-toggle { display: block; margin-top: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--accent); }
+.fold-toggle { display: block; margin-top: 6px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--accent); }
 .bubble-files { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .bubble-file { border: 1px solid var(--border); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bg) 40%, transparent); }
 .bubble-file summary { display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; font-size: var(--fs-sm); list-style: none; }
@@ -30,5 +30,5 @@
 
 .leaderboard { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .leaderboard th, .leaderboard td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
-.leaderboard th { color: var(--text-muted); font-weight: 600; }
+.leaderboard th { color: var(--text-muted); font-weight: var(--fw-semibold); }
 

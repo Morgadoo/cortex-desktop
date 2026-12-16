@@ -5,8 +5,8 @@
   .sidebar, .composer, .composer-wrap, .turn-actions, .header-actions, .follow-ups, .sticky-prompt, .toast, .toasts, .jump-bottom, .plan-panel, .side-panel, .modal-backdrop, .temp-toggle, .error-actions button { display: none !important; }
   .main, .chat, .chat-scroll { display: block !important; height: auto !important; overflow: visible !important; position: static !important; }
   .chat-scroll { padding: 0 !important; }
-  .print-title { display: block !important; font-size: 20px; font-weight: 600; margin: 0 0 4px; }
-  .print-meta { display: block !important; color: var(--print-muted); font-size: 12px; margin: 0 0 18px; }
+  .print-title { display: block !important; font-size: var(--fs-xl); font-weight: var(--fw-semibold); margin: 0 0 4px; }
+  .print-meta { display: block !important; color: var(--print-muted); font-size: var(--fs-xs); margin: 0 0 18px; }
   .turn { break-inside: avoid-page; }
   pre, .bubble { white-space: pre-wrap !important; overflow: visible !important; }
   details:not([open]) > *:not(summary) { display: none; }

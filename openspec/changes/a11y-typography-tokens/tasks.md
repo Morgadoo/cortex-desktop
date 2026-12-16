@@ -8,9 +8,9 @@
 
 ## 2. Stylesheets on tokens
 
-- [ ] 2.1 Replace literal font sizes, `font:` shorthands, weights and unitless line heights with tokens in `webview/styles/app/**` and `static/styles/{search,dictate,glass}.css`; replace undefined custom properties; colour literals to tokens; `--on-solid` on fills to the contrast tokens (design D1, D2)
-- [ ] 2.2 Focus ring inside menu entries and any control whose rule hides the global ring; 32 px hit area for small and tiny icon buttons; smooth scrolling off under reduced motion (design D5)
-- [ ] 2.3 `scripts/check-tokens.mjs` with `--self-test` samples; `npm run check:tokens`; run from `npm run lint` (design D3)
+- [x] 2.1 Replace literal font sizes, `font:` shorthands, weights and unitless line heights with tokens in `webview/styles/app/**` and `static/styles/{search,dictate,glass}.css`; replace undefined custom properties; colour literals to tokens; `--on-solid` on fills to the contrast tokens (design D1, D2)
+- [x] 2.2 Focus ring inside menu entries and, in `ui/focus-ring.css` and `glass.css`, on controls whose own shadow hid the global ring; 32 px hit area for small and tiny icon buttons; smooth scrolling off under reduced motion (design D5)
+- [x] 2.3 `scripts/check-tokens.mjs` with self-checking samples; `npm run check:tokens`; run from `npm run lint` (design D3)
 
 ## 3. Roles and names
 

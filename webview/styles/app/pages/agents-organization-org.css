@@ -3,7 +3,7 @@
 /* ======================================================= Agents as an organization (org.rs)
    A title next to an agent's name, and the org chart: managers above the agents who report to
    them, joined by lines. */
-.agent-role { margin-left: 6px; font-weight: 500; color: var(--text-muted); font-size: 0.86em; white-space: nowrap; }
+.agent-role { margin-left: 6px; font-weight: var(--fw-medium); color: var(--text-muted); font-size: 0.86em; white-space: nowrap; }
 .conv-title .agent-role { font-size: 0.8em; }
 .org-section[hidden] { display: none; }
 .org-chart { overflow-x: auto; padding: 4px 0 20px; margin-bottom: var(--space-4); }

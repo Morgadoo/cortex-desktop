@@ -115,6 +115,7 @@
   --lh-tight: 1.25;
   --lh-snug: 1.35;
   --lh-normal: 1.5;
+  --lh-body: 1.55;
   --lh-relaxed: 1.65;
   /* The smallest pointer target: icon buttons drawn smaller keep a hit area this size. */
   --target-min: 32px;

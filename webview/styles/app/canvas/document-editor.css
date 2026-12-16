@@ -8,11 +8,11 @@
 .doc-tool { min-width: 28px; }
 .doc-tool.active { background: var(--bg-active); color: var(--text); border-color: var(--border); }
 .doc-tool:disabled { opacity: .4; cursor: default; background: none; border-color: transparent; }
-.doc-tool-bold { font-weight: 800; }
+.doc-tool-bold { font-weight: var(--fw-heavy); }
 .doc-tool-italic { font-style: italic; font-family: Georgia, serif; }
 .doc-tool-strike { text-decoration: line-through; }
 .doc-tool-code, .doc-tool-codeblock { font-family: var(--font-mono, monospace); }
-.doc-tool-group.group-table .doc-tool { font-size: 11px; }
+.doc-tool-group.group-table .doc-tool { font-size: var(--fs-2xs); }
 .doc-editor-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: transparent; }
 .doc-editor-notice { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: var(--fs-sm); color: var(--text-secondary); background: var(--accent-soft); border-bottom: 1px solid var(--border); }
 .doc-editor-notice[hidden] { display: none; }
