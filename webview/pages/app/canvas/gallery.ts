@@ -17,6 +17,7 @@
 import { logInfo } from '../../../shared/logger';
 import { call, invoke, reportError } from '../core/call';
 import { interfaceLanguage, translate } from '../core/i18n';
+import { artifactProject } from '../core/library';
 import { perfOn } from '../core/perf';
 import { showAdvanced } from '../core/prefs';
 import { navigate, state } from '../core/state';
@@ -158,8 +159,14 @@ export class GalleryPage {
   private previews = new Previews(this.grid);
   private viewButtons: Record<GalleryView, HTMLButtonElement>;
 
-  /** `changed` is told after a delete, so the Library's counts follow. */
-  constructor(private readonly changed: () => void = () => {}) {
+  /**
+   * `changed` is told after a delete, so the Library's counts follow. `project`: only the artifacts
+   * of that project and its chats (the Library's project scope, R4.8).
+   */
+  constructor(
+    private readonly changed: () => void = () => {},
+    private readonly project: string | null = null
+  ) {
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Search artifacts', 'aria-label': 'Search artifacts' });
     search.addEventListener('input', () => {
       this.query = search.value;
@@ -222,7 +229,8 @@ export class GalleryPage {
 
   private async load() {
     try {
-      this.items = await invoke<GalleryItem[]>('chat_gallery');
+      const items = await invoke<GalleryItem[]>('chat_gallery');
+      this.items = this.project ? items.filter((i) => artifactProject(i, state.conversations) === this.project) : items;
     } catch (e) {
       reportError(e);
     }
@@ -259,7 +267,12 @@ export class GalleryPage {
       this.originSelect.hidden = true;
       clear(this.typeSelect);
       clear(this.count);
-      clear(this.grid, emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.'));
+      clear(
+        this.grid,
+        this.project
+          ? emptyState('grid', 'No artifacts in this project yet', 'Ask for a document, a sheet or an app in one of this project’s chats and it shows here.')
+          : emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.')
+      );
       return;
     }
     const kinds = kindCounts(this.items);

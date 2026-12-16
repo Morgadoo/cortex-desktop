@@ -18,8 +18,23 @@
    box is never cut off at the window's edge. */
 .library-page .page-header { align-items: center; flex-wrap: wrap; row-gap: var(--space-3); }
 .library-page .page-header > div:first-child { flex: 1 1 320px; min-width: 0; }
-.library-page > .page-header > .page-actions { flex: 0 1 300px; min-width: 0; }
+.library-page > .page-header > .page-actions { flex: 0 1 300px; min-width: 0; flex-wrap: wrap; }
 .library-search { flex: 1 1 auto; min-width: 0; width: 100%; }
+/* The scope (R4.8): Everything or one project, a segmented pair beside the search; with it the
+   actions take more of the row, and the search wraps under it on a narrow window. */
+.library-page > .page-header > .page-actions:has(.library-scope) { flex-basis: 560px; }
+.library-page .page-actions:has(.library-scope) .library-search { flex: 1 1 220px; width: auto; }
+.library-scope-slot:empty { display: none; }
+.library-scope { display: inline-flex; align-items: stretch; max-width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg-elevated); }
+.library-scope > button, .library-scope > select { min-width: 0; margin: 0; padding: 6px 10px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.library-scope > button { border-radius: var(--radius-md) 0 0 var(--radius-md); white-space: nowrap; }
+.library-scope > select { max-width: 220px; border-left: 1px solid var(--border); border-radius: 0 var(--radius-md) var(--radius-md) 0; text-overflow: ellipsis; }
+.library-scope > select option { background: var(--bg-elevated); color: var(--text); }
+.library-scope > :hover { color: var(--text); }
+.library-scope > .active { background: var(--accent-soft); color: var(--text); font-weight: var(--fw-semibold); }
+.library-scope > :focus-visible { position: relative; outline: none; box-shadow: var(--focus-ring); }
+/* A kind with no project scope, in a project scope: its card says so in place of a count. */
+.library-card.unscoped { background: transparent; }
 .library-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .library-tabs-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border-strong); }
 .library-tabs .tab.reserved { color: var(--text-muted); cursor: default; }

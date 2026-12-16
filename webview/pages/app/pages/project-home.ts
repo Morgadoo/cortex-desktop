@@ -8,6 +8,7 @@
 import { api, type Project } from '../core/api';
 import { reported } from '../core/call';
 import { DEFAULT_PROJECT_TAB, nextTab, openProject, PROJECT_TABS, type ProjectTab } from '../core/project-page';
+import { openLibrary } from '../core/library';
 import { changed, navigate, state } from '../core/state';
 import { composer } from '../chat/composer/index';
 import { clear, h } from '../ui/h';
@@ -145,6 +146,8 @@ export class ProjectHome {
       h(
         'div',
         { class: 'page-actions' },
+        // The Library narrowed to this project (R4.8): its facts, files, instructions and artifacts beside the rest.
+        iconButton({ icon: 'library', title: 'View in Library', onClick: () => openLibrary('all', this.id) }),
         iconButton({ icon: 'settings', title: 'Project settings', onClick: () => void projectSettings(this.id) }),
         button({ variant: 'primary', icon: 'plus', label: 'New chat', onClick: () => this.newChat() })
       )

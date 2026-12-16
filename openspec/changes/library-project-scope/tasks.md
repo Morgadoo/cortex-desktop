@@ -2,15 +2,15 @@
 
 ## 1. Model and view
 
-- [ ] 1.1 `core/library.ts`: `LibraryScope`, `PROJECT_SCOPED`, `hasProjectScope`, `unscoped` sentences, `LibraryItem.project`, `scopeItems`, `memoryProject`, `artifactProject`, `libraryScope`, `rememberedScope`, scoped `libraryKey`/`libraryView`/`openLibrary` (design D1); `View` gains `scope`, `shell/main.ts` keys and builds it (D2). Verify: `npm run typecheck`
-- [ ] 1.2 Tests in `core/library.test.ts` (design D7). Verify: `node scripts/test-webview.mjs library`
+- [x] 1.1 `core/library.ts`: `LibraryScope`, `PROJECT_SCOPED`, `hasProjectScope`, `unscoped` sentences, `LibraryItem.project`, `scopeItems`, `memoryProject`, `artifactProject`, `libraryScope`, `rememberedScope`, scoped `libraryKey`/`libraryView`/`openLibrary` (design D1); `View` gains `scope`, `shell/main.ts` keys and builds it (D2). Verify: `npm run typecheck`
+- [x] 1.2 Tests in `core/library.test.ts` (design D7). Verify: `node scripts/test-webview.mjs library`
 
 ## 2. The page
 
-- [ ] 2.1 `pages/library.ts`: the scope control, scoped items, counts, search, All's cards and sections (design D3, D4)
-- [ ] 2.2 The kinds in a project scope: `pages/knowledge.ts`, `pages/libraries.ts`, `pages/instructions.ts`, `canvas/gallery.ts` (design D4)
-- [ ] 2.3 "View in Library" on the project page (design D5)
-- [ ] 2.4 Styles in `knowledge-pages.css`, tokens only (design D6). Verify: `npm run check:tokens`
+- [x] 2.1 `pages/library.ts`: the scope control, scoped items, counts, search, All's cards and sections (design D3, D4)
+- [x] 2.2 The kinds in a project scope: `pages/knowledge.ts`, `pages/libraries.ts`, `pages/instructions.ts`, `canvas/gallery.ts` (design D4)
+- [x] 2.3 "View in Library" on the project page (design D5)
+- [x] 2.4 Styles in `knowledge-pages.css`, tokens only (design D6). Verify: `npm run check:tokens`
 
 ## 3. Translations
 

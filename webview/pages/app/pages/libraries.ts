@@ -142,7 +142,8 @@ export class LibrariesPage {
   private open: string | null = null;
   private body = h('div', { class: 'libraries' });
 
-  constructor() {
+  /** `only`: show that library alone, without "New library" (a project's library, R4.8). */
+  constructor(private readonly only: string | null = null) {
     const create = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'New library');
     create.addEventListener('click', async () => {
       const id = await createLibrary();
@@ -155,7 +156,7 @@ export class LibrariesPage {
         'header',
         { class: 'page-header' },
         h('div', {}, h('h1', {}, 'Libraries'), h('p', { class: 'muted' }, 'Collections of documents the assistant searches when answering, and cites. Everything stays on this device.')),
-        h('div', { class: 'page-actions' }, create)
+        only ? null : h('div', { class: 'page-actions' }, create)
       ),
       this.body
     );
@@ -163,7 +164,8 @@ export class LibrariesPage {
   }
 
   private async load() {
-    this.libraries = await api.list();
+    const all = await api.list();
+    this.libraries = this.only ? all.filter((l) => l.id === this.only) : all;
     if (!this.open && this.libraries[0]) this.open = this.libraries[0].id;
     this.render();
   }
