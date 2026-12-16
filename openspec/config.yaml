@@ -28,7 +28,7 @@ rules:
   proposal:
     - Name the roadmap phase (R0 to R12) and the report section the change comes from.
     - State what is out of scope.
-    - List behaviour changes for people who already use the app, and how their data and settings migrate.
+    - Do not plan data or settings migrations. The app is still in development and has no users; a change may alter stored formats freely. (Remove this rule at the first public release.)
   design:
     - Respect the layer rules in docs/architecture.md (checked by scripts/check-layers.py); name the layer of each new module.
     - State how the change is approved and sandboxed if it runs commands, reads files, or lets a model act.
