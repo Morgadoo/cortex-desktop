@@ -3121,5 +3121,14 @@
  "This artifact is not one file, so it cannot be copied into the repository.": "Cet artefact n’est pas un seul fichier : il ne peut pas être copié dans le dépôt.",
  "This task has no deliverables yet. Documents and diagrams the assistant makes in its chat show here.": "Cette tâche n’a pas encore de livrables. Les documents et diagrammes que l’assistant fait dans sa conversation apparaissent ici.",
  "What the assistant made in this task: documents, diagrams and other artifacts": "Ce que l’assistant a fait dans cette tâche : documents, diagrammes et autres artefacts",
- "Write this artifact as a file in the task’s folder": "Écrire cet artefact comme fichier dans le dossier de la tâche"
+ "Write this artifact as a file in the task’s folder": "Écrire cet artefact comme fichier dans le dossier de la tâche",
+ "{0} cannot resume sessions, so it started a new one with a summary of this chat.": "{0} ne peut pas reprendre de session ; il en a donc commencé une nouvelle avec un résumé de ce chat.",
+ "{0} could not resume its earlier session, so it started a new one with a summary of this chat.": "{0} n'a pas pu reprendre sa session précédente ; il en a donc commencé une nouvelle avec un résumé de ce chat.",
+ "{0} runs not measured": "{0, plural, one {# exécution non mesurée} many {# d’exécutions non mesurées} other {# exécutions non mesurées}}",
+ "An external agent works in the task with its own tools and permissions.": "Un agent externe travaille dans la tâche avec ses propres outils et autorisations.",
+ "Cortex": "Cortex",
+ "cost unknown": "coût inconnu",
+ "Run by": "Exécutée par",
+ "What the agent reported; nothing is estimated.": "Ce que l’agent a indiqué ; rien n’est estimé.",
+ "One run not measured": "{0, plural, one {# exécution non mesurée} many {# d’exécutions non mesurées} other {# exécutions non mesurées}}"
 }

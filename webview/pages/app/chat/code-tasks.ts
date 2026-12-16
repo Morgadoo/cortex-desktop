@@ -2,17 +2,19 @@
  * The Código pillar's repositories and their code tasks, listed on the Code home: add a
  * repository, start a task, open, archive or restore it, each task with its status badge. The
  * sidebar groups the same tasks by repository (`shell/code-list.ts`). Every change is one backend command: the page names a repository and a title, never a
- * folder for a chat, a branch or a permission.
+ * folder for a chat, a branch or a permission. A task can be run by an external agent (R3.10): New
+ * task offers the choice when one is available, and the task's row shows what the agent reported
+ * it spent, or that the cost is unknown.
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { button, iconButton } from '../ui/ui';
-import { confirmDialog, promptText, toast } from '../ui/overlay';
+import { button, field, iconButton } from '../ui/ui';
+import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { changed, navigate, state } from '../core/state';
-import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
+import type { AgentUsage, CodeTask, Cost, ModelView, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { setCodeTasks, taskBadge } from './code-status';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
@@ -105,17 +107,102 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
   return { el, refresh };
 }
 
-/** Asks for a task's title and creates it in `repo`; one backend command. */
+/**
+ * What the chat says when an external agent's session could not go on (sent by the backend,
+ * `turn/external_turn.rs`); listed here so the interface translates them.
+ */
+export const agentNotices = (name: string) => [`${name} cannot resume sessions, so it started a new one with a summary of this chat.`, `${name} could not resume its earlier session, so it started a new one with a summary of this chat.`];
+
+/**
+ * Asks for the task's title and, when an external agent is available, who runs it (Cortex first);
+ * resolves to null when cancelled. With no agent it is the plain title prompt.
+ */
+async function askTask(agents: ModelView[]): Promise<{ title: string; agent: string | null } | null> {
+  if (!agents.length) {
+    const title = await promptText('New task', '', 'What the task is about');
+    return title ? { title, agent: null } : null;
+  }
+  let result: { title: string; agent: string | null } | null = null;
+  await modal((close) => {
+    const input = h('input', { class: 'input', placeholder: 'What the task is about' });
+    const runBy = h(
+      'select',
+      { class: 'input', 'aria-label': 'Run by' },
+      h('option', { value: '' }, 'Cortex'),
+      agents.map((a) => h('option', { value: a.reference, class: 'no-translate' }, a.name))
+    );
+    const submit = () => {
+      const title = input.value.trim();
+      if (!title) return void input.focus();
+      result = { title, agent: runBy.value || null };
+      close();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      // Else the same key press reaches the button that opened the dialog, focused again on closing.
+      e.preventDefault();
+      submit();
+    });
+    queueMicrotask(() => input.focus());
+    return h(
+      'div',
+      { class: 'dialog-small task-new-dialog' },
+      h('h2', {}, 'New task'),
+      input,
+      field('Run by', runBy, 'An external agent works in the task with its own tools and permissions.'),
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Create'))
+    );
+  });
+  return result;
+}
+
+/** Asks for a task's title (and who runs it) and creates it in `repo`; one backend command. */
 export async function newTask(repo: Repo, refresh: () => Promise<void>) {
-  const title = await promptText('New task', '', 'What the task is about');
-  if (!title) return;
+  const agents = await call<ModelView[]>('chat_task_agents').catch(() => [] as ModelView[]);
+  const asked = await askTask(agents);
+  if (!asked) return;
   try {
-    const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title });
+    const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: asked.title, agent: asked.agent });
     toast(`Task created on the branch ${task.branch}.`);
     await refresh();
   } catch {
     // Already shown.
   }
+}
+
+/** The interface's language, for numbers; the default where there is no page (tests). */
+const numberLocale = () => globalThis.document?.documentElement.lang || undefined;
+
+/** An amount of money as the interface's language writes it in its currency. */
+function money(cost: Cost): string {
+  try {
+    return new Intl.NumberFormat(numberLocale(), { style: 'currency', currency: cost.currency, maximumFractionDigits: cost.amount < 1 ? 4 : 2 }).format(cost.amount);
+  } catch {
+    return [cost.amount.toFixed(4), cost.currency].join(' ');
+  }
+}
+
+/** What a task's external agents reported they spent: the cost per currency, the tokens, and the runs that reported nothing. */
+export function usageParts(usage: AgentUsage): string[] {
+  const parts: string[] = [];
+  if (usage.costs.length) parts.push(usage.costs.map(money).join(' + '));
+  else parts.push('cost unknown');
+  if (usage.tokens !== null) parts.push(`${new Intl.NumberFormat(numberLocale()).format(usage.tokens)} tokens`);
+  if (usage.unmeasured && usage.unmeasured < usage.runs) parts.push(plural(usage.unmeasured, { one: 'One run not measured', other: '{0} runs not measured' }));
+  return parts;
+}
+
+/** The task's external agent and what it reported, under its title; nothing when no agent ran in it. */
+function agentLine(task: CodeTask): HTMLElement | null {
+  const usage = task.agentUsage;
+  if (!usage?.runs) return null;
+  const last = [...(task.agentSessions ?? [])].sort((a, b) => b.at.localeCompare(a.at))[0];
+  return h(
+    'span',
+    { class: 'code-task-agent muted', title: 'What the agent reported; nothing is estimated.' },
+    last ? h('span', { class: 'no-translate' }, last.name) : null,
+    usageParts(usage).map((p) => h('span', {}, p))
+  );
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
@@ -183,6 +270,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
     icon('branch', 14),
     h('span', { class: 'code-task-name no-translate' }, task.title),
     h('span', { class: 'muted code-task-branch no-translate' }, task.branch),
+    agentLine(task),
     taskBadge(task)
   );
   open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
