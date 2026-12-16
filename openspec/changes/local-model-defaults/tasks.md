@@ -12,8 +12,8 @@
 
 ## 3. Gateway models in the catalog (Rust)
 
-- [ ] 3.1 Add `providers::catalog_spec` with the makers fallback; use it in `supports_reasoning` and `custom_model` (design D3)
-- [ ] 3.2 Tests: `openai/claude-sonnet-5-5`, `openai/claude-haiku-5-5` and `openai/qwen3.8` reason; an unknown id does not; a native row is still used first
+- [x] 3.1 Add `providers::catalog_spec` with the makers fallback; use it in `supports_reasoning` and `custom_model` (design D3)
+- [x] 3.2 Tests: `openai/claude-sonnet-5-5`, `openai/claude-haiku-5-5` and `openai/qwen3.8` reason; an unknown id does not; a native row is still used first
 
 ## 4. The PT-PT blind test kit
 

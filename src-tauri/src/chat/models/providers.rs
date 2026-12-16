@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rig_core::catalog::{Catalog, ReasoningSupport};
+use rig_core::catalog::{Catalog, ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
 use rig_core::providers::registry::{ConnectOptions, ProviderId};
 use rig_core::DynModel;
@@ -326,12 +326,40 @@ fn catalog_models(vendor: &str) -> Vec<ModelView> {
     models
 }
 
+/// Where a model a provider does not list is looked up, by the same id: the vendors that make
+/// models, not those that resell them.
+const MAKERS: &[&str] = &[
+    "anthropic",
+    "openai",
+    "gcp.gemini",
+    "mistral",
+    "xai",
+    "deepseek",
+    "moonshot",
+    "zai",
+    "ollama",
+];
+
+/// The catalog's entry for `reference` (`vendor/model`). A gateway serves models under an
+/// OpenAI-compatible vendor that the catalog does not list there (`openai/claude-sonnet-5-5`
+/// through a gateway's address), so such a model takes the entry of the same id at its maker:
+/// whether it reasons, its tools, its context window and its name. Requests still go through
+/// `vendor`.
+fn catalog_spec(reference: &str) -> Option<&'static ModelSpec> {
+    let catalog = Catalog::builtin();
+    if let Ok(found) = catalog.resolve(reference) {
+        return Some(found.spec);
+    }
+    let (_, id) = split_reference(reference)?;
+    MAKERS
+        .iter()
+        .find_map(|maker| catalog.resolve(&format!("{maker}/{id}")).ok())
+        .map(|found| found.spec)
+}
+
 fn custom_model(vendor: &str, id: &str) -> ModelView {
     let label = info(vendor).map_or(vendor, |p| p.label);
-    let spec = Catalog::builtin()
-        .resolve(&format!("{vendor}/{id}"))
-        .ok()
-        .map(|r| r.spec.clone());
+    let spec = catalog_spec(&format!("{vendor}/{id}"));
     ModelView {
         reference: format!("{vendor}/{id}"),
         vendor: vendor.into(),
@@ -547,9 +575,7 @@ pub(in crate::chat::models) fn connect(
 
 /// Whether the catalog says `reference` can reason, so a "think" request is not refused.
 pub(in crate::chat) fn supports_reasoning(reference: &str) -> bool {
-    Catalog::builtin()
-        .resolve(reference)
-        .is_ok_and(|r| !matches!(r.spec.reasoning, ReasoningSupport::None))
+    catalog_spec(reference).is_some_and(|spec| !matches!(spec.reasoning, ReasoningSupport::None))
 }
 
 /// The API key for `vendor` from the keychain, if one is saved.
@@ -691,5 +717,42 @@ mod tests {
         assert!(is_ready("openai", &settings));
         settings.enabled = false;
         assert!(!is_ready("openai", &settings));
+    }
+
+    #[test]
+    fn gateway_models_take_their_makers_catalog_entry() {
+        // The gateway rule allows these: Sonnet and Haiku (Anthropic's rows) and qwen3.8 (Ollama's).
+        for reference in [
+            "openai/claude-sonnet-5-5",
+            "openai/claude-haiku-5-5",
+            "openai/qwen3.8",
+        ] {
+            assert!(supports_reasoning(reference), "{reference}");
+        }
+        let sonnet = custom_model("openai", "claude-sonnet-5-5");
+        assert!(sonnet.reasoning && sonnet.tools);
+        assert_eq!(sonnet.name, "Claude Sonnet 5.5");
+        assert!(sonnet.context_window.is_some());
+        // A model no vendor lists stays as before: no reasoning, named by its id.
+        assert!(!supports_reasoning("openai/house-model-7"));
+        let unknown = custom_model("openai", "house-model-7");
+        assert!(!unknown.reasoning);
+        assert_eq!(unknown.name, "house-model-7");
+    }
+
+    #[test]
+    fn a_listed_model_keeps_its_own_entry() {
+        let own = Catalog::builtin()
+            .resolve("anthropic/claude-haiku-5-5")
+            .map(|r| r.spec.id.clone())
+            .ok();
+        assert_eq!(
+            catalog_spec("anthropic/claude-haiku-5-5").map(|s| s.id.clone()),
+            own
+        );
+        assert_eq!(
+            catalog_spec("openai/claude-haiku-5-5").map(|s| s.provider.vendor()),
+            Some("anthropic")
+        );
     }
 }
