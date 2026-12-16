@@ -27,7 +27,7 @@
 
 ## 5. Strings
 
-- [ ] 5.1 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; counts through `plural()`; `npm run check:i18n` passes
+- [x] 5.1 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; counts through `plural()`; `npm run check:i18n` passes
 
 ## 6. Verification in the app
 

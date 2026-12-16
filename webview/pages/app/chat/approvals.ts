@@ -114,9 +114,6 @@ export function approvalPointer(conversationId: string | null): HTMLElement | nu
   const first = ids[0];
   if (!first) return null;
   const title = chatTitle(first);
-  const text =
-    ids.length === 1
-      ? `${title} needs you: it is waiting for your approval.`
-      : plural(ids.length - 1, { one: '{1} and one other chat need you: they are waiting for your approval.', other: '{1} and {0} other chats need you: they are waiting for your approval.' }, title);
+  const text = plural(ids.length, { one: '{1} needs you: it is waiting for your approval.', other: '{0} chats need you, starting with {1}: they are waiting for your approval.' }, title);
   return h('div', { class: 'approval-pointer', role: 'status' }, icon('shield', 15), h('span', { class: 'grow' }, text), h('button', { class: 'link-btn', title: title, on: { click: () => navigate({ kind: 'chat', id: first }) } }, 'Open'));
 }
