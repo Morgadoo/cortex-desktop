@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatEvent, Part } from './api';
-import { applyEvent, state } from './state';
+import { applyEvent, eventTopic, state } from './state';
 
 /** An event without its conversation, per variant (`Omit` over the whole union would merge them). */
 type Bare = ChatEvent extends infer E ? (E extends ChatEvent ? Omit<E, 'conversationId'> : never) : never;
@@ -81,4 +81,17 @@ test('titles, usage and sub-agent progress update the shared state', () => {
   assert.equal(state.usage.get(id)?.window, 128_000);
   send({ type: 'subagent', callId: 'd1', index: 1, title: 'Search', status: 'running', activity: 'reading' });
   assert.equal(state.subagents.get('d1')?.[1]?.status, 'running');
+});
+
+test('streaming events mark only their chat', () => {
+  const ev = (e: Bare) => ({ ...e, conversationId: id }) as ChatEvent;
+  for (const e of [ev({ type: 'text', text: 'x' }), ev({ type: 'reasoning', text: 'x' }), ev({ type: 'steered', text: 'x' }), ev({ type: 'toolPending', name: 'web_search' })]) {
+    assert.deepEqual(eventTopic(e, false), { live: id }, e.type);
+  }
+  // A turn starting or ending, a tool's result or a new title changes more than the live turn.
+  for (const e of [ev({ type: 'started' }), ev({ type: 'done', cancelled: false }), ev({ type: 'toolEnd', callId: 'c', output: '', isError: false }), ev({ type: 'title', title: 't' })]) {
+    assert.equal(eventTopic(e, false), 'all', e.type);
+  }
+  // Text that opens a live turn the page had not seen also shows the chat running in the sidebar.
+  assert.equal(eventTopic(ev({ type: 'text', text: 'x' }), true), 'all');
 });

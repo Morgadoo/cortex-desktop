@@ -1,5 +1,6 @@
 /** The page's state, and the live turns Rust streams into it. */
 import type { ApprovalMode, ApprovalRequest, ChatEvent, Agent, ConversationSummary, Instructions, UsageTotals, Skill, Model, Part, Project, Speed } from './api';
+import { merge, noTopics, type Topic, type Topics } from './change-topics';
 import { perfFrame } from './perf';
 import { choice, flag } from './prefs';
 
@@ -92,7 +93,7 @@ export const state = {
   future: [] as View[],
 };
 
-type Listener = () => void;
+type Listener = (topics: Topics) => void;
 const listeners = new Set<Listener>();
 
 export function subscribe(listener: Listener): () => void {
@@ -100,17 +101,46 @@ export function subscribe(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Everything listening re-renders on the next frame, once, however many changes came in. */
-let scheduled = false;
-export function changed() {
-  if (scheduled) return;
-  scheduled = true;
+/**
+ * Everything listening re-renders on the next frame, once, however many changes came in. A
+ * streaming event names its chat (`{ live: id }`) so only that live turn is redrawn; with no
+ * topic, everything is.
+ */
+let pending: Topics | null = null;
+export function changed(topic: Topic = 'all') {
+  if (pending) {
+    merge(pending, topic);
+    return;
+  }
+  pending = merge(noTopics(), topic);
   requestAnimationFrame(() => {
-    scheduled = false;
+    const topics = pending ?? noTopics();
+    pending = null;
     perfFrame(() => {
-      for (const listener of listeners) listener();
+      for (const listener of listeners) listener(topics);
     });
   });
+}
+
+/**
+ * The change an event makes, for `changed()`. Streamed text, reasoning, steering notes, a tool
+ * being written and sub-agent progress touch only that chat's live turn; anything else (a turn
+ * starting or ending, a tool's start or result, a question, usage, a title) may change what the
+ * sidebar, header or composer show, so it redraws everything. `fresh` is whether the event
+ * created the live turn, which changes the running dot in the sidebar.
+ */
+export function eventTopic(event: ChatEvent, fresh: boolean): Topic {
+  if (fresh) return 'all';
+  switch (event.type) {
+    case 'text':
+    case 'reasoning':
+    case 'steered':
+    case 'toolPending':
+    case 'subagent':
+      return { live: event.conversationId };
+    default:
+      return 'all';
+  }
 }
 
 export function navigate(view: View, record = true) {
