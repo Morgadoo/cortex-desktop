@@ -1,0 +1,418 @@
+"""The Code pillar end to end, as a user drives it (roadmap R3.12): one repository, three tasks that
+work at once, each in its own worktree and branch, from the request to review, PR, merge, cleanup
+and archive.
+
+    python3 code.py OUT model     three short model turns run at once and ask to run commands
+    python3 code.py OUT offline   no model: the journey writes the tasks' changes itself
+
+run.sh makes the world first (code_fixture.py): a repository with a bare remote, a fake `gh` on
+PATH and the repository approved for Code. Steps that depend on the model wait for the state they
+need (a badge, a card), never for a fixed time. Each step prints `pass` or `FAIL`, with a
+screenshot after it in OUT."""
+import json
+import pathlib
+import subprocess
+import sys
+import time
+
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+import code_fixture as world
+from common import connect, screenshot, wait_for
+
+OUT = pathlib.Path(sys.argv[1])
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else "model"
+MODEL = VARIANT == "model"
+GREET, NOTES, LOG = "Add a greeting script", "Count the notes", "Write a changelog"
+results = []
+
+d = connect()
+js = d.execute_script
+qs = lambda css: d.find_elements(By.CSS_SELECTOR, css)
+# Every approval request the page receives, to tell one card per call from a call asked twice.
+js("""window.__approvals = [];
+      window.__TAURI__.event.listen('tool:approval_request', (e) => window.__approvals.push({
+        id: e.payload.request_id, chat: e.payload.conversation_id, input: JSON.stringify(e.payload.input),
+        reason: e.payload.reason ? e.payload.reason.kind : null }));""")
+
+
+def step(name, model_only=False):
+    def wrap(fn):
+        if model_only and not MODEL:
+            return fn
+        try:
+            detail = fn() or ""
+            results.append((name, "pass", detail))
+        except Exception as e:  # noqa: BLE001 — a journey reports, it does not raise
+            results.append((name, "FAIL", f"{type(e).__name__}: {str(e)[:300]}"))
+        print(f"{results[-1][1]:5} code-{VARIANT}: {name}: {results[-1][2]}", flush=True)
+        try:
+            screenshot(d, OUT / f"code-{VARIANT}-{len(results):02d}.png")
+        except Exception:  # noqa: BLE001
+            pass
+        return fn
+    return wrap
+
+
+def git(*args, cwd=world.REPO):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False).stdout.strip()
+
+
+def invoke(command, args=None):
+    """A backend command, to check what the page shows against the record; never to act."""
+    d.set_script_timeout(30)
+    out = d.execute_async_script(
+        "const done = arguments[arguments.length - 1];"
+        "window.__TAURI__.core.invoke(arguments[0], arguments[1]).then(done, (e) => done({ error: String(e) }));",
+        command, args or {})
+    assert not (isinstance(out, dict) and "error" in out), out
+    return out
+
+
+def task(title):
+    return next(t for t in invoke("chat_task_list", {}) if t["title"] == title)
+
+
+def click(text, scope="body"):
+    """The last visible button reading `text` inside the last `scope`."""
+    ok = js("""const scopes = [...document.querySelectorAll(arguments[1])]; const scope = scopes[scopes.length - 1];
+               const b = scope && [...scope.querySelectorAll('button')].filter((b) => b.offsetParent && b.textContent.trim() === arguments[0]).pop();
+               if (!b || b.disabled) return false; b.scrollIntoView({ block: 'center' }); b.click(); return true;""", text, scope)
+    assert ok, f"no button {text!r} in {scope}"
+
+
+def confirm():
+    """The dialog on top's action: the last of its buttons, after Cancel."""
+    assert wait_for(lambda: js("const m = [...document.querySelectorAll('.modal')].pop(); return !!m?.querySelector('.dialog-actions button:last-child')"), 10), "no dialog"
+    js("const m = [...document.querySelectorAll('.modal')].pop(); m.querySelector('.dialog-actions button:last-child').click();")
+
+
+def dialog_text():
+    return js("const m = [...document.querySelectorAll('.modal')].pop(); return m ? m.innerText : ''") or ""
+
+
+def palette(label):
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
+    box = wait_for(lambda: [i for i in qs("input") if i.is_displayed()][0], 10)
+    box.send_keys(label)
+    time.sleep(1)
+    box.send_keys(Keys.RETURN)
+    time.sleep(1)
+
+
+def nav():
+    return js("return [...document.querySelectorAll('.sidebar [data-nav]')].map(e => e.dataset.nav)")
+
+
+def open_code_home():
+    js("document.querySelector(\".sidebar [data-nav='code']\").click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.code-home-actions')"), 10), "the Code home did not open"
+
+
+def badges():
+    """Each task's badge in the sidebar, by title."""
+    return js("""const out = {}; for (const r of document.querySelectorAll('.sidebar .code-task-row'))
+                 out[r.querySelector('.conv-title').textContent] = r.querySelector('.task-badge')?.textContent || '';
+                 return out;""")
+
+
+def open_task(title):
+    js("[...document.querySelectorAll('.sidebar .code-task-row')].find((r) => r.querySelector('.conv-title').textContent === arguments[0]).click()", title)
+    assert wait_for(lambda: js("return document.querySelector('.code-crumbs .crumb-text')?.textContent") == task(title)["worktree"].rstrip("/").split("/")[-1], 10), f"{title} did not open"
+    time.sleep(1)
+
+
+def board():
+    """The board of the repository: each column's task titles."""
+    js("const b = document.querySelector('.sidebar .code-repo-board'); b.click();")
+    assert wait_for(lambda: qs(".repo-board .board-column"), 10), "the board did not open"
+    time.sleep(1)
+    return js("""const out = {}; for (const c of document.querySelectorAll('.repo-board .board-column'))
+                 out[c.classList[1]] = [...c.querySelectorAll('.board-card-title')].map((t) => t.textContent);
+                 return out;""")
+
+
+def send(text):
+    c = d.find_element(By.CSS_SELECTOR, "textarea.composer-input")
+    c.click()
+    c.send_keys(text)
+    c.send_keys(Keys.RETURN)
+
+
+def card_command():
+    return js("const c = document.querySelector('.approval-card'); return c ? c.querySelector('pre').innerText : null")
+
+
+def changes_panel():
+    js("[...document.querySelectorAll('.code-actions button')].find((b) => b.textContent.trim().startsWith('Changes')).click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.task-pr-bar')"), 10), "the Changes panel did not open"
+    time.sleep(1)
+
+
+def close_panel():
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    wait_for(lambda: not qs(".modal"), 5)
+
+
+@step("Code shows once advanced options are on")
+def _():
+    before = "code" in nav()
+    palette("Show advanced options")
+    assert "code" in nav(), nav()
+    open_code_home()
+    return f"Code entry before: {before}; after: True"
+
+
+@step("add the approved repository")
+def _():
+    click(f"Add {world.REPO.name}")
+    assert wait_for(lambda: js("return [...document.querySelectorAll('.code-repo strong')].some((s) => s.textContent === arguments[0])", world.REPO.name), 10)
+    return js("return document.querySelector('.code-repo-head').innerText.replace(/\\n/g, ' ')")
+
+
+@step("three tasks, each in its own worktree and branch")
+def _():
+    for title in (GREET, NOTES, LOG):
+        js("[...document.querySelectorAll('.code-home-actions button')].find((b) => b.textContent.trim() === 'New task').click()")
+        box = wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()][0], 10)
+        # "Run by" shows when an agent CLI is installed: the journey keeps Cortex, never an
+        # external agent, so its turns go to the test model.
+        js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
+        box.send_keys(title)
+        box.send_keys(Keys.RETURN)
+        assert wait_for(lambda: title in badges(), 15), f"{title} is not in the sidebar"
+    tasks = [task(t) for t in (GREET, NOTES, LOG)]
+    assert all(not t.get("agent") for t in tasks), "a task is run by an external agent"
+    trees = {t["worktree"] for t in tasks}
+    listed = git("worktree", "list")
+    assert len(trees) == 3 and all(pathlib.Path(w).is_dir() and w in listed for w in trees), listed
+    assert all(not w.startswith(str(world.REPO.parent)) for w in trees), "a worktree is beside the repository"
+    assert len({t["branch"] for t in tasks}) == 3 and all(git("rev-parse", "--verify", "-q", t["branch"]) for t in tasks)
+    assert git("status", "--porcelain") == "", "the repository's own checkout changed"
+    return ", ".join(t["branch"] for t in tasks)
+
+
+@step("the sidebar and the board show each task")
+def _():
+    b = badges()
+    assert set(b) == {GREET, NOTES, LOG} and all(b.values()), b
+    cols = board()
+    assert sorted(sum(cols.values(), [])) == sorted([GREET, NOTES, LOG]), cols
+    return f"sidebar {b}; board {json.dumps({k: len(v) for k, v in cols.items()})}"
+
+
+PROMPTS = {
+    NOTES: "Add a line with the word four at the end of notes.txt, with your file tools. Then run the shell command `wc -l notes.txt` with your command tool, and reply with the number only.",
+    LOG: "Create CHANGELOG.md with the heading '# Changelog' and one bullet '- Start the demo', with your file tools. Then run the shell command `cat CHANGELOG.md` with your command tool, and reply: done.",
+    GREET: "Run these two shell commands with your command tool, one after the other: `echo ready`, then `sleep 20 && echo slept`. Then reply: done.",
+}
+
+
+@step("three tasks run at once, each with its status", model_only=True)
+def _():
+    open_task(NOTES)
+    # Edits on its own: files change without asking, every command asks first.
+    js("[...document.querySelectorAll('.composer button')].find((b) => b.textContent.trim() === 'Does it all').click()")
+    wait_for(lambda: qs(".menu"), 5)
+    js("[...document.querySelectorAll('.menu button, .menu .menu-item')].find((b) => b.textContent.includes('Edits on its own')).click()")
+    time.sleep(0.5)
+    for title in (NOTES, LOG, GREET):
+        open_task(title)
+        send(PROMPTS[title])
+        assert wait_for(lambda: badges()[title] not in ("Inactive", ""), 30), f"{title} did not start"
+    seen = {t: set() for t in PROMPTS}
+    together = []
+
+    def all_asking():
+        b = badges()
+        for t, label in b.items():
+            seen[t].add(label)
+        busy = [t for t, label in b.items() if label in ("Working", "Needs you") or label.startswith("Queued")]
+        if len(busy) == 3:
+            together.append(dict(b))
+        return all(label == "Needs you" for label in b.values())
+
+    asking = wait_for(all_asking, 180, 1)
+    assert together, f"never three at once: {seen}"
+    assert asking, f"not every task reached Needs you: {badges()}"
+    cols = board()
+    assert sorted(cols["needsYou"]) == sorted(PROMPTS), cols
+    return f"at once: {together[0]}; board Needs you: {len(cols['needsYou'])}"
+
+
+def approve_until_done(title, timeout=240):
+    """Approves each command card in `title`'s chat until its turn ends. After Continue the card
+    must go away while the task works: a card that stays is a call asked about twice."""
+    open_task(title)
+    commands, stayed = [], []
+    end = time.time() + timeout
+    while time.time() < end:
+        command = card_command()
+        if command:
+            commands.append(command)
+            click("Continue", ".approval-card")
+            gone = wait_for(lambda: card_command() != command, 15, 0.3)
+            if not gone:
+                stayed.append(command)
+                click("Continue", ".approval-card")
+            continue
+        if not qs(".send-btn.stop") and badges()[title] not in ("Working", "Needs you"):
+            break
+        time.sleep(0.5)
+    return commands, stayed
+
+
+@step("approving a command: its card goes away while the task works", model_only=True)
+def _():
+    out = {}
+    for title in (NOTES, LOG, GREET):
+        commands, stayed = approve_until_done(title)
+        assert commands, f"{title} asked nothing"
+        assert not stayed, f"{title}: the card stayed after Continue for {stayed}"
+        out[title] = len(commands)
+    asked = js("return window.__approvals")
+    twice = {}
+    for a in asked:
+        twice.setdefault((a["chat"], a["input"]), []).append(a["reason"])
+    doubled = {k[1][:60]: v for k, v in twice.items() if len(v) > 1}
+    assert not doubled, f"asked twice about one call: {doubled}"
+    final = badges()
+    assert not [t for t, b in final.items() if b in ("Working", "Needs you")], final
+    return f"cards per task {out}; one request per call; badges now {final}"
+
+
+@step("the tasks' changes stay in their own worktrees", model_only=False)
+def _():
+    if not MODEL:
+        # What the agents would have written, in the two tasks' folders.
+        notes = pathlib.Path(task(NOTES)["worktree"])
+        (notes / "notes.txt").write_text("one\ntwo\nthree\nfour\n")
+        (notes / "count.txt").write_text("4\n")
+        (pathlib.Path(task(LOG)["worktree"]) / "CHANGELOG.md").write_text("# Changelog\n\n- Start the demo\n")
+    notes, log, greet = (pathlib.Path(task(t)["worktree"]) for t in (NOTES, LOG, GREET))
+    assert "four" in (notes / "notes.txt").read_text(), (notes / "notes.txt").read_text()
+    assert (log / "CHANGELOG.md").is_file()
+    assert "four" not in (log / "notes.txt").read_text() and not (notes / "CHANGELOG.md").exists(), "a change crossed into another task"
+    assert "four" not in (world.REPO / "notes.txt").read_text() and not (greet / "CHANGELOG.md").exists()
+    open_task(NOTES)
+    label = js("return [...document.querySelectorAll('.code-actions button')].map((b) => b.textContent.trim()).find((t) => t.startsWith('Changes'))")
+    return f"{NOTES}: {git('status', '--short', cwd=notes)!r}; {LOG}: {git('status', '--short', cwd=log)!r}; header {label!r}"
+
+
+@step("a restore point, then going back to it")
+def _():
+    open_task(NOTES)
+    changes_panel()
+    click("Restore points")
+    wait_for(lambda: js("return [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Create restore point')"), 10)
+    before = len(qs(".cp-row"))
+    click("Create restore point")
+    assert wait_for(lambda: len(qs(".cp-row")) > before, 10), "no new restore point"
+    toast = wait_for(lambda: js("return document.querySelector('.toast')?.innerText"), 5) or ""
+    notes = pathlib.Path(task(NOTES)["worktree"]) / "notes.txt"
+    kept = notes.read_text()
+    notes.write_text(kept + "a line written after the point\n")
+    # The newest point is first.
+    js("document.querySelector('.cp-row .cp-back').click()")
+    assert "Go back to this restore point?" in dialog_text(), dialog_text()
+    confirm()
+    assert wait_for(lambda: notes.read_text() == kept, 15), notes.read_text()
+    close_panel()
+    return f"toast {toast!r}; notes.txt is back to {kept.count(chr(10))} lines"
+
+
+@step("review the Changes, open a PR, merge it and clean up")
+def _():
+    t = task(NOTES)
+    open_task(NOTES)
+    changes_panel()
+    click("Uncommitted")
+    files = wait_for(lambda: js("return [...document.querySelectorAll('.diff-file-head strong')].map((e) => e.textContent.trim())"), 10)
+    assert files and "notes.txt" in files, f"the Changes panel shows {files}"
+
+    def message(text="Count the notes"):
+        # The panel redraws as its lists load: type into the box that is there now.
+        box = d.find_element(By.CSS_SELECTOR, ".commit-box input")
+        box.clear()
+        box.send_keys(text)
+        return d.find_element(By.CSS_SELECTOR, ".commit-box input").get_attribute("value") == text
+
+    committed = None
+    # A click that lands while the panel redraws (its lists load in steps) is lost: try again.
+    for _ in range(3):
+        assert wait_for(message, 10), "no commit message box"
+        click("Commit all")
+        committed = wait_for(lambda: git("status", "--porcelain", cwd=t["worktree"]) == "", 6)
+        if committed:
+            break
+    assert committed, f"nothing was committed; toast {js('return document.querySelector(\'.toast\')?.innerText')!r}"
+    click("Open PR", ".task-pr-bar")
+    assert wait_for(lambda: "Open a pull request" in dialog_text(), 10), dialog_text()
+    click("Push and open", ".modal")
+    assert wait_for(lambda: "Push " in dialog_text() and "remote" in dialog_text(), 10), dialog_text()
+    confirm()
+    opened = wait_for(lambda: js("return document.querySelector('.task-pr-bar')?.innerText.toLowerCase().includes('pr open')"), 20)
+    assert opened, js("return document.querySelector('.task-pr-bar')?.innerText")
+    assert git("rev-parse", t["branch"]) == subprocess.run(["git", "--git-dir", str(world.REMOTE), "rev-parse", t["branch"]], capture_output=True, text=True).stdout.strip()
+    pr_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES].startswith("CI") or badges()[NOTES] == "PR open" else None, 15)
+    click("Merge", ".task-pr-bar")
+    assert "Merge this task?" in dialog_text(), dialog_text()
+    confirm()
+    assert wait_for(lambda: js("return document.querySelector('.task-pr-bar')?.innerText.toLowerCase().startsWith('merged')"), 20), "not merged"
+    merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Merged" else None, 10)
+    click("Clean up", ".task-pr-bar")
+    assert "Clean up this merged task?" in dialog_text(), dialog_text()
+    confirm()
+    assert wait_for(lambda: not pathlib.Path(t["worktree"]).exists(), 20), "the worktree is still there"
+    remote_main = subprocess.run(["git", "--git-dir", str(world.REMOTE), "show", "main:notes.txt"], capture_output=True, text=True).stdout
+    assert "four" in remote_main, remote_main
+    assert not git("branch", "--list", t["branch"]), "the branch is still here"
+    assert not subprocess.run(["git", "--git-dir", str(world.REMOTE), "branch", "--list", t["branch"]], capture_output=True, text=True).stdout.strip(), "the branch is still on the remote"
+    assert not git("for-each-ref", f"refs/cortex/checkpoints/{t['id']}"), "restore points are left"
+    gh = (world.GH_STATE / "gh.log").read_text().splitlines()
+    assert any(line.startswith("pr create") for line in gh) and any(line.startswith("pr merge 12") for line in gh), gh
+    close_panel()
+    return f"badges {pr_badge!r} then {merged_badge!r}; remote main has the change; branch, worktree and points removed"
+
+
+@step("archive another task: its branch stays")
+def _():
+    t = task(LOG)
+    open_code_home()
+    row = "[...document.querySelectorAll('.code-task')].some((r) => r.querySelector('.code-task-name').textContent === arguments[0])"
+    assert wait_for(lambda: js(f"return {row}", LOG), 10), "the task is not on the Code home"
+    js("""const row = [...document.querySelectorAll('.code-task')].find((r) => r.querySelector('.code-task-name').textContent === arguments[0]);
+          [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Archive').click();""", LOG)
+    assert "Archive this task?" in dialog_text(), dialog_text()
+    confirm()
+    # Its uncommitted changelog is work that exists nowhere else: a second, explicit question.
+    risky = wait_for(lambda: "not saved elsewhere" in dialog_text(), 10)
+    if risky:
+        confirm()
+    assert wait_for(lambda: task(LOG)["state"] == "archived", 15), task(LOG)["state"]
+    assert not pathlib.Path(t["worktree"]).exists() and git("rev-parse", "--verify", "-q", t["branch"]), "the folder stayed or the branch went"
+    snapshot = task(LOG).get("snapshot")
+    assert wait_for(lambda: LOG not in badges(), 10), badges()
+    return f"second warning: {bool(risky)}; snapshot {snapshot}; branch {t['branch']} kept"
+
+
+@step("the board and the sidebar at the end")
+def _():
+    cols = board()
+    left = sum(cols.values(), [])
+    assert left == [GREET], cols
+    archived = js("return [...document.querySelectorAll('.sidebar .code-archived-row')].map((r) => r.textContent.trim())")
+    return f"board {json.dumps(cols)}; sidebar {badges()}; {archived}"
+
+
+@step("no errors in the page")
+def _():
+    errors = js("return (window.__errors || []).length")
+    assert not errors, js("return window.__errors")
+    return f"window errors: {errors}"
+
+
+d.quit()
+(OUT / f"results-code-{VARIANT}.json").write_text(json.dumps(results, indent=1))
+sys.exit(1 if any(status == "FAIL" for _, status, _ in results) else 0)
