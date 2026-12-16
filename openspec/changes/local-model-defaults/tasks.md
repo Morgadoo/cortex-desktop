@@ -17,9 +17,9 @@
 
 ## 4. The PT-PT blind test kit
 
-- [ ] 4.1 Add `scripts/pt-pt-test/prompts.json` (16 prompts, five groups) and `ptpt_test.py` (`run`, `sheet`, `score`) with Python's standard library only (design D4); ignore `out/`
-- [ ] 4.2 Add `scripts/pt-pt-test/test_ptpt_test.py` with a fake OpenAI-compatible endpoint: answers recorded, the sheet hides model names, a seed reproduces the shuffle, the key maps back, scores add up per model
-- [ ] 4.3 Add `scripts/pt-pt-test/README.md` in Portuguese: how to run, score and record the result
+- [x] 4.1 Add `scripts/pt-pt-test/prompts.json` (16 prompts, five groups) and `ptpt_test.py` (`run`, `sheet`, `score`) with Python's standard library only (design D4); ignore `out/`
+- [x] 4.2 Add `scripts/pt-pt-test/test_ptpt_test.py` with a fake OpenAI-compatible endpoint: answers recorded, the sheet hides model names, a seed reproduces the shuffle, the key maps back, scores add up per model
+- [x] 4.3 Add `scripts/pt-pt-test/README.md` in Portuguese: how to run, score and record the result
 
 ## 5. Tracking
 

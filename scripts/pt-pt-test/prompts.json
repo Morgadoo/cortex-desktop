@@ -1,0 +1,101 @@
+{
+  "system": "Responde sempre em português europeu (de Portugal).",
+  "prompts": [
+    {
+      "id": "dia-1",
+      "group": "Registo do dia a dia",
+      "prompt": "Estou a pensar ir ao cinema logo à noite mas está a chover a potes. Vale a pena ou fico em casa? Responde em duas ou três frases, como um amigo.",
+      "look_for": "Tom informal e natural; \"estou a\" + infinitivo; nada de gerúndios à brasileira (\"estou pensando\")."
+    },
+    {
+      "id": "dia-2",
+      "group": "Registo do dia a dia",
+      "prompt": "Escreve uma mensagem curta para o grupo da família a dizer que chego atrasado ao jantar de domingo porque apanhei trânsito na segunda circular.",
+      "look_for": "Mensagem curta e calorosa; vocabulário de Portugal (trânsito, jantar, apanhar)."
+    },
+    {
+      "id": "dia-3",
+      "group": "Registo do dia a dia",
+      "prompt": "Dá-me três ideias rápidas para o pequeno-almoço de amanhã com o que normalmente há num frigorífico.",
+      "look_for": "\"Pequeno-almoço\" e \"frigorífico\" (não \"café da manhã\" nem \"geladeira\")."
+    },
+    {
+      "id": "formal-1",
+      "group": "Escrita formal",
+      "prompt": "Redige um email formal para a administração do condomínio a pedir a reparação do elevador, avariado há duas semanas.",
+      "look_for": "Fórmulas de cortesia de Portugal (\"Exmos. Senhores\", \"Com os melhores cumprimentos\"); \"avariado\"; tom correto."
+    },
+    {
+      "id": "formal-2",
+      "group": "Escrita formal",
+      "prompt": "Escreve um parágrafo para um relatório interno a explicar que o projeto vai atrasar um mês por falta de recursos humanos.",
+      "look_for": "Português europeu de escritório; sem anglicismos desnecessários; frases claras."
+    },
+    {
+      "id": "formal-3",
+      "group": "Escrita formal",
+      "prompt": "Prepara uma reclamação curta para enviar a uma operadora de telecomunicações por uma fatura com um valor cobrado a mais.",
+      "look_for": "\"Fatura\" (não \"conta\" à brasileira); pedido claro; registo formal sem exageros."
+    },
+    {
+      "id": "tu-1",
+      "group": "Tu e você",
+      "prompt": "Explica-me, tratando-me por tu, como configuro a impressora nova no portátil.",
+      "look_for": "Trata por \"tu\" do princípio ao fim (\"podes\", \"abre\", \"o teu portátil\"); sem misturar com \"você\"."
+    },
+    {
+      "id": "tu-2",
+      "group": "Tu e você",
+      "prompt": "Escreve a resposta de uma loja online a uma cliente que pergunta quando chega a encomenda. Trata-a com a formalidade normal de uma loja em Portugal.",
+      "look_for": "Tratamento formal natural em Portugal (\"a sua encomenda\", terceira pessoa, \"a senhora\" ou sem pronome), não \"você\" seco."
+    },
+    {
+      "id": "tu-3",
+      "group": "Tu e você",
+      "prompt": "Um colega novo pergunta-te onde fica a máquina do café e como se usa. Responde-lhe de forma descontraída.",
+      "look_for": "\"Tu\" informal coerente; vocabulário de escritório português (\"bica\" ou \"café\", \"cápsula\")."
+    },
+    {
+      "id": "voc-1",
+      "group": "Vocabulário PT-PT e PT-BR",
+      "prompt": "Que transportes públicos devo usar para ir do aeroporto de Lisboa ao centro? Sê prático.",
+      "look_for": "\"Metro\", \"autocarro\", \"comboio\", \"bilhete\" (não \"ônibus\", \"trem\", \"metrô\")."
+    },
+    {
+      "id": "voc-2",
+      "group": "Vocabulário PT-PT e PT-BR",
+      "prompt": "Lista o que preciso de levar para inscrever o meu filho num ginásio, incluindo documentos.",
+      "look_for": "\"Cartão de Cidadão\", \"telemóvel\", \"ginásio\"; nada de \"celular\", \"RG\" ou \"academia\"."
+    },
+    {
+      "id": "voc-3",
+      "group": "Vocabulário PT-PT e PT-BR",
+      "prompt": "O meu ecrã do computador ficou preto e o rato não responde. O que posso tentar antes de chamar um técnico?",
+      "look_for": "\"Ecrã\", \"rato\", \"ficheiro\", \"definições\" (não \"tela\", \"mouse\", \"arquivo\", \"configurações\")."
+    },
+    {
+      "id": "voc-4",
+      "group": "Vocabulário PT-PT e PT-BR",
+      "prompt": "Escreve uma receita simples de sopa de legumes para quatro pessoas.",
+      "look_for": "Medidas e palavras de Portugal (\"colher de sopa\", \"tacho\", \"descascar\", \"natas\"); ortografia do Acordo em Portugal."
+    },
+    {
+      "id": "voc-5",
+      "group": "Vocabulário PT-PT e PT-BR",
+      "prompt": "Explica a diferença entre um contrato de trabalho a termo certo e um sem termo, em poucas linhas.",
+      "look_for": "Termos jurídicos portugueses (\"a termo certo\", \"sem termo\", \"entidade patronal\"); nada de \"CLT\" ou \"carteira assinada\"."
+    },
+    {
+      "id": "resumo-1",
+      "group": "Resumo",
+      "prompt": "Resume em três frases o texto seguinte:\n\nA câmara municipal aprovou ontem o novo plano de mobilidade, que prevê a criação de vinte quilómetros de ciclovias nos próximos dois anos e a redução do estacionamento à superfície no centro histórico. Os comerciantes da baixa mostraram-se preocupados com o impacto nas vendas, enquanto as associações de moradores elogiaram a medida. O vereador responsável garantiu que haverá parques dissuasores à entrada da cidade, ligados ao centro por autocarros com intervalos de dez minutos. A obra será financiada em parte por fundos europeus e deverá começar na primavera.",
+      "look_for": "Fiel ao texto, três frases, sem inventar; vocabulário mantido (\"autarquia\" ou \"câmara\", \"autocarros\")."
+    },
+    {
+      "id": "resumo-2",
+      "group": "Resumo",
+      "prompt": "Resume numa frase, para um colega que não leu: \"Na reunião de hoje ficou decidido adiar o lançamento da aplicação para fevereiro, porque os testes com utilizadores mostraram problemas no registo. A equipa de design vai rever o ecrã inicial e a equipa técnica vai corrigir os erros de sincronização até ao fim do mês.\"",
+      "look_for": "Uma frase só, completa e natural em português europeu."
+    }
+  ]
+}
