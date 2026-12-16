@@ -109,11 +109,14 @@ pub(crate) async fn run_turn_on(
         tauri::async_runtime::spawn(
             async move { learn_from_turn(learner.as_ref(), &learned).await },
         );
-        // The chat's card, for the project's other chats; it never holds up the next message.
+        // The chat's card, for the project's other chats, and then the project's notebook after
+        // a quiet period; neither holds up the next message.
         let (carder, carded) = (host.clone(), id.clone());
-        tauri::async_runtime::spawn(
-            async move { cards::refresh_card(carder.as_ref(), &carded).await },
-        );
+        tauri::async_runtime::spawn(async move {
+            if let Some(project) = cards::refresh_card(carder.as_ref(), &carded).await {
+                notebook::schedule(carder, project, carded);
+            }
+        });
     }
     if let Ok(cancelled) = outcome {
         // The user's turn_end hooks, without holding up the next message.
@@ -651,7 +654,9 @@ fn system_prompt(
             canvases: &canvases,
             agent: agent.as_ref(),
             libraries: &library_list,
-            sibling_cards: cards::sibling_cards(config_dir, project.as_ref(), id),
+            project_context: project
+                .as_ref()
+                .map(|p| notebook::project_context(state, p, id, &request.model)),
             query: &latest_prompt,
         },
         offered,
@@ -769,6 +774,7 @@ fn drop_old_screenshots(messages: &mut [Message]) {
 mod cards;
 mod compaction;
 mod handlers;
+pub(crate) mod notebook;
 mod prompt;
 mod reflection;
 mod request;

@@ -207,3 +207,44 @@ async fn the_prompt_shows_another_chat_s_latest_card() {
     assert!(second.system.contains("Peppers wait for May."));
     assert_eq!(second.reads, 1, "only the chat that changed");
 }
+
+#[tokio::test]
+async fn the_project_notebook_is_read_once_until_it_changes() {
+    use crate::chat::project_notebook::stored;
+    let (host, model) = host_with_chat(3, Some("p1"));
+    let d = host.dir.path();
+    let project = Project {
+        id: "p1".into(),
+        name: "Garden".into(),
+        instructions: String::new(),
+        tone: String::new(),
+        icon: String::new(),
+        library_id: None,
+        share_mode: store::ShareMode::Cards,
+    };
+    store::save_projects(d, std::slice::from_ref(&project)).unwrap();
+    let artifacts = crate::chat::artifacts::ArtifactStore::local(d);
+    stored::save_by_person(
+        &artifacts,
+        &project,
+        "## Beds\n\nTomatoes in the south bed.\n",
+    )
+    .unwrap()
+    .unwrap();
+    assert!(turn_in(&host, &model, "Hi")
+        .await
+        .system
+        .contains("Tomatoes in the south bed."));
+    let second = turn_in(&host, &model, "Hi").await;
+    assert_eq!(second.reads, 0, "an unchanged notebook was read again");
+    assert!(second.system.contains("Tomatoes in the south bed."));
+    stored::save_by_person(
+        &artifacts,
+        &project,
+        "## Beds\n\nPeppers in the south bed.\n",
+    )
+    .unwrap()
+    .unwrap();
+    let third = turn_in(&host, &model, "Hi").await;
+    assert!(third.system.contains("Peppers") && !third.system.contains("Tomatoes"));
+}

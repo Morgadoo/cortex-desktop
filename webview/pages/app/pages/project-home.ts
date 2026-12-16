@@ -14,9 +14,10 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, emptyState, iconButton } from '../ui/ui';
 import { projectSettings } from './project-settings';
-import { chatsCount, chatsPanel, decisionsPanel, filesCount, filesPanel, memoriesCount, memoriesPanel, notebookPanel, type PanelContext, type ProjectPanel } from './project-panels';
+import { notebookPanel } from './project-notebook';
+import { chatsCount, chatsPanel, decisionsPanel, filesCount, filesPanel, memoriesCount, memoriesPanel, type PanelContext, type ProjectPanel } from './project-panels';
 
-/** What each tab shows. R4.3 (Notebook), R4.4 (Decisions) and R4.6 (Files) replace their entry. */
+/** What each tab shows. The Notebook is R4.3's; R4.4 (Decisions) and R4.6 (Files) replace their entry. */
 const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
   notebook: notebookPanel,
   decisions: decisionsPanel,

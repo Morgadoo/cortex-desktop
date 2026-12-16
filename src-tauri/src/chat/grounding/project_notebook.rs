@@ -1,0 +1,624 @@
+//! The project notebook (report 08 §4.3, roadmap R4.3): one living Markdown document per
+//! project, consolidated by Cortex from the cards of the chats that share with the project
+//! ([`crate::chat::chat_cards`]) and edited by the person, whose edits win.
+//!
+//! A notebook is a preamble and `## ` sections. A small record kept with every version says
+//! which sections Cortex wrote, by a fingerprint of their text: a section the person wrote or
+//! changed since is theirs, and [`merge`] never rewrites or removes it, nor adds back one the
+//! person deleted (design D3 of `project-notebook`). [`consolidate`] asks a model for the sections
+//! to add or rewrite (the model is a closure, so this module makes no call), or makes them with
+//! [`extract`] when there is none. [`project_context`] builds what a project chat's prompt gets,
+//! the notebook and the sibling cards within one budget, and the record of what it uses, so the
+//! prompt and the chat's "Using:" line cannot disagree. Reading and writing the artifact is in
+//! [`stored`].
+
+pub mod stored;
+
+use std::future::Future;
+
+use chrono::{DateTime, Utc};
+use cortex_kernel::prompt::tokens;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::chat::store::{ChatCard, ConversationSummary, Project, ShareMode};
+use crate::support::text::clip;
+
+/// Tokens the notebook may take in a chat's system prompt, as the context view counts them.
+pub const NOTEBOOK_BUDGET: u64 = 1_500;
+/// Tokens the notebook and the sibling cards take together: the cards get what the notebook
+/// leaves, never more than their own budget.
+pub const PROJECT_BUDGET: u64 = 2_400;
+/// What one consolidation may write: sections, characters of a section's body and of a heading.
+const MAX_SECTIONS: usize = 12;
+const BODY_CHARS: usize = 1_500;
+const HEADING_CHARS: usize = 80;
+/// Headings of deleted sections remembered, newest kept.
+const MAX_DISMISSED: usize = 50;
+/// Characters of the notebook sent to the model as context, from its start.
+const CONTEXT_CHARS: usize = 12_000;
+
+/// One `## ` section: its heading (without the marks) and the text under it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Section {
+    pub heading: String,
+    pub body: String,
+}
+
+/// A notebook read as its preamble (the text before the first section) and its sections.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Notebook {
+    pub preamble: String,
+    pub sections: Vec<Section>,
+}
+
+/// Whether `line` opens or closes a fenced code block.
+fn fence(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with("```") || t.starts_with("~~~")
+}
+
+/// The heading of a level-2 heading line.
+fn heading_of(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("## ")?;
+    Some(rest.trim().trim_end_matches('#').trim())
+}
+
+impl Notebook {
+    /// Reads `markdown`. A `## ` line inside a fenced code block is not a heading.
+    pub(crate) fn parse(markdown: &str) -> Self {
+        let mut out = Notebook::default();
+        let mut fenced = false;
+        let mut current: Option<Section> = None;
+        let mut preamble = String::new();
+        for line in markdown.lines() {
+            if fence(line) {
+                fenced = !fenced;
+            }
+            match (fenced, heading_of(line)) {
+                (false, Some(heading)) => {
+                    out.sections.extend(current.take());
+                    current = Some(Section {
+                        heading: heading.to_string(),
+                        body: String::new(),
+                    });
+                }
+                _ => {
+                    let body = match current.as_mut() {
+                        Some(s) => &mut s.body,
+                        None => &mut preamble,
+                    };
+                    body.push_str(line);
+                    body.push('\n');
+                }
+            }
+        }
+        out.sections.extend(current);
+        out.preamble = preamble.trim().to_string();
+        for s in &mut out.sections {
+            s.body = s.body.trim().to_string();
+        }
+        out
+    }
+
+    /// The notebook as Markdown.
+    pub(crate) fn render(&self) -> String {
+        let mut blocks: Vec<String> = Vec::new();
+        if !self.preamble.is_empty() {
+            blocks.push(self.preamble.clone());
+        }
+        blocks.extend(self.sections.iter().map(render_section));
+        let mut text = blocks.join("\n\n");
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text
+    }
+
+    fn find(&self, heading: &str) -> Option<&Section> {
+        self.sections
+            .iter()
+            .find(|s| same_heading(&s.heading, heading))
+    }
+}
+
+fn render_section(s: &Section) -> String {
+    if s.body.is_empty() {
+        format!("## {}", s.heading)
+    } else {
+        format!("## {}\n\n{}", s.heading, s.body)
+    }
+}
+
+/// Headings are the same when they read the same, whatever their case and spacing.
+pub(crate) fn same_heading(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    norm(a) == norm(b)
+}
+
+/// A section's fingerprint: the SHA-256 of its letters and digits, lower-cased. What the editor
+/// changes when it saves (list marks, escapes, blank lines) leaves it as it was; changing any word
+/// does not.
+pub(crate) fn fingerprint(body: &str) -> String {
+    let letters: String = body
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let digest = Sha256::digest(letters.as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("sha256:{hex}")
+}
+
+/// A section Cortex wrote, as it wrote it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Written {
+    pub heading: String,
+    pub fingerprint: String,
+}
+
+/// What Cortex keeps with every version of a notebook (`assets/notebook.json`): the sections it
+/// wrote, the headings of sections the person deleted, and when it last consolidated.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Record {
+    pub cortex: Vec<Written>,
+    pub dismissed: Vec<String>,
+    pub consolidated_at: Option<DateTime<Utc>>,
+}
+
+impl Record {
+    /// Whether `section` is still as Cortex wrote it. Anything else is the person's.
+    pub(crate) fn is_cortex(&self, section: &Section) -> bool {
+        self.cortex.iter().any(|w| {
+            same_heading(&w.heading, &section.heading)
+                && w.fingerprint == fingerprint(&section.body)
+        })
+    }
+
+    fn is_dismissed(&self, heading: &str) -> bool {
+        self.dismissed.iter().any(|d| same_heading(d, heading))
+    }
+
+    /// The record with the headings of Cortex's sections that are no longer in `notebook` moved
+    /// to `dismissed`: the person deleted them.
+    fn with_deletions(&self, notebook: &Notebook) -> Record {
+        let mut out = self.clone();
+        for w in &self.cortex {
+            if notebook.find(&w.heading).is_none() && !out.is_dismissed(&w.heading) {
+                out.dismissed.push(w.heading.clone());
+            }
+        }
+        let extra = out.dismissed.len().saturating_sub(MAX_DISMISSED);
+        out.dismissed.drain(..extra);
+        out
+    }
+}
+
+/// The headings of `markdown`'s sections that are the person's.
+pub(crate) fn yours(markdown: &str, record: &Record) -> Vec<String> {
+    Notebook::parse(markdown)
+        .sections
+        .iter()
+        .filter(|s| !record.is_cortex(s))
+        .map(|s| s.heading.clone())
+        .collect()
+}
+
+/// A section Cortex proposes to add, or to write anew.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Proposal {
+    pub heading: String,
+    pub body: String,
+}
+
+/// `proposals` merged into `markdown`, the person's word winning: a section of Cortex's gets the
+/// proposal of the same heading; a proposal for a section of the person's, or for a heading they
+/// deleted, is dropped; a proposal for a new heading is added at the end. Nothing is removed.
+/// Returns the new Markdown and record, or `None` when nothing changes.
+pub(crate) fn merge(
+    markdown: &str,
+    record: &Record,
+    proposals: &[Proposal],
+    now: DateTime<Utc>,
+) -> Option<(String, Record)> {
+    let mut notebook = Notebook::parse(markdown);
+    let mut next = record.with_deletions(&notebook);
+    let mut cortex: Vec<Written> = Vec::new();
+    let mut changed = false;
+    let mut used = vec![false; proposals.len()];
+    for section in &mut notebook.sections {
+        if !record.is_cortex(section) {
+            continue;
+        }
+        let proposal = proposals
+            .iter()
+            .enumerate()
+            .find(|(i, p)| !used[*i] && same_heading(&p.heading, &section.heading));
+        if let Some((i, p)) = proposal {
+            used[i] = true;
+            if fingerprint(&p.body) != fingerprint(&section.body) {
+                section.body = p.body.trim().to_string();
+                changed = true;
+            }
+        }
+        cortex.push(Written {
+            heading: section.heading.clone(),
+            fingerprint: fingerprint(&section.body),
+        });
+    }
+    for (i, p) in proposals.iter().enumerate() {
+        let taken = used[i]
+            || notebook.find(&p.heading).is_some()
+            || next.is_dismissed(&p.heading)
+            || p.heading.trim().is_empty();
+        if taken {
+            continue;
+        }
+        let section = Section {
+            heading: p.heading.trim().to_string(),
+            body: p.body.trim().to_string(),
+        };
+        cortex.push(Written {
+            heading: section.heading.clone(),
+            fingerprint: fingerprint(&section.body),
+        });
+        notebook.sections.push(section);
+        changed = true;
+    }
+    if !changed {
+        return None;
+    }
+    next.cortex = cortex;
+    next.consolidated_at = Some(now);
+    Some((notebook.render(), next))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Consolidation
+
+/// Who wrote a consolidation's sections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrittenBy {
+    Model,
+    Extract,
+}
+
+/// The cards to fold in, by recency, as `index::project_cards` gives them: of the chats that
+/// share with the project, and only those updated after `since` (all of them when `None`).
+pub(crate) fn cards_since(
+    rows: Vec<(ConversationSummary, ChatCard)>,
+    since: Option<DateTime<Utc>>,
+) -> Vec<(ConversationSummary, ChatCard)> {
+    rows.into_iter()
+        .filter(|(_, card)| match (since, card.updated_at) {
+            (Some(since), Some(at)) => at > since,
+            (Some(_), None) => false,
+            (None, _) => true,
+        })
+        .collect()
+}
+
+fn card_text(summary: &ConversationSummary, card: &ChatCard) -> String {
+    let mut text = format!("- Chat \"{}\", about: {}", summary.title, card.topic);
+    for item in &card.found {
+        text.push_str(&format!("\n  · Decided or found: {}", item.text));
+    }
+    for item in &card.open {
+        text.push_str(&format!("\n  · Open: {}", item.text));
+    }
+    text
+}
+
+/// The request to the model: the notebook as it is, whose sections it may and may not write,
+/// and the new cards.
+pub(crate) fn consolidation_prompt(
+    project: &str,
+    markdown: &str,
+    record: &Record,
+    cards: &[(ConversationSummary, ChatCard)],
+) -> String {
+    let notebook = Notebook::parse(markdown);
+    let (mine, theirs): (Vec<&Section>, Vec<&Section>) =
+        notebook.sections.iter().partition(|s| record.is_cortex(s));
+    let list = |sections: &[&Section]| {
+        if sections.is_empty() {
+            "(none)".to_string()
+        } else {
+            clip(
+                sections
+                    .iter()
+                    .map(|s| render_section(s))
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+                CONTEXT_CHARS,
+            )
+        }
+    };
+    let dismissed = if record.dismissed.is_empty() {
+        "(none)".to_string()
+    } else {
+        record.dismissed.join("; ")
+    };
+    let cards: Vec<String> = cards.iter().map(|(s, c)| card_text(s, c)).collect();
+    format!(
+        "You keep the notebook of the project \"{project}\": a short Markdown document with what \
+         is known about the project so far, which every chat of the project reads. Update it \
+         with the chat summaries below.\n\n\
+         Reply with JSON only, in this shape:\n\
+         {{\"sections\": [{{\"heading\": \"…\", \"body\": \"…\"}}]}}\n\
+         List only the sections to add or to write anew, each with its whole new text in Markdown \
+         (lists welcome, no headings of level 1 or 2), at most {MAX_SECTIONS}. A section of yours \
+         you leave out stays as it is. Keep concrete names, places, numbers and dates; drop what \
+         the chats overturned. For a new notebook, use sections such as the goal, the current \
+         state, decisions, next steps and open questions. Write in the chats' language.\n\n\
+         The user's sections are theirs: do not write a section with one of their headings, and \
+         do not repeat or contradict them. Never write a section with a heading the user \
+         deleted.\n\n\
+         Your sections, which you may rewrite:\n{}\n\n\
+         The user's sections, read only:\n{}\n\n\
+         Headings the user deleted: {dismissed}\n\n\
+         New chat summaries:\n{}",
+        list(&mine),
+        list(&theirs),
+        cards.join("\n")
+    )
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Reply {
+    sections: Vec<Proposal>,
+}
+
+/// The sections in the model's reply, cleaned and cut to size; `None` when the reply holds none.
+pub(crate) fn parse_reply(reply: &str) -> Option<Vec<Proposal>> {
+    let (start, end) = (reply.find('{')?, reply.rfind('}')?);
+    let parsed: Reply = serde_json::from_str(reply.get(start..=end)?).ok()?;
+    let sections: Vec<Proposal> = parsed
+        .sections
+        .into_iter()
+        .filter_map(|p| {
+            let heading = p.heading.trim().trim_start_matches('#').trim();
+            let heading = heading.lines().next().unwrap_or_default().trim();
+            let body = p.body.trim();
+            (!heading.is_empty() && !body.is_empty()).then(|| Proposal {
+                heading: clip(heading, HEADING_CHARS),
+                body: clip(demote_headings(body), BODY_CHARS),
+            })
+        })
+        .take(MAX_SECTIONS)
+        .collect();
+    (!sections.is_empty()).then_some(sections)
+}
+
+/// A body's `#` and `##` headings as `###`, so a section never splits into two.
+fn demote_headings(body: &str) -> String {
+    let mut fenced = false;
+    body.lines()
+        .map(|line| {
+            if fence(line) {
+                fenced = !fenced;
+            }
+            let t = line.trim_start();
+            if !fenced && (t.starts_with("# ") || t.starts_with("## ")) {
+                format!("### {}", t.trim_start_matches('#').trim())
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Sections made without a model: one per chat, headed by its title, with its topic, a line per
+/// thing decided or found and a task per open question. Needs no translation.
+pub(crate) fn extract(cards: &[(ConversationSummary, ChatCard)]) -> Vec<Proposal> {
+    cards
+        .iter()
+        .take(MAX_SECTIONS)
+        .filter_map(|(summary, card)| {
+            let heading = clip(
+                summary.title.trim().trim_start_matches('#').trim(),
+                HEADING_CHARS,
+            );
+            if heading.is_empty() {
+                return None;
+            }
+            let mut lines: Vec<String> = Vec::new();
+            if !card.topic.trim().is_empty() && !same_heading(&card.topic, &heading) {
+                lines.push(format!("{}\n", card.topic.trim()));
+            }
+            lines.extend(card.found.iter().map(|i| format!("- {}", i.text.trim())));
+            lines.extend(card.open.iter().map(|i| format!("- [ ] {}", i.text.trim())));
+            let body = lines.join("\n");
+            (!body.trim().is_empty()).then(|| Proposal {
+                heading,
+                body: clip(body.trim(), BODY_CHARS),
+            })
+        })
+        .collect()
+}
+
+/// The sections to add or rewrite from `cards`, and who wrote them. `ask` sends the prompt to
+/// the model and gives back its reply; with no model (`None`), a failed call or a reply that has
+/// no sections, [`extract`] makes them. `None` when there is nothing to fold in.
+pub(crate) async fn consolidate<F, Fut>(
+    project: &str,
+    markdown: &str,
+    record: &Record,
+    cards: &[(ConversationSummary, ChatCard)],
+    ask: Option<F>,
+) -> Option<(Vec<Proposal>, WrittenBy)>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: Future<Output = Option<String>>,
+{
+    if cards.is_empty() {
+        return None;
+    }
+    if let Some(ask) = ask {
+        let prompt = consolidation_prompt(project, markdown, record, cards);
+        if let Some(sections) = ask(prompt).await.as_deref().and_then(parse_reply) {
+            return Some((sections, WrittenBy::Model));
+        }
+        log::info!("the notebook of project {project} was updated without a model");
+    }
+    let sections = extract(cards);
+    (!sections.is_empty()).then_some((sections, WrittenBy::Extract))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The prompt, and what a chat uses
+
+const NOTEBOOK_HEADER: &str = "\n\nThe project's notebook: what is known about this project so \
+     far, kept by Cortex from the project's chats and edited by the user. Build on it and keep \
+     to it; what the user wrote in it overrides the chats' summaries.\n";
+
+/// The prompt section with `markdown` within `budget` tokens: the preamble and whole sections in
+/// order, a section that does not fit left out and counted. `None` when the notebook is empty or
+/// nothing fits.
+pub(crate) fn notebook_section(markdown: &str, budget: u64) -> Option<String> {
+    let notebook = Notebook::parse(markdown);
+    let mut blocks: Vec<String> = Vec::new();
+    if !notebook.preamble.is_empty() {
+        blocks.push(notebook.preamble.clone());
+    }
+    blocks.extend(notebook.sections.iter().map(render_section));
+    if blocks.is_empty() {
+        return None;
+    }
+    let left_out_line = |n: usize| match n {
+        0 => String::new(),
+        1 => "\n\n(1 more section of the notebook is not shown.)".to_string(),
+        n => format!("\n\n({n} more sections of the notebook are not shown.)"),
+    };
+    // Measured with room for the longest "not shown" line, so adding it never crosses the budget.
+    let reserve = left_out_line(blocks.len());
+    let mut text = NOTEBOOK_HEADER.to_string();
+    let (mut shown, mut left_out) = (0, 0);
+    for block in &blocks {
+        let next = format!("\n{block}\n");
+        if tokens(&format!("{text}{next}{reserve}")) > budget {
+            left_out += 1;
+            continue;
+        }
+        text.push_str(&next);
+        shown += 1;
+    }
+    if shown == 0 {
+        return None;
+    }
+    text.push_str(&left_out_line(left_out));
+    Some(text)
+}
+
+/// A chat whose card another chat uses.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct UsedChat {
+    pub id: String,
+    pub title: String,
+}
+
+/// What a project chat's prompt takes from its project: the chat's "Using:" line.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct ContextInUse {
+    /// The project's instructions.
+    pub instructions: bool,
+    /// When the notebook in the prompt was last saved; `None` when there is none in it.
+    #[cfg_attr(feature = "typescript", ts(type = "string | null"))]
+    pub notebook: Option<DateTime<Utc>>,
+    /// The other chats whose cards are in the prompt, most recent first.
+    pub chats: Vec<UsedChat>,
+    /// Shared chats with a card that did not fit.
+    pub chats_left_out: usize,
+    pub sharing: ShareMode,
+}
+
+/// The notebook as a prompt reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotebookText {
+    pub markdown: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// What a project chat's prompt gets from the project besides its instructions, and the record
+/// of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectContext {
+    pub notebook: Option<String>,
+    pub cards: Option<String>,
+    pub used: ContextInUse,
+}
+
+/// The notebook (within [`NOTEBOOK_BUDGET`]) and the sibling cards `rows` (within what the
+/// notebook leaves of [`PROJECT_BUDGET`], at most [`crate::chat::chat_cards::CARDS_BUDGET`]),
+/// and what the chat uses. `brief_only` is a built-in local model, which gets a short brief with
+/// the instructions instead of these sections.
+pub(crate) fn project_context(
+    project: &Project,
+    notebook: Option<&NotebookText>,
+    rows: &[(ConversationSummary, ChatCard)],
+    brief_only: bool,
+) -> ProjectContext {
+    let instructions = !project.instructions.trim().is_empty();
+    let mut used = ContextInUse {
+        instructions,
+        notebook: None,
+        chats: Vec::new(),
+        chats_left_out: 0,
+        sharing: project.share_mode,
+    };
+    if brief_only {
+        return ProjectContext {
+            notebook: None,
+            cards: None,
+            used,
+        };
+    }
+    let notebook_text =
+        notebook.and_then(|n| notebook_section(&n.markdown, NOTEBOOK_BUDGET).map(|t| (t, n)));
+    let spent = notebook_text.as_ref().map_or(0, |(t, _)| tokens(t));
+    used.notebook = notebook_text.as_ref().map(|(_, n)| n.updated_at);
+    let cards_budget =
+        crate::chat::chat_cards::CARDS_BUDGET.min(PROJECT_BUDGET - spent.min(PROJECT_BUDGET));
+    let cards = if project.share_mode == ShareMode::Cards {
+        crate::chat::chat_cards::prompt_section_kept(rows, cards_budget)
+    } else {
+        None
+    };
+    let cards = cards.map(|(text, kept, left_out)| {
+        used.chats = kept
+            .iter()
+            .filter_map(|&i| rows.get(i))
+            .map(|(s, _)| UsedChat {
+                id: s.id.clone(),
+                title: s.title.clone(),
+            })
+            .collect();
+        used.chats_left_out = left_out;
+        text
+    });
+    if project.share_mode == ShareMode::Cards && cards.is_none() {
+        used.chats_left_out = rows.len();
+    }
+    ProjectContext {
+        notebook: notebook_text.map(|(t, _)| t),
+        cards,
+        used,
+    }
+}
+
+#[cfg(test)]
+mod tests;

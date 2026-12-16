@@ -5,7 +5,7 @@
 //! A card is updated from the previous card and the messages it does not cover yet, never from
 //! the whole chat again. A model writes it when one is available ([`update`] takes it as a
 //! closure, so this module makes no call itself); otherwise [`extract`] writes a coarser one
-//! without a model. [`prompt_section`] turns the cards of a chat's siblings into the prompt
+//! without a model. [`prompt_section_kept`] turns the cards of a chat's siblings into the prompt
 //! section they reach it through, within a token budget.
 
 use std::future::Future;
@@ -330,10 +330,20 @@ fn render(summary: &ConversationSummary, card: &ChatCard) -> String {
 /// The prompt section with the cards of a chat's siblings, most recent first as `rows` come,
 /// within `budget` tokens: a card that does not fit is left out and counted, and the others are
 /// still tried. `None` when no card fits.
+#[cfg(test)]
 pub(crate) fn prompt_section(
     rows: &[(ConversationSummary, ChatCard)],
     budget: u64,
 ) -> Option<String> {
+    prompt_section_kept(rows, budget).map(|(text, _, _)| text)
+}
+
+/// [`prompt_section`], with the positions in `rows` of the cards it kept and how many it left
+/// out, for the chat's "Using:" line.
+pub(crate) fn prompt_section_kept(
+    rows: &[(ConversationSummary, ChatCard)],
+    budget: u64,
+) -> Option<(String, Vec<usize>, usize)> {
     let mut text = String::from(
         "\n\nSummaries of this project's other chats, most recent first. Build on what they \
          decided or found when it is relevant, and when you use one, say which chat it came from \
@@ -347,21 +357,21 @@ pub(crate) fn prompt_section(
     };
     // Measured with room for the longest "not shown" line, so adding it never crosses the budget.
     let reserve = left_out_line(rows.len());
-    let (mut shown, mut left_out) = (0, 0);
-    for (summary, card) in rows {
+    let (mut kept, mut left_out) = (Vec::new(), 0);
+    for (i, (summary, card)) in rows.iter().enumerate() {
         let block = render(summary, card);
         if tokens(&format!("{text}{block}{reserve}")) > budget {
             left_out += 1;
             continue;
         }
         text.push_str(&block);
-        shown += 1;
+        kept.push(i);
     }
-    if shown == 0 {
+    if kept.is_empty() {
         return None;
     }
     text.push_str(&left_out_line(left_out));
-    Some(text)
+    Some((text, kept, left_out))
 }
 
 #[cfg(test)]

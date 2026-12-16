@@ -486,9 +486,9 @@ fn review_tools(out: &mut Vec<ChatTool>) {
 pub(in crate::chat::turn) fn project_tool() -> ChatTool {
     tool(
         SEARCH_PROJECT,
-        "Search this project: the summary cards and messages of its other chats, and its files. \
-         Use it when the user refers to something decided, found or discussed elsewhere in the \
-         project, or asks where it was said. Results come with a cite tag (like \
+        "Search this project: the summary cards and messages of its other chats, its notebook and \
+         its files. Use it when the user refers to something decided, found or discussed \
+         elsewhere in the project, or asks where it was said. Results come with a cite tag (like \
          [chat:1a2b3c4d#4] or [contract.pdf]); cite each result you use by writing its tag right \
          after the claim, so the user can open the message.",
         json!({

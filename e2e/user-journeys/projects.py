@@ -1,7 +1,7 @@
 """The project page (roadmap R4.1), as a user drives it, with no model: creating a project opens its
 page; its tabs switch by click and from the keyboard, and Back and Forward walk them; the
 instructions are edited and saved on the page; a fact added on the Memories tab applies to the
-project only; the Chats tab lists the project's chats and no other; New chat starts one in it.
+project only; a project opens at its Notebook; the Chats tab lists the project's chats and no other; New chat starts one in it.
 
     python3 projects.py OUT
 
@@ -122,22 +122,27 @@ def _():
     box.send_keys(Keys.RETURN)
     assert wait_for(lambda: heading() == "Garden plans", 10), f"the page shows {heading()!r}"
     assert tabs() == ["notebook", "decisions", "files", "chats", "memories"], tabs()
-    assert selected() == "chats", selected()
+    assert wait_for(lambda: selected() == "notebook", 5), selected()
     assert js("return document.querySelector('.sidebar [aria-current=page]')?.dataset.nav") == "projects"
     project = next(p for p in invoke("chat_list_projects") if p["name"] == "Garden plans")
     state["id"] = project["id"]
     return f"page of {heading()!r}, tabs {tabs()}"
 
 
-@step("Notebook and Decisions say they are empty, without promising anything")
+@step("the empty Notebook offers to write it or update it; Decisions says it is empty")
 def _():
     texts = []
-    for tab in ("notebook", "decisions"):
-        js(f"document.querySelector(\".project-tabs [data-tab='{tab}']\").click()")
-        assert wait_for(lambda: selected() == tab, 5), selected()
-        text = js("return document.querySelector('.project-panel').innerText")
-        assert "instructions" in text and "soon" not in text.lower(), text
-        texts.append(text.splitlines()[0])
+    js("document.querySelector(\".project-tabs [data-tab='notebook']\").click()")
+    assert wait_for(lambda: selected() == "notebook", 5), selected()
+    assert wait_for(lambda: "No notebook yet" in js("return document.querySelector('.project-panel').innerText"), 10)
+    text = js("return document.querySelector('.project-panel').innerText")
+    assert "Write it" in text and "Update now" in text and "soon" not in text.lower(), text
+    texts.append(text.splitlines()[0])
+    js("document.querySelector(\".project-tabs [data-tab='decisions']\").click()")
+    assert wait_for(lambda: selected() == "decisions", 5), selected()
+    text = js("return document.querySelector('.project-panel').innerText")
+    assert "instructions" in text and "soon" not in text.lower(), text
+    texts.append(text.splitlines()[0])
     return " / ".join(texts)
 
 
@@ -228,6 +233,8 @@ def _():
 def _():
     js("[...document.querySelectorAll('.sidebar .conv-link.project')].find(e => e.textContent.includes('Lisbon trip')).click()")
     assert wait_for(lambda: heading() == "Lisbon trip", 10)
+    assert wait_for(lambda: selected() == "notebook", 5), selected()
+    js("document.querySelector(\".project-tabs [data-tab='chats']\").click()")
     assert wait_for(lambda: selected() == "chats", 5), selected()
     assert wait_for(lambda: chat_rows() == ["Hotels in Alfama", "Where to eat"], 10), chat_rows()
     assert js("return document.querySelector(\".project-tabs [data-tab='chats'] .tab-count\")?.textContent") == "2"

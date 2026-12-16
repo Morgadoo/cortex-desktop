@@ -1,6 +1,8 @@
 //! What the assistant knows and how it works: memories, knowledge pages, instructions, projects, skills, plugins, learning, and the artifact registry.
 
 use super::*;
+use crate::chat::artifacts::ArtifactStore;
+use crate::chat::project_notebook::stored as notebook;
 
 /// What the assistant made for itself and how it is used: the artifact registry.
 #[tauri::command]
@@ -196,6 +198,8 @@ pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, S
     let mut projects = store::load_projects(&dir);
     projects.retain(|p| p.id != id);
     store::save_projects(&dir, &projects)?;
+    // Its notebook belongs to it and goes with it.
+    notebook::delete(&ArtifactStore::local(&dir), &id).map_err(String::from)?;
     for summary in store::list_conversations(&dir) {
         if summary.project_id.as_deref() == Some(id.as_str()) {
             if let Ok(mut c) = store::load_conversation(&dir, &summary.id) {

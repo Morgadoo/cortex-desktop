@@ -20,9 +20,9 @@ test("the five tabs, in the canon's order, each with a label and an icon", () =>
   assert.equal(new Set(PROJECT_TABS.map((t) => t.label)).size, PROJECT_TABS.length);
 });
 
-test('a project opens at Chats while the notebook has no content', () => {
-  assert.equal(DEFAULT_PROJECT_TAB, 'chats');
-  assert.deepEqual(projectView('p1'), { kind: 'project', id: 'p1', tab: 'chats' });
+test('a project opens at its notebook', () => {
+  assert.equal(DEFAULT_PROJECT_TAB, 'notebook');
+  assert.deepEqual(projectView('p1'), { kind: 'project', id: 'p1', tab: 'notebook' });
   assert.deepEqual(projectView('p1', 'memories'), { kind: 'project', id: 'p1', tab: 'memories' });
 });
 
@@ -38,7 +38,7 @@ test('opening a project selects Projects, and Back and Forward walk its tabs', (
   assert.equal(state.pillar, 'projects');
   openProject('p1', 'memories');
   back();
-  assert.deepEqual(state.view, projectView('p1', 'chats'), 'Back returns to the previous tab');
+  assert.deepEqual(state.view, projectView('p1', 'notebook'), 'Back returns to the previous tab');
   forward();
   assert.deepEqual(state.view, projectView('p1', 'memories'), 'Forward reopens it');
   back();

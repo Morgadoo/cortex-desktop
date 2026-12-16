@@ -146,7 +146,7 @@ impl ChatState {
             "done" | "error" => {
                 replay.remove(id);
             }
-            "title" | "usage" => {}
+            "title" | "usage" | "notebook" => {}
             _ => {
                 let events = replay.entry(id.to_string()).or_default();
                 if let (Some(last), Some(text)) = (

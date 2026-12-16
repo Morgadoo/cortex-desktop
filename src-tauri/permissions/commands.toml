@@ -283,6 +283,18 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-notebook-commands"
+description = "A project's notebook (R4.3) (src/chat/commands/notebook_commands.rs)"
+commands.allow = [
+  "chat_project_context",
+  "chat_project_notebook",
+  "chat_project_notebook_version",
+  "chat_refresh_project_notebook",
+  "chat_restore_project_notebook",
+  "chat_save_project_notebook",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-providers-commands"
 description = "Model providers, models, local models and usage. (src/chat/commands/providers_commands.rs)"
 commands.allow = [

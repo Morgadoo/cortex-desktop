@@ -27,8 +27,8 @@ export const PROJECT_TABS: readonly ProjectTabDef[] = [
   { id: 'memories', label: 'Memories', icon: 'brain' },
 ];
 
-/** Where a project opens: the first tab with content today. R4.3 makes it the notebook. */
-export const DEFAULT_PROJECT_TAB: ProjectTab = 'chats';
+/** Where a project opens: its notebook, what is known about it so far (R4.3). */
+export const DEFAULT_PROJECT_TAB: ProjectTab = 'notebook';
 
 /** The view of a project's page at `tab`. */
 export function projectView(id: string, tab: ProjectTab = DEFAULT_PROJECT_TAB): View {
