@@ -21,9 +21,9 @@
 
 ## 4. Numbers
 
-- [ ] 4.1 Rerun `perf_baseline_turn` (release build) and add the row to `docs/performance.md`; verify later turns read 0 state files and preparation time meets the budget, or explain the gap in the PR
-- [ ] 4.2 In the running app with debug logging, send two messages in a project chat, edit the instructions between them, and check the log lines and that the answer follows the new instructions
-- [ ] 4.3 Confirm no user-facing string was added (`npm run check:i18n` shows no catalog change)
+- [x] 4.1 Rerun `perf_baseline_turn` (release build) and add the row to `docs/performance.md`; verify later turns read 0 state files and preparation time meets the budget, or explain the gap in the PR — quiet (load 2.9–3.1): p50 1.74 ms, p95 2.30 ms (budget 2.5), later turns 0 reads, first turn 107; under load 21.5 p95 was 3.03 ms
+- [x] 4.2 In the running app with debug logging, send two messages in a project chat, edit the instructions between them, and check the log lines and that the answer follows the new instructions — done in a plain chat (the owner's one project was left alone) with the profile name as the setting: `turn prepared` went 79.43 ms / 14 reads, then 6.67 ms / 0 reads; after the name was set in Settings the next turn read 1 file and the model answered with the new name. The name was cleared again and the chat deleted. An edited project instruction is covered by `an_edited_instruction_is_in_the_next_turn`
+- [x] 4.3 Confirm no user-facing string was added (`npm run check:i18n` shows no catalog change)
 
 ## 5. Checks
 

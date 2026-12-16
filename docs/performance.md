@@ -87,12 +87,26 @@ assembly), not disk.
 |---|---|---|---|---|---|---|---|---|---|
 | 5, quiet (03:00 UTC) | 2.1–2.7 | **9.9** (9.6–10.7) | **12.6** (12.2–14.6) | 12.6 | 30.2 (29.0–31.8) | **144** | **135** | 75,877 | 31 |
 | 7, busy (02:45 UTC) | 5.2–11.0 | 17.7 (9.8–28.6) | 21.3 (13.5–67.7) | 21.3 | 55.9 | 144 | 135 | 75,877 | 31 |
+| After R1.2, 5, quiet (05:34 UTC) | 2.9–3.1 | **1.74** (1.70–1.77) | **2.30** (2.14–2.49) | 2.30 | 30.3 (28.8–31.8) | **107** | **0** | 75,920 | 31 |
+| After R1.2, 5, busy (05:08 UTC) | 21.5 | 2.14 (2.13–2.42) | 3.03 (2.91–5.93) | 3.03 | 46.0 (43.2–58.6) | 107 | 0 | 75,920 | 31 |
 
 These rows predate R1.4: on master the timed span also covers `turn_scope` (the session scope,
 which reads the chat's task and the workbench settings), so a rerun there may read a few more files.
 Reads do not change between turns of an unchanged chat (135 every time): nothing is kept
 between turns. For scale, a debug build with the owner's small real profile logged
 `turn prepared in 326.69 ms (17 reads, 4402 prompt chars, 39 tools)` for a new chat on :99.
+
+The "After R1.2" rows are the same test and method on `feat/turn-state-cache` (the quiet row at
+ce073ab, the busy row one commit earlier, while other builds used the machine). A later turn of
+an unchanged chat reads no state file: 0, against 135. The first turn reads fewer files too
+(107), as the project digest comes from the conversation index instead of 8 conversation files.
+The prompt is the same as before the change: the branch base (ac27a95, after R1.4) also gives
+75,920 chars, with 145 reads in the first turn and 136 in later ones. The time left is ranking
+(BM25 over the cached indexes), the prompt itself and the tool list; see the turn-state-cache
+design (D5). On :99 a debug build with the owner's profile logged
+`turn prepared in 79.43 ms (14 reads, …)` for the first turn after start and `6.67 ms (0 reads,
+…)` for the next; after the profile name was changed in Settings, the next turn read 1 file and
+the model used the new name.
 
 ### Streaming render (20,000 characters, 20 per frame)
 
