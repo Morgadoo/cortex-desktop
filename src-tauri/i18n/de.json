@@ -2079,7 +2079,7 @@
  "Used: {0} in, {1} out": "Verwendet: {0} Eingabe, {1} Ausgabe",
  "Username": "Benutzername",
  "Uses the voices installed on this computer. Nothing leaves the device.": "Verwendet die auf diesem Computer installierten Stimmen. Nichts verlässt das Gerät.",
- "Uses {0}. Change it under Providers & models.": "Verwendet {0}. Ändere das unter Anbieter & Modelle.",
+ "Uses {0}. Change it in the provider list above.": "Verwendet {0}. Ändere das oben in der Anbieterliste.",
  "Using the page…": "Seite wird verwendet…",
  "Using {0} from the environment": "Verwendet {0} aus der Umgebung",
  "Using {0}.": "Verwendet {0}.",

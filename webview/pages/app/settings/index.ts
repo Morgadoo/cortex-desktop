@@ -9,6 +9,7 @@ import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';
 import { changed, state } from '../core/state';
 import { showAdvanced } from '../core/prefs';
+import { translate } from '../core/i18n';
 import { button, modalHeader } from '../ui/ui';
 import { cardContext, drawCard, drawSettings } from './cards';
 import { hasAdvanced, searchSettings, sectionDef, sectionSettings, settingDef, visibleSections, type SettingId } from './schema';
@@ -95,7 +96,8 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
                 },
               },
               icon(where?.icon ?? 'settings', 16),
-              h('span', { class: 'grow' }, hit.label, where ? h('small', { class: 'muted' }, ` · ${where.label}`) : null),
+              // The section's name as a text node of its own, so the interface language translates it.
+              h('span', { class: 'grow' }, hit.label, where ? h('small', { class: 'muted' }, ' · ', where.label) : null),
               // Found although hidden at this level: say so before it opens.
               hit.level === 'advanced' && !advanced() ? h('span', { class: 'tag' }, 'Advanced') : null
             )
@@ -173,10 +175,9 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       }
       if (token !== drawing || !focusId) return;
       // From a search or a link: bring the setting into view and flash its card.
-      const wanted = settingDef(focusId).label.toLowerCase().split(' (')[0]!;
+      const id = focusId;
       focusId = null;
-      const target = [...content.querySelectorAll<HTMLElement>('h3, .setting-row strong')].find((el) => (el.textContent ?? '').toLowerCase().startsWith(wanted));
-      const box = target?.closest<HTMLElement>('.card, .setting-row') ?? target;
+      const box = content.querySelector<HTMLElement>(`[data-setting="${id}"]`) ?? rowByLabel(content, settingDef(id).label);
       if (box) {
         box.scrollIntoView({ block: 'center' });
         flash(box);
@@ -187,6 +188,13 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
     void renderBody();
     return h('div', { class: 'settings' }, nav, body);
   }, true);
+}
+
+/** A setting drawn inside another's card: its heading or row, by its label in English or as shown. */
+function rowByLabel(content: HTMLElement, label: string): HTMLElement | null {
+  const wanted = [label, translate(label) ?? label].map((l) => l.toLowerCase().split(' (')[0]!);
+  const target = [...content.querySelectorAll<HTMLElement>('h3, .setting-row strong')].find((el) => wanted.some((w) => (el.textContent ?? '').toLowerCase().startsWith(w)));
+  return target?.closest<HTMLElement>('.card, .setting-row') ?? target ?? null;
 }
 
 function ids(settings: readonly { id: SettingId }[]): SettingId[] {

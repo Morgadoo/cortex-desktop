@@ -145,7 +145,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "developer",
       label: "Developer",
       icon: "code",
-      group: "Developer",
+      group: "Advanced",
       level: "advanced"
     }
   ],

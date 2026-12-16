@@ -15,7 +15,7 @@ The settings dialog SHALL build its section navigation, its search index and the
 
 #### Scenario: Opening Settings with advanced options
 - **WHEN** the user opens Settings with "Show advanced options" on
-- **THEN** the navigation also lists Tools and access, Search and documents, Agents and automation, Connections, Shortcuts and keyboard and Updates under "Advanced", and Developer under "Developer"
+- **THEN** the navigation also lists Tools and access, Search and documents, Agents and automation, Connections, Shortcuts and keyboard, Updates and Developer under "Advanced"
 
 #### Scenario: Searching for a setting
 - **WHEN** the user types a word from a setting's label or keywords in the settings search

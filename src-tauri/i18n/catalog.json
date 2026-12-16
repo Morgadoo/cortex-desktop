@@ -2507,7 +2507,7 @@
  "Used when the main model fails: a provider down, a plan out of credit",
  "Used: {0} in, {1} out",
  "Username",
- "Uses {0}. Change it under Providers & models.",
+ "Uses {0}. Change it in the provider list above.",
  "Uses the voices installed on this computer. Nothing leaves the device.",
  "Using {0} from the environment",
  "Using {0}.",

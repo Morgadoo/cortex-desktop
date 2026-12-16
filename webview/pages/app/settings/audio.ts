@@ -137,7 +137,7 @@ async function audioForm() {
           )
         : null,
       s.stt.engine === 'provider'
-        ? h('p', { class: 'muted small' }, view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Change it under Providers & models.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.')
+        ? h('p', { class: 'muted small' }, view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Change it in the provider list above.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.')
         : null,
       s.stt.engine === 'openai'
         ? field(
@@ -215,7 +215,7 @@ async function audioForm() {
         })
       ),
       s.tts.engine === 'provider'
-        ? h('p', { class: 'muted small' }, view.providerVoiceModel ? `Uses ${view.providerVoiceModel}. Change it under Providers & models.` : 'None of your providers offers text-to-speech (OpenAI or xAI). Choose another engine.')
+        ? h('p', { class: 'muted small' }, view.providerVoiceModel ? `Uses ${view.providerVoiceModel}. Change it in the provider list above.` : 'None of your providers offers text-to-speech (OpenAI or xAI). Choose another engine.')
         : null,
       s.tts.engine === 'browser' ? h('p', { class: 'muted small' }, 'Uses the voices installed on this computer. Nothing leaves the device.') : null,
       needsServer

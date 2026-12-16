@@ -177,7 +177,7 @@ const SECTIONS: &[SectionDef] = &[
     advanced(Connections, "Connections", "plug", "Advanced"),
     advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
     advanced(Updates, "Updates", "download", "Advanced"),
-    advanced(Developer, "Developer", "code", "Developer"),
+    advanced(Developer, "Developer", "code", "Advanced"),
 ];
 
 const SETTINGS: &[SettingDef] = &[

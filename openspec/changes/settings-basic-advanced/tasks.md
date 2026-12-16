@@ -25,7 +25,7 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On :99: Settings with the switch off (four sections) and on (all sections), light and dark, screenshots; search for an advanced setting with the switch off and open it; put the switch and theme back as they were
+- [x] 5.1 On :99: Settings with the switch off (four sections) and on (all sections), light and dark, screenshots; search for an advanced setting with the switch off and open it; put the switch and theme back as they were (done on Linux in Portuguese: Básico lists Perfil, Aparência, Modelo, Privacidade e permissões with voice in Modelo; "Mostrar opções avançadas desta secção" reveals Model's and Privacy's advanced cards under "Avançado" with "Mostrar sempre as opções avançadas"; "vault" with the switch off lists Cofre · Agentes e automação marked Avançado and opens it at the Vault card with the switch still off; on, the seven advanced sections appear under "Avançado"; turning it off in Atualizações opens Perfil. Found and fixed: the scroll to a hit matched English labels only, and the hit's section name was not translated; a lone "Developer" heading over the Developer entry was dropped. Switch back off, theme Sistema again)
 
 ## 6. Checks
 

@@ -52,15 +52,20 @@ export async function drawCard(id: SettingId, ctx: CardContext): Promise<Drawn> 
 }
 
 /**
- * Appends the settings' cards in order. Rows (`.setting-row`) that follow each other are put in
- * one card, so switches from different places sit together as they used to.
+ * Appends the settings' cards in order, the first element of each marked with its id
+ * (`data-setting`). Rows (`.setting-row`) that follow each other are put in one card, so switches
+ * from different places sit together as they used to.
  */
 export async function drawSettings(content: HTMLElement, ids: readonly SettingId[], ctx: CardContext): Promise<void> {
   let rows: HTMLElement | null = null;
   for (const id of ids) {
     const drawn = await drawCard(id, ctx);
+    let first = true;
     for (const node of [drawn].flat()) {
       if (!node) continue;
+      // Where the search and `openSettings(…, focus)` scroll to, whatever the interface language.
+      if (first && node instanceof HTMLElement) node.dataset.setting = id;
+      first = false;
       if (node instanceof HTMLElement && node.classList.contains('setting-row')) {
         if (!rows) {
           rows = card();

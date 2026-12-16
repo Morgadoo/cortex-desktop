@@ -22,7 +22,7 @@ See proposal.md for why. Current behaviour, `master` at `c701f23` (R2.1 merged):
 
 ### D1. The schema's new sections and levels
 
-`SettingsSection` becomes `Profile, Appearance, Model, Privacy` (level basic, group `""`: no heading, as in wireframe 04) and `Tools, Search, Agents, Connections, Shortcuts, Updates` (level advanced, group "Advanced") and `Developer` (level advanced, group "Developer", report 04 §3.5 "Programador"). Labels: Profile, Appearance, Model, Privacy & permissions, Tools and access, Search and documents, Agents and automation, Connections, Shortcuts and keyboard, Updates, Developer.
+`SettingsSection` becomes `Profile, Appearance, Model, Privacy` (level basic, group `""`: no heading, as in wireframe 04) and `Tools, Search, Agents, Connections, Shortcuts, Updates, Developer` (level advanced, group "Advanced"; Developer is report 04 §3.5's "Programador", one section, so it takes no heading of its own: a "Developer" heading over a single "Developer" entry only repeated it). Labels: Profile, Appearance, Model, Privacy & permissions, Tools and access, Search and documents, Agents and automation, Connections, Shortcuts and keyboard, Updates, Developer.
 
 Where each setting goes (schema order is the drawing order inside a section and the search's order; **B** basic, the rest advanced):
 
@@ -91,6 +91,7 @@ The dialog:
 - A section draws `sectionSettings(section, advanced || revealed)`. With the switch off and advanced settings hidden, the section ends with a link button "Show advanced options for this section"; it reveals them for this visit of the section (a `revealed` set, not stored), after a small "Advanced" heading.
 - When advanced settings are shown only because of a reveal or a search (switch off), the "Advanced" heading carries "Always show advanced options", which turns the switch on. An advanced section opened while the switch is off (from the search or `openSettings`) starts with the same heading and button.
 - `openSettings(section = 'profile', focus?)`: with `focus`, the section opens revealed when `focus` is advanced, and the card is scrolled to and flashed, as a search hit does.
+- Scrolling to a setting uses a `data-setting` mark that `drawSettings` puts on the first element each setting draws, not its English label: the label match R2.1 kept found nothing once the interface was translated ("Vault" is drawn as "Cofre"). A setting drawn inside another's card (`within`) falls back to its label, in English or translated. A search hit's section name is its own text node, so it is translated too.
 
 ### D5. The search across levels
 

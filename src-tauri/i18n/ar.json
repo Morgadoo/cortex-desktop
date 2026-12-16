@@ -2079,7 +2079,7 @@
  "Used: {0} in, {1} out": "المستخدم: {0} وارد، {1} صادر",
  "Username": "اسم المستخدم",
  "Uses the voices installed on this computer. Nothing leaves the device.": "يستخدم الأصوات المثبّتة على هذا الحاسوب. لا يغادر أي شيء الجهاز.",
- "Uses {0}. Change it under Providers & models.": "يستخدم {0}. غيّره من قسم المزوّدين والنماذج.",
+ "Uses {0}. Change it in the provider list above.": "يستخدم {0}. غيّره من قائمة المزوّدين أعلاه.",
  "Using the page…": "جارٍ استخدام الصفحة…",
  "Using {0} from the environment": "يستخدم {0} من متغيرات البيئة",
  "Using {0}.": "يستخدم {0}.",

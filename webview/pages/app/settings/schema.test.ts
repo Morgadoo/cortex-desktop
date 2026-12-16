@@ -70,7 +70,7 @@ test('Basic: four sections, and fifteen settings with the switch, as the schema 
 test('with the switch on, every setting is in a listed section and drawn there', () => {
   const listed = visibleSections(true);
   assert.equal(listed.length, SECTIONS.length);
-  assert.deepEqual([...new Set(listed.map((s) => s.group))], ['', 'Advanced', 'Developer']);
+  assert.deepEqual([...new Set(listed.map((s) => s.group))], ['', 'Advanced']);
   for (const s of SETTINGS) {
     if (s.section === null) continue;
     assert.ok(
