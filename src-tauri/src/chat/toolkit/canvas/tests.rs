@@ -620,6 +620,53 @@ fn a_diagram_is_stored_as_mermaid() {
         .any(|c| c.kind == "diagram"));
 }
 
+const DECK: &str = "---\nmarp: true\npaginate: true\n---\n\n# Plano trimestral\n\n- Objetivos\n\n---\n\n# Números\n\n- Vendas\n\n---\n\n# Riscos\n\n---\n\n# Próximos passos\n";
+
+#[test]
+fn a_presentation_is_stored_as_marp_markdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = write_kind(
+        dir.path(),
+        "conv",
+        None,
+        None,
+        DECK,
+        "assistant",
+        Some("slides"),
+    )
+    .unwrap();
+    assert_eq!(c.kind, "slides");
+    // The title comes from the first slide, not the front matter.
+    assert_eq!(c.title, "Plano trimestral");
+    let e = stored(dir.path(), &c.id);
+    assert_eq!(e.artifact_type, ArtifactType::Slides);
+    assert_eq!(e.source.path.as_str(), "source/slides.md");
+    assert_eq!(e.source.format.as_str(), "marp");
+    assert_eq!(e.source.media_type.as_str(), "text/markdown");
+    assert_eq!(load(dir.path(), &c.id).unwrap().content(), DECK);
+    // A targeted edit on the Markdown: one version, only the title changed.
+    edit(
+        dir.path(),
+        "conv",
+        &c.id,
+        None,
+        &[replace("# Riscos", "# Riscos e mitigação")],
+    )
+    .unwrap();
+    let after = load(dir.path(), &c.id).unwrap();
+    assert_eq!(after.versions.len(), 2);
+    assert_eq!(after.versions[1].author, "assistant");
+    assert_eq!(
+        after.content(),
+        DECK.replace("# Riscos", "# Riscos e mitigação")
+    );
+    // The model sees it, with its kind.
+    let listed = list_for(dir.path(), "conv");
+    let prompt = prompt(&listed).unwrap();
+    assert!(prompt.contains("kind=\"slides\""), "{prompt}");
+    assert!(prompt.contains("# Riscos e mitigação"));
+}
+
 #[test]
 fn a_code_file_takes_its_language_extension() {
     let dir = tempfile::tempdir().unwrap();

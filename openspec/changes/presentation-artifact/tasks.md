@@ -2,8 +2,8 @@
 
 ## 1. The type
 
-- [ ] 1.1 Kind `slides` in `canvas/stored.rs` (↔ `ArtifactType::Slides`, `source/slides.md`, format `marp`, `text/markdown`) and in the `canvas` tool's schema and description (design D2)
-- [ ] 1.2 Tests in `canvas/tests.rs`: a presentation is created through the store with its file and type; a targeted edit adds one version differing only in the edited text; the prompt lists it with kind `slides`
+- [x] 1.1 Kind `slides` in `canvas/stored.rs` (↔ `ArtifactType::Slides`, `source/slides.md`, format `marp`, `text/markdown`) and in the `canvas` tool's schema and description (design D2)
+- [x] 1.2 Tests in `canvas/tests.rs`: a presentation is created through the store with its file and type; a targeted edit adds one version differing only in the edited text; the prompt lists it with kind `slides`
 
 ## 2. Slides and PDF (`toolkit/presentation`, `document_export/pdf`)
 

@@ -116,8 +116,9 @@ fn work_tools(out: &mut Vec<ChatTool>) {
     out.push(tool(
         CANVAS,
         "Write a document the user will keep, read at length or edit: a report, letter, plan, \
-         article or README; a code file (kind code); a diagram to keep or change (kind \
-         diagram, Mermaid); or an interactive mini app (calculator, game, chart, form, \
+         article or README; a presentation or slide deck (kind slides, Marp Markdown); a code \
+         file (kind code); a diagram to keep or change (kind diagram, Mermaid); or an \
+         interactive mini app (calculator, game, chart, form, \
          dashboard). To change an existing canvas, send `id` and `edits` with only the \
          parts that change; each `find`/`before`/`after` must be text that appears exactly once \
          in the canvas as shown, copied exactly (if a call fails, add surrounding text and try \
@@ -130,8 +131,8 @@ fn work_tools(out: &mut Vec<ChatTool>) {
                 "id": { "type": "string", "description": "The canvas to change; omit to create one." },
                 "kind": {
                     "type": "string",
-                    "enum": ["document", "app", "sheet", "diagram", "code"],
-                    "description": "document: Markdown. diagram: Mermaid source only (no fence), drawn for the user. code: one source file, with `language`. sheet: a spreadsheet table as CSV (first row is the header), which the user edits as a grid and downloads as Excel; for several sheets, start each with a line `## Sheet: Name` followed by its CSV. app: an interactive mini app, as one complete self-contained HTML document with inline CSS and JS (libraries only from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com); it runs sandboxed with a live preview. Apps run offline: they cannot fetch data from the network; put the data in the app."
+                    "enum": ["document", "slides", "app", "sheet", "diagram", "code"],
+                    "description": "document: Markdown. slides: a presentation in Marp Markdown: a front matter block with `marp: true` (and `paginate: true` for slide numbers), then slides separated by a line `---` with a blank line before it, each a `#` title and a few short bullets; speaker notes in <!-- comments -->; the user steps through it, presents it full screen and exports it to PDF. diagram: Mermaid source only (no fence), drawn for the user. code: one source file, with `language`. sheet: a spreadsheet table as CSV (first row is the header), which the user edits as a grid and downloads as Excel; for several sheets, start each with a line `## Sheet: Name` followed by its CSV. app: an interactive mini app, as one complete self-contained HTML document with inline CSS and JS (libraries only from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com); it runs sandboxed with a live preview. Apps run offline: they cannot fetch data from the network; put the data in the app."
                 },
                 "title": { "type": "string" },
                 "language": { "type": "string", "description": "kind code: the file's language (python, typescript, rust…)." },
