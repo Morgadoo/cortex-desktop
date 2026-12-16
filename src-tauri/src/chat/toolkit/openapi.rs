@@ -439,7 +439,9 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .ok_or_else(|| {
-            ChatError::Invalid("The API's spec is missing; refresh it in Settings.".into())
+            ChatError::Invalid(
+                "The API's spec is missing; refresh it in Connections → Custom.".into(),
+            )
         })?;
     let op = operations(&spec)
         .into_iter()

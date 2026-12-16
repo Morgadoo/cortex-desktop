@@ -7,6 +7,7 @@ import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';
 import { openSettings } from '../settings/index';
 import { changed, navigate, state } from '../core/state';
+import { openConnections } from '../core/connections';
 import { newChat } from './nav';
 import { switchMode } from './nav';
 import { openArchived } from './chat-list';
@@ -67,7 +68,10 @@ export function openSearch() {
       { label: 'Switch to Agents', icon: 'sparkle', keys: 'Ctrl+Shift+3', run: () => switchMode('agents') },
       { label: 'Skills', icon: 'skill', run: () => navigate({ kind: 'page', page: 'skills' }) },
       { label: 'Knowledge', icon: 'book', run: () => navigate({ kind: 'page', page: 'knowledge' }) },
-      { label: 'Connectors', icon: 'plug', run: () => navigate({ kind: 'page', page: 'connectors' }) },
+      { label: 'Connections', icon: 'plug', run: () => openConnections() },
+      { label: 'Web search engine', icon: 'globe', run: () => openConnections('web-search') },
+      { label: 'Messengers (Telegram, Slack, Discord)', icon: 'chat', run: () => openConnections('messengers') },
+      { label: 'Add MCP server', icon: 'plus', run: () => openConnections('custom') },
       { label: 'Libraries', icon: 'library', run: () => navigate({ kind: 'page', page: 'libraries' }) },
       { label: 'Workflows', icon: 'workflow', run: () => navigate({ kind: 'page', page: 'workflows' }) },
       { label: 'Scheduled', icon: 'clock', run: () => navigate({ kind: 'page', page: 'scheduled' }) },

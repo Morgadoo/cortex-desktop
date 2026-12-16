@@ -7,6 +7,7 @@ import { characterCount } from '../core/format';
 import { modalHeader } from '../ui/ui';
 import { choice, json } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
+import { openConnections } from '../core/connections';
 
 interface Doc {
   id: string;
@@ -277,7 +278,23 @@ export class LibrariesPage {
                   c.mirrored ? h('small', { class: 'muted' }, 'mirrored') : null
                 )
               )
-            : h('div', { class: 'menu-empty muted' }, 'No connectors yet. Add one in Settings → Connectors.')
+            : [
+                h('div', { class: 'menu-empty muted' }, 'No connectors yet.'),
+                h(
+                  'button',
+                  {
+                    class: 'menu-item',
+                    on: {
+                      click: () => {
+                        close();
+                        openConnections();
+                      },
+                    },
+                  },
+                  icon('plug', 15),
+                  h('span', {}, 'Add one in Connections')
+                ),
+              ]
         )
       );
     });

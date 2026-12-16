@@ -71,6 +71,11 @@ test('with the switch on, every setting is in a listed section and drawn there',
   const listed = visibleSections(true);
   assert.equal(listed.length, SECTIONS.length);
   assert.deepEqual([...new Set(listed.map((s) => s.group))], ['', 'Advanced']);
+  // Connections are set up in Ligações (R2.8), so there is no Connections section.
+  assert.deepEqual(
+    listed.filter((s) => s.level === 'advanced').map((s) => s.id),
+    ['tools', 'search', 'agents', 'shortcuts', 'updates', 'developer']
+  );
   for (const s of SETTINGS) {
     if (s.section === null) continue;
     assert.ok(

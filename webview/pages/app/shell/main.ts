@@ -22,7 +22,7 @@ import { toast } from '../ui/overlay';
 import { startUiLanguage } from '../core/i18n';
 import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
-import { ConnectorsPage, PlaceholderPage } from '../pages/connectors';
+import { ConnectionsPage, PlaceholderPage } from '../pages/connections';
 import { SkillsPage, reviewRecording } from '../pages/skills';
 import { KnowledgePage } from '../pages/knowledge';
 import { AgentPage, AgentsPage } from '../pages/agents';
@@ -111,8 +111,8 @@ function renderMain() {
     view = chat;
   } else if (v.kind === 'page') {
     view =
-      v.page === 'connectors'
-        ? new ConnectorsPage()
+      v.page === 'connections'
+        ? new ConnectionsPage()
         : v.page === 'skills'
           ? new SkillsPage()
           : v.page === 'agents'

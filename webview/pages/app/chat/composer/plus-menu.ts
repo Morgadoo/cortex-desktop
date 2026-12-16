@@ -8,6 +8,7 @@ import { connectorsOff, newChatFolders, refreshConversations, toolsOff, TOOL_GRO
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { navigate, state } from '../../core/state';
+import { openConnections } from '../../core/connections';
 import { button } from '../../ui/ui';
 import { grantFolder } from './pickers';
 import { Composer } from './composer';
@@ -161,7 +162,7 @@ const methods = {
         on.addEventListener('change', () => (on.checked ? connectorsOff.delete(m.id) : connectorsOff.add(m.id)));
         return h('label', { class: 'menu-item static' }, icon(CONNECTOR_ICONS[m.id] ?? 'plug', 16), h('span', { class: 'grow ellipsis' }, m.display_name), on);
       });
-      return [heading('Use in this chat'), ...(rows.length ? rows : [empty('No connectors are ready.')]), sep(), entry('plug', 'Manage connectors', null, () => navigate({ kind: 'page', page: 'connectors' }))];
+      return [heading('Use in this chat'), ...(rows.length ? rows : [empty('No connectors are ready.')]), sep(), entry('plug', 'Manage connections', null, () => openConnections())];
     };
     const projects = async () => {
       const current = this.conversationId ? state.conversations.find((c) => c.id === this.conversationId)?.projectId : state.view.kind === 'home' ? state.view.projectId : null;

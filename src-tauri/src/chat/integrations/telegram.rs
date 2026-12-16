@@ -167,8 +167,8 @@ pub(in crate::chat::integrations) fn decide(
     }
     match platform::gate(text, "/pair", settings.pairing_code.as_deref(), &settings.paired, &user_id) {
         platform::Gate::Pair => Action::Pair(user_id, user_name.to_string()),
-        platform::Gate::WrongCode => Action::Reply("That code is not right, or pairing is closed. Open Cortex → Settings → General → Telegram to get a code.".into()),
-        platform::Gate::Stranger => Action::Reply("This bot answers only its owner. If that is you, send /pair followed by the code shown in Cortex (Settings → General → Telegram).".into()),
+        platform::Gate::WrongCode => Action::Reply("That code is not right, or pairing is closed. Open Cortex → Connections → Messengers → Telegram to get a code.".into()),
+        platform::Gate::Stranger => Action::Reply("This bot answers only its owner. If that is you, send /pair followed by the code shown in Cortex (Connections → Messengers → Telegram).".into()),
         platform::Gate::Owner("/start" | "/help") => Action::Reply("Ask me anything; I answer from Cortex on your computer. /new starts a fresh conversation.".into()),
         platform::Gate::Owner("/new") => Action::Reset,
         platform::Gate::Owner(text) => Action::Ask(text.to_string()),
@@ -423,11 +423,11 @@ mod tests {
             ..Default::default()
         };
         assert!(
-            matches!(decide(&s, 7, "Ana", "hello"), Action::Reply(t) if t.contains("only its owner"))
+            matches!(decide(&s, 7, "Ana", "hello"), Action::Reply(t) if t.contains("only its owner") && t.contains("Connections → Messengers → Telegram"))
         );
         assert!(matches!(
             decide(&s, 7, "Ana", "/pair 111111"),
-            Action::Reply(_)
+            Action::Reply(t) if t.contains("Connections → Messengers → Telegram")
         ));
         assert_eq!(
             decide(&s, 7, "Ana", "/pair 482913"),

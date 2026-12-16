@@ -3,15 +3,17 @@ import type { ApprovalMode, ApprovalRequest, ChatEvent, Agent, ConversationSumma
 import { merge, noTopics, type Topic, type Topics } from './change-topics';
 import { perfFrame } from './perf';
 import { choice, flag } from './prefs';
+import type { ConnectionGroup } from './connections';
 
-export type Page = 'connectors' | 'skills' | 'scheduled' | 'apps' | 'agents' | 'knowledge' | 'libraries' | 'workflows' | 'chats' | 'resources';
+export type Page = 'connections' | 'skills' | 'scheduled' | 'apps' | 'agents' | 'knowledge' | 'libraries' | 'workflows' | 'chats' | 'resources';
 
 export type View =
   | { kind: 'home'; projectId?: string | null; agentId?: string | null }
   | { kind: 'agent'; id: string }
   | { kind: 'chat'; id: string }
   | { kind: 'compare'; prompt: string; columns: { id: string; model: string }[] }
-  | { kind: 'page'; page: Page };
+  // `group` is read by Ligações only: the group it opens at (`core/connections.ts`).
+  | { kind: 'page'; page: Page; group?: ConnectionGroup };
 
 export type Mode = 'work' | 'code' | 'agents';
 

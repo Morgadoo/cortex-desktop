@@ -184,8 +184,8 @@ pub(in crate::chat::integrations) fn decide(
     }
     match platform::gate(&text, "pair", settings.pairing_code.as_deref(), &settings.paired, &user) {
         platform::Gate::Pair => Action::Pair(user),
-        platform::Gate::WrongCode => Action::Reply("That code is not right, or pairing is closed. Open Cortex → Settings → General → Discord to get a code.".into()),
-        platform::Gate::Stranger => Action::Reply("I answer only my owner. If that is you, send `pair` followed by the code shown in Cortex (Settings → General → Discord).".into()),
+        platform::Gate::WrongCode => Action::Reply("That code is not right, or pairing is closed. Open Cortex → Connections → Messengers → Discord to get a code.".into()),
+        platform::Gate::Stranger => Action::Reply("I answer only my owner. If that is you, send `pair` followed by the code shown in Cortex (Connections → Messengers → Discord).".into()),
         platform::Gate::Owner("new" | "/new") => Action::Reset,
         platform::Gate::Owner(text) => Action::Ask(text.to_string()),
     }
@@ -426,7 +426,7 @@ mod tests {
         };
         let dm = |user: &str, text: &str| json!({ "id": "m1", "channel_id": "D1", "author": { "id": user, "username": "ana" }, "content": text, "mentions": [] });
         assert!(
-            matches!(decide(&s, &dm("U1", "hi"), "B9"), Action::Reply(t) if t.contains("only my owner"))
+            matches!(decide(&s, &dm("U1", "hi"), "B9"), Action::Reply(t) if t.contains("only my owner") && t.contains("Connections → Messengers → Discord"))
         );
         assert_eq!(
             decide(&s, &dm("U1", "pair 123456"), "B9"),

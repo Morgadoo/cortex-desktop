@@ -2,7 +2,8 @@
  * The settings dialog: navigation, levels and search from the settings schema (`./schema`), each
  * setting drawn by its card (`./cards`). Basic shows four sections and their basic settings; the
  * rest shows with "Show advanced options" (at the foot of the navigation), for one section when
- * asked, or when the search opens it.
+ * asked, or when the search opens it. Connections are not settings: the search sends someone
+ * looking for one to Ligações (`core/connections.ts`).
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -14,6 +15,7 @@ import { button, modalHeader } from '../ui/ui';
 import { cardContext, drawCard, drawSettings } from './cards';
 import { hasAdvanced, searchSettings, sectionDef, sectionSettings, settingDef, visibleSections, type SettingId } from './schema';
 import type { SettingsSection } from '../core/generated/ipc';
+import { CONNECTION_GROUPS, connectionGroupFor, openConnections } from '../core/connections';
 
 /** A section of the dialog; the schema (`./schema`) lists them, with their labels, icons and levels. */
 export type Section = SettingsSection;
@@ -77,7 +79,9 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       clear(list);
       if (query) {
         const hits = searchSettings(query);
-        list.append(h('div', { class: 'nav-heading' }, hits.length ? 'Settings' : 'Nothing found'));
+        // Connections are set up in Ligações, not here: someone searching for one is sent there.
+        const group = CONNECTION_GROUPS.find((g) => g.id === connectionGroupFor(query));
+        if (hits.length || !group) list.append(h('div', { class: 'nav-heading' }, hits.length ? 'Settings' : 'Nothing found'));
         for (const hit of hits) {
           const where = hit.section ? sectionDef(hit.section) : null;
           list.append(
@@ -100,6 +104,25 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
               h('span', { class: 'grow' }, hit.label, where ? h('small', { class: 'muted' }, ' · ', where.label) : null),
               // Found although hidden at this level: say so before it opens.
               hit.level === 'advanced' && !advanced() ? h('span', { class: 'tag' }, 'Advanced') : null
+            )
+          );
+        }
+        if (group) {
+          list.append(
+            h('div', { class: 'nav-heading' }, 'Connections'),
+            h(
+              'button',
+              {
+                class: 'nav-item settings-hit',
+                on: {
+                  click: () => {
+                    close();
+                    openConnections(group.id);
+                  },
+                },
+              },
+              icon('plug', 16),
+              h('span', { class: 'grow' }, 'Set up in Connections', h('small', { class: 'muted' }, ' · ', group.label))
             )
           );
         }

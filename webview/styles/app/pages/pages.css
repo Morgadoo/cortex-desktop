@@ -35,6 +35,14 @@
 .connector-actions { display: inline-flex; gap: 6px; }
 .connector .tool-list-foot { gap: 8px; flex-wrap: wrap; }
 .mail-server { display: grid; grid-template-columns: 1fr 96px 130px; gap: 10px; }
+/* Ligações: the groups (Apps, Web search, Messengers, Custom) above each group's content. */
+.connections-groups { display: flex; }
+.connections-groups .segmented { margin-left: 0; }
+.connections-group { display: flex; flex-direction: column; gap: 16px; }
+.connections-group > .card { margin: 0; }
+/* A reserved connection type (the Hub): shown, but not yet something to add. */
+.catalog-card.reserved { border-style: dashed; background: transparent; }
+.catalog-card.reserved .connector-icon { opacity: 0.7; }
 
 @media (max-width: 900px) {
   .sidebar { width: 250px; }

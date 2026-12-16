@@ -63,5 +63,17 @@
       "url": "https://mcp.platform.opentargets.org/mcp",
       "auth": "none"
     }
+  ],
+  "reserved": [
+    {
+      "id": "hub",
+      "type": "hub",
+      "category": "hub",
+      "availability": "soon",
+      "icon": "🗂️",
+      "iconSrc": "images/connectors/hub.svg",
+      "name": "Hub",
+      "description": "Share sources, recipes and topics with your team through a shared folder or a Hub server."
+    }
   ]
 }
