@@ -1,7 +1,7 @@
 import { flag } from '../core/prefs';
 /**
  * Vim keys in the message box (Vibe's Vim keybindings, 3.0.2), off unless chosen in
- * Settings → General. The box starts in Insert mode, so typing works as usual; Esc goes to Normal
+ * Settings → Shortcuts and keyboard. The box starts in Insert mode, so typing works as usual; Esc goes to Normal
  * mode, where the common motions and edits work: h j k l, w b e, 0 ^ $, gg G, i a I A o O,
  * x X, dd D cc C cw dw yy p P, r, J, u and Ctrl+R, with counts (3w, 2dd). Enter sends in either
  * mode. A small "NORMAL" badge shows the mode.

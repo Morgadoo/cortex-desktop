@@ -91,7 +91,13 @@ export class HomeView {
     });
     const banner =
       state.models.length === 0
-        ? h('div', { class: 'composer-banner' }, icon('key', 16), h('span', {}, 'Add an API key or a local server to start chatting'), button({ variant: 'link', label: 'Add provider', onClick: () => void openSettings('providers') }))
+        ? h(
+            'div',
+            { class: 'composer-banner' },
+            icon('key', 16),
+            h('span', {}, 'Add an API key or a local server to start chatting'),
+            button({ variant: 'link', label: 'Add provider', onClick: () => void openSettings('model', 'providers-and-api-keys') })
+          )
         : !code && !agent && !bannerDismissed
           ? h(
               'div',

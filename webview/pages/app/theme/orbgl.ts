@@ -194,7 +194,7 @@ export type OrbColor = 'ember' | 'accent';
 
 const orbColorPref = choice<OrbColor>('voiceOrbColor', ['accent', 'ember'], 'accent');
 
-/** The colour chosen in Settings → Audio: the theme's accent (the default), or the tutorial's ember. */
+/** The colour chosen in Settings → Appearance: the theme's accent (the default), or the tutorial's ember. */
 export function storedOrbColor(): OrbColor {
   return orbColorPref.get();
 }

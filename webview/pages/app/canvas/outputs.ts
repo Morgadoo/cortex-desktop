@@ -240,7 +240,7 @@ export class ResourcesPage {
       this.update();
     });
     this.el.append(
-      pageHeader('Resources', 'Everything your chats made: documents, apps, sheets, images and files, in one place. Uploaded files are under Settings → Profile.'),
+      pageHeader('Resources', 'Everything your chats made: documents, apps, sheets, images and files, in one place. Uploaded files are under Settings → Privacy & permissions.'),
       h('div', { class: 'tasks-bar' }, this.tabs),
       h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
       this.grid

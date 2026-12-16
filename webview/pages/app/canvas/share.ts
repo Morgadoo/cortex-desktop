@@ -108,7 +108,7 @@ function showLink(link: SharedLink) {
       h(
         'p',
         { class: 'muted' },
-        `Anyone on the same network (home or office Wi-Fi) with this link can open “${link.title}” while Cortex is running. It is one page: it ${link.app ? 'runs the app but cannot reach the internet' : 'loads nothing and runs no code'}. Settings → Profile lists your shared links.`
+        `Anyone on the same network (home or office Wi-Fi) with this link can open “${link.title}” while Cortex is running. It is one page: it ${link.app ? 'runs the app but cannot reach the internet' : 'loads nothing and runs no code'}. Settings → Privacy & permissions lists your shared links.`
       ),
       h(
         'div',
@@ -121,7 +121,7 @@ function showLink(link: SharedLink) {
   });
 }
 
-/** Settings → Profile: what is shared, with views and Stop sharing. */
+/** Settings → Privacy & permissions: what is shared, with views and Stop sharing. */
 export function sharedLinksCard(): HTMLElement {
   const box = card(h('h3', {}, 'Shared links'));
   const list = h('div', { class: 'hook-list' });

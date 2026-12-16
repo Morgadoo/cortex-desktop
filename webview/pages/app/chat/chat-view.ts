@@ -203,7 +203,7 @@ export class ChatView {
       await api.updateConversation({ id: this.id, pinned: !summary?.pinned });
       await refreshConversations();
     });
-    // Token counts are for the curious: Settings → General → Show advanced options.
+    // Token counts are for the curious: Settings → Show advanced options.
     const meter = showAdvanced.get() ? usageMeter(this.id, state.usage.get(this.id), c?.usage) : null;
     // The chat at a glance (Open WebUI's chat overview): every message you sent, where earlier
     // turns were summarized for the model, and a jump to each.

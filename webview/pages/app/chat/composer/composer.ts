@@ -93,7 +93,7 @@ export class Composer {
 
   constructor() {
     this.textarea = h('textarea', { class: 'composer-input', rows: 1, placeholder: this.placeholder });
-    // Vim keys (Settings → General), ahead of the box's own keys; menus keep theirs.
+    // Vim keys (Settings → Shortcuts and keyboard), ahead of the box's own keys; menus keep theirs.
     attachVim(
       this.textarea,
       () => !!this.slashMenu || !!document.querySelector('.popover'),
@@ -331,7 +331,7 @@ export class Composer {
     const filled = await fillVariables(text);
     if (filled === null) return;
     text = filled;
-    // Large files go to the Uploads library to be searched (Settings → Profile → Uploaded files).
+    // Large files go to the Uploads library to be searched (Settings → Privacy & permissions → Uploaded files).
     const searched: string[] = [];
     for (const file of this.attachments.filter((a) => !a.image)) {
       if (searchInstead(file.text.length)) {
@@ -472,7 +472,7 @@ export class Composer {
     });
 
     const modelBtn = trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' });
-    modelBtn.addEventListener('click', () => void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('providers')));
+    modelBtn.addEventListener('click', () => void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('model', 'providers-and-api-keys')));
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);
     const action =

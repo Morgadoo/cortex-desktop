@@ -27,7 +27,7 @@ export async function send(text: string, conversationId: string | null, images: 
   const model = state.model;
   if (!model) {
     toast('Add a provider and choose a model first.', 'error');
-    void openSettings('providers');
+    void openSettings('model', 'providers-and-api-keys');
     return false;
   }
   if (!conversationId && compareModels.length > 1) return sendComparison(text, images);

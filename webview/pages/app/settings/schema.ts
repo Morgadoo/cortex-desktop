@@ -1,24 +1,52 @@
 /**
  * The settings schema as the window reads it: the dialog's sections and every setting its search
  * finds, declared once in Rust (`src-tauri/src/settings/schema.rs`) and generated into
- * `core/generated/settings.ts`. No DOM here, so the lookups and the search are unit-tested.
+ * `core/generated/settings.ts`, with what each level shows. No DOM here, so the lookups, the
+ * levels and the search are unit-tested.
  */
 import type { SectionDef, SettingDef, SettingsSection } from '../core/generated/ipc';
-import { SETTINGS_SCHEMA } from '../core/generated/settings';
+import { SETTINGS_SCHEMA, type SettingId } from '../core/generated/settings';
 
-/** The sections in navigation order, each with its group heading. */
+export type { SettingId };
+
+/** A setting as the window uses it: its id narrowed to the generated union. */
+export type Setting = SettingDef & { id: SettingId };
+
+/** The sections in navigation order, each with its group heading (empty for the basic ones). */
 export const SECTIONS: readonly SectionDef[] = SETTINGS_SCHEMA.sections;
 
-/** Every setting, in the order the search lists them. */
-export const SETTINGS: readonly SettingDef[] = SETTINGS_SCHEMA.settings;
+/** Every setting, in the order the search lists them and each section draws them. */
+export const SETTINGS: readonly Setting[] = SETTINGS_SCHEMA.settings as Setting[];
 
 export function sectionDef(id: SettingsSection): SectionDef {
   // The schema's tests guarantee every section a setting names is declared.
   return SECTIONS.find((s) => s.id === id)!;
 }
 
-/** The settings whose label and keywords hold every word typed, in schema order; none for an empty query. */
-export function searchSettings(query: string): SettingDef[] {
+export function settingDef(id: SettingId): Setting {
+  return SETTINGS.find((s) => s.id === id)!;
+}
+
+/** The sections the navigation lists: the basic ones, and the advanced ones with the switch on. */
+export function visibleSections(advanced: boolean): SectionDef[] {
+  return SECTIONS.filter((s) => advanced || s.level === 'basic');
+}
+
+/** What a section draws, in schema order: its basic settings, and its advanced ones when shown. */
+export function sectionSettings(section: SettingsSection, advanced: boolean): Setting[] {
+  return SETTINGS.filter((s) => s.section === section && (advanced || s.level === 'basic'));
+}
+
+/** Whether a section holds settings that only show at the advanced level. */
+export function hasAdvanced(section: SettingsSection): boolean {
+  return SETTINGS.some((s) => s.section === section && s.level === 'advanced');
+}
+
+/**
+ * The settings whose label and keywords hold every word typed, in schema order, at every level;
+ * none for an empty query. The dialog marks the advanced ones while the switch is off.
+ */
+export function searchSettings(query: string): Setting[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return SETTINGS.filter((s) => {

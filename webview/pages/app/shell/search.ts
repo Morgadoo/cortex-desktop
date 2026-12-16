@@ -74,10 +74,10 @@ export function openSearch() {
       { label: 'Apps', icon: 'apps', run: () => navigate({ kind: 'page', page: 'apps' }) },
       { label: 'Settings', icon: 'settings', keys: 'Ctrl+,', run: () => void openSettings() },
       { label: 'Search everything…', icon: 'search', keys: 'Ctrl+Shift+F', run: () => openSearchMode() },
-      { label: 'Providers & models', icon: 'key', run: () => void openSettings('providers') },
-      { label: 'Audio settings', icon: 'mic', run: () => void openSettings('audio') },
+      { label: 'Providers & models', icon: 'key', run: () => void openSettings('model', 'providers-and-api-keys') },
+      { label: 'Audio settings', icon: 'mic', run: () => void openSettings('model', 'speech-to-text') },
       { label: 'Appearance', icon: 'palette', run: () => void openSettings('appearance') },
-      { label: 'Recently deleted', icon: 'trash', run: () => void openSettings('profile') },
+      { label: 'Recently deleted', icon: 'trash', run: () => void openSettings('privacy', 'storage-and-backups') },
       { label: 'Archived chats', icon: 'archive', run: openArchived },
       {
         label: 'Toggle sidebar',

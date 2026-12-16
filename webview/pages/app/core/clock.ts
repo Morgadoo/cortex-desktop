@@ -13,7 +13,7 @@ export function greeting(name: string): string {
   return name ? `${part}, ${name}. Ready when you are` : `${part}. Ready when you are`;
 }
 
-/** The clock the user chose (Settings → General): undefined follows the system's language. */
+/** The clock the user chose (Settings → Appearance): undefined follows the system's language. */
 const clock = textPref('cortex.clock');
 
 export function clockHour12(): boolean | undefined {
