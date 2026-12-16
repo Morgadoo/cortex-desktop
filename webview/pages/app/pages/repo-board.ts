@@ -90,7 +90,7 @@ export class RepoBoardPage {
       size: 'sm',
       variant: 'subtle',
       icon: 'archive',
-      label: plural(archived, { one: 'Show the archived task', other: 'Show the {0} archived tasks' }),
+      label: archived ? plural(archived, { one: 'Show the archived task', other: 'Show the {0} archived tasks' }) : 'No archived tasks',
       disabled: archived === 0,
       onClick: () => {
         this.showArchived = !this.showArchived;
@@ -130,7 +130,8 @@ export class RepoBoardPage {
     const chat = task.conversations[0];
     const b = badge(activityOf(task, state.taskStatus));
     const at = lastActivity(task, state.taskSeen);
-    const changes = task.lastRun?.changes;
+    // A run that changed nothing shows no count: "0 files" says less than nothing.
+    const changes = task.lastRun?.changes?.files ? task.lastRun.changes : null;
     const open = () => chat && navigate({ kind: 'chat', id: chat });
     const changesBtn = button({
       size: 'sm',
@@ -158,12 +159,13 @@ export class RepoBoardPage {
           },
         },
       },
-      h('div', { class: 'board-card-head' }, h('span', { class: 'board-card-title no-translate', title: task.title }, task.title), taskBadge(task)),
+      h('div', { class: 'board-card-title no-translate', title: task.title }, task.title),
       h('div', { class: 'board-card-branch no-translate', title: task.branch }, icon('branch', 13), h('span', {}, task.branch)),
       task.pr ? prLine(task) : null,
       h(
         'div',
         { class: 'board-card-meta muted' },
+        taskBadge(task),
         at ? h('span', { class: 'board-card-time', title: new Date(at).toLocaleString() }, icon('clock', 13), activityLabel(at)) : null,
         changes
           ? h(

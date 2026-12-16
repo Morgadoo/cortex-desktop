@@ -3092,5 +3092,6 @@
  "Show the archived task": "{0, plural, one {Mostrar a tarefa arquivada} many {Mostrar as # tarefas arquivadas} other {Mostrar as # tarefas arquivadas}}",
  "The tasks in columns: queued, working, needs you, to review, done": "As tarefas em colunas: na fila, a trabalhar, precisa de ti, para rever, concluídas",
  "This repository is not listed": "Este repositório não está na lista",
- "One file": "{0, plural, one {# ficheiro} many {# ficheiros} other {# ficheiros}}"
+ "One file": "{0, plural, one {# ficheiro} many {# ficheiros} other {# ficheiros}}",
+ "No archived tasks": "Sem tarefas arquivadas"
 }

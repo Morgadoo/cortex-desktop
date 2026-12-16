@@ -3092,5 +3092,6 @@
  "Show the archived task": "{0, plural, zero {لا توجد مهام مؤرشفة} one {إظهار المهمة المؤرشفة} two {إظهار المهمتين المؤرشفتين} few {إظهار # مهام مؤرشفة} many {إظهار # مهمة مؤرشفة} other {إظهار # مهمة مؤرشفة}}",
  "The tasks in columns: queued, working, needs you, to review, done": "المهام في أعمدة: في الطابور، قيد العمل، تحتاج إليك، للمراجعة، منتهية",
  "This repository is not listed": "هذا المستودع ليس في القائمة",
- "One file": "{0, plural, zero {# ملف} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}"
+ "One file": "{0, plural, zero {# ملف} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}",
+ "No archived tasks": "لا توجد مهام مؤرشفة"
 }
