@@ -180,6 +180,13 @@ impl TurnState<'_> {
         self.get("tasks", &[], tasks::load)
     }
 
+    /// The folders approved for Code chats, as `load` (the host's) reads them from the profile's
+    /// settings. The profile is the one local profile, chosen once at start; before it is chosen
+    /// `load` reads nothing, and a value that read nothing is not kept.
+    pub(crate) fn code_folders(&self, load: impl FnOnce() -> Vec<PathBuf>) -> Arc<Vec<PathBuf>> {
+        self.get("code folders", &[], |_| load())
+    }
+
     /// The tools of the user's enabled OpenAPI servers.
     pub(crate) fn openapi_tools(&self) -> Arc<Vec<ChatTool>> {
         self.get("openapi tools", &[], openapi::tools)

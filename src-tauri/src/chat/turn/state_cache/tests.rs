@@ -389,3 +389,30 @@ fn search_indexes_follow_the_pages_and_facts_they_index() {
     memory::save(d, &m).unwrap();
     assert!(porto(&state));
 }
+
+#[test]
+fn code_folders_follow_the_profile_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("account.json");
+    let read = || -> Vec<std::path::PathBuf> {
+        cortex_store::settings_file::read_json::<Vec<std::path::PathBuf>>(
+            &settings,
+            cortex_store::settings_file::Storage::Plain,
+        )
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+    };
+    let cache = TurnStateCache::default();
+    let state = cache.at(dir.path());
+    assert!(state.code_folders(read).is_empty());
+    let (_, reads) = io_stats::files_read(|| state.code_folders(read));
+    assert!(reads.is_empty(), "read {reads:?} again");
+    write_json(&settings, &["/src/app"]).unwrap();
+    assert_eq!(*state.code_folders(read), [Path::new("/src/app")]);
+    // Before a profile is chosen the host reads nothing: that is asked again next time.
+    let other = tempfile::tempdir().unwrap();
+    let state = cache.at(other.path());
+    assert!(state.code_folders(Vec::new).is_empty());
+    assert_eq!(*state.code_folders(|| vec!["/x".into()]), [Path::new("/x")]);
+}

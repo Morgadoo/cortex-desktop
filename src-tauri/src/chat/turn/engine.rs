@@ -466,7 +466,7 @@ fn turn_scope(
         conversation,
         agent,
         task.as_ref(),
-        &host.code_folders(),
+        &state.code_folders(|| host.code_folders()),
         runtime,
     )
 }

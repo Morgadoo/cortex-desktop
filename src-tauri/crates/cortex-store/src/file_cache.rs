@@ -72,7 +72,8 @@ pub struct FileCache {
 impl FileCache {
     /// The value for `key`, made by `load` the first time and again whenever a file `load` read,
     /// or one of `folders` (or a folder below one), has changed since. `key` must name
-    /// everything `load` depends on besides files, such as the settings folder.
+    /// everything `load` depends on besides files, such as the settings folder. A load that
+    /// reads no file and names no folder is not kept.
     pub fn get_or_load<T: Send + Sync + 'static>(
         &self,
         key: &str,
@@ -89,6 +90,11 @@ impl FileCache {
         let (value, mut files) = crate::io_stats::record(load);
         files.extend(watched);
         let value = Arc::new(value);
+        // A value made without reading any file came from something else (a profile not yet
+        // chosen, say): nothing could tell when it goes stale, so it is not kept.
+        if files.is_empty() {
+            return value;
+        }
         self.lock().insert(
             id,
             Entry {
@@ -312,10 +318,25 @@ mod tests {
 
     #[test]
     fn values_of_other_types_or_keys_do_not_mix() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.json");
+        std::fs::write(&file, "x").unwrap();
+        // Each load reads the file, so each value is kept.
+        let read = |v| {
+            let _ = crate::at_rest::read(&file);
+            v
+        };
+        let cache = FileCache::default();
+        assert_eq!(*cache.get_or_load("k", &[], || read(1u32)), 1);
+        assert_eq!(*cache.get_or_load("k", &[], || "text"), "text");
+        assert_eq!(*cache.get_or_load("other", &[], || read(2u32)), 2);
+        assert_eq!(*cache.get_or_load("k", &[], || read(9u32)), 1);
+    }
+
+    #[test]
+    fn a_value_that_read_no_file_is_not_kept() {
         let cache = FileCache::default();
         assert_eq!(*cache.get_or_load("k", &[], || 1u32), 1);
-        assert_eq!(*cache.get_or_load("k", &[], || "text"), "text");
-        assert_eq!(*cache.get_or_load("other", &[], || 2u32), 2);
-        assert_eq!(*cache.get_or_load("k", &[], || 9u32), 1);
+        assert_eq!(*cache.get_or_load("k", &[], || 2u32), 2);
     }
 }
