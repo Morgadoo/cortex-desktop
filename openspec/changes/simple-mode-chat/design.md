@@ -47,7 +47,7 @@ In simple mode the row under an answer is the version switcher (when there are v
 
 The actions that opened a popover on their own button (translate, ⚡ actions, branch here) are split into an `open…(anchor, …)` function and the button that calls it with itself; the ⋯ menu calls the same function with the ⋯ button as anchor (`popover()` closes the ⋯ menu first). Bookmark becomes `toggleBookmark(turn, id)` used by both. Edit and fold act on `anchor.closest('.turn-assistant')`. Read aloud keeps its stop state on its button (`speech.ts`), so from the menu the real read-aloud button is put into the row, before the time, and clicked: the user then sees where to stop it.
 
-With the switch on, the row is today's icons.
+With the switch on, the row is today's icons. The ⚡ answer actions and their editor move from `turn-actions.ts` to a new `chat/answer-actions.ts` (layer: chat), which keeps `turn-actions.ts` under the 800-line limit of `measure-plan.py`.
 
 ### D4. Conversation menu: "Share or export ▸"
 

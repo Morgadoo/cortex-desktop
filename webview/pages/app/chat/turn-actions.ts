@@ -10,15 +10,15 @@ import { changed, navigate, state } from '../core/state';
 import { lineDiff } from '../canvas/changes';
 import { hostOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
-import { button, iconButton, modalHeader } from '../ui/ui';
-import { json, showAdvanced } from '../core/prefs';
+import { iconButton, modalHeader } from '../ui/ui';
+import { showAdvanced } from '../core/prefs';
 import { type EntryId, moreOf, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { viewCache } from './views';
-import { composer } from './composer/current';
 import { refreshConversations, regenerate } from './send';
 import { readAloudButton } from './speech';
+import { actionsButton, openAnswerActions } from './answer-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
@@ -218,135 +218,6 @@ function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
   );
   area.style.height = `${Math.min(520, Math.max(160, area.scrollHeight + 4))}px`;
   area.focus();
-}
-
-interface AnswerAction {
-  name: string;
-  prompt: string;
-}
-
-const DEFAULT_ANSWER_ACTIONS: AnswerAction[] = [
-  { name: 'Summarize', prompt: 'Summarize that answer in three short bullet points.' },
-  { name: 'Explain more simply', prompt: 'Explain that answer again in plain words, as to someone new to the subject.' },
-  { name: 'Make a checklist', prompt: 'Turn that answer into a checklist of concrete steps, as a Markdown task list.' },
-  { name: 'Find the weak points', prompt: 'What in that answer is most likely wrong, missing or oversimplified? Be specific.' },
-];
-
-/** The actions under each answer: the built-in ones until the user changes the list. */
-const answerActionsPref = json<AnswerAction[] | null>('cortex.answerActions', () => null);
-
-function answerActions(): AnswerAction[] {
-  const saved = answerActionsPref.get();
-  if (Array.isArray(saved)) return saved.filter((a) => a && typeof a.name === 'string' && typeof a.prompt === 'string');
-  return DEFAULT_ANSWER_ACTIONS;
-}
-
-function saveAnswerActions(actions: AnswerAction[]) {
-  if (!answerActionsPref.set(actions)) toast('The actions could not be saved.', 'error');
-}
-
-/** Edits the list of answer actions: a name and the prompt each one sends. */
-function editAnswerActions() {
-  void modal((close) => {
-    const rows = h('div', { class: 'action-rows' });
-    const addRow = (a: AnswerAction) => {
-      const name = h('input', { class: 'input', value: a.name, placeholder: 'Name' });
-      const prompt = h('textarea', { class: 'input textarea', rows: 2, placeholder: 'What to ask about the answer' });
-      prompt.value = a.prompt;
-      const row = h('div', { class: 'action-row' }, h('div', { class: 'action-fields' }, name, prompt), iconButton({ icon: 'trash', title: 'Remove', size: 'sm', onClick: () => row.remove() }));
-      rows.append(row);
-    };
-    answerActions().forEach(addRow);
-    const save = () => {
-      const list = [...rows.querySelectorAll('.action-row')]
-        .map((r) => ({ name: (r.querySelector('input') as HTMLInputElement).value.trim(), prompt: (r.querySelector('textarea') as HTMLTextAreaElement).value.trim() }))
-        .filter((a) => a.name && a.prompt);
-      saveAnswerActions(list);
-      close();
-      toast('Actions saved.');
-    };
-    return h(
-      'div',
-      { class: 'dialog-small wide' },
-      modalHeader('Answer actions', close, { flush: true }),
-      h('p', { class: 'muted small' }, 'Each action asks about the answer it is under, as a new message in the chat. Write {{answer}} to put the answer’s text in the prompt yourself.'),
-      rows,
-      h(
-        'div',
-        { class: 'dialog-actions' },
-        button({
-          variant: 'secondary',
-          icon: 'plus',
-          label: 'Add an action',
-          onClick: () => {
-            addRow({ name: '', prompt: '' });
-            const last = rows.lastElementChild;
-            last?.scrollIntoView({ block: 'nearest' });
-            last?.querySelector('input')?.focus();
-          },
-        }),
-        button({
-          variant: 'subtle',
-          label: 'Restore the built-in ones',
-          onClick: () => {
-            clear(rows);
-            DEFAULT_ANSWER_ACTIONS.forEach(addRow);
-          },
-        }),
-        h('span', { class: 'spacer' }),
-        button({ variant: 'secondary', label: 'Cancel', onClick: close }),
-        button({ variant: 'primary', label: 'Save', onClick: save })
-      )
-    );
-  });
-}
-
-/**
- * Actions on an answer (Open WebUI's message actions): prompts of your own about it, sent as the
- * next message. An earlier answer is quoted so the model knows which one is meant.
- */
-function actionsButton(turn: Turn, isLast: boolean): HTMLElement {
-  const b = h('button', { class: 'icon-btn small', title: 'Actions' }, icon('bolt', 16));
-  b.addEventListener('click', () => openAnswerActions(b, turn, isLast));
-  return b;
-}
-
-function openAnswerActions(anchor: HTMLElement, turn: Turn, isLast: boolean) {
-  const answer = textOf(turn.parts);
-  const run = (a: AnswerAction) => {
-    close();
-    const withAnswer = a.prompt.includes('{{answer}}');
-    const prompt = withAnswer ? a.prompt.split('{{answer}}').join(answer) : a.prompt;
-    if (!isLast && !withAnswer) composer.setQuote(answer.length > 1500 ? `${answer.slice(0, 1500)}…` : answer);
-    composer.setText(prompt);
-    void composer.submit();
-  };
-  const close = popover(
-    anchor,
-    h(
-      'div',
-      { class: 'menu' },
-      h('div', { class: 'menu-heading' }, 'Ask about this answer'),
-      ...answerActions().map((a) => h('button', { class: 'menu-item', title: a.prompt, on: { click: () => run(a) } }, icon('bolt', 15), h('span', {}, a.name))),
-      h('div', { class: 'menu-sep' }),
-      h(
-        'button',
-        {
-          class: 'menu-item',
-          on: {
-            click: () => {
-              close();
-              editAnswerActions();
-            },
-          },
-        },
-        icon('settings', 15),
-        h('span', {}, 'Edit actions…')
-      )
-    ),
-    'above',
-    { focus: true }
-  );
 }
 
 function translateButton(turn: Turn): HTMLElement {
