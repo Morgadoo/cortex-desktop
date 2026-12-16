@@ -10,9 +10,9 @@
 
 ## 2. Approvals in the page
 
-- [ ] 2.1 New `chat/approval-scope.ts` (`approvalsFor`, `waitingElsewhere`) and its test: a card of task A is not drawn in task B's view; requests with no conversation show anywhere; the pointer lists other conversations once each (design D2)
-- [ ] 2.2 `chat/approvals.ts`: `renderApprovals(conversationId)` answers with the view's id; `approvalPointer`; `core/api.ts` (`conversation_id`, `respondApproval`)
-- [ ] 2.3 `chat/chat-view.ts` and `chat/compare-view.ts` draw only their own; `shell/nav.ts` marks a waiting chat "Needs you"
+- [x] 2.1 New `chat/approval-scope.ts` (`approvalsFor`, `waitingElsewhere`) and its test: a card of task A is not drawn in task B's view; requests with no conversation show anywhere; the pointer lists other conversations once each (design D2)
+- [x] 2.2 `chat/approvals.ts`: `renderApprovals(conversationId)` answers with the view's id; `approvalPointer`; `core/api.ts` (`conversation_id`, `respondApproval`)
+- [x] 2.3 `chat/chat-view.ts` and `chat/compare-view.ts` draw only their own; `shell/nav.ts` marks a waiting chat "Needs you"
 
 ## 3. The Code header and mode labels
 

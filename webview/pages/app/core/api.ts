@@ -72,6 +72,8 @@ export type ApprovalMode = 'ask' | 'accept_edits' | 'plan' | 'auto';
 
 export interface ApprovalRequest {
   request_id: string;
+  /** The conversation whose turn asked; null for a call outside any conversation. */
+  conversation_id: string | null;
   connector_id: string | null;
   tool_name: string;
   input: unknown;
@@ -200,7 +202,8 @@ export const api = {
   deleteTask: (id: string) => call<Task[]>('chat_delete_task', { id }),
   runTask: (id: string) => call<void>('chat_run_task', { id }),
 
-  respondApproval: (requestId: string, approved: boolean, always = false) => call<void>('respond_tool_approval', { requestId, approved, always }),
+  /** Answers an approval from the view of `conversationId`; the backend refuses another conversation's request. */
+  respondApproval: (requestId: string, conversationId: string | null, approved: boolean, always = false) => call<void>('respond_tool_approval', { requestId, conversationId, approved, always }),
 
   connectors: () => call<ConnectorManifest[]>('get_tool_registry', {}),
   setConnectorEnabled: (connectorId: string, enabled: boolean) => call<void>('set_connector_enabled', { connectorId, enabled }),

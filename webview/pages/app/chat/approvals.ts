@@ -1,9 +1,15 @@
-/** The cards a turn waits on: a question for the user, and tool calls to approve. */
+/**
+ * The cards a turn waits on: a question for the user, and tool calls to approve. An approval card
+ * is drawn only in its own conversation's view (`approval-scope.ts`); other views show a pointer
+ * to the chat that waits.
+ */
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { changed, state, type LiveTurn } from '../core/state';
+import { plural } from '../core/plural';
+import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { CONNECTOR_LABELS, REQUESTS, humanize, toolLabel } from './tool-labels';
+import { approvalsFor, waitingElsewhere } from './approval-scope';
 
 export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
   const answer = (text: string) => {
@@ -41,16 +47,28 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
   return card;
 }
 
-export function renderApprovals(): HTMLElement | null {
-  const request = state.approvals[0];
+/**
+ * The first approval waiting in the view of `conversationId` (null: a view of no conversation).
+ * Its answer names that view's conversation, never the request's, so the backend refuses it if
+ * the card was somehow drawn in the wrong chat.
+ */
+export function renderApprovals(conversationId: string | null, unowned = true): HTMLElement | null {
+  const request = approvalsFor(state.approvals, conversationId, unowned)[0];
   if (!request) return null;
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
   const tool = toolLabel(fullName);
   const connector = CONNECTOR_LABELS[request.connector_id ?? ''] ?? humanize((request.connector_id ?? '').replace(/^mcp-/, ''));
   const asking = REQUESTS[fullName] ? `Allow ${REQUESTS[fullName]}?` : `Allow ${connector ? `${connector} to use ` : ''}${humanize(request.tool_name)}?`;
-  const respond = (approved: boolean, always = false) => {
-    void api.respondApproval(request.request_id, approved, always);
-    state.approvals.shift();
+  const respond = async (approved: boolean, always = false) => {
+    for (const b of card.querySelectorAll('button')) b.disabled = true;
+    try {
+      await api.respondApproval(request.request_id, conversationId, approved, always);
+    } catch {
+      // Already shown; the request still waits for its own chat.
+      for (const b of card.querySelectorAll('button')) b.disabled = false;
+      return;
+    }
+    state.approvals = state.approvals.filter((a) => a.request_id !== request.request_id);
     changed();
   };
   const reason =
@@ -61,9 +79,9 @@ export function renderApprovals(): HTMLElement | null {
         : request.reason
           ? h('p', { class: 'muted' }, `This conversation has read content from ${request.reason.sources.join(', ') || 'an untrusted source'}, so the call needs your approval.`)
           : null;
-  return h(
+  const card = h(
     'div',
-    { class: 'approval-card' },
+    { class: 'approval-card', 'data-conversation': request.conversation_id ?? '' },
     h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking)),
     reason,
     request.tool_name === 'start' && request.connector_id === 'terminal'
@@ -74,9 +92,37 @@ export function renderApprovals(): HTMLElement | null {
     h(
       'div',
       { class: 'dialog-actions' },
-      h('button', { class: 'btn btn-secondary', on: { click: () => respond(false) } }, 'Decline'),
-      h('button', { class: 'btn btn-secondary', on: { click: () => respond(true, true) } }, 'Always allow'),
-      h('button', { class: 'btn btn-primary', on: { click: () => respond(true) } }, 'Continue')
+      h('button', { class: 'btn btn-secondary', on: { click: () => void respond(false) } }, 'Decline'),
+      h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
+      h('button', { class: 'btn btn-primary', on: { click: () => void respond(true) } }, 'Continue')
     )
+  );
+  return card;
+}
+
+/** A chat's title for the pointer: its own words, never translated. */
+function chatTitle(id: string): string {
+  return state.conversations.find((c) => c.id === id)?.title || 'Untitled chat';
+}
+
+/**
+ * While other conversations wait for an approval, a line in this view that says which, with a
+ * way to go there: the card itself is drawn only in its own chat.
+ */
+export function approvalPointer(conversationId: string | null): HTMLElement | null {
+  const ids = waitingElsewhere(state.approvals, conversationId);
+  const first = ids[0];
+  if (!first) return null;
+  const title = chatTitle(first);
+  const text =
+    ids.length === 1
+      ? `${title} needs you: it is waiting for your approval.`
+      : plural(ids.length - 1, { one: '{1} and one other chat need you: they are waiting for your approval.', other: '{1} and {0} other chats need you: they are waiting for your approval.' }, title);
+  return h(
+    'div',
+    { class: 'approval-pointer', role: 'status' },
+    icon('shield', 15),
+    h('span', { class: 'grow' }, text),
+    h('button', { class: 'link-btn', title: title, on: { click: () => navigate({ kind: 'chat', id: first }) } }, 'Open')
   );
 }
