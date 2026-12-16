@@ -7,6 +7,7 @@ import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, popover, promptText, toast } from '../ui/overlay';
+import { switchInput } from '../ui/ui';
 import { navigate, state } from '../core/state';
 import { call, reported, shown } from '../core/call';
 import { openChatSettings } from './chat-settings';
@@ -42,7 +43,22 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
   const copyLink = () => item('link', 'Copy link', () => void navigator.clipboard.writeText(`cortex://chat/${id}`).then(() => toast('Link copied. It opens this chat in Cortex on this computer.')));
   const exportPdf = () => item('download', 'Print or save as PDF', () => void printConversation(id, title));
   const exportPng = () => item('image', 'Export as image', () => void exportImage(id));
-  const archived = state.conversations.find((c) => c.id === id)?.archived;
+  const row = state.conversations.find((c) => c.id === id);
+  const archived = row?.archived;
+  // In a project, whether its other chats may see this one (report 08 §4.3 point 6).
+  const shareWithProject = () => {
+    if (!row?.projectId) return [];
+    const toggle = switchInput(row.shareWithProject, async (on) => {
+      try {
+        await reported(api.updateConversation({ id, shareWithProject: on }));
+        await refreshConversations();
+        toast(on ? "The project's other chats can use this chat again." : "The project's other chats no longer see this chat.");
+      } catch {
+        toggle.checked = !on;
+      }
+    });
+    return [h('label', { class: 'menu-item static' }, icon('folder', 16), h('span', { class: 'grow' }, 'Share with the project'), toggle)];
+  };
   const entries: Record<EntryId<'conversation'>, () => HTMLElement[]> = {
     rename: () => [
       item('edit', 'Rename', async () => {
@@ -59,7 +75,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         await refreshConversations();
       }),
     ],
-    move: () => [item('folder', 'Move to project', () => void moveToProject(id))],
+    move: () => [item('folder', 'Move to project', () => void moveToProject(id)), ...shareWithProject()],
     branch: () => [
       item('branch', 'Branch into a new chat', async () => {
         const branch = await api.forkConversation(id);

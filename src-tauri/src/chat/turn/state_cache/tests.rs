@@ -49,7 +49,7 @@ fn projects_and_instructions_edited_in_the_app() {
                 tone: String::new(),
                 icon: String::new(),
                 library_id: None,
-                share_chats: false,
+                share_mode: store::ShareMode::Off,
             };
             store::save_projects(d, &[project]).unwrap();
         },

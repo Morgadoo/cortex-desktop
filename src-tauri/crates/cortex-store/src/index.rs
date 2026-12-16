@@ -15,14 +15,12 @@ use std::time::UNIX_EPOCH;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::store::{chat_dir, write_json, Conversation, ConversationSummary};
+use crate::store::{chat_dir, write_json, ChatCard, Conversation, ConversationSummary};
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 8;
+const INDEX_VERSION: u32 = 9;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
-/// Characters of the last answer kept per conversation for a project's digest.
-const EXCERPT_CHARS: usize = 400;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,10 +31,10 @@ struct Entry {
     summary: Option<ConversationSummary>,
     #[serde(default)]
     damaged: bool,
-    /// The start of the last answer, for a project's digest: kept here rather than in the
-    /// summary so the sidebar's rows do not carry it.
+    /// The chat's card, for the project's other chats: kept here rather than in the summary so
+    /// the sidebar's rows do not carry it.
     #[serde(default)]
-    excerpt: String,
+    card: Option<ChatCard>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -65,7 +63,8 @@ fn cache() -> std::sync::MutexGuard<'static, HashMap<PathBuf, IndexFile>> {
         .unwrap_or_else(|p| p.into_inner())
 }
 
-fn summarize(c: &Conversation) -> ConversationSummary {
+/// A conversation's sidebar row.
+pub fn summarize(c: &Conversation) -> ConversationSummary {
     ConversationSummary {
         archived: c.archived,
         tags: c.tags.clone(),
@@ -89,6 +88,7 @@ fn summarize(c: &Conversation) -> ConversationSummary {
         model: c.model.clone(),
         preview: preview(c),
         bookmarks: c.bookmarks.clone(),
+        share_with_project: c.share_with_project,
     }
 }
 
@@ -112,26 +112,6 @@ fn preview(c: &Conversation) -> String {
     } else {
         flat
     }
-}
-
-/// The start of the last answer with text in it, on one line: how the chat ended, for the
-/// project's other chats.
-fn answer_excerpt(c: &Conversation) -> String {
-    use rig_core::completion::message::{AssistantContent, Message};
-    let last = c.messages.iter().rev().find_map(|m| match m {
-        Message::Assistant(a) => a.content.iter().find_map(|x| match x {
-            AssistantContent::Text(t) if !t.text.trim().is_empty() => Some(t.text.as_str()),
-            _ => None,
-        }),
-        _ => None,
-    });
-    last.unwrap_or_default()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(EXCERPT_CHARS)
-        .collect()
 }
 
 /// What search reads: the title, then what was said, one message a line.
@@ -220,7 +200,7 @@ fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile
                     size: meta.len(),
                     summary: None,
                     damaged: false,
-                    excerpt: String::new(),
+                    card: None,
                 }
             }
             Some(c) => {
@@ -233,7 +213,7 @@ fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile
                     size: meta.len(),
                     summary: Some(summarize(&c)),
                     damaged: false,
-                    excerpt: answer_excerpt(&c),
+                    card: c.card.clone(),
                 }
             }
             None => {
@@ -245,7 +225,7 @@ fn synced<R>(config_dir: &Path, skip: Option<&str>, read: impl FnOnce(&IndexFile
                     size: meta.len(),
                     summary: None,
                     damaged: true,
-                    excerpt: String::new(),
+                    card: None,
                 }
             }
         };
@@ -295,20 +275,24 @@ fn sort_rows<T>(rows: &mut [T], summary: impl Fn(&T) -> &ConversationSummary) {
     });
 }
 
-/// The rows of a project's conversations other than `except`, in the sidebar's order, each with
-/// the start of its last answer. Reads no conversation that is unchanged since it was indexed,
-/// and never `except`.
-pub fn project_rows(
+/// The cards of a project's conversations other than `except` that share with the project, in
+/// the sidebar's order, each with its row. Reads no conversation that is unchanged since it was
+/// indexed, and never `except`.
+pub fn project_cards(
     config_dir: &Path,
     project_id: &str,
     except: &str,
-) -> Vec<(ConversationSummary, String)> {
-    let mut out: Vec<(ConversationSummary, String)> = synced(config_dir, Some(except), |index| {
+) -> Vec<(ConversationSummary, ChatCard)> {
+    let mut out: Vec<(ConversationSummary, ChatCard)> = synced(config_dir, Some(except), |index| {
         index
             .entries
             .values()
-            .filter_map(|e| Some((e.summary.clone()?, e.excerpt.clone())))
-            .filter(|(s, _)| s.project_id.as_deref() == Some(project_id) && s.id != except)
+            .filter_map(|e| Some((e.summary.clone()?, e.card.clone()?)))
+            .filter(|(s, _)| {
+                s.project_id.as_deref() == Some(project_id)
+                    && s.id != except
+                    && s.share_with_project
+            })
             .collect()
     });
     sort_rows(&mut out, |(s, _)| s);
@@ -508,7 +492,7 @@ mod tests {
         assert!(search(dir.path(), "douro", 10).is_empty());
     }
 
-    /// A project chat: one question and `answer`.
+    /// A project chat: one question and `answer`, with a card that says `answer`.
     fn project_chat(id: &str, project: &str, answer: &str) -> Conversation {
         let mut c = Conversation::new(id.into(), Some(project.into()), None);
         c.title = format!("Chat {id}");
@@ -516,32 +500,72 @@ mod tests {
             .push(rig_core::completion::Message::user("Where are we?"));
         c.messages
             .push(rig_core::completion::Message::assistant(answer));
+        c.card = Some(card(answer, 2));
         c
     }
 
-    #[test]
-    fn the_index_keeps_the_last_answer_excerpt() {
-        let dir = tempfile::tempdir().unwrap();
-        let long = format!("First   line\n\n{}", "word ".repeat(200));
-        save_conversation(dir.path(), &project_chat("a", "p", &long)).unwrap();
-        let rows = project_rows(dir.path(), "p", "other");
-        assert_eq!(rows.len(), 1);
-        let excerpt = &rows[0].1;
-        assert!(excerpt.starts_with("First line word word"));
-        assert_eq!(excerpt.chars().count(), EXCERPT_CHARS);
-        // A later answer replaces it once the chat is saved again.
-        let mut c = project_chat("a", "p", &long);
-        c.messages
-            .push(rig_core::completion::Message::assistant("Done now."));
-        save_conversation(dir.path(), &c).unwrap();
-        assert_eq!(project_rows(dir.path(), "p", "other")[0].1, "Done now.");
-        // And it survives the index being read back from disk.
-        cache().remove(dir.path());
-        assert_eq!(project_rows(dir.path(), "p", "other")[0].1, "Done now.");
+    fn card(found: &str, covers_upto: usize) -> ChatCard {
+        ChatCard {
+            topic: "Where we are".into(),
+            found: vec![crate::store::CardItem {
+                text: found.into(),
+                messages: vec![1],
+            }],
+            covers_upto,
+            ..ChatCard::default()
+        }
     }
 
     #[test]
-    fn project_digest_reads_no_conversation_file() {
+    fn the_index_keeps_the_card() {
+        let dir = tempfile::tempdir().unwrap();
+        save_conversation(dir.path(), &project_chat("a", "p", "In Alfama.")).unwrap();
+        let rows = project_cards(dir.path(), "p", "other");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1.found[0].text, "In Alfama.");
+        // A later card replaces it once the chat is saved again.
+        let mut c = project_chat("a", "p", "In Alfama.");
+        c.messages
+            .push(rig_core::completion::Message::assistant("Done now."));
+        c.card = Some(card("Done now.", 3));
+        save_conversation(dir.path(), &c).unwrap();
+        assert_eq!(
+            project_cards(dir.path(), "p", "other")[0].1.found[0].text,
+            "Done now."
+        );
+        // And it survives the index being read back from disk.
+        cache().remove(dir.path());
+        assert_eq!(project_cards(dir.path(), "p", "other")[0].1.covers_upto, 3);
+    }
+
+    #[test]
+    fn a_chat_that_does_not_share_or_has_no_card_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut private = project_chat("private", "p", "Secret.");
+        private.share_with_project = false;
+        save_conversation(dir.path(), &private).unwrap();
+        let mut bare = project_chat("bare", "p", "No card.");
+        bare.card = None;
+        save_conversation(dir.path(), &bare).unwrap();
+        save_conversation(dir.path(), &project_chat("shared", "p", "Shared.")).unwrap();
+        let ids: Vec<String> = project_cards(dir.path(), "p", "me")
+            .into_iter()
+            .map(|(s, _)| s.id)
+            .collect();
+        assert_eq!(ids, vec!["shared".to_string()]);
+        // The sidebar knows the switch, for the chat's menu.
+        let listed = list(dir.path());
+        assert!(
+            !listed
+                .iter()
+                .find(|c| c.id == "private")
+                .unwrap()
+                .share_with_project
+        );
+    }
+
+    #[test]
+    fn project_cards_read_no_conversation_file() {
         let dir = tempfile::tempdir().unwrap();
         for k in 0..8 {
             let id = format!("chat-{k}");
@@ -550,30 +574,34 @@ mod tests {
         }
         save_conversation(dir.path(), &project_chat("elsewhere", "q", "Not this one.")).unwrap();
         save_conversation(dir.path(), &project_chat("me", "p", "My own.")).unwrap();
-        let first = crate::store::project_digest(dir.path(), "p", "me").unwrap();
-        assert_eq!(first.lines().count(), 8);
-        assert!(first.contains("\"Chat chat-3\"") && first.contains("): Answer 3."));
-        assert!(!first.contains("My own.") && !first.contains("Not this one."));
-        // The chat asking was just saved by its turn: it is not read to build its own digest.
+        let texts = |rows: Vec<(ConversationSummary, ChatCard)>| -> Vec<String> {
+            rows.into_iter()
+                .map(|(_, c)| c.found[0].text.clone())
+                .collect()
+        };
+        let first = texts(project_cards(dir.path(), "p", "me"));
+        assert_eq!(first.len(), 8);
+        assert!(first.contains(&"Answer 3.".to_string()));
+        assert!(
+            !first.contains(&"My own.".to_string())
+                && !first.contains(&"Not this one.".to_string())
+        );
+        // The chat asking was just saved by its turn: it is not read to gather its siblings.
         let mut me = project_chat("me", "p", "My own.");
         me.messages
             .push(rig_core::completion::Message::user("And now?"));
         save_conversation(dir.path(), &me).unwrap();
         let (again, reads) =
-            crate::io_stats::files_read(|| crate::store::project_digest(dir.path(), "p", "me"));
-        assert_eq!(again.as_deref(), Some(first.as_str()));
+            crate::io_stats::files_read(|| texts(project_cards(dir.path(), "p", "me")));
+        assert_eq!(again, first);
         assert!(reads.is_empty(), "read {reads:?}");
-        // Another chat that answered since is read once, and its new answer shows.
+        // Another chat with a new card since is read once, and its new card shows.
         let mut other = project_chat("chat-2", "p", "Answer 2.");
-        other
-            .messages
-            .push(rig_core::completion::Message::assistant(
-                "Answer 2, revised.",
-            ));
+        other.card = Some(card("Answer 2, revised.", 2));
         save_conversation(dir.path(), &other).unwrap();
-        let (digest, reads) =
-            crate::io_stats::files_read(|| crate::store::project_digest(dir.path(), "p", "me"));
-        assert!(digest.unwrap().contains("Answer 2, revised."));
+        let (cards, reads) =
+            crate::io_stats::files_read(|| texts(project_cards(dir.path(), "p", "me")));
+        assert!(cards.contains(&"Answer 2, revised.".to_string()));
         assert_eq!(reads.len(), 1, "read {reads:?}");
         // The sidebar's listing still brings the skipped chat up to date.
         let listed = list(dir.path());

@@ -15,7 +15,7 @@ import { button, emptyState, pageHeader } from '../ui/ui';
 export async function newProject() {
   const name = await promptText('New project', '', 'Project name');
   if (!name) return;
-  const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, shareChats: true };
+  const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, shareMode: 'cards' as const };
   state.projects = await api.saveProject(project);
   changed();
   openProject(project.id);

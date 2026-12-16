@@ -174,7 +174,7 @@ async fn a_setting_changed_between_turns_changes_the_tools() {
 }
 
 #[tokio::test]
-async fn the_digest_shows_another_chat_s_latest_answer() {
+async fn the_prompt_shows_another_chat_s_latest_card() {
     let (host, model) = host_with_chat(2, Some("p1"));
     let d = host.dir.path();
     let project = Project {
@@ -184,13 +184,14 @@ async fn the_digest_shows_another_chat_s_latest_answer() {
         tone: String::new(),
         icon: String::new(),
         library_id: None,
-        share_chats: true,
+        share_mode: store::ShareMode::Cards,
     };
     store::save_projects(d, &[project]).unwrap();
     let mut other = Conversation::new("chat-2".into(), Some("p1".into()), None);
     other.title = "Tomatoes".into();
     other.messages.push(Message::user("When do I plant?"));
     other.messages.push(Message::assistant("Plant in April."));
+    other.card = crate::chat::chat_cards::extract(&other);
     store::save_conversation(d, &other).unwrap();
     assert!(turn_in(&host, &model, "Hi")
         .await
@@ -200,6 +201,7 @@ async fn the_digest_shows_another_chat_s_latest_answer() {
     other
         .messages
         .push(Message::assistant("Peppers wait for May."));
+    other.card = crate::chat::chat_cards::extract(&other);
     store::save_conversation(d, &other).unwrap();
     let second = turn_in(&host, &model, "Hi").await;
     assert!(second.system.contains("Peppers wait for May."));

@@ -90,6 +90,9 @@ pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Resu
     if let Some(project_id) = update.project_id {
         conversation.project_id = project_id;
     }
+    if let Some(share) = update.share_with_project {
+        conversation.share_with_project = share;
+    }
     if let Some((index, rating)) = update.rating {
         conversation.ratings.retain(|(i, _)| *i != index);
         if rating != 0 {

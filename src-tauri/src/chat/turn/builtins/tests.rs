@@ -311,3 +311,34 @@ async fn earlier_chats_are_found_and_read() {
             .is_error
     );
 }
+
+#[tokio::test]
+async fn a_chat_kept_out_of_its_project_is_not_found_or_read() {
+    use rig_core::completion::Message;
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = crate::chat::store::Conversation::new("c1".into(), Some("trip".into()), None);
+    c.title = "Alojamento".into();
+    c.messages = vec![
+        Message::user("Ficamos em Alfama."),
+        Message::assistant("Combinado."),
+    ];
+    c.share_with_project = false;
+    crate::chat::store::save_conversation(dir.path(), &c).unwrap();
+    let found = run(dir.path(), SEARCH_CHATS, &json!({"query": "Alfama"})).await;
+    assert!(!found.text.contains("\"c1\""), "{}", found.text);
+    assert!(
+        run(dir.path(), READ_CHAT, &json!({"id": "c1"}))
+            .await
+            .is_error
+    );
+    // Shared again, both find it.
+    c.share_with_project = true;
+    crate::chat::store::save_conversation(dir.path(), &c).unwrap();
+    let found = run(dir.path(), SEARCH_CHATS, &json!({"query": "Alfama"})).await;
+    assert!(found.text.contains("\"c1\""), "{}", found.text);
+    assert!(
+        !run(dir.path(), READ_CHAT, &json!({"id": "c1"}))
+            .await
+            .is_error
+    );
+}

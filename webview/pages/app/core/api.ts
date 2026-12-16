@@ -147,7 +147,7 @@ export const api = {
   }) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() } }),
   cancel: (conversationId: string) => call<boolean>('chat_cancel', { conversationId }),
   answer: (callId: string, answer: string) => call<boolean>('chat_answer', { callId, answer }),
-  updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [number, number]; archived?: boolean; tags?: string[] }) =>
+  updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [number, number]; archived?: boolean; tags?: string[]; shareWithProject?: boolean }) =>
     call<void>('chat_set_conversation', { update }),
   selectVersion: (id: string, from: number, index: number) => call<void>('chat_select_version', { id, from, index }),
   steer: (conversationId: string, text: string) => call<boolean>('chat_steer', { conversationId, text }),

@@ -114,6 +114,9 @@ pub struct UpdateConversation {
     /// `(turn index, -1 | 0 | 1)`.
     #[serde(default)]
     pub rating: Option<(usize, i8)>,
+    /// Whether the project's other chats may see this one.
+    #[serde(default)]
+    pub share_with_project: Option<bool>,
 }
 
 /// `Option<Option<T>>` that tells a missing field from an explicit `null`.

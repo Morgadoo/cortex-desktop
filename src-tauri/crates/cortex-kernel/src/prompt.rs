@@ -39,7 +39,8 @@ pub struct Prompt {
     sections: Vec<Section>,
 }
 
-fn tokens(text: &str) -> u64 {
+/// A text's size in tokens as the context view counts them: four bytes a token.
+pub fn tokens(text: &str) -> u64 {
     text.len() as u64 / 4
 }
 

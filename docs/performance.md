@@ -102,6 +102,8 @@ The "After R1.2" rows are the same test and method on `feat/turn-state-cache` (t
 ce073ab, the busy row one commit earlier, while other builds used the machine). A later turn of
 an unchanged chat reads no state file: 0, against 135. The first turn reads fewer files too
 (107), as the project digest comes from the conversation index instead of 8 conversation files.
+Since R4.2 the sibling chats' cards take the digest's place and come from the same index, so
+they too open no sibling conversation file.
 The prompt is the same as before the change: the branch base (ac27a95, after R1.4) also gives
 75,920 chars, with 145 reads in the first turn and 136 in later ones. The time left is ranking
 (BM25 over the cached indexes), the prompt itself and the tool list; see the turn-state-cache

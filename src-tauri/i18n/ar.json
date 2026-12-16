@@ -3158,5 +3158,8 @@
  "The facts could not be read": "تعذّرت قراءة المعلومات",
  "This project does not have a notebook yet. Write what every chat should know in the instructions above.": "ليس لهذا المشروع دفتر بعد. اكتب في التعليمات أعلاه ما يجب أن تعرفه كل محادثة.",
  "This project no longer exists": "لم يعد هذا المشروع موجودًا",
- "Try again in a moment.": "حاول مرة أخرى بعد قليل."
+ "Try again in a moment.": "حاول مرة أخرى بعد قليل.",
+ "Share with the project": "المشاركة مع المشروع",
+ "The project's other chats can use this chat again.": "يمكن لمحادثات المشروع الأخرى استخدام هذه المحادثة مجددًا.",
+ "The project's other chats no longer see this chat.": "لم تعد محادثات المشروع الأخرى ترى هذه المحادثة."
 }

@@ -3158,5 +3158,8 @@
  "The facts could not be read": "Die Fakten konnten nicht gelesen werden",
  "This project does not have a notebook yet. Write what every chat should know in the instructions above.": "Dieses Projekt hat noch kein Notizbuch. Schreib oben in die Anweisungen, was jeder Chat wissen soll.",
  "This project no longer exists": "Dieses Projekt gibt es nicht mehr",
- "Try again in a moment.": "Versuch es gleich noch einmal."
+ "Try again in a moment.": "Versuch es gleich noch einmal.",
+ "Share with the project": "Mit dem Projekt teilen",
+ "The project's other chats can use this chat again.": "Die anderen Chats des Projekts können diesen Chat wieder nutzen.",
+ "The project's other chats no longer see this chat.": "Die anderen Chats des Projekts sehen diesen Chat nicht mehr."
 }
