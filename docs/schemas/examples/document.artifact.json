@@ -1,0 +1,125 @@
+{
+  "$schema": "urn:cortex:schema:artifact-envelope:1",
+  "schemaVersion": 1,
+  "id": "01a27e4d-64b8-73cc-a3fa-52b87b4cc1d0",
+  "type": "document",
+  "subtype": "report",
+  "title": "Conformidade com o Regulamento da IA: obrigações para 2027",
+  "description": "O que a loja tem de fazer até agosto de 2027, com o calendário das obrigações.",
+  "language": "pt-PT",
+  "tags": [
+    "conformidade",
+    "2027",
+    "topic:legislacao-de-ia"
+  ],
+  "source": {
+    "path": "source/document.md",
+    "format": "markdown",
+    "mediaType": "text/markdown",
+    "encoding": "utf-8"
+  },
+  "assets": [
+    {
+      "path": "assets/calendario-obrigacoes.svg",
+      "mediaType": "image/svg+xml"
+    }
+  ],
+  "head": "01a27e5e-50c0-7e69-8d31-e2fc06102172",
+  "versions": [
+    {
+      "id": "01a27e4d-64b8-716f-b39d-6976ea7a8eba",
+      "created": "2026-12-16T10:02:11Z",
+      "contentHash": "sha256:61081d9941fbc2246b2615bc9ddaa0104038d092369b1a81c5285f302ae4bbbd",
+      "parents": [],
+      "author": {
+        "id": "agent:conformidade",
+        "model": "model:sonnet-5.5",
+        "onBehalfOf": "user:local"
+      },
+      "message": "Primeira versão"
+    },
+    {
+      "id": "01a27e5e-50c0-7e69-8d31-e2fc06102172",
+      "created": "2026-12-16T10:20:40Z",
+      "contentHash": "sha256:5c00a7f138dc88db355f881435e6f3548470fdd46b33b453626c7f7e0f9afe60",
+      "parents": [
+        "01a27e4d-64b8-716f-b39d-6976ea7a8eba"
+      ],
+      "author": {
+        "id": "user:local"
+      },
+      "message": "Corrigi o calendário"
+    }
+  ],
+  "versioning": "store",
+  "provenance": {
+    "createdBy": {
+      "id": "agent:conformidade",
+      "model": "model:sonnet-5.5",
+      "onBehalfOf": "user:local"
+    },
+    "origin": {
+      "chatId": "c-71f0a2",
+      "projectId": "p-loja",
+      "agentRunId": "run-88a1c4"
+    },
+    "derivedFrom": [
+      {
+        "artifactId": "01a27a93-3f00-7b5a-a970-74c454a06320",
+        "versionId": "01a27a9e-b498-7e5e-976c-cdbb09c9d992",
+        "contentHash": "sha256:e4e5bb834f342b94cc70f47fc937371f02e94803b6d3878ca8768f5ed54426ac",
+        "relation": "summarized",
+        "tool": "model:sonnet-5.5"
+      }
+    ],
+    "sources": [
+      {
+        "kind": "web",
+        "ref": "http://data.europa.eu/eli/reg/2024/1689/oj",
+        "hash": "sha256:ead109e1bac435e91164c90c134535b50198b2cba4485aaeccd76417e2af7672",
+        "retrievedAt": "2026-12-10T09:14:03Z",
+        "sourceId": "01a25f3b-2b78-71cf-a794-ba4200b839c5"
+      },
+      {
+        "kind": "file",
+        "ref": "upload:inventario-sistemas-ia.xlsx",
+        "hash": "sha256:1b20aa184aaba74bd5d89dc0ef111a8f0b4b40d28e53bd5607e4eaa80a916e8e"
+      }
+    ],
+    "aiGenerated": "assisted"
+  },
+  "owner": "user:local",
+  "projectId": "p-loja",
+  "visibility": "project",
+  "permissions": [
+    {
+      "who": "group:juridico",
+      "can": "edit"
+    }
+  ],
+  "classification": "internal",
+  "retention": {
+    "policy": "default"
+  },
+  "license": "CC-BY-4.0",
+  "createdAt": "2026-12-16T10:02:11Z",
+  "modifiedAt": "2026-12-16T10:25:00Z",
+  "render": {
+    "renderer": "markdown",
+    "theme": "org:relatorio"
+  },
+  "exports": [
+    {
+      "format": "docx",
+      "path": "exports/conformidade-regulamento-ia.docx",
+      "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "fromVersion": "01a27e5e-50c0-7e69-8d31-e2fc06102172",
+      "contentHash": "sha256:a202f7d251ddbbc8cd1a44b4a0dad4f91552b11fb8d86e5420ddcbdac9b8bf46",
+      "tool": "docx-rs 0.4",
+      "created": "2026-12-16T10:25:00Z"
+    }
+  ],
+  "extensions": {
+    "org:costCenter": "CC-104"
+  }
+}
