@@ -17,6 +17,8 @@ export type View =
   | { kind: 'agent'; id: string }
   | { kind: 'chat'; id: string }
   | { kind: 'compare'; prompt: string; columns: { id: string; model: string }[] }
+  // A repository's task board (`pages/repo-board.ts`).
+  | { kind: 'board'; repoId: string }
   // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` by the
   // Library only: the tab it opens at.
   | { kind: 'page'; page: Page; group?: ConnectionGroup; tab?: LibraryTab };
@@ -105,6 +107,8 @@ export const state = {
   codeTasks: [] as CodeTask[],
   /** Each code task's status, by task id, as the backend last said (`chat://code-task`). */
   taskStatus: new Map<string, TaskActivity>(),
+  /** When this window last received each code task's status, by task id: the board's last activity. */
+  taskSeen: new Map<string, number>(),
   history: [] as View[],
   future: [] as View[],
 };

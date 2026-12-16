@@ -149,6 +149,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       h('strong', { class: 'no-translate' }, repo.name),
       h('span', { class: 'muted code-repo-path no-translate', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
       h('span', { class: 'grow' }),
+      button({ size: 'sm', variant: 'subtle', icon: 'columns', label: 'Board', title: 'The tasks in columns: queued, working, needs you, to review, done', onClick: () => navigate({ kind: 'board', repoId: repo.id }) }),
       button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, refresh) }),
       iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
     ),
@@ -185,6 +186,11 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
     taskBadge(task)
   );
   open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
+  return h('div', { class: `code-task ${task.state}` }, open, taskActions(task, refresh));
+}
+
+/** A task's actions for its state: Restore and Forget (orphan), Restore (archived), Clean up (merged), Archive. Shared with the board. */
+export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLButtonElement[] {
   const restore = button({
     size: 'sm',
     variant: 'subtle',
@@ -232,8 +238,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
       await refresh();
     },
   });
-  const actions = task.state === 'orphan' ? [restore, forget] : task.state === 'archived' ? [restore] : task.merged ? [cleanUp, archive] : [archive];
-  return h('div', { class: `code-task ${task.state}` }, open, actions);
+  return task.state === 'orphan' ? [restore, forget] : task.state === 'archived' ? [restore] : task.merged ? [cleanUp, archive] : [archive];
 }
 
 /** Adds the repository at `dir`, a folder approved or just picked; the backend checks which. */

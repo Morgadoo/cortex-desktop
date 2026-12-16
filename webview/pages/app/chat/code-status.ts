@@ -121,12 +121,17 @@ export function setCodeTasks(repos: Repo[], tasks: CodeTask[], statuses?: CodeTa
 
 /**
  * A status the backend sent; true when the caller should reload the tasks: the task is not known
- * yet, or the status is about its pull request, merge or worktree, which its record holds.
+ * yet, or the status is about its pull request, merge or worktree, which its record holds. The
+ * last run it carries (with its change count) replaces the task's; none means unchanged (a
+ * queue position), never erased.
  */
-export function applyTaskStatus(status: CodeTaskStatus): boolean {
+export function applyTaskStatus(status: CodeTaskStatus, now: number = Date.now()): boolean {
   state.taskStatus.set(status.taskId, status.activity);
+  state.taskSeen.set(status.taskId, now);
+  const task = state.codeTasks.find((t) => t.id === status.taskId);
+  if (task && status.lastRun) task.lastRun = status.lastRun;
   changed();
-  if (!state.codeTasks.some((t) => t.id === status.taskId)) return true;
+  if (!task) return true;
   switch (status.activity.kind) {
     case 'prOpen':
     case 'merged':

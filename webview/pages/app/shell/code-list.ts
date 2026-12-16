@@ -53,10 +53,11 @@ function taskRow(task: CodeTask): HTMLElement[] {
 function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
   const { repo, active, archived } = group;
   const count = active.length;
-  const head = h(
+  const boardOpen = state.view.kind === 'board' && state.view.repoId === repo.id;
+  const fold = h(
     'button',
     {
-      class: 'conv-link code-repo-row',
+      class: `conv-link code-repo-row${boardOpen ? ' active' : ''}`,
       'aria-expanded': folded ? 'false' : 'true',
       title: repo.path,
       on: { click: () => toggleFolded(repo.id) },
@@ -65,6 +66,13 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
     h('span', { class: 'conv-title no-translate' }, repo.name),
     h('span', { class: 'code-repo-count app-text', title: plural(count, { one: 'One active task', other: '{0} active tasks' }) }, String(count))
   );
+  // Beside the header, not in it: a button cannot hold another, and the header's text is the user's.
+  const board = h(
+    'button',
+    { class: `icon-btn tiny code-repo-board${boardOpen ? ' active' : ''}`, title: 'Task board', 'aria-label': 'Task board', 'aria-current': boardOpen ? 'page' : undefined, on: { click: () => navigate({ kind: 'board', repoId: repo.id }) } },
+    icon('columns', 14)
+  );
+  const head = h('div', { class: 'code-repo-line' }, fold, board);
   if (folded) return [head];
   const out: HTMLElement[] = [head];
   for (const task of active) out.push(...taskRow(task));

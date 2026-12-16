@@ -1,0 +1,33 @@
+/* A repository's task board (pages/repo-board.ts): five columns of cards, wider than the usual page. */
+.page.repo-board-page{max-width:none;padding:32px 28px 28px}
+.repo-board{display:grid;grid-template-columns:repeat(5,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto;padding-bottom:6px}
+.board-column{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg-elevated)}
+.board-column-head{display:flex;align-items:center;gap:8px;margin:0 2px;font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text-secondary)}
+.board-column.working .board-column-head{color:var(--accent-strong)}
+.board-column.needsYou .board-column-head{color:var(--warning)}
+.board-column.toReview .board-column-head{color:var(--success)}
+.board-count{margin-left:auto;min-width:20px;padding:0 6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--text-secondary) 14%,transparent);color:var(--text-secondary);font-size:var(--fs-2xs);text-align:center}
+.board-cards{display:flex;flex-direction:column;gap:8px}
+.board-empty{margin:4px 2px;font-size:var(--fs-sm)}
+.board-card{display:flex;flex-direction:column;gap:6px;padding:10px 10px 8px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg);cursor:pointer;min-width:0;transition:border-color var(--dur-fast) var(--ease)}
+.board-card:hover{border-color:var(--border-strong)}
+.board-card:focus-visible{outline:none;box-shadow:var(--focus-ring);border-color:var(--accent);border-radius:var(--radius-md)}
+.board-card.archived{opacity:.75}
+.board-card-head{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.board-card-title{flex:1;min-width:0;font-weight:var(--fw-medium);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.board-card-head .task-badge{margin-left:0}
+.board-card-branch,.board-card-pr{display:flex;align-items:center;gap:5px;min-width:0;font-size:var(--fs-xs);color:var(--text-secondary)}
+.board-card-branch span{font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board-card-branch svg,.board-card-pr svg,.board-card-time svg{flex:none}
+.board-card-pr.failed{color:var(--status-failed)}
+.board-card-pr.running{color:var(--status-pending)}
+.board-card-pr.passed{color:var(--status-ok-text)}
+.board-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:var(--fs-xs)}
+.board-card-time,.board-card-changes{display:inline-flex;align-items:center;gap:5px}
+.board-add{color:var(--diff-added);font-family:var(--font-mono)}
+.board-del{color:var(--diff-removed);font-family:var(--font-mono)}
+.board-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:2px}
+/* The sidebar's repository header with its board button beside it (shell/code-list.ts). */
+.code-repo-line{display:flex;align-items:center;gap:2px}
+.code-repo-line .code-repo-row{flex:1;min-width:0}
+.code-repo-board{flex:none;color:var(--text-secondary)}
