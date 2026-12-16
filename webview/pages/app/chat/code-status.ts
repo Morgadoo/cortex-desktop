@@ -2,12 +2,13 @@
  * A code task's status as the page shows it: the statuses the backend works out
  * (`chat_task_states`, then `chat://code-task` as they change) kept in the state with the
  * repositories and tasks, and the badge that shows one (A trabalhar, Precisa de ti, Para rever,
- * Inativa, Arquivada, or queued with its place), and the grouping of tasks by repository the
+ * Inativa, Arquivada, queued with its place, and R3.8's PR aberto, CI a correr / a falhar /
+ * passou, Integrada and Órfã), and the grouping of tasks by repository the
  * sidebar draws. Shared by the sidebar and the Code home; no window is needed but for the badge.
  */
 import { api } from '../core/api';
 import { call, shown } from '../core/call';
-import type { CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity } from '../core/generated/ipc';
+import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity } from '../core/generated/ipc';
 import { changed, state } from '../core/state';
 import { h } from '../ui/h';
 
@@ -16,7 +17,7 @@ type CodeChat = Pick<ConversationSummary, 'id' | 'archived' | 'projectId' | 'age
 
 export interface RepoGroup {
   repo: Repo;
-  /** Its active tasks, newest first. */
+  /** Its tasks that are not archived (orphans included: they need the user), newest first. */
   active: CodeTask[];
   archived: CodeTask[];
 }
@@ -32,7 +33,7 @@ export function groupCodeList<C extends CodeChat>(repos: readonly Repo[], tasks:
   const newest = (a: CodeTask, b: CodeTask) => b.createdAt.localeCompare(a.createdAt);
   const groups = repos.map((repo) => {
     const mine = tasks.filter((t) => t.repoId === repo.id);
-    return { repo, active: mine.filter((t) => t.state === 'active').sort(newest), archived: mine.filter((t) => t.state === 'archived').sort(newest) };
+    return { repo, active: mine.filter((t) => t.state !== 'archived').sort(newest), archived: mine.filter((t) => t.state === 'archived').sort(newest) };
   });
   const loose = conversations.filter((c) => !c.archived && !c.projectId && !c.agentId && Boolean(c.workdir) && !(c.codeTaskId && known.has(c.codeTaskId)));
   return { groups, loose };
@@ -46,17 +47,28 @@ export function activityOf(task: CodeTask, statuses: ReadonlyMap<string, TaskAct
   const told = statuses.get(task.id);
   if (told) return told;
   if (task.state === 'archived') return { kind: 'archived' };
-  switch (task.lastRun?.end) {
-    case 'changes':
-      return { kind: 'toReview' };
-    case 'failed':
-      return { kind: 'needsYou', reason: 'failed' };
-    default:
-      return { kind: 'idle' };
-  }
+  if (task.state === 'orphan') return { kind: 'orphan' };
+  if (task.merged) return { kind: 'merged' };
+  if (task.lastRun?.end === 'failed') return { kind: 'needsYou', reason: 'failed' };
+  if (task.pr && (task.pr.state === 'open' || task.pr.state === 'draft')) return { kind: 'prOpen', ci: task.pr.ci };
+  return task.lastRun?.end === 'changes' ? { kind: 'toReview' } : { kind: 'idle' };
 }
 
-export type BadgeTone = 'queued' | 'running' | 'needs' | 'review' | 'idle';
+export type BadgeTone = 'queued' | 'running' | 'needs' | 'review' | 'idle' | 'pr' | 'merged';
+
+/** An open pull request's badge, by its CI. */
+function prBadge(ci: CiState): { label: string; title: string; tone: BadgeTone } {
+  switch (ci) {
+    case 'running':
+      return { label: 'CI running', title: 'Its pull request is open and its checks are running.', tone: 'queued' };
+    case 'failing':
+      return { label: 'CI failing', title: 'A check of its pull request failed. "Fix CI" sends the failure to the agent.', tone: 'needs' };
+    case 'passing':
+      return { label: 'CI passed', title: 'Its pull request is open and every check passed.', tone: 'review' };
+    case 'none':
+      return { label: 'PR open', title: 'Its pull request is open.', tone: 'pr' };
+  }
+}
 
 /** How a status reads on its badge: a short label, a sentence for the tooltip, and its colour. */
 export function badge(activity: TaskActivity): { label: string; title: string; tone: BadgeTone } {
@@ -77,6 +89,12 @@ export function badge(activity: TaskActivity): { label: string; title: string; t
       return { label: 'Inactive', title: 'Nothing is running in this task.', tone: 'idle' };
     case 'archived':
       return { label: 'Archived task', title: 'Its branch stays in the repository; restore it from the Code home.', tone: 'idle' };
+    case 'prOpen':
+      return prBadge(activity.ci);
+    case 'merged':
+      return { label: 'Merged', title: 'Its branch is merged. Clean it up to remove its worktree and branch.', tone: 'merged' };
+    case 'orphan':
+      return { label: 'Orphaned', title: 'Its worktree is gone. Restore it from its branch, or forget the task.', tone: 'needs' };
   }
 }
 
@@ -101,11 +119,15 @@ export function setCodeTasks(repos: Repo[], tasks: CodeTask[], statuses?: CodeTa
   changed();
 }
 
-/** A status the backend sent; true when the task is not known yet, so the caller reloads. */
+/**
+ * A status the backend sent; true when the caller should reload the tasks: the task is not known
+ * yet, or the status is about its pull request, merge or worktree, which its record holds.
+ */
 export function applyTaskStatus(status: CodeTaskStatus): boolean {
   state.taskStatus.set(status.taskId, status.activity);
   changed();
-  return !state.codeTasks.some((t) => t.id === status.taskId);
+  const recorded: TaskActivity['kind'][] = ['prOpen', 'merged', 'orphan', 'archived'];
+  return !state.codeTasks.some((t) => t.id === status.taskId) || recorded.includes(status.activity.kind);
 }
 
 /** Lists drawn once (the Code home's) keep their rows: their badges for `taskId` change in place. */

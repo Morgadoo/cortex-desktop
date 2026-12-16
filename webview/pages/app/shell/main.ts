@@ -44,6 +44,7 @@ import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
 import { applyTaskStatus, loadCodeTasks, refreshBadges } from '../chat/code-status';
+import { reconcileTasks } from '../chat/task-pr';
 import type { CodeTaskStatus } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
@@ -298,9 +299,10 @@ async function start() {
 
   void listen<ChatEvent>('chat://event', onChatEvent);
   window.addEventListener('chat:conversations-changed', () => void refreshConversations());
-  // A code task's status changed (queued, working, needs you, to review…): its badge follows.
+  // A code task's status changed (queued, working, needs you, to review, its PR…): its badge
+  // follows, and the task's record too when the status is about what it records.
   void listen<CodeTaskStatus>('chat://code-task', (status) => {
-    if (applyTaskStatus(status)) void loadCodeTasks();
+    if (applyTaskStatus(status)) void loadCodeTasks().then(() => refreshBadges(status.taskId));
     else refreshBadges(status.taskId);
   });
   void listen<ApprovalRequest>('tool:approval_request', (request) => {
@@ -379,7 +381,8 @@ async function start() {
   state.instructions = instructions;
   state.projects = projects;
   state.conversations = conversations;
-  void loadCodeTasks();
+  // Tasks whose worktree vanished or whose branch was merged meanwhile are put right first.
+  void reconcileTasks();
   state.skills = await api.skills().catch(() => []);
   await reloadAgents().catch(() => undefined);
   // A manager agent changed its organization (manage_agents): the lists follow.

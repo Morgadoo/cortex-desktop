@@ -57,3 +57,15 @@
 .task-env-dialog .task-env-row{display:flex;flex-direction:column;gap:4px;margin:8px 0}
 .task-env-commands{margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-code);font-family:var(--font-mono);font-size:var(--fs-sm);white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto}
 .term-ports{font-size:var(--fs-sm)}
+/* R3.8: badges of a task's PR and merge, and its PR bar in the Changes panel (chat/task-pr.ts). */
+.task-badge.pr{color:var(--accent-strong);background:transparent;border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.task-badge.merged{color:var(--status-merged);background:color-mix(in srgb,var(--status-merged) 16%,transparent)}
+.code-task.orphan .code-task-name{color:var(--text-secondary);font-style:italic}
+.task-pr-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;min-width:0}
+.task-pr-bar .grow{flex:1}
+.task-pr-bar .pr-checks summary.none{color:var(--text-secondary)}
+.pr-state.draft{color:var(--text-secondary)}
+.pr-draft-body{width:100%;min-height:220px;font-family:var(--font-mono);font-size:var(--fs-sm);resize:vertical}
+.pr-draft-warning{margin:0;padding:6px 10px;border-radius:var(--radius-md);color:var(--warning);background:color-mix(in srgb,var(--warning) 12%,transparent);font-size:var(--fs-sm)}
+.merge-methods{display:flex;flex-direction:column;gap:6px}
+.merge-method{display:flex;align-items:center;gap:8px;cursor:pointer}
