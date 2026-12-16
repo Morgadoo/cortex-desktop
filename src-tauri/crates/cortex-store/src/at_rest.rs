@@ -9,6 +9,10 @@
 //! is, so a half-converted folder still works. Folders that other programs read are left plain:
 //! code sandboxes and agent-run folders (Python, Node and agent CLIs open those files), and
 //! skills (their scripts run from disk). Files outside the settings folder are never sealed.
+//!
+//! The artifact store (`chat/artifact-store`) is sealed whatever the switch says (decision B5:
+//! artifacts are encrypted by default). The app holds the same key with the switch off
+//! ([`hold`]), and then only the folders in [`ALWAYS_SEALED`] are sealed.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -29,12 +33,17 @@ const PLAIN: &[&str] = &[
     "skills",
 ];
 
+/// Under the settings folder, sealed while the key is held even with the switch off.
+pub const ALWAYS_SEALED: &[&str] = &["chat/artifact-store"];
+
 /// Where encryption stands for the settings folder.
 struct Keys {
-    /// The settings folder and its key, while encryption is on and unlocked.
-    open: RwLock<Option<(PathBuf, [u8; 32])>>,
-    /// The settings folder, while it is encrypted but its key could not be read: nothing may be
-    /// written there, or plain files and empty defaults would replace sealed data.
+    /// The settings folder, its key, and whether the switch is on (everything covered is
+    /// sealed) or off (only [`ALWAYS_SEALED`]).
+    open: RwLock<Option<(PathBuf, [u8; 32], bool)>>,
+    /// The settings folder (or, with the switch off, the artifact store), while it is encrypted
+    /// but its key could not be read: nothing may be written there, or plain files and empty
+    /// defaults would replace sealed data.
     locked: RwLock<Option<PathBuf>>,
 }
 
@@ -73,10 +82,12 @@ pub fn marker(config_dir: &Path) -> Marker {
         .unwrap_or_default()
 }
 
-/// Whether a file at `path` is sealed when written.
-fn sealed_path(root: &Path, path: &Path) -> bool {
+/// Whether a file at `path` is sealed when written: everything but [`PLAIN`] with the switch on
+/// (`all`), only [`ALWAYS_SEALED`] with it off.
+fn sealed_path(root: &Path, path: &Path, all: bool) -> bool {
     match path.strip_prefix(root) {
-        Ok(rel) => !PLAIN.iter().any(|p| rel.starts_with(p)),
+        Ok(rel) if all => !PLAIN.iter().any(|p| rel.starts_with(p)),
+        Ok(rel) => ALWAYS_SEALED.iter().any(|p| rel.starts_with(p)),
         Err(_) => false,
     }
 }
@@ -117,7 +128,7 @@ pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
         return Ok(data);
     }
     match KEYS.open.read().unwrap().as_ref() {
-        Some((_, key)) => open(key, &data),
+        Some((_, key, _)) => open(key, &data),
         None => Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "this file is encrypted and the key is not available",
@@ -135,7 +146,7 @@ pub fn open_bytes(data: Vec<u8>) -> io::Result<Vec<u8>> {
         return Ok(data);
     }
     match KEYS.open.read().unwrap().as_ref() {
-        Some((_, key)) => open(key, &data),
+        Some((_, key, _)) => open(key, &data),
         None => Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "this file is encrypted and the key is not available",
@@ -156,7 +167,7 @@ pub fn seal_for(path: &Path, contents: &[u8]) -> io::Result<Vec<u8>> {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Cortex's data is encrypted and locked (the keychain did not give the key); nothing is saved until it is unlocked"));
     }
     match KEYS.open.read().unwrap().as_ref() {
-        Some((root, key)) if sealed_path(root, path) => seal(key, contents),
+        Some((root, key, all)) if sealed_path(root, path, *all) => seal(key, contents),
         _ => Ok(contents.to_vec()),
     }
 }
@@ -174,7 +185,9 @@ pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Cortex's data is encrypted and locked (the keychain did not give the key); nothing is saved until it is unlocked"));
     }
     let sealed = match KEYS.open.read().unwrap().as_ref() {
-        Some((root, key)) if sealed_path(root, path) => Some(seal(key, contents.as_ref())?),
+        Some((root, key, all)) if sealed_path(root, path, *all) => {
+            Some(seal(key, contents.as_ref())?)
+        }
         _ => None,
     };
     match sealed {
@@ -183,11 +196,22 @@ pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result
     }
 }
 
-/// The files under the settings folder that encryption covers.
-fn covered(config_dir: &Path) -> Vec<PathBuf> {
+/// The files under the settings folder that encryption covers: with the switch on (`all`), or
+/// with it off.
+fn covered(config_dir: &Path, all: bool) -> Vec<PathBuf> {
     walkdir::WalkDir::new(config_dir)
         .into_iter()
-        .filter_entry(|e| e.depth() == 0 || sealed_path(config_dir, e.path()))
+        .filter_entry(|e| {
+            e.depth() == 0
+                || sealed_path(config_dir, e.path(), all)
+                // With the switch off, the way down to the artifact store.
+                || (!all
+                    && e.path().strip_prefix(config_dir).is_ok_and(|rel| {
+                        ALWAYS_SEALED
+                            .iter()
+                            .any(|p| Path::new(p).starts_with(rel))
+                    }))
+        })
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file())
         // Only the chat data; the app's own settings and accounts stay where they are.
@@ -213,7 +237,7 @@ pub fn status(config_dir: &Path) -> Status {
     let enabled = marker(config_dir).enabled;
     let locked =
         enabled && (KEYS.open.read().unwrap().is_none() || KEYS.locked.read().unwrap().is_some());
-    let files = covered(config_dir);
+    let files = covered(config_dir, enabled);
     let sealed = files.iter().filter(|p| is_sealed(p)).count();
     Status {
         enabled,
@@ -224,9 +248,9 @@ pub fn status(config_dir: &Path) -> Status {
 }
 
 /// Rewrites every covered file through [`write`] (sealing when on, opening when off).
-fn rewrite_all(config_dir: &Path) -> Result<usize, String> {
+fn rewrite_all(config_dir: &Path, all: bool) -> Result<usize, String> {
     let mut n = 0;
-    for path in covered(config_dir) {
+    for path in covered(config_dir, all) {
         let data = read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let tmp = path.with_extension("rest-tmp");
         write(&tmp, &data).map_err(|e| e.to_string())?;
@@ -250,17 +274,25 @@ fn save_marker(config_dir: &Path, enabled: bool) -> Result<(), String> {
 
 /// Turns encryption on with `key` (a new one from [`enable`]); seals what is there.
 pub fn enable_with(config_dir: &Path, key: [u8; 32]) -> Result<usize, String> {
-    *KEYS.open.write().unwrap() = Some((config_dir.to_path_buf(), key));
+    *KEYS.open.write().unwrap() = Some((config_dir.to_path_buf(), key, true));
     save_marker(config_dir, true)?;
-    rewrite_all(config_dir)
+    rewrite_all(config_dir, true)
 }
 
-/// Turns encryption off: every file is written back in the clear.
+/// Turns encryption off: every file is written back in the clear, except the artifact store
+/// ([`ALWAYS_SEALED`]), and the key is let go. The app then holds it again with [`hold`], so the
+/// artifact store stays readable and sealed.
 pub fn disable_files(config_dir: &Path) -> Result<usize, String> {
     // Open with the key, then write plain.
-    let key = KEYS.open.read().unwrap().as_ref().map(|(_, k)| *k);
+    let key = KEYS.open.read().unwrap().as_ref().map(|(_, k, _)| *k);
     let mut n = 0;
-    for path in covered(config_dir) {
+    for path in covered(config_dir, true) {
+        if path
+            .strip_prefix(config_dir)
+            .is_ok_and(|rel| ALWAYS_SEALED.iter().any(|p| rel.starts_with(p)))
+        {
+            continue;
+        }
         let data = std::fs::read(&path).map_err(|e| e.to_string())?;
         if !data.starts_with(MAGIC) {
             continue;
@@ -282,7 +314,35 @@ pub fn disable_files(config_dir: &Path) -> Result<usize, String> {
 
 /// Whether the store is unlocked: encryption is on and its key is in hand.
 pub fn is_unlocked() -> bool {
-    KEYS.open.read().unwrap().is_some()
+    KEYS.open
+        .read()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|(_, _, all)| *all)
+}
+
+/// The key in hand, with the switch on or off: the one to turn encryption on with.
+pub fn held_key() -> Option<[u8; 32]> {
+    KEYS.open.read().unwrap().as_ref().map(|(_, k, _)| *k)
+}
+
+/// With the switch off: holds `key` for the artifact store, which is then sealed, and seals what
+/// it holds in the clear (written by an earlier version or while no key was in hand).
+pub fn hold(config_dir: &Path, key: [u8; 32]) {
+    *KEYS.open.write().unwrap() = Some((config_dir.to_path_buf(), key, false));
+    for path in covered(config_dir, false)
+        .into_iter()
+        .filter(|p| !is_sealed(p))
+    {
+        let sealed = read(&path).and_then(|data| {
+            let tmp = path.with_extension("rest-tmp");
+            write(&tmp, &data)?;
+            std::fs::rename(&tmp, &path)
+        });
+        if let Err(e) = sealed {
+            eprintln!("cortex: could not seal {}: {e}", path.display());
+        }
+    }
 }
 
 /// A new random key.
@@ -306,14 +366,25 @@ pub fn parse_key(hex: &str) -> Option<[u8; 32]> {
 }
 
 /// At start, with the key the app read from the keychain: unlocks the folder, sealing anything
-/// left in the clear, or, without a key, locks it so nothing plain replaces sealed data.
+/// left in the clear, or, without a key, locks it so nothing plain replaces sealed data. With
+/// the switch off, the same holds for the artifact store alone.
 pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
+    if !marker(&config_dir).enabled {
+        match key {
+            Some(key) => hold(&config_dir, key),
+            None => {
+                eprintln!("cortex: the key that seals artifacts could not be read from the keychain; no artifact will be saved until it can be");
+                *KEYS.locked.write().unwrap() = Some(config_dir.join(ALWAYS_SEALED[0]));
+            }
+        }
+        return;
+    }
     match key {
         Some(key) => {
-            *KEYS.open.write().unwrap() = Some((config_dir.clone(), key));
+            *KEYS.open.write().unwrap() = Some((config_dir.clone(), key, true));
             // Anything left in the clear (written before encryption finished) is sealed now.
             if status(&config_dir).plain > 0 {
-                if let Err(e) = rewrite_all(&config_dir) {
+                if let Err(e) = rewrite_all(&config_dir, true) {
                     eprintln!("cortex: could not finish encrypting: {e}");
                 }
             }

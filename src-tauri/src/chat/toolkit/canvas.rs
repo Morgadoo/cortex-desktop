@@ -1,19 +1,29 @@
 //! Canvases: documents the assistant writes and the user edits beside the conversation.
 //!
 //! A canvas belongs to one conversation and keeps every version, so either side can change it
-//! and earlier drafts stay recoverable. The model creates and rewrites canvases with the
-//! `canvas` tool; the current text of each rides in the system prompt, so it sees the user's
-//! own edits on the next turn. To change part of an existing canvas the model sends targeted
-//! edits instead of the whole text ([`canvas_edits`]); either way a call saves one version.
+//! and earlier drafts stay recoverable. Canvases are artifacts: each is kept in the artifact
+//! store (`chat/artifact-store`) with its envelope and content-addressed versions, with no limit
+//! on their number; canvases saved before the store (`chat/canvases/`) are not read.
+//!
+//! The model creates and rewrites canvases with the `canvas` tool; the current text of each
+//! rides in the system prompt, so it sees the user's own edits on the next turn. To change part
+//! of an existing canvas the model sends targeted edits instead of the whole text
+//! ([`canvas_edits`]); either way a call saves one version.
 
 use crate::chat::error::ChatError;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{DateTime, Utc};
+use cortex_artifacts::{AiGenerated, Envelope, LocalId, Origin, Uuid7};
 use serde::{Deserialize, Serialize};
 
-use crate::chat::store::{chat_dir, valid_id, write_json};
+use crate::chat::artifacts::{ArtifactStore, Create, Save};
 use crate::chat::toolkit::canvas_edits::{self, Edit};
+use crate::support::error::StoreError;
+
+mod stored;
+pub(in crate::chat) use stored::kind_of;
+use stored::{actor, canvas_of, content_files, type_of, Depth};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -418,52 +428,66 @@ pub(in crate::chat) fn list_apps(config_dir: &Path) -> Vec<Canvas> {
         .collect()
 }
 
-/// Every canvas, newest change first.
+/// Every canvas, newest change first, with only the current version's text (see [`Depth`]).
 pub(in crate::chat) fn list_all(config_dir: &Path) -> Vec<Canvas> {
-    let Ok(entries) = std::fs::read_dir(dir(config_dir)) else {
-        return Vec::new();
-    };
-    let mut out: Vec<Canvas> = entries
-        .filter_map(Result::ok)
-        .filter_map(|e| crate::chat::at_rest::read_to_string(e.path()).ok())
-        .filter_map(|t| serde_json::from_str::<Canvas>(&t).ok())
-        .collect();
+    let mut out = canvases(config_dir, |_| true);
     out.sort_by_key(|c| std::cmp::Reverse(c.versions.last().map(|v| v.at)));
     out
 }
 
 /// Characters of each canvas shown to the model in the system prompt.
 pub const PROMPT_CHARS: usize = 12_000;
-/// Versions kept per canvas.
-pub const MAX_VERSIONS: usize = 50;
 
-fn dir(config_dir: &Path) -> PathBuf {
-    chat_dir(config_dir).join("canvases")
+/// The canvases that `keep` accepts, with their current text only. One that cannot be read is
+/// logged and left out, so it does not hide the others.
+fn canvases(config_dir: &Path, keep: impl Fn(&Envelope) -> bool) -> Vec<Canvas> {
+    let store = ArtifactStore::local(config_dir);
+    store
+        .list()
+        .iter()
+        .filter(|e| keep(e))
+        .filter_map(|e| canvas_of(&store, e, Depth::Head))
+        .filter_map(|c| {
+            c.map_err(|e| log::warn!("a canvas could not be read: {e}"))
+                .ok()
+        })
+        .collect()
 }
 
-fn path(config_dir: &Path, id: &str) -> Result<PathBuf, ChatError> {
-    if !valid_id(id) {
-        return Err(ChatError::Invalid(format!("invalid canvas id `{id}`")));
+fn no_canvas(id: &str) -> ChatError {
+    ChatError::Invalid(format!("no canvas `{id}`"))
+}
+
+/// The envelope of canvas `id`. Ids from before the artifact store (UUID v4) name nothing.
+fn envelope(store: &ArtifactStore, id: &str) -> Result<Envelope, ChatError> {
+    let uuid: Uuid7 = id.parse().map_err(|_| no_canvas(id))?;
+    match store.load(&uuid) {
+        Ok(e) if kind_of(e.artifact_type).is_some() => Ok(e),
+        Ok(_) | Err(StoreError::NotFound { .. }) => Err(no_canvas(id)),
+        Err(e) => Err(e.into()),
     }
-    Ok(dir(config_dir).join(format!("{id}.json")))
 }
 
+fn load_to(config_dir: &Path, id: &str, depth: Depth) -> Result<Canvas, ChatError> {
+    let store = ArtifactStore::local(config_dir);
+    let envelope = envelope(&store, id)?;
+    canvas_of(&store, &envelope, depth).ok_or_else(|| no_canvas(id))?
+}
+
+/// A canvas with every version's text.
 pub(crate) fn load(config_dir: &Path, id: &str) -> Result<Canvas, ChatError> {
-    let text = crate::chat::at_rest::read_to_string(path(config_dir, id)?)
-        .map_err(|_| ChatError::Invalid(format!("no canvas `{id}`")))?;
-    serde_json::from_str(&text).map_err(ChatError::internal)
+    load_to(config_dir, id, Depth::All)
 }
 
+/// A conversation's canvases, oldest first, with their current text.
 pub(in crate::chat) fn list_for(config_dir: &Path, conversation_id: &str) -> Vec<Canvas> {
-    let Ok(entries) = std::fs::read_dir(dir(config_dir)) else {
-        return Vec::new();
-    };
-    let mut out: Vec<Canvas> = entries
-        .filter_map(Result::ok)
-        .filter_map(|e| crate::chat::at_rest::read_to_string(e.path()).ok())
-        .filter_map(|t| serde_json::from_str::<Canvas>(&t).ok())
-        .filter(|c| c.conversation_id == conversation_id)
-        .collect();
+    let mut out = canvases(config_dir, |e| {
+        e.provenance
+            .origin
+            .as_ref()
+            .and_then(|o| o.chat_id.as_ref())
+            .is_some_and(|c| c.as_str() == conversation_id)
+    });
     out.sort_by_key(|c| c.versions.first().map(|v| v.at));
     out
 }
@@ -488,7 +512,8 @@ pub fn write(
     )
 }
 
-/// [`write`], setting the kind of a new canvas (an existing one keeps its own).
+/// [`write`], setting the kind of a new canvas (an existing one keeps its own). Content equal to
+/// the current version's adds no version; every other change adds one, with no limit.
 pub(in crate::chat) fn write_kind(
     config_dir: &Path,
     conversation_id: &str,
@@ -498,50 +523,78 @@ pub(in crate::chat) fn write_kind(
     author: &str,
     kind: Option<&str>,
 ) -> Result<Canvas, ChatError> {
-    let mut canvas = match id {
-        Some(id) => load(config_dir, id)?,
-        None => Canvas {
-            id: uuid::Uuid::new_v4().to_string(),
-            conversation_id: conversation_id.to_string(),
-            title: String::new(),
-            kind: match kind {
-                Some("app") => "app".into(),
-                Some("sheet") => "sheet".into(),
-                _ => "document".into(),
-            },
-            versions: Vec::new(),
-        },
-    };
-    if canvas.conversation_id != conversation_id {
-        return Err(ChatError::Invalid(
-            "That canvas belongs to another conversation.".into(),
-        ));
-    }
-    if let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) {
-        canvas.title = crate::support::text::clip(title, 120);
-    }
-    if canvas.title.is_empty() {
-        canvas.title = content
-            .lines()
-            .map(|l| l.trim_start_matches('#').trim())
-            .find(|l| !l.is_empty())
-            .unwrap_or("Untitled")
-            .chars()
-            .take(80)
-            .collect();
-    }
-    if canvas.content() != content {
-        canvas.versions.push(Version {
-            content: content.to_string(),
-            author: author.to_string(),
-            at: Utc::now(),
-        });
-        if canvas.versions.len() > MAX_VERSIONS {
-            canvas.versions.remove(0);
+    let store = ArtifactStore::local(config_dir);
+    let title = title
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| crate::support::text::clip(t, 120));
+    let envelope = match id {
+        Some(id) => {
+            let existing = envelope(&store, id)?;
+            let chat = existing
+                .provenance
+                .origin
+                .as_ref()
+                .and_then(|o| o.chat_id.as_ref());
+            if chat.is_none_or(|c| c.as_str() != conversation_id) {
+                return Err(ChatError::Invalid(
+                    "That canvas belongs to another conversation.".into(),
+                ));
+            }
+            let kind = kind_of(existing.artifact_type).unwrap_or("document");
+            let (source, files) = content_files(kind, content)?;
+            let save = Save {
+                source,
+                files,
+                author: actor(author),
+                message: None,
+                title,
+            };
+            store.save(&existing.id, save)?.0
         }
-    }
-    write_json(&path(config_dir, &canvas.id)?, &canvas)?;
-    Ok(canvas)
+        None => {
+            let artifact_type = type_of(kind.unwrap_or("document"));
+            let kind = kind_of(artifact_type).unwrap_or("document");
+            let (source, files) = content_files(kind, content)?;
+            let title = title.unwrap_or_else(|| {
+                content
+                    .lines()
+                    .map(|l| l.trim_start_matches('#').trim())
+                    .find(|l| !l.is_empty())
+                    .unwrap_or("Untitled")
+                    .chars()
+                    .take(80)
+                    .collect()
+            });
+            let chat_id = LocalId::try_from(conversation_id).map_err(|_| {
+                ChatError::Invalid(format!("invalid conversation id `{conversation_id}`"))
+            })?;
+            let envelope = store.create(Create {
+                artifact_type,
+                title,
+                source,
+                files,
+                author: actor(author),
+                ai_generated: if author == "user" {
+                    AiGenerated::None
+                } else {
+                    AiGenerated::Generated
+                },
+                origin: Some(Origin {
+                    chat_id: Some(chat_id),
+                    ..Origin::default()
+                }),
+            })?;
+            crate::chat::traces::track(
+                config_dir,
+                artifact_type.as_str(),
+                &envelope.id.to_string(),
+            );
+            envelope
+        }
+    };
+    let id = envelope.id.to_string();
+    canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(&id))?
 }
 
 /// Applies the model's targeted edits to a canvas's latest version and saves the result as one
@@ -554,7 +607,7 @@ pub(in crate::chat) fn edit(
     file: Option<&str>,
     edits: &[Edit],
 ) -> Result<Canvas, ChatError> {
-    let canvas = load(config_dir, id)?;
+    let canvas = load_to(config_dir, id, Depth::Head)?;
     if canvas.conversation_id != conversation_id {
         return Err(ChatError::Invalid(
             "That canvas belongs to another conversation.".into(),
@@ -628,362 +681,4 @@ pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn apps_are_served_with_their_own_policy() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = write_kind(
-            dir.path(),
-            "c",
-            None,
-            Some("Timer"),
-            "```html\n<!doctype html><html><body><script>1</script></body></html>\n```",
-            "assistant",
-            Some("app"),
-        )
-        .unwrap();
-        let doc = write(dir.path(), "c", None, None, "# Notes", "assistant").unwrap();
-        let ok = serve(dir.path(), &format!("/{}", app.id));
-        assert_eq!(ok.status(), 200);
-        assert!(String::from_utf8_lossy(ok.body()).starts_with("<!doctype html>"));
-        assert!(ok.headers()["Content-Security-Policy"]
-            .to_str()
-            .unwrap()
-            .contains("default-src 'none'"));
-        assert_eq!(serve(dir.path(), &format!("/{}", doc.id)).status(), 404);
-        assert_eq!(serve(dir.path(), "/../x").status(), 404);
-        assert_eq!(list_apps(dir.path()).len(), 1);
-        assert!(app_html("<p>hi</p>").contains("<body><p>hi</p></body>"));
-    }
-
-    /// One directive of a policy, without its name.
-    fn directive<'a>(csp: &'a str, name: &str) -> &'a str {
-        csp.split(';')
-            .map(str::trim)
-            .find_map(|d| d.strip_prefix(name).filter(|rest| rest.starts_with(' ')))
-            .unwrap_or_else(|| panic!("no {name} in {csp}"))
-            .trim()
-    }
-
-    #[test]
-    fn the_app_policy_has_no_outbound_network() {
-        assert_eq!(directive(APP_CSP, "connect-src"), "'none'");
-        assert_eq!(directive(APP_CSP, "frame-src"), "'none'");
-        assert_eq!(directive(APP_CSP, "form-action"), "'none'");
-        // Images and media only from the app's own files, `data:` and `blob:`.
-        for name in ["img-src", "media-src"] {
-            for source in directive(APP_CSP, name).split_whitespace() {
-                assert!(
-                    ["cortexapp:", "http://cortexapp.localhost", "data:", "blob:"]
-                        .contains(&source),
-                    "{name}: {source}"
-                );
-            }
-        }
-        // Published libraries still load.
-        assert!(directive(APP_CSP, "script-src").contains("https://cdn.jsdelivr.net"));
-        // The same policy is what an app is served with.
-        let dir = tempfile::tempdir().unwrap();
-        let app = write_kind(
-            dir.path(),
-            "c",
-            None,
-            None,
-            "<p>x</p>",
-            "assistant",
-            Some("app"),
-        )
-        .unwrap();
-        let served = serve(dir.path(), &format!("/{}/", app.id));
-        assert_eq!(served.headers()["Content-Security-Policy"], APP_CSP);
-    }
-
-    #[test]
-    fn the_diagram_page_has_its_own_closed_policy() {
-        let page = serve(Path::new("/nonexistent"), "/_diagram");
-        assert_eq!(page.status(), 200);
-        let csp = page.headers()["Content-Security-Policy"].to_str().unwrap();
-        assert_eq!(csp, DIAGRAM_CSP);
-        assert_eq!(directive(csp, "default-src"), "'none'");
-        assert_eq!(directive(csp, "connect-src"), "'none'");
-        assert_eq!(
-            directive(csp, "script-src"),
-            "cortexapp: http://cortexapp.localhost 'unsafe-inline'"
-        );
-        assert!(!csp.contains("https:") && !csp.contains("https://"));
-    }
-
-    #[test]
-    fn the_diagram_page_loads_libraries_from_the_app() {
-        assert!(!DIAGRAM_HTML.contains("https://"));
-        assert!(!DIAGRAM_HTML.contains("http://"));
-        for name in LIBRARIES {
-            assert!(DIAGRAM_HTML.contains(&format!("library('{name}'")));
-            assert!(DIAGRAM_HTML.contains(&format!("'{LIB_PREFIX}' + file")));
-        }
-    }
-
-    #[test]
-    fn only_known_libraries_are_served() {
-        let js = |path: &str| Some(format!("var cortexLib=1;//{path}").into_bytes());
-        let ok = serve_library("mermaid.js", js);
-        assert_eq!(ok.status(), 200);
-        assert_eq!(ok.body(), b"var cortexLib=1;//vendor/mermaid.js");
-        assert_eq!(
-            ok.headers()["Content-Type"],
-            "text/javascript; charset=utf-8"
-        );
-        assert_eq!(ok.headers()["Cache-Control"], "no-store");
-        assert_eq!(serve_library("marp.js", js).status(), 200);
-        for name in [
-            "../x",
-            "other.js",
-            "",
-            "vendor/mermaid.js",
-            "mermaid.js/",
-            "mermaid.mjs",
-        ] {
-            assert_eq!(serve_library(name, js).status(), 404, "{name}");
-        }
-        // A missing bundle comes back from Tauri's resolver as index.html: still a miss.
-        let html = |_: &str| Some(b"<!doctype html>".to_vec());
-        assert_eq!(serve_library("mermaid.js", html).status(), 404);
-        assert_eq!(serve_library("mermaid.js", |_| None).status(), 404);
-    }
-
-    #[test]
-    fn canvases_keep_versions_and_titles() {
-        let dir = tempfile::tempdir().unwrap();
-        let c = write(
-            dir.path(),
-            "conv",
-            None,
-            None,
-            "# Plan\nStep one",
-            "assistant",
-        )
-        .unwrap();
-        assert_eq!(c.title, "Plan");
-        let c2 = write(
-            dir.path(),
-            "conv",
-            Some(&c.id),
-            Some("Trip plan"),
-            "# Plan\nStep two",
-            "user",
-        )
-        .unwrap();
-        assert_eq!(c2.title, "Trip plan");
-        assert_eq!(c2.versions.len(), 2);
-        assert_eq!(c2.content(), "# Plan\nStep two");
-        // Unchanged content adds no version.
-        let c3 = write(
-            dir.path(),
-            "conv",
-            Some(&c.id),
-            None,
-            "# Plan\nStep two",
-            "user",
-        )
-        .unwrap();
-        assert_eq!(c3.versions.len(), 2);
-        assert!(write(dir.path(), "other", Some(&c.id), None, "x", "user").is_err());
-        assert_eq!(list_for(dir.path(), "conv").len(), 1);
-        assert!(prompt(&list_for(dir.path(), "conv"))
-            .unwrap()
-            .contains("Step two"));
-        assert!(prompt(&[]).is_none());
-    }
-
-    #[test]
-    fn an_app_window_frames_the_app_without_popups() {
-        let page = window_html("abc", "Tip <calc>", false);
-        assert!(page.contains(r#"sandbox="allow-scripts allow-forms allow-modals""#));
-        assert!(!page.contains("allow-popups"));
-        assert!(page.contains(r#"src="cortexapp://localhost/abc/""#));
-        assert!(page.contains("<title>Tip &lt;calc&gt;</title>"));
-        assert!(!page.contains("allow-same-origin"));
-        assert!(window_html("abc", "x", true).contains("http://cortexapp.localhost/abc/"));
-    }
-
-    #[test]
-    fn apps_can_have_several_files() {
-        let files = vec![
-            AppFile {
-                path: "index.html".into(),
-                content: "<link rel=stylesheet href=style.css><script src=js/app.js></script>"
-                    .into(),
-            },
-            AppFile {
-                path: "style.css".into(),
-                content: "body{color:red}".into(),
-            },
-            AppFile {
-                path: "js/app.js".into(),
-                content: "console.log(1)".into(),
-            },
-        ];
-        let content = bundle(&files).unwrap();
-        assert_eq!(app_files(&content).unwrap(), files);
-        assert_eq!(entry(&files).unwrap().path, "index.html");
-        assert_eq!(mime("js/app.js"), "text/javascript; charset=utf-8");
-        assert!(app_files("<!doctype html><p>one file</p>").is_none());
-        assert!(bundle(&[AppFile {
-            path: "../x.html".into(),
-            content: String::new()
-        }])
-        .is_err());
-        assert!(bundle(&[AppFile {
-            path: "app.js".into(),
-            content: String::new()
-        }])
-        .is_err());
-        // The ZIP holds every file; a one-file app downloads as index.html.
-        let zip = app_zip(&content).unwrap();
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
-        assert_eq!(archive.len(), 3);
-        assert!(archive.by_name("js/app.js").is_ok());
-        let single = app_zip("<p>hi</p>").unwrap();
-        assert!(zip::ZipArchive::new(std::io::Cursor::new(single))
-            .unwrap()
-            .by_name("index.html")
-            .is_ok());
-    }
-
-    fn replace(find: &str, with: &str) -> Edit {
-        Edit::Replace {
-            find: find.into(),
-            with: with.into(),
-        }
-    }
-
-    #[test]
-    fn an_edit_saves_one_new_version_by_the_assistant() {
-        let dir = tempfile::tempdir().unwrap();
-        let c = write(
-            dir.path(),
-            "conv",
-            None,
-            None,
-            "# Plan\nGo on Monday.\nBack on Friday.",
-            "user",
-        )
-        .unwrap();
-        let edited = edit(
-            dir.path(),
-            "conv",
-            &c.id,
-            None,
-            &[
-                replace("Monday", "Tuesday"),
-                replace("Friday", "Sunday"),
-                replace("# Plan", "# Trip"),
-            ],
-        )
-        .unwrap();
-        assert_eq!(edited.versions.len(), 2);
-        assert_eq!(edited.versions[1].author, "assistant");
-        assert_eq!(edited.content(), "# Trip\nGo on Tuesday.\nBack on Sunday.");
-        // A failing edit among valid ones saves nothing.
-        assert!(edit(
-            dir.path(),
-            "conv",
-            &c.id,
-            None,
-            &[replace("Tuesday", "Monday"), replace("Never", "x")]
-        )
-        .is_err());
-        assert_eq!(load(dir.path(), &c.id).unwrap(), edited);
-        // A sheet takes cell edits.
-        let sheet = write_kind(
-            dir.path(),
-            "conv",
-            None,
-            Some("Costs"),
-            "Item,Cost\nTea,2",
-            "assistant",
-            Some("sheet"),
-        )
-        .unwrap();
-        let sheet = edit(
-            dir.path(),
-            "conv",
-            &sheet.id,
-            None,
-            &[Edit::SetCells {
-                sheet: None,
-                range: "B2".into(),
-                values: vec![vec!["3".into()]],
-            }],
-        )
-        .unwrap();
-        assert_eq!(sheet.content(), "Item,Cost\nTea,3");
-        assert_eq!(sheet.versions.len(), 2);
-    }
-
-    #[test]
-    fn an_edit_on_another_chats_canvas_is_refused() {
-        let dir = tempfile::tempdir().unwrap();
-        let c = write(
-            dir.path(),
-            "conv",
-            None,
-            None,
-            "# Notes\nhello",
-            "assistant",
-        )
-        .unwrap();
-        let err = edit(dir.path(), "other", &c.id, None, &[replace("hello", "bye")]).unwrap_err();
-        assert!(err.to_string().contains("another conversation"));
-        assert_eq!(load(dir.path(), &c.id).unwrap().content(), "# Notes\nhello");
-    }
-
-    #[test]
-    fn an_edit_to_one_file_of_an_app_keeps_the_others() {
-        let dir = tempfile::tempdir().unwrap();
-        let files = vec![
-            AppFile {
-                path: "index.html".into(),
-                content: "<link rel=stylesheet href=style.css><h1>Hi</h1>".into(),
-            },
-            AppFile {
-                path: "style.css".into(),
-                content: "h1{color:red}".into(),
-            },
-        ];
-        let app = write_kind(
-            dir.path(),
-            "conv",
-            None,
-            Some("App"),
-            &bundle(&files).unwrap(),
-            "assistant",
-            Some("app"),
-        )
-        .unwrap();
-        let edited = edit(
-            dir.path(),
-            "conv",
-            &app.id,
-            Some("style.css"),
-            &[replace("red", "blue")],
-        )
-        .unwrap();
-        let after = app_files(edited.content()).unwrap();
-        assert_eq!(after[0], files[0]);
-        assert_eq!(after[1].content, "h1{color:blue}");
-        // Without a file name, or with an unknown one, nothing is saved.
-        assert!(edit(dir.path(), "conv", &app.id, None, &[replace("Hi", "Yo")]).is_err());
-        assert!(edit(
-            dir.path(),
-            "conv",
-            &app.id,
-            Some("x.js"),
-            &[replace("Hi", "Yo")]
-        )
-        .is_err());
-        assert_eq!(load(dir.path(), &app.id).unwrap().versions.len(), 2);
-    }
-}
+mod tests;

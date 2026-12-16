@@ -1,0 +1,347 @@
+//! The artifact store: every artifact Cortex keeps, each in its own folder with its envelope
+//! (`artifact.json`), and every version's files as content-addressed blobs (design of the
+//! `artifact-store` change; the format is `cortex-artifacts`).
+//!
+//! ```text
+//! <root>/artifacts/<year>/<id>/artifact.json      the envelope; the one record of versions
+//! <root>/artifacts/<year>/<id>/source/…           the head's files, as plain files of the type
+//! <root>/blobs/sha256/<2 hex>/<64 hex>            every file and version tree, gzip-compressed
+//! ```
+//!
+//! Versions only grow and have no cap (decision C3): a save whose files equal the head's adds
+//! none, and a blob already present is not written again, whichever artifact it belongs to.
+//! A sealed store writes every file through encryption at rest, which seals the app's store
+//! (`chat/artifact-store`) whether or not the rest of the data folder is (decision B5:
+//! encrypted by default), and it names folders by id only, so no title shows on disk. A plain
+//! store (a folder the person chooses for a Projeto, R4.6) writes files as they are. The `source/` files are a view for people: reads always go
+//! through the blobs, whose hashes are checked.
+
+mod blobs;
+
+use std::path::{Path, PathBuf};
+
+use cortex_artifacts::{
+    Actor, AiGenerated, ArtifactType, Asset, Change, ContentHash, ContentPath, Envelope, MediaType,
+    NewArtifact, Origin, OwnerId, Saved, Source, StoreKind, Timestamp, Tree, Uuid7, Version,
+};
+
+use crate::error::StoreError;
+use crate::settings_file::{self, Storage};
+
+/// The manifest's file name in every artifact folder.
+const MANIFEST: &str = "artifact.json";
+/// The folders of an artifact that hold the head's files.
+const CONTENT_DIRS: [&str; 2] = ["source", "assets"];
+
+/// One file of a version: where it goes in the artifact folder, its type and its bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContentFile {
+    pub path: ContentPath,
+    pub media_type: MediaType,
+    pub bytes: Vec<u8>,
+}
+
+/// A new artifact: its first version's files, and who made it where.
+#[derive(Clone, Debug)]
+pub struct Create {
+    pub artifact_type: ArtifactType,
+    pub title: String,
+    /// The entry file; its path is one of `files`. The others become `assets`.
+    pub source: Source,
+    pub files: Vec<ContentFile>,
+    pub author: Actor,
+    pub ai_generated: AiGenerated,
+    pub origin: Option<Origin>,
+}
+
+/// A save of an existing artifact: its files as they are now.
+#[derive(Clone, Debug)]
+pub struct Save {
+    pub source: Source,
+    pub files: Vec<ContentFile>,
+    pub author: Actor,
+    pub message: Option<String>,
+    /// A new title; a title change alone updates the manifest without adding a version.
+    pub title: Option<String>,
+}
+
+/// A folder of artifacts and its blobs.
+#[derive(Clone, Debug)]
+pub struct ArtifactStore {
+    root: PathBuf,
+    kind: StoreKind,
+}
+
+fn invalid(e: impl std::fmt::Display) -> StoreError {
+    StoreError::Invalid(e.to_string())
+}
+
+fn not_found(id: &Uuid7) -> StoreError {
+    StoreError::NotFound {
+        kind: "artifact",
+        id: id.to_string(),
+    }
+}
+
+/// `rel` (`/`-separated, already checked) under `base`, joined with the platform's separator.
+fn under(base: &Path, rel: &str) -> PathBuf {
+    rel.split('/')
+        .fold(base.to_path_buf(), |p, seg| p.join(seg))
+}
+
+/// The tree of `files`, which also checks that no path is given twice.
+fn tree_of(files: &[ContentFile]) -> Result<Tree, StoreError> {
+    Tree::from_files(files.iter().map(|f| (f.path.as_str(), f.bytes.as_slice()))).map_err(invalid)
+}
+
+/// The `assets` entry for every file but the source: what the head holds besides its entry.
+fn assets_of(source: &Source, files: &[ContentFile]) -> Option<Vec<Asset>> {
+    let assets: Vec<Asset> = files
+        .iter()
+        .filter(|f| f.path.as_str() != source.path.as_str())
+        .map(|f| Asset {
+            path: f.path.clone(),
+            media_type: f.media_type.clone(),
+        })
+        .collect();
+    (!assets.is_empty()).then_some(assets)
+}
+
+impl ArtifactStore {
+    /// A store at `root`. Nothing is created until something is saved.
+    pub fn open(root: impl Into<PathBuf>, kind: StoreKind) -> Self {
+        Self {
+            root: root.into(),
+            kind,
+        }
+    }
+
+    /// The app's own store, `<config>/chat/artifact-store`: inside the data folder, so sealed
+    /// whenever encryption at rest is on, and laid out as a sealed store either way.
+    pub fn local(config_dir: &Path) -> Self {
+        Self::open(
+            crate::store::chat_dir(config_dir).join("artifact-store"),
+            StoreKind::Sealed,
+        )
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Whether files go through encryption at rest.
+    fn sealed(&self) -> bool {
+        self.kind == StoreKind::Sealed
+    }
+
+    fn storage(&self) -> Storage {
+        if self.sealed() {
+            Storage::Sealed
+        } else {
+            Storage::Plain
+        }
+    }
+
+    fn artifacts_dir(&self) -> PathBuf {
+        self.root.join("artifacts")
+    }
+
+    /// The year folders, in no particular order.
+    fn years(&self) -> Vec<PathBuf> {
+        std::fs::read_dir(self.artifacts_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect()
+    }
+
+    /// The folder of artifact `id`. Every year folder is looked in, so the year the folder was
+    /// named after need not be known.
+    fn folder(&self, id: &Uuid7) -> Option<PathBuf> {
+        let name = id.to_string();
+        let suffix = id.last8();
+        for year in self.years() {
+            match self.kind {
+                StoreKind::Sealed => {
+                    let dir = year.join(&name);
+                    if dir.join(MANIFEST).is_file() {
+                        return Some(dir);
+                    }
+                }
+                StoreKind::Plain => {
+                    // `<slug>-<last 8 hex>` or just the 8 hex; the manifest confirms the id.
+                    for entry in std::fs::read_dir(&year).into_iter().flatten().flatten() {
+                        let file_name = entry.file_name().to_string_lossy().into_owned();
+                        let candidate =
+                            file_name == suffix || file_name.ends_with(&format!("-{suffix}"));
+                        if candidate
+                            && read_manifest(&entry.path().join(MANIFEST))
+                                .is_ok_and(|e| e.id == *id)
+                        {
+                            return Some(entry.path());
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Creates an artifact with one version.
+    pub fn create(&self, new: Create) -> Result<Envelope, StoreError> {
+        let tree = tree_of(&new.files)?;
+        let mut envelope = Envelope::new(NewArtifact {
+            artifact_type: new.artifact_type,
+            title: new.title,
+            source: new.source,
+            content_hash: tree.hash(),
+            created_by: new.author,
+            ai_generated: new.ai_generated,
+            owner: OwnerId::local_user(),
+        });
+        envelope.assets = assets_of(&envelope.source, &new.files);
+        envelope.provenance.origin = new.origin;
+        envelope.validate().map_err(invalid)?;
+        let rel = cortex_artifacts::folder_path(
+            self.kind,
+            &envelope.title,
+            &envelope.id,
+            &envelope.created_at,
+        );
+        let folder = under(&self.artifacts_dir(), &rel);
+        let manifest = folder.join(MANIFEST);
+        let _one_writer = crate::file_lock::hold(&manifest);
+        self.put_version(&tree, &new.files)?;
+        write_view(&folder, &new.files, self.sealed())?;
+        settings_file::write_json(&manifest, self.storage(), &envelope)?;
+        Ok(envelope)
+    }
+
+    /// Saves the artifact's files as they are now: a new version when they differ from the
+    /// head's, none when they are the same.
+    pub fn save(&self, id: &Uuid7, save: Save) -> Result<(Envelope, Saved), StoreError> {
+        let folder = self.folder(id).ok_or_else(|| not_found(id))?;
+        let manifest = folder.join(MANIFEST);
+        let _one_writer = crate::file_lock::hold(&manifest);
+        let mut envelope = read_manifest(&manifest)?;
+        let tree = tree_of(&save.files)?;
+        let retitled = match save.title {
+            Some(title) if title != envelope.title => {
+                envelope.title = title;
+                true
+            }
+            _ => false,
+        };
+        let saved = envelope.add_version(Change {
+            content_hash: tree.hash(),
+            author: save.author,
+            message: save.message,
+        });
+        match saved {
+            Saved::Added(_) => {
+                envelope.assets = assets_of(&save.source, &save.files);
+                envelope.source = save.source;
+            }
+            Saved::Unchanged if retitled => envelope.modified_at = Timestamp::now(),
+            Saved::Unchanged => return Ok((envelope, saved)),
+        }
+        envelope.validate().map_err(invalid)?;
+        if matches!(saved, Saved::Added(_)) {
+            self.put_version(&tree, &save.files)?;
+            write_view(&folder, &save.files, self.sealed())?;
+        }
+        settings_file::write_json(&manifest, self.storage(), &envelope)?;
+        Ok((envelope, saved))
+    }
+
+    /// The artifact's envelope.
+    pub fn load(&self, id: &Uuid7) -> Result<Envelope, StoreError> {
+        let folder = self.folder(id).ok_or_else(|| not_found(id))?;
+        read_manifest(&folder.join(MANIFEST))
+    }
+
+    /// Every artifact whose manifest is valid. A folder whose manifest is not is left out and
+    /// logged: it is not an artifact (envelope spec), and one bad folder must not hide the rest.
+    pub fn list(&self) -> Vec<Envelope> {
+        let mut out = Vec::new();
+        for year in self.years() {
+            for entry in std::fs::read_dir(&year).into_iter().flatten().flatten() {
+                let manifest = entry.path().join(MANIFEST);
+                if !manifest.is_file() {
+                    continue;
+                }
+                match read_manifest(&manifest) {
+                    Ok(envelope) => out.push(envelope),
+                    Err(e) => log::warn!("not listed as an artifact: {e}"),
+                }
+            }
+        }
+        out
+    }
+
+    /// The tree of `version`: its files' paths, hashes and sizes, without their content.
+    pub fn tree(&self, version: &Version) -> Result<Tree, StoreError> {
+        blobs::read_tree(&self.root, &version.content_hash)
+    }
+
+    /// Every file of `version`, read from the blobs and checked against their hashes.
+    pub fn files(&self, version: &Version) -> Result<Vec<(ContentPath, Vec<u8>)>, StoreError> {
+        self.tree(version)?
+            .files()
+            .iter()
+            .map(|f| Ok((f.path.clone(), blobs::read(&self.root, &f.hash)?)))
+            .collect()
+    }
+
+    /// Stores the blobs of a version: each file, then its tree, each only if not there yet.
+    fn put_version(&self, tree: &Tree, files: &[ContentFile]) -> Result<(), StoreError> {
+        for f in files {
+            blobs::put(
+                &self.root,
+                &ContentHash::of(&f.bytes),
+                &f.bytes,
+                self.sealed(),
+            )?;
+        }
+        blobs::put(
+            &self.root,
+            &tree.hash(),
+            &tree.canonical_json(),
+            self.sealed(),
+        )
+    }
+}
+
+/// Reads and checks a manifest.
+fn read_manifest(path: &Path) -> Result<Envelope, StoreError> {
+    let text = crate::at_rest::read_to_string(path).map_err(|e| StoreError::read(path, e))?;
+    Envelope::from_json(&text).map_err(|e| invalid(format!("{}: {e}", path.display())))
+}
+
+/// Writes the head's files under the folder, and removes the ones the head no longer has.
+fn write_view(folder: &Path, files: &[ContentFile], sealed: bool) -> Result<(), StoreError> {
+    let keep: Vec<PathBuf> = files
+        .iter()
+        .map(|f| under(folder, f.path.as_str()))
+        .collect();
+    for dir in CONTENT_DIRS {
+        for entry in walkdir::WalkDir::new(folder.join(dir))
+            .into_iter()
+            .flatten()
+            .filter(|e| e.file_type().is_file())
+        {
+            if !keep.iter().any(|k| k == entry.path()) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    for (f, path) in files.iter().zip(&keep) {
+        blobs::write_atomically(path, &f.bytes, sealed)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

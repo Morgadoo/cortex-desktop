@@ -213,7 +213,8 @@ chat/conversations/        one JSON file per conversation (rig's message history
 chat/index/                the search index: sidebar rows and searchable text, rebuilt if deleted
 chat/backups/<date>/       each conversation as it was before its first change of the day; 30 days
 chat/trash/                deleted conversations, restorable for 30 days
-chat/canvases/, sandbox/   canvases and mini apps; code-run workspaces
+chat/artifact-store/       artifacts (canvases and mini apps): one folder each, versions as blobs
+chat/sandbox/              code-run workspaces
 chat/agents/<id>/          each agent's notebook
 chat/favicons/, previews/  cached site icons and link previews
 chat/*.json                projects, knowledge, agents, tasks, providers, audio and other settings

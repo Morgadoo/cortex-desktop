@@ -14,7 +14,8 @@ pub mod traces;
 pub mod uploads;
 pub mod vault;
 
-// The conversation store, its index, backups and trash, version history and the partial-answer
-// checkpoints live in the cortex-store crate; they are re-exported where the app's code expects them.
+// The artifact store, the conversation store, its index, backups and trash, version history and
+// the partial-answer checkpoints live in the cortex-store crate; they are re-exported where the
+// app's code expects them.
+pub use cortex_store::{artifacts, partials, store, versions};
 pub(super) use cortex_store::{backup, index};
-pub use cortex_store::{partials, store, versions};

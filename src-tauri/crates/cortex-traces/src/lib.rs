@@ -354,4 +354,19 @@ mod tests {
             .last_used
             .is_some());
     }
+
+    #[test]
+    fn a_stored_artifact_has_one_row_without_a_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let id = "019b2a3c-0000-7000-8000-000000000001";
+        track(d, "document", id);
+        track(d, "document", id);
+        let rows = artifacts(d, Some("document"));
+        assert_eq!(rows.len(), 1);
+        let a = &rows[0];
+        assert_eq!((a.id.as_str(), a.status.as_str()), (id, "active"));
+        assert_eq!((a.version, a.hash.as_deref()), (1, None));
+        assert!(a.provenance.is_none());
+    }
 }

@@ -1403,7 +1403,9 @@ version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
  "chrono",
+ "cortex-artifacts",
  "cortex-kernel",
+ "flate2",
  "log",
  "rand 0.9.5",
  "rig-core",

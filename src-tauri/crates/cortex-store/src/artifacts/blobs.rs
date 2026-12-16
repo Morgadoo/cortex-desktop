@@ -1,0 +1,109 @@
+//! Blobs: each file and version tree stored once at `blobs/sha256/<2 hex>/<64 hex>`,
+//! gzip-compressed (whole, never as diffs), sealed by encryption at rest when it is on, and
+//! checked against its name when read.
+//!
+//! The name is the plain SHA-256 of the content, not a keyed hash: each device has its own
+//! at-rest key and sync copies paths as they are, so a keyed name would differ per device
+//! (design D3 of the `artifact-store` change).
+
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
+
+use cortex_artifacts::{BlobKey, ContentHash, ContentPath, Tree, TreeFile};
+use serde::Deserialize;
+
+use crate::error::StoreError;
+
+fn path(root: &Path, hash: &ContentHash) -> PathBuf {
+    super::under(root, BlobKey::of(hash).as_str())
+}
+
+/// Writes `bytes` to `path` through a temporary file beside it, so a reader never sees half a
+/// file; through encryption at rest when `sealed` (a sealed store), as it is otherwise.
+pub(super) fn write_atomically(path: &Path, bytes: &[u8], sealed: bool) -> Result<(), StoreError> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| StoreError::write(dir, e))?;
+    }
+    // A random suffix: two saves of the same blob at once must not share a temporary file.
+    let tmp = path.with_extension(format!("{:016x}.tmp", rand::random::<u64>()));
+    if sealed {
+        crate::at_rest::write(&tmp, bytes)
+    } else {
+        std::fs::write(&tmp, bytes)
+    }
+    .map_err(|e| StoreError::write(&tmp, e))?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        StoreError::write(path, e)
+    })
+}
+
+/// Stores `bytes` under `hash` unless a blob of that name is there already.
+pub(super) fn put(
+    root: &Path,
+    hash: &ContentHash,
+    bytes: &[u8],
+    sealed: bool,
+) -> Result<(), StoreError> {
+    let path = path(root, hash);
+    if path.is_file() {
+        return Ok(());
+    }
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(bytes)
+        .and_then(|()| gz.finish())
+        .map_err(|e| StoreError::write(&path, e))
+        .and_then(|compressed| write_atomically(&path, &compressed, sealed))
+}
+
+/// The content of blob `hash`, refused when it does not hash to its name.
+pub(super) fn read(root: &Path, hash: &ContentHash) -> Result<Vec<u8>, StoreError> {
+    let path = path(root, hash);
+    let stored = crate::at_rest::read(&path).map_err(|e| StoreError::read(&path, e))?;
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(stored.as_slice())
+        .read_to_end(&mut bytes)
+        .map_err(|e| StoreError::read(&path, e))?;
+    if ContentHash::of(&bytes) != *hash {
+        return Err(StoreError::Invalid(format!(
+            "{}: the content does not match its hash; the blob is damaged",
+            path.display()
+        )));
+    }
+    Ok(bytes)
+}
+
+/// A tree blob's JSON (`content::Tree` is written, never read, by `cortex-artifacts`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TreeJson {
+    files: Vec<FileJson>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileJson {
+    hash: ContentHash,
+    path: ContentPath,
+    size: u64,
+}
+
+/// The tree stored under `hash`.
+pub(super) fn read_tree(root: &Path, hash: &ContentHash) -> Result<Tree, StoreError> {
+    let bytes = read(root, hash)?;
+    let json: TreeJson = serde_json::from_slice(&bytes).map_err(|source| StoreError::Parse {
+        path: path(root, hash),
+        source,
+    })?;
+    Tree::from_entries(
+        json.files
+            .into_iter()
+            .map(|f| TreeFile {
+                hash: f.hash,
+                path: f.path,
+                size: f.size,
+            })
+            .collect(),
+    )
+    .map_err(super::invalid)
+}

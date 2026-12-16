@@ -19,6 +19,7 @@ pub(super) const NOT_COPIED: &[&str] = &[
     "chat/index",
     "chat/workbench",
     "chat/agent-envs",
+    "chat/artifact-store",
     "chat/canvases",
     "chat/versions",
     "chat/traces.db",
