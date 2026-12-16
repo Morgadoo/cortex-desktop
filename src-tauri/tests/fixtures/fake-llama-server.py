@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""A stand-in for llama.cpp's llama-server, for the sidecar's tests.
+
+Takes the same --host and --port, reads the key from LLAMA_API_KEY, answers GET /health,
+wants the key on /v1/*, and exits with status 3 on POST /crash. It writes its arguments and
+the LLAMA_* variables it was given to record.jsonl next to its --model (one JSON object per
+start), so each test reads its own.
+"""
+
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+def arg(name, default=None):
+    args = sys.argv[1:]
+    return args[args.index(name) + 1] if name in args else default
+
+
+KEY = os.environ.get("LLAMA_API_KEY", "")
+model = arg("--model")
+if model:
+    with open(os.path.join(os.path.dirname(model), "record.jsonl"), "a", encoding="utf-8") as f:
+        env = {k: v for k, v in os.environ.items() if k.startswith("LLAMA_")}
+        f.write(json.dumps({"pid": os.getpid(), "args": sys.argv[1:], "env": env}) + "\n")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def authorised(self):
+        return self.headers.get("authorization") == f"Bearer {KEY}"
+
+    def do_GET(self):
+        if self.path == "/health":
+            self.reply(200, {"status": "ok"})
+        elif self.path.startswith("/v1/"):
+            if self.authorised():
+                self.reply(200, {"object": "list", "data": [{"id": arg("--alias", "model")}]})
+            else:
+                self.reply(401, {"error": {"message": "Invalid API Key"}})
+        else:
+            self.reply(404, {})
+
+    def do_POST(self):
+        if self.path == "/crash":
+            os._exit(3)
+        self.reply(404, {})
+
+
+print(f"fake-llama-server: listening on {arg('--host')}:{arg('--port')}", flush=True)
+HTTPServer((arg("--host", "127.0.0.1"), int(arg("--port", "0"))), Handler).serve_forever()

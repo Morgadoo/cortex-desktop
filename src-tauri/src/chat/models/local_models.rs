@@ -1,11 +1,13 @@
 //! The built-in model runtime (Osaurus's and LM Studio's local models, OpenBot's on-device
-//! dictation): chat models and Whisper speech-to-text run inside Cortex, on this computer's CPU,
-//! with Hugging Face's `candle` (pure Rust). Nothing to install: a model is downloaded once from
-//! Hugging Face (Settings → Providers → Built-in models) and works offline after that.
+//! dictation): chat models and Whisper speech-to-text run on this computer. Nothing to install:
+//! a model is downloaded once from Hugging Face (Settings → Providers → Built-in models) and
+//! works offline after that.
 //!
 //! - Chat models (GGUF, 4-bit): Qwen 2.5, Qwen 3 and SmolLM2, all under free licences. They
-//!   appear in the model picker as `local/<id>`. The engine reaches them through a small OpenAI-compatible endpoint on
-//!   127.0.0.1, started on first use, so streaming and every other path work as for any provider.
+//!   appear in the model picker as `local/<id>` and run on llama.cpp's `llama-server`, a process
+//!   the app manages (`sidecar.rs`, binary from `runtime.rs`), with tools and a 32K context.
+//!   Where that binary cannot be had, candle serves them through a small OpenAI-compatible
+//!   endpoint on 127.0.0.1 (`server.rs`), without tools.
 //! - Speech: Whisper (tiny to large-v3-turbo) as the "Built-in" speech-to-text engine, for the
 //!   composer's microphone and for dictation anywhere.
 
@@ -37,7 +39,42 @@ pub struct Entry {
     pub kind: Kind,
     pub size_mb: u32,
     pub note: &'static str,
-    pub files: &'static [(&'static str, &'static str, &'static str)],
+    pub files: &'static [ModelFile],
+}
+
+/// One file of a model: where it is on Hugging Face (`repo`, `path`), the name it is saved as,
+/// and the SHA-256 it must have. Weights carry one, from Hugging Face's large-file record; the
+/// small JSON files have none, because Hugging Face keeps no SHA-256 for them.
+pub struct ModelFile {
+    pub repo: &'static str,
+    pub path: &'static str,
+    pub name: &'static str,
+    pub sha256: Option<&'static str>,
+}
+
+impl ModelFile {
+    const fn weights(
+        repo: &'static str,
+        path: &'static str,
+        name: &'static str,
+        sha256: &'static str,
+    ) -> Self {
+        ModelFile {
+            repo,
+            path,
+            name,
+            sha256: Some(sha256),
+        }
+    }
+
+    const fn plain(repo: &'static str, path: &'static str, name: &'static str) -> Self {
+        ModelFile {
+            repo,
+            path,
+            name,
+            sha256: None,
+        }
+    }
 }
 
 pub const CATALOG: &[Entry] = &[
@@ -48,12 +85,13 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 500,
         note: "Tiny and quick: short answers, rewrites, titles. Any computer.",
         files: &[
-            (
+            ModelFile::weights(
                 "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
                 "qwen2.5-0.5b-instruct-q4_k_m.gguf",
                 "model.gguf",
+                "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
             ),
-            (
+            ModelFile::plain(
                 "Qwen/Qwen2.5-0.5B-Instruct",
                 "tokenizer.json",
                 "tokenizer.json",
@@ -67,12 +105,13 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 1_100,
         note: "Good everyday answers on most laptops.",
         files: &[
-            (
+            ModelFile::weights(
                 "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
                 "qwen2.5-1.5b-instruct-q4_k_m.gguf",
                 "model.gguf",
+                "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
             ),
-            (
+            ModelFile::plain(
                 "Qwen/Qwen2.5-1.5B-Instruct",
                 "tokenizer.json",
                 "tokenizer.json",
@@ -86,12 +125,13 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 1_060,
         note: "Hugging Face's small open model; quick, English first.",
         files: &[
-            (
+            ModelFile::weights(
                 "HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF",
                 "smollm2-1.7b-instruct-q4_k_m.gguf",
                 "model.gguf",
+                "decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33",
             ),
-            (
+            ModelFile::plain(
                 "HuggingFaceTB/SmolLM2-1.7B-Instruct",
                 "tokenizer.json",
                 "tokenizer.json",
@@ -105,8 +145,13 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 2_500,
         note: "Better reasoning and writing; 8 GB of memory or more.",
         files: &[
-            ("Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", "model.gguf"),
-            ("Qwen/Qwen3-4B", "tokenizer.json", "tokenizer.json"),
+            ModelFile::weights(
+                "Qwen/Qwen3-4B-GGUF",
+                "Qwen3-4B-Q4_K_M.gguf",
+                "model.gguf",
+                "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+            ),
+            ModelFile::plain("Qwen/Qwen3-4B", "tokenizer.json", "tokenizer.json"),
         ],
     },
     Entry {
@@ -116,12 +161,13 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 4_700,
         note: "The strongest here; 16 GB of memory, slower on a laptop.",
         files: &[
-            (
+            ModelFile::weights(
                 "bartowski/Qwen2.5-7B-Instruct-GGUF",
                 "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
                 "model.gguf",
+                "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
             ),
-            (
+            ModelFile::plain(
                 "Qwen/Qwen2.5-7B-Instruct",
                 "tokenizer.json",
                 "tokenizer.json",
@@ -135,17 +181,18 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 90,
         note: "Semantic search for your libraries, on this computer (English first).",
         files: &[
-            (
+            ModelFile::weights(
                 "sentence-transformers/all-MiniLM-L6-v2",
                 "model.safetensors",
                 "model.safetensors",
+                "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
             ),
-            (
+            ModelFile::plain(
                 "sentence-transformers/all-MiniLM-L6-v2",
                 "config.json",
                 "config.json",
             ),
-            (
+            ModelFile::plain(
                 "sentence-transformers/all-MiniLM-L6-v2",
                 "tokenizer.json",
                 "tokenizer.json",
@@ -159,13 +206,14 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 150,
         note: "Fast dictation; fine for clear speech.",
         files: &[
-            (
+            ModelFile::weights(
                 "openai/whisper-tiny",
                 "model.safetensors",
                 "model.safetensors",
+                "7ebd0e69e78190ffe1438491fa05cc1f5c1aa3a4c4db3bc1723adbb551ea2395",
             ),
-            ("openai/whisper-tiny", "config.json", "config.json"),
-            ("openai/whisper-tiny", "tokenizer.json", "tokenizer.json"),
+            ModelFile::plain("openai/whisper-tiny", "config.json", "config.json"),
+            ModelFile::plain("openai/whisper-tiny", "tokenizer.json", "tokenizer.json"),
         ],
     },
     Entry {
@@ -175,13 +223,14 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 290,
         note: "A good balance for dictation.",
         files: &[
-            (
+            ModelFile::weights(
                 "openai/whisper-base",
                 "model.safetensors",
                 "model.safetensors",
+                "07cadb9f25677c8d50df603e66a98fbd842cce45047139baeb16e6219a1e807b",
             ),
-            ("openai/whisper-base", "config.json", "config.json"),
-            ("openai/whisper-base", "tokenizer.json", "tokenizer.json"),
+            ModelFile::plain("openai/whisper-base", "config.json", "config.json"),
+            ModelFile::plain("openai/whisper-base", "tokenizer.json", "tokenizer.json"),
         ],
     },
     Entry {
@@ -191,13 +240,14 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 970,
         note: "More accurate, other languages too; slower.",
         files: &[
-            (
+            ModelFile::weights(
                 "openai/whisper-small",
                 "model.safetensors",
                 "model.safetensors",
+                "1d7734884874f1a1513ed9aa760a4f8e97aaa02fd6d93a3a85d27b2ae9ca596b",
             ),
-            ("openai/whisper-small", "config.json", "config.json"),
-            ("openai/whisper-small", "tokenizer.json", "tokenizer.json"),
+            ModelFile::plain("openai/whisper-small", "config.json", "config.json"),
+            ModelFile::plain("openai/whisper-small", "tokenizer.json", "tokenizer.json"),
         ],
     },
     Entry {
@@ -207,17 +257,18 @@ pub const CATALOG: &[Entry] = &[
         size_mb: 1_620,
         note: "The most accurate; best with a fast computer.",
         files: &[
-            (
+            ModelFile::weights(
                 "openai/whisper-large-v3-turbo",
                 "model.safetensors",
                 "model.safetensors",
+                "542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1",
             ),
-            (
+            ModelFile::plain(
                 "openai/whisper-large-v3-turbo",
                 "config.json",
                 "config.json",
             ),
-            (
+            ModelFile::plain(
                 "openai/whisper-large-v3-turbo",
                 "tokenizer.json",
                 "tokenizer.json",
@@ -327,6 +378,10 @@ struct LocalModels {
     /// Requests waiting for or using the processor.
     queued: std::sync::atomic::AtomicUsize,
     speech: Mutex<Option<speech::Speech>>,
+    /// The `llama-server` the chat models run on, when this computer has its binary.
+    sidecar: sidecar::Sidecar,
+    /// Held while the runtime downloads, so two first messages fetch it once.
+    runtime_fetch: tokio::sync::Mutex<()>,
 }
 
 // Process-wide: a model's weights take gigabytes and the processor runs one at a time, so there is
@@ -388,8 +443,10 @@ pub fn list(root: &Path) -> Vec<View> {
         .collect()
 }
 
-/// The chat models downloaded, for the model picker.
+/// The chat models downloaded, for the model picker. On `llama-server` they take tools and a
+/// long context; on candle, neither.
 pub(in crate::chat) fn models(root: &Path) -> Vec<crate::chat::providers::ModelView> {
+    let served = runtime::locate(root).is_some();
     known()
         .filter(|e| e.kind == Kind::Chat && installed(root, e.id))
         .map(|e| crate::chat::providers::ModelView {
@@ -399,16 +456,33 @@ pub(in crate::chat) fn models(root: &Path) -> Vec<crate::chat::providers::ModelV
             id: e.id.into(),
             name: e.name.into(),
             reasoning: false,
-            tools: false,
-            context_window: Some(CONTEXT as u32),
+            tools: served,
+            context_window: Some(if served {
+                sidecar::CONTEXT
+            } else {
+                CONTEXT as u32
+            }),
         })
         .collect()
+}
+
+/// Whether the built-in chat models run on `llama-server` here (its binary is on this computer),
+/// so they get the chat's tools and full prompt; on candle they get a short brief and none.
+pub(crate) fn on_llama_server() -> bool {
+    root().is_ok_and(|r| runtime::locate(&r).is_some())
+}
+
+/// Stops the local model server at once: the app is exiting.
+pub(crate) fn shutdown() {
+    LOCAL_MODELS.sidecar.shutdown();
 }
 
 mod downloads;
 mod embedding;
 mod generation;
+mod runtime;
 mod server;
+mod sidecar;
 mod speech;
 pub(crate) use downloads::*;
 pub(in crate::chat) use embedding::*;

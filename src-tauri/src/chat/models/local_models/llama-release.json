@@ -1,0 +1,29 @@
+{
+  "tag": "b13382",
+  "assets": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "name": "llama-b13382-bin-ubuntu-vulkan-x64.tar.gz",
+      "sha256": "45a3af69cde594e4eceaa78af1a5d927158ae13d42344e200c80c0388c61190b"
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "name": "llama-b13382-bin-ubuntu-vulkan-arm64.tar.gz",
+      "sha256": "3dad044768884aaf8167c40a5016670d3765b992823388dc6f54cf5d3a72ed9c"
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "name": "llama-b13382-bin-macos-arm64.tar.gz",
+      "sha256": "e55da094f98870905d23f8bfa01804c17340f1051c611ff4c0144600f1b9a044"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "name": "llama-b13382-bin-win-vulkan-x64.zip",
+      "sha256": "3d398414d377845912891e1a58d9a123d5e296da8b32fbe0190fcd0a981249cf"
+    }
+  ]
+}
