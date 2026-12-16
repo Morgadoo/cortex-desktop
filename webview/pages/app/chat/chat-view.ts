@@ -121,6 +121,7 @@ export class ChatView {
         title: '',
         projectId: null,
         workdir: null,
+        folders: [],
         model: null,
         pinned: false,
         turns: [],

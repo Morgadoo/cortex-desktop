@@ -131,6 +131,8 @@ export const api = {
     connectors?: string[] | null;
     /** Built-in tools turned off in the composer's Tools menu. */
     toolsOff?: string[];
+    /** A new chat's folders added from the composer, readable in that chat only. */
+    folders?: string[];
   }) => call<void>('chat_send', { request }),
   cancel: (conversationId: string) => call<boolean>('chat_cancel', { conversationId }),
   answer: (callId: string, answer: string) => call<boolean>('chat_answer', { callId, answer }),
@@ -204,6 +206,10 @@ export const api = {
   removeMcpServer: (serverId: string) => call<void>('remove_mcp_server', { serverId }),
 
   pickDirectory: () => call<string | null>('pick_directory'),
+  /** Approves a folder just chosen in the picker for Code chats; returns it as stored. */
+  approveCodeFolder: (dir: string) => call<string>('chat_approve_code_folder', { dir }),
+  /** Lets one chat read a folder just chosen in the picker; returns the chat's folders. */
+  addChatFolder: (conversationId: string, dir: string) => call<string[]>('chat_add_chat_folder', { conversationId, dir }),
   appSettings: () => call<AppSettings>('get_app_settings'),
   saveAppSettings: (settings: AppSettings) => call<void>('save_app_settings', { settings }),
 };
@@ -215,6 +221,8 @@ export interface AppSettings {
   filesystem_allowed_roots: string[];
   filesystem_write_enabled: boolean;
   bash_enabled: boolean;
+  /** Folders approved for Code chats. Saving settings never changes it; `approveCodeFolder` does. */
+  code_folders: string[];
   settings_hotkey_enabled: boolean;
 }
 
