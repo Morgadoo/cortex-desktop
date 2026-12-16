@@ -20,7 +20,7 @@
 
 ## 4. Verification in the app
 
-- [ ] 4.1 On :99 with a fresh test HOME: no Código in the sidebar or Ctrl+K; turning on "I'm a programmer" in Settings → Profile (shown for the section) shows both; turning it off hides them; advanced on shows them
+- [x] 4.1 On :99 with a fresh test HOME: no Código in the sidebar or Ctrl+K; turning on "I'm a programmer" in Settings → Profile (shown for the section) shows both; turning it off hides them; advanced on shows them (done on Linux in Portuguese: the search "programador" found nothing until 3.5, then "Sou programador" marked Avançado; on and off showed and hid Código in the sidebar and Ctrl+K; advanced on is covered by the unit tests and R2.6's app check, not repeated)
 
 ## 5. Checks
 
