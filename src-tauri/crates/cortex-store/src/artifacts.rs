@@ -15,6 +15,9 @@
 //! encrypted by default), and it names folders by id only, so no title shows on disk. A plain
 //! store (a folder the person chooses for a Projeto, R4.6) writes files as they are. The `source/` files are a view for people: reads always go
 //! through the blobs, whose hashes are checked.
+//!
+//! `<root>/opened.json` says when each artifact was last opened (ids and times only), for the
+//! gallery's "Opened 2 h ago"; it is written like the manifests, so sealed in a sealed store.
 
 mod blobs;
 
@@ -31,6 +34,8 @@ use crate::settings_file::{self, Storage};
 
 /// The manifest's file name in every artifact folder.
 const MANIFEST: &str = "artifact.json";
+/// The file at the store's root that says when each artifact was last opened.
+const OPENED: &str = "opened.json";
 /// The folders of an artifact that hold the head's files.
 const CONTENT_DIRS: [&str; 2] = ["source", "assets"];
 
@@ -317,7 +322,7 @@ impl ArtifactStore {
         let _one_writer = crate::file_lock::hold(&manifest);
         // Held until the sweep ends, as `create` and `save` hold it from their first blob to
         // their manifest: no blob written for a manifest not yet on disk is taken for unused.
-        let _blobs = self.blob_lock();
+        let blob_lock = self.blob_lock();
         let envelope = read_manifest(&manifest)?;
         let mut unused = std::collections::BTreeSet::new();
         for version in &envelope.versions {
@@ -344,7 +349,62 @@ impl ArtifactStore {
         for hash in &unused {
             blobs::remove(&self.root, hash);
         }
+        drop(blob_lock);
+        if let Err(e) = self.forget_opened(id) {
+            log::warn!("when a deleted artifact was opened is kept: {e}");
+        }
         Ok(())
+    }
+
+    fn opened_path(&self) -> PathBuf {
+        self.root.join(OPENED)
+    }
+
+    /// When each artifact was last opened, by id. A file that cannot be read gives none, logged:
+    /// it only feeds a time line, which then says when the artifact was edited.
+    pub fn opened(&self) -> std::collections::BTreeMap<String, Timestamp> {
+        let path = self.opened_path();
+        match crate::at_rest::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+                log::warn!("{}: {e}", path.display());
+                Default::default()
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
+            Err(e) => {
+                log::warn!("{}: {e}", path.display());
+                Default::default()
+            }
+        }
+    }
+
+    /// Records that artifact `id` was opened now.
+    pub fn mark_opened(&self, id: &Uuid7) -> Result<(), StoreError> {
+        self.folder(id).ok_or_else(|| not_found(id))?;
+        self.change_opened(|times| {
+            times.insert(id.to_string(), Timestamp::now());
+        })
+    }
+
+    fn forget_opened(&self, id: &Uuid7) -> Result<(), StoreError> {
+        if !self.opened_path().is_file() {
+            return Ok(());
+        }
+        self.change_opened(|times| {
+            times.remove(&id.to_string());
+        })
+    }
+
+    /// Reads, changes and writes `opened.json` under its lock, through the store's own write.
+    fn change_opened(
+        &self,
+        change: impl FnOnce(&mut std::collections::BTreeMap<String, Timestamp>),
+    ) -> Result<(), StoreError> {
+        let path = self.opened_path();
+        let _one_writer = crate::file_lock::hold(&path);
+        let mut times = self.opened();
+        change(&mut times);
+        let json = serde_json::to_vec(&times).map_err(invalid)?;
+        blobs::write_atomically(&path, &json, self.sealed())
     }
 
     /// The whole store's blobs, for a change that writes or removes them (see [`Self::delete`]).

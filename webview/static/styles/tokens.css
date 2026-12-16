@@ -49,6 +49,14 @@
   --control-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   --bg-track: rgba(0, 0, 0, 0.28);
   --bg-input-sunken: rgba(0, 0, 0, 0.22);
+  /* Artifact types, for the gallery's Create tiles and type badges (gallery-previews D6). */
+  --kind-document: #5b9cff;
+  --kind-slides: #f59e0b;
+  --kind-sheet: #34d399;
+  --kind-app: #a78bfa;
+  --kind-image: #fb7185;
+  --kind-diagram: #2dd4bf;
+  --kind-code: #94a3b8;
 }
 
 :root[data-theme="light"] {
@@ -83,6 +91,13 @@
   --scrollbar-hover: rgb(191, 191, 191);
   --control-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.16);
   --bg-track: rgba(0, 0, 0, 0.05);
+  --kind-document: #2563eb;
+  --kind-slides: #b45309;
+  --kind-sheet: #047857;
+  --kind-app: #7c3aed;
+  --kind-image: #be123c;
+  --kind-diagram: #0f766e;
+  --kind-code: #475569;
 }
 
 /* Scales shared by both themes: radii, type, spacing, elevation and motion. Components use

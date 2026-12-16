@@ -373,6 +373,29 @@ pub async fn chat_gallery(
         .map_err(|e| e.to_string())
 }
 
+/// What the gallery's miniatures of artifacts `ids` are drawn from: the start of each source,
+/// read in memory (nothing is written). At most a screen or two of cards per call.
+#[tauri::command]
+pub(crate) async fn chat_gallery_previews(
+    app: AppHandle,
+    ids: Vec<String>,
+) -> Result<Vec<crate::chat::gallery::PreviewSource>, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::gallery::preview_sources(&dir, &ids))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Records that the artifact panel opened an artifact, for the gallery's "Opened 2 h ago".
+#[tauri::command]
+pub(crate) async fn chat_artifact_opened(app: AppHandle, id: String) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::gallery::mark_opened(&dir, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
 /// Deletes an artifact with every version, after the person confirmed it in the gallery.
 #[tauri::command]
 pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), String> {

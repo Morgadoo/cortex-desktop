@@ -121,6 +121,11 @@ fn the_store_is_sealed_by_default_and_whatever_the_switch_says() {
     assert_sealed(&store, 6);
     assert_eq!(store.load(&created.id).unwrap().versions.len(), 2);
 
+    // When it was last opened is one more file of the store, sealed, naming no title.
+    store.mark_opened(&created.id).unwrap();
+    assert_sealed(&store, 7);
+    assert!(store.opened().contains_key(&created.id.to_string()));
+
     // Without the key, the store is locked rather than written in the clear.
     let locked_dir = tempfile::tempdir().unwrap();
     at_rest::unlock(locked_dir.path().to_path_buf(), None);

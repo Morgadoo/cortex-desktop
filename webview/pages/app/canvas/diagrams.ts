@@ -2,7 +2,8 @@
  * Mermaid diagrams in answers, as Vibe's canvas previews them. Each diagram is drawn in a
  * sandboxed frame that loads Mermaid (or Marp) from the app's own files, so third-party rendering
  * code never runs in this page and diagrams draw without Internet; the frame reports its height
- * so it fits the diagram.
+ * so it fits the diagram. The gallery's miniatures (`snapshotSvg`) use the same frame, off screen,
+ * and keep only the SVG it drew.
  */
 import { appUrl } from './app-files';
 import { h } from '../ui/h';
@@ -14,6 +15,8 @@ const frames = new Map<string, HTMLIFrameElement>();
 let counter = 0;
 
 const exports = new Map<string, (svg: string | null) => void>();
+/** Snapshot frames waiting to be drawn: told at their first height report, sent once drawn. */
+const drawn = new Map<string, () => void>();
 
 window.addEventListener('message', (e) => {
   const data = e.data as { diagramKey?: string; height?: number; svg?: string | null } | null;
@@ -23,6 +26,12 @@ window.addEventListener('message', (e) => {
     return;
   }
   if (!data?.diagramKey || typeof data.height !== 'number') return;
+  const done = drawn.get(data.diagramKey);
+  if (done) {
+    drawn.delete(data.diagramKey);
+    done();
+    return;
+  }
   const frame = frames.get(data.diagramKey);
   if (!frame?.isConnected) {
     frames.delete(data.diagramKey);
@@ -63,6 +72,51 @@ function svgOf(frame: HTMLIFrameElement): Promise<string | null> {
 
 function download(blob: Blob, name: string) {
   void saveFile(name, blob);
+}
+
+/** Snapshots drawing now (at most two: each is a frame loading Mermaid or Marp) and those waiting. */
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  if (running >= 2) await new Promise<void>((go) => waiting.push(go));
+  running++;
+  try {
+    return await run();
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
+}
+
+/**
+ * A diagram (or a deck's first slide) drawn once for a gallery miniature (gallery-previews D5):
+ * the R1.7 frame, off screen, drawing with the bundled library and no network; its SVG is kept,
+ * the frame removed. A deck's slide comes standalone, its theme inside it. Null when it could not
+ * be drawn within 8 seconds.
+ */
+export function snapshotSvg(code: string, kind: 'mermaid' | 'marp', theme: 'light' | 'dark'): Promise<string | null> {
+  return inTurn(
+    () =>
+      new Promise<string | null>((resolve) => {
+        const key = `d${++counter}`;
+        const params = new URLSearchParams({ code, key, theme, bg: '', kind, snapshot: '1' });
+        const frame = h('iframe', { class: 'diagram-snapshot', sandbox: 'allow-scripts', tabindex: '-1', 'aria-hidden': 'true', src: `${appUrl('_diagram')}#${params.toString()}` });
+        const finish = (svg: string | null) => {
+          clearTimeout(timer);
+          drawn.delete(key);
+          exports.delete(key);
+          frame.remove();
+          resolve(svg);
+        };
+        const timer = setTimeout(() => finish(null), 8000);
+        drawn.set(key, () => {
+          exports.set(key, finish);
+          frame.contentWindow?.postMessage({ exportKey: key, standalone: true }, '*');
+        });
+        document.body.append(frame);
+      })
+  );
 }
 
 /** Saves a drawn diagram as SVG, or as PNG at twice its size. */

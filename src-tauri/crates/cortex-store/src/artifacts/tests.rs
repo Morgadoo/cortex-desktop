@@ -453,3 +453,34 @@ fn a_deleted_artifact_is_not_listed() {
         assert_eq!(blob_files(&store).len(), 2, "{kind:?}");
     }
 }
+
+#[test]
+fn opening_is_recorded_and_forgotten_on_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    for kind in [StoreKind::Sealed, StoreKind::Plain] {
+        let store = ArtifactStore::open(dir.path().join(format!("{kind:?}")), kind);
+        assert!(store.opened().is_empty(), "{kind:?}: none before any open");
+        let a = create(&store, "One", "first");
+        let b = create(&store, "Two", "second");
+        store.mark_opened(&a.id).unwrap();
+        store.mark_opened(&b.id).unwrap();
+        let times = store.opened();
+        assert_eq!(times.len(), 2, "{kind:?}");
+        assert!(times[&a.id.to_string()].at() <= Timestamp::now().at());
+        // Opening is not a change: no version, no new modified time.
+        assert_eq!(store.load(&a.id).unwrap().versions.len(), 1);
+        assert!(matches!(
+            store.mark_opened(&Uuid7::new()),
+            Err(StoreError::NotFound { .. })
+        ));
+        store.delete(&a.id).unwrap();
+        let times = store.opened();
+        assert!(!times.contains_key(&a.id.to_string()), "{kind:?}");
+        assert!(times.contains_key(&b.id.to_string()), "{kind:?}");
+        // A damaged file reads as no times, and the next open writes it again.
+        std::fs::write(store.root().join("opened.json"), "not json").unwrap();
+        assert!(store.opened().is_empty(), "{kind:?}");
+        store.mark_opened(&b.id).unwrap();
+        assert_eq!(store.opened().len(), 1, "{kind:?}");
+    }
+}

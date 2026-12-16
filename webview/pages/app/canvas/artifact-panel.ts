@@ -10,7 +10,7 @@
  * (`document-editor.ts`) and Source for its Markdown in a text area; both work on one draft, and
  * Save makes one version through `chat_save_canvas`.
  */
-import { invoke, reported, shown } from '../core/call';
+import { callQuiet, invoke, reported, shown } from '../core/call';
 import { clockHour12 } from '../core/clock';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -397,6 +397,8 @@ export async function openArtifact(id: string, opts: { review?: number; history?
   if (open) stopEditing(open.s);
   const artifact = await api.get(id).catch(() => null);
   if (!artifact?.versions.length) return false;
+  // For the gallery's "Opened 2 h ago" (gallery-previews D8); a failure only loses that line.
+  void callQuiet('chat_artifact_opened', { id });
   const reviewing = opts.review !== undefined && reviewOf(artifact, opts.review) !== null;
   const s: Shown = {
     artifact,
