@@ -324,6 +324,25 @@ pub fn project_cards(
     out
 }
 
+/// The ids of the project's conversations whose sharing is off, other than `except`: what the
+/// project's other chats no longer get (R4.4's retraction). Like [`project_cards`], it never
+/// reads `except`.
+pub fn project_unshared(config_dir: &Path, project_id: &str, except: &str) -> Vec<String> {
+    synced(config_dir, Some(except), |index| {
+        index
+            .entries
+            .values()
+            .filter_map(|e| e.summary.as_ref())
+            .filter(|s| {
+                s.project_id.as_deref() == Some(project_id)
+                    && s.id != except
+                    && !s.share_with_project
+            })
+            .map(|s| s.id.clone())
+            .collect()
+    })
+}
+
 /// The project's conversations other than `except` that share with the project, each with its
 /// card when it has one, in the sidebar's order: what project search looks in. Like
 /// [`project_cards`], it never reads `except`.
@@ -594,6 +613,7 @@ mod tests {
             found: vec![crate::store::CardItem {
                 text: found.into(),
                 messages: vec![1],
+                from: Vec::new(),
             }],
             covers_upto,
             ..ChatCard::default()

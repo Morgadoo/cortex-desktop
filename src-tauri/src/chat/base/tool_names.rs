@@ -21,6 +21,9 @@ pub const SEARCH_CHATS: &str = "search_chats";
 pub const READ_CHAT: &str = "read_chat";
 /// One project's chats, cards and files; offered only in a chat that belongs to a project.
 pub const SEARCH_PROJECT: &str = "search_project";
+/// A decision for the project's log, which waits for the person (R4.4); offered with
+/// `search_project`.
+pub const PROPOSE_DECISION: &str = "propose_decision";
 pub const NOTIFY: &str = "notify";
 pub const CALENDAR_EVENTS: &str = "calendar_events";
 pub const FIND_CONTACT: &str = "find_contact";
@@ -58,4 +61,5 @@ pub const NAMES: &[&str] = &[
     SEARCH_CHATS,
     READ_CHAT,
     SEARCH_PROJECT,
+    PROPOSE_DECISION,
 ];

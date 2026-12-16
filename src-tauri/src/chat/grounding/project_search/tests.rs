@@ -40,6 +40,7 @@ fn card(topic: &str, found: &str, message: usize) -> ChatCard {
         found: vec![CardItem {
             text: found.into(),
             messages: vec![message],
+            from: Vec::new(),
         }],
         ..ChatCard::default()
     }
@@ -155,7 +156,7 @@ async fn keeps_to_the_project_and_its_sharing() {
         .into_iter()
         .filter_map(|f| match f.origin {
             Origin::Card { chat, .. } | Origin::Message { chat, .. } => Some(chat),
-            Origin::Library { .. } | Origin::Notebook { .. } => None,
+            Origin::Library { .. } | Origin::Notebook { .. } | Origin::Decision { .. } => None,
         })
         .collect();
     assert!(!chats.is_empty());
@@ -271,4 +272,124 @@ fn excerpts_start_near_the_match() {
         "z ".repeat(300)
     );
     assert!(excerpt(&near, "noite").starts_with("Decidimos"));
+}
+
+fn decide(dir: &Path, change: impl FnOnce(&mut Log)) {
+    let store = crate::chat::artifacts::ArtifactStore::local(dir);
+    stored::update(
+        &store,
+        &project("p"),
+        stored::Author::Person,
+        "Added",
+        |log| {
+            change(log);
+            Ok(())
+        },
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn active_decisions_are_found_and_cited_and_withdrawn_ones_are_not() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let now = chrono::Utc::now();
+    let (mut kept, mut gone) = (String::new(), String::new());
+    decide(dir.path(), |log| {
+        kept = log.add("Rent the Graça flat", None, now).unwrap();
+        gone = log.add("Rent the riverside flat", None, now).unwrap();
+        log.withdraw(&gone, now).unwrap();
+        log.propose("Rent a houseboat flat", None, None, now);
+    });
+    let results = found(dir.path(), &project("p"), "flat").await;
+    let decisions: Vec<&Found> = results
+        .iter()
+        .filter(|f| matches!(f.origin, Origin::Decision { .. }))
+        .collect();
+    assert_eq!(decisions.len(), 1, "{results:?}");
+    assert_eq!(decisions[0].cite(), format!("[decision: {kept}]"));
+    assert_eq!(decisions[0].to_json()["kind"], "decision");
+    assert!(!results
+        .iter()
+        .any(|f| f.text.contains("riverside") || f.text.contains("houseboat")));
+    // Decisions go to every chat: a project that does not share still finds them.
+    let mut closed = project("p");
+    closed.share_mode = ShareMode::Off;
+    let results = found(dir.path(), &closed, "Graça").await;
+    assert!(results
+        .iter()
+        .any(|f| matches!(f.origin, Origin::Decision { .. })));
+}
+
+#[tokio::test]
+async fn what_a_retracted_chat_or_decision_gave_is_not_searched() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    // B repeated A's Alfama apartment, citing it, and its card holds the line.
+    let mut b = chat(
+        B,
+        "p",
+        "Orçamento",
+        &[
+            "Which apartment?",
+            "The Alfama apartment [chat:aaaaaaaa#3], 900 euros.",
+        ],
+    );
+    let mut line = card("Budget", "Alfama apartment at 900 euros", 1);
+    line.found[0].from = vec!["chat:aaaaaaaa".into()];
+    b.card = Some(line);
+    save_conversation(dir.path(), &b).unwrap();
+    // B's line, and B's message citing A; B's own question stays searchable.
+    let from_b = |results: &[Found]| {
+        results.iter().any(|f| match &f.origin {
+            Origin::Card { chat, .. } => chat == B,
+            Origin::Message { chat, message, .. } => chat == B && *message == 1,
+            _ => false,
+        })
+    };
+    assert!(from_b(
+        &found(dir.path(), &project("p"), "Alfama apartment").await
+    ));
+    // A stops sharing: neither A nor what B took from it is searched.
+    let mut a = crate::chat::store::load_conversation(dir.path(), A).unwrap();
+    a.share_with_project = false;
+    save_conversation(dir.path(), &a).unwrap();
+    let results = found(dir.path(), &project("p"), "Alfama apartment").await;
+    assert!(!from_b(&results), "{results:?}");
+    assert!(results.iter().all(|f| !matches!(&f.origin, Origin::Card { chat, .. } | Origin::Message { chat, .. } if chat == A)));
+}
+
+#[tokio::test]
+async fn a_withdrawn_decision_takes_its_message_and_the_lines_citing_it() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let now = chrono::Utc::now();
+    let mut id = String::new();
+    decide(dir.path(), |log| {
+        let source = crate::chat::decision_log::Source {
+            chat: A.into(),
+            title: "Alojamento".into(),
+            message: Some(3),
+        };
+        id = log
+            .add("Booked the Alfama apartment", Some(source), now)
+            .unwrap();
+    });
+    let hits = |results: &[Found], index: usize| {
+        results.iter().any(|f| match &f.origin {
+            Origin::Card { chat, message, .. } => chat == A && *message == Some(index),
+            Origin::Message { chat, message, .. } => chat == A && *message == index,
+            _ => false,
+        })
+    };
+    assert!(hits(
+        &found(dir.path(), &project("p"), "Booked Alfama").await,
+        3
+    ));
+    decide(dir.path(), |log| log.withdraw(&id, now).unwrap());
+    let results = found(dir.path(), &project("p"), "Booked Alfama").await;
+    assert!(!hits(&results, 3), "{results:?}");
+    assert!(!results
+        .iter()
+        .any(|f| matches!(f.origin, Origin::Decision { .. })));
 }

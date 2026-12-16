@@ -365,6 +365,7 @@ pub(super) fn tools_for_turn(
     }
     if conversation.project_id.is_some() {
         offered.push(builtins::project_tool());
+        offered.push(builtins::decision_tool());
     }
     if let Some(agent) = agent {
         offered.retain(|t| t.name == ASK_USER || agents::allows(agent, &t.name));

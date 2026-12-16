@@ -25,7 +25,8 @@ pub enum Effect {
 
 pub(in crate::chat::turn) fn effect(name: &str) -> Effect {
     match name {
-        REMEMBER | FORGET | KNOWLEDGE_WRITE => Effect::Memory,
+        // A proposal decides nothing until the person accepts it: like a note, it never asks.
+        REMEMBER | FORGET | KNOWLEDGE_WRITE | PROPOSE_DECISION => Effect::Memory,
         SCHEDULE_TASK | SAVE_SKILL => Effect::Standing,
         _ => Effect::Reads,
     }
@@ -65,6 +66,7 @@ pub async fn run(config_dir: &Path, name: &str, args: &Value) -> Outcome {
         READ_DOCUMENT => read_document(config_dir, args).await,
         SEARCH_CHATS => search_chats(config_dir, args).await,
         SEARCH_PROJECT => search_project(config_dir, args).await,
+        PROPOSE_DECISION => propose_decision(config_dir, args),
         MEMORY_SEARCH => memory_search(config_dir, args).await,
         QUERY_TRACES => query_traces(config_dir, args).await,
         GET_RUN => get_run(config_dir, args).await,

@@ -84,6 +84,13 @@ pub enum ChatEvent {
         conversation_id: String,
         project_id: String,
     },
+    /// The project's decision log changed (R4.4): a proposal arrived, or the person decided,
+    /// replaced or withdrew one. An open Decisions tab and the chats' "Using:" line read it again.
+    #[serde(rename_all = "camelCase")]
+    Decisions {
+        conversation_id: String,
+        project_id: String,
+    },
     /// A sub-agent of a `delegate` call started, moved on, or finished.
     #[serde(rename_all = "camelCase")]
     Subagent {

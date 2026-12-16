@@ -15,7 +15,7 @@ Each project SHALL have a decision log stored as one `decision` artifact in the 
 
 #### Scenario: Sealed
 - **WHEN** a decision is recorded
-- **THEN** its text is not in the clear on disk and the Artefactos gallery does not list the log
+- **THEN** the log is kept in the app's sealed artifact store, whose folders do not show the project's name, and the Artefactos gallery does not list it
 
 ### Requirement: Nothing proposed is active until the person accepts it
 The model SHALL be able to propose a decision through the `propose_decision` tool, offered only in a project chat, and through the card update. A proposal SHALL wait in the Decisions tab's "Para rever" box and SHALL NOT reach any prompt until the person accepts it; the person MAY edit it when accepting, or decline it, and a declined text SHALL NOT be proposed again.

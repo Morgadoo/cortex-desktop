@@ -799,6 +799,8 @@ mod turn_parts;
 use turn_parts::*;
 
 #[cfg(test)]
+mod decision_tests;
+#[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
 mod turn_state_tests;

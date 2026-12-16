@@ -183,6 +183,18 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-decision-commands"
+description = "A project's decision log (R4.4) (src/chat/commands/decision_commands.rs)"
+commands.allow = [
+  "chat_accept_decision",
+  "chat_add_decision",
+  "chat_decline_decision",
+  "chat_project_decisions",
+  "chat_replace_decision",
+  "chat_withdraw_decision",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-exports-commands"
 description = "Exports and imports (src/chat/commands/exports_commands.rs)"
 commands.allow = [

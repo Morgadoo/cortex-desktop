@@ -444,6 +444,10 @@ pub struct CardItem {
     /// Indexes in the conversation's messages, the ones the transcript's turns carry, so a
     /// citation can open the message.
     pub messages: Vec<usize>,
+    /// What those messages cite (`chat:<id>`, `decision:<id>`, from their cite tags): where the
+    /// line came from when another chat or a decision gave it, so it can be retracted (R4.4).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub from: Vec<String>,
 }
 
 /// What wrote a card.

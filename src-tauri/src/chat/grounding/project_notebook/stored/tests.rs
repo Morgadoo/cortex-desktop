@@ -32,6 +32,7 @@ fn first(store: &ArtifactStore, trip: &Project) -> (String, Record) {
         &[Proposal {
             heading: "Stay".into(),
             body: "We stay in Alfama.".into(),
+            ..Proposal::default()
         }],
         chrono::Utc::now(),
     )
@@ -88,6 +89,7 @@ fn the_history_has_cortex_and_the_person_and_restore_adds_a_version() {
         &[Proposal {
             heading: "Budget".into(),
             body: "900 €".into(),
+            ..Proposal::default()
         }],
         chrono::Utc::now(),
     )

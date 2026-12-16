@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use cortex_store::artifacts::ArtifactStore;
 use cortex_store::file_cache::FileCache;
 
+use crate::chat::decision_log;
 use crate::chat::project_notebook::{stored, NotebookText};
 use crate::chat::retrieval::Corpus;
 
@@ -288,6 +289,24 @@ impl TurnState<'_> {
             stored::has_content(&head.markdown).then(|| head.text())
         });
         text.as_ref().clone().map(Arc::new)
+    }
+
+    /// The decision log of `project` (R4.4), when it has one: found among the cached envelopes,
+    /// and its head read again only when its manifest changed.
+    pub(crate) fn project_decisions(&self, project: &str) -> Option<Arc<decision_log::Log>> {
+        let store = ArtifactStore::local(self.dir);
+        let found = self.envelopes(&store);
+        let chosen = decision_log::stored::pick(found.iter().map(|(_, e)| e.clone()), project)?;
+        let (manifest, _) = found.into_iter().find(|(_, e)| e.id == chosen.id)?;
+        let key = manifest.display().to_string();
+        let log = self.cache.files.get_or_load(&key, &[], || {
+            // The manifest is read again inside the load, so a save makes the log stale.
+            let envelope = store.envelope_at(&manifest).ok()?;
+            decision_log::stored::head(&store, &envelope)
+                .map_err(|e| log::warn!("the decisions of project {project} cannot be read: {e}"))
+                .ok()
+        });
+        log.as_ref().clone().map(Arc::new)
     }
 }
 
