@@ -26,8 +26,8 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On :99 with a test HOME and the mock keyring: about six artifacts of different types made with a cheap model; previews per type, the time line, the Create row, the controls, grid and list (remembered), keyboard; screenshots dark, light and list; a 100-artifact gallery measured; the artifacts deleted through the gallery; the instance stopped
+- [x] 5.1 On :99 with a test HOME and the mock keyring: about six artifacts of different types made with a cheap model; previews per type, the time line, the Create row, the controls, grid and list (remembered), keyboard; screenshots dark, light and list; a 100-artifact gallery measured; the artifacts deleted through the gallery; the instance stopped
 
 ## 6. Checks
 
-- [ ] 6.1 Run CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate gallery-previews --strict`
+- [x] 6.1 Run CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate gallery-previews --strict`
