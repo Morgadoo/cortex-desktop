@@ -615,7 +615,7 @@ O mesmo desenho serve as três etapas: **ficheiros imutáveis mais um diário de
 ```text
 hub/
   hub.json                      identidade do Hub, versão do esquema, membros e chaves públicas
-  artefactos/…/artefacto.json   manifestos de fontes, receitas, conjuntos, tópicos (formato do relatório 09)
+  artefactos/…/artifact.json     manifestos de fontes, receitas, conjuntos, tópicos (formato do relatório 09)
   blobs/sha256/ab/<hash>        conteúdo: bytes originais e texto extraído (imutáveis)
   eventos/<dispositivo>/2026-12.jsonl   diário: uma linha por evento, assinada
   indice/hub.sqlite             (só local) estado e índice, reconstruídos a partir do resto

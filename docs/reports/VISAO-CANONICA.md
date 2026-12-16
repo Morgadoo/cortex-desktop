@@ -80,6 +80,7 @@ R3 e R4 podem correr em paralelo com R5. R6 depende das permissões por sessão 
 - **Formatos abertos como verdade.** O formato de origem é aberto, de texto e comparável (diff). DOCX, PPTX e XLSX são formatos de importação e exportação.
 - **Pronto para organizações.** A mesma estrutura serve uma pessoa no seu computador, uma pasta partilhada ou um servidor central: os dados já estão organizados, podem ser centralizados, partilhados e transformados de um tipo noutro com a origem registada.
 - **O mesmo envelope descreve o resto:** competências, agentes, fluxos, cadernos de projeto e decisões.
+- **Fixado a 16/12/2026:** o manifesto chama-se `artifact.json` e segue o esquema [`docs/schemas/artifact-envelope-v1.schema.json`](../schemas/artifact-envelope-v1.schema.json): ids UUIDv7 e uma lista fechada de 30 tipos (15 do utilizador, 11 internos, 4 do Hub). Uma variante é um `subtype`, nunca um tipo novo.
 - Detalhes no [relatório 09](09-artefactos.md).
 
 ## 8. Hub de dados e conhecimento partilhado

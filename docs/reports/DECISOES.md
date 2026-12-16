@@ -29,7 +29,7 @@ Para alterar uma decisão, basta indicar o número e a escolha, por exemplo "A3:
 |---|---|---|---|---|
 | B1 | **Navegação no modo simples** | Chat, Projetos e Agentes, com Código para quem programa · os quatro pilares sempre à vista | A primeira | [Visão canónica](VISAO-CANONICA.md) §1 |
 | B2 | **Lista fechada de 15 tipos de artefacto**, mais os quatro tipos do Hub (fonte, receita, tópico, entidade) | Aceitar · rever a lista | Aceitar | [09](09-artefactos.md) §15 |
-| B3 | **Envelope v1 (`artefacto.json`)**, com as chaves em inglês | Aceitar · chaves em português | Aceitar, com chaves em inglês | [09](09-artefactos.md) §6 |
+| B3 | **Envelope v1 (`artifact.json`)**, com as chaves em inglês | Aceitar · chaves em português | Aceitar, com chaves em inglês. **Fixado a 16/12/2026** no esquema `docs/schemas/artifact-envelope-v1.schema.json`: o ficheiro chama-se `artifact.json` (era `artefacto.json`), ids UUIDv7, 30 tipos (15 do utilizador, 11 internos, 4 do Hub) | [09](09-artefactos.md) §6 |
 | B4 | **Quadro branco e 3D/CAD: quando** | Em R8, como pacotes opcionais · logo a seguir a R4 | Subir o 3D se a impressão 3D for um público-alvo; subir o quadro branco se os Projetos precisarem | [09](09-artefactos.md) §15 |
 | B5 | **Artefactos em disco** | Cifrados por defeito · pastas legíveis por defeito | Cifrados; em claro por escolha, projeto a projeto | [09](09-artefactos.md) §15 |
 | B6 | **Motor local** | Incluir o `llama-server` na app (pacote maior) · exigir Ollama | Incluir | [05](05-modelos-locais.md) §6 |

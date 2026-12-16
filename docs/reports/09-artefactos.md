@@ -467,7 +467,7 @@ Esta é a tese central do relatório: **tipos diferentes, um só esquema.** Um d
 
 ### 6.1 O envelope (manifesto) de um artefacto
 
-Cada artefacto tem um ficheiro `artefacto.json` com o mesmo esquema, seja qual for o tipo. O conteúdo fica ao lado, no formato aberto do tipo.
+Cada artefacto tem um ficheiro `artifact.json` com o mesmo esquema, seja qual for o tipo. O conteúdo fica ao lado, no formato aberto do tipo.
 
 ```json
 {
@@ -579,7 +579,7 @@ Uma pasta por artefacto, legível por uma pessoa e amiga do git:
 artefactos/
   2026/
     plano-de-marketing-0193c8a2/
-      artefacto.json            manifesto (o envelope)
+      artifact.json              manifesto (o envelope)
       fonte/
         documento.md            a versão atual, em texto simples
       recursos/
