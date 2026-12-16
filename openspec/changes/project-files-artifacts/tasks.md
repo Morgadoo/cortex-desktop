@@ -30,8 +30,10 @@
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test profile and the mock keyring: a project with two artifacts (claude-haiku-5-5), the copy turned on to a scratch folder, `cat` the files, edit one and see the file change, turn off; sources added and removed; screenshots; artifacts deleted through the gallery; the instance stopped by pid
+- [x] 6.1 On :99 with a fresh test profile and the mock keyring: a project with two artifacts (claude-haiku-5-5), the copy turned on to a scratch folder, `cat` the files, edit one and see the file change, turn off; sources added and removed; screenshots; artifacts deleted through the gallery; the instance stopped by pid
+  - Done 2026-12-16: "Lista de compras" (Markdown) and "Fluxo de encomenda" (Mermaid) made by claude-haiku-5-5 in a "Loja nova" chat; both shown in Files with miniatures (count 2); the copy to a scratch folder wrote `source/document.md`, `source/diagram.mmd` and `artifact.json` readable with `cat`; an edit ("Café") reached the file; after Turn off a further edit ("Chá") did not; a delete left its folder; a link source added, saved and removed. After the rebase on R4.3 and R4.8, a template made in the Library scoped to the project showed in the Files tab (count 1). 3 artifacts made, 3 deleted through the gallery.
 
 ## 7. Checks
 
-- [ ] 7.1 Run CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate project-files-artifacts --strict`; all pass
+- [x] 7.1 Run CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate project-files-artifacts --strict`; all pass
+  - Done 2026-12-16 after the rebase on 0e517cfe: typecheck, lint, build:webview, check:i18n, npm test (319 pass), cargo fmt --check, clippy -D warnings, cargo test --workspace (1240 pass), check-layers, check-statics, generate-commands --check, generate-types, measure-plan --check (no MISS: largest permission 48, public functions in chat 399), openspec validate --strict; the `projects` user journey passes its 13 steps.
