@@ -9,6 +9,7 @@ import { customToolsCard, functionsCard, hooksCard } from './tools';
 import { row } from './row';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
+import type { TaskSettings } from '../core/generated/ipc';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
 /**
@@ -340,11 +341,28 @@ async function terminalCard(ctx: CardContext): Promise<HTMLElement> {
   );
 }
 
+/**
+ * How many code tasks' turns run at once (R3.3); more wait in a queue and start as others finish.
+ * The backend keeps it between 1 and 10 and enforces it.
+ */
+async function codeTasksRow(): Promise<HTMLElement> {
+  const saved = await invoke<TaskSettings>('chat_task_settings');
+  const input = h('input', { class: 'input small', type: 'number', min: '1', max: '10', step: '1', value: String(saved.maxRunning), style: { width: '72px' }, 'aria-label': 'Code tasks running at once' }) as HTMLInputElement;
+  input.addEventListener('change', async () => {
+    const wanted = Math.round(Number(input.value));
+    if (!Number.isFinite(wanted)) return;
+    const now = await call<TaskSettings>('chat_task_set_settings', { settings: { maxRunning: wanted } }).catch(shown);
+    if (now) input.value = String(now.maxRunning);
+  });
+  return row('Code tasks running at once', 'More tasks wait in a queue and start when a running one finishes.', input);
+}
+
 /** The cards of this module and of `tools.ts`, by the schema's setting id (see `cards.ts`). */
 export const permissionCards = {
   files: filesCard,
   'privacy-filter': privacyCard,
   terminal: terminalCard,
+  'code-tasks-at-once': codeTasksRow,
   'computer-use': computerCard,
   'always-allowed-tools': alwaysAllowedCard,
   'restore-points': restorePointsCard,

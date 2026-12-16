@@ -72,21 +72,18 @@ const SIDEBAR_LIMIT = 30;
 let sidebarExpanded = false;
 
 /**
- * The Chat pillar's chats (outside projects, agents and Code) or the Code pillar's sessions (chats
- * with a working folder), with the pinned ones first.
+ * The Chat pillar's chats (outside projects, agents and Code), with the pinned ones first. The
+ * Code pillar has its own list (`code-list.ts`).
  */
-export function renderConversations(kind: 'chats' | 'sessions'): HTMLElement {
-  const code = kind === 'sessions';
+export function renderConversations(): HTMLElement {
   const section = h('div', { class: 'sidebar-section' });
-  const all = state.conversations.filter((c) => !c.archived && !c.projectId && !c.agentId && Boolean(c.workdir) === code);
+  const all = state.conversations.filter((c) => !c.archived && !c.projectId && !c.agentId && !c.workdir);
   const pinned = all.filter((c) => c.pinned);
   const loose = sortChats(filterChats(all.filter((c) => !c.pinned)));
   // Pinned agents (in the Chat pillar) start a new chat with the agent.
-  const agents = code
-    ? []
-    : pinnedAgents()
-        .map((id) => state.agents.find((a) => a.id === id))
-        .filter((a): a is NonNullable<typeof a> => !!a);
+  const agents = pinnedAgents()
+    .map((id) => state.agents.find((a) => a.id === id))
+    .filter((a): a is NonNullable<typeof a> => !!a);
   if (pinned.length || agents.length) {
     section.append(sectionHeading('Pinned'));
     for (const a of agents) {
@@ -214,13 +211,10 @@ export function renderConversations(kind: 'chats' | 'sessions'): HTMLElement {
   });
   const tags = [...new Set(all.flatMap((c) => c.tags))].sort();
   const allBtn = h('button', { class: 'icon-btn tiny', title: 'All chats, by status', on: { click: () => navigate({ kind: 'page', page: 'chats' }) } }, icon('grid', 14));
-  const newSession = code ? h('button', { class: 'icon-btn tiny', title: 'New session', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15)) : null;
-  section.append(sectionHeading(code ? 'Sessions' : 'Chats', h('span', { class: 'section-actions' }, newSession, allBtn, sortBtn)));
+  section.append(sectionHeading('Chats', h('span', { class: 'section-actions' }, allBtn, sortBtn)));
   if (!loose.length) {
     section.append(
-      filtering()
-        ? h('p', { class: 'sidebar-empty' }, 'No chats match the filters. ', h('button', { class: 'link-btn', on: { click: () => setChatFilter({ ...NO_FILTER }) } }, 'Clear'))
-        : h('p', { class: 'sidebar-empty' }, code ? 'No sessions yet' : 'No chats yet')
+      filtering() ? h('p', { class: 'sidebar-empty' }, 'No chats match the filters. ', h('button', { class: 'link-btn', on: { click: () => setChatFilter({ ...NO_FILTER }) } }, 'Clear')) : h('p', { class: 'sidebar-empty' }, 'No chats yet')
     );
   }
   // A history of years stays a short list: the newest, the pinned and the open one, then more on request.
@@ -256,11 +250,16 @@ export function renderConversations(kind: 'chats' | 'sessions'): HTMLElement {
       )
     );
   }
-  const archived = state.conversations.filter((c) => c.archived);
-  if (archived.length) {
-    section.append(h('button', { class: 'nav-link sub archived-link', on: { click: openArchived } }, icon('archive', 15), h('span', { class: 'nav-label' }, `Archived (${archived.length})`)));
-  }
+  const archived = archivedChatsLink();
+  if (archived) section.append(archived);
   return section;
+}
+
+/** The link to the archived conversations, when there are any. */
+export function archivedChatsLink(): HTMLElement | null {
+  const archived = state.conversations.filter((c) => c.archived);
+  if (!archived.length) return null;
+  return h('button', { class: 'nav-link sub archived-link', on: { click: openArchived } }, icon('archive', 15), h('span', { class: 'nav-label' }, `Archived (${archived.length})`));
 }
 
 /** Archived conversations: open, restore or delete them. */

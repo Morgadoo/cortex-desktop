@@ -40,6 +40,7 @@ export type SettingId =
   | "storage-and-backups"
   | "new-chats-are-temporary"
   | "terminal"
+  | "code-tasks-at-once"
   | "computer-use"
   | "always-allowed-tools"
   | "restore-points"
@@ -520,6 +521,19 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "shell commands run bash",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "code-tasks-at-once",
+      section: "tools",
+      level: "advanced",
+      label: "Code tasks running at once",
+      keywords: "code tasks parallel concurrent limit queue worktrees running at once",
+      value: {
+        type: "number",
+        default: 3,
+        min: 1,
+        max: 10
       }
     },
     {

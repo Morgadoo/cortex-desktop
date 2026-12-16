@@ -6,6 +6,7 @@ import { choice, flag } from './prefs';
 import type { ConnectionGroup } from './connections';
 import type { LibraryTab } from './library';
 import { pillarOf, type Pillar } from './pillars';
+import type { CodeTask, Repo, TaskActivity } from './generated/ipc';
 
 // Knowledge outside a project is one page, the Library, at a tab (`core/library.ts`).
 export type Page = 'connections' | 'scheduled' | 'agents' | 'library' | 'chats' | 'projects';
@@ -99,6 +100,11 @@ export const state = {
   sidebarCollapsed: false,
   /** The Code pillar: the folder new sessions work in. */
   workdir: null as string | null,
+  /** The Código pillar's repositories and code tasks (`shell/code-list.ts` loads them). */
+  repos: [] as Repo[],
+  codeTasks: [] as CodeTask[],
+  /** Each code task's status, by task id, as the backend last said (`chat://code-task`). */
+  taskStatus: new Map<string, TaskActivity>(),
   history: [] as View[],
   future: [] as View[],
 };
