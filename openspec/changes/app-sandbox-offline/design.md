@@ -26,11 +26,13 @@ See proposal.md for why. Current behaviour, `master` at `836e100`:
 
 ### D1. Bundle the two libraries as app assets, served on `cortexapp:`
 
-Add `mermaid` and `@marp-team/marp-core` to `dependencies`, pinned to exact versions (`11.4.1` and `4.0.0`, the ones used today, or the latest patch of each at implementation time, recorded in the PR). `scripts/build-webview.mjs` gains a vendor step: esbuild bundles each into one self-contained ES module (`format: 'esm'`, `splitting: false`, minified) written to `src-tauri/dist/vendor/mermaid.mjs` and `dist/vendor/marp.mjs`. Tauri embeds `dist/` in the binary like the rest of the frontend.
+Add `mermaid` and `@marp-team/marp-core` to `dependencies`, pinned to exact versions (implemented with `11.17.2` and `4.4.0`, the latest of the majors used today: they carry the security fixes since 11.4.1 and 4.0.0). `scripts/build-webview.mjs` gains a vendor step: esbuild bundles each into one self-contained **classic script** (`format: 'iife'`, a global `cortexMermaid` / `cortexMarp`, `splitting: false`, minified, licence comments kept at the end) written to `src-tauri/dist/vendor/mermaid.js` and `dist/vendor/marp.js`. Tauri embeds `dist/` in the binary like the rest of the frontend.
 
-`serve_app_uri` serves `cortexapp://localhost/_lib/<name>.mjs` for exactly those two names from the embedded assets (`app.asset_resolver().get("vendor/<name>.mjs")`), with `Content-Type: text/javascript`, `Cache-Control: max-age=31536000, immutable` and `Access-Control-Allow-Origin: *` (module scripts are fetched in CORS mode, and the sandboxed frame's origin is opaque). Any other `_lib` name is 404. The serving function lives with the other `cortexapp:` routes in `app.rs`; the list of names is a constant in `toolkit/canvas.rs` (layer 1).
+`serve_app_uri` serves `cortexapp://localhost/_vendor/<name>.js` for exactly those two names from the embedded assets (`app.asset_resolver().get("vendor/<name>.js")`), with `Content-Type: text/javascript` and `Cache-Control: no-store` (the same address serves a newer library after an update). Any other name is 404, and so is a lookup that does not start with `var cortex` (Tauri's resolver answers a missing file with `index.html`). The serving function and the list of names live in `toolkit/canvas.rs` (layer 1); `app.rs` only passes the asset lookup.
 
-`DIAGRAM_HTML` imports `./_lib/mermaid.mjs` and `./_lib/marp.mjs` (resolved against the frame's `cortexapp:` URL, so Windows' `http://cortexapp.localhost` form works too). The libraries are still loaded only when a frame draws something, which satisfies T3 ("a heavy renderer is loaded only when the artifact is opened").
+`DIAGRAM_HTML` adds `<script src="/_vendor/mermaid.js">` (or `marp.js`) when it draws, and reads the global. The path is from the root because the frame's own address is `/_diagram/`; it resolves on Windows' `http://cortexapp.localhost` too. The libraries are still loaded only when a frame draws something, which satisfies T3 ("a heavy renderer is loaded only when the artifact is opened").
+
+*Changed during implementation:* ES modules (`import('./_lib/x.mjs')`, with `Access-Control-Allow-Origin: *`) do not work: a module is fetched in CORS mode and WebKitGTK refuses it from the frame's opaque origin to the app's scheme ("Cross-origin script load denied by Cross-Origin Resource Sharing policy"). Classic scripts need no CORS. A long `immutable` cache was dropped too: a stale entry outlives an update.
 
 *Rejected:* importing Mermaid and Marp into the main page bundle and drawing there. It would load several MB into `app.js` at startup for every user, and run third-party rendering code with access to the app's IPC. The sandboxed frame keeps both costs away.
 
@@ -38,7 +40,7 @@ Add `mermaid` and `@marp-team/marp-core` to `dependencies`, pinned to exact vers
 
 ### D2. A closed policy for the diagram frame
 
-New `DIAGRAM_CSP` in `canvas.rs`: `default-src 'none'; script-src cortexapp: http://cortexapp.localhost 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'`. `serve` uses it for `/_diagram` instead of `APP_CSP`. `'unsafe-inline'` remains for the page's own inline script and for the styles Mermaid and Marp inject. If the pinned Mermaid needs `'unsafe-eval'` (to be checked when bundling), it is added to this policy only, with a comment.
+New `DIAGRAM_CSP` in `canvas.rs`: `default-src 'none'; script-src cortexapp: http://cortexapp.localhost 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'`. `serve` uses it for `/_diagram` instead of `APP_CSP`. `'unsafe-inline'` remains for the page's own inline script and for the styles Mermaid and Marp inject. Checked when bundling: the pinned Mermaid and Marp draw without `'unsafe-eval'`, so it is not added. Marp's themes `@import` web fonts in their CSS; the policy blocks those and the slides use local fonts.
 
 ### D3. Mini-app policy: no outbound network; scripts from the three CDNs stay
 
@@ -72,7 +74,7 @@ The three script CDNs and the Google Fonts style and font hosts stay, because th
 
 ### Safety
 
-This change only narrows what sandboxed frames can do and removes two network fetches. The frames keep their opaque origin and no IPC. No model action, command or file access is added. Serving `_lib` reads only two fixed embedded assets; names are matched against a constant list, so no path from the request reaches the file system.
+This change only narrows what sandboxed frames can do and removes two network fetches. The frames keep their opaque origin and no IPC. No model action, command or file access is added. Serving `_vendor` reads only two fixed embedded assets; names are matched against a constant list, so no path from the request reaches the file system.
 
 ## How it is tested
 
@@ -81,7 +83,7 @@ Rust (`canvas.rs` tests, extending `apps_are_served_with_their_own_policy` at li
 - `the_diagram_page_has_its_own_closed_policy`;
 - `the_diagram_page_loads_libraries_from_the_app` (no `https://` in `DIAGRAM_HTML`);
 - `an_app_window_frames_the_app_without_popups` (extends `an_app_window_frames_the_app_in_the_sandbox`, line 570);
-- `only_known_libraries_are_served` (in `app.rs` or a helper in `canvas.rs`: `_lib/mermaid.mjs` 200 with the CORS header, `_lib/../x` and `_lib/other.mjs` 404).
+- `only_known_libraries_are_served` (a helper in `canvas.rs`: `mermaid.js` 200, `../x`, `other.js` and an `index.html` fallback 404).
 - `share.rs`: `shared_apps_cannot_frame_or_post`.
 
 Build: a check in `scripts/build-webview.mjs` fails if either vendor bundle is missing or contains `https://cdn.` imports.
