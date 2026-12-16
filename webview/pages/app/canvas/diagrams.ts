@@ -65,7 +65,7 @@ function download(blob: Blob, name: string) {
 }
 
 /** Saves a drawn diagram as SVG, or as PNG at twice its size. */
-async function exportDiagram(frame: HTMLIFrameElement, as: 'svg' | 'png') {
+export async function exportDiagram(frame: HTMLIFrameElement, as: 'svg' | 'png') {
   const svg = await svgOf(frame);
   if (!svg) return;
   if (as === 'svg') return download(new Blob([svg], { type: 'image/svg+xml' }), 'diagram.svg');

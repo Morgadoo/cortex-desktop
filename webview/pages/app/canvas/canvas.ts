@@ -5,20 +5,20 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { modal, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
 import { button, iconButton, modalHeader } from '../ui/ui';
 import { improveButton } from '../chat/improve';
 import { renderSheetCard } from './sheet';
-import { diagramFrame, isMarp } from './diagrams';
 import { invoke, reported, shown } from '../core/call';
-import { type AppInfo, appCodeText, appFrame, codeView, openAppWindow } from './app-view';
-import { closePanel, hasPanel, openPanelId, openSidePanel } from './side-panel';
+import { type AppInfo, appFrame, codeView } from './app-view';
+import { openArtifact, reviewChange, textView } from './artifact-panel';
+import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 
 interface Canvas {
   id: string;
   conversationId: string;
   title: string;
+  language?: string;
   versions: { content: string; author: string; at: string }[];
 }
 
@@ -60,43 +60,6 @@ function download(id: string) {
     .catch(shown);
 }
 
-export function openAppPanel(app: AppInfo) {
-  if (!hasPanel()) return;
-  const body = h('div', { class: 'panel-body' });
-  const close = iconButton({ icon: 'close', title: 'Close', size: 'sm' });
-  close.addEventListener('click', closePanel);
-  const copy = iconButton({ icon: 'copy', title: 'Copy code', size: 'sm' });
-  copy.addEventListener('click', () => {
-    void navigator.clipboard.writeText(appCodeText(app.code));
-    toast('Code copied.');
-  });
-  const full = iconButton({ icon: 'expand', title: 'Full screen', size: 'sm' });
-  full.addEventListener('click', () => void modal((done) => h('div', { class: 'app-modal' }, modalHeader(app.title, done), appFrame(app.id, app.version)), true));
-  const windowed = iconButton({ icon: 'share', title: 'Open in a window of its own', size: 'sm' });
-  windowed.addEventListener('click', () => openAppWindow(app.id));
-  const save = iconButton({ icon: 'download', title: 'Download as a web page', size: 'sm' });
-  save.addEventListener('click', () => download(app.id));
-  const shared = iconButton({ icon: 'link', title: 'Share a link on your network', size: 'sm' });
-  shared.addEventListener('click', () => void shareLink(app.title, appPage(app.code, app.title), true));
-  openSidePanel(
-    app.id,
-    h(
-      'div',
-      { class: 'panel-inner' },
-      h(
-        'div',
-        { class: 'panel-head' },
-        h('div', { class: 'panel-tools' }, close, viewSwitch(app, body, 'panel-frame')),
-        h('strong', { class: 'panel-title' }, app.title),
-        h('span', { class: 'spacer' }),
-        h('div', { class: 'panel-tools' }, copy, full, windowed, shared, save)
-      ),
-      body
-    ),
-    app.title
-  );
-}
-
 /** A mini app the model built: a preview in the reply that opens in the side panel. */
 function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
   const title = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : 'App';
@@ -115,7 +78,7 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
     return h('div', { class: 'canvas-step' }, label, h('div', { class: 'canvas-card app-card' }, h('div', { class: 'status-line app-wait' }, h('span', { class: 'dots' }), `Building ${title}…`)));
   }
   const app: AppInfo = { id, title, code, version };
-  const open = () => openAppPanel(app);
+  const open = () => void openArtifact(id);
   // Compact: the chip shown while the app is open in the panel.
   const chip = h('button', { class: 'app-chip', on: { click: open } }, h('span', { class: 'app-chip-icon' }, icon('react', 22)), h('span', {}, h('strong', {}, title), h('small', {}, 'App')));
   const body = h('div', { class: 'app-body' });
@@ -173,7 +136,7 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
       // The version this call saved; later ones may have followed it.
       const saved = canvas.versions[Math.min(out.version, canvas.versions.length) - 1];
       if (!saved) return step.replaceChildren(label(title));
-      const card = renderCanvasCard({ ...part, arguments: { id, kind: out.kind ?? 'document', title, content: saved.content } }, false);
+      const card = renderCanvasCard({ ...part, arguments: { id, kind: out.kind ?? 'document', title, content: saved.content, language: canvas.language ?? '' } }, false);
       card.querySelector('.canvas-label')?.replaceWith(label(title));
       step.replaceChildren(...Array.from(card.childNodes));
     })
@@ -181,18 +144,36 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
   return step;
 }
 
+/**
+ * A call that changed an existing artifact, finished in the turn being shown live: the panel opens
+ * on what changed, with Accept and Undo. A chat drawn again later does not reopen it.
+ */
+function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
+  const id = typeof part.arguments.id === 'string' ? part.arguments.id : '';
+  if (!live || !id || part.output === null || part.isError) return;
+  try {
+    const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
+    reviewChange(part.callId, id, version);
+  } catch {
+    // Not a canvas result: nothing to review.
+  }
+}
+
 /** A canvas the model created or updated, shown as a document card in the reply. */
 export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
+  reviewIfChanged(part, live);
   const edits = editCount(part.arguments);
   if (edits) return renderEditCard(part, edits);
   if (part.arguments.kind === 'app') return renderAppCard(part, live);
-  if (part.arguments.kind === 'sheet') return renderSheetCard(part, live);
+  if (part.arguments.kind === 'sheet') return renderSheetCard(part, live, (id) => void openArtifact(id));
   const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
   let title = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : 'Untitled';
   let content = typeof part.arguments.content === 'string' ? part.arguments.content : '';
+  const kind = typeof part.arguments.kind === 'string' ? part.arguments.kind : 'document';
+  const language = typeof part.arguments.language === 'string' ? part.arguments.language : '';
   const writing = live && part.output === null;
   const body = h('div', { class: 'markdown canvas-body' });
-  body.append(canvasView(content));
+  body.append(textView(kind, content, language));
   const titleEl = h('span', { class: 'canvas-title' }, title);
   const card = h('div', { class: 'canvas-card' });
 
@@ -221,95 +202,20 @@ export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: bo
       title = saved.title;
       content = newContent;
       titleEl.textContent = title;
-      body.replaceChildren(canvasView(content));
+      body.replaceChildren(textView(kind, content, language));
       toast('Saved. The assistant sees your edit on its next reply.');
     });
   });
-  // History: step through versions, see what changed, restore one (Vibe's canvas versions).
-  const historyBar = h('div', { class: 'canvas-history' });
+  // History and changes live in the artifact panel, the same for every type.
   const history = button({ variant: 'subtle', size: 'sm', icon: 'clock', label: 'History', title: 'Versions and changes' });
-  history.addEventListener('click', async () => {
-    if (historyBar.childElementCount) {
-      clear(historyBar);
-      body.replaceChildren(canvasView(content));
-      return;
-    }
+  history.addEventListener('click', () => {
     const id = idOf(part);
-    const canvas = id ? await api.get(id).catch(() => null) : null;
-    if (!id || !canvas?.versions.length) return toast('No earlier versions yet.');
-    let at = canvas.versions.length - 1;
-    let showChanges = false;
-    const render = () => {
-      const version = canvas.versions[at]!;
-      const previous = canvas.versions[at - 1];
-      const prev = iconButton({
-        icon: 'back',
-        title: 'Older version',
-        size: 'sm',
-        onClick: () => {
-          at -= 1;
-          render();
-        },
-      });
-      const next = iconButton({
-        icon: 'forward',
-        title: 'Newer version',
-        size: 'sm',
-        onClick: () => {
-          at += 1;
-          render();
-        },
-      });
-      prev.disabled = at === 0;
-      next.disabled = at === canvas.versions.length - 1;
-      const changes = button({
-        variant: showChanges ? 'secondary' : 'subtle',
-        size: 'sm',
-        label: 'Changes',
-        onClick: () => {
-          showChanges = !showChanges;
-          render();
-        },
-      });
-      changes.disabled = !previous;
-      const restore =
-        at < canvas.versions.length - 1
-          ? button({
-              variant: 'secondary',
-              size: 'sm',
-              icon: 'reset',
-              label: 'Restore',
-              onClick: async () => {
-                const saved = await api.save(id, canvas.title, version.content);
-                canvas.versions = saved.versions;
-                content = version.content;
-                at = canvas.versions.length - 1;
-                showChanges = false;
-                render();
-                toast('Restored as a new version. The assistant sees it on its next reply.');
-              },
-            })
-          : null;
-      const who = version.author === 'user' ? 'you' : 'the assistant';
-      clear(
-        historyBar,
-        prev,
-        h(
-          'span',
-          { class: 'history-label' },
-          `Version ${at + 1} of ${canvas.versions.length}`,
-          h('small', { class: 'muted' }, ` · by ${who}, ${new Date(version.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: clockHour12() })}`)
-        ),
-        next,
-        h('span', { class: 'spacer' }),
-        changes,
-        restore
-      );
-      body.replaceChildren(showChanges && previous ? diffView(previous.content, version.content) : canvasView(version.content));
-      card.classList.add('expanded');
-      expand.textContent = 'Collapse';
-    };
-    render();
+    if (id) void openArtifact(id, { history: true });
+  });
+  const open = iconButton({ icon: 'expand', title: 'Open in the panel', size: 'sm' });
+  open.addEventListener('click', () => {
+    const id = idOf(part);
+    if (id) void openArtifact(id);
   });
   const expand = h('button', { class: 'canvas-expand' }, 'Expand');
   expand.addEventListener('click', () => {
@@ -323,14 +229,12 @@ export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: bo
   const showSource = (source: boolean) => {
     previewBtn.classList.toggle('active', !source);
     codeBtn.classList.toggle('active', source);
-    clear(historyBar);
-    body.replaceChildren(source ? h('pre', { class: 'step-pre canvas-source' }, content) : canvasView(content));
+    body.replaceChildren(source ? h('pre', { class: 'step-pre canvas-source' }, content) : textView(kind, content, language));
   };
   previewBtn.addEventListener('click', () => showSource(false));
   codeBtn.addEventListener('click', () => showSource(true));
   card.append(
-    h('div', { class: 'canvas-head' }, icon('file', 16), titleEl, h('div', { class: 'view-switch' }, previewBtn, codeBtn), h('span', { class: 'spacer' }), writing ? h('span', { class: 'dots' }) : null, history, edit, copy, download),
-    historyBar,
+    h('div', { class: 'canvas-head' }, icon('file', 16), titleEl, h('div', { class: 'view-switch' }, previewBtn, codeBtn), h('span', { class: 'spacer' }), writing ? h('span', { class: 'dots' }) : null, history, edit, copy, download, open),
     body,
     expand
   );
@@ -415,65 +319,4 @@ export function enableAskAboutSelection(scope: HTMLElement, onAsk: (quote: strin
   document.addEventListener('mousedown', (e) => {
     if (button && e.target !== button && !button.contains(e.target as Node)) hide();
   });
-}
-
-/** Lines removed and added between two versions, in order (a longest-common-subsequence diff). */
-export function lineDiff(before: string, after: string): { kind: ' ' | '-' | '+'; text: string }[] {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  // Too large to compare line by line: show the whole change as replace.
-  if (a.length * b.length > 4_000_000) return [...a.map((t) => ({ kind: '-' as const, text: t })), ...b.map((t) => ({ kind: '+' as const, text: t }))];
-  const n = a.length;
-  const m = b.length;
-  const lcs: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) lcs[i]![j] = a[i] === b[j] ? lcs[i + 1]![j + 1]! + 1 : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-  }
-  const out: { kind: ' ' | '-' | '+'; text: string }[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      out.push({ kind: ' ', text: a[i]! });
-      i++;
-      j++;
-    } else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) out.push({ kind: '-', text: a[i++]! });
-    else out.push({ kind: '+', text: b[j++]! });
-  }
-  while (i < n) out.push({ kind: '-', text: a[i++]! });
-  while (j < m) out.push({ kind: '+', text: b[j++]! });
-  return out;
-}
-
-/** The change view: added lines green, removed lines struck through, unchanged runs folded. */
-function diffView(before: string, after: string): HTMLElement {
-  const lines = lineDiff(before, after);
-  const el = h('div', { class: 'canvas-diff' });
-  let same: string[] = [];
-  const flushSame = () => {
-    if (same.length > 6) {
-      same.slice(0, 2).forEach((t) => el.append(h('div', { class: 'diff-line same' }, t || ' ')));
-      el.append(h('div', { class: 'diff-fold muted' }, `… ${same.length - 4} unchanged lines`));
-      same.slice(-2).forEach((t) => el.append(h('div', { class: 'diff-line same' }, t || ' ')));
-    } else same.forEach((t) => el.append(h('div', { class: 'diff-line same' }, t || ' ')));
-    same = [];
-  };
-  for (const line of lines) {
-    if (line.kind === ' ') {
-      same.push(line.text);
-      continue;
-    }
-    flushSame();
-    el.append(h('div', { class: `diff-line ${line.kind === '+' ? 'added' : 'removed'}` }, line.text || ' '));
-  }
-  flushSame();
-  const added = lines.filter((l) => l.kind === '+').length;
-  const removed = lines.filter((l) => l.kind === '-').length;
-  const count = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
-  return h('div', {}, h('p', { class: 'muted small' }, `${count(added)} added, ${count(removed)} removed`), el);
-}
-
-/** A document canvas as shown: Marp decks as slides, everything else as Markdown. */
-function canvasView(content: string): Node {
-  return isMarp(content) ? diagramFrame(content, 'marp') : markdown(content, { breaks: true });
 }

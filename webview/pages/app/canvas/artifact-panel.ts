@@ -1,0 +1,347 @@
+/**
+ * The artifact panel: any artifact (document, sheet, app, diagram, code, image) in the side
+ * panel with one header for all of them (title, type, "Version N of M", View/Source, Export),
+ * its history, and the review of a change the model just made, with Accept and Undo.
+ *
+ * Undo and Restore copy an earlier version as a new one (`chat_restore_canvas`), so history is
+ * never lost. The header's contents come from `artifact-model.ts`.
+ */
+import { invoke, reported, shown } from '../core/call';
+import { clockHour12 } from '../core/clock';
+import { h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { markdown } from '../ui/markdown';
+import { modal, popover, toast } from '../ui/overlay';
+import { button, iconButton, modalHeader } from '../ui/ui';
+import { appUrl } from './app-files';
+import { appCodeText, appFrame, codeView, openAppWindow } from './app-view';
+import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, reviewActions, reviewOf, type View } from './artifact-model';
+import { diffView } from './changes';
+import { diagramFrame, exportDiagram, isMarp } from './diagrams';
+import { appPage, shareLink } from './share';
+import { splitSheets } from './sheet';
+import { closePanel, hasPanel, openSidePanel } from './side-panel';
+
+const api = {
+  get: (id: string) => invoke<Artifact>('chat_get_canvas', { id }),
+  restore: (id: string, version: number) => invoke<Artifact>('chat_restore_canvas', { id, version }),
+  export: (id: string) => invoke<boolean>('chat_export_canvas', { id }),
+};
+
+/** A document as shown: Marp decks as slides, everything else as Markdown. */
+export function documentView(content: string): Node {
+  return isMarp(content) ? diagramFrame(content, 'marp') : markdown(content, { breaks: true });
+}
+
+/** Where an image artifact's version is served (the current one when `version` is 0). */
+export function imageUrl(id: string, version = 0): string {
+  return `${appUrl(id).replace(/\?.*$/, '')}${version ? String(version) : ''}`;
+}
+
+/** A code file as a fenced block, with a fence longer than any run of backquotes inside. */
+function codeBlock(content: string, language = ''): Node {
+  const longest = Math.max(2, ...(content.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return markdown(`${fence}${language}\n${content}\n${fence}`);
+}
+
+/** How a text artifact reads in a card: a diagram drawn, code highlighted, a document rendered. */
+export function textView(kind: string, content: string, language = ''): Node {
+  if (kind === 'diagram') return diagramFrame(content, 'mermaid');
+  if (kind === 'code') return codeBlock(content, language);
+  return documentView(content);
+}
+
+/** A sheet as read-only tables, one per sheet with its name. */
+function sheetView(content: string): HTMLElement {
+  const sheets = splitSheets(content);
+  return h(
+    'div',
+    { class: 'artifact-sheet' },
+    sheets.map((s) =>
+      h(
+        'div',
+        {},
+        sheets.length > 1 ? h('h4', { class: 'no-translate' }, s.name) : null,
+        h(
+          'table',
+          { class: 'sheet no-translate' },
+          s.rows.map((row, r) =>
+            h(
+              'tr',
+              { class: r === 0 ? 'header-row' : '' },
+              row.map((cell) => h(r === 0 ? 'th' : 'td', {}, cell))
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** The text of a version that the source view and the change view compare. */
+function sourceText(kind: ArtifactKind, content: string): string {
+  return kind === 'app' ? appCodeText(content) : content;
+}
+
+interface Shown {
+  artifact: Artifact;
+  /** Index of the version on screen. */
+  at: number;
+  view: View;
+  mode: 'plain' | 'history' | 'review';
+  /** History: whether the step shows what changed from the version before. */
+  changes: boolean;
+  /** Review: the version the model's change saved. */
+  saved: number;
+  /** The diagram frame on screen, for SVG and PNG export. */
+  frame: HTMLIFrameElement | null;
+}
+
+/** The body of version `at` in `view`. */
+function body(s: Shown): HTMLElement {
+  const { artifact } = s;
+  const kind = headerModel(artifact).kind;
+  const version = artifact.versions[s.at];
+  const content = version?.content ?? '';
+  s.frame = null;
+  let inner: Node;
+  if (kind === 'image') inner = h('img', { class: 'artifact-image', src: imageUrl(artifact.id, s.at + 1), alt: artifact.title });
+  else if (s.view === 'source') inner = kind === 'app' ? codeView(content) : h('pre', { class: 'step-pre canvas-source' }, content);
+  else if (kind === 'app') inner = appFrame(artifact.id, s.at + 1);
+  else if (kind === 'sheet') inner = sheetView(content);
+  else if (kind === 'diagram') inner = s.frame = diagramFrame(content, 'mermaid');
+  else if (kind === 'code') inner = codeBlock(content, artifact.language ?? '');
+  else inner = documentView(content);
+  const scroll = kind !== 'app' || s.view === 'source';
+  return h('div', { class: `panel-body artifact-body kind-${kind}` }, scroll ? h('div', { class: 'artifact-scroll markdown' }, inner) : inner);
+}
+
+/** Runs an Export entry: its own `run`, or one of the ways the panel knows. */
+async function runExport(entry: ExportEntry, s: Shown) {
+  const kind = headerModel(s.artifact).kind;
+  const content = s.artifact.versions[s.at]?.content ?? '';
+  if (entry.run) return entry.run({ artifact: s.artifact, content, frame: () => s.frame });
+  if (entry.action === 'copy') {
+    await navigator.clipboard.writeText(sourceText(kind, content));
+    return toast('Copied.');
+  }
+  if (entry.action === 'svg' || entry.action === 'png') {
+    if (!s.frame) return toast('Switch to View to export the drawing.');
+    return exportDiagram(s.frame, entry.action);
+  }
+  const saved = await reported(api.export(s.artifact.id)).catch(shown);
+  if (saved) toast('Saved.');
+}
+
+/** The Export menu, built from the type's list. */
+function exportMenu(entries: ExportEntry[], s: Shown): HTMLElement {
+  const trigger = button({ variant: 'subtle', size: 'sm', icon: 'download', label: 'Export', title: 'Export' });
+  trigger.addEventListener('click', () => {
+    const close = popover(
+      trigger,
+      h(
+        'div',
+        { class: 'menu' },
+        entries.map((entry) =>
+          h(
+            'button',
+            {
+              class: 'menu-item',
+              on: {
+                click: () => {
+                  close();
+                  void runExport(entry, s);
+                },
+              },
+            },
+            h('span', {}, entry.label)
+          )
+        )
+      )
+    );
+  });
+  return trigger;
+}
+
+/** "by you, 16 Dec, 10:42": who made a version and when. */
+function byline(author: string, at: string): HTMLElement {
+  const when = new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: clockHour12() });
+  return h('small', { class: 'muted' }, h('span', {}, author === 'user' ? 'by you' : 'by the assistant'), h('span', { class: 'no-translate' }, `, ${when}`));
+}
+
+/** The strip under the header: stepping through versions, or the review's Accept and Undo. */
+function strip(s: Shown, redraw: () => void, restore: (version: number, done: string) => Promise<void>): HTMLElement | null {
+  const { artifact } = s;
+  const count = artifact.versions.length;
+  if (s.mode === 'review') {
+    const actions = reviewActions(api, artifact, s.saved);
+    const accept = button({
+      variant: 'primary',
+      size: 'sm',
+      icon: 'check',
+      label: 'Accept',
+      onClick: () => {
+        s.artifact = actions.accept();
+        s.mode = 'plain';
+        s.at = s.artifact.versions.length - 1;
+        redraw();
+      },
+    });
+    const undo = button({
+      variant: 'secondary',
+      size: 'sm',
+      icon: 'reset',
+      label: 'Undo',
+      onClick: () => void restore(s.saved - 1, 'Undone. The earlier version is back as a new version.'),
+    });
+    return h('div', { class: 'canvas-history artifact-review' }, h('span', { class: 'history-label' }, 'The assistant changed this. Keep the change?'), h('span', { class: 'spacer' }), undo, accept);
+  }
+  if (s.mode !== 'history') return null;
+  const version = artifact.versions[s.at]!;
+  const step = (by: number) => () => {
+    s.at += by;
+    redraw();
+  };
+  const older = iconButton({ icon: 'back', title: 'Older version', size: 'sm', onClick: step(-1) });
+  const newer = iconButton({ icon: 'forward', title: 'Newer version', size: 'sm', onClick: step(1) });
+  older.disabled = s.at === 0;
+  newer.disabled = s.at === count - 1;
+  const changes = button({
+    variant: s.changes ? 'secondary' : 'subtle',
+    size: 'sm',
+    label: 'Show changes',
+    onClick: () => {
+      s.changes = !s.changes;
+      redraw();
+    },
+  });
+  changes.disabled = s.at === 0 || headerModel(artifact).kind === 'image';
+  const back =
+    s.at < count - 1 ? button({ variant: 'secondary', size: 'sm', icon: 'reset', label: 'Restore this version', onClick: () => void restore(s.at + 1, 'Restored as a new version. The assistant sees it on its next reply.') }) : null;
+  return h('div', { class: 'canvas-history' }, older, newer, byline(version.author, version.at), h('span', { class: 'spacer' }), changes, back);
+}
+
+/** The panel's header: the same for every type. */
+function header(s: Shown, redraw: () => void): HTMLElement {
+  const model = headerModel(s.artifact, s.at);
+  const close = iconButton({ icon: 'close', title: 'Close', size: 'sm', onClick: closePanel });
+  const version = h(
+    'button',
+    {
+      class: `artifact-version${s.mode === 'history' ? ' active' : ''}`,
+      title: 'Versions and changes',
+      on: {
+        click: () => {
+          s.mode = s.mode === 'history' ? 'plain' : 'history';
+          s.changes = false;
+          if (s.mode === 'plain') s.at = s.artifact.versions.length - 1;
+          redraw();
+        },
+      },
+    },
+    icon('clock', 13),
+    h('span', {}, `Version ${model.version.number} of ${model.version.count}`)
+  );
+  const views =
+    model.views.length > 1 && s.mode !== 'review'
+      ? h(
+          'div',
+          { class: 'segmented artifact-views' },
+          model.views.map((v) =>
+            h(
+              'button',
+              {
+                class: `seg${s.view === v ? ' active' : ''}`,
+                on: {
+                  click: () => {
+                    s.view = v;
+                    redraw();
+                  },
+                },
+              },
+              v === 'view' ? 'View' : 'Source'
+            )
+          )
+        )
+      : null;
+  const content = s.artifact.versions[s.at]?.content ?? '';
+  const appTools =
+    model.kind === 'app'
+      ? h(
+          'div',
+          { class: 'panel-tools' },
+          iconButton({ icon: 'expand', title: 'Full screen', size: 'sm', onClick: () => void modal((done) => h('div', { class: 'app-modal' }, modalHeader(model.title, done), appFrame(s.artifact.id, s.at + 1)), true) }),
+          iconButton({ icon: 'share', title: 'Open in a window of its own', size: 'sm', onClick: () => openAppWindow(s.artifact.id) }),
+          iconButton({ icon: 'link', title: 'Share a link on your network', size: 'sm', onClick: () => void shareLink(model.title, appPage(content, model.title), true) })
+        )
+      : null;
+  return h(
+    'div',
+    { class: 'panel-head artifact-head' },
+    close,
+    h('div', { class: 'artifact-heading' }, h('strong', { class: 'panel-title canvas-title' }, model.title), h('span', { class: 'artifact-type muted' }, model.typeLabel)),
+    version,
+    h('span', { class: 'spacer' }),
+    views,
+    appTools,
+    exportMenu(model.exports, s)
+  );
+}
+
+/**
+ * Opens artifact `id` in the side panel. `review` is the version a model change just saved: the
+ * panel opens on what changed, with Accept and Undo. `history` opens the version strip.
+ */
+export async function openArtifact(id: string, opts: { review?: number; history?: boolean } = {}): Promise<boolean> {
+  if (!hasPanel()) return false;
+  const artifact = await api.get(id).catch(() => null);
+  if (!artifact?.versions.length) return false;
+  const reviewing = opts.review !== undefined && reviewOf(artifact, opts.review) !== null;
+  const s: Shown = {
+    artifact,
+    at: reviewing ? opts.review! - 1 : artifact.versions.length - 1,
+    view: 'view',
+    mode: reviewing ? 'review' : opts.history ? 'history' : 'plain',
+    changes: false,
+    saved: opts.review ?? 0,
+    frame: null,
+  };
+  const root = h('div', { class: 'panel-inner artifact-panel' });
+  const redraw = () => {
+    const kind = headerModel(s.artifact).kind;
+    let main: HTMLElement;
+    const review = s.mode === 'review' ? reviewOf(s.artifact, s.saved) : null;
+    const previous = s.artifact.versions[s.at - 1];
+    if (review && kind !== 'image') main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, review.before.content), sourceText(kind, review.after.content))));
+    else if (s.mode === 'history' && s.changes && previous)
+      main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, previous.content), sourceText(kind, s.artifact.versions[s.at]!.content))));
+    else main = body(s);
+    root.replaceChildren(header(s, redraw), strip(s, redraw, restore) ?? '', main);
+  };
+  const restore = async (version: number, done: string) => {
+    try {
+      s.artifact = await reported(api.restore(s.artifact.id, version));
+      s.at = s.artifact.versions.length - 1;
+      s.mode = 'plain';
+      s.changes = false;
+      redraw();
+      toast(done);
+    } catch {
+      // Already shown.
+    }
+  };
+  redraw();
+  openSidePanel(id, root, artifact.title);
+  return true;
+}
+
+/** Calls whose change was already put up for review, so a re-drawn turn does not reopen it. */
+const reviewed = new Set<string>();
+
+/** Opens the review of a change the model just made, once per call. */
+export function reviewChange(callId: string, id: string, saved: number) {
+  if (!callId || reviewed.has(callId) || saved < 2) return;
+  reviewed.add(callId);
+  void openArtifact(id, { review: saved });
+}

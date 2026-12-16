@@ -66,7 +66,7 @@ function idOf(part: Extract<Part, { kind: 'tool' }>): string | null {
 }
 
 /** A sheet the model created or edited: an editable grid with save, copy and download. */
-export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
+export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boolean, open?: (id: string) => void): HTMLElement {
   const title = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : 'Sheet';
   // Several sheets, as tabs at the bottom (Vibe); content without `## Sheet:` lines is one.
   const sheets = splitSheets(unfence(typeof part.arguments.content === 'string' ? part.arguments.content : ''));
@@ -233,6 +233,17 @@ export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boo
   });
   const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
   const writing = live && part.output === null;
+  // The artifact panel, with the sheet's header and history (passed in: the panel shows sheets too).
+  const openIt = iconButton({
+    icon: 'expand',
+    title: 'Open in the panel',
+    size: 'sm',
+    onClick: () => {
+      const id = idOf(part);
+      if (id && dirty) save.click();
+      if (id) open?.(id);
+    },
+  });
   return h(
     'div',
     { class: 'canvas-step' },
@@ -252,7 +263,8 @@ export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boo
         save,
         copy,
         sheets_,
-        download
+        download,
+        open ? openIt : null
       ),
       grid,
       tabs

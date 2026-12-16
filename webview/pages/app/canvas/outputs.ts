@@ -4,8 +4,8 @@
  * text; images show as thumbnails; files can be saved anywhere.
  */
 import { workspaceVideo } from '../chat/coderun';
-import { openAppPanel } from './canvas';
 import { appFrame } from './app-view';
+import { openArtifact } from './artifact-panel';
 import { closePanel, openSidePanel } from './side-panel';
 import { splitSheets } from './sheet';
 import { clear, h } from '../ui/h';
@@ -20,7 +20,7 @@ import { iconButton, modalHeader, pageHeader } from '../ui/ui';
 
 export interface Output {
   conversationId: string;
-  kind: 'document' | 'app' | 'sheet' | 'image' | 'video' | 'file';
+  kind: 'document' | 'app' | 'sheet' | 'diagram' | 'code' | 'image' | 'video' | 'file';
   title: string;
   id: string;
   bytes: number;
@@ -114,6 +114,8 @@ async function openOutput(o: Output, inPanel: boolean) {
       if (await invoke<boolean>('chat_save_output', { conversationId: o.conversationId, path: o.id })) toast('File saved.');
       return;
     }
+    // In a chat, an artifact opens in the artifact panel, with its header and history.
+    if (inPanel && (await openArtifact(o.id))) return;
     const canvas = await invoke<{ id: string; title: string; kind: string; versions: { content: string }[] }>('chat_get_canvas', { id: o.id });
     const content = canvas.versions[canvas.versions.length - 1]?.content ?? '';
     const body =
@@ -159,17 +161,6 @@ async function openOutput(o: Output, inPanel: boolean) {
       });
       return;
     }
-    if (canvas.kind === 'app') return openAppPanel({ id: canvas.id, title: canvas.title, code: content, version: canvas.versions.length });
-    openSidePanel(
-      `output:${canvas.id}`,
-      h(
-        'div',
-        { class: 'panel-inner' },
-        h('div', { class: 'panel-head' }, h('strong', { class: 'panel-title' }, canvas.title), h('span', { class: 'spacer' }), iconButton({ icon: 'close', title: 'Close', size: 'sm', onClick: closePanel })),
-        h('div', { class: 'panel-body output-body' }, body)
-      ),
-      canvas.title
-    );
   } catch (e) {
     reportError(e);
   }
