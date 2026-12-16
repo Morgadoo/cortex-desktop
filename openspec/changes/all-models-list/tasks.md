@@ -12,7 +12,7 @@
 
 ## 3. Translations
 
-- [ ] 3.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"); verify `npm run check:i18n`
+- [x] 3.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"); verify `npm run check:i18n`
 
 ## 4. Verification in the app
 
