@@ -1,12 +1,10 @@
 /** Model output as safe HTML: Markdown, maths and code blocks, sanitised by DOMPurify. The only module that writes HTML into the page. */
 import DOMPurify from 'dompurify';
 import katex from 'katex';
-import { marked } from 'marked';
 import { perfCount } from '../core/perf';
 import { h } from './h';
 import { icon } from './icons';
-
-marked.setOptions({ gfm: true, breaks: false });
+import { markdownSource, type Formula } from './markdown-source';
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
@@ -23,34 +21,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 /** Run on every rendered Markdown fragment; favicon.ts adds icons and hover cards to citations. */
 export const markdownHooks: ((root: DocumentFragment) => void)[] = [];
 
-/**
- * LaTeX in answers: `$$…$$` and `\[…\]` as blocks, `\(…\)` and `$…$` inline (a `$` amount like
- * "$5 and $10" is left alone). Math inside code is untouched. Each formula is swapped for a
- * placeholder before Markdown runs, then rendered as MathML, which WebKit draws natively.
- */
-function extractMath(text: string): { text: string; formulas: { tex: string; display: boolean }[] } {
-  const formulas: { tex: string; display: boolean }[] = [];
-  const keep = (tex: string, display: boolean) => {
-    formulas.push({ tex: tex.trim(), display });
-    return `@@MATH${formulas.length - 1}@@`;
-  };
-  // Code fences and inline code pass through as they are.
-  const parts = text.split(/(```[\s\S]*?(?:```|$)|`[^`\n]+`)/g);
-  const out = parts.map((part, i) => {
-    if (i % 2 === 1) return part;
-    return part
-      .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex: string) => keep(tex, true))
-      .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex: string) => keep(tex, true))
-      .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex: string) => keep(tex, false))
-      .replace(/(^|[^\\$\w])\$(?!\s)([^$\n]+?)(?<!\s)\$(?![\w$])/g, (whole, lead: string, tex: string) =>
-        // Plain amounts ("$5") are not math: a formula has a letter, a backslash or an operator.
-        /^[\d.,\s]+$/.test(tex) ? whole : `${lead}${keep(tex, false)}`
-      );
-  });
-  return { text: out.join(''), formulas };
-}
-
-function renderMath(root: DocumentFragment, formulas: { tex: string; display: boolean }[]) {
+function renderMath(root: DocumentFragment, formulas: Formula[]) {
   if (!formulas.length) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
@@ -126,27 +97,10 @@ const EXTENSIONS: Record<string, string> = {
   csv: 'csv',
 };
 
-/**
- * Takes `:::writing` … `:::` blocks (Open WebUI's writing blocks: a draft to send or publish) out
- * of the text, leaving a placeholder for each. A block still being written runs to the end.
- */
-export function extractWriting(text: string): { text: string; blocks: string[] } {
-  const blocks: string[] = [];
-  const out = text.replace(/^:::writing[^\n]*\n([\s\S]*?)(?:\n:::[ \t]*(?=\n|$)|$(?![\s\S]))/gm, (_, body: string) => {
-    blocks.push(body);
-    return `\n<div data-writing="${blocks.length - 1}"></div>\n`;
-  });
-  return { text: out, blocks };
-}
-
 export function markdown(text: string, options: { breaks?: boolean } = {}): DocumentFragment {
   perfCount('markdown');
   perfCount('markdown-chars', text.length);
-  const writing = extractWriting(text);
-  text = writing.text;
-  const math = extractMath(text);
-  // `breaks` keeps single line breaks, for documents where lines matter (poems, notes, canvases).
-  const html = marked.parse(math.text, { async: false, breaks: options.breaks ?? false }) as string;
+  const { html, math, writing } = markdownSource(text, options);
   const clean = DOMPurify.sanitize(html, {
     FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'],
     FORBID_ATTR: ['style'],
