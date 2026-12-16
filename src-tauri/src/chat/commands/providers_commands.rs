@@ -52,6 +52,21 @@ pub async fn chat_save_provider(
         .ok_or_else(|| "provider vanished".into())
 }
 
+/// Asks a provider whether it accepts a key, before the key is saved (the welcome's check).
+#[tauri::command]
+pub async fn chat_check_provider_key(
+    app: AppHandle,
+    vendor: String,
+    api_key: String,
+) -> Result<crate::chat::key_check::KeyCheck, String> {
+    if providers::info(&vendor).is_none() {
+        return Err(format!("unknown provider `{vendor}`"));
+    }
+    let file = providers::load(&config_dir(&app)?);
+    let base_url = file.providers.get(&vendor).and_then(|s| s.base_url.clone());
+    Ok(crate::chat::key_check::check(&vendor, &api_key, base_url.as_deref()).await)
+}
+
 #[tauri::command]
 pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
     let dir = config_dir(&app)?;

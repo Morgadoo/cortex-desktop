@@ -7,6 +7,7 @@ pub mod agent_cli;
 pub mod arena;
 pub mod batched_qwen2;
 pub mod connect;
+pub mod key_check;
 pub mod local_models;
 pub mod privacy;
 pub mod profiles;

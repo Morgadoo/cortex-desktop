@@ -2,8 +2,8 @@
 
 ## 1. The key check (Rust)
 
-- [ ] 1.1 Add `src-tauri/src/chat/models/key_check.rs` (`KeyCheck`, `can_check`, `check`) as in design D3, with tests against a stub server: 200 → valid, 401 → refused, 500 → failed, closed port → unreachable; OpenAI-shaped and Anthropic paths; `can_check` true for the main cloud vendors and false for local servers and Perplexity
-- [ ] 1.2 Add `checks_key` to `ProviderView`; add the thin command `chat_check_provider_key`; run `scripts/generate-commands.py` and `scripts/generate-types.sh`
+- [x] 1.1 Add `src-tauri/src/chat/models/key_check.rs` (`KeyCheck`, `can_check`, `check`) as in design D3, with tests against a stub server: 200 → valid, 401 → refused, 500 → failed, closed port → unreachable; OpenAI-shaped and Anthropic paths; `can_check` true for the main cloud vendors and false for local servers and Perplexity
+- [x] 1.2 Add `checks_key` to `ProviderView`; add the thin command `chat_check_provider_key`; run `scripts/generate-commands.py` and `scripts/generate-types.sh`
 
 ## 2. The step model (pure)
 

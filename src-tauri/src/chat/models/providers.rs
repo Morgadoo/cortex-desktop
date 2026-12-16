@@ -212,6 +212,8 @@ pub struct ProviderView {
     pub settings: ProviderSettings,
     /// Configured well enough to offer its models.
     pub ready: bool,
+    /// A pasted key can be checked without spending tokens (the welcome offers only these).
+    pub checks_key: bool,
 }
 
 /// The endpoint rig sends to when no base URL is set.
@@ -275,6 +277,7 @@ pub(in crate::chat) fn views(file: &ProvidersFile) -> Vec<ProviderView> {
                 default_base_url: default_base_url(p.vendor).unwrap_or_default(),
                 env_key: env_key(p.vendor).map(Into::into),
                 ready: is_ready(p.vendor, &settings),
+                checks_key: crate::chat::key_check::can_check(p.vendor),
                 settings,
             }
         })

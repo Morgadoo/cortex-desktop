@@ -39,6 +39,7 @@ export type Command =
   | 'chat_calendar_sources'
   | 'chat_cancel'
   | 'chat_cancel_local_model'
+  | 'chat_check_provider_key'
   | 'chat_check_vector_store'
   | 'chat_clear_audit'
   | 'chat_code_changes'
