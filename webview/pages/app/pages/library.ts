@@ -91,6 +91,9 @@ const PROJECT_EMPTY: Partial<Record<LibrarySection, { body: string; action: stri
   artifacts: { body: 'Ask for a document, a sheet or an app in one of this project’s chats and it shows here.', action: null },
 };
 
+/** What the scope control is drawn from: the projects' ids and names. */
+const projectsKey = () => JSON.stringify(state.projects.map((p) => [p.id, p.name]));
+
 export class LibraryPage {
   readonly el = h('div', { class: 'page library-page' });
   readonly key: string;
@@ -168,7 +171,7 @@ export class LibraryPage {
    */
   private renderScope() {
     const projects = state.projects;
-    this.drawnProjects = projects.map((p) => `${p.id}\u0000${p.name}`).join('\u0001');
+    this.drawnProjects = projectsKey();
     if (!projects.length && this.scope === 'all') {
       clear(this.scopeSlot);
       return;
@@ -417,7 +420,7 @@ export class LibraryPage {
       navigate(libraryView(this.tab, 'all'), false);
       return;
     }
-    if (state.projects.map((p) => `${p.id}\u0000${p.name}`).join('\u0001') !== this.drawnProjects) this.renderScope();
+    if (projectsKey() !== this.drawnProjects) this.renderScope();
     // Advanced options changed: the tabs (and All's cards) follow.
     const advanced = showAdvanced.get();
     if (advanced !== this.advanced) {
