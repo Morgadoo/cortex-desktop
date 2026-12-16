@@ -37,7 +37,7 @@ import {
   type GalleryView,
   galleryView,
   type KindFilter,
-  kindCounts,
+  typeOptions,
   kindDef,
   type OriginFilter,
   originChoices,
@@ -265,6 +265,8 @@ export class GalleryPage {
       clear(this.grid, h('p', { class: 'muted' }, 'Loading…'));
       return;
     }
+    const types = typeOptions(this.items);
+    this.typeSelect.hidden = !types.length;
     if (!this.items.length) {
       this.originSelect.hidden = true;
       clear(this.typeSelect);
@@ -277,12 +279,11 @@ export class GalleryPage {
       );
       return;
     }
-    const kinds = kindCounts(this.items);
-    if (!kinds.some((c) => c.kind === this.kind)) this.kind = 'all';
+    if (!types.some((t) => t.value === this.kind)) this.kind = 'all';
     // Each type's name as the interface shows it, with its count: "Documentos · 4".
     clear(
       this.typeSelect,
-      kinds.map((c) => h('option', { value: c.kind }, `${typeName(c.kind === 'all' ? 'All types' : c.label)} · ${c.count}`))
+      types.map((t) => h('option', { value: t.value }, `${typeName(t.label)} · ${t.count}`))
     );
     this.typeSelect.value = this.kind;
     this.renderOrigins();
