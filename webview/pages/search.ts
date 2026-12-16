@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // One frame to apply the change, one to be sure it has reached the screen.
       await nextFrame();
       await nextFrame();
-      // Shown again meanwhile (Ctrl+L right after closing): stay open.
+      // Shown again meanwhile (the shortcut right after closing): stay open.
       if (!pill.classList.contains('stowed')) return;
       await tauriInvoke('hide_search');
     } catch (error) {

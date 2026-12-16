@@ -151,7 +151,7 @@ fn position_on<R: Runtime>(window: &WebviewWindow<R>, monitor: &Monitor) -> taur
 
 /// Where the window goes on a monitor at `origin` of `size` (physical pixels): centered, its
 /// bottom `margin` logical pixels above the monitor's. From the window's known size, not the one
-/// it reports: a window not yet mapped (the first Ctrl+L after launch) reports none, which put it
+/// it reports: a window not yet mapped (the first use after launch) reports none, which put it
 /// almost entirely below the screen.
 fn bottom_center(origin: (i32, i32), size: (u32, u32), scale: f64, margin: f64) -> (i32, i32) {
     let (width, height) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32);

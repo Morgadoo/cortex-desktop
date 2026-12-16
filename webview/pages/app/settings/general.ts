@@ -31,7 +31,7 @@ export async function renderGeneral(content: HTMLElement) {
     void reported(api.saveAppSettings(settings))
       .then(() => toast('Saved.'))
       .catch(shown);
-  const shortcut = h('input', { class: 'input', value: settings.search_shortcut, placeholder: 'Ctrl+L' });
+  const shortcut = h('input', { class: 'input', value: settings.search_shortcut, placeholder: 'Ctrl+Alt+Space' });
   shortcut.addEventListener('change', () => {
     settings.search_shortcut = shortcut.value.trim();
     persist();
