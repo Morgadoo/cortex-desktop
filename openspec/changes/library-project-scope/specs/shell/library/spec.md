@@ -17,6 +17,10 @@ The Library SHALL offer a scope control, "Everything" or one project picked from
 - **WHEN** the user chooses "Everything"
 - **THEN** every fact, page, library, skill, workflow and artifact is shown again, with the counts of everything
 
+#### Scenario: Making an artifact in a project scope
+- **WHEN** the scope is "Lisbon trip" and the user makes an artifact from the Artifacts tab's Create row (a new chat, a template or an imported file)
+- **THEN** the chat starts in "Lisbon trip", or the artifact belongs to "Lisbon trip", and it is listed in that scope
+
 ### Requirement: A kind with no project scope says so
 In a project scope, each kind that cannot belong to a project (Pages, Skills, Workflows) SHALL say so in a sentence on its tab and on its card in All, with a way to show everything, rather than be hidden.
 
