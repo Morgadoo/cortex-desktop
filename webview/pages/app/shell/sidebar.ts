@@ -14,6 +14,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { openSettings } from '../settings/index';
 import { changed, navigate, state } from '../core/state';
+import { openConnections } from '../core/connections';
 import { openSearch } from './search';
 import { conversationLink, sectionHeading } from './nav';
 
@@ -28,7 +29,7 @@ const CONTEXT_PAGES: { page: Page; label: string; preview?: boolean }[] = [
   { page: 'skills', label: 'Skills' },
   { page: 'agents', label: 'Agents' },
   { page: 'knowledge', label: 'Knowledge' },
-  { page: 'connectors', label: 'Connectors' },
+  { page: 'connections', label: 'Connections' },
   { page: 'libraries', label: 'Libraries' },
   { page: 'workflows', label: 'Workflows' },
   { page: 'resources', label: 'Resources' },
@@ -147,8 +148,8 @@ export function renderSidebar() {
       changed();
     })
   );
-  // Code mode's Extensions, as in Vibe: the tools a session can plug in (MCP connectors).
-  if (state.mode === 'code') nav.append(navItem('apps', 'Extensions', v.kind === 'page' && v.page === 'connectors', () => navigate({ kind: 'page', page: 'connectors' })));
+  // Code mode's way to Ligações, the tools a session can plug in (MCP servers and the rest).
+  if (state.mode === 'code') nav.append(navItem('plug', 'Connections', isPage('connections'), () => openConnections()));
   if (state.contextOpen || contextActive) {
     const sub = h('div', { class: 'subnav' });
     for (const c of CONTEXT_PAGES) {

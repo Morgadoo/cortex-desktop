@@ -4,7 +4,8 @@ import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { greeting } from '../core/clock';
-import { navigate, state } from '../core/state';
+import { state } from '../core/state';
+import { openConnections } from '../core/connections';
 import { openSettings } from '../settings/index';
 import { button } from '../ui/ui';
 import { textPref, workdir } from '../core/prefs';
@@ -104,7 +105,7 @@ export class HomeView {
               { class: 'composer-banner connect' },
               h('span', { class: 'banner-app' }, BANNER_APPS[new Date().getMinutes() % BANNER_APPS.length]),
               h('span', { class: 'grow' }, 'Work mode is better with your apps connected'),
-              button({ variant: 'link', label: 'Connect', class: 'strong', onClick: () => navigate({ kind: 'page', page: 'connectors' }) }),
+              button({ variant: 'link', label: 'Connect', class: 'strong', onClick: () => openConnections() }),
               dismiss
             )
           : null;
@@ -143,7 +144,7 @@ export class HomeView {
                 {
                   class: 'suggestion',
                   on: {
-                    click: () => (s.page ? navigate({ kind: 'page', page: 'connectors' }) : s.image ? (composer.setImage({ shape: 'square', count: 1, template: null }), composer.focus()) : (composer.setText(s.text), composer.focus())),
+                    click: () => (s.page ? openConnections() : s.image ? (composer.setImage({ shape: 'square', count: 1, template: null }), composer.focus()) : (composer.setText(s.text), composer.focus())),
                   },
                 },
                 icon(s.icon, 17),
