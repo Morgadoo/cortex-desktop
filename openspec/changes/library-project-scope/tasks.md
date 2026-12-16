@@ -23,4 +23,4 @@
 
 ## 5. Checks
 
-- [ ] 5.1 Run CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate library-project-scope --strict`; all pass
+- [x] 5.1 Run CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate library-project-scope --strict`; all pass
