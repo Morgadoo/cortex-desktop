@@ -29,8 +29,8 @@
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99: each pillar and hub; with an empty test HOME, the fresh-install sidebar has no Code; in the owner's profile, Code appears with advanced on; keys; screenshots light and dark; settings put back
+- [x] 6.1 On :99: each pillar and hub; with an empty test HOME, the fresh-install sidebar has no Code; in the owner's profile, Code appears with advanced on; keys; screenshots light and dark; settings put back (done on Linux in Portuguese: fresh profile shows Chat, Projetos, Agentes and Biblioteca, Ligações, Definições, no Código; Ctrl+Shift+3 opens Código and shows its entry while there; ↑ from Ligações and Enter keep the focus on the chosen entry; Library tabs reach Skills; folded icons. The owner's profile already has Code sessions, so Código shows with advanced off and on; a Code chat opened from Ctrl+K selects Código; advanced and the System theme put back)
 
 ## 7. Checks
 
-- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate pillar-sidebar --strict`; all pass
+- [x] 7.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate pillar-sidebar --strict`; all pass
