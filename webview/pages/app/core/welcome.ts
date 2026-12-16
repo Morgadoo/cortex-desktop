@@ -92,3 +92,27 @@ export const PLACE_SUGGESTION: Record<Place, string> = {
   work: 'Draft a clear email to my team about a delay',
   study: 'Make a study plan for my next exam',
 };
+
+/** A suggestion on the home screen: an icon and the message it puts in the message box. */
+export interface Suggestion {
+  icon: string;
+  text: string;
+}
+
+/**
+ * The four everyday tasks the home screen suggests when the place is unknown (report 04 Q10):
+ * the three places' own suggestions and one for anyone.
+ */
+const EVERYDAY: readonly Suggestion[] = [
+  { icon: 'file', text: PLACE_SUGGESTION.work },
+  { icon: 'sparkle', text: PLACE_SUGGESTION.personal },
+  { icon: 'book', text: PLACE_SUGGESTION.study },
+  { icon: 'chat', text: 'Explain a concept like I am new to it' },
+];
+
+/** Exactly four suggestions; the place's own leads when the welcome's first step was answered. */
+export function homeSuggestions(place: Place | ''): Suggestion[] {
+  if (!place) return [...EVERYDAY];
+  const lead = EVERYDAY.find((s) => s.text === PLACE_SUGGESTION[place])!;
+  return [lead, ...EVERYDAY.filter((s) => s !== lead)];
+}
