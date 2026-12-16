@@ -109,6 +109,8 @@ pub(super) struct Runner<'a> {
     pub(super) workdir: Option<String>,
     /// What the turn's tools may use.
     pub(super) scope: &'a crate::tools::session_scope::SessionScope,
+    /// Who the pages this turn reads are recorded for; `None` in a temporary chat.
+    pub(super) reads: Option<crate::chat::page_reads::Session>,
 }
 
 impl Runner<'_> {
@@ -287,6 +289,7 @@ impl Runner<'_> {
                     ApprovalMode::Auto,
                     self.id,
                     self.scope,
+                    self.reads.as_ref(),
                 )
                 .await
             }
@@ -312,6 +315,7 @@ impl Runner<'_> {
                     mode,
                     self.id,
                     self.scope,
+                    self.reads.as_ref(),
                 )
                 .await
             }

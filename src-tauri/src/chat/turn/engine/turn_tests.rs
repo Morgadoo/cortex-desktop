@@ -1837,3 +1837,105 @@ async fn an_unapproved_folder_on_a_conversation_grants_nothing() {
     assert!(!offered.iter().any(|t| t.name.starts_with("terminal")));
     assert!(tool_ends(&host)[0].1, "{:?}", tool_ends(&host));
 }
+
+/// A `browser` connector that answers one fetch with `result`.
+fn browser_answering(
+    host: &TestHost,
+    result: Result<serde_json::Value, crate::tools::error::ToolError>,
+) {
+    use crate::tools::registry::testing::FakeConnector;
+    host.registry.register(
+        FakeConnector::new("browser")
+            .listing(&["fetch"])
+            .read_only()
+            .invoking(vec![result]),
+    );
+}
+
+fn fetched_page() -> serde_json::Value {
+    json!({
+        "url": "https://user:pw@news.test/rail",
+        "final_url": "https://www.news.test/rail",
+        "status": 200,
+        "content_type": "text/html",
+        "bytes": 4321,
+        "format": "text",
+        "content": "Rail strike ends after three days.",
+    })
+}
+
+#[tokio::test]
+async fn a_browser_fetch_records_a_page_read() {
+    let (host, _) = host_with(vec![
+        calls("browser__fetch", json!({ "url": "https://news.test/rail" })),
+        says("Read it."),
+    ]);
+    browser_answering(&host, Ok(fetched_page()));
+    run(&host, &request("Read the rail story", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(tool_ends(&host).len(), 1, "{:?}", tool_ends(&host));
+    let reads = crate::chat::page_reads::list(host.dir.path(), None);
+    assert_eq!(reads.len(), 1, "{reads:?}");
+    let r = &reads[0];
+    assert_eq!(r.via, crate::chat::page_reads::Via::BrowserFetch);
+    assert_eq!(r.conversation.as_deref(), Some("chat-1"));
+    assert!(r.run.is_some());
+    assert_eq!(r.url, "https://news.test/rail");
+    assert_eq!(r.final_url, "https://www.news.test/rail");
+    assert_eq!(r.status, Some(200));
+    assert_eq!(r.bytes, Some(4321));
+    assert_eq!(
+        r.text_sha256,
+        crate::chat::page_reads::sha256_hex("Rail strike ends after three days.")
+    );
+}
+
+#[tokio::test]
+async fn a_temporary_chat_records_no_page_read() {
+    let (host, _) = host_with(vec![
+        calls("browser__fetch", json!({ "url": "https://news.test/rail" })),
+        says("Read it."),
+    ]);
+    browser_answering(&host, Ok(fetched_page()));
+    let mut temporary = request("Read the rail story", ApprovalMode::Auto);
+    temporary.temporary = true;
+    run(&host, &temporary).await.unwrap();
+    assert!(!tool_ends(&host)[0].1, "the fetch ran");
+    assert!(crate::chat::page_reads::list(host.dir.path(), None).is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_fetch_records_nothing() {
+    let (host, _) = host_with(vec![
+        calls("browser__fetch", json!({ "url": "https://nowhere.test/" })),
+        says("It failed."),
+    ]);
+    browser_answering(
+        &host,
+        Err(crate::tools::error::ToolError::ExecutionFailed(
+            "dns error".into(),
+        )),
+    );
+    run(&host, &request("Read it", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert!(tool_ends(&host)[0].1, "the call failed");
+    assert!(crate::chat::page_reads::list(host.dir.path(), None).is_empty());
+}
+
+/// What `browser_view` returns becomes a page-read entry for the turn's chat.
+#[test]
+fn a_viewed_page_becomes_a_page_read() {
+    let view = json!({ "url": "https://shop.test/pi", "title": "Shop", "text": "Pi 5: 64 EUR" });
+    let r = tools::page_read(crate::chat::page_reads::Via::BrowserView, &view).unwrap();
+    assert_eq!(r.via, crate::chat::page_reads::Via::BrowserView);
+    assert_eq!(r.final_url, "https://shop.test/pi");
+    assert_eq!(r.title, "Shop");
+    assert_eq!(r.status, None);
+    assert_eq!(
+        r.text_sha256,
+        crate::chat::page_reads::sha256_hex("Pi 5: 64 EUR")
+    );
+    assert!(tools::page_read(crate::chat::page_reads::Via::BrowserView, &json!({})).is_none());
+}

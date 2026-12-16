@@ -118,13 +118,30 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `chat/privacy.json`, `arena.json`, `acp-agents.json` | `models/` |
 | `chat/hooks.json`, `functions.json`, `tool-outputs/` | `turn/` |
 | `chat/slack.json`, `discord.json`, `telegram.json`, `api-server.json` | `integrations/` |
-| `chat/audit/`, `recent-files.json` | `storage/` |
+| `chat/audit/`, `page-reads/`, `recent-files.json` | `storage/` |
 | OS keychain, service `io.github.morgadoo.cortex-desktop` | `tools/auth.rs`; the local profile's store is `storage/secrets.rs` |
 
 Planned, not written yet: the artifact store root `chat/artifact-store/`, with
 `artifacts/<year>/<folder>/artifact.json` beside `source/`, `assets/` and `exports/`, then
 `blobs/sha256/` and `index/`, as design D6 of the `artifact-envelope-v1` change lays it out.
 `cortex-artifacts` fixes the format and the folder names; a later change writes the files.
+
+`chat/page-reads/<year-month>.jsonl` (`storage/page_reads.rs`) is a promise to later versions:
+one web page read per line, by the reader, the `browser` connector's `fetch` and `navigate`,
+`browser_view` or saving to a library, never in a temporary chat; kept 12 months and cleared
+with the activity log. Each line is a JSON object, format version 1:
+
+| Key | Value |
+|---|---|
+| `v` | `1`; a reader skips lines with a version it does not know, and ignores unknown keys |
+| `at` | when the response arrived (RFC 3339, UTC) |
+| `url`, `finalUrl` | the address asked for and the one after redirects, without user name or password |
+| `status` | HTTP status; absent when the path does not see it (`browser_view`) |
+| `title`, `contentType` | when known, else empty |
+| `bytes` | size of the body, when known |
+| `textSha256` | hex SHA-256 of the text handed on to the model, the reader or the library |
+| `via` | `reader`, `browser_fetch`, `browser_navigate`, `browser_view` or `library` |
+| `conversation`, `agent`, `run` | the chat, the agent's id and the turn's trace id, when read for one |
 
 A settings file is declared once, with its path and whether it is sealed:
 

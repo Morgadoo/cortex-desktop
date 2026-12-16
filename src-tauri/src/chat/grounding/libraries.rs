@@ -354,6 +354,14 @@ pub(in crate::chat) async fn add_web_page(
             response.status()
         )));
     }
+    let status = response.status().as_u16();
+    let final_url = response.url().to_string();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
     let bytes = response.bytes().await.map_err(ChatError::internal)?;
     if bytes.len() > 8 * 1024 * 1024 {
         return Err(ChatError::Invalid("That page is too large to save.".into()));
@@ -379,12 +387,33 @@ pub(in crate::chat) async fn add_web_page(
     .chars()
     .take(120)
     .collect();
-    add_text(
+    let stored = format!("Source: {parsed}\n\n{text}");
+    let library = add_text(config_dir, library_id, &name, &stored)?;
+    crate::chat::page_reads::record(
         config_dir,
-        library_id,
-        &name,
-        &format!("Source: {parsed}\n\n{text}"),
-    )
+        crate::chat::page_reads::PageRead {
+            status: Some(status),
+            content_type,
+            bytes: Some(bytes.len() as u64),
+            ..saved_page_read(url.trim(), &final_url, &title, &stored)
+        },
+    );
+    Ok(library)
+}
+
+/// The page-read entry for a page saved to a library: the user saved it, so it is for no chat,
+/// and the hash is of the text the library keeps.
+fn saved_page_read(
+    url: &str,
+    final_url: &str,
+    title: &str,
+    stored: &str,
+) -> crate::chat::page_reads::PageRead {
+    crate::chat::page_reads::PageRead {
+        title: title.trim().to_string(),
+        ..crate::chat::page_reads::PageRead::new(crate::chat::page_reads::Via::Library, url, stored)
+            .final_url(final_url)
+    }
 }
 
 /// The indexed text of a document, for its preview (at most `max` characters).
@@ -618,6 +647,23 @@ mod connector_tests {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_saved_page_is_recorded_as_read_by_the_library() {
+        let stored = "Source: https://example.com/a\n\nThe text.";
+        let r = super::saved_page_read(
+            "https://me:pw@example.com/a",
+            "https://www.example.com/a",
+            " A page ",
+            stored,
+        );
+        assert_eq!(r.via, crate::chat::page_reads::Via::Library);
+        assert_eq!(r.url, "https://example.com/a");
+        assert_eq!(r.final_url, "https://www.example.com/a");
+        assert_eq!(r.title, "A page");
+        assert_eq!(r.text_sha256, crate::chat::page_reads::sha256_hex(stored));
+        assert_eq!(r.conversation, None);
+    }
 
     #[test]
     fn whole_documents_are_read_in_parts() {

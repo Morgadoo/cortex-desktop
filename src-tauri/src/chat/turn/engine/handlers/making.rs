@@ -89,14 +89,29 @@ pub(super) fn on_browser_view<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        return crate::chat::webpage::view(
+        let outcome = crate::chat::webpage::view(
             r.config_dir,
             r.id,
             r.agent.map(|a| a.id.as_str()),
             &arguments,
         )
         .await;
+        record_view(r, &outcome);
+        outcome
     })
+}
+
+/// Records the page `browser_view` rendered in the page-read log (not in a temporary chat).
+fn record_view(r: &Runner<'_>, outcome: &tools::Outcome) {
+    let Some(session) = r.reads.as_ref().filter(|_| !outcome.is_error) else {
+        return;
+    };
+    let read = serde_json::from_str::<Value>(&outcome.text)
+        .ok()
+        .and_then(|v| tools::page_read(crate::chat::page_reads::Via::BrowserView, &v));
+    if let Some(read) = read {
+        crate::chat::page_reads::record(r.config_dir, read.for_session(session));
+    }
 }
 
 #[allow(unused_variables, unused_mut)]

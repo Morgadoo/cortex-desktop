@@ -327,6 +327,12 @@ impl Steps for TurnSteps<'_> {
             agent: agent.as_ref(),
             workdir: conversation.workdir.clone(),
             scope,
+            // A temporary chat leaves no trace, in the page-read log either.
+            reads: (!conversation.temporary).then(|| crate::chat::page_reads::Session {
+                conversation: Some(id.to_string()),
+                agent: agent.as_ref().map(|a| a.id.clone()),
+                run: Some(run.to_string()),
+            }),
         };
         let concurrent = futures::future::join_all(
             calls

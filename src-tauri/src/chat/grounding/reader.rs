@@ -253,8 +253,8 @@ pub(in crate::chat::grounding) fn extract(html: &str, url: &str) -> Article {
     }
 }
 
-/// Fetches `url` and reads its article.
-pub async fn read(url: &str) -> Result<Article, ChatError> {
+/// Fetches `url` and reads its article, recording the read in the page-read log.
+pub async fn read(config_dir: &std::path::Path, url: &str) -> Result<Article, ChatError> {
     let parsed = url::Url::parse(url)
         .map_err(|_| "That is not a web address.".to_string())
         .map_err(ChatError::Invalid)?;
@@ -283,6 +283,13 @@ pub async fn read(url: &str) -> Result<Article, ChatError> {
         )));
     }
     let final_url = response.url().to_string();
+    let status = response.status().as_u16();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
     let bytes = response.bytes().await.map_err(ChatError::internal)?;
     if bytes.len() > MAX_BYTES {
         return Err(ChatError::Invalid(
@@ -295,7 +302,31 @@ pub async fn read(url: &str) -> Result<Article, ChatError> {
             "No article was found on this page; open it in the browser.".into(),
         ));
     }
+    crate::chat::page_reads::record(
+        config_dir,
+        crate::chat::page_reads::PageRead {
+            status: Some(status),
+            content_type,
+            bytes: Some(bytes.len() as u64),
+            ..read_record(url, &article)
+        },
+    );
     Ok(article)
+}
+
+/// The page-read entry for an article the reader showed (opened by the user, so for no chat):
+/// the hash is of the text it showed, block by block.
+fn read_record(url: &str, article: &Article) -> crate::chat::page_reads::PageRead {
+    let text: Vec<&str> = article.blocks.iter().map(|b| b.text.as_str()).collect();
+    crate::chat::page_reads::PageRead {
+        title: article.title.clone(),
+        ..crate::chat::page_reads::PageRead::new(
+            crate::chat::page_reads::Via::Reader,
+            url,
+            &text.join("\n\n"),
+        )
+        .final_url(&article.url)
+    }
 }
 
 #[cfg(test)]
@@ -323,6 +354,43 @@ mod tests {
         </div></div>
         <footer><p>Copyright Daily News, all rights reserved, every year since forever.</p></footer>
         <script>alert(1)</script></body></html>"#;
+
+    #[tokio::test]
+    async fn the_reader_records_what_it_extracted() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut s, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 8192];
+            let _ = s.read(&mut buf).await.unwrap();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{PAGE}",
+                PAGE.len()
+            );
+            s.write_all(reply.as_bytes()).await.unwrap();
+        });
+        let dir = tempfile::tempdir().unwrap();
+        // Credentials in the address are not kept.
+        let url = format!("http://reader:pw@{addr}/rail");
+        let article = read(dir.path(), &url).await.unwrap();
+        server.await.unwrap();
+        let reads = crate::chat::page_reads::list(dir.path(), None);
+        assert_eq!(reads.len(), 1);
+        let r = &reads[0];
+        assert_eq!(r.via, crate::chat::page_reads::Via::Reader);
+        assert_eq!(r.url, format!("http://{addr}/rail"));
+        assert_eq!(r.status, Some(200));
+        assert_eq!(r.title, article.title);
+        assert_eq!(r.content_type, "text/html; charset=utf-8");
+        assert_eq!(r.bytes, Some(PAGE.len() as u64));
+        assert_eq!(r.conversation, None);
+        let shown: Vec<&str> = article.blocks.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(
+            r.text_sha256,
+            crate::chat::page_reads::sha256_hex(&shown.join("\n\n"))
+        );
+    }
 
     #[test]
     fn the_article_is_read_without_the_page_around_it() {
