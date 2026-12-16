@@ -90,15 +90,20 @@ impl ToolRegistry {
             return Err(ToolError::ConnectorDisabled);
         }
 
-        if let Readiness::Blocked { reason } = connector.readiness() {
+        let readiness = match context.scope {
+            Some(scope) => connector.readiness_in(scope),
+            None => connector.readiness(),
+        };
+        if let Readiness::Blocked { reason } = readiness {
             return Err(ToolError::NotReady(reason));
         }
 
         let policy = self.get_tool_policy(connector_id, tool_name);
-        let tool = connector
-            .tools()
-            .into_iter()
-            .find(|tool| tool.name == tool_name);
+        let tools = match context.scope {
+            Some(scope) => connector.tools_in(scope),
+            None => connector.tools(),
+        };
+        let tool = tools.into_iter().find(|tool| tool.name == tool_name);
         self.admit(
             connector_id,
             tool_name,
@@ -116,7 +121,7 @@ impl ToolRegistry {
             && tool_name == "fs_read"
             && input.get("format").and_then(Value::as_str) == Some("file");
         let result = self
-            .invoke_once_retrying(&connector, tool_name, input, read_only)
+            .invoke_once_retrying(&connector, tool_name, input, read_only, context.scope)
             .await
             .map_err(|error| error.bounded_for_model(MAX_PREVIEW_BYTES))
             .map(|mut value| {
@@ -175,12 +180,14 @@ impl ToolRegistry {
         tool_name: &str,
         input: Value,
         read_only: bool,
+        scope: Option<&SessionScope>,
     ) -> Result<Value, ToolError> {
         let invoke = |input| async move {
-            if read_only {
-                connector.invoke_read_only(tool_name, input).await
-            } else {
-                connector.invoke(tool_name, input).await
+            match (scope, read_only) {
+                (Some(scope), true) => connector.invoke_read_only_in(tool_name, input, scope).await,
+                (Some(scope), false) => connector.invoke_in(tool_name, input, scope).await,
+                (None, true) => connector.invoke_read_only(tool_name, input).await,
+                (None, false) => connector.invoke(tool_name, input).await,
             }
         };
         let first = invoke(input.clone()).await;

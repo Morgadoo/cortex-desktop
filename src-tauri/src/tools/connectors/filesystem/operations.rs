@@ -3,7 +3,7 @@
 use super::*;
 
 impl FilesystemCore {
-    pub(super) async fn fs_search(&self, input: Value) -> Result<Value, ToolError> {
+    pub(super) async fn fs_search(&self, input: Value, roots: &[Root]) -> Result<Value, ToolError> {
         let query = input
             .get("query")
             .and_then(Value::as_str)
@@ -19,7 +19,7 @@ impl FilesystemCore {
             .min(self.max_results);
 
         let root = input.get("root").and_then(Value::as_str);
-        let search_roots = self.search_roots(root)?;
+        let search_roots = self.search_roots(root, roots)?;
         let protected = self.protected_paths();
 
         let mut results = Vec::new();
@@ -115,14 +115,14 @@ impl FilesystemCore {
         Ok(json!({ "results": results, "count": results.len() }))
     }
 
-    pub(super) async fn fs_read(&self, input: Value) -> Result<Value, ToolError> {
+    pub(super) async fn fs_read(&self, input: Value, roots: &[Root]) -> Result<Value, ToolError> {
         let path_str = input
             .get("path")
             .and_then(Value::as_str)
             .ok_or_else(|| ToolError::InvalidInput("path is required".into()))?;
 
         sanitize_user_path(path_str)?;
-        let path = self.resolve_allowed_path(path_str)?;
+        let path = self.resolve_allowed_path(path_str, roots)?;
 
         if !path.is_file() {
             return Err(ToolError::InvalidInput(format!(
@@ -229,10 +229,10 @@ impl FilesystemCore {
         }))
     }
 
-    pub(super) async fn fs_write(&self, input: Value) -> Result<Value, ToolError> {
-        if !*self.write_enabled.read().map_err(|_| {
-            ToolError::AccessDenied("Filesystem write permissions are unavailable.".into())
-        })? {
+    pub(super) async fn fs_write(&self, input: Value, roots: &[Root]) -> Result<Value, ToolError> {
+        // Each root says whether it may be written: the account's switch for the folders open to
+        // every chat, the grant for a session's own.
+        if !roots.iter().any(|root| root.write) {
             return Err(ToolError::AccessDenied(
                 "file editing is disabled in Cortex settings".into(),
             ));
@@ -255,7 +255,7 @@ impl FilesystemCore {
         }
 
         sanitize_user_path(path_str)?;
-        let path = self.resolve_allowed_path_for_create(path_str)?;
+        let path = self.resolve_within_roots(path_str, true, roots, Access::Write)?;
 
         if path.exists() && !path.is_file() {
             return Err(ToolError::InvalidInput(format!(
@@ -293,10 +293,10 @@ impl FilesystemCore {
         Ok(result)
     }
 
-    pub(super) async fn fs_edit(&self, input: Value) -> Result<Value, ToolError> {
-        if !*self.write_enabled.read().map_err(|_| {
-            ToolError::AccessDenied("Filesystem write permissions are unavailable.".into())
-        })? {
+    pub(super) async fn fs_edit(&self, input: Value, roots: &[Root]) -> Result<Value, ToolError> {
+        // Each root says whether it may be written: the account's switch for the folders open to
+        // every chat, the grant for a session's own.
+        if !roots.iter().any(|root| root.write) {
             return Err(ToolError::AccessDenied(
                 "file editing is disabled in Cortex settings".into(),
             ));
@@ -320,7 +320,7 @@ impl FilesystemCore {
             .unwrap_or(false);
 
         sanitize_user_path(path_str)?;
-        let path = self.resolve_allowed_path(path_str)?;
+        let path = self.resolve_within_roots(path_str, false, roots, Access::Write)?;
 
         if !path.is_file() {
             return Err(ToolError::InvalidInput(format!(

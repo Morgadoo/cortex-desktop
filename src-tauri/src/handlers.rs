@@ -6,6 +6,7 @@
 pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::chat::commands::chat_acp_agents,
+        crate::chat::commands::chat_add_chat_folder,
         crate::chat::commands::chat_add_documents,
         crate::chat::commands::chat_add_library_folder,
         crate::chat::commands::chat_add_memory,
@@ -23,6 +24,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_answer_from_results,
         crate::chat::commands::chat_api_server,
         crate::chat::commands::chat_api_server_log,
+        crate::chat::commands::chat_approve_code_folder,
         crate::chat::commands::chat_arena_board,
         crate::chat::commands::chat_arena_record,
         crate::chat::commands::chat_arena_reset,

@@ -76,6 +76,8 @@ commands.allow = [
 identifier = "allow-chat-commands-code-commands"
 description = "Code sessions (src/chat/commands/code_commands.rs)"
 commands.allow = [
+  "chat_add_chat_folder",
+  "chat_approve_code_folder",
   "chat_code_changes",
   "chat_code_commit",
   "chat_code_files",

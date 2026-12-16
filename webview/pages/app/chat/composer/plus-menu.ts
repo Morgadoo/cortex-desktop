@@ -4,7 +4,7 @@ import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
 import { editWorkflow, liveWorkflow, workflowsApi } from '../../pages/workflows';
 import { CONNECTOR_ICONS } from '../tool-labels';
-import { connectorsOff, refreshConversations, toolsOff, TOOL_GROUPS, setKnownConnectors } from '../send';
+import { connectorsOff, newChatFolders, refreshConversations, toolsOff, TOOL_GROUPS, setKnownConnectors } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { navigate, state } from '../../core/state';
@@ -60,9 +60,11 @@ const methods = {
 
     const folders = async () => {
       const settings = await api.appSettings();
-      const roots = settings.filesystem_allowed_roots;
+      // This chat's own folders first, then the ones every chat can read.
+      const own = this.conversationId ? ((await api.conversation(this.conversationId).catch(() => null))?.folders ?? []) : newChatFolders;
+      const roots = [...new Set([...own, ...settings.filesystem_allowed_roots])];
       return [
-        heading('Folders the assistant can read'),
+        heading('Folders this chat can read'),
         ...(roots.length
           ? roots.map((r: string) =>
               entry(

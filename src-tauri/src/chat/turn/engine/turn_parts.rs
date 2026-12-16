@@ -346,8 +346,9 @@ pub(super) fn tools_for_turn(
     request: &TurnRequest,
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
+    scope: &crate::tools::session_scope::SessionScope,
 ) -> (Vec<ChatTool>, bool) {
-    let mut offered = tools::available(registry, request.connectors.as_deref());
+    let mut offered = tools::available(registry, request.connectors.as_deref(), scope);
     offered.splice(1..1, builtins::definitions(bench, config_dir));
     offered.push(read_tool_output_tool());
     offered.extend(crate::chat::openapi::tools(config_dir));
@@ -388,7 +389,7 @@ pub(super) fn tools_for_turn(
         // A manager, as the user allowed, builds and runs its own organization of agents.
         offered.push(crate::chat::org::definition());
     }
-    if conversation.workdir.is_some() {
+    if crate::chat::scope::shell_folder(scope).is_some() {
         // Coding sessions get a terminal for long-running commands.
         offered.extend(terminal::definitions());
     }

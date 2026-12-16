@@ -109,9 +109,15 @@ pub struct TurnRequest {
     /// Pick up where a failed or stopped turn left off, with nothing added or removed.
     #[serde(default)]
     pub resume: bool,
-    /// Code sessions: the folder to work in. Only read when the conversation is created.
+    /// Code sessions: the folder to work in. Only read when the conversation is created, and
+    /// only accepted inside a folder approved for Code chats (`chat_send` checks).
     #[serde(default)]
     pub workdir: Option<String>,
+    /// Folders the user added from the composer before the first message, readable in this
+    /// chat only. Only read when the conversation is created, and only accepted if chosen in the
+    /// folder picker (`chat_send` checks).
+    #[serde(default)]
+    pub folders: Vec<String>,
     /// Connector ids to offer; all enabled ones when absent.
     #[serde(default)]
     pub connectors: Option<Vec<String>>,

@@ -146,14 +146,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
         error.textContent = 'Give the feed’s web address (https://…).';
         return;
       }
-      if (kind.value === 'newFiles') {
-        // The run reads the new files: the folder must be one the assistant may open.
-        const settings = await api.appSettings();
-        if (!settings.filesystem_allowed_roots.includes(folder)) {
-          settings.filesystem_allowed_roots.push(folder);
-          await api.saveAppSettings(settings);
-        }
-      }
+      // The task's runs may read its watched folder; no other chat can, and nothing is added to
+      // the folders every chat can read.
       const frequency: Frequency =
         kind.value === 'cron'
           ? { kind: 'cron', expression: cron.value.trim() }

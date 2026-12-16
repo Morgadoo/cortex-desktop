@@ -330,3 +330,132 @@ fn worktrees_get_their_own_branch_and_folder() {
     assert!(create_worktree(base.to_str().unwrap(), "x").is_err());
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// A repository with one commit, in a folder of its own under a fresh temporary folder.
+fn repository() -> Option<(tempfile::TempDir, std::path::PathBuf)> {
+    Command::new("git").arg("--version").output().ok()?;
+    let base = tempfile::tempdir().unwrap();
+    let repo = base.path().join("app");
+    std::fs::create_dir_all(&repo).unwrap();
+    sh(&repo, &["init", "-q"]);
+    crate::chat::at_rest::write(repo.join("a.txt"), "a").unwrap();
+    sh(&repo, &["add", "."]);
+    sh(&repo, &["commit", "-qm", "first"]);
+    Some((base, repo))
+}
+
+#[test]
+fn a_worktree_of_an_approved_folder_is_accepted() {
+    let Some((_base, repo)) = repository() else {
+        return;
+    };
+    let approved = [repo.clone()];
+    let (tree, _) = create_approved_worktree(&approved, repo.to_str().unwrap(), "fix it").unwrap();
+    // The worktree sits beside the repository, not inside it: git vouches for it.
+    assert!(!Path::new(&tree).starts_with(&repo));
+    assert_eq!(
+        admitted(&approved, &tree),
+        Some(crate::tools::session_scope::RootOrigin::Worktree)
+    );
+    assert!(check_workdir(&approved, &tree).is_ok());
+    // The repository itself, and a folder inside it, are Code folders.
+    assert_eq!(
+        admitted(&approved, repo.to_str().unwrap()),
+        Some(crate::tools::session_scope::RootOrigin::ChatFolder)
+    );
+    // A worktree is not a source for another worktree: only approved folders are.
+    assert!(create_approved_worktree(&approved, &tree, "again").is_err());
+}
+
+#[test]
+fn an_unapproved_workdir_is_refused() {
+    let Some((base, repo)) = repository() else {
+        return;
+    };
+    let config = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let chosen = PickedFolders::default();
+    let new_chat = |code: &[std::path::PathBuf], dir: &str| {
+        check_new_chat(config.path(), "new-chat", code, &chosen, Some(dir), &[])
+    };
+    // Nothing approved yet: neither the repository nor anything else.
+    assert!(new_chat(&[], repo.to_str().unwrap()).is_err());
+    let approved = [repo.clone()];
+    assert!(new_chat(&approved, repo.to_str().unwrap()).is_ok());
+    for refused in [
+        elsewhere.path().to_str().unwrap(),
+        base.path().to_str().unwrap(),
+        &format!("{}/../", repo.display()),
+        repo.join(".git").to_str().unwrap(),
+        "/",
+    ] {
+        assert!(
+            matches!(
+                new_chat(&approved, refused),
+                Err(crate::chat::error::ChatError::Invalid(_))
+            ),
+            "{refused}"
+        );
+    }
+    // No worktree from a folder that was not approved.
+    assert!(create_approved_worktree(&[], repo.to_str().unwrap(), "x").is_err());
+    // Composer folders must have come from the picker.
+    let unpicked = check_new_chat(
+        config.path(),
+        "new-chat",
+        &approved,
+        &chosen,
+        None,
+        &[elsewhere.path().display().to_string()],
+    );
+    assert!(unpicked.is_err());
+    chosen.remember(elsewhere.path().to_str().unwrap());
+    let picked = check_new_chat(
+        config.path(),
+        "new-chat",
+        &approved,
+        &chosen,
+        None,
+        &[elsewhere.path().display().to_string()],
+    )
+    .unwrap();
+    assert_eq!(
+        picked,
+        vec![elsewhere
+            .path()
+            .canonicalize()
+            .unwrap()
+            .display()
+            .to_string()]
+    );
+}
+
+/// The backend side of "nothing but Settings → Permissions writes the global folder list":
+/// making a worktree and starting a chat in it leave the account's settings file as it was.
+#[test]
+fn creating_a_worktree_leaves_global_roots_unchanged() {
+    let Some((_base, repo)) = repository() else {
+        return;
+    };
+    let config = tempfile::tempdir().unwrap();
+    let settings = config
+        .path()
+        .join("accounts")
+        .join("local")
+        .join("settings.json");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    let before = r#"{"filesystem_allowed_roots":["/home/ana/shared"],"filesystem_write_enabled":false,"bash_enabled":false,"code_folders":[]}"#;
+    std::fs::write(&settings, before).unwrap();
+    let approved = [repo.clone()];
+    let (tree, _) = create_approved_worktree(&approved, repo.to_str().unwrap(), "a task").unwrap();
+    check_new_chat(
+        config.path(),
+        "new-chat",
+        &approved,
+        &PickedFolders::default(),
+        Some(&tree),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(&settings).unwrap(), before);
+}

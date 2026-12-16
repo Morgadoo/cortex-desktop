@@ -10,6 +10,7 @@ import { button } from '../ui/ui';
 import { textPref, workdir } from '../core/prefs';
 import { confirmDialog, toast } from '../ui/overlay';
 import { viewCache } from './views';
+import { reported, shown } from '../core/call';
 import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
 import { composer } from './composer/current';
@@ -215,21 +216,21 @@ async function pickWorkdir() {
   const dir = repository ?? picked;
   if (repository) toast(`A .git folder holds Git’s own files, so the session will work in ${repository} instead.`);
   const settings = await api.appSettings();
-  if (!settings.filesystem_allowed_roots.includes(dir)) {
-    // The grant outlives the session, so it is asked for once, when the folder is new.
+  if (!settings.code_folders.includes(dir)) {
+    // Asked once per folder: from then on, each Code chat started in it gets it for itself.
     const allowed = await confirmDialog(
-      'Give the assistant read and write access to this folder?',
-      `In ${dir} it will be able to read and change files and run commands. You can remove the access in Settings → Permissions.`,
+      'Use this folder for Code chats?',
+      `A Code chat you start in ${dir} will be able to read and change its files and run commands there. Only that chat gets this access, not your other chats.`,
       'Allow',
       false
     );
     if (!allowed) return;
-    settings.filesystem_allowed_roots.push(dir);
   }
-  settings.filesystem_write_enabled = true;
-  settings.bash_enabled = true;
-  await api.saveAppSettings(settings);
-  state.workdir = dir;
-  workdir.set(dir);
+  // The backend accepts only a folder just chosen in the picker. It no longer opens the folder,
+  // or writing and commands, to every chat.
+  const approved = await reported(api.approveCodeFolder(dir)).catch(shown);
+  if (!approved) return;
+  state.workdir = approved;
+  workdir.set(approved);
   viewCache.home?.build();
 }

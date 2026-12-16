@@ -141,8 +141,44 @@ pub fn chat_open_workspace_file(
 /// Makes a git worktree of a repository on a new branch for a Code session; returns its folder
 /// and branch.
 #[tauri::command]
-pub fn chat_create_worktree(dir: String, name: String) -> Result<(String, String), String> {
-    crate::chat::code::create_worktree(&dir, &name).map_err(String::from)
+pub fn chat_create_worktree(
+    app: AppHandle,
+    dir: String,
+    name: String,
+) -> Result<(String, String), String> {
+    crate::chat::code::create_approved_worktree(&crate::settings::code_folders(&app), &dir, &name)
+        .map_err(String::from)
+}
+
+/// Approves a folder the user just chose in the folder picker for Code chats on this computer.
+/// Gives no chat access by itself. Returns the folder as it is stored.
+#[tauri::command]
+pub fn chat_approve_code_folder(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    dir: String,
+) -> Result<String, String> {
+    let dir = crate::chat::code::picked(&state.part::<crate::chat::code::PickedFolders>(), &dir)?;
+    crate::settings::approve_code_folder(&app, &dir)?;
+    Ok(dir)
+}
+
+/// Lets one chat read a folder the user just chose in the folder picker; returns the chat's
+/// folders.
+#[tauri::command]
+pub fn chat_add_chat_folder(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    crate::chat::code::add_to_chat(
+        &config_dir(&app)?,
+        &state.part::<crate::chat::code::PickedFolders>(),
+        &conversation_id,
+        &dir,
+    )
+    .map_err(String::from)
 }
 
 /// Saves bytes the page made (a code block, a diagram) to a file the user picks.

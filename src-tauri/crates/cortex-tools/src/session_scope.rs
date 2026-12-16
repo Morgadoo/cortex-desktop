@@ -1,0 +1,110 @@
+//! What one session (a chat, a scheduled run, an agent's run) may use: its own folders, whether
+//! the folders open to every chat apply too, whether its code may reach the network, and where
+//! that code runs.
+//!
+//! The scope is computed once per turn by the chat engine and lent to every tool call through
+//! [`CallContext`](crate::registry::CallContext), so a folder given to one chat is never visible
+//! to another: the connectors resolve paths against the scope of the call in front of them, not
+//! against a list shared by every chat. A call with no scope (a settings page testing a
+//! connector, the local API) gets [`SessionScope::global`], which is what every call got before
+//! sessions had folders of their own.
+//!
+//! Not to be confused with [`exposure::Scope`](crate::exposure::Scope), which keys what a
+//! conversation has been exposed to.
+
+use std::path::PathBuf;
+
+/// The folders, network and runtime one session works with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionScope {
+    /// Folders this session may use, beyond the ones open to every chat. The first is where a
+    /// relative path starts.
+    pub roots: Vec<ScopedRoot>,
+    /// Whether the folders open to every chat (Settings → Permissions) apply too, with the
+    /// account's write and shell switches.
+    pub global_roots: bool,
+    pub network: Network,
+    pub runtime: Runtime,
+}
+
+/// A folder one session may use, and what it may do there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedRoot {
+    pub path: PathBuf,
+    /// Files may be written and edited, not only read.
+    pub write: bool,
+    /// Shell commands may run with their working directory here.
+    pub shell: bool,
+    pub origin: RootOrigin,
+}
+
+/// How a folder came to belong to a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RootOrigin {
+    /// The Code folder the chat was started in.
+    ChatFolder,
+    /// A git worktree the app made for the chat from an approved Code folder.
+    Worktree,
+    /// A folder the user added to this chat from the composer.
+    AddedToChat,
+    /// The folder a scheduled task watches for new files.
+    TaskFolder,
+}
+
+/// Whether code the session runs may open network connections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Network {
+    Open,
+    Off,
+}
+
+/// Where the session's code runs. R3 and R6 add containers and agent machines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runtime {
+    /// The WebAssembly sandbox.
+    Sandbox,
+    /// The workbench on this computer.
+    Workbench,
+}
+
+impl SessionScope {
+    /// No folders of its own: only those open to every chat, as every call had before sessions
+    /// had folders. Callers outside a session get this.
+    pub fn global() -> Self {
+        Self {
+            roots: Vec::new(),
+            global_roots: true,
+            network: Network::Open,
+            runtime: Runtime::Sandbox,
+        }
+    }
+
+    /// Whether the session has folders of its own.
+    pub fn has_own_roots(&self) -> bool {
+        !self.roots.is_empty()
+    }
+}
+
+impl Default for SessionScope {
+    fn default() -> Self {
+        Self::global()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A call without a session must see exactly what every call saw before: the global folders
+    /// and nothing else, with network access as before.
+    #[test]
+    fn global_scope_matches_todays_behaviour() {
+        let scope = SessionScope::global();
+        assert!(scope.roots.is_empty());
+        assert!(!scope.has_own_roots());
+        assert!(scope.global_roots);
+        assert_eq!(scope.network, Network::Open);
+        assert_eq!(scope.runtime, Runtime::Sandbox);
+        assert_eq!(SessionScope::default(), scope);
+    }
+}

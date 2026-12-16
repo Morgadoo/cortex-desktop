@@ -214,14 +214,46 @@ pub(in crate::chat) use templates::*;
 mod group_tests {
     use super::*;
 
-    #[test]
-    fn messages_carry_shared_files() {
+    /// A registry with the Filesystem connector and nothing open to every chat, and the scope
+    /// of a Code chat in `dir`.
+    fn chat_in(dir: &std::path::Path) -> (crate::tools::registry::ToolRegistry, SessionScope) {
+        let registry = crate::tools::registry::ToolRegistry::new();
+        registry.register(crate::tools::connectors::FilesystemConnector::new(
+            Vec::new(),
+            false,
+        ));
+        let scope = SessionScope {
+            roots: vec![crate::tools::session_scope::ScopedRoot {
+                path: dir.to_path_buf(),
+                write: true,
+                shell: true,
+                origin: crate::tools::session_scope::RootOrigin::ChatFolder,
+            }],
+            ..SessionScope::global()
+        };
+        (registry, scope)
+    }
+
+    use crate::tools::session_scope::SessionScope;
+
+    #[tokio::test]
+    async fn messages_carry_shared_files() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("notes.md"), "Budget: 40k").unwrap();
-        let files = read_shared(&["notes.md".into()], Some(dir.path())).unwrap();
+        let (registry, scope) = chat_in(dir.path());
+        let files = read_shared(&["notes.md".into()], &registry, &scope)
+            .await
+            .unwrap();
         assert_eq!(files, [("notes.md".to_string(), "Budget: 40k".to_string())]);
-        assert!(read_shared(&["notes.md".into()], None).is_err());
-        assert!(read_shared(&["missing.md".into()], Some(dir.path())).is_err());
+        // Without a folder of its own, the session has nothing to share from.
+        assert!(
+            read_shared(&["notes.md".into()], &registry, &SessionScope::global())
+                .await
+                .is_err()
+        );
+        assert!(read_shared(&["missing.md".into()], &registry, &scope)
+            .await
+            .is_err());
         let text = message_text("Researcher", "Check the budget.", &files);
         assert!(
             text.starts_with("Message from Researcher:")
@@ -321,6 +353,31 @@ mod group_tests {
             },
             crate::chat::builtins::DELEGATE
         ));
+    }
+
+    #[tokio::test]
+    async fn a_shared_file_outside_the_session_is_refused() {
+        let (mine, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::write(mine.path().join("plan.md"), "ours").unwrap();
+        std::fs::write(other.path().join("secret.md"), "theirs").unwrap();
+        let (registry, scope) = chat_in(mine.path());
+        let inside = mine.path().join("plan.md").display().to_string();
+        let files = read_shared(&[inside], &registry, &scope).await.unwrap();
+        assert_eq!(files, [("plan.md".to_string(), "ours".to_string())]);
+        let outside = other.path().join("secret.md").display().to_string();
+        let refused = read_shared(&[outside], &registry, &scope).await;
+        assert!(
+            matches!(&refused, Err(ChatError::Invalid(m)) if m.contains("outside")),
+            "{refused:?}"
+        );
+        // A symlink in the session's folder that leads out is refused too.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(other.path(), mine.path().join("door")).unwrap();
+            assert!(read_shared(&["door/secret.md".into()], &registry, &scope)
+                .await
+                .is_err());
+        }
     }
 }
 

@@ -11,7 +11,7 @@ pub(super) async fn message_agent(
     from_chat: &str,
     from: Option<&agents::Agent>,
     arguments: &Value,
-    workdir: Option<&str>,
+    scope: &crate::tools::session_scope::SessionScope,
     approval: ApprovalMode,
 ) -> tools::Outcome {
     let fail = |text: String| tools::Outcome {
@@ -50,7 +50,7 @@ pub(super) async fn message_agent(
                 .collect()
         })
         .unwrap_or_default();
-    let files = match agents::read_shared(&paths, workdir.map(std::path::Path::new)) {
+    let files = match agents::read_shared(&paths, host.registry(), scope).await {
         Ok(f) => f,
         Err(e) => return fail(e.to_string()),
     };
@@ -105,6 +105,7 @@ pub(super) async fn message_agent(
             temporary: false,
             resume: false,
             workdir: None,
+            folders: Vec::new(),
             connectors: None,
             route_note: None,
             tools_off: Vec::new(),

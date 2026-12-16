@@ -141,7 +141,11 @@ interrupted?: string, id: string, usage: UsageTotals,
 /**
  * Index of the first turn requests still carry verbatim, when earlier ones were compacted.
  */
-compactedBefore: number | null, title: string, projectId: string | null, workdir: string | null, agentId: string | null, model: string | null, pinned: boolean, archived: boolean, params: ChatParams, 
+compactedBefore: number | null, title: string, projectId: string | null, workdir: string | null, 
+/**
+ * Folders added to this chat from the composer.
+ */
+folders: Array<string>, agentId: string | null, model: string | null, pinned: boolean, archived: boolean, params: ChatParams, 
 /**
  * Turn indexes the user bookmarked.
  */

@@ -1,0 +1,159 @@
+//! The [`SessionScope`] of a turn: the folders, network and runtime its tools may use, worked
+//! out once from the chat, its scheduled task and its agent, and lent to every tool call.
+//!
+//! A chat's Code folder (or worktree) gives that chat reading, writing and the shell; folders
+//! added from the composer and a task's watched folder give reading only. The folders open to
+//! every chat (Settings → Permissions) apply on top, with the account's own switches. Nothing
+//! here writes to that shared list: what one chat is given stays in its scope.
+
+use std::path::PathBuf;
+
+use crate::chat::agents::Agent;
+use crate::chat::store::Conversation;
+use crate::chat::tasks::{Frequency, Task};
+use crate::tools::session_scope::{Network, RootOrigin, Runtime, ScopedRoot, SessionScope};
+
+/// The scope of a turn in `conversation`, run as `agent` for `task`. `code_folders` are the
+/// folders approved for Code chats: the chat's folder is checked against them again here, so a
+/// conversation that got its folder some other way (an import, a file edited by hand) gets no
+/// access from it.
+pub(in crate::chat::turn) fn scope_for(
+    conversation: &Conversation,
+    agent: Option<&Agent>,
+    task: Option<&Task>,
+    code_folders: &[PathBuf],
+    runtime: Runtime,
+) -> SessionScope {
+    let mut roots = Vec::new();
+    if let Some(dir) = conversation.workdir.as_deref() {
+        match crate::chat::code::admitted(code_folders, dir) {
+            Some(origin) => roots.push(ScopedRoot {
+                path: PathBuf::from(dir),
+                write: true,
+                shell: true,
+                origin,
+            }),
+            None => log::info!("the chat's folder is not an approved Code folder; not granted"),
+        }
+    }
+    roots.extend(conversation.folders.iter().map(|dir| ScopedRoot {
+        path: PathBuf::from(dir),
+        write: false,
+        shell: false,
+        origin: RootOrigin::AddedToChat,
+    }));
+    if let Some(Frequency::NewFiles { folder }) = task.map(|t| &t.frequency) {
+        roots.push(ScopedRoot {
+            path: PathBuf::from(folder),
+            write: false,
+            shell: false,
+            origin: RootOrigin::TaskFolder,
+        });
+    }
+    SessionScope {
+        roots,
+        global_roots: true,
+        // Code reaches the network only in the environment of an agent that allows it; any
+        // other session's code runs offline, as it always has.
+        network: if agent.is_some_and(|a| a.code_network) {
+            Network::Open
+        } else {
+            Network::Off
+        },
+        runtime,
+    }
+}
+
+/// The folder a session's commands start in: its Code folder or worktree, when it has one the
+/// shell may use.
+pub(in crate::chat::turn) fn shell_folder(scope: &SessionScope) -> Option<&std::path::Path> {
+    scope
+        .roots
+        .iter()
+        .find(|root| root.shell)
+        .map(|root| root.path.as_path())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task(folder: &str) -> Task {
+        Task {
+            id: "t".into(),
+            title: "Watch".into(),
+            prompt: "Summarise new files".into(),
+            frequency: Frequency::NewFiles {
+                folder: folder.into(),
+            },
+            agent_id: None,
+            model: None,
+            enabled: true,
+            allow_changes: false,
+            created_at: chrono::Utc::now(),
+            last_run: None,
+            last_conversation: None,
+            last_status: None,
+            next_run: None,
+            seen: None,
+            reply_in: None,
+            webhook: None,
+            comments: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_task_run_reads_its_watched_folder_and_nothing_more() {
+        let watched = tempfile::tempdir().unwrap();
+        let folder = watched.path().to_str().unwrap();
+        let run = Conversation::new("run".into(), None, None);
+        let scope = scope_for(&run, None, Some(&task(folder)), &[], Runtime::Sandbox);
+        assert_eq!(scope.roots.len(), 1);
+        let root = &scope.roots[0];
+        assert_eq!(root.origin, RootOrigin::TaskFolder);
+        assert!(!root.write && !root.shell);
+        // An ordinary chat gets nothing from the task.
+        let chat = scope_for(&run, None, None, &[], Runtime::Sandbox);
+        assert!(chat.roots.is_empty());
+        assert!(chat.global_roots);
+    }
+
+    #[test]
+    fn a_chat_folder_counts_only_when_approved() {
+        let code = tempfile::tempdir().unwrap();
+        let dir = code.path().to_str().unwrap();
+        let mut chat = Conversation::new("c".into(), None, None);
+        chat.workdir = Some(dir.into());
+        chat.folders = vec!["/added".into()];
+        let unapproved = scope_for(&chat, None, None, &[], Runtime::Sandbox);
+        assert!(shell_folder(&unapproved).is_none());
+        assert_eq!(unapproved.roots.len(), 1, "only the added folder");
+        assert!(!unapproved.roots[0].write);
+        let approved = scope_for(
+            &chat,
+            None,
+            None,
+            &[code.path().to_path_buf()],
+            Runtime::Sandbox,
+        );
+        let root = &approved.roots[0];
+        assert_eq!(root.origin, RootOrigin::ChatFolder);
+        assert!(root.write && root.shell);
+        assert_eq!(shell_folder(&approved), Some(code.path()));
+    }
+
+    #[test]
+    fn only_an_agent_that_allows_it_gets_the_network() {
+        let chat = Conversation::new("c".into(), None, None);
+        let mut agent = crate::chat::agents::Agent {
+            id: "a".into(),
+            name: "A".into(),
+            ..Default::default()
+        };
+        let scope = |agent: Option<&Agent>| scope_for(&chat, agent, None, &[], Runtime::Sandbox);
+        assert_eq!(scope(None).network, Network::Off);
+        assert_eq!(scope(Some(&agent)).network, Network::Off);
+        agent.code_network = true;
+        assert_eq!(scope(Some(&agent)).network, Network::Open);
+    }
+}

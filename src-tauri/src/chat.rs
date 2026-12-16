@@ -60,6 +60,7 @@ pub mod ui;
 pub use ui::{emoji_pack, ui_language};
 pub mod turn;
 use turn::deferred;
+use turn::scope;
 pub use turn::{
     builtins, context, engine, functions, headless_host, hooks, host, prompt, subagents, tools,
 };

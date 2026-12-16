@@ -289,15 +289,24 @@ pub async fn remove_mcp_server(
     Ok(())
 }
 
+/// The folder picker. What the user picks is remembered for this run, so that a folder the page
+/// later names (for a Code chat, or to add to one chat) is believed only if the user chose it.
 #[tauri::command]
 pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
     tokio::task::spawn_blocking(move || {
-        app.dialog()
+        let picked = app
+            .dialog()
             .file()
             .set_title("Select folder")
             .blocking_pick_folder()
             .map(crate::support::dialogs::local_path)
-            .filter(|path| !path.is_empty())
+            .filter(|path| !path.is_empty());
+        if let Some(path) = &picked {
+            tauri::Manager::state::<crate::chat::ChatState>(&app)
+                .part::<crate::chat::code::PickedFolders>()
+                .remember(path);
+        }
+        picked
     })
     .await
     .map_err(|e| e.to_string())

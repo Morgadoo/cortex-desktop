@@ -81,6 +81,7 @@ pub(in crate::chat) async fn run_task(app: AppHandle, task: tasks::Task) {
         temporary: false,
         resume: false,
         workdir: None,
+        folders: Vec::new(),
         connectors: None,
         route_note: None,
         tools_off: Vec::new(),

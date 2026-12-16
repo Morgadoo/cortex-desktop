@@ -1,6 +1,6 @@
 // The tool contract lives in the cortex-tools crate, re-exported here where the app's code
 // expects it; the concrete connectors, the keychain and the window side stay in this module.
-pub use cortex_tools::{command_path, error, oauth, registry};
+pub use cortex_tools::{command_path, error, oauth, registry, session_scope};
 pub mod icons;
 use cortex_tools::{child_process, exposure, hidden_text};
 

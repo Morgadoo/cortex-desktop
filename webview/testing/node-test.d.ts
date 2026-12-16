@@ -27,3 +27,24 @@ declare module 'node:assert/strict' {
   const assert: Assert;
   export default assert;
 }
+
+/** For tests that read the interface's own sources (`core/roots-writers.test.ts`). */
+declare module 'node:fs' {
+  interface Entry {
+    name: string;
+    parentPath: string;
+    isFile(): boolean;
+  }
+  export function readdirSync(path: string, options: { recursive: true; withFileTypes: true }): Entry[];
+  export function readFileSync(path: string, encoding: 'utf8'): string;
+}
+
+declare module 'node:path' {
+  export function join(...parts: string[]): string;
+  export function relative(from: string, to: string): string;
+  export const sep: string;
+}
+
+declare module 'node:process' {
+  export function cwd(): string;
+}

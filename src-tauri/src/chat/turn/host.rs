@@ -49,6 +49,12 @@ pub trait Host: Send + Sync {
     fn app(&self) -> Option<&AppHandle> {
         None
     }
+    /// The folders the user approved for Code chats on this computer; none without the app.
+    fn code_folders(&self) -> Vec<PathBuf> {
+        self.app()
+            .map(crate::settings::code_folders)
+            .unwrap_or_default()
+    }
 }
 
 /// The desktop app.
@@ -127,6 +133,8 @@ pub(crate) mod testing {
         /// What each approval card showed.
         pub cards: Mutex<Vec<Value>>,
         pub answer: Mutex<ApprovalDecision>,
+        /// What [`Host::code_folders`] answers.
+        pub code_folders: Mutex<Vec<PathBuf>>,
     }
 
     impl TestHost {
@@ -141,6 +149,7 @@ pub(crate) mod testing {
                 reasons: Mutex::new(Vec::new()),
                 cards: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
+                code_folders: Mutex::new(Vec::new()),
             }
         }
 
@@ -216,6 +225,10 @@ pub(crate) mod testing {
                 conversation_id: String::new(),
                 text: format!("notification: {title}"),
             });
+        }
+
+        fn code_folders(&self) -> Vec<PathBuf> {
+            self.code_folders.lock().unwrap().clone()
         }
     }
 }

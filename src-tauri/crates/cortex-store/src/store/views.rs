@@ -63,6 +63,8 @@ pub struct ConversationView {
     pub title: String,
     pub project_id: Option<String>,
     pub workdir: Option<String>,
+    /// Folders added to this chat from the composer.
+    pub folders: Vec<String>,
     pub agent_id: Option<String>,
     pub model: Option<String>,
     pub pinned: bool,

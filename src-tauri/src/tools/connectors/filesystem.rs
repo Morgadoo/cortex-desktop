@@ -5,6 +5,7 @@ use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
+use crate::tools::session_scope::SessionScope;
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use glob::Pattern;
@@ -40,12 +41,41 @@ impl FilesystemCore {
         }
     }
 
-    fn readiness(&self) -> Readiness {
-        let roots = self
-            .allowed_roots
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if roots.is_empty() {
+    /// The folders a call in `scope` may reach: the session's own first (a relative path starts
+    /// in its Code folder), then the ones open to every chat, which write only when the account
+    /// allows writing. A session folder that no longer exists is left out rather than failing
+    /// every call.
+    fn roots_for(&self, scope: &SessionScope) -> Vec<Root> {
+        let mut roots: Vec<Root> = scope
+            .roots
+            .iter()
+            .filter(|root| root.path.exists())
+            .map(|root| Root {
+                path: root.path.clone(),
+                write: root.write,
+            })
+            .collect();
+        if scope.global_roots {
+            let write = *self
+                .write_enabled
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            roots.extend(
+                self.allowed_roots
+                    .read()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .iter()
+                    .map(|path| Root {
+                        path: path.clone(),
+                        write,
+                    }),
+            );
+        }
+        roots
+    }
+
+    fn readiness(&self, scope: &SessionScope) -> Readiness {
+        if self.roots_for(scope).is_empty() {
             Readiness::blocked("Add a folder to grant access")
         } else {
             Readiness::Ready
@@ -65,33 +95,30 @@ impl FilesystemCore {
         protected.iter().any(|dir| canonical.starts_with(dir))
     }
 
-    fn resolve_allowed_path(&self, path: &str) -> Result<PathBuf, ToolError> {
-        self.resolve_within_roots(path, false)
+    fn resolve_allowed_path(&self, path: &str, roots: &[Root]) -> Result<PathBuf, ToolError> {
+        self.resolve_within_roots(path, false, roots, Access::Read)
     }
 
-    fn resolve_allowed_path_for_create(&self, path: &str) -> Result<PathBuf, ToolError> {
-        self.resolve_within_roots(path, true)
-    }
-
+    /// `access` says whether the call writes: then only a root that allows writing will do, and
+    /// a path under a read-only one is refused as read-only rather than as outside.
     fn resolve_within_roots(
         &self,
         path: &str,
         allow_missing_leaf: bool,
+        roots: &[Root],
+        access: Access,
     ) -> Result<PathBuf, ToolError> {
         let candidate = sanitize_user_path(path)?;
-        let roots = self.allowed_roots.read().map_err(|_| {
-            ToolError::AccessDenied("Filesystem permissions are unavailable.".into())
-        })?;
-        if roots.is_empty() {
+        let Some(first) = roots.first() else {
             return Err(ToolError::AccessDenied(
                 "no allowed directories configured".into(),
             ));
-        }
+        };
 
         let resolved = if candidate.is_absolute() {
             candidate
         } else {
-            roots[0].join(candidate)
+            first.path.join(candidate)
         };
 
         let leaf_is_symlink = std::fs::symlink_metadata(&resolved)
@@ -117,8 +144,10 @@ impl FilesystemCore {
                 .map_err(|e| ToolError::AccessDenied(format!("invalid path: {e}")))?
         };
 
-        for root in roots.iter() {
+        let mut read_only = false;
+        for root in roots {
             let canonical_root = root
+                .path
                 .canonicalize()
                 .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
             if canonical.starts_with(&canonical_root) {
@@ -127,20 +156,27 @@ impl FilesystemCore {
                         "Cortex's own settings and data are not available to tools".into(),
                     ));
                 }
+                if access == Access::Write && !root.write {
+                    read_only = true;
+                    continue;
+                }
                 return Ok(canonical);
             }
         }
 
+        if read_only {
+            return Err(ToolError::AccessDenied(format!(
+                "this folder is read-only here: {}",
+                canonical.display()
+            )));
+        }
         Err(ToolError::AccessDenied(format!(
             "path outside allowed roots: {}",
             canonical.display()
         )))
     }
 
-    fn search_roots(&self, root: Option<&str>) -> Result<Vec<PathBuf>, ToolError> {
-        let roots = self.allowed_roots.read().map_err(|_| {
-            ToolError::AccessDenied("Filesystem permissions are unavailable.".into())
-        })?;
+    fn search_roots(&self, root: Option<&str>, roots: &[Root]) -> Result<Vec<PathBuf>, ToolError> {
         if roots.is_empty() {
             return Err(ToolError::AccessDenied(
                 "no allowed directories configured".into(),
@@ -148,7 +184,7 @@ impl FilesystemCore {
         }
 
         if let Some(sub) = root {
-            let resolved = self.resolve_allowed_path(sub)?;
+            let resolved = self.resolve_allowed_path(sub, roots)?;
             if !resolved.is_dir() {
                 return Err(ToolError::InvalidInput(format!(
                     "search root is not a directory: {}",
@@ -161,18 +197,25 @@ impl FilesystemCore {
         // Canonical, so the walk's paths can be compared with the protected ones.
         Ok(roots
             .iter()
-            .map(|root| root.canonicalize().unwrap_or_else(|_| root.clone()))
+            .map(|root| {
+                root.path
+                    .canonicalize()
+                    .unwrap_or_else(|_| root.path.clone())
+            })
             .collect())
     }
+}
 
-    fn allowed_roots_for_prompt(&self) -> Vec<String> {
-        self.allowed_roots
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .iter()
-            .map(|path| display_root_path(path.as_path()))
-            .collect()
-    }
+/// A folder one call may reach, and whether it may write there.
+struct Root {
+    path: PathBuf,
+    write: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Read,
+    Write,
 }
 
 pub struct FilesystemConnector {
@@ -293,7 +336,7 @@ fn snippet_around(line: &str, start: usize) -> &str {
 /// Refuses `..`, and any path that isn't on a local drive. Must run before the path reaches the
 /// OS: on Windows, merely resolving `\\host\share` connects to the host over SMB and offers the
 /// user's NTLM credentials, and the host name lookup alone carries data out.
-pub(super) fn sanitize_user_path(path: &str) -> Result<PathBuf, ToolError> {
+pub(crate) fn sanitize_user_path(path: &str) -> Result<PathBuf, ToolError> {
     let remote = || ToolError::AccessDenied("network and device paths are not allowed".into());
     let path = Path::new(path);
     for component in path.components() {
@@ -338,16 +381,24 @@ impl Connector for FilesystemConnector {
     }
 
     fn readiness(&self) -> Readiness {
-        self.core.readiness()
+        self.core.readiness(&SessionScope::global())
+    }
+
+    fn readiness_in(&self, scope: &SessionScope) -> Readiness {
+        self.core.readiness(scope)
     }
 
     fn tools(&self) -> Vec<ToolDefinition> {
-        let roots = self.core.allowed_roots_for_prompt();
-        let write_enabled = *self
-            .core
-            .write_enabled
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.tools_in(&SessionScope::global())
+    }
+
+    fn tools_in(&self, scope: &SessionScope) -> Vec<ToolDefinition> {
+        let reachable = self.core.roots_for(scope);
+        let roots: Vec<String> = reachable
+            .iter()
+            .map(|root| display_root_path(&root.path))
+            .collect();
+        let write_enabled = reachable.iter().any(|root| root.write);
         let mut tools = vec![
             ToolDefinition {
                 name: "fs_search".into(),
@@ -456,13 +507,34 @@ impl Connector for FilesystemConnector {
     }
 
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
+        self.invoke_in(tool_name, input, &SessionScope::global())
+            .await
+    }
+
+    async fn invoke_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        let roots = self.core.roots_for(scope);
         match tool_name {
-            "fs_search" => self.core.fs_search(input).await,
-            "fs_read" => self.core.fs_read(input).await,
-            "fs_write" => self.core.fs_write(input).await,
-            "fs_edit" => self.core.fs_edit(input).await,
+            "fs_search" => self.core.fs_search(input, &roots).await,
+            "fs_read" => self.core.fs_read(input, &roots).await,
+            "fs_write" => self.core.fs_write(input, &roots).await,
+            "fs_edit" => self.core.fs_edit(input, &roots).await,
             _ => Err(ToolError::UnknownTool(tool_name.into())),
         }
+    }
+
+    async fn invoke_read_only_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        self.check_read_only(tool_name)?;
+        self.invoke_in(tool_name, input, scope).await
     }
 }
 

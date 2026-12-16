@@ -20,6 +20,9 @@ export async function regenerate(conversationId: string) {
   }
 }
 
+/** Folders added from the composer before a new chat's first message: that chat's only. */
+export const newChatFolders: string[] = [];
+
 export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = []) {
   const model = state.model;
   if (!model) {
@@ -36,10 +39,8 @@ export async function send(text: string, conversationId: string | null, images: 
   // A new Code session can work in its own git worktree, on a branch of its own.
   if (workdir && worktreeNext()) {
     try {
+      // The worktree becomes this chat's folder only; no other chat can reach it.
       const [folder, branch] = await call<[string, string]>('chat_create_worktree', { dir: workdir, name: text.split('\n')[0]!.slice(0, 60) });
-      const settings = await reported(api.appSettings());
-      if (!settings.filesystem_allowed_roots.includes(folder)) settings.filesystem_allowed_roots.push(folder);
-      await reported(api.saveAppSettings(settings));
       workdir = folder;
       toast(`Working in a new worktree on ${branch}.`);
     } catch {
@@ -69,8 +70,10 @@ export async function send(text: string, conversationId: string | null, images: 
         images,
         connectors: connectorChoice(),
         toolsOff: [...toolsOff],
+        folders: conversationId ? [] : [...newChatFolders],
       })
     );
+    if (!conversationId) newChatFolders.length = 0;
     if (temporary) temporaryChats.add(id);
     temporaryNext = temporaryByDefault();
     void refreshConversations();

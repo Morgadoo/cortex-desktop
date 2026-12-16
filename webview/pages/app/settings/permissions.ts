@@ -423,7 +423,9 @@ export async function renderPermissions(content: HTMLElement) {
   content.append(
     card(
       h('h3', {}, 'Files'),
-      h('p', { class: 'muted' }, 'Folders the assistant may search and read.'),
+      // The only place the list every chat shares is changed; a chat's own folders are its own.
+      h('p', { class: 'muted' }, 'Folders every chat can read'),
+      h('p', { class: 'muted small' }, 'To give one chat a folder, use + → Add a folder… in that chat.'),
       roots,
       h('div', { class: 'card-actions start' }, add),
       row(
