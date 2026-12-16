@@ -97,7 +97,7 @@ export async function renderGeneral(content: HTMLElement) {
           })
           .catch(() => undefined);
         return row(
-          'Open links in Cortex\u2019s browser',
+          'Open links in Cortex’s browser',
           'Links from answers open in a Cortex window beside the chat; its Page menu goes back, reloads, copies the link or opens it in your usual browser. Off: links ask, then open in your usual browser.',
           sw
         );

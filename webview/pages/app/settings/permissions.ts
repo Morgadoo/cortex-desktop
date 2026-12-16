@@ -657,7 +657,7 @@ async function calendarCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Let the assistant read your schedule and look people up. Add a calendar\u2019s private ICS link (Google, Proton, Outlook and iCloud all offer one) or an .ics file, and a .vcf contacts export. It only reads them; links are fetched when it asks.'
+      'Let the assistant read your schedule and look people up. Add a calendar’s private ICS link (Google, Proton, Outlook and iCloud all offer one) or an .ics file, and a .vcf contacts export. It only reads them; links are fetched when it asks.'
     ),
     list,
     h('div', { class: 'calendar-add' }, kind, name, location, browse, add)
