@@ -182,6 +182,7 @@ pub fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project
         return Err("A project needs a name.".into());
     }
     let dir = config_dir(&app)?;
+    crate::chat::project_sources::check(&dir, &project.sources)?;
     let mut projects = store::load_projects(&dir);
     match projects.iter_mut().find(|p| p.id == project.id) {
         Some(existing) => *existing = project,
@@ -191,7 +192,8 @@ pub fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project
     Ok(projects)
 }
 
-/// Deletes a project; its conversations stay, outside any project.
+/// Deletes a project; its conversations stay, outside any project, and so do the files of its
+/// plain-text copy (R4.6), which is turned off.
 #[tauri::command]
 pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, String> {
     let dir = config_dir(&app)?;
@@ -200,6 +202,7 @@ pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, S
     store::save_projects(&dir, &projects)?;
     // Its notebook belongs to it and goes with it.
     notebook::delete(&ArtifactStore::local(&dir), &id).map_err(String::from)?;
+    crate::chat::project_folder::stop(&dir, &id)?;
     for summary in store::list_conversations(&dir) {
         if summary.project_id.as_deref() == Some(id.as_str()) {
             if let Ok(mut c) = store::load_conversation(&dir, &summary.id) {

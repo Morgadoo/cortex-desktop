@@ -56,6 +56,7 @@ fn project(instructions: &str, share_mode: ShareMode) -> Project {
         icon: String::new(),
         library_id: None,
         share_mode,
+        sources: Vec::new(),
     }
 }
 

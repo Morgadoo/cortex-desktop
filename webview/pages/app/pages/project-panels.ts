@@ -1,18 +1,18 @@
 /**
  * What the project page's tabs show (R4.1, design D5 of `project-page`): the project's chats, the
- * facts that apply only in it, its reference files, and the Decisions tab, which says plainly that
- * the project has none yet. Each is a panel `pages/project-home.ts` mounts; the Notebook's is in
- * `pages/project-notebook.ts` (R4.3), and R4.4 and R4.6 replace the Decisions and Files panels.
+ * facts that apply only in it, and the Decisions tab, which says plainly that the project has none
+ * yet. Each is a panel `pages/project-home.ts` mounts; the Notebook's is in
+ * `pages/project-notebook.ts` (R4.3), the Files tab is `pages/project-files.ts` (R4.6), and R4.4
+ * replaces the Decisions panel.
  */
 import { api, type Memories, type Memory, type Project } from '../core/api';
-import { call, reported, shown } from '../core/call';
+import { reported, shown } from '../core/call';
 import { daysAgo } from '../core/clock';
 import { openLibrary } from '../core/library';
 import { projectChats, projectMemories, type ProjectTab } from '../core/project-page';
 import { navigate, state } from '../core/state';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { toast } from '../ui/overlay';
 import { button, emptyState, iconButton } from '../ui/ui';
 
 /** What a tab's content is: its element, and what it does when the app's state changes or it closes. */
@@ -188,66 +188,5 @@ export function memoriesPanel(ctx: PanelContext): ProjectPanel {
     .memories()
     .then(set)
     .catch(() => clear(el, emptyState('brain', 'The facts could not be read', 'Try again in a moment.')));
-  return { el };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Files: the project's reference files (R4.6 adds its artifacts)
-
-interface ProjectLibrary {
-  id: string;
-  documents: { id: string; name: string }[];
-}
-
-/** The project's library, read only when it has one: looking never creates it. */
-async function readLibrary(project: Project | undefined): Promise<ProjectLibrary | null> {
-  if (!project?.libraryId) return null;
-  return call<ProjectLibrary>('chat_project_library', { projectId: project.id });
-}
-
-export async function filesCount(ctx: PanelContext): Promise<number> {
-  return (await readLibrary(ctx.project()))?.documents.length ?? 0;
-}
-
-export function filesPanel(ctx: PanelContext): ProjectPanel {
-  const el = h('div', { class: 'project-files' });
-  const list = h('div', { class: 'doc-list' });
-  const addFiles = button({
-    variant: 'secondary',
-    icon: 'upload',
-    label: 'Add files',
-    onClick: async () => {
-      try {
-        // Gets the project's library, or makes it now that a file is coming.
-        const lib = await call<ProjectLibrary>('chat_project_library', { projectId: ctx.projectId });
-        const result = await call<{ errors: string[] } | null>('chat_add_documents', { id: lib.id });
-        if (result?.errors.length) toast(result.errors.join(' '), 'error');
-        // The project now names its library.
-        state.projects = await api.projects();
-        await load();
-      } catch {
-        shown();
-      }
-    },
-  });
-  const draw = (lib: ProjectLibrary | null) => {
-    const docs = lib?.documents ?? [];
-    ctx.setCount('files', docs.length);
-    clear(
-      list,
-      docs.length
-        ? docs.map((d) => h('div', { class: 'doc-row compact' }, icon('file', 15), h('span', { class: 'doc-name' }, d.name)))
-        : emptyState('files', 'No files yet', 'Files you add here are read by every chat in this project when they need them.', addFiles)
-    );
-    clear(el, h('div', { class: 'project-panel-head' }, h('p', { class: 'muted project-intro grow' }, 'Reference files every chat in this project can read.'), docs.length ? addFiles : null), list);
-  };
-  const load = async () => {
-    try {
-      draw(await readLibrary(ctx.project()));
-    } catch {
-      draw(null);
-    }
-  };
-  void load();
   return { el };
 }

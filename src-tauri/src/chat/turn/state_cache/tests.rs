@@ -50,6 +50,7 @@ fn projects_and_instructions_edited_in_the_app() {
                 icon: String::new(),
                 library_id: None,
                 share_mode: store::ShareMode::Off,
+                sources: Vec::new(),
             };
             store::save_projects(d, &[project]).unwrap();
         },

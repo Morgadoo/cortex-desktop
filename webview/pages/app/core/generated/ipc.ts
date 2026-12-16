@@ -530,6 +530,16 @@ export type FailedCheck = { name: string, url: string,
 log: string | null, };
 
 /**
+ * What choosing a folder did.
+ */
+export type FolderChoice = { "kind": "chosen", path: string, copied: number, failed: number, } | { "kind": "cancelled" } | { "kind": "refused", reason: FolderRefusal, };
+
+/**
+ * Why a folder was not taken; the page says each in the person's language.
+ */
+export type FolderRefusal = "notFolder" | "insideData" | "git" | "noProject";
+
+/**
  * The forge whose CLI opened a task's PR.
  */
 export type Forge = "github" | "gitlab";
@@ -545,9 +555,15 @@ export type GalleryItem = { id: string, artifactType: ArtifactType, title: strin
  */
 chatId: string | null, 
 /**
- * The project it belongs to, when its origin names one.
+ * The project it belongs to (R4.6, design D1 of `project-files-artifacts`): the one its
+ * envelope names, else the one it was made in, else the one its chat is in now.
  */
-projectId: string | null, created: Timestamp, modified: Timestamp, 
+projectId: string | null, 
+/**
+ * Whether its project keeps a plain-text copy on this computer (R4.6), which deleting the
+ * artifact leaves in place.
+ */
+copied: boolean, created: Timestamp, modified: Timestamp, 
 /**
  * When the artifact panel last opened it, if it ever did.
  */
@@ -970,7 +986,40 @@ libraryId: string | null,
 /**
  * Whether the project's chats see the cards of its other chats.
  */
-shareMode: ShareMode, };
+shareMode: ShareMode, 
+/**
+ * The folders, libraries and links the project draws on (report 10 §6.2: the project's
+ * `fontes`), which R9 turns into the Hub's source records. A list for people: no chat
+ * reads them.
+ */
+sources: Array<ProjectSource>, };
+
+/**
+ * Where one project's copy goes on this computer.
+ */
+export type ProjectFolder = { 
+/**
+ * The chosen folder, canonical.
+ */
+path: string, since: string, };
+
+/**
+ * One of a project's sources.
+ */
+export type ProjectSource = { kind: ProjectSourceKind, 
+/**
+ * An absolute folder path, a library id or an `http`/`https` address, by `kind`.
+ */
+target: string, 
+/**
+ * What the person calls it; empty shows the target.
+ */
+name: string, added: string, };
+
+/**
+ * What a project's source is.
+ */
+export type ProjectSourceKind = "folder" | "library" | "link";
 
 /**
  * Who made the artifact, where, and from what (W3C PROV-aligned, design D4.1).

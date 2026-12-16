@@ -170,10 +170,26 @@ fn open_for(file: &Path, replace: bool) -> std::io::Result<std::fs::File> {
     options.open(file)
 }
 
-/// Writes `bytes` at `path` inside `worktree` (canonical): checked as text ([`safe_relative`]),
-/// then its folders made without following links, then the file written unless it is a link, a
-/// folder, or a file that exists while `replace` is false.
+/// Writes `bytes` at `path` inside `worktree` (canonical), as [`write_confined`] does, and logs
+/// the copy.
 pub(in crate::chat) fn write_inside(
+    worktree: &Path,
+    path: &str,
+    bytes: &[u8],
+    replace: bool,
+) -> Result<CopyOutcome, ChatError> {
+    let outcome = write_confined(worktree, path, bytes, replace)?;
+    if let CopyOutcome::Copied { path } = &outcome {
+        log::info!("copied an artifact into a task's worktree at {path}");
+    }
+    Ok(outcome)
+}
+
+/// Writes `bytes` at `path` inside `root` (canonical): checked as text ([`safe_relative`]), then
+/// its folders made without following links, then the file written unless it is a link, a
+/// folder, or a file that exists while `replace` is false. Also the plain-text copy of a
+/// project's artifacts (R4.6) writes through it.
+pub(in crate::chat) fn write_confined(
     worktree: &Path,
     path: &str,
     bytes: &[u8],
@@ -216,7 +232,6 @@ pub(in crate::chat) fn write_inside(
         Err(e) => return Err(ChatError::internal(e)),
     };
     out.write_all(bytes).map_err(ChatError::internal)?;
-    log::info!("copied an artifact into a task's worktree at {rel}");
     Ok(CopyOutcome::Copied { path: rel })
 }
 

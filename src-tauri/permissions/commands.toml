@@ -295,6 +295,16 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-project-folder-commands"
+description = "A project's plain-text copy and its source folders (R4.6) (src/chat/commands/project_folder_commands.rs)"
+commands.allow = [
+  "chat_choose_project_folder",
+  "chat_pick_source_folder",
+  "chat_project_folder",
+  "chat_stop_project_folder",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-providers-commands"
 description = "Model providers, models, local models and usage. (src/chat/commands/providers_commands.rs)"
 commands.allow = [

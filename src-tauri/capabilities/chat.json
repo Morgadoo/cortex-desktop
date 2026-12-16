@@ -21,6 +21,7 @@
     "allow-chat-commands-knowledge-commands",
     "allow-chat-commands-libraries-commands",
     "allow-chat-commands-notebook-commands",
+    "allow-chat-commands-project-folder-commands",
     "allow-chat-commands-providers-commands",
     "allow-chat-commands-recording-commands",
     "allow-chat-commands-search-commands",

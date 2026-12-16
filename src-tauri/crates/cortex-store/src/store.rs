@@ -375,6 +375,36 @@ pub struct Project {
     /// Whether the project's chats see the cards of its other chats.
     #[serde(default)]
     pub share_mode: ShareMode,
+    /// The folders, libraries and links the project draws on (report 10 §6.2: the project's
+    /// `fontes`), which R9 turns into the Hub's source records. A list for people: no chat
+    /// reads them.
+    #[serde(default)]
+    pub sources: Vec<ProjectSource>,
+}
+
+/// One of a project's sources.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct ProjectSource {
+    pub kind: ProjectSourceKind,
+    /// An absolute folder path, a library id or an `http`/`https` address, by `kind`.
+    pub target: String,
+    /// What the person calls it; empty shows the target.
+    #[serde(default)]
+    pub name: String,
+    #[cfg_attr(feature = "typescript", ts(type = "string"))]
+    pub added: DateTime<Utc>,
+}
+
+/// What a project's source is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ProjectSourceKind {
+    Folder,
+    Library,
+    Link,
 }
 
 /// What a project's chats share with each other.

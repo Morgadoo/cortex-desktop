@@ -149,7 +149,7 @@ pub(in crate::chat) fn export_to(
         ChatError::Invalid(format!("{} could not be written: {e}", target.display()))
     })?;
     let ext = format.extension();
-    store.record_export(
+    let recorded = store.record_export(
         &envelope.id,
         NewExport {
             format: Slug::try_from(ext).map_err(ChatError::internal)?,
@@ -161,6 +161,7 @@ pub(in crate::chat) fn export_to(
             from_version: head.id,
         },
     )?;
+    crate::chat::project_folder::copy_artifact(config_dir, &recorded);
     Ok(DocumentExport { replaced })
 }
 

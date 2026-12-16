@@ -599,25 +599,32 @@ pub(in crate::chat) fn write_code(
             envelope
         }
     };
+    crate::chat::project_folder::copy_artifact(config_dir, &envelope);
     let id = envelope.id.to_string();
     canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(&id))?
 }
 
-/// Where a new artifact of `conversation_id` is born: that chat and, when the chat works in a
-/// code task that still exists, the task and its repository (R3.11), so the gallery and the task
-/// can find it. A chat that cannot be read gives the chat alone: the artifact is still made.
+/// Where a new artifact of `conversation_id` is born: that chat, the project the chat is in
+/// (R4.6: an artifact made in a project's chat belongs to the project, report 09 §9.1) and, when
+/// the chat works in a code task that still exists, the task and its repository (R3.11), so the
+/// gallery, the project and the task can find it. A chat that cannot be read gives the chat
+/// alone: the artifact is still made.
 pub(in crate::chat) fn origin_of(
     config_dir: &Path,
     conversation_id: &str,
 ) -> Result<Origin, ChatError> {
     let chat_id = LocalId::try_from(conversation_id)
         .map_err(|_| ChatError::Invalid(format!("invalid conversation id `{conversation_id}`")))?;
-    let task = crate::chat::store::load_conversation(config_dir, conversation_id)
-        .ok()
-        .and_then(|c| crate::chat::code::task_of(config_dir, &c));
+    let chat = crate::chat::store::load_conversation(config_dir, conversation_id).ok();
+    let task = chat
+        .as_ref()
+        .and_then(|c| crate::chat::code::task_of(config_dir, c));
     let id = |s: &str| LocalId::try_from(s).ok();
     Ok(Origin {
         chat_id: Some(chat_id),
+        project_id: chat
+            .as_ref()
+            .and_then(|c| c.project_id.as_deref().and_then(id)),
         code_task_id: task.as_ref().and_then(|t| id(&t.id)),
         repo_id: task.as_ref().and_then(|t| id(&t.repo_id)),
         ..Origin::default()

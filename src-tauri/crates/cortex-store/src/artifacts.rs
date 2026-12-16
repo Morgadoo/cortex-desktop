@@ -14,7 +14,8 @@
 //! A sealed store writes every file through encryption at rest, which seals the app's store
 //! (`chat/artifact-store`) whether or not the rest of the data folder is (decision B5:
 //! encrypted by default), and it names folders by id only, so no title shows on disk. A plain
-//! store (a folder the person chooses for a Projeto, R4.6) writes files as they are. The `source/` files are a view for people: reads always go
+//! store writes files as they are (the plain-text copy of a project's artifacts, R4.6, is not a
+//! store: see the app's `toolkit/project_folder.rs`). The `source/` files are a view for people: reads always go
 //! through the blobs, whose hashes are checked.
 //!
 //! `<root>/opened.json` says when each artifact was last opened (ids and times only), for the
@@ -356,6 +357,36 @@ impl ArtifactStore {
         )?;
         settings_file::write_json(&manifest, self.storage(), &envelope)?;
         Ok(envelope)
+    }
+
+    /// The kept copy of `export` (one of `envelope.exports`), read and checked against its hash;
+    /// `None` when the copy is not on disk. For the plain-text copy of a project's artifacts
+    /// (R4.6), which writes exports beside the sources.
+    pub fn export_bytes(
+        &self,
+        envelope: &Envelope,
+        export: &Export,
+    ) -> Result<Option<Vec<u8>>, StoreError> {
+        let folder = self
+            .folder(&envelope.id)
+            .ok_or_else(|| not_found(&envelope.id))?;
+        let path = under(&folder, export.path.as_str());
+        let bytes = match crate::at_rest::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(StoreError::read(&path, e)),
+        };
+        if export
+            .content_hash
+            .as_ref()
+            .is_some_and(|h| *h != ContentHash::of(&bytes))
+        {
+            return Err(invalid(format!(
+                "{}: the export does not match its hash",
+                path.display()
+            )));
+        }
+        Ok(Some(bytes))
     }
 
     /// Removes artifact `id`: its folder (manifest, the head's files, exports) and every blob

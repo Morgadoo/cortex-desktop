@@ -38,14 +38,14 @@ pub use models::{
 pub mod grounding;
 pub use grounding::{
     calendar, chat_cards, embeddings, extraction, knowledge, libraries, memory, project_notebook,
-    project_search, reader, retrieval, search, search_all,
+    project_search, project_sources, reader, retrieval, search, search_all,
 };
 use grounding::{favicon, preview};
 pub mod toolkit;
 pub use toolkit::{
     canvas, canvas_edits, code, computer, custom_tools, document_export, gallery, office_import,
-    openapi, outputs, presentation, proposals, sandbox, script_tools, sheets, terminal, webpage,
-    workbench,
+    openapi, outputs, presentation, project_folder, proposals, sandbox, script_tools, sheets,
+    terminal, webpage, workbench,
 };
 pub mod multimedia;
 pub use multimedia::{animation, audio, hex, media, recorder, video, videogen};

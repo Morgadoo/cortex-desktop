@@ -2114,6 +2114,7 @@ async fn a_project_chat_searches_its_project_and_only_it() {
             icon: String::new(),
             library_id: None,
             share_mode: store::ShareMode::Cards,
+            sources: Vec::new(),
         }],
     )
     .unwrap();
