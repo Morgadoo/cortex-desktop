@@ -51,7 +51,7 @@ Layer: `cortex-store` (below every `chat/` layer).
 3. `branch`: `git rev-parse --abbrev-ref HEAD` (`HEAD` when detached, recorded as such).
 4. `base_commit`: `git merge-base HEAD <repo's HEAD>`; if that fails (unrelated histories, a bare main repository), the worktree's own HEAD.
 
-`turn/engine.rs → open_conversation` calls it for a new conversation whose `workdir` is set. This one rule covers both cases the roadmap names:
+`turn/engine.rs → open_conversation` gives a new conversation its folder through `workspace.rs → set_workdir(chat, dir)`, which sets `workdir` and calls `worktree_record` (in `toolkit/` rather than inline, which also keeps `engine.rs` under the 800-line limit `measure-plan.py` checks). This one rule covers both cases the roadmap names:
 
 - *A chat creates a worktree*: the worktree was made a moment earlier from the repository's HEAD, so the merge-base is that commit, exactly what `create_worktree` branched from.
 - *A chat uses an existing worktree* (the user chose a worktree folder as the Code folder): the merge-base with the main checkout's current branch is where the branch diverged, which is what a reviewer wants to see.
@@ -70,7 +70,7 @@ R3.6 adds "Último turno" as a third `ChangesMode` (a diff between two checkpoin
 
 ### D4. Removal: `toolkit/code/worktrees.rs`
 
-New module `toolkit/code/worktrees.rs` (layer 1), so `workspace.rs` stays about reading a folder and R3.8's cleanup and restore join removal here.
+New module `toolkit/code/worktrees.rs` (layer 1, `pub(crate)` like `branch_changes`, to stay under the plan's count of public functions), so `workspace.rs` stays about reading a folder and R3.8's cleanup and restore join removal here.
 
 ```rust
 pub enum Removal {

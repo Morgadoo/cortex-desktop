@@ -514,9 +514,10 @@ fn a_worktree_chat_records_its_repository_branch_and_base() {
     assert_eq!(used.base_commit, start);
     // A new conversation in the worktree gets the record from the engine's own rule.
     let mut chat = crate::chat::store::Conversation::new("c".into(), None, None);
-    chat.workdir = Some(tree.to_string_lossy().into_owned());
-    chat.worktree = chat.workdir.as_deref().and_then(worktree_record);
+    set_workdir(&mut chat, tree.to_str());
     assert_eq!(chat.worktree, Some(used));
+    set_workdir(&mut chat, repo.to_str());
+    assert!(chat.worktree.is_none());
 }
 
 #[test]

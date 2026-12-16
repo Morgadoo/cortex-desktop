@@ -128,7 +128,7 @@ pub fn changes(dir: &str) -> Changes {
 /// What the branch committed since `base`: the diff of `<base>...HEAD`, which starts from where
 /// the branch and `base` meet, so a branch moved onto a newer base still shows only its own work.
 /// Uncommitted changes are not part of it; [`changes`] shows those.
-pub fn branch_changes(dir: &str, base: &str) -> Changes {
+pub(crate) fn branch_changes(dir: &str, base: &str) -> Changes {
     let range = format!("{base}...HEAD");
     diff_against(dir, Some(&range), false)
 }
@@ -198,6 +198,13 @@ fn diff_against(dir: &str, range: Option<&str>, untracked: bool) -> Changes {
         truncated,
         worktree: None,
     }
+}
+
+/// Gives a new chat its Code folder and, when that folder is a linked worktree, the record of it.
+/// Worked out from git here, never sent by the page; `chat_send` has already admitted the folder.
+pub(in crate::chat) fn set_workdir(chat: &mut crate::chat::store::Conversation, dir: Option<&str>) {
+    chat.workdir = dir.filter(|d| !d.trim().is_empty()).map(str::to_string);
+    chat.worktree = chat.workdir.as_deref().and_then(worktree_record);
 }
 
 /// What a chat records about its folder when that folder is a linked git worktree: the main

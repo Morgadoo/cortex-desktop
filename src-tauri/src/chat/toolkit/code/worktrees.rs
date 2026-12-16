@@ -126,7 +126,7 @@ fn snapshot(dir: &Path, branch: &str) -> Result<String, ChatError> {
 /// never deleted. With uncommitted changes or unpushed commits it removes nothing unless
 /// `confirmed`, and then keeps the uncommitted changes in a [`snapshot`] first. Refuses a folder
 /// that is not one of the repository's linked worktrees, the main checkout above all.
-pub fn remove_worktree(
+pub(crate) fn remove_worktree(
     dir: &str,
     record: &Worktree,
     confirmed: bool,

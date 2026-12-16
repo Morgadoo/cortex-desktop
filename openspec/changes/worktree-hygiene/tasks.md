@@ -4,7 +4,7 @@
 
 - [x] 1.1 `cortex-store/src/store.rs`: `Worktree { repo, branch, base_commit, removed }` (ts-rs export) and `Conversation.worktree: Option<Worktree>` (design D1)
 - [x] 1.2 `toolkit/code/workspace.rs → worktree_record(dir)`: linked worktree check, main repository, branch, merge-base as base (design D2)
-- [x] 1.3 `turn/engine.rs → open_conversation`: record it for a new conversation with a folder (design D2)
+- [x] 1.3 `turn/engine.rs → open_conversation`: record it for a new conversation with a folder, through `workspace.rs → set_workdir` (design D2)
 
 ## 2. Ramo mode
 
@@ -37,4 +37,4 @@
 
 ## 7. Checks
 
-- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate worktree-hygiene --strict`; all pass
+- [x] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate worktree-hygiene --strict`; all pass
