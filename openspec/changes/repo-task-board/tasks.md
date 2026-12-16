@@ -21,4 +21,4 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate repo-task-board --strict`; all pass
+- [x] 4.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate repo-task-board --strict`; all pass
