@@ -58,16 +58,19 @@ slides, notes in HTML comments).
 
 ### D3. Slides are split the way Marp splits them
 
-`presentation::split(markdown) -> Deck { look, slides: Vec<String> }`:
+`presentation::split(markdown) -> Vec<Slide { markdown, look }>`:
 
-- A front matter block (`---` on the first line, up to the next `---` line) is read for the
-  global directives and removed.
+- A front matter block (`---` on the first line, up to the next `---` line) is read for its
+  directives and removed.
 - The rest is read with pulldown-cmark (offset iterator); every **top-level** thematic break
   (`---`, `***`, `___`) ends a slide, as Marpit splits on `hr` tokens at level 0. A `---` right
   under a line of text is a setext heading in both parsers, not a split; a `---` inside a fenced
   code block or a list is not a split either.
 - HTML comments are removed from each slide (Marp reads them as directives or speaker notes,
-  never as slide text).
+  never as slide text). The directives the PDF keeps (`backgroundColor`, `color`, `class`,
+  `paginate`) follow Marp's rule for local directives: from the front matter they hold for every
+  slide, from a slide's comment they hold from that slide on, and with a `_` prefix for that
+  slide only.
 - An empty deck is one empty slide, as Marp draws it.
 
 The window counts slides from what Marp draws, so the slide counter and the PDF page count agree
@@ -102,11 +105,11 @@ document export passes A4 at scale 1, so its output does not change (its tests s
 - Page 960 × 540 pt (Marp's 1280 × 720 px at 0.75 pt/px), 16:9, margins 54 pt × 64 pt.
 - Each slide's Markdown is parsed into blocks and laid out at scale 2 (body 22 pt, title 40 pt,
   close to Marp's default theme). If it does not fit one page, it is laid out again at smaller
-  scales (steps of 0.85 down to 0.6); if it still does not fit, the smallest scale is used and
+  scales (1.7, 1.45, 1.25, 1.05, 0.9: down to under half); if it still does not fit, the smallest scale is used and
   what passes the bottom is cut. A slide never spills onto a second page, so N slides give N
   pages.
 - The content is centred vertically, as Marp's default theme does.
-- Look (from the front matter): `backgroundColor` and `color` (hex `#rgb` or `#rrggbb`) paint the
+- Look (per slide, D3): `backgroundColor` and `color` (hex `#rgb` or `#rrggbb`, `white`, `black`) paint the
   page and the text; `class: invert` gives a dark slide (Marp's invert colours); `paginate: true`
   writes the slide number at the bottom right. Shaded bands (code, table headers) are mixed from
   paper and ink so they read on dark slides too.
@@ -176,7 +179,7 @@ API, which all three support. The PDF uses the standard fonts every reader has.
 - [The PDF does not look exactly like the Marp rendering] → D4: it is the same content, laid out
   plainly with the deck's colours; a picture-perfect PDF needs a rasteriser WebKit does not
   allow here. Follow-up: a print path once Tauri can capture a webview's PDF.
-- [Slides too full for one page are cut in the PDF] → shrink first (down to 60 %); the slide is
+- [Slides too full for one page are cut in the PDF] → shrink first (to under half size); the slide is
   equally overfull in Marp, where it is also cut.
 - [Split mismatch with `headingDivider`] → stated; rare in model output.
 - [R2.14 changes `canvas/` in parallel] → the presentation lives in its own files; the shared

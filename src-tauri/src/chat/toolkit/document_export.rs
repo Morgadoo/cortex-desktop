@@ -68,6 +68,34 @@ pub struct DocumentExport {
     pub replaced: usize,
 }
 
+/// One slide for [`slides_pdf`]: its Markdown (comments already removed) and its look.
+pub(in crate::chat::toolkit) struct SlideText<'a> {
+    pub markdown: &'a str,
+    pub paper: [f32; 3],
+    pub ink: [f32; 3],
+    /// The number written on the slide (Marp's `paginate`), if any.
+    pub number: Option<usize>,
+}
+
+/// A presentation's slides as a PDF, one page each, with the PDF writer documents use; returns
+/// the file and how many characters its fonts could not show.
+pub(in crate::chat::toolkit) fn slides_pdf(
+    title: &str,
+    slides: &[SlideText],
+) -> Result<(Vec<u8>, usize), ChatError> {
+    let slides: Vec<pdf::Slide> = slides
+        .iter()
+        .map(|s| pdf::Slide {
+            blocks: blocks::parse(s.markdown),
+            paper: s.paper,
+            ink: s.ink,
+            number: s.number,
+        })
+        .collect();
+    let rendered = pdf::render_slides(title, &slides)?;
+    Ok((rendered.bytes, rendered.replaced))
+}
+
 fn not_a_document(id: &str) -> ChatError {
     ChatError::Invalid(format!(
         "`{id}` is not a document; only documents export to Word or PDF."

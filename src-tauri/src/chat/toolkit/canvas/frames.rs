@@ -1,8 +1,11 @@
 //! The sandboxed frames the app draws with its own bundled code: Mermaid diagrams and Marp
-//! slides (`/_diagram`), and the document editor (`/_editor`, Tiptap). Each page has a closed
+//! slides (`/_diagram`), a presentation one slide at a time (`/_slides`, R2.16), and the
+//! document editor (`/_editor`, Tiptap). Each page has a closed
 //! policy (no network, scripts only from the app) and loads its library from
 //! `cortexapp://localhost/_vendor/<name>`, built into the app by `scripts/build-webview.mjs`, so
 //! everything works offline and third-party code never runs in the app's own page.
+
+use crate::chat::presentation::{SLIDES_HTML, SLIDES_PAGE};
 
 /// The diagram frame's policy: scripts only from the app (its inline script and the bundled
 /// libraries), no network at all. `'unsafe-inline'` styles are for what Mermaid and Marp inject.
@@ -142,6 +145,8 @@ pub(super) fn serve_page(id: &str) -> Option<tauri::http::Response<Vec<u8>>> {
     let (csp, html) = match id {
         DIAGRAM_PAGE => (DIAGRAM_CSP, DIAGRAM_HTML),
         EDITOR_PAGE => (EDITOR_CSP, EDITOR_HTML),
+        // A presentation's slides, one at a time, under the diagram frame's policy.
+        SLIDES_PAGE => (DIAGRAM_CSP, SLIDES_HTML),
         _ => return None,
     };
     tauri::http::Response::builder()

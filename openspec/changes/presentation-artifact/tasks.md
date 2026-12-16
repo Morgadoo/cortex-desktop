@@ -7,10 +7,10 @@
 
 ## 2. Slides and PDF (`toolkit/presentation`, `document_export/pdf`)
 
-- [ ] 2.1 `presentation::split` and `Look` (design D3), with tests: four slides from front matter and three breaks; `***`/`___`; a break in a code block or list and a setext heading do not split; comments removed; empty deck is one slide; directives read
-- [ ] 2.2 `pdf.rs`: the page geometry as a `Sheet` value, A4 unchanged for documents (their tests still pass); `render_slides` with shrink-to-fit, vertical centring, colours and page numbers (design D4); `document_export::slides_pdf`
-- [ ] 2.3 Tests: N slides give N pages, each page's text holds its slide's title; a slide with forty bullets stays one page; a dark deck paints its background
-- [ ] 2.4 `presentation::export_to` for PDF and Markdown, recorded with `record_export` (design D5); tests: the PDF export is recorded from the head and goes out of date after an edit; the Markdown export adds `marp: true`; a document is refused
+- [x] 2.1 `presentation::split` and `Look` (design D3), with tests: four slides from front matter and three breaks; `***`/`___`; a break in a code block or list and a setext heading do not split; comments removed; empty deck is one slide; directives read
+- [x] 2.2 `pdf.rs`: the page geometry as a `Sheet` value, A4 unchanged for documents (their tests still pass); `render_slides` with shrink-to-fit, vertical centring, colours and page numbers (design D4); `document_export::slides_pdf`
+- [x] 2.3 Tests: N slides give N pages, each page's text holds its slide's title; a slide with forty bullets stays one page; a dark deck paints its background
+- [x] 2.4 `presentation::export_to` for PDF and Markdown, recorded with `record_export` (design D5); tests: the PDF export is recorded from the head and goes out of date after an edit; the Markdown export adds `marp: true`; a document is refused
 
 ## 3. Commands and window
 

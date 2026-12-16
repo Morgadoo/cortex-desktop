@@ -21,8 +21,6 @@ const PAGE_W: f32 = 595.28;
 const PAGE_H: f32 = 841.89;
 /// 2 cm.
 const MARGIN: f32 = 56.69;
-const TEXT_W: f32 = PAGE_W - 2.0 * MARGIN;
-const CONTENT_H: f32 = PAGE_H - 2.0 * MARGIN;
 const BODY: f32 = 11.0;
 const LEADING: f32 = 1.4;
 const HEADING_SIZES: [f32; 6] = [20.0, 16.0, 13.5, 12.0, 11.0, 11.0];
@@ -33,7 +31,56 @@ const LIST_INDENT: f32 = 18.0;
 const QUOTE_INDENT: f32 = 14.0;
 const CELL_PAD: f32 = 4.0;
 const LINK_RGB: [f32; 3] = [0.02, 0.39, 0.76];
-const SHADE: f32 = 0.93;
+const BLACK: [f32; 3] = [0.0, 0.0, 0.0];
+const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
+
+/// The page the layout writes on and its look: A4 for a document, a 16:9 slide for a
+/// presentation (design D4 of `presentation-artifact`).
+#[derive(Clone, Copy, Debug)]
+struct Sheet {
+    w: f32,
+    h: f32,
+    margin_x: f32,
+    margin_y: f32,
+    /// Every size (type, indents, gaps) is multiplied by this.
+    scale: f32,
+    paper: [f32; 3],
+    ink: [f32; 3],
+    /// Whether text past the bottom goes on to a new page (a document) or is cut (a slide).
+    flows: bool,
+}
+
+const A4: Sheet = Sheet {
+    w: PAGE_W,
+    h: PAGE_H,
+    margin_x: MARGIN,
+    margin_y: MARGIN,
+    scale: 1.0,
+    paper: WHITE,
+    ink: BLACK,
+    flows: true,
+};
+
+impl Sheet {
+    fn text_w(&self) -> f32 {
+        self.w - 2.0 * self.margin_x
+    }
+
+    fn content_h(&self) -> f32 {
+        self.h - 2.0 * self.margin_y
+    }
+
+    /// The band behind code and table headers: a little ink on the paper, so it reads on a dark
+    /// slide as on a white page (on white it is the 0.93 grey documents always had).
+    fn shade(&self) -> [f32; 3] {
+        mix(self.paper, self.ink, 0.07)
+    }
+}
+
+/// `a` moved towards `b` by `t`.
+fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
+}
 
 /// What the PDF export made: the file, and how many characters it could not write.
 pub(super) struct Rendered {
@@ -42,14 +89,130 @@ pub(super) struct Rendered {
 }
 
 pub(super) fn render(title: &str, blocks: &[Block]) -> Result<Rendered, ChatError> {
-    let mut layout = Layout::new();
+    let mut layout = Layout::new(A4, 0);
     for block in blocks {
         layout.block(block, Ctx::default());
     }
     let replaced = layout.replaced;
-    let bytes = assemble(title, layout)
+    footers(&mut layout.pages);
+    let bytes = assemble(title, A4, layout.pages, &layout.pictures)
         .map_err(|e| ChatError::Invalid(format!("The PDF could not be written: {e}")))?;
     Ok(Rendered { bytes, replaced })
+}
+
+/// One slide of a presentation to write: its blocks and its look.
+pub(super) struct Slide {
+    pub blocks: Vec<Block>,
+    pub paper: [f32; 3],
+    pub ink: [f32; 3],
+    /// The number written at the bottom right (Marp's `paginate`), if any.
+    pub number: Option<usize>,
+}
+
+/// Marp's 1280 × 720 px slide at 0.75 pt a pixel; type at twice a document's size (body 22 pt,
+/// a title 40 pt), close to Marp's default theme.
+const SLIDE: Sheet = Sheet {
+    w: 960.0,
+    h: 540.0,
+    margin_x: 64.0,
+    margin_y: 54.0,
+    scale: 2.0,
+    paper: WHITE,
+    ink: BLACK,
+    flows: false,
+};
+
+/// The scales a slide is laid out at, largest first, until its content fits the page; at the
+/// last one what still passes the bottom is cut.
+const SLIDE_SCALES: [f32; 6] = [2.0, 1.7, 1.45, 1.25, 1.05, 0.9];
+
+/// A presentation as a PDF: one 16:9 page per slide, never more (design D4 of
+/// `presentation-artifact`).
+pub(super) fn render_slides(title: &str, slides: &[Slide]) -> Result<Rendered, ChatError> {
+    let mut pages = Vec::new();
+    let mut pictures = Vec::new();
+    let mut replaced = 0;
+    for slide in slides {
+        let first = pictures.len();
+        let lay = |scale: f32| {
+            let sheet = Sheet {
+                scale,
+                paper: slide.paper,
+                ink: slide.ink,
+                ..SLIDE
+            };
+            let mut layout = Layout::new(sheet, first);
+            for block in &slide.blocks {
+                layout.block(block, Ctx::default());
+            }
+            layout
+        };
+        let mut layout = lay(SLIDE_SCALES[0]);
+        for scale in &SLIDE_SCALES[1..] {
+            if layout.y <= layout.sheet.content_h() {
+                break;
+            }
+            layout = lay(*scale);
+        }
+        let mut page = layout.pages.pop().unwrap_or_default();
+        frame_slide(&mut page, &layout.sheet, layout.y, slide.number);
+        replaced += layout.replaced;
+        pictures.extend(layout.pictures);
+        pages.push(page);
+    }
+    if pages.is_empty() {
+        let mut page = Page::default();
+        frame_slide(&mut page, &SLIDE, 0.0, None);
+        pages.push(page);
+    }
+    let bytes = assemble(title, SLIDE, pages, &pictures)
+        .map_err(|e| ChatError::Invalid(format!("The PDF could not be written: {e}")))?;
+    Ok(Rendered { bytes, replaced })
+}
+
+/// Paints a slide's paper, centres its content vertically (as Marp's default theme does), cuts
+/// what runs past the page and writes its number.
+fn frame_slide(page: &mut Page, sheet: &Sheet, used: f32, number: Option<usize>) {
+    let dy = ((sheet.content_h() - used) / 2.0).max(0.0);
+    let mut ops = vec![
+        op("q", vec![]),
+        op("rg", reals(sheet.paper)),
+        op("re", reals([0.0, 0.0, sheet.w, sheet.h])),
+        op("f", vec![]),
+        op("Q", vec![]),
+        op("q", vec![]),
+        op(
+            "re",
+            reals([0.0, sheet.margin_y / 2.0, sheet.w, sheet.h - sheet.margin_y]),
+        ),
+        op("W", vec![]),
+        op("n", vec![]),
+        op("cm", reals([1.0, 0.0, 0.0, 1.0, 0.0, -dy])),
+    ];
+    ops.append(&mut page.ops);
+    ops.push(op("Q", vec![]));
+    for (rect, _) in &mut page.links {
+        rect[1] -= dy;
+        rect[3] -= dy;
+    }
+    if let Some(n) = number {
+        let text = n.to_string().into_bytes();
+        let size = 14.0;
+        let width = Face::Regular.width(&text, size);
+        ops.push(op("rg", reals(mix(sheet.paper, sheet.ink, 0.6))));
+        ops.push(op("BT", vec![]));
+        ops.push(op(
+            "Tf",
+            vec![Object::Name(b"F1".to_vec()), Object::Real(size)],
+        ));
+        ops.push(op(
+            "Td",
+            reals([sheet.w - sheet.margin_x / 2.0 - width, sheet.margin_y / 2.5]),
+        ));
+        ops.push(op("Tj", vec![Object::String(text, StringFormat::Literal)]));
+        ops.push(op("ET", vec![]));
+    }
+    page.ops = ops;
 }
 
 /// A run of text in one face, placed on a line.
@@ -207,6 +370,7 @@ struct Page {
 }
 
 struct Layout {
+    sheet: Sheet,
     pages: Vec<Page>,
     /// How far below the top margin the next line starts.
     y: f32,
@@ -214,8 +378,9 @@ struct Layout {
     bars: Vec<f32>,
     /// A list item's bullet or number, drawn before the next line.
     marker: Option<Vec<u8>>,
-    /// Pictures inside the document, drawn as `Im1`, `Im2`…
+    /// Pictures inside the document, drawn as `Im<first + 1>`, `Im<first + 2>`…
     pictures: Vec<Picture>,
+    first_picture: usize,
     replaced: usize,
 }
 
@@ -228,15 +393,23 @@ fn reals<const N: usize>(values: [f32; N]) -> Vec<Object> {
 }
 
 impl Layout {
-    fn new() -> Self {
+    /// A layout on `sheet`; its pictures are numbered after `first_picture` others.
+    fn new(sheet: Sheet, first_picture: usize) -> Self {
         Self {
+            sheet,
             pages: vec![Page::default()],
             y: 0.0,
             bars: Vec::new(),
             marker: None,
             pictures: Vec::new(),
+            first_picture,
             replaced: 0,
         }
+    }
+
+    /// A size at the sheet's scale.
+    fn k(&self, size: f32) -> f32 {
+        size * self.sheet.scale
     }
 
     fn ops(&mut self) -> &mut Vec<Operation> {
@@ -245,15 +418,15 @@ impl Layout {
 
     /// Starts a new page when `height` does not fit below the cursor.
     fn ensure(&mut self, height: f32) {
-        if self.y > 0.0 && self.y + height > CONTENT_H {
+        if self.sheet.flows && self.y > 0.0 && self.y + height > self.sheet.content_h() {
             self.pages.push(Page::default());
             self.y = 0.0;
         }
     }
 
     /// The PDF y of a distance below the top margin.
-    fn pdf_y(top: f32) -> f32 {
-        PAGE_H - MARGIN - top
+    fn pdf_y(&self, top: f32) -> f32 {
+        self.sheet.h - self.sheet.margin_y - top
     }
 
     fn encode(&mut self, text: &str) -> Vec<u8> {
@@ -334,14 +507,14 @@ impl Layout {
     /// Draws `line` with its top at `top`, starting at `x0`; does not move the cursor.
     fn draw_text(&mut self, line: &Line, x0: f32, top: f32, height: f32, size: f32) {
         let size = line.size(size);
-        let baseline = Self::pdf_y(top + (height - size) / 2.0 + size * 0.8);
+        let baseline = self.pdf_y(top + (height - size) / 2.0 + size * 0.8);
         let mut links: Vec<Link> = Vec::new();
         for (dx, piece) in &line.pieces {
             let x = x0 + dx;
             let colour = if piece.link.is_some() {
                 LINK_RGB
             } else {
-                [0.0, 0.0, 0.0]
+                self.sheet.ink
             };
             let ops = self.ops();
             ops.push(op("rg", reals(colour)));
@@ -397,19 +570,20 @@ impl Layout {
     }
 
     /// A rectangle given by its top-left corner below the top margin.
-    fn rect(&mut self, x: f32, top: f32, w: f32, h: f32, fill: Option<f32>, stroke: bool) {
+    fn rect(&mut self, x: f32, top: f32, w: f32, h: f32, fill: Option<[f32; 3]>, stroke: bool) {
+        let bottom = self.pdf_y(top + h);
         let ops = self.ops();
         ops.push(op("q", vec![]));
-        ops.push(op("re", reals([x, Self::pdf_y(top + h), w, h])));
+        ops.push(op("re", reals([x, bottom, w, h])));
         match (fill, stroke) {
-            (Some(grey), true) => {
-                ops.push(op("g", reals([grey])));
+            (Some(colour), true) => {
+                ops.push(op("rg", reals(colour)));
                 ops.push(op("G", reals([0.6])));
                 ops.push(op("w", reals([0.5])));
                 ops.push(op("B", vec![]));
             }
-            (Some(grey), false) => {
-                ops.push(op("g", reals([grey])));
+            (Some(colour), false) => {
+                ops.push(op("rg", reals(colour)));
                 ops.push(op("f", vec![]));
             }
             (None, _) => {
@@ -426,16 +600,20 @@ impl Layout {
     fn line(&mut self, line: &Line, indent: f32, height: f32, size: f32, band: bool) {
         self.ensure(height);
         let top = self.y;
-        let x0 = MARGIN + indent;
+        let x0 = self.sheet.margin_x + indent;
         if band {
-            self.rect(x0, top, TEXT_W - indent, height, Some(SHADE), false);
+            let shade = self.sheet.shade();
+            self.rect(
+                x0,
+                top,
+                self.sheet.text_w() - indent,
+                height,
+                Some(shade),
+                false,
+            );
         }
         for x in self.bars.clone() {
-            self.stroke_line(
-                [x, Self::pdf_y(top), x, Self::pdf_y(top + height)],
-                0.75,
-                2.0,
-            );
+            self.stroke_line([x, self.pdf_y(top), x, self.pdf_y(top + height)], 0.75, 2.0);
         }
         if let Some(marker) = self.marker.take() {
             let width = Face::Regular.width(&marker, size);
@@ -452,7 +630,7 @@ impl Layout {
                     },
                 )],
             };
-            self.draw_text(&mark, x0 - 5.0 - width, top, height, size);
+            self.draw_text(&mark, x0 - self.k(5.0) - width, top, height, size);
         }
         self.draw_text(line, x0, top, height, size);
         self.y += height;
@@ -461,22 +639,23 @@ impl Layout {
     fn block(&mut self, block: &Block, at: Ctx) {
         match block {
             Block::Heading(level, inlines) => {
-                let size = HEADING_SIZES[usize::from((*level).clamp(1, 6)) - 1];
+                let size = self.k(HEADING_SIZES[usize::from((*level).clamp(1, 6)) - 1]);
                 if self.y > 0.0 {
                     self.y += size * 0.6;
                 }
                 // Keep a heading with the two lines after it.
-                self.ensure(size * LEADING + 2.0 * BODY * LEADING);
-                self.paragraph(inlines, at.indent, size, true, 4.0);
+                self.ensure(size * LEADING + 2.0 * self.k(BODY) * LEADING);
+                self.paragraph(inlines, at.indent, size, true, self.k(4.0));
             }
             Block::Paragraph(inlines) => {
-                let gap = if at.in_list { 2.0 } else { BODY * 0.6 };
-                self.paragraph(inlines, at.indent, BODY, false, gap);
+                let gap = self.k(if at.in_list { 2.0 } else { BODY * 0.6 });
+                self.paragraph(inlines, at.indent, self.k(BODY), false, gap);
             }
             Block::Quote(blocks) => {
-                self.bars.push(MARGIN + at.indent + 3.0);
+                self.bars
+                    .push(self.sheet.margin_x + at.indent + self.k(3.0));
                 let inner = Ctx {
-                    indent: at.indent + QUOTE_INDENT,
+                    indent: at.indent + self.k(QUOTE_INDENT),
                     ..at
                 };
                 for b in blocks {
@@ -488,10 +667,15 @@ impl Layout {
             Block::Code(text) => self.code(text, at.indent),
             Block::Table { head, rows } => self.table(head, rows, at.indent),
             Block::Rule => {
-                self.ensure(14.0);
-                let y = Self::pdf_y(self.y + 7.0);
-                self.stroke_line([MARGIN + at.indent, y, MARGIN + TEXT_W, y], 0.7, 0.75);
-                self.y += 14.0;
+                let gap = self.k(14.0);
+                self.ensure(gap);
+                let y = self.pdf_y(self.y + gap / 2.0);
+                let (left, right) = (
+                    self.sheet.margin_x,
+                    self.sheet.margin_x + self.sheet.text_w(),
+                );
+                self.stroke_line([left + at.indent, y, right, y], 0.7, 0.75);
+                self.y += gap;
             }
         }
     }
@@ -514,7 +698,7 @@ impl Layout {
 
     fn text(&mut self, inlines: &[Inline], indent: f32, size: f32, bold: bool) {
         let tokens = self.tokens(inlines, size, bold);
-        for line in wrap(&tokens, TEXT_W - indent) {
+        for line in wrap(&tokens, self.sheet.text_w() - indent) {
             self.line(&line, indent, size * LEADING, size, false);
         }
     }
@@ -522,26 +706,29 @@ impl Layout {
     fn picture(&mut self, picture: Picture, indent: f32) {
         // 96 pixels to the inch, as a browser shows it, never wider than the text or taller
         // than the page.
-        let mut w = picture.width as f32 * 0.75;
-        let mut h = picture.height as f32 * 0.75;
-        let scale = ((TEXT_W - indent) / w).min(CONTENT_H / h).min(1.0);
+        let mut w = self.k(picture.width as f32 * 0.75);
+        let mut h = self.k(picture.height as f32 * 0.75);
+        let room = self.sheet.content_h() - if self.sheet.flows { 0.0 } else { self.y };
+        let scale = ((self.sheet.text_w() - indent) / w)
+            .min(room.max(1.0) / h)
+            .min(1.0);
         w *= scale;
         h *= scale;
         self.ensure(h);
-        let name = format!("Im{}", self.pictures.len() + 1);
-        let (x, y) = (MARGIN + indent, Self::pdf_y(self.y + h));
+        let name = format!("Im{}", self.first_picture + self.pictures.len() + 1);
+        let (x, y) = (self.sheet.margin_x + indent, self.pdf_y(self.y + h));
         let ops = self.ops();
         ops.push(op("q", vec![]));
         ops.push(op("cm", reals([w, 0.0, 0.0, h, x, y])));
         ops.push(op("Do", vec![Object::Name(name.into_bytes())]));
         ops.push(op("Q", vec![]));
         self.pictures.push(picture);
-        self.y += h + 4.0;
+        self.y += h + self.k(4.0);
     }
 
     fn list(&mut self, start: Option<u64>, items: &[Vec<Block>], at: Ctx) {
         let inner = Ctx {
-            indent: at.indent + LIST_INDENT,
+            indent: at.indent + self.k(LIST_INDENT),
             in_list: true,
             list_depth: at.list_depth + 1,
         };
@@ -558,25 +745,22 @@ impl Layout {
             self.marker = None;
         }
         if !at.in_list {
-            self.y += BODY * 0.4;
+            self.y += self.k(BODY * 0.4);
         }
     }
 
     fn code(&mut self, text: &str, indent: f32) {
-        let size = CODE_SIZE;
+        let size = self.k(CODE_SIZE);
         let height = size * 1.35;
-        let pad = 6.0;
-        let per_line =
-            ((TEXT_W - indent - 2.0 * pad) / Face::Mono.advance(b' ', size)).max(1.0) as usize;
-        self.ensure(pad + height);
-        self.rect(
-            MARGIN + indent,
-            self.y,
-            TEXT_W - indent,
-            pad,
-            Some(SHADE),
-            false,
+        let pad = self.k(6.0);
+        let (left, width, shade) = (
+            self.sheet.margin_x + indent,
+            self.sheet.text_w() - indent,
+            self.sheet.shade(),
         );
+        let per_line = ((width - 2.0 * pad) / Face::Mono.advance(b' ', size)).max(1.0) as usize;
+        self.ensure(pad + height);
+        self.rect(left, self.y, width, pad, Some(shade), false);
         self.y += pad;
         for source in text.split('\n') {
             let bytes = self.encode(&source.replace('\t', "    "));
@@ -600,15 +784,8 @@ impl Layout {
                 self.line(&line, indent, height, size, true);
             }
         }
-        self.rect(
-            MARGIN + indent,
-            self.y,
-            TEXT_W - indent,
-            pad,
-            Some(SHADE),
-            false,
-        );
-        self.y += pad + BODY * 0.6;
+        self.rect(left, self.y, width, pad, Some(shade), false);
+        self.y += pad + self.k(BODY * 0.6);
     }
 
     fn table(&mut self, head: &[Vec<Inline>], rows: &[Vec<Vec<Inline>>], indent: f32) {
@@ -619,21 +796,22 @@ impl Layout {
             .max()
             .unwrap_or(0)
             .max(1);
-        let width = (TEXT_W - indent) / columns as f32;
-        let height = TABLE_SIZE * 1.3;
+        let width = (self.sheet.text_w() - indent) / columns as f32;
+        let (size, pad) = (self.k(TABLE_SIZE), self.k(CELL_PAD));
+        let height = size * 1.3;
         let lay = |layout: &mut Self, cells: &[Vec<Inline>], bold: bool| -> Vec<Vec<Line>> {
             (0..columns)
                 .map(|i| {
                     let inlines = cells.get(i).map_or(&[][..], Vec::as_slice);
-                    let tokens = layout.tokens(inlines, TABLE_SIZE, bold);
-                    wrap(&tokens, width - 2.0 * CELL_PAD)
+                    let tokens = layout.tokens(inlines, size, bold);
+                    wrap(&tokens, width - 2.0 * pad)
                 })
                 .collect()
         };
         let header = (!head.is_empty()).then(|| lay(self, head, true));
         let body: Vec<Vec<Vec<Line>>> = rows.iter().map(|r| lay(self, r, false)).collect();
         let row_height = |cells: &[Vec<Line>]| {
-            cells.iter().map(Vec::len).max().unwrap_or(0).max(1) as f32 * height + 2.0 * CELL_PAD
+            cells.iter().map(Vec::len).max().unwrap_or(0).max(1) as f32 * height + 2.0 * pad
         };
         if let Some(h) = &header {
             self.ensure(row_height(h) + body.first().map_or(0.0, |r| row_height(r)));
@@ -650,19 +828,21 @@ impl Layout {
             }
             self.row(cells, indent, width, height, false);
         }
-        self.y += BODY * 0.6;
+        self.y += self.k(BODY * 0.6);
     }
 
     fn row(&mut self, cells: &[Vec<Line>], indent: f32, width: f32, height: f32, header: bool) {
         let rows = cells.iter().map(Vec::len).max().unwrap_or(0).max(1);
-        let row_h = rows as f32 * height + 2.0 * CELL_PAD;
+        let (size, pad) = (self.k(TABLE_SIZE), self.k(CELL_PAD));
+        let row_h = rows as f32 * height + 2.0 * pad;
         let top = self.y;
+        let shade = self.sheet.shade();
         for (i, lines) in cells.iter().enumerate() {
-            let x = MARGIN + indent + i as f32 * width;
-            self.rect(x, top, width, row_h, header.then_some(SHADE), true);
+            let x = self.sheet.margin_x + indent + i as f32 * width;
+            self.rect(x, top, width, row_h, header.then_some(shade), true);
             for (k, line) in lines.iter().enumerate() {
-                let line_top = top + CELL_PAD + k as f32 * height;
-                self.draw_text(line, x + CELL_PAD, line_top, height, TABLE_SIZE);
+                let line_top = top + pad + k as f32 * height;
+                self.draw_text(line, x + pad, line_top, height, size);
             }
         }
         self.y += row_h;
@@ -687,8 +867,12 @@ fn footers(pages: &mut [Page]) {
     }
 }
 
-fn assemble(title: &str, mut layout: Layout) -> Result<Vec<u8>, lopdf::Error> {
-    footers(&mut layout.pages);
+fn assemble(
+    title: &str,
+    sheet: Sheet,
+    pages: Vec<Page>,
+    pictures: &[Picture],
+) -> Result<Vec<u8>, lopdf::Error> {
     let mut doc = Document::with_version("1.5");
     let pages_id = doc.new_object_id();
     let mut fonts = Dictionary::new();
@@ -701,8 +885,8 @@ fn assemble(title: &str, mut layout: Layout) -> Result<Vec<u8>, lopdf::Error> {
         });
         fonts.set(face.resource(), font);
     }
-    let mut pictures = Dictionary::new();
-    for (i, p) in layout.pictures.iter().enumerate() {
+    let mut images = Dictionary::new();
+    for (i, p) in pictures.iter().enumerate() {
         let image = doc.add_object(Stream::new(
             dictionary! {
                 "Type" => "XObject",
@@ -714,14 +898,14 @@ fn assemble(title: &str, mut layout: Layout) -> Result<Vec<u8>, lopdf::Error> {
             },
             p.rgb.clone(),
         ));
-        pictures.set(format!("Im{}", i + 1), image);
+        images.set(format!("Im{}", i + 1), image);
     }
     let resources = doc.add_object(dictionary! {
         "Font" => fonts,
-        "XObject" => pictures,
+        "XObject" => images,
     });
     let mut kids: Vec<Object> = Vec::new();
-    for Page { ops, links } in layout.pages {
+    for Page { ops, links } in pages {
         let content = Content { operations: ops }.encode()?;
         let content_id = doc.add_object(Stream::new(dictionary! {}, content));
         let annotations: Vec<Object> = links
@@ -757,7 +941,7 @@ fn assemble(title: &str, mut layout: Layout) -> Result<Vec<u8>, lopdf::Error> {
             "Kids" => kids,
             "Count" => count,
             "Resources" => resources,
-            "MediaBox" => reals([0.0, 0.0, PAGE_W, PAGE_H]),
+            "MediaBox" => reals([0.0, 0.0, sheet.w, sheet.h]),
         }),
     );
     let catalog: ObjectId = doc.add_object(dictionary! {
@@ -856,6 +1040,82 @@ mod tests {
         let (text, pages) = text_of(&rendered.bytes);
         assert!(pages > 1);
         assert!(text.contains("r119"));
+    }
+
+    fn slide(markdown: &str) -> Slide {
+        Slide {
+            blocks: parse(markdown),
+            paper: WHITE,
+            ink: BLACK,
+            number: None,
+        }
+    }
+
+    #[test]
+    fn each_slide_is_one_page() {
+        let slides: Vec<Slide> = ["# Um", "# Dois\n\n- a\n- b", "# Três\n\nTexto.", "# Quatro"]
+            .into_iter()
+            .map(slide)
+            .collect();
+        let rendered = render_slides("Deck", &slides).unwrap();
+        let doc = Document::load_mem(&rendered.bytes).unwrap();
+        let pages = doc.get_pages();
+        assert_eq!(pages.len(), 4);
+        assert!(doc.extract_text(&[3]).unwrap().contains("Três"));
+        assert!(!doc.extract_text(&[3]).unwrap().contains("Dois"));
+        // 16:9 pages.
+        let pages_node = doc
+            .catalog()
+            .unwrap()
+            .get(b"Pages")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let media_box = doc
+            .get_dictionary(pages_node)
+            .unwrap()
+            .get(b"MediaBox")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_float().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(media_box, vec![0.0, 0.0, 960.0, 540.0]);
+    }
+
+    #[test]
+    fn a_full_slide_shrinks_to_one_page() {
+        let bullets: String = (0..40).map(|i| format!("- Point number {i}\n")).collect();
+        let rendered = render_slides("Deck", &[slide(&format!("# Lots\n\n{bullets}"))]).unwrap();
+        let (text, pages) = text_of(&rendered.bytes);
+        assert_eq!(pages, 1);
+        assert!(text.contains("Lots"));
+        assert!(text.contains("Point number 0"));
+    }
+
+    #[test]
+    fn a_dark_slide_paints_its_paper_and_number() {
+        let dark = Slide {
+            paper: [0.1, 0.1, 0.1],
+            ink: WHITE,
+            number: Some(7),
+            ..slide("# Noite")
+        };
+        let rendered = render_slides("Deck", &[dark]).unwrap();
+        let doc = Document::load_mem(&rendered.bytes).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let content = doc.get_and_decode_page_content(page).unwrap();
+        let fills: Vec<Vec<f32>> = content
+            .operations
+            .iter()
+            .filter(|o| o.operator == "rg")
+            .map(|o| o.operands.iter().map(|v| v.as_float().unwrap()).collect())
+            .collect();
+        assert_eq!(fills[0], vec![0.1, 0.1, 0.1]);
+        assert!(fills.contains(&vec![1.0, 1.0, 1.0]));
+        let text = doc.extract_text(&[1]).unwrap();
+        assert!(text.contains("Noite") && text.contains('7'), "{text}");
     }
 
     #[test]
