@@ -4,27 +4,38 @@
 //! written from this by `scripts/generate-types.sh`, which also fails CI when the copy is stale;
 //! the dialog's navigation and search index are built from that copy.
 //!
-//! Levels follow report 04 (§1.5, §3.5): what everyone needs is basic, the rest advanced. Nothing
-//! acts on a level yet; R2.2 splits the dialog by it.
+//! Levels follow report 04 (§1.5, §3.5): what everyone needs is basic, the rest advanced. The
+//! dialog shows the four basic sections and their basic settings (fifteen, with the "Show advanced
+//! options" switch), and the rest only with that switch on, or when asked for one section or found
+//! by the search.
 //!
 //! Only tests read this in Rust today (the export and the checks below), hence `#[cfg(test)]` on
-//! the module; whatever first reads it in the app (R2.2, `cortex-desktop config`) lifts that.
+//! the module; the levels are applied in the window, from its generated copy. Whatever first reads
+//! it in the app (`cortex-desktop config`) lifts that.
 
 use serde::Serialize;
 
 use super::DEFAULT_SEARCH_SHORTCUT;
 
-/// A section of the settings dialog, in the navigation's order.
-#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+/// A section of the settings dialog, in the navigation's order: the four basic ones of the
+/// canonical vision, then the advanced ones.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum SettingsSection {
     Profile,
-    Providers,
-    Audio,
-    Permissions,
-    General,
     Appearance,
+    /// Models, providers and voice (decision B8: voice lives inside "Modelo").
+    Model,
+    Privacy,
+    Tools,
+    Search,
+    Agents,
+    /// Connectors waiting for the Ligações hub (R2.8).
+    Connections,
+    Shortcuts,
+    Updates,
+    Developer,
 }
 
 /// Who a setting is for: everyone (basic), or only with "Show advanced options" on (advanced).
@@ -45,7 +56,7 @@ pub struct SectionDef {
     pub label: &'static str,
     /// An icon name from `ui/icons.ts`.
     pub icon: &'static str,
-    /// The heading above a run of sections.
+    /// The heading above a run of sections; empty for the basic ones, which have none.
     pub group: &'static str,
     pub level: SettingLevel,
 }
@@ -78,7 +89,9 @@ pub enum SettingValue {
 pub struct SettingDef {
     /// Stable and unique across sections, so a setting can be named without its label.
     pub id: &'static str,
-    pub section: SettingsSection,
+    /// `None` for a control of the dialog itself rather than of a section (the switch at the foot
+    /// of the navigation).
+    pub section: Option<SettingsSection>,
     pub level: SettingLevel,
     /// The English text of its card heading or row, which is also its key in the translation
     /// catalogue; the search opens the section at the heading that starts with it.
@@ -98,9 +111,24 @@ pub struct SettingsSchema {
 
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Switch, Text};
-use SettingsSection::{Appearance, Audio, General, Permissions, Profile, Providers};
+use SettingsSection::{
+    Agents, Appearance, Connections, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools,
+    Updates,
+};
 
-const fn section(
+/// A basic section: always in the navigation, under no heading.
+const fn basic(id: SettingsSection, label: &'static str, icon: &'static str) -> SectionDef {
+    SectionDef {
+        id,
+        label,
+        icon,
+        group: "",
+        level: Basic,
+    }
+}
+
+/// An advanced section: in the navigation only with "Show advanced options" on.
+const fn advanced(
     id: SettingsSection,
     label: &'static str,
     icon: &'static str,
@@ -111,13 +139,13 @@ const fn section(
         label,
         icon,
         group,
-        level: Basic,
+        level: Advanced,
     }
 }
 
 const fn setting(
     id: &'static str,
-    section: SettingsSection,
+    section: Option<SettingsSection>,
     level: SettingLevel,
     label: &'static str,
     keywords: &'static str,
@@ -139,458 +167,95 @@ pub const SCHEMA: SettingsSchema = SettingsSchema {
 };
 
 const SECTIONS: &[SectionDef] = &[
-    section(Profile, "Profile", "user", "General settings"),
-    section(Providers, "Providers & models", "key", "General settings"),
-    section(Audio, "Audio", "mic", "General settings"),
-    section(Permissions, "Permissions", "shield", "App settings"),
-    section(General, "General", "monitor", "App settings"),
-    section(Appearance, "Appearance", "palette", "App settings"),
+    basic(Profile, "Profile", "user"),
+    basic(Appearance, "Appearance", "palette"),
+    basic(Model, "Model", "sparkle"),
+    basic(Privacy, "Privacy & permissions", "shield"),
+    advanced(Tools, "Tools and access", "tool", "Advanced"),
+    advanced(Search, "Search and documents", "search", "Advanced"),
+    advanced(Agents, "Agents and automation", "workflow", "Advanced"),
+    advanced(Connections, "Connections", "plug", "Advanced"),
+    advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
+    advanced(Updates, "Updates", "download", "Advanced"),
+    advanced(Developer, "Developer", "code", "Developer"),
 ];
 
 const SETTINGS: &[SettingDef] = &[
     setting(
         "your-profile",
-        Profile,
+        Some(Profile),
         Basic,
         "Your profile",
         "name about instructions tone personality",
         Group,
     ),
     setting(
-        "your-data",
-        Profile,
-        Basic,
-        "Your data",
-        "export import backup delete history",
-        Action,
-    ),
-    setting(
-        "uploaded-files",
-        Profile,
-        Advanced,
-        "Uploaded files",
-        "files attachments images uploads remove search full library",
-        Group,
-    ),
-    setting(
-        "shared-links",
-        Profile,
-        Advanced,
-        "Shared links",
-        "share link network url stop sharing public page",
-        Group,
-    ),
-    setting(
-        "encrypt-data",
-        Profile,
-        Advanced,
-        "Encrypt data",
-        "encryption at rest encrypt security privacy keychain disk",
-        Group,
-    ),
-    setting(
-        "sync-between-devices",
-        Profile,
-        Advanced,
-        "Sync between devices",
-        "sync devices encrypted syncthing dropbox icloud nextcloud onedrive passphrase other computer",
-        Group,
-    ),
-    setting(
-        "import-coding-sessions",
-        Profile,
-        Advanced,
-        "Import coding sessions",
-        "claude code codex import sessions coding agents",
-        Action,
-    ),
-    setting(
-        "storage-and-backups",
-        Profile,
-        Advanced,
-        "Storage and backups",
-        "backup restore damaged files recently deleted trash",
-        Group,
-    ),
-    setting(
-        "backup-model",
-        Providers,
-        Advanced,
-        "Backup model",
-        "fallback failover failure credit down",
-        Group,
-    ),
-    setting(
-        "model-profiles",
-        Providers,
-        Advanced,
-        "Model profiles",
-        "fast balanced smart private profile tier gateway local model map",
-        Group,
-    ),
-    setting(
-        "providers-and-api-keys",
-        Providers,
-        Basic,
-        "Providers and API keys",
-        "key openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
-        Group,
-    ),
-    setting(
-        "web-search",
-        Providers,
-        Advanced,
-        "Web search",
-        "searxng brave tavily engine internet",
-        Group,
-    ),
-    setting(
-        "semantic-search",
-        Providers,
-        Advanced,
-        "Semantic search",
-        "embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
-        Group,
-    ),
-    setting(
-        "acp-agents",
-        Providers,
-        Advanced,
-        "ACP agents",
-        "acp agent client protocol zed claude code codex gemini goose coding agents",
-        Group,
-    ),
-    setting(
-        "activity-log",
-        Profile,
-        Advanced,
-        "Activity log",
-        "audit log export tool calls approvals history csv",
-        Group,
-    ),
-    setting(
-        "built-in-models",
-        Providers,
-        Basic,
-        "Built-in models",
-        "local offline download qwen llama whisper on device runtime",
-        Group,
-    ),
-    setting(
-        "document-extraction",
-        Providers,
-        Advanced,
-        "Document extraction",
-        "tika docling extraction ocr pdf documents parser engine",
-        Group,
-    ),
-    setting(
-        "images-and-voice",
-        Providers,
-        Advanced,
-        "Images and voice",
-        "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things",
-        Group,
-    ),
-    setting(
-        "speech-to-text",
-        Audio,
-        Basic,
-        "Speech to text",
-        "dictation microphone whisper transcription stt",
-        Group,
-    ),
-    setting(
-        "text-to-speech",
-        Audio,
-        Basic,
-        "Text to speech",
-        "read aloud voice tts elevenlabs",
-        Group,
-    ),
-    setting(
-        "voice-conversation",
-        Audio,
-        Advanced,
-        "Voice conversation",
-        "pause silence turn hands-free call talk",
-        Group,
-    ),
-    setting(
-        "vault",
-        Permissions,
-        Advanced,
-        "Vault",
-        "secrets tokens api keys passwords agents environment variables keychain",
-        Group,
-    ),
-    setting(
-        "wake-word",
-        Audio,
-        Advanced,
-        "Wake word",
-        "hey cortex wake word hands-free always listening voice activation",
-        Group,
-    ),
-    setting(
-        "dictation-anywhere",
-        Audio,
-        Advanced,
-        "Dictation anywhere",
-        "dictation hotkey shortcut system-wide global type speech any app whisper",
-        Group,
-    ),
-    setting(
-        "files",
-        Permissions,
-        Basic,
-        "Files",
-        "edit files folders allow",
-        Group,
-    ),
-    setting(
-        "terminal",
-        Permissions,
-        Advanced,
-        "Terminal",
-        "shell commands run bash",
-        Group,
-    ),
-    setting(
-        "your-tools",
-        Permissions,
-        Advanced,
-        "Your tools",
-        "custom tools python javascript script",
-        Group,
-    ),
-    setting(
-        "functions",
-        Permissions,
-        Advanced,
-        "Functions",
-        "functions filters pipes inlet outlet redact block pii model from code",
-        Group,
-    ),
-    setting(
-        "computer-use",
-        Permissions,
-        Advanced,
-        "Computer use",
-        "screen mouse keyboard screenshot click",
-        Group,
-    ),
-    setting(
-        "openapi-servers",
-        Permissions,
-        Advanced,
-        "API tool servers (OpenAPI)",
-        "openapi swagger rest tools",
-        Group,
-    ),
-    setting(
-        "privacy-filter",
-        Permissions,
-        Basic,
-        "Privacy filter",
-        "redact personal data pii",
-        Group,
-    ),
-    setting(
-        "mcp-servers",
-        Permissions,
-        Advanced,
-        "MCP servers",
-        "mcp connectors model context protocol",
-        Group,
-    ),
-    setting(
-        "calendars-and-contacts",
-        Permissions,
-        Advanced,
-        "Calendars and contacts",
-        "calendar ics ical contacts vcard vcf google proton outlook icloud schedule agenda",
-        Group,
-    ),
-    setting(
-        "hooks",
-        Permissions,
-        Advanced,
-        "Hooks",
-        "hooks before after tool call command script block turn end",
-        Group,
-    ),
-    setting(
-        "quick-ask-shortcut",
-        General,
-        Advanced,
-        "Quick ask shortcut",
-        "global hotkey quick ask bar",
-        Text { default: DEFAULT_SEARCH_SHORTCUT },
-    ),
-    setting(
-        "launch-at-startup",
-        General,
-        Basic,
-        "Launch at startup",
-        "autostart login",
-        Switch { default: false },
-    ),
-    setting(
         "notify-when-a-reply-is-ready",
-        General,
+        Some(Profile),
         Basic,
         "Notify when a reply is ready",
         "notification background alert",
         Switch { default: true },
     ),
     setting(
+        "launch-at-startup",
+        Some(Profile),
+        Basic,
+        "Launch at startup",
+        "autostart login",
+        Switch { default: false },
+    ),
+    setting(
         "suggest-follow-ups",
-        General,
+        Some(Profile),
         Advanced,
         "Suggest follow-ups",
         "follow up questions suggestions",
         Switch { default: true },
     ),
     setting(
-        "open-links-in-app",
-        General,
-        Advanced,
-        "Open links in Cortex’s browser",
-        "browser links integrated external open in app web page",
-        Switch { default: false },
-    ),
-    setting(
         "autocomplete-as-you-type",
-        General,
+        Some(Profile),
         Advanced,
         "Autocomplete as you type",
         "autocomplete suggest complete typing tab continuation",
         Switch { default: false },
     ),
     setting(
-        "new-chats-are-temporary",
-        General,
+        "sync-between-devices",
+        Some(Profile),
         Advanced,
-        "New chats are temporary",
-        "temporary incognito history",
-        Switch { default: false },
-    ),
-    setting(
-        "update-channel",
-        General,
-        Advanced,
-        "Update channel",
-        "updates stable preview beta pre-release releases upgrade version",
-        Choice { options: &["stable", "preview"], default: None },
-    ),
-    setting(
-        "check-for-updates-at-start",
-        General,
-        Advanced,
-        "Check for updates at start",
-        "update upgrade new version startup",
-        Switch { default: true },
-    ),
-    setting(
-        "keyboard-shortcuts",
-        General,
-        Advanced,
-        "Keyboard shortcuts",
-        "hotkeys keys rebind",
-        Group,
-    ),
-    setting(
-        "slack",
-        General,
-        Advanced,
-        "Slack",
-        "slack bot socket mode workspace channel message agent",
-        Group,
-    ),
-    setting(
-        "discord",
-        General,
-        Advanced,
-        "Discord",
-        "discord bot server gateway channel direct message agent",
-        Group,
-    ),
-    setting(
-        "voice-orb-colour",
-        Audio,
-        Advanced,
-        "Voice orb colour",
-        "voice orb colour color ember accent glow shader",
-        Group,
-    ),
-    setting(
-        "telegram",
-        General,
-        Advanced,
-        "Telegram",
-        "telegram phone mobile bot channel message agent away remote",
-        Group,
-    ),
-    setting(
-        "local-api",
-        General,
-        Advanced,
-        "Local API",
-        "openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet",
-        Group,
-    ),
-    setting(
-        "defaults-for-every-chat",
-        General,
-        Advanced,
-        "Defaults for every chat",
-        "temperature top-p top_p max tokens reply length model parameters",
-        Group,
-    ),
-    setting(
-        "updates-and-diagnostics",
-        General,
-        Advanced,
-        "Updates and diagnostics",
-        "privacy telemetry error reports crash updates diagnostics",
+        "Sync between devices",
+        "sync devices encrypted syncthing dropbox icloud nextcloud onedrive passphrase other computer",
         Group,
     ),
     setting(
         "language",
-        Appearance,
+        Some(Appearance),
         Basic,
         "Language",
         "language translate português español français deutsch interface locale",
         Group,
     ),
     setting(
-        "vim-keys",
-        General,
-        Advanced,
-        "Vim keys",
-        "vim keybindings normal mode editor hjkl modal",
-        Switch { default: false },
-    ),
-    setting(
-        "clock",
-        General,
-        Advanced,
-        "Clock",
-        "12-hour 24-hour time format am pm",
-        Choice { options: &["auto", "24", "12"], default: Some("auto") },
-    ),
-    setting(
         "theme",
-        Appearance,
+        Some(Appearance),
         Basic,
         "Theme",
         "dark light system mode",
         Choice { options: &["light", "dark", "system"], default: Some("system") },
     ),
     setting(
+        "readability",
+        Some(Appearance),
+        Basic,
+        "Readability",
+        "text size font zoom scale contrast motion animation accessibility",
+        Group,
+    ),
+    setting(
         "accent-colour",
-        Appearance,
+        Some(Appearance),
         Basic,
         "Accent colour",
         "color colour highlight",
@@ -598,23 +263,15 @@ const SETTINGS: &[SettingDef] = &[
     ),
     setting(
         "background-and-palette",
-        Appearance,
+        Some(Appearance),
         Advanced,
         "Background and palette",
         "background colours palette",
         Group,
     ),
     setting(
-        "readability",
-        Appearance,
-        Basic,
-        "Readability",
-        "text size font zoom scale contrast motion animation accessibility",
-        Group,
-    ),
-    setting(
         "material",
-        Appearance,
+        Some(Appearance),
         Advanced,
         "Material",
         "liquid glass apple translucent blur frosted material solid",
@@ -622,11 +279,420 @@ const SETTINGS: &[SettingDef] = &[
     ),
     setting(
         "emoji",
-        Appearance,
+        Some(Appearance),
         Advanced,
         "Emoji",
         "emoji style microsoft fluent teams 3d flat system",
         Group,
+    ),
+    setting(
+        "voice-orb-colour",
+        Some(Appearance),
+        Advanced,
+        "Voice orb colour",
+        "voice orb colour color ember accent glow shader",
+        Group,
+    ),
+    setting(
+        "clock",
+        Some(Appearance),
+        Advanced,
+        "Clock",
+        "12-hour 24-hour time format am pm",
+        Choice { options: &["auto", "24", "12"], default: Some("auto") },
+    ),
+    setting(
+        "providers-and-api-keys",
+        Some(Model),
+        Basic,
+        "Providers and API keys",
+        "key openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
+        Group,
+    ),
+    setting(
+        "built-in-models",
+        Some(Model),
+        Basic,
+        "Built-in models",
+        "local offline download qwen llama whisper on device runtime",
+        Group,
+    ),
+    setting(
+        "speech-to-text",
+        Some(Model),
+        Basic,
+        "Speech to text",
+        "dictation microphone whisper transcription stt",
+        Group,
+    ),
+    setting(
+        "text-to-speech",
+        Some(Model),
+        Basic,
+        "Text to speech",
+        "read aloud voice tts elevenlabs",
+        Group,
+    ),
+    setting(
+        "model-profiles",
+        Some(Model),
+        Advanced,
+        "Model profiles",
+        "fast balanced smart private profile tier gateway local model map",
+        Group,
+    ),
+    setting(
+        "backup-model",
+        Some(Model),
+        Advanced,
+        "Backup model",
+        "fallback failover failure credit down",
+        Group,
+    ),
+    setting(
+        "images-and-voice",
+        Some(Model),
+        Advanced,
+        "Images and voice",
+        "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things",
+        Group,
+    ),
+    setting(
+        "defaults-for-every-chat",
+        Some(Model),
+        Advanced,
+        "Defaults for every chat",
+        "temperature top-p top_p max tokens reply length model parameters",
+        Group,
+    ),
+    setting(
+        "voice-conversation",
+        Some(Model),
+        Advanced,
+        "Voice conversation",
+        "pause silence turn hands-free call talk",
+        Group,
+    ),
+    setting(
+        "wake-word",
+        Some(Model),
+        Advanced,
+        "Wake word",
+        "hey cortex wake word hands-free always listening voice activation",
+        Group,
+    ),
+    setting(
+        "files",
+        Some(Privacy),
+        Basic,
+        "Files",
+        "edit files folders allow",
+        Group,
+    ),
+    setting(
+        "privacy-filter",
+        Some(Privacy),
+        Basic,
+        "Privacy filter",
+        "redact personal data pii",
+        Group,
+    ),
+    setting(
+        "your-data",
+        Some(Privacy),
+        Basic,
+        "Your data",
+        "export import backup delete history",
+        Action,
+    ),
+    setting(
+        "uploaded-files",
+        Some(Privacy),
+        Advanced,
+        "Uploaded files",
+        "files attachments images uploads remove search full library",
+        Group,
+    ),
+    setting(
+        "shared-links",
+        Some(Privacy),
+        Advanced,
+        "Shared links",
+        "share link network url stop sharing public page",
+        Group,
+    ),
+    setting(
+        "encrypt-data",
+        Some(Privacy),
+        Advanced,
+        "Encrypt data",
+        "encryption at rest encrypt security privacy keychain disk",
+        Group,
+    ),
+    setting(
+        "storage-and-backups",
+        Some(Privacy),
+        Advanced,
+        "Storage and backups",
+        "backup restore damaged files recently deleted trash",
+        Group,
+    ),
+    setting(
+        "new-chats-are-temporary",
+        Some(Privacy),
+        Advanced,
+        "New chats are temporary",
+        "temporary incognito history",
+        Switch { default: false },
+    ),
+    setting(
+        "terminal",
+        Some(Tools),
+        Advanced,
+        "Terminal",
+        "shell commands run bash",
+        Group,
+    ),
+    setting(
+        "computer-use",
+        Some(Tools),
+        Advanced,
+        "Computer use",
+        "screen mouse keyboard screenshot click",
+        Group,
+    ),
+    setting(
+        "always-allowed-tools",
+        Some(Tools),
+        Advanced,
+        "Always allowed tools",
+        "approve allow trust without asking permission tools",
+        Group,
+    ),
+    setting(
+        "open-links-in-app",
+        Some(Tools),
+        Advanced,
+        "Open links in Cortex’s browser",
+        "browser links integrated external open in app web page",
+        Switch { default: false },
+    ),
+    setting(
+        "semantic-search",
+        Some(Search),
+        Advanced,
+        "Semantic search",
+        "embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
+        Group,
+    ),
+    setting(
+        "document-extraction",
+        Some(Search),
+        Advanced,
+        "Document extraction",
+        "tika docling extraction ocr pdf documents parser engine",
+        Group,
+    ),
+    setting(
+        "agent-workbench",
+        Some(Agents),
+        Advanced,
+        "Agent workbench",
+        "workbench container podman sandbox run code python gpu",
+        Group,
+    ),
+    setting(
+        "vault",
+        Some(Agents),
+        Advanced,
+        "Vault",
+        "secrets tokens api keys passwords agents environment variables keychain",
+        Group,
+    ),
+    setting(
+        "web-search",
+        Some(Connections),
+        Advanced,
+        "Web search",
+        "searxng brave tavily engine internet",
+        Group,
+    ),
+    setting(
+        "mcp-servers",
+        Some(Connections),
+        Advanced,
+        "MCP servers",
+        "mcp connectors model context protocol",
+        Group,
+    ),
+    setting(
+        "openapi-servers",
+        Some(Connections),
+        Advanced,
+        "API tool servers (OpenAPI)",
+        "openapi swagger rest tools",
+        Group,
+    ),
+    setting(
+        "calendars-and-contacts",
+        Some(Connections),
+        Advanced,
+        "Calendars and contacts",
+        "calendar ics ical contacts vcard vcf google proton outlook icloud schedule agenda",
+        Group,
+    ),
+    setting(
+        "telegram",
+        Some(Connections),
+        Advanced,
+        "Telegram",
+        "telegram phone mobile bot channel message agent away remote",
+        Group,
+    ),
+    setting(
+        "slack",
+        Some(Connections),
+        Advanced,
+        "Slack",
+        "slack bot socket mode workspace channel message agent",
+        Group,
+    ),
+    setting(
+        "discord",
+        Some(Connections),
+        Advanced,
+        "Discord",
+        "discord bot server gateway channel direct message agent",
+        Group,
+    ),
+    setting(
+        "quick-ask-shortcut",
+        Some(Shortcuts),
+        Advanced,
+        "Quick ask shortcut",
+        "global hotkey quick ask bar",
+        Text { default: DEFAULT_SEARCH_SHORTCUT },
+    ),
+    setting(
+        "keyboard-shortcuts",
+        Some(Shortcuts),
+        Advanced,
+        "Keyboard shortcuts",
+        "hotkeys keys rebind",
+        Group,
+    ),
+    setting(
+        "vim-keys",
+        Some(Shortcuts),
+        Advanced,
+        "Vim keys",
+        "vim keybindings normal mode editor hjkl modal",
+        Switch { default: false },
+    ),
+    setting(
+        "dictation-anywhere",
+        Some(Shortcuts),
+        Advanced,
+        "Dictation anywhere",
+        "dictation hotkey shortcut system-wide global type speech any app whisper",
+        Group,
+    ),
+    setting(
+        "updates-and-diagnostics",
+        Some(Updates),
+        Advanced,
+        "Updates and diagnostics",
+        "privacy telemetry error reports crash updates diagnostics",
+        Group,
+    ),
+    setting(
+        "update-channel",
+        Some(Updates),
+        Advanced,
+        "Update channel",
+        "updates stable preview beta pre-release releases upgrade version",
+        Choice { options: &["stable", "preview"], default: None },
+    ),
+    setting(
+        "check-for-updates-at-start",
+        Some(Updates),
+        Advanced,
+        "Check for updates at start",
+        "update upgrade new version startup",
+        Switch { default: true },
+    ),
+    setting(
+        "activity-log",
+        Some(Updates),
+        Advanced,
+        "Activity log",
+        "audit log export tool calls approvals history csv",
+        Group,
+    ),
+    setting(
+        "reset",
+        Some(Updates),
+        Advanced,
+        "Reset",
+        "reset start over connectors tools configuration danger",
+        Action,
+    ),
+    setting(
+        "your-tools",
+        Some(Developer),
+        Advanced,
+        "Your tools",
+        "custom tools python javascript script",
+        Group,
+    ),
+    setting(
+        "functions",
+        Some(Developer),
+        Advanced,
+        "Functions",
+        "functions filters pipes inlet outlet redact block pii model from code",
+        Group,
+    ),
+    setting(
+        "hooks",
+        Some(Developer),
+        Advanced,
+        "Hooks",
+        "hooks before after tool call command script block turn end",
+        Group,
+    ),
+    setting(
+        "local-api",
+        Some(Developer),
+        Advanced,
+        "Local API",
+        "openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet",
+        Group,
+    ),
+    setting(
+        "acp-agents",
+        Some(Developer),
+        Advanced,
+        "ACP agents",
+        "acp agent client protocol zed claude code codex gemini goose coding agents",
+        Group,
+    ),
+    setting(
+        "import-coding-sessions",
+        Some(Developer),
+        Advanced,
+        "Import coding sessions",
+        "claude code codex import sessions coding agents",
+        Action,
+    ),
+    // A control of the dialog itself, at the foot of its navigation, not of a section.
+    setting(
+        "show-advanced-options",
+        None,
+        Basic,
+        "Show advanced options",
+        "advanced expert more options simple basic mode",
+        Switch { default: false },
     ),
 ];
 
@@ -647,21 +713,31 @@ mod tests {
     fn every_setting_has_a_declared_section() {
         let sections: Vec<_> = SCHEMA.sections.iter().map(|s| s.id).collect();
         for s in SCHEMA.settings {
-            assert!(
-                sections.contains(&s.section),
-                "{} has an undeclared section",
-                s.id
-            );
+            if let Some(section) = s.section {
+                assert!(
+                    sections.contains(&section),
+                    "{} has an undeclared section",
+                    s.id
+                );
+            }
         }
         // And every section shows something.
         for section in &sections {
             assert!(
-                SCHEMA.settings.iter().any(|s| s.section == *section),
+                SCHEMA.settings.iter().any(|s| s.section == Some(*section)),
                 "{section:?} has no settings"
             );
         }
-        let unique: HashSet<_> = sections.iter().map(|s| format!("{s:?}")).collect();
+        let unique: HashSet<_> = sections.iter().collect();
         assert_eq!(unique.len(), sections.len(), "a section is declared twice");
+        // Only the switch at the foot of the navigation belongs to no section.
+        let loose: Vec<_> = SCHEMA
+            .settings
+            .iter()
+            .filter(|s| s.section.is_none())
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(loose, ["show-advanced-options"]);
     }
 
     #[test]
@@ -747,17 +823,74 @@ mod tests {
         assert_eq!(options, names);
     }
 
+    /// The canonical vision: Básico has four sections (Perfil, Aparência, Modelo, Privacidade e
+    /// permissões); everything else is advanced.
+    #[test]
+    fn the_basic_sections_are_the_four_of_the_canonical_vision() {
+        let basic: Vec<_> = SCHEMA
+            .sections
+            .iter()
+            .filter(|s| s.level == Basic)
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(basic, [Profile, Appearance, Model, Privacy]);
+        // In the navigation's order: the basic sections first, under no heading.
+        let first_advanced = SCHEMA
+            .sections
+            .iter()
+            .position(|s| s.level == Advanced)
+            .unwrap();
+        assert_eq!(first_advanced, basic.len());
+        for s in SCHEMA.sections {
+            assert_eq!(s.group.is_empty(), s.level == Basic, "{:?}'s heading", s.id);
+        }
+    }
+
     /// Report 04 §3.5: Básico holds about fifteen settings. A change to the split is deliberate.
     #[test]
-    fn the_basic_level_holds_fourteen_settings() {
+    fn the_basic_level_holds_fifteen_settings() {
         let basic: Vec<_> = SCHEMA
             .settings
             .iter()
             .filter(|s| s.level == Basic)
             .map(|s| s.id)
             .collect();
-        assert_eq!(basic.len(), 14, "{basic:?}");
+        assert_eq!(
+            basic,
+            [
+                "your-profile",
+                "notify-when-a-reply-is-ready",
+                "launch-at-startup",
+                "language",
+                "theme",
+                "readability",
+                "accent-colour",
+                "providers-and-api-keys",
+                "built-in-models",
+                "speech-to-text",
+                "text-to-speech",
+                "files",
+                "privacy-filter",
+                "your-data",
+                "show-advanced-options",
+            ]
+        );
         assert_eq!(find("model-profiles").level, Advanced);
+        // Voice is inside Model (decision B8).
+        assert_eq!(find("speech-to-text").section, Some(Model));
+        assert_eq!(find("text-to-speech").section, Some(Model));
+    }
+
+    /// A basic setting in an advanced section could only be reached through the search.
+    #[test]
+    fn advanced_sections_hold_only_advanced_settings() {
+        for s in SCHEMA.settings {
+            let Some(section) = s.section else { continue };
+            let def = SCHEMA.sections.iter().find(|d| d.id == section).unwrap();
+            if def.level == Advanced {
+                assert_eq!(s.level, Advanced, "{} is basic in {section:?}", s.id);
+            }
+        }
     }
 
     /// Writes the window's copy of the schema for `scripts/generate-types.sh`, beside the ts-rs
@@ -772,10 +905,19 @@ mod tests {
         let dir = std::path::Path::new(&dir).join("schema");
         std::fs::create_dir_all(&dir).unwrap();
         let json = serde_json::to_string_pretty(&SCHEMA).unwrap();
+        // The ids as a type, so the window's maps keyed by setting are checked to be complete.
+        let ids: Vec<String> = SCHEMA
+            .settings
+            .iter()
+            .map(|s| format!("\n  | \"{}\"", s.id))
+            .collect();
         let ts = format!(
             "// Generated by scripts/generate-types.sh from src-tauri/src/settings/schema.rs; do not edit.\n\n\
              import type {{ SettingsSchema }} from './ipc';\n\n\
+             /** Every setting's id. */\n\
+             export type SettingId ={};\n\n\
              export const SETTINGS_SCHEMA: SettingsSchema = {};\n",
+            ids.concat(),
             unquote_keys(&json)
         );
         std::fs::write(dir.join("settings.ts"), ts).unwrap();
