@@ -21,7 +21,7 @@ English in the code) is closed for the editor's own strings by this change.
   edited document back into Markdown; the store, the envelope, the export and the model's
   targeted edits (R1.5) keep working on Markdown, unchanged. A round-trip test fixes which
   Markdown survives as written and which is normalised (for example `_x_` becomes `*x*`), and the
-  editor warns before editing a document whose structure it would change (raw HTML, footnotes).
+  editor warns before editing a document whose structure it would change (raw HTML).
 - **Saving makes one version by the person.** "Save" (or Ctrl+S) saves the Markdown through the
   existing `chat_save_canvas` command: one new version, author "user", seen by the model on its
   next reply. Nothing is saved when nothing changed.
@@ -66,7 +66,7 @@ capability; the store and canvas-edit requirements are unchanged).
 - Collaborative editing, comments, suggestions, track changes; anything from Tiptap Pro.
 - Editing sheets, code, diagrams or apps with formatting (they keep their views).
 - "Pedir alteração" on a selection and editing the title in the header (report 09 §9.3).
-- Images inserted from files, embeds, math editing, footnotes: the editor keeps images and
-  math that are already in the Markdown as they are but offers no way to add them.
+- Images inserted from files, embeds, math editing, footnotes: the editor keeps images, math
+  and footnote marks that are already in the Markdown but offers no way to add them.
 - Word and PDF export (R2.15) and slides (R2.16).
 - Simple/advanced split: the editor has no options, so nothing is hidden.

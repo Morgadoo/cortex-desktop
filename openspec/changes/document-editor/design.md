@@ -66,7 +66,7 @@ contacts a server the person did not choose.
 Why a frame rather than Tiptap in the page: the document is model output; ProseMirror builds
 DOM from it. In the frame, nothing it builds can reach the app's IPC, and the page keeps the
 rule that model output reaches the page only through `ui/markdown.ts`. It also keeps Tiptap's
-~350 KiB out of the main bundle (report 09 §9.4: renderers load on demand, inside the frame).
+~500 KiB out of the main bundle (report 09 §9.4: renderers load on demand, inside the frame).
 
 The frame and its policy move with the diagram frame into a new module
 `toolkit/canvas/frames.rs` (layer 1, `toolkit`), because `canvas.rs` is at 760 of the 800 lines
@@ -118,7 +118,8 @@ current version, not in review) switch the panel to edit mode: the header keeps 
 version and shows View/Source, **Cancel** and **Save** instead of Export; the body is the
 toolbar and the frame. View/Source in edit mode switches between the formatted editor and a
 Markdown text area with the existing Markdown toolbar (`ui/mdformat.ts`) and "Improve writing";
-both edit one draft held by the page (`DocumentDraft`), so switching keeps the edits. The card's
+both edit one draft held by the page (`DocumentDraft`, `canvas/editor/draft.ts`), so switching
+keeps the edits. The card's
 "Edit" opens the panel in edit mode; with no panel (no chat on screen) it falls back to the
 existing Markdown modal.
 
@@ -153,12 +154,16 @@ the table, reference links → inline links, list numbering rewritten from the s
 blank lines collapsed, trailing spaces trimmed except hard breaks, characters that would read as
 Markdown escaped.
 
-Not kept: raw HTML (becomes visible text), footnotes, link reference definitions without a
-use, HTML comments. Rather than list every case, `lossless(original)` compares the structure:
-it renders the original and its round trip to HTML with `marked` (the same parser
-`@tiptap/markdown` uses) and compares them after collapsing whitespace. When they differ, the
-editor shows a notice above the toolbar: "Some parts of this document (such as HTML or
-footnotes) change when edited here. To keep them, edit the source." with a button to Source; the
+Kept as text, as the app shows them today: footnote marks and definitions (`[^1]`, escaped as
+`\[^1\]`), display math (`$$…$$`). Loose lists (blank lines between items) become tight.
+
+Not kept: raw HTML and HTML comments (they become visible text), link reference definitions
+without a use, `javascript:` links. Rather than list every case, `lossless(original)` compares
+the structure: it renders the original and its round trip to HTML with `marked` (the same
+parser `@tiptap/markdown` uses, with its plain lexer) and compares them after collapsing
+whitespace and list looseness. When they differ, the editor shows a notice above the toolbar:
+"Some parts of this document, such as HTML, change when edited here. To keep them, edit the
+source." with a button to Source; the
 person can still edit. Because Save does nothing when nothing changed, a lossy document is only
 rewritten when the person saves an edit.
 
@@ -167,7 +172,9 @@ rewritten when the person saves an edit.
 The toolbar labels and titles, Edit/Save/Cancel, the link popover, the notice, the discard
 question and the toasts are written as whole sentences in the page and collected by
 `node scripts/ui-strings.mjs`; their translations go in `src-tauri/i18n/{pt,es,fr,de,ar}.json`
-(pt-PT with "tu"). The frame shows no interface text of its own (an empty document shows an
+(pt-PT with "tu"). Command ids are kebab-case (`add-row`) and `scripts/ui-strings.mjs` treats
+Tiptap's `isActive('bulletList')` and `mailto:` addresses as code, so none of them enter the
+catalog. The frame shows no interface text of its own (an empty document shows an
 empty line, no placeholder), so nothing in it needs translating. Arabic sets `dir="rtl"` in the
 frame.
 
@@ -175,14 +182,17 @@ frame.
 
 - `canvas/editor/markdown.test.ts`: a rich sample (every construct in D5) survives the round
   trip with its structure (`lossless` true, and specific lines checked), the documented
-  normalisations happen, a second round trip is stable, front matter is kept byte for byte, and
-  HTML and footnotes make `lossless` false.
+  normalisations happen, a second round trip is stable, front matter is kept byte for byte, raw
+  HTML and comments make `lossless` false, footnotes and display math stay as text.
 - `canvas/editor/commands.test.ts`: on a headless Tiptap editor (Tiptap 3 runs without a
   window when its content is JSON and `element` is null), each toolbar command produces the
   Markdown it should (bold → `**x**`, heading 2 → `## x`, lists, quote, code block, link, table)
-  and its active state reads back.
-- `canvas/document-editor.test.ts` (the draft, no DOM): Save calls the save function once with
-  the draft and the title, does nothing when unchanged, and reports a newer version.
+  and its active state reads back (undo and redo need a mounted view: tried in the app); the
+  protocol drops unsafe links, unknown commands, other keys and non-colour theme values.
+- `canvas/editor/draft.test.ts` (`DocumentDraft`, in `editor/draft.ts` so it needs no DOM):
+  Save calls the save function once with the draft, does nothing when unchanged (also when the
+  draft is only the editor's normalisation of it), reports a newer version, ignores a second
+  save while one runs.
 - Rust (`toolkit/canvas/tests.rs`): `/_editor` is served with its closed policy and loads
   `/_vendor/editor.js`; `serve_library("editor.js")` serves a bundle starting with
   `var cortexEditor=`.
@@ -207,8 +217,8 @@ sandboxed, network-less frame described in D2.
 - **Normalisation on save** rewrites the spelling of the whole document the first time a person
   saves from the editor; the model's next targeted edits anchor on the new text, which it sees
   in its prompt. Mitigated by the lossless check and by never saving an unchanged draft.
-- **Bundle size**: `vendor/editor.js` adds about 350–450 KiB minified to the app (recorded in
-  tasks after the build); it is loaded only when editing.
+- **Bundle size**: `vendor/editor.js` is 517 KiB minified (163 KiB gzip), Tiptap, ProseMirror,
+  `marked` 17 and `linkifyjs`; it is loaded only when editing, and the main bundle does not grow.
 - **A frame reload loses the undo history** (tab switch, split); the text is kept (D4).
 
 ## Migration Plan

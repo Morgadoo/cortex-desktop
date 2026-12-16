@@ -23,7 +23,7 @@ The editor SHALL load the document from its Markdown and SHALL save Markdown; a 
 - **THEN** the saved Markdown renders to the same structure as before plus that change
 
 ### Requirement: The editor warns before changing parts it cannot keep
-The editor SHALL warn, before any edit, when the document holds parts it would change (such as raw HTML or footnotes), and SHALL let the person edit the Markdown source instead.
+The editor SHALL warn, before any edit, when the document holds parts it would change (such as raw HTML), and SHALL let the person edit the Markdown source instead.
 
 #### Scenario: A document with raw HTML
 - **WHEN** a document containing an HTML tag is opened in the editor
