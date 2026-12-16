@@ -1,0 +1,92 @@
+# onboarding/welcome Specification
+
+## Purpose
+
+Defines the first-run welcome: when it shows, its four steps, skipping and going back, what it stores, how a provider key is checked, and how to open it again.
+
+## Requirements
+
+### Requirement: The welcome shows only on a fresh profile
+The app SHALL open the welcome at startup when it has never been finished or skipped and no provider is set up (ready, with a saved key, or enabled), or when it was interrupted by a reload it caused; otherwise it SHALL NOT open by itself.
+
+#### Scenario: A new installation
+- **WHEN** the app starts with no provider set up and the welcome never finished
+- **THEN** the welcome opens at step 1
+
+#### Scenario: An installation with a provider
+- **WHEN** the app starts with a provider set up and the welcome never finished
+- **THEN** the welcome does not open
+
+#### Scenario: Finished or skipped
+- **WHEN** the welcome was finished or skipped and the app starts with no provider set up
+- **THEN** the welcome does not open
+
+#### Scenario: Language changed during the welcome
+- **WHEN** the language is changed in step 3 and the window reloads
+- **THEN** the welcome reopens at step 4, even though a provider is now set up
+
+### Requirement: Four steps in order
+The welcome SHALL have four steps in this order: where you work (personal, work or study), connect a service, your profile (name and interface language), and "almost ready" with an "I'm a programmer" switch and a button to the first chat.
+
+#### Scenario: Going forward
+- **WHEN** the user continues from each step
+- **THEN** the steps show in the order place, service, profile, ready, and continuing from ready finishes the welcome and opens a new chat with the message box focused
+
+### Requirement: Every step can be skipped and undone
+Each step SHALL offer Skip, which moves on without saving that step; "Skip setup" SHALL end the welcome at once; Back and Escape SHALL go to the previous step, and Escape on the first step SHALL end it like "Skip setup". Skipping the whole welcome SHALL count as finishing it.
+
+#### Scenario: Skip one step
+- **WHEN** the user presses Skip on the service step
+- **THEN** the profile step shows and no provider is saved
+
+#### Scenario: Skip setup
+- **WHEN** the user presses "Skip setup" on any step
+- **THEN** the welcome closes and does not open again at the next start
+
+#### Scenario: Escape
+- **WHEN** the user presses Escape on step 3
+- **THEN** step 2 shows
+
+### Requirement: The welcome stores its choices
+The welcome SHALL store the place chosen in step 1 (used only to choose the home screen's suggestions) and the "I'm a programmer" switch of step 4, on this device; the name SHALL be saved to the profile and the language to the interface language setting.
+
+#### Scenario: Place changes suggestions
+- **WHEN** the user picks Study in step 1
+- **THEN** the home screen's first suggestion is about studying
+
+#### Scenario: Programmer stored
+- **WHEN** the user turns on "I'm a programmer" and starts the first chat
+- **THEN** the stored programmer preference is on
+
+### Requirement: A pasted key is checked before it is saved
+In the service step, the app SHALL check a pasted key with the chosen provider's token-free credential check before saving it, SHALL save the key and enable the provider only when the provider accepts it, and SHALL otherwise show a message that says whether the key was refused, the service could not be reached, or the service failed, together with where to get a key. The welcome SHALL offer only providers whose key can be checked this way.
+
+#### Scenario: A refused key
+- **WHEN** the user pastes a key the provider answers with 401 or 403
+- **THEN** the message says the service refused the key, nothing is saved, and the step stays open
+
+#### Scenario: A valid key
+- **WHEN** the provider accepts the key
+- **THEN** the key is saved to the keychain, the provider is enabled, the models reload and the next step shows
+
+#### Scenario: No key
+- **WHEN** the user presses "Check and continue" with the field empty
+- **THEN** the message asks for the key and no request is sent
+
+#### Scenario: On this computer
+- **WHEN** the user chooses "On this computer"
+- **THEN** the built-in models' download list is shown and no key is asked
+
+### Requirement: The welcome is keyboard usable
+The welcome SHALL move focus to the first control of each step, keep Tab within the dialog, let arrow keys move between the options of a choice, and let Enter in the key field run the check.
+
+#### Scenario: Keyboard only
+- **WHEN** the user completes the welcome with Tab, arrow keys, Space and Enter only
+- **THEN** every step can be completed or skipped
+
+### Requirement: The welcome can be opened again
+Settings → Providers & models SHALL offer "Set up again", shown with "Mostrar opções avançadas" on, which closes Settings and opens the welcome at step 1.
+
+#### Scenario: Reopen
+- **WHEN** the user presses "Set up again"
+- **THEN** the welcome opens at step 1, and finishing or skipping it leaves it closed at the next start

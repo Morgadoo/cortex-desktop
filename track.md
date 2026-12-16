@@ -19,7 +19,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
 | ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
 | ⏳ | **R1.2 cache do estado do turno** | branch `feat/turn-state-cache` | Em implementação; meta: 0 leituras num turno sem mudanças, p95 ≤ 2,5 ms. |
-| ⏳ | **R2.1 esquema das definições, R2.5 lista de modelos, R2.13 cabeçalho dos artefactos, R2.15 exportar Word e PDF** | branches `feat/<nome>` | Em implementação. |
+| ⏳ | **R2.2 Básico e Avançado, R2.14 editor de documentos, R2.15 exportar Word e PDF** | branches `feat/<nome>` | Em implementação ou revisão. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
@@ -59,6 +59,10 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | **R1.3 streaming incremental** (fotograma 12 → 1 ms p95; barra lateral 1001 → 1 redesenho) | PR #37 |
 | 2026-12-16 | **R2.4 perfis de modelo** (Rápido, Equilibrado, Inteligente, Privado) | PR #38 |
 | 2026-12-16 | **R2.11 armazém de artefactos**, cifrado por defeito (B5) | PR #39 |
+| 2026-12-16 | **R2.5 lista completa de modelos** | PR #41 |
+| 2026-12-16 | **R2.1 esquema das definições** | PR #42 |
+| 2026-12-16 | **R2.13 cabeçalho comum dos artefactos**, Aceitar e Desfazer; diagramas, código e imagens como artefactos | PR #43 |
+| 2026-12-16 | **R2.9 boas-vindas em 4 passos** (chave validada sem gastar tokens) | PR #44 |
 
 ## Bloqueado ou à espera
 
@@ -135,6 +139,9 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **R2.11, a saber:** o armazém de artefactos é sempre cifrado (B5), mesmo com o interruptor global desligado; a app cria a chave no porta-chaves do sistema no primeiro arranque (já criou uma neste PC). Desligar o interruptor já não apaga a chave. Os blobs têm o nome do hash simples (não com chave, como dizia D7): quem tiver a pasta consegue confirmar se lá está um ficheiro que já conhece, mas não lê conteúdos.
 - **Teste instável:** `script_tools::tests::an_unreadable_record_takes_no_tool_for_never_signed` falhou uma vez com o PC carregado e passa sozinho. Investigar.
 - **Dependências do `npm`:** depois de fundir algo que mexe no `package.json`, correr `npm ci --ignore-scripts` no checkout principal antes de copiar `node_modules` para worktrees novas.
+
+- **Artefactos de teste no armazém:** os testes na app deixam documentos no armazém (`chat/artifact-store`), porque apagar um chat não apaga os seus artefactos (relatório 09 §9.1) e ainda não há forma de apagar artefactos. O dono não criou nenhum; limpar a pasta quando houver "apagar artefacto" ou no fim da R2.
+- **Conflitos nas traduções:** os ficheiros `src-tauri/i18n/*.json` entram em conflito em quase todos os rebases; há um script que junta por chave e mantém os valores do `master` (indentação de um espaço). Depois tirar as chaves que já não estão no `catalog.json`.
 
 ## Perguntas em aberto
 
