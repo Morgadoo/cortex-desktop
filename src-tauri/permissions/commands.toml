@@ -65,6 +65,7 @@ commands.allow = [
   "chat_playable_video",
   "chat_read_spreadsheet",
   "chat_read_video",
+  "chat_restore_canvas",
   "chat_save_canvas",
   "chat_save_output",
   "chat_set_image_server",

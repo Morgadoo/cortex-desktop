@@ -543,3 +543,190 @@ fn old_canvas_files_are_ignored() {
         "left as it was"
     );
 }
+
+#[test]
+fn a_diagram_is_stored_as_mermaid() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = write_kind(
+        dir.path(),
+        "conv",
+        None,
+        Some("Flow"),
+        "graph TD\n  A --> B",
+        "assistant",
+        Some("diagram"),
+    )
+    .unwrap();
+    assert_eq!(c.kind, "diagram");
+    let e = stored(dir.path(), &c.id);
+    assert_eq!(e.artifact_type, ArtifactType::Diagram);
+    assert_eq!(e.source.path.as_str(), "source/diagram.mmd");
+    assert_eq!(e.source.format.as_str(), "mermaid");
+    assert_eq!(e.source.media_type.as_str(), "text/vnd.mermaid");
+    // Edited like a document, one version per call.
+    edit(dir.path(), "conv", &c.id, None, &[replace("B", "C")]).unwrap();
+    let after = load(dir.path(), &c.id).unwrap();
+    assert_eq!(after.versions.len(), 2);
+    assert_eq!(after.content(), "graph TD\n  A --> C");
+    assert!(list_for(dir.path(), "conv")
+        .iter()
+        .any(|c| c.kind == "diagram"));
+}
+
+#[test]
+fn a_code_file_takes_its_language_extension() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = write_code(
+        dir.path(),
+        "conv",
+        None,
+        Some("Fizz"),
+        "print('fizz')",
+        "assistant",
+        Some("code"),
+        Some("Python"),
+    )
+    .unwrap();
+    assert_eq!(c.kind, "code");
+    assert_eq!(c.language, "python");
+    let e = stored(dir.path(), &c.id);
+    assert_eq!(e.artifact_type, ArtifactType::Code);
+    assert_eq!(e.source.path.as_str(), "source/code.py");
+    // A rewrite keeps the language; an unknown one is plain text.
+    let again = write(
+        dir.path(),
+        "conv",
+        Some(&c.id),
+        None,
+        "print(1)",
+        "assistant",
+    )
+    .unwrap();
+    assert_eq!(again.language, "python");
+    assert_eq!(
+        stored(dir.path(), &c.id).source.path.as_str(),
+        "source/code.py"
+    );
+    let other = write_code(
+        dir.path(),
+        "conv",
+        None,
+        None,
+        "x",
+        "assistant",
+        Some("code"),
+        Some("!!"),
+    )
+    .unwrap();
+    assert_eq!(other.language, "");
+    assert_eq!(
+        stored(dir.path(), &other.id).source.path.as_str(),
+        "source/code.txt"
+    );
+}
+
+#[test]
+fn undo_adds_a_version_equal_to_the_previous() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = write(dir.path(), "conv", None, None, "# Plan\nMonday.", "user").unwrap();
+    edit(
+        dir.path(),
+        "conv",
+        &c.id,
+        None,
+        &[replace("Monday", "Tuesday")],
+    )
+    .unwrap();
+    let undone = restore(dir.path(), &c.id, 1).unwrap();
+    assert_eq!(undone.versions.len(), 3);
+    assert_eq!(undone.content(), "# Plan\nMonday.");
+    assert_eq!(undone.versions[2].author, "user");
+    // The model's version stays in the history.
+    assert_eq!(undone.versions[1].content, "# Plan\nTuesday.");
+    assert_eq!(undone.versions[1].author, "assistant");
+    let e = stored(dir.path(), &c.id);
+    assert_eq!(e.versions[2].content_hash, e.versions[0].content_hash);
+    // Restoring the current version adds nothing; one that does not exist is an error.
+    assert_eq!(restore(dir.path(), &c.id, 3).unwrap().versions.len(), 3);
+    assert!(restore(dir.path(), &c.id, 9).is_err());
+    assert!(restore(dir.path(), &c.id, 0).is_err());
+}
+
+#[test]
+fn accepting_keeps_the_model_version() {
+    // Accepting saves nothing: the model's version is already the current one.
+    let dir = tempfile::tempdir().unwrap();
+    let c = write(dir.path(), "conv", None, None, "One.", "user").unwrap();
+    edit(dir.path(), "conv", &c.id, None, &[replace("One", "Two")]).unwrap();
+    let now = load(dir.path(), &c.id).unwrap();
+    assert_eq!(now.versions.len(), 2);
+    assert_eq!(now.content(), "Two.");
+    assert_eq!(now.versions[1].author, "assistant");
+}
+
+/// A tiny PNG's first bytes: enough for the type, not a real picture.
+const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 13, 10, 26, 10, 0, 1, 2, 3];
+
+#[test]
+fn an_image_artifact_is_served_by_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = create_image(dir.path(), "conv", "A red fox", "png", PNG.to_vec()).unwrap();
+    assert_eq!(image.kind, "image");
+    assert_eq!(image.title, "A red fox");
+    assert_eq!(image.content(), "image.png");
+    let e = stored(dir.path(), &image.id);
+    assert_eq!(e.artifact_type, ArtifactType::Image);
+    assert_eq!(e.source.media_type.as_str(), "image/png");
+    assert_eq!(e.provenance.ai_generated, AiGenerated::Generated);
+    for path in [format!("/{}/", image.id), format!("/{}/1", image.id)] {
+        let served = serve(dir.path(), &path);
+        assert_eq!(served.status(), 200, "{path}");
+        assert_eq!(served.headers()["Content-Type"], "image/png");
+        assert_eq!(served.body().as_slice(), PNG);
+    }
+    assert_eq!(serve(dir.path(), &format!("/{}/2", image.id)).status(), 404);
+    assert_eq!(serve(dir.path(), &format!("/{}/x", image.id)).status(), 404);
+    // Not text: no rewrite or edit, and the prompt names it without its file.
+    assert!(write(dir.path(), "conv", Some(&image.id), None, "x", "assistant").is_err());
+    assert!(prompt(&list_for(dir.path(), "conv"))
+        .unwrap()
+        .contains("(image)"));
+    assert!(create_image(dir.path(), "conv", "x", "exe", PNG.to_vec()).is_err());
+}
+
+#[test]
+fn restoring_an_image_is_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = create_image(dir.path(), "conv", "Fox", "png", PNG.to_vec()).unwrap();
+    // A second version, as a later edit would save it, then back to the first.
+    let store = ArtifactStore::local(dir.path());
+    let e = stored(dir.path(), &image.id);
+    let mut other = PNG.to_vec();
+    other.push(9);
+    store
+        .save(
+            &e.id,
+            Save {
+                source: e.source.clone(),
+                files: vec![ContentFile {
+                    path: e.source.path.clone().into(),
+                    media_type: e.source.media_type.clone(),
+                    bytes: other,
+                }],
+                author: stored::actor("assistant"),
+                message: None,
+                title: None,
+            },
+        )
+        .unwrap();
+    let back = restore(dir.path(), &image.id, 1).unwrap();
+    assert_eq!(back.versions.len(), 3);
+    assert_eq!(version_file(dir.path(), &image.id, None).unwrap().1, PNG);
+    assert_eq!(
+        version_file(dir.path(), &image.id, Some(2))
+            .unwrap()
+            .1
+            .len(),
+        PNG.len() + 1
+    );
+}

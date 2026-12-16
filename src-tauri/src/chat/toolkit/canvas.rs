@@ -17,13 +17,13 @@ use chrono::{DateTime, Utc};
 use cortex_artifacts::{AiGenerated, Envelope, LocalId, Origin, Uuid7};
 use serde::{Deserialize, Serialize};
 
-use crate::chat::artifacts::{ArtifactStore, Create, Save};
+use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Save};
 use crate::chat::toolkit::canvas_edits::{self, Edit};
 use crate::support::error::StoreError;
 
 mod stored;
 pub(in crate::chat) use stored::kind_of;
-use stored::{actor, canvas_of, content_files, type_of, Depth};
+use stored::{actor, canvas_of, content_files, language_of, type_of, Depth};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -40,10 +40,14 @@ pub struct Canvas {
     pub id: String,
     pub conversation_id: String,
     pub title: String,
-    /// `document` (Markdown), `app` (a self-contained HTML page run in a sandbox) or `sheet`
-    /// (a table, as CSV).
+    /// `document` (Markdown), `app` (a self-contained HTML page run in a sandbox), `sheet`
+    /// (a table, as CSV), `diagram` (Mermaid), `code` (one source file) or `image` (whose
+    /// versions' content is the file name; the bytes are served by the app protocol).
     #[serde(default = "document_kind")]
     pub kind: String,
+    /// A code file's language (`python`); empty for other kinds and for plain text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub language: String,
     pub versions: Vec<Version>,
 }
 
@@ -372,7 +376,42 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
         .split_once('/')
         .map(|(_, rest)| rest.split(['?', '#']).next().unwrap_or_default())
         .unwrap_or_default();
-    match load(config_dir, id) {
+    match load_to(config_dir, id, Depth::Head) {
+        // An image: `/<id>/` is the current version, `/<id>/<n>` version n.
+        Ok(canvas) if canvas.kind == "image" => {
+            let number = if file.is_empty() {
+                None
+            } else {
+                match file.parse::<usize>() {
+                    Ok(n) => Some(n),
+                    Err(_) => {
+                        return builder
+                            .status(404)
+                            .header("Content-Type", "text/plain")
+                            .body(b"No such version".to_vec())
+                            .unwrap_or_default()
+                    }
+                }
+            };
+            match version_file(config_dir, id, number) {
+                Ok((name, bytes)) => builder
+                    .status(200)
+                    .header(
+                        "Content-Type",
+                        stored::image_media_type(name.rsplit('.').next().unwrap_or_default())
+                            .unwrap_or("application/octet-stream"),
+                    )
+                    .header("Content-Security-Policy", "default-src 'none'")
+                    .header("Cache-Control", "no-store")
+                    .body(bytes)
+                    .unwrap_or_default(),
+                Err(_) => builder
+                    .status(404)
+                    .header("Content-Type", "text/plain")
+                    .body(b"No such version".to_vec())
+                    .unwrap_or_default(),
+            }
+        }
         Ok(canvas) if canvas.kind == "app" => {
             let (body, kind) = match app_files(canvas.content()) {
                 Some(files) => {
@@ -523,6 +562,31 @@ pub(in crate::chat) fn write_kind(
     author: &str,
     kind: Option<&str>,
 ) -> Result<Canvas, ChatError> {
+    write_code(
+        config_dir,
+        conversation_id,
+        id,
+        title,
+        content,
+        author,
+        kind,
+        None,
+    )
+}
+
+/// [`write_kind`] with the language of a code file (`python`), which names its extension. An
+/// existing code file keeps its language.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::chat) fn write_code(
+    config_dir: &Path,
+    conversation_id: &str,
+    id: Option<&str>,
+    title: Option<&str>,
+    content: &str,
+    author: &str,
+    kind: Option<&str>,
+    language: Option<&str>,
+) -> Result<Canvas, ChatError> {
     let store = ArtifactStore::local(config_dir);
     let title = title
         .map(str::trim)
@@ -542,7 +606,12 @@ pub(in crate::chat) fn write_kind(
                 ));
             }
             let kind = kind_of(existing.artifact_type).unwrap_or("document");
-            let (source, files) = content_files(kind, content)?;
+            let language = language_of(&existing);
+            let (source, files) = content_files(
+                kind,
+                content,
+                Some(language.as_str()).filter(|l| !l.is_empty()),
+            )?;
             let save = Save {
                 source,
                 files,
@@ -555,7 +624,7 @@ pub(in crate::chat) fn write_kind(
         None => {
             let artifact_type = type_of(kind.unwrap_or("document"));
             let kind = kind_of(artifact_type).unwrap_or("document");
-            let (source, files) = content_files(kind, content)?;
+            let (source, files) = content_files(kind, content, language)?;
             let title = title.unwrap_or_else(|| {
                 content
                     .lines()
@@ -661,6 +730,140 @@ pub(in crate::chat) fn edit(
     )
 }
 
+/// Makes version `number` (1 for the first) current again by saving its files as a new version
+/// by the person: the review's "Undo" and the history's "Restore". Every version is kept, the one
+/// it replaces included. Restoring the current version adds nothing.
+pub(in crate::chat) fn restore(
+    config_dir: &Path,
+    id: &str,
+    number: usize,
+) -> Result<Canvas, ChatError> {
+    let store = ArtifactStore::local(config_dir);
+    let existing = envelope(&store, id)?;
+    let version = number
+        .checked_sub(1)
+        .and_then(|i| existing.versions.get(i))
+        .ok_or_else(|| ChatError::Invalid(format!("This canvas has no version {number}.")))?;
+    let files: Vec<ContentFile> = store
+        .files(version)?
+        .into_iter()
+        .map(|(path, bytes)| ContentFile {
+            media_type: stored::media_type(path.as_str()),
+            path,
+            bytes,
+        })
+        .collect();
+    // The entry file of that version: the current one when it is still there, else its first.
+    let mut source = existing.source.clone();
+    if !files
+        .iter()
+        .any(|f| f.path.as_str() == source.path.as_str())
+    {
+        let first = files
+            .iter()
+            .find(|f| f.path.as_str().starts_with("source/"))
+            .ok_or_else(|| no_canvas(id))?;
+        source.path = first
+            .path
+            .as_str()
+            .try_into()
+            .map_err(ChatError::internal)?;
+        source.media_type = first.media_type.clone();
+    }
+    let save = Save {
+        source,
+        files,
+        author: actor("user"),
+        message: Some(format!("Restored version {number}")),
+        title: None,
+    };
+    let (envelope, _) = store.save(&existing.id, save)?;
+    canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(id))?
+}
+
+/// Saves a generated image as a new image artifact of the conversation, titled `title`. The
+/// image's bytes are its only file; `extension` is the one `generate_image` gave it.
+pub(in crate::chat) fn create_image(
+    config_dir: &Path,
+    conversation_id: &str,
+    title: &str,
+    extension: &str,
+    bytes: Vec<u8>,
+) -> Result<Canvas, ChatError> {
+    let media = stored::image_media_type(extension)
+        .ok_or_else(|| ChatError::Invalid(format!("`{extension}` is not an image format.")))?;
+    let path = format!("source/image.{extension}");
+    let media_type = stored::media_type(&path);
+    let source = cortex_artifacts::Source {
+        path: path.as_str().try_into().map_err(ChatError::internal)?,
+        format: cortex_artifacts::Slug::try_from(extension).map_err(ChatError::internal)?,
+        media_type: cortex_artifacts::MediaType::try_from(media).map_err(ChatError::internal)?,
+        encoding: None,
+    };
+    let chat_id = LocalId::try_from(conversation_id)
+        .map_err(|_| ChatError::Invalid(format!("invalid conversation id `{conversation_id}`")))?;
+    let title = crate::support::text::clip(title.trim(), 80);
+    let store = ArtifactStore::local(config_dir);
+    let envelope = store.create(Create {
+        artifact_type: cortex_artifacts::ArtifactType::Image,
+        title: if title.is_empty() {
+            "Image".into()
+        } else {
+            title
+        },
+        files: vec![ContentFile {
+            path: source.path.clone().into(),
+            media_type,
+            bytes,
+        }],
+        source,
+        author: actor("assistant"),
+        ai_generated: AiGenerated::Generated,
+        origin: Some(Origin {
+            chat_id: Some(chat_id),
+            ..Origin::default()
+        }),
+    })?;
+    crate::chat::traces::track(config_dir, "image", &envelope.id.to_string());
+    let id = envelope.id.to_string();
+    canvas_of(&store, &envelope, Depth::Head).ok_or_else(|| no_canvas(&id))?
+}
+
+/// The entry file of version `number` (the current one when `None`): its name and bytes. For
+/// exporting and serving types whose content is a file of its own (images, diagrams, code).
+pub(in crate::chat) fn version_file(
+    config_dir: &Path,
+    id: &str,
+    number: Option<usize>,
+) -> Result<(String, Vec<u8>), ChatError> {
+    let store = ArtifactStore::local(config_dir);
+    let envelope = envelope(&store, id)?;
+    let version = match number {
+        Some(n) => n.checked_sub(1).and_then(|i| envelope.versions.get(i)),
+        None => envelope.versions.iter().find(|v| v.id == envelope.head),
+    }
+    .ok_or_else(|| {
+        ChatError::Invalid(format!(
+            "This canvas has no version {}.",
+            number.unwrap_or(0)
+        ))
+    })?;
+    let files = store.files(version)?;
+    let (path, bytes) = files
+        .iter()
+        .find(|(p, _)| p.as_str() == envelope.source.path.as_str())
+        .or_else(|| files.first())
+        .cloned()
+        .ok_or_else(|| no_canvas(id))?;
+    let name = path
+        .as_str()
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    Ok((name, bytes))
+}
+
 /// The system-prompt section listing a conversation's canvases with their current text.
 pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
     if canvases.is_empty() {
@@ -671,7 +874,12 @@ pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
          one with `canvas`, its id and `edits` naming only the parts that change):",
     );
     for c in canvases {
-        let content: String = crate::support::text::clip(c.content(), PROMPT_CHARS);
+        // An image's content is a file name: not text the model reads or edits.
+        let content: String = if c.kind == "image" {
+            "(image)".into()
+        } else {
+            crate::support::text::clip(c.content(), PROMPT_CHARS)
+        };
         out.push_str(&format!(
             "\n\n<canvas id=\"{}\" kind=\"{}\" title=\"{}\">\n{}\n</canvas>",
             c.id, c.kind, c.title, content
