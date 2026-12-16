@@ -405,7 +405,6 @@ async fn traced_turn(
     let filter = privacy::load(&config_dir).enabled
         && providers::split_reference(&request.model)
             .is_some_and(|(vendor, _)| privacy::is_cloud(vendor));
-    let redactions = privacy::Redactions::default();
     // Checked before every step, not only the first: tool results can fill the window within one
     // turn. A failed summary is not retried in the same turn, so it costs one call at most.
     let compaction_failed = false;
@@ -419,7 +418,7 @@ async fn traced_turn(
         model,
         model_ref,
         fallback,
-        redactions,
+        redactions: privacy::Redactions::default(),
         compaction_failed,
         system,
         offered,

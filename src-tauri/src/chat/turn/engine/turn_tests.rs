@@ -2017,7 +2017,11 @@ async fn the_profile_sets_a_thinking_floor() {
 /// once per turn; a turn that only answers gets none (R3.6).
 #[tokio::test]
 async fn a_turn_that_edits_a_task_s_files_makes_a_restore_point_first() {
-    if std::process::Command::new("git").arg("--version").output().is_err() {
+    if std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
         return;
     }
     let host = Arc::new(TestHost::new());
@@ -2078,7 +2082,11 @@ async fn a_turn_that_edits_a_task_s_files_makes_a_restore_point_first() {
     assert_eq!(points[0].turn, Some(1));
     assert_eq!(points[0].conversation.as_deref(), Some(chat.as_str()));
     // Turn 2 only answers, after a change by hand: still one point.
-    std::fs::write(std::path::Path::new(&task.worktree).join("a.txt"), "changed\n").unwrap();
+    std::fs::write(
+        std::path::Path::new(&task.worktree).join("a.txt"),
+        "changed\n",
+    )
+    .unwrap();
     let mut second = request("And now?", ApprovalMode::Ask);
     second.conversation_id = chat.clone();
     second.workdir = Some(task.worktree.clone());

@@ -214,7 +214,8 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       let current: { file: ChangedFile | null; row: HTMLElement | null } = { file: null, row: null };
       const show = (file: ChangedFile | null, row: HTMLElement | null) => {
         current = { file, row };
-        list.querySelectorAll('.active').forEach((el) => el.classList.remove('active'));
+        // Only the file rows: the restore point picked in that mode stays marked.
+        list.querySelectorAll('.chg-row.active').forEach((el) => el.classList.remove('active'));
         row?.classList.add('active');
         const files = file ? [file] : changes.files;
         const target = (path: string) => ({

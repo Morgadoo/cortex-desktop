@@ -78,7 +78,14 @@ impl World {
         let tree = root.join("wt");
         sh(
             &main,
-            &["worktree", "add", "-q", "-b", "cortex/t", tree.to_str().unwrap()],
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "cortex/t",
+                tree.to_str().unwrap(),
+            ],
         );
         Some(Self {
             _base: base,
@@ -102,7 +109,11 @@ fn a_point_captures_everything_and_moves_nothing() {
     let before = untouched(dir);
     let made = create(dir, KEY, CheckpointKind::Turn, Some(3), Some("chat-9")).unwrap();
     assert!(made.created);
-    assert_eq!(before, untouched(dir), "index, HEAD, branch and status as before");
+    assert_eq!(
+        before,
+        untouched(dir),
+        "index, HEAD, branch and status as before"
+    );
     let p = &made.checkpoint;
     let show = |path: &str| out(dir, &["show", &format!("{}:{path}", p.commit)]);
     assert_eq!(show("a.txt"), "one changed");
@@ -110,7 +121,9 @@ fn a_point_captures_everything_and_moves_nothing() {
     assert_eq!(show("new/untracked.txt"), "fresh");
     assert_eq!(show("b.txt"), "bee");
     assert!(
-        out(dir, &["ls-tree", "-r", "--name-only", &p.commit]).lines().all(|l| !l.starts_with("build/")),
+        out(dir, &["ls-tree", "-r", "--name-only", &p.commit])
+            .lines()
+            .all(|l| !l.starts_with("build/")),
         "ignored files are not captured"
     );
     // On no branch, under the task's refs, and the temporary index is gone.
@@ -181,7 +194,10 @@ fn going_back_restores_the_files_and_can_be_undone() {
     assert_eq!(read(dir, "a.txt").as_deref(), Some("one\n"));
     assert_eq!(read(dir, "b.txt").as_deref(), Some("bee\n"));
     assert_eq!(read(dir, "untracked.txt").as_deref(), Some("kept\n"));
-    assert!(!dir.join("deep").exists(), "new files and their folders are gone");
+    assert!(
+        !dir.join("deep").exists(),
+        "new files and their folders are gone"
+    );
     assert_eq!(read(dir, "build/cache").as_deref(), Some("ignored\n"));
     let (head2, branch2, index2, _) = untouched(dir);
     assert_eq!((head, branch, index), (head2, branch2, index2));
@@ -218,7 +234,11 @@ fn a_file_goes_back_to_a_point_head_or_away() {
 
     revert_file(dir, KEY, "a.txt", &point.checkpoint.commit).unwrap();
     assert_eq!(read(dir, "a.txt").as_deref(), Some("at the point\n"));
-    assert_eq!(read(dir, "b.txt").as_deref(), Some("later bee\n"), "others stay");
+    assert_eq!(
+        read(dir, "b.txt").as_deref(),
+        Some("later bee\n"),
+        "others stay"
+    );
     revert_file(dir, KEY, "b.txt", "HEAD").unwrap();
     assert_eq!(read(dir, "b.txt").as_deref(), Some("bee\n"));
     // Not in the point: removed.
@@ -343,7 +363,11 @@ fn only_a_code_task_s_chat_has_points() {
     write(&folder, "a.txt", "edited again\n");
     let since = changes_since(&config, chat, made.checkpoint.n).unwrap();
     assert_eq!(
-        since.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+        since
+            .files
+            .iter()
+            .map(|f| f.path.as_str())
+            .collect::<Vec<_>>(),
         ["a.txt"]
     );
     go_back(&config, chat, made.checkpoint.n).unwrap();
@@ -360,7 +384,12 @@ fn only_a_code_task_s_chat_has_points() {
     assert!(make_point(&config, "plain-chat", None).is_err());
     assert!(list_points(&config, "plain-chat").is_err());
     assert_eq!(out(&w.main, &["status", "--porcelain"]), status);
-    assert_eq!(out(&w.main, &["for-each-ref", "refs/cortex/checkpoints/"]).lines().count(), 3);
+    assert_eq!(
+        out(&w.main, &["for-each-ref", "refs/cortex/checkpoints/"])
+            .lines()
+            .count(),
+        3
+    );
 }
 
 #[test]
@@ -371,5 +400,8 @@ fn a_hunk_patch_is_the_header_and_that_hunk() {
         Some("diff --git a/f b/f\nindex 1..2 100644\n--- a/f\n+++ b/f\n@@ -9 +9 @@\n-y\n+z\n")
     );
     assert!(hunk_patch(diff, "@@ -9 +9 @@\n-y\n+q").is_none());
-    assert!(hunk_patch(diff, "@@ -1 +1 @@\n-a").is_none(), "a whole hunk only");
+    assert!(
+        hunk_patch(diff, "@@ -1 +1 @@\n-a").is_none(),
+        "a whole hunk only"
+    );
 }

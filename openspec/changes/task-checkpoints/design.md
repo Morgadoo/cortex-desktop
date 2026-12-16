@@ -61,7 +61,7 @@ After a new point, the task's points beyond the newest `keep` are deleted (`upda
 ### D8. The panel
 
 - `ChangesMode` gains `checkpoint`; `chat_code_changes` takes an optional `checkpoint: n` and returns the diff from that point to the files now (untracked files included, since both sides are trees) through a `diff_trees` helper in `workspace.rs`.
-- The mode switch shows "Restore points" for a task. In that mode the left column lists the points, newest first: time (`core/format.ts`), "Before turn {0}", "Made by hand" or "Before going back", and a "Go back here" button; a "Create restore point" button tops the list. Choosing a point shows its diff on the right, all files, each file head with "Revert file" and each hunk header with "Revert hunk".
+- The mode switch shows "Restore points" for a task. In that mode the left column lists the points, newest first: time (`core/clock.ts`), "Before turn {0}", "Made by hand" or "Before going back", and a "Go back here" button; a "Create restore point" button tops the list. Choosing a point shows its diff on the right, all files, each file head with "Revert file" and each hunk header with "Revert hunk".
 - In "Uncommitted" and "Branch", each file head gets "Revert file" and each hunk header "Revert hunk" (to HEAD or to the base). Untracked files in "Uncommitted" can be reverted (removed) as a file.
 - Review comments (R3.7) stay in their two modes: in "Restore points" the diff is drawn with `reviewDiff` with comments off.
 - Going back and reverting confirm first (`confirmDialog`), then refresh the panel and toast that an undo point was made.

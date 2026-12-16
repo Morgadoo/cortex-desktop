@@ -34,12 +34,12 @@
 
 ## 5. Strings
 
-- [ ] 5.1 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
+- [x] 5.1 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test HOME and a throwaway repository: a task chat (claude-haiku-5-5) makes two rounds of edits; the panel lists two points; go back to the first; revert a hunk; screenshots
+- [x] 6.1 On :99 with a fresh test HOME and a throwaway repository: a task chat (claude-haiku-5-5) makes two rounds of edits; the panel lists two points; go back to the first; revert a hunk; screenshots (done on Linux in Portuguese: two turns made points #1 "Antes do turno 1" and #2 "Antes do turno 2"; going back to #1 left `calc.py` as at the base with HEAD and the main checkout unchanged and made undo point #3; reverting the `div` hunk of the diff since #3 brought `div` back alone and made #4. The screenshots showed the picked point was not marked and the setting's choice was cut: both fixed)
 
 ## 7. Checks
 
-- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate task-checkpoints --strict`; all pass
+- [x] 7.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate task-checkpoints --strict`; all pass

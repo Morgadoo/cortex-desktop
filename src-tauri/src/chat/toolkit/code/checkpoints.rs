@@ -113,13 +113,17 @@ fn settings_path(config_dir: &Path) -> PathBuf {
 
 /// How many points each task keeps, within bounds.
 pub(in crate::chat) fn checkpoint_settings(config_dir: &Path) -> CheckpointSettings {
-    let stored: CheckpointSettings = store::read_json(&settings_path(config_dir)).unwrap_or_default();
+    let stored: CheckpointSettings =
+        store::read_json(&settings_path(config_dir)).unwrap_or_default();
     CheckpointSettings {
         keep: stored.keep.clamp(MIN_KEEP, MAX_KEEP),
     }
 }
 
-pub(in crate::chat) fn save_checkpoint_settings(config_dir: &Path, keep: u32) -> Result<(), ChatError> {
+pub(in crate::chat) fn save_checkpoint_settings(
+    config_dir: &Path,
+    keep: u32,
+) -> Result<(), ChatError> {
     let value = CheckpointSettings {
         keep: keep.clamp(MIN_KEEP, MAX_KEEP),
     };
@@ -155,10 +159,14 @@ impl Drop for TempIndex {
 }
 
 fn head(dir: &Path) -> Option<String> {
-    run(dir, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], &[])
-        .ok()
-        .map(|h| h.trim().to_string())
-        .filter(|h| !h.is_empty())
+    run(
+        dir,
+        &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+        &[],
+    )
+    .ok()
+    .map(|h| h.trim().to_string())
+    .filter(|h| !h.is_empty())
 }
 
 /// The tree of every file in `dir` that git does not ignore, as it is in the folder, untracked
@@ -255,9 +263,11 @@ fn find(dir: &Path, key: &str, n: u32) -> Result<Checkpoint, ChatError> {
 }
 
 fn tree_of(dir: &Path, commit: &str) -> Result<String, ChatError> {
-    Ok(run(dir, &["rev-parse", &format!("{commit}^{{tree}}")], &[])?
-        .trim()
-        .to_string())
+    Ok(
+        run(dir, &["rev-parse", &format!("{commit}^{{tree}}")], &[])?
+            .trim()
+            .to_string(),
+    )
 }
 
 /// A point of the folder as it is now, unless the newest point already has the same files.
@@ -451,8 +461,13 @@ fn revert_hunk(
         )
     };
     let patch = hunk_patch(&text, hunk).ok_or_else(stale)?;
-    run_input(dir, &["apply", "-R", "--check", "-"], &[], Some(patch.as_bytes()))
-        .map_err(|_| stale())?;
+    run_input(
+        dir,
+        &["apply", "-R", "--check", "-"],
+        &[],
+        Some(patch.as_bytes()),
+    )
+    .map_err(|_| stale())?;
     let undo = create(dir, key, CheckpointKind::Undo, None, None)?;
     run_input(dir, &["apply", "-R", "-"], &[], Some(patch.as_bytes()))?;
     Ok(undo)
