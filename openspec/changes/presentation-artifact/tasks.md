@@ -21,7 +21,7 @@
 
 ## 4. Verification in the app
 
-- [ ] 4.1 On the test display with claude-haiku-5-5 or claude-sonnet-5-5: ask for a four-slide presentation, step through it in the panel, present full screen, leave with Escape, export the PDF to a scratch folder and check it has four pages; screenshots in the light and dark themes; delete the test chat through the UI
+- [x] 4.1 On the test display with claude-haiku-5-5 or claude-sonnet-5-5: ask for a four-slide presentation, step through it in the panel, present full screen, leave with Escape, export the PDF to a scratch folder and check it has four pages; screenshots in the light and dark themes; delete the test chat through the UI
 
 ## 5. Checks
 

@@ -136,7 +136,12 @@ cancelled. `PresentationFormat` and `PresentationExport` are exported to TypeScr
 
 - **The slide frame.** `cortexapp://localhost/_slides#code=…&key=…&bg=…` draws the deck with the
   bundled Marp (same loader as the diagram frame, same CSP: no network, scripts from the app
-  only, `html: false`) and shows one slide, scaled to fit the frame and centred. The page tells
+  only, `html: false`) and shows one slide, scaled to fit the frame and centred. Marp's inline
+  SVG is off there (`inlineSVG: false`) and the frame scales the slide's `<section>` itself:
+  WebKit does not scale an SVG's `<foreignObject>` with the SVG, so on Linux and macOS a slide
+  drawn as SVG shows at full size, cut. For the same reason the existing diagram frame, which
+  draws a deck in a chat card as SVGs, now runs Marp's own browser polyfill (`browser` from
+  `@marp-team/marp-core/browser`, added to the bundled `marp.js`). The page tells
   the parent the slide count; the parent tells the frame which slide to show (`postMessage` with
   the frame's key, as the diagram frame does). The frame has `pointer-events: none`, so clicks and
   keys stay with the page.
@@ -152,7 +157,8 @@ cancelled. `PresentationFormat` and `PresentationExport` are exported to TypeScr
   ended on.
 - **Chat card and Outputs**: `textView('slides', …)` draws all slides with the existing Marp
   frame; the card's buttons open the panel.
-- **Theme**: the stage, bar and buttons use the app's tokens (light and dark); the slides keep
+- **Theme**: the stage, bar and buttons use the app's tokens (light and dark), and the frame is
+  repainted when the theme changes while the deck is open; the slides keep
   the deck's own colours (Marp's default is a white slide), so the panel, the full screen and the
   PDF show the same slide. Present mode is black in both themes, as a projector stage.
 - **Export entries** (`addExport('slides', …)` from `presentation.ts`; the model's own list for

@@ -34,6 +34,8 @@ const positions = new Map<string, number>();
 interface SlideFrame {
   frame: HTMLIFrameElement;
   show: (at: number) => void;
+  /** Repaints the stage around the slide. */
+  paint: (bg: string) => void;
 }
 
 /** A frame drawing `code` on slide `at`, on a stage of colour `bg`; `onCount` hears the slide count. */
@@ -48,7 +50,11 @@ function slideFrame(code: string, at: number, bg: string, onCount: (count: numbe
     }
     onCount(count, shownAt);
   });
-  return { frame, show: (n) => frame.contentWindow?.postMessage({ slidesKey: key, show: n }, '*') };
+  return {
+    frame,
+    show: (n) => frame.contentWindow?.postMessage({ slidesKey: key, show: n }, '*'),
+    paint: (bg) => frame.contentWindow?.postMessage({ slidesKey: key, bg }, '*'),
+  };
 }
 
 /**
@@ -103,6 +109,16 @@ export function presentationView(id: string, content: string): HTMLElement {
     update();
   });
   update();
+  // The stage follows the app's theme when it changes while the deck is open.
+  const repaint = () => {
+    if (!root.isConnected) {
+      themes.disconnect();
+      return;
+    }
+    drawn.paint(stageColour());
+  };
+  const themes = new MutationObserver(repaint);
+  themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
   const root = h(
     'div',
     {
