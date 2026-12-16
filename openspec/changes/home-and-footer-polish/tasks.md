@@ -27,7 +27,7 @@
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test HOME: the no-model panel and its two buttons; after a provider, four suggestions; footer with the name and no spend, then with spend after a priced chat; a chat's title in Portuguese with the interface in Portuguese for an English message
+- [x] 6.1 On :99 with a fresh test HOME: the no-model panel and its two buttons; after a provider, four suggestions; footer with the name and no spend, then with spend after a priced chat; a chat's title in Portuguese with the interface in Portuguese for an English message (done on Linux, Portuguese then English, light and dark: the panel showed, "Configurar um modelo" opened the welcome at step 2; with the gateway set up in the test profile the home showed four suggestions; the footer showed only the name, and still no spend line after three chats, since the gateway's models have no price, so the spend line is covered by `core/spend.test.ts` only; "How do I boil an egg?" was titled "Como cozer um ovo"; no artifact was created: the store stays locked without a keychain)
 
 ## 7. Checks
 
