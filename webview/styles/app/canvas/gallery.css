@@ -4,30 +4,96 @@
 .gallery.with-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 50%); gap: var(--space-3); align-items: start; }
 .gallery-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .gallery-main > .page-header { margin-bottom: 0; }
-.gallery-toolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.gallery-search { flex: 1 1 220px; max-width: 420px; min-width: 0; }
 .gallery-search .input, .library-search .input { min-width: 0; width: 100%; }
 .gallery-sort, .gallery-origin { width: auto; flex: none; }
-.gallery-origin { max-width: 260px; }
-.gallery-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.gallery-chips .tab { display: inline-flex; align-items: center; gap: 6px; }
+.gallery-origin { max-width: 220px; }
 .gallery-count { margin-top: -4px; }
-.gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
-.gallery-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text); }
-.gallery-card:hover, .gallery-card:focus-within { border-color: var(--border-strong); }
-.gallery-preview { display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-md); background: var(--bg-hover); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.gallery-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
-.gallery-icon { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--text-muted); }
-.gallery-excerpt { height: 100%; padding: 10px 12px; overflow: hidden; font-size: var(--fs-xs); color: var(--text-secondary); mask-image: linear-gradient(to bottom, var(--text) 60%, transparent); }
-.gallery-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.gallery-title { padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gallery-title:hover { text-decoration: underline; }
-.gallery-line { display: flex; align-items: center; gap: 8px; }
-.gallery-type { display: inline-flex; align-items: center; gap: 4px; }
-.gallery-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gallery-actions { display: flex; align-items: center; gap: 2px; margin-top: auto; }
 .gallery-note { margin: 0; }
+.gallery-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The "Create something new" row (gallery-previews D6): a tinted tile per type, then "+". */
+.gallery-create { display: flex; flex-direction: column; gap: var(--space-2); }
+.gallery-create-title { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-muted); }
+.gallery-create-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.create-tile { --kind: var(--text-muted); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 104px; padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.create-tile-icon { display: flex; align-items: center; justify-content: center; width: 100%; height: 64px; border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--kind) 30%, transparent); background: color-mix(in srgb, var(--kind) 18%, var(--bg-elevated)); color: var(--kind); transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.create-tile:hover .create-tile-icon { background: color-mix(in srgb, var(--kind) 28%, var(--bg-elevated)); }
+.create-tile:hover, .create-tile:focus-visible { color: var(--text); }
+.create-tile:focus-visible { box-shadow: none; }
+.create-tile:focus-visible .create-tile-icon { box-shadow: var(--focus-ring); }
+.create-tile.kind-other { width: 48px; }
+.create-tile.kind-other .create-tile-icon { border-style: dashed; border-color: var(--border-strong); background: none; color: var(--text-muted); }
+.create-tile.kind-other .create-tile-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kind-document { --kind: var(--kind-document); }
+.kind-slides { --kind: var(--kind-slides); }
+.kind-sheet { --kind: var(--kind-sheet); }
+.kind-app { --kind: var(--kind-app); }
+.kind-image { --kind: var(--kind-image); }
+.kind-diagram { --kind: var(--kind-diagram); }
+.kind-code { --kind: var(--kind-code); }
+
+/* One row: the type tabs, then search, Origin, sort and the Grid/List switch, compact. */
+.gallery-controls { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
+.gallery-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.gallery-chips .tab { display: inline-flex; align-items: center; gap: 6px; }
+.gallery-tools { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-left: auto; }
+.gallery-search { flex: none; width: 190px; padding: 0 10px; border-radius: var(--radius-md); }
+.gallery-search .input { padding: 6px 0; font-size: var(--fs-sm); }
+.gallery-tools select.input { padding-top: 6px; padding-bottom: 6px; font-size: var(--fs-sm); }
+.gallery-views .seg { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; }
+
+/* The grid: cards like a library's (D9). */
+.gallery-grid { --thumb-w: 280; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-5) var(--space-4); }
+.gallery.with-panel .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.gallery-card { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--text); content-visibility: auto; contain-intrinsic-size: auto 240px; }
+.gallery-preview-wrap { position: relative; margin-bottom: 6px; }
+.gallery-preview { display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-hover); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-fast) var(--ease); }
+.gallery-card:hover .gallery-preview, .gallery-preview:focus-visible { border-color: var(--border-strong); }
+.gallery-frame { position: relative; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.gallery-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-icon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; color: var(--kind, var(--text-muted)); background: color-mix(in srgb, var(--kind, var(--text-muted)) 8%, transparent); }
+.thumb-placeholder span { color: var(--text-muted); }
+.gallery-badge { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--radius-sm); background: var(--bg-elevated); color: var(--kind, var(--text-muted)); box-shadow: var(--shadow-sm); }
+.gallery-card-actions { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: var(--shadow-sm); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.gallery-card:hover .gallery-card-actions, .gallery-card:focus-within .gallery-card-actions { opacity: 1; }
+.gallery-title { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gallery-title strong { font-weight: var(--fw-medium); }
+.gallery-title:hover { text-decoration: underline; }
+.gallery-time { font-size: var(--fs-xs); }
+
+/* Stages: each miniature drawn at its natural width and scaled to the frame, so its type is real, only smaller. */
+.thumb-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.thumb-page-stage, .thumb-grid-stage { width: 640px; height: 400px; transform: scale(calc(var(--thumb-w) / 640)); }
+.thumb-slide-stage { width: 1280px; height: 800px; display: flex; align-items: center; justify-content: center; transform: scale(calc(var(--thumb-w) / 1280)); }
+.thumb-app-stage { width: 1280px; height: 800px; transform: scale(calc(var(--thumb-w) / 1280)); background: var(--paper); }
+.thumb-page { box-sizing: border-box; height: 100%; margin: 28px 56px 0; padding: 36px 44px; overflow: hidden; border: 1px solid var(--border); border-bottom: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-elevated); box-shadow: var(--shadow-sm); mask-image: linear-gradient(to bottom, var(--mask-opaque) 70%, transparent); }
+.thumb-page-title { margin: 0 0 6px; font-family: var(--font-serif); font-size: var(--fs-3xl); font-weight: var(--fw-regular); line-height: var(--lh-tight); color: var(--text); }
+.thumb-page-date { margin-bottom: 14px; font-size: var(--fs-sm); color: var(--text-muted); }
+.thumb-page-body { font-size: var(--fs-lg); line-height: var(--lh-normal); color: var(--text-secondary); }
+.thumb-page-body > :first-child { margin-top: 0; }
+.thumb-grid { border-collapse: collapse; margin: 28px; font-size: var(--fs-lg); color: var(--text-secondary); background: var(--bg-elevated); }
+.thumb-grid th, .thumb-grid td { min-width: 70px; max-width: 160px; padding: 8px 12px; border: 1px solid var(--border-strong); text-align: left; white-space: nowrap; overflow: hidden; }
+.thumb-grid th { font-weight: var(--fw-semibold); color: var(--text); background: var(--bg-hover); }
+.thumb-svg { display: block; }
+.thumb-slide { width: 1280px; height: 720px; }
+.thumb-diagram { width: 100%; height: 100%; padding: 10px; box-sizing: border-box; object-fit: contain; }
+.thumb-app { display: block; width: 1280px; height: 800px; border: 0; pointer-events: none; }
+.thumb-code { margin: 0; height: 100%; padding: 10px 12px; overflow: hidden; font-size: var(--fs-2xs); line-height: var(--lh-snug); color: var(--text-secondary); background: var(--bg-code); white-space: pre; }
+/* The R1.7 frame a diagram or slide is drawn in once, off screen (canvas/diagrams.ts → snapshotSvg). */
+.diagram-snapshot { position: fixed; top: 0; left: -20000px; width: 1280px; height: 800px; border: 0; opacity: 0; pointer-events: none; }
+
+/* The list (D9): one row per artifact. */
+.gallery-list { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.gallery-row { display: flex; align-items: center; gap: var(--space-3); padding: 8px 4px; border-bottom: 1px solid var(--border); min-width: 0; }
+.gallery-row:hover, .gallery-row:focus-within { background: var(--bg-hover); }
+.gallery-row-tile { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; padding: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--kind, var(--text-muted)) 30%, transparent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--kind, var(--text-muted)) 14%, var(--bg-elevated)); color: var(--kind, var(--text-muted)); cursor: pointer; }
+.gallery-row .gallery-meta { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.gallery-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gallery-type { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.gallery-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gallery-line .gallery-time { flex: none; }
+.gallery-row-actions { display: flex; gap: 2px; flex: none; }
+
 .gallery-panel { display: none; }
 .gallery.with-panel .gallery-panel { display: flex; position: sticky; top: 0; height: calc(100vh - 140px); min-height: 420px; }
 .gallery.with-panel .gallery-panel .panel-inner { margin-left: 0; }
-.gallery.with-panel .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }

@@ -191,3 +191,23 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
   for (const hook of markdownHooks) hook(template.content);
   return template.content;
 }
+
+/** What a miniature leaves out: anything that loads, plays, runs or takes input. */
+const INERT_TAGS = ['style', 'form', 'input', 'button', 'iframe', 'img', 'picture', 'video', 'audio', 'source', 'track', 'svg', 'math', 'object', 'embed', 'link', 'meta'];
+
+/**
+ * A document's start as a gallery miniature draws it (gallery-previews, design D10): sanitised as
+ * `markdown()` is, but with nothing that loads (images, media), links (unwrapped to their text),
+ * runs or is clickable, and none of the hooks (no diagram frames, favicons or code-block buttons).
+ * Formulas show as their TeX.
+ */
+export function inertMarkdown(text: string): DocumentFragment {
+  const { html, math } = markdownSource(text, { breaks: true });
+  const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const withTex = html.replace(/@@MATH(\d+)@@/g, (_, i: string) => escapeHtml(math.formulas[Number(i)]?.tex ?? ''));
+  const clean = DOMPurify.sanitize(withTex, { FORBID_TAGS: INERT_TAGS, FORBID_ATTR: ['style', 'src', 'srcset', 'href', 'action', 'formaction', 'poster', 'background'] });
+  const template = document.createElement('template');
+  template.innerHTML = clean;
+  for (const a of template.content.querySelectorAll('a')) a.replaceWith(...a.childNodes);
+  return template.content;
+}

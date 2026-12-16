@@ -4,8 +4,30 @@
  * advanced mode, and the delete question.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cwd } from 'node:process';
 import test from 'node:test';
-import { createTypes, deleteQuestion, filterGallery, GALLERY_KINDS, kindCounts, kindLabel, originChoices, shownCount, sourceLabel, type GalleryItem } from './gallery-model';
+import {
+  codeLines,
+  createTypes,
+  deleteQuestion,
+  filterGallery,
+  GALLERY_KINDS,
+  galleryView,
+  gridOf,
+  kindCounts,
+  kindLabel,
+  needsSource,
+  originChoices,
+  pageBody,
+  previewKey,
+  previewKind,
+  shownCount,
+  sourceLabel,
+  timeLine,
+  type GalleryItem,
+} from './gallery-model';
 import type { TaskOrigin } from '../core/generated/ipc';
 import { kindOf } from './artifact-model';
 
@@ -18,6 +40,7 @@ function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
     projectId: null,
     created: '2026-12-01T10:00:00Z',
     modified: '2026-12-01T10:00:00Z',
+    opened: null,
     versions: 1,
     bytes: 10,
     excerpt: '',
@@ -166,4 +189,95 @@ test('the gallery filters by task and by repository', () => {
   assert.deepEqual(ids('repo:r1', 'diagram'), ['diagram'], 'with the type filter');
   const found = filterGallery(TASK_ITEMS, { kind: 'all', query: 'shop-api', sort: 'newest', sourceOf: (i) => sourceLabel(i, CHATS, PROJECTS) }).map((i) => i.id);
   assert.deepEqual(found.sort(), ['diagram', 'review'], 'the task and repository are searched');
+});
+
+test('each type draws its own kind of miniature', () => {
+  const text = { text: 'x', snapshot: false };
+  assert.equal(previewKind('document', text), 'page');
+  assert.equal(previewKind('slides', text), 'slide');
+  assert.equal(previewKind('diagram', text), 'diagram');
+  assert.equal(previewKind('sheet', text), 'grid');
+  assert.equal(previewKind('code', text), 'code');
+  assert.equal(previewKind('image', null), 'image', 'an image is served as itself');
+  assert.equal(previewKind('app', { text: null, snapshot: true }), 'snapshot');
+  assert.equal(previewKind('app', { text: null, snapshot: false }), 'placeholder', 'a page its script builds');
+  assert.equal(previewKind('app', null), 'placeholder');
+  // Nothing to draw from, or a type with no renderer yet: the type's icon.
+  assert.equal(previewKind('document', null), 'icon');
+  assert.equal(previewKind('document', { text: '  ', snapshot: false }), 'icon');
+  assert.equal(previewKind('whiteboard', text), 'icon');
+  assert.equal(previewKind('audio', null), 'icon');
+  assert.deepEqual(
+    GALLERY_KINDS.filter((k) => needsSource(k.type)).map((k) => k.type),
+    ['document', 'slides', 'sheet', 'app', 'diagram', 'code']
+  );
+});
+
+test('a miniature is drawn again for a new version or the other theme', () => {
+  assert.equal(previewKey({ id: 'a', versions: 2 }, 'dark'), 'a:2:dark');
+  assert.notEqual(previewKey({ id: 'a', versions: 3 }, 'dark'), previewKey({ id: 'a', versions: 2 }, 'dark'));
+  assert.notEqual(previewKey({ id: 'a', versions: 2 }, 'light'), previewKey({ id: 'a', versions: 2 }, 'dark'));
+});
+
+test('a miniature shows the start of a page, sheet or code', () => {
+  assert.equal(pageBody('# Store budget\n\nRent 800', 'Store budget'), 'Rent 800', 'the title is not repeated');
+  assert.equal(pageBody('# Other\n\nRent', 'Store budget'), '# Other\n\nRent');
+  const rows = Array.from({ length: 20 }, (_, r) => Array.from({ length: 10 }, (_, c) => `${r}.${c}`));
+  const grid = gridOf(rows);
+  assert.equal(grid.length, 8);
+  assert.equal(grid[0]!.length, 6);
+  assert.equal(gridOf([['a very long cell that goes on and on']])[0]![0], 'a very long cell that g…');
+  assert.equal(codeLines(Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n')).split('\n').length, 18);
+});
+
+test('the time line says opened or edited, whichever was later', () => {
+  const now = new Date(2026, 11, 16, 15, 0);
+  const at = (d: Date) => d.toISOString();
+  const hoursAgo = (h: number) => at(new Date(now.getTime() - h * 3_600_000));
+  const old = at(new Date(2026, 11, 1, 9, 0));
+  assert.equal(timeLine({ modified: old, opened: hoursAgo(2) }, now), 'Opened 2 h ago');
+  assert.equal(timeLine({ modified: hoursAgo(2), opened: old }, now), 'Edited 2 h ago');
+  assert.equal(timeLine({ modified: hoursAgo(2), opened: null }, now), 'Edited 2 h ago');
+  assert.equal(timeLine({ modified: at(new Date(now.getTime() - 20_000)), opened: null }, now), 'Edited just now');
+  assert.equal(timeLine({ modified: old, opened: at(new Date(now.getTime() - 5 * 60_000)) }, now), 'Opened 5 min ago');
+  assert.equal(timeLine({ modified: at(new Date(2026, 11, 15, 9, 0)), opened: null }, now), 'Edited yesterday');
+  assert.equal(timeLine({ modified: old, opened: at(new Date(2026, 11, 15, 22, 0)) }, now), 'Opened 17 h ago', 'under 24 h reads in hours');
+  assert.equal(timeLine({ modified: old, opened: at(new Date(2026, 11, 13, 9, 0)) }, now), 'Opened 3 days ago');
+  assert.equal(timeLine({ modified: old, opened: null }, now), 'Edited on Dec 1', 'a date, without this year');
+  assert.equal(timeLine({ modified: at(new Date(2025, 2, 4, 9, 0)), opened: null }, now), 'Edited on Mar 4, 2025', 'with an earlier year');
+  assert.equal(timeLine({ modified: hoursAgo(1), opened: hoursAgo(1) }, now), 'Edited 1 h ago', 'a tie reads Edited');
+});
+
+test('the grid or list view is remembered', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const before = g.localStorage;
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  try {
+    assert.equal(galleryView.get(), 'grid', 'grid at first');
+    galleryView.set('list');
+    assert.equal(store.get('cortex.gallery.view'), 'list');
+    assert.equal(galleryView.get(), 'list', 'read back, as after leaving and coming back');
+    store.set('cortex.gallery.view', 'tiles');
+    assert.equal(galleryView.get(), 'grid', 'anything else reads as grid');
+  } finally {
+    g.localStorage = before;
+  }
+});
+
+test('no script of an artifact runs in a miniature', () => {
+  const read = (file: string) => readFileSync(join(cwd(), 'webview/pages/app', file), 'utf8');
+  const previews = read('canvas/gallery-previews.ts');
+  // An app's snapshot: its own no-script address, in a frame sandboxed without scripts.
+  assert.match(previews, /h\('iframe', \{ class: 'thumb-app', sandbox: '',/);
+  assert.match(previews, /appUrl\(`snapshot\/\$\{item\.id\}`/);
+  assert.ok(!/sandbox: '[^']*allow-scripts/.test(previews), 'no miniature frame may run scripts');
+  // A document goes through the inert renderer only, never the chat's (whose hooks draw frames).
+  assert.ok(previews.includes('inertMarkdown(') && !/\bmarkdown\(/.test(previews));
+  const markdown = read('ui/markdown.ts');
+  const inert = markdown.slice(markdown.indexOf('const INERT_TAGS'));
+  for (const tag of ['img', 'iframe', 'video', 'audio', 'svg', 'object', 'embed', 'link']) assert.ok(inert.includes(`'${tag}'`), `${tag} is left out of a miniature`);
+  assert.ok(!inert.includes('markdownHooks'), 'no hook runs on a miniature');
+  // Diagrams and slides are drawn in the offline frame and shown as SVG images.
+  assert.match(previews, /data:image\/svg\+xml/);
 });

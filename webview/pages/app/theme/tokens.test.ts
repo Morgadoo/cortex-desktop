@@ -43,6 +43,8 @@ const FILLS: [string, string][] = [
   ['--danger', '--danger-contrast'],
   ['--success', '--success-contrast'],
 ];
+/** Artifact types' colours: an icon on its type's tinted tile (gallery-previews D6), a part one must see. */
+const KINDS = ['--kind-document', '--kind-slides', '--kind-sheet', '--kind-app', '--kind-image', '--kind-diagram', '--kind-code'];
 /** What a theme block defines that is not a text or surface colour measured here, and why. */
 const NOT_MEASURED = new Set([
   '--bg-hover', // measured laid over the menus and the sidebar
@@ -81,11 +83,21 @@ function failures(pairs: [string, Rgba, Rgba][], min: number): string[] {
 
 for (const [theme, tokens] of Object.entries(THEMES)) {
   test(`${theme}: every token in the theme block is measured or set aside with a reason`, () => {
-    const known = new Set([...TEXT, ...SURFACES, ...FILLS.flat(), ...NOT_MEASURED]);
+    const known = new Set([...TEXT, ...SURFACES, ...FILLS.flat(), ...KINDS, ...NOT_MEASURED]);
     assert.deepEqual(
       [...tokens.keys()].filter((k) => !known.has(k)),
       []
     );
+  });
+
+  test(`${theme}: each artifact type's icon reaches 3:1 on its tile`, () => {
+    const elevated = over(color(tokens, '--bg-elevated'), parseColor('#808080')!);
+    const pairs: [string, Rgba, Rgba][] = KINDS.map((k) => {
+      const [r, g, b] = color(tokens, k);
+      // The tile: the colour mixed 28% (hovered, the strongest) into --bg-elevated.
+      return [`${k} on its tile`, color(tokens, k), over([r, g, b, 0.28], elevated)];
+    });
+    assert.deepEqual(failures(pairs, AA_UI), []);
   });
 
   test(`${theme}: text reaches 4.5:1 on every surface, hovered and selected rows included`, () => {

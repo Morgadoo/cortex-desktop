@@ -1,60 +1,68 @@
 /**
  * The Artefactos gallery (R2.12, report 09 §9.2): the Library's Artifacts tab, one card per
- * artifact of the store with its type, title, source, date and a cheap preview; a filter by type,
- * search and sort, and by repository or code task when some came from one (R3.11); Open (the
- * artifact panel, beside the gallery), Export (the panel's own list), Open its chat, Copy to
- * repository (a task's artifact) and Delete (after a confirmation); and the Create menu (§9.5).
- * It replaces the former Resources and Apps pages. What it shows is decided in `gallery-model.ts`.
+ * artifact of the store; a filter by type, search and sort, and by repository or code task when
+ * some came from one (R3.11); Open (the artifact panel, beside the gallery), Export (the panel's
+ * own list), Open its chat, Copy to repository (a task's artifact) and Delete (after a
+ * confirmation). It replaces the former Resources and Apps pages.
+ *
+ * gallery-previews: the "Create something new" row of tiles (in place of the Create menu), the
+ * type tabs with search, sort and a remembered Grid/List switch in one row, and cards like a
+ * library's: a miniature of the artifact itself (`gallery-previews.ts`), the title and a time
+ * line ("Opened 2 h ago"). What it shows is decided in `gallery-model.ts`.
  */
+import { logInfo } from '../../../shared/logger';
 import { invoke, reportError } from '../core/call';
-import { daysAgo } from '../core/clock';
-import { translate } from '../core/i18n';
+import { interfaceLanguage } from '../core/i18n';
+import { perfOn } from '../core/perf';
 import { showAdvanced } from '../core/prefs';
 import { navigate, state } from '../core/state';
 import { newChatFor } from '../shell/nav';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, popover, toast } from '../ui/overlay';
-import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
+import { emptyState, iconButton, pageHeader } from '../ui/ui';
 import { exportArtifactMenu, imageUrl, openArtifact } from './artifact-panel';
-import { createTypes, deleteQuestion, filterGallery, kindCounts, kindDef, originChoices, shownCount, sourceLabel, type GalleryItem, type GallerySort, type KindFilter, type OriginFilter } from './gallery-model';
+import {
+  CREATE_OTHER,
+  createTypes,
+  deleteQuestion,
+  filterGallery,
+  type GalleryItem,
+  type GallerySort,
+  type GalleryView,
+  galleryView,
+  type KindFilter,
+  kindCounts,
+  kindDef,
+  type OriginFilter,
+  originChoices,
+  shownCount,
+  sourceLabel,
+  timeLine,
+} from './gallery-model';
+import { Previews } from './gallery-previews';
 import { copyToRepository } from '../chat/deliverables';
 import { openChanges } from '../chat/changes';
 import { closePanel, openPanelId, setPanelHost } from './side-panel';
 
-/** The Create menu under `anchor`: a new chat set up to make the chosen type. */
-function createMenu(anchor: HTMLElement) {
-  const close = popover(
-    anchor,
+let describedBy = 0;
+
+/** The "Create something new" row: a tile per type the Create menu offered, then "+" (design D6). */
+function createRow(): HTMLElement {
+  const tile = (label: string, ic: string, kind: string, run: () => void) =>
+    h('button', { type: 'button', class: `create-tile kind-${kind}`, on: { click: run } }, h('span', { class: 'create-tile-icon', 'aria-hidden': 'true' }, icon(ic, 22)), h('span', { class: 'create-tile-label' }, label));
+  const title = h('h2', { class: 'gallery-create-title', id: `gallery-create-${++describedBy}` }, 'Create something new');
+  return h(
+    'section',
+    { class: 'gallery-create' },
+    title,
     h(
       'div',
-      { class: 'menu' },
-      createTypes(showAdvanced.get()).map((t) =>
-        h(
-          'button',
-          {
-            class: 'menu-item',
-            on: {
-              click: () => {
-                close();
-                newChatFor(translate(t.starter) ?? t.starter, t.mode);
-              },
-            },
-          },
-          icon(t.icon, 16),
-          h('span', {}, t.label)
-        )
-      )
-    ),
-    'below',
-    { focus: true }
+      { class: 'gallery-create-row', role: 'group', 'aria-labelledby': title.id },
+      createTypes(showAdvanced.get()).map((t) => tile(t.label, t.icon, t.type, () => newChatFor(t.starter, t.mode))),
+      tile(CREATE_OTHER.label, CREATE_OTHER.icon, 'other', () => newChatFor(CREATE_OTHER.starter, CREATE_OTHER.mode))
+    )
   );
-}
-
-function createButton(variant: 'primary' | 'secondary'): HTMLButtonElement {
-  const b = button({ variant, size: 'sm', icon: 'plus', label: 'Create', title: 'Create an artifact in a new chat' });
-  b.addEventListener('click', () => createMenu(b));
-  return b;
 }
 
 export class GalleryPage {
@@ -66,12 +74,16 @@ export class GalleryPage {
   private query = '';
   private sort: GallerySort = 'newest';
   private origin: OriginFilter = 'all';
+  private view: GalleryView = galleryView.get();
+  private create = h('div', { class: 'gallery-create-slot' });
   /** By repository or task; drawn only when some artifact came from a code task. */
   private originSelect = h('select', { class: 'input gallery-origin', 'aria-label': 'Origin', hidden: true });
   private chips = h('div', { class: 'gallery-chips', role: 'group', 'aria-label': 'Filter by type' });
   private grid = h('div', { class: 'gallery-grid' });
   private count = h('span', { class: 'muted small gallery-count' });
   private panel = h('aside', { class: 'gallery-panel' });
+  private previews = new Previews(this.grid);
+  private viewButtons: Record<GalleryView, HTMLButtonElement>;
 
   /** `changed` is told after a delete, so the Library's counts follow. */
   constructor(private readonly changed: () => void = () => {}) {
@@ -89,13 +101,27 @@ export class GalleryPage {
       this.origin = this.originSelect.value as OriginFilter;
       this.render();
     });
+    const viewButton = (v: GalleryView, ic: string, title: string) => h('button', { type: 'button', class: 'seg', title, 'aria-pressed': 'false', on: { click: () => this.setView(v) } }, icon(ic, 15));
+    this.viewButtons = { grid: viewButton('grid', 'grid', 'Grid view'), list: viewButton('list', 'list', 'List view') };
     this.el.append(
       h(
         'div',
         { class: 'gallery-main' },
-        pageHeader('Artifacts', 'What you made with the assistant: documents, presentations, sheets, apps and images. Open, export or delete them here.', createButton('primary')),
-        h('div', { class: 'gallery-toolbar' }, h('div', { class: 'search-wrap gallery-search' }, icon('search', 16), search), this.originSelect, sort),
-        this.chips,
+        pageHeader('Artifacts', 'What you made with the assistant: documents, presentations, sheets, apps and images. Open, export or delete them here.'),
+        this.create,
+        h(
+          'div',
+          { class: 'gallery-controls' },
+          this.chips,
+          h(
+            'div',
+            { class: 'gallery-tools' },
+            h('div', { class: 'search-wrap gallery-search' }, icon('search', 15), search),
+            this.originSelect,
+            sort,
+            h('div', { class: 'segmented gallery-views', role: 'group', 'aria-label': 'View' }, this.viewButtons.grid, this.viewButtons.list)
+          )
+        ),
         this.count,
         this.grid,
         h('p', { class: 'muted small gallery-note' }, 'Files your chats saved, such as code results, are in each chat’s Outputs panel.')
@@ -107,6 +133,7 @@ export class GalleryPage {
       clear(this.panel, content);
       this.el.classList.toggle('with-panel', content !== null);
     });
+    this.renderCreate();
     this.render();
     void this.load();
   }
@@ -123,7 +150,25 @@ export class GalleryPage {
 
   private sourceOf = (item: GalleryItem) => sourceLabel(item, state.conversations, state.projects);
 
+  private renderCreate() {
+    clear(this.create, createRow());
+  }
+
+  /** Grid or list, remembered on this computer. */
+  private setView(view: GalleryView) {
+    if (view === this.view) return;
+    this.view = view;
+    galleryView.set(view);
+    this.render();
+  }
+
   private render() {
+    for (const v of ['grid', 'list'] as const) {
+      this.viewButtons[v].classList.toggle('active', v === this.view);
+      this.viewButtons[v].setAttribute('aria-pressed', String(v === this.view));
+    }
+    this.grid.className = this.view === 'list' ? 'gallery-list' : 'gallery-grid';
+    this.previews.reset();
     if (!this.loaded) {
       clear(this.grid, h('p', { class: 'muted' }, 'Loading…'));
       return;
@@ -132,7 +177,7 @@ export class GalleryPage {
       this.originSelect.hidden = true;
       clear(this.chips);
       clear(this.count);
-      clear(this.grid, emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.', createButton('primary')));
+      clear(this.grid, emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.'));
       return;
     }
     const chips = kindCounts(this.items);
@@ -161,9 +206,11 @@ export class GalleryPage {
       )
     );
     this.renderOrigins();
+    const started = performance.now();
     const shown = filterGallery(this.items, { kind: this.kind, query: this.query, sort: this.sort, origin: this.origin, sourceOf: this.sourceOf });
     this.count.textContent = shownCount(shown.length);
-    clear(this.grid, shown.length ? shown.map((item) => this.card(item)) : h('p', { class: 'muted empty-line' }, 'No artifact matches.'));
+    clear(this.grid, shown.length ? shown.map((item) => (this.view === 'list' ? this.row(item) : this.card(item))) : h('p', { class: 'muted empty-line' }, 'No artifact matches.'));
+    if (perfOn) logInfo(`[Cortex perf] gallery: ${shown.length} cards drawn in ${Math.round(performance.now() - started)} ms (${this.view})`);
   }
 
   /** The Origin filter: all, then each repository ("All of …") and its tasks; a choice gone falls back to all. */
@@ -187,36 +234,76 @@ export class GalleryPage {
     this.originSelect.value = this.origin;
   }
 
-  private preview(item: GalleryItem): HTMLElement {
-    const def = kindDef(item.artifactType);
-    if (item.artifactType === 'image') return h('img', { class: 'gallery-thumb', src: imageUrl(item.id), alt: '', loading: 'lazy' });
-    if (item.excerpt) return h('div', { class: 'gallery-excerpt no-translate', 'aria-hidden': 'true' }, item.excerpt);
-    return h('div', { class: 'gallery-icon' }, icon(def.icon, 26));
+  private time(item: GalleryItem): string {
+    return timeLine(item, new Date(), interfaceLanguage());
   }
 
+  /** Export and More, for a card and a row. */
+  private actions(item: GalleryItem, cls: string): HTMLElement {
+    const exportBtn = iconButton({ icon: 'download', title: 'Export', size: 'sm', onClick: () => void exportArtifactMenu(exportBtn, item.id) });
+    const more = iconButton({ icon: 'more', title: 'More actions', size: 'sm', onClick: () => this.moreMenu(more, item) });
+    return h('div', { class: cls }, exportBtn, more);
+  }
+
+  /** What a screen reader hears after the title: the type and where it came from. */
+  private description(item: GalleryItem): HTMLElement {
+    const source = this.sourceOf(item);
+    return h('span', { class: 'gallery-sr', id: `gallery-desc-${++describedBy}` }, kindDef(item.artifactType).label, source ? `, ${source}` : '');
+  }
+
+  /** A grid card: the miniature in its frame, with the type badge and actions on it, then the title and time line. */
   private card(item: GalleryItem): HTMLElement {
+    const def = kindDef(item.artifactType);
+    const open = () => void this.open(item);
+    const desc = this.description(item);
+    const frame = h('div', { class: 'gallery-frame', inert: true });
+    const card = h(
+      'article',
+      { class: `gallery-card kind-${item.artifactType}`, 'data-id': item.id, 'aria-describedby': desc.id },
+      h(
+        'div',
+        { class: 'gallery-preview-wrap' },
+        h('button', { type: 'button', class: 'gallery-preview', title: 'Open', 'aria-label': 'Open', on: { click: open } }, frame),
+        h('span', { class: 'gallery-badge', title: def.label, role: 'img', 'aria-label': def.label }, icon(def.icon, 13)),
+        this.actions(item, 'gallery-card-actions')
+      ),
+      h('button', { type: 'button', class: 'gallery-title no-translate', title: item.title || 'Untitled', on: { click: open } }, h('strong', {}, item.title || 'Untitled')),
+      h('small', { class: 'muted gallery-time' }, this.time(item)),
+      desc
+    );
+    this.previews.add(card, frame, item);
+    return card;
+  }
+
+  /** A list row: a small type tile (the image itself for an image), title, type · source · time, actions. */
+  private row(item: GalleryItem): HTMLElement {
     const def = kindDef(item.artifactType);
     const source = this.sourceOf(item);
     const open = () => void this.open(item);
-    const exportBtn = iconButton({ icon: 'download', title: 'Export', size: 'sm', onClick: () => void exportArtifactMenu(exportBtn, item.id) });
-    const more = iconButton({ icon: 'more', title: 'More actions', size: 'sm', onClick: () => this.moreMenu(more, item) });
+    const tile = item.artifactType === 'image' ? h('img', { class: 'gallery-thumb', src: imageUrl(item.id), alt: '', loading: 'lazy' }) : icon(def.icon, 18);
     return h(
       'article',
-      { class: `gallery-card kind-${item.artifactType}`, 'data-id': item.id },
-      h('button', { type: 'button', class: 'gallery-preview', title: 'Open', 'aria-label': 'Open', on: { click: open } }, this.preview(item)),
+      { class: `gallery-row kind-${item.artifactType}`, 'data-id': item.id },
+      h('button', { type: 'button', class: 'gallery-row-tile', title: 'Open', 'aria-label': 'Open', on: { click: open } }, tile),
       h(
         'div',
         { class: 'gallery-meta' },
-        h('button', { type: 'button', class: 'gallery-title no-translate', on: { click: open } }, h('strong', {}, item.title || 'Untitled')),
-        h('small', { class: 'muted gallery-line' }, h('span', { class: 'gallery-type' }, icon(def.icon, 12), def.label), h('span', {}, daysAgo(item.modified))),
-        source ? h('small', { class: 'muted gallery-source' }, source) : null
+        h('button', { type: 'button', class: 'gallery-title no-translate', title: item.title || 'Untitled', on: { click: open } }, h('strong', {}, item.title || 'Untitled')),
+        h('small', { class: 'muted gallery-line' }, h('span', { class: 'gallery-type' }, icon(def.icon, 12), def.label), source ? h('span', { class: 'gallery-source' }, source) : null, h('span', { class: 'gallery-time' }, this.time(item)))
       ),
-      h('div', { class: 'gallery-actions' }, button({ variant: 'subtle', size: 'sm', label: 'Open', onClick: open }), h('span', { class: 'spacer' }), exportBtn, more)
+      this.actions(item, 'gallery-row-actions')
     );
   }
 
   private async open(item: GalleryItem) {
-    if (!(await openArtifact(item.id))) toast('This artifact could not be opened.', 'error');
+    if (!(await openArtifact(item.id))) {
+      toast('This artifact could not be opened.', 'error');
+      return;
+    }
+    // The panel recorded the open; the card says so without drawing the gallery again.
+    item.opened = new Date().toISOString();
+    const time = this.grid.querySelector(`[data-id="${CSS.escape(item.id)}"] .gallery-time`);
+    if (time) time.textContent = this.time(item);
   }
 
   private moreMenu(anchor: HTMLElement, item: GalleryItem) {
@@ -273,12 +360,21 @@ export class GalleryPage {
     toast('Artifact deleted.');
   }
 
+  /** What `update()` follows: the advanced switch (the Create row) and the sources shown. */
+  private shownState = '';
+
   update() {
-    // A chat renamed or deleted changes the sources; the advanced switch changes the Create menu only when opened.
+    // A chat renamed or deleted changes the sources; the advanced switch changes the Create row.
+    // Anything else leaves the gallery as it is, so its miniatures are not drawn again.
+    const now = `${showAdvanced.get()}|${this.items.map(this.sourceOf).join('|')}`;
+    if (now === this.shownState) return;
+    this.shownState = now;
+    this.renderCreate();
     if (this.loaded) this.render();
   }
 
   dispose() {
+    this.previews.dispose();
     setPanelHost(null);
   }
 }

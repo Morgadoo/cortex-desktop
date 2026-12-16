@@ -2,13 +2,15 @@
  * The Artefactos gallery (R2.12, report 09 §9.2) as plain data: how each artifact type is named
  * and drawn, the type filter with its counts, search, sort by date, where an artifact came from
  * (a chat, a project, or a code task and its repository, R3.11), the filter by repository or
- * task, the Create menu's types in simple and advanced mode, and the delete question. No DOM here, so
+ * task, the Create row's types in simple and advanced mode, the delete question, and (gallery-previews)
+ * what each card's miniature draws, its time line and the remembered grid/list view. No DOM here, so
  * the rules are unit-tested; `gallery.ts` draws what this module says.
  */
-import type { ArtifactType, GalleryItem, TaskOrigin } from '../core/generated/ipc';
+import type { ArtifactType, GalleryItem, PreviewSource, TaskOrigin } from '../core/generated/ipc';
 import { plural } from '../core/plural';
+import { choice } from '../core/prefs';
 
-export type { GalleryItem };
+export type { GalleryItem, PreviewSource };
 
 interface KindDef {
   type: ArtifactType;
@@ -170,7 +172,10 @@ const CREATE: readonly (CreateType & { advanced: boolean })[] = [
   { type: 'code', label: 'Code', icon: 'code', mode: 'canvas', starter: 'Write code that ', advanced: true },
 ];
 
-/** The Create menu (report 09 §9.5): five types in simple mode, more with advanced options. */
+/** The Create row's "+": a chat with the canvas option on and an empty message box, for anything else. */
+export const CREATE_OTHER = { label: 'Something else', icon: 'plus', mode: 'canvas', starter: '' } as const;
+
+/** The Create row (report 09 §9.5): five types in simple mode, more with advanced options. */
 export function createTypes(advanced: boolean): CreateType[] {
   return CREATE.filter((t) => advanced || !t.advanced).map(({ advanced: _, ...t }) => t);
 }
@@ -191,3 +196,78 @@ export function deleteQuestion(title: string, versions: number): string {
 export function shownCount(n: number): string {
   return plural(n, { one: '{0} artifact', other: '{0} artifacts' });
 }
+
+/**
+ * What a card's miniature draws (design D1 of gallery-previews): `source` is what
+ * `chat_gallery_previews` gave for it, or null when it gave nothing (not asked yet, or unreadable).
+ */
+export type PreviewKind = 'page' | 'slide' | 'diagram' | 'grid' | 'code' | 'snapshot' | 'placeholder' | 'image' | 'icon';
+
+const TEXT_KINDS: Partial<Record<ArtifactType, PreviewKind>> = { document: 'page', slides: 'slide', diagram: 'diagram', sheet: 'grid', code: 'code' };
+
+export function previewKind(type: ArtifactType, source: Pick<PreviewSource, 'text' | 'snapshot'> | null): PreviewKind {
+  if (type === 'image') return 'image';
+  if (type === 'app') return source?.snapshot ? 'snapshot' : 'placeholder';
+  const kind = TEXT_KINDS[type];
+  return kind && source?.text?.trim() ? kind : 'icon';
+}
+
+/** Whether a type's miniature needs its source from the store (an image is served as itself). */
+export function needsSource(type: ArtifactType): boolean {
+  return type === 'app' || type in TEXT_KINDS;
+}
+
+/** A sheet's grid in a miniature: the first rows and columns, cells cut short. */
+export function gridOf(rows: readonly (readonly string[])[], maxRows = 8, maxCols = 6, maxChars = 24): string[][] {
+  return rows.slice(0, maxRows).map((row) => row.slice(0, maxCols).map((cell) => (cell.length > maxChars ? `${cell.slice(0, maxChars - 1)}…` : cell)));
+}
+
+/** A document's body for its miniature: without a first heading that repeats the title (the page shows the title itself). */
+export function pageBody(text: string, title: string): string {
+  const m = text.match(/^\s*#\s+(.+?)\s*#*\s*(?:\n|$)/);
+  return m && m[1]!.trim().toLowerCase() === title.trim().toLowerCase() ? text.slice(m[0].length) : text;
+}
+
+/** The first lines of code for its miniature. */
+export function codeLines(text: string, max = 18): string {
+  return text.split('\n').slice(0, max).join('\n');
+}
+
+/** The key a miniature is kept under in memory: a new version, or the other theme, draws it again. */
+export function previewKey(item: Pick<GalleryItem, 'id' | 'versions'>, theme: string): string {
+  return `${item.id}:${item.versions}:${theme}`;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/**
+ * A card's time line (design D7): "Opened 2 h ago" or "Edited yesterday", by whichever came
+ * later, the last open or the last version (a tie reads Edited); `lang` dates older ones.
+ */
+export function timeLine(item: Pick<GalleryItem, 'modified' | 'opened'>, now: Date = new Date(), lang = 'en'): string {
+  const edited = Date.parse(item.modified) || 0;
+  const opened = item.opened ? Date.parse(item.opened) || 0 : 0;
+  const isOpen = opened > edited;
+  const at = new Date(isOpen ? opened : edited);
+  const ago = Math.max(0, now.getTime() - at.getTime());
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  if (ago < MINUTE) return isOpen ? 'Opened just now' : 'Edited just now';
+  if (ago < HOUR) {
+    const n = Math.floor(ago / MINUTE);
+    return isOpen ? plural(n, { one: 'Opened {0} min ago', other: 'Opened {0} min ago' }) : plural(n, { one: 'Edited {0} min ago', other: 'Edited {0} min ago' });
+  }
+  if (days <= 0 || ago < 24 * HOUR) {
+    const n = Math.floor(ago / HOUR);
+    return isOpen ? plural(n, { one: 'Opened {0} h ago', other: 'Opened {0} h ago' }) : plural(n, { one: 'Edited {0} h ago', other: 'Edited {0} h ago' });
+  }
+  if (days === 1) return isOpen ? 'Opened yesterday' : 'Edited yesterday';
+  if (days < 7) return isOpen ? plural(days, { one: 'Opened {0} day ago', other: 'Opened {0} days ago' }) : plural(days, { one: 'Edited {0} day ago', other: 'Edited {0} days ago' });
+  const date = at.toLocaleDateString(lang, { day: 'numeric', month: 'short', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  return isOpen ? `Opened on ${date}` : `Edited on ${date}`;
+}
+
+/** The gallery's view, remembered on this computer (a per-device convenience, like a sort order). */
+export type GalleryView = 'grid' | 'list';
+export const galleryView = choice<GalleryView>('cortex.gallery.view', ['grid', 'list'], 'grid');

@@ -14,11 +14,11 @@
 
 ## 3. Window
 
-- [ ] 3.1 `gallery-model.ts`: `previewKind`, `timeLine`, `galleryView` pref, `CREATE_OTHER`; tests: the kind per type, the time-line wording ("2 h", "yesterday", a date), the view remembered (design D1, D7, D9)
-- [ ] 3.2 `ui/markdown.ts → inertMarkdown` (design D10); `canvas/diagrams.ts → snapshotSvg` with a queue of two (design D5)
-- [ ] 3.3 New `canvas/gallery-previews.ts`: the in-memory cache, batching by an `IntersectionObserver`, drawing each kind, the scale observer (design D2, D3, D9)
-- [ ] 3.4 `canvas/gallery.ts`: Create row, controls row with the Grid/List switch, grid card and list row, perf logging; `artifact-panel.ts → openArtifact` records the open (design D6, D8, D9, D11)
-- [ ] 3.5 Styles: `gallery.css` (row, controls, cards, list, stages) and the `--kind-*` tokens in `tokens.css`, light and dark; `npm run check:tokens` passes
+- [x] 3.1 `gallery-model.ts`: `previewKind`, `timeLine`, `galleryView` pref, `CREATE_OTHER`; tests: the kind per type, the time-line wording ("2 h", "yesterday", a date), the view remembered (design D1, D7, D9)
+- [x] 3.2 `ui/markdown.ts → inertMarkdown` (design D10); `canvas/diagrams.ts → snapshotSvg` with a queue of two (design D5)
+- [x] 3.3 New `canvas/gallery-previews.ts`: the in-memory cache, batching by an `IntersectionObserver`, drawing each kind, the scale observer (design D2, D3, D9)
+- [x] 3.4 `canvas/gallery.ts`: Create row, controls row with the Grid/List switch, grid card and list row, perf logging; `artifact-panel.ts → openArtifact` records the open (design D6, D8, D9, D11)
+- [x] 3.5 Styles: `gallery.css` (row, controls, cards, list, stages) and the `--kind-*` tokens in `tokens.css`, light and dark; `npm run check:tokens` passes
 
 ## 4. Translations
 
