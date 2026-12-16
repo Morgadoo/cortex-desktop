@@ -17,7 +17,8 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
 | ⏳ | **R0, correções rápidas** (12 correções, um commit cada) | branch `fix/r0-correcoes-rapidas` | Sem migrações. A troca da voz `tts-1` depende de confirmar o modelo de substituição na página da OpenAI. Falta a minha revisão do diff e o teste na app. |
-| ⏳ | **Plano de implementação** (fases R0 a R12 em pacotes) | `docs/plano-de-implementacao.md`, branch `docs/goal-and-plan` | Vai no mesmo PR que `goal.md` e este ficheiro. |
+| ⏳ | **PR de `goal.md`, `track.md` e do plano** | branch `docs/goal-and-plan` | Plano escrito: 13 fases, cerca de 150 pacotes. Abro o PR depois de fundir o #15. |
+| ⏳ | **Envelope de artefactos v1** (primeira alteração OpenSpec) | branch `spec/artifact-envelope-v1` | Esquema JSON, exemplos e a especificação. |
 | ⏳ | **Medições dos modelos neste PC** | `docs/reports/05-modelos-locais.md` | Troca as velocidades estimadas por medidas; depois atualizar a síntese, a visão canónica e o relatório principal. |
 | ⏳ | **PR #15, relatórios da análise** | branch `docs/analise-2026-12` | À espera do job de Rust no CI; fundir quando passar. |
 | ⏳ | **PR #16, OpenSpec** | branch `chore/openspec` | À espera do CI; fundir depois do #15. |
@@ -27,8 +28,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 1. ⏭️ Fundir os PRs #15 e #16; abrir e fundir o PR de `goal.md`, `track.md` e do plano.
 2. ⏭️ Rever o diff da R0, correr a app e tirar capturas de cada correção; abrir o PR da R0.
 3. ⏭️ Commit das medições dos modelos (novo branch, porque o #15 já terá sido fundido).
-4. ⏭️ **Envelope de artefactos v1:** rever os nomes dos campos e escrever a especificação (tem de ficar fechado antes de R2).
-5. ⏭️ **R1, base:** primeira alteração feita com OpenSpec do princípio ao fim (medir o desempenho do turno e do streaming; permissões por sessão).
+4. ⏭️ **R1, base:** primeira alteração feita com OpenSpec do princípio ao fim (medir o desempenho do turno e do streaming; permissões por sessão).
 
 ## Feito
 
@@ -40,7 +40,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | Dados pessoais retirados das capturas e dos textos | PR #15 |
 | 2026-12-16 | Dados de teste apagados da app (agente, projeto e conversas da auditoria) | — |
 | 2026-12-16 | OpenSpec 2.4.1 configurado, com as regras do projeto e a telemetria desligada | PR #16 |
-| 2026-12-16 | `goal.md` escrito | branch `docs/goal-and-plan` |
+| 2026-12-16 | `goal.md`, `track.md` e plano de implementação escritos | branch `docs/goal-and-plan` |
 
 ## Bloqueado ou à espera
 
@@ -77,6 +77,20 @@ Coisas que surgiram durante o trabalho e que convém não perder.
 - **Licença do OpenSCAD:** falta confirmar se é "GPL-2.0 ou posterior" antes de o incluir (3D, R8).
 - **Resto do Lumo no código:** ids internos como `proton_mail` e `proton-lumo://` ficam para a limpeza de R8.
 - **Alerta Dependabot #53 (glib):** vem do GTK3 do Tauri e não se resolve deste lado.
+
+## Regras de autonomia (2026-12-16, o dono está ausente até ao fim)
+
+Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
+
+1. Fundo eu cada PR no `master` quando o CI passa.
+2. Quando um passo depende do dono (testes com pessoas, voz com microfone, parecer jurídico), avanço com a recomendação de `DECISOES.md` e anoto aqui. Exceção: R11 (servidor do Hub) não avança sem a equipa-piloto.
+3. Gateway `ai.novo3d.pt`: **só Sonnet, Haiku ou modelos mais baratos** (nunca Opus nem Fable). Tem também um modelo local, Qwen 3.8, mais lento, que se pode usar. Uso moderado: sem testes de carga.
+4. Descargas de modelos só em pastas temporárias ou de cache do projeto, com o espaço registado aqui.
+5. Não publico versões da app, não reescrevo histórico do git, não apago dados do dono.
+
+- **O plano é maior do que o cânone.** Partido em pacotes, R1–R7 e R9–R12 somam 66 a 111 semanas de uma pessoa, contra 41 a 49 na visão canónica; R2 sozinha dá 12 a 20 semanas, contra 3 a 4. Medir depois de R1 e corrigir as durações do cânone se a razão se mantiver.
+- **Conflitos dos relatórios com o cânone, resolvidos no plano:** o `bash` em contentor passou de R3 para `R6.9`, porque precisa da Ligação Podman; três itens que o relatório 09 punha em R0 foram para `R1.7` e `R2.14`; o ensaio-piloto de R11 começa depois de `R10.4`.
+- **`CONTRIBUTING.md`, regra 9**, dizia que os formatos só mudam com migração. Foi alinhada com "sem migrações até à primeira versão pública".
 
 ## Perguntas em aberto
 
