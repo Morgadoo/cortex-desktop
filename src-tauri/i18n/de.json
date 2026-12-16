@@ -3130,5 +3130,7 @@
  "cost unknown": "Kosten unbekannt",
  "Run by": "Ausgeführt von",
  "What the agent reported; nothing is estimated.": "Was der Agent gemeldet hat; nichts wird geschätzt.",
- "One run not measured": "{0, plural, one {Ein Lauf nicht gemessen} other {# Läufe nicht gemessen}}"
+ "One run not measured": "{0, plural, one {Ein Lauf nicht gemessen} other {# Läufe nicht gemessen}}",
+ "This task is run by {0}.": "Diese Aufgabe wird von {0} ausgeführt.",
+ "Who runs this task?": "Wer führt diese Aufgabe aus?"
 }

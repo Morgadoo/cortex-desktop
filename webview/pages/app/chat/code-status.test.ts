@@ -30,6 +30,7 @@ function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTas
     environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none' },
     pr: null,
     merged: null,
+    agent: null,
     agentSessions: [],
     agentUsage: { runs: 0, unmeasured: 0, tokens: null, costs: [] },
     createdAt: `2026-12-1${id.length}T00:00:00Z`,

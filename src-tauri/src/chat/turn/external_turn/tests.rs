@@ -372,7 +372,20 @@ async fn a_task_is_refused_an_agent_that_is_not_there() {
     );
     assert!(refused.is_err());
     assert_eq!(code::list_tasks(config, None).len(), before);
-    // The one made with the fake agent has it as its chat's model.
-    let chat = crate::chat::store::load_conversation(config, &w.task.conversations[0]).unwrap();
-    assert_eq!(chat.model.as_deref(), Some(AGENT));
+    // The one made with the fake agent records it, and its turns use it whatever the composer
+    // chose, until the user hands the task back to Cortex.
+    assert_eq!(w.task.agent.as_deref(), Some(AGENT));
+    assert_eq!(
+        code::model_for(&w.task, "anthropic/claude-haiku-5-5"),
+        AGENT
+    );
+    assert!(code::set_task_agent(config, &w.task.id, Some("acp/nobody")).is_err());
+    let back = code::set_task_agent(config, &w.task.id, None).unwrap();
+    assert_eq!(back.agent, None);
+    assert_eq!(
+        code::model_for(&back, "anthropic/claude-haiku-5-5"),
+        "anthropic/claude-haiku-5-5"
+    );
+    let again = code::set_task_agent(config, &w.task.id, Some(AGENT)).unwrap();
+    assert_eq!(again.agent.as_deref(), Some(AGENT));
 }

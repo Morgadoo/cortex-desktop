@@ -18,12 +18,15 @@ On `master` at `99b515f` (R3.1 to R3.7 merged):
 
 ## Decisions
 
-### D1. The choice of agent is the task chat's model
+### D1. The task records who runs it
 
-An external agent is already a model reference: `acp/<id>` or `agentcli/<id>`, listed by the model picker. A task is "run by" an agent when its chat's model is one. So:
+An external agent is already a model reference: `acp/<id>` or `agentcli/<id>`. But the composer's model is one for the whole app (picking a model saves it as the default), not per chat, so a task's choice cannot live in its chat's model. Instead:
 
-- `chat_task_create(repo_id, title, agent: Option<String>)`: when `agent` is given it must name an available external agent (`acp::find`, or `agent_cli::find` and installed), else the call fails and nothing is created; it is stored as the new chat's `model`. Still one backend command (`code/tasks`).
-- Changing it later is the chat's model picker, as for any chat. Nothing else in the task records "the" agent: the sessions (D3) record which agents ran.
+- `CodeTask.agent: Option<String>`: the agent that runs the task, `None` for Cortex's engine.
+- `chat_task_create(repo_id, title, agent: Option<String>)`: when `agent` is given it must name an available external agent (`agent_process::available`: ACP agents, then installed programs), else the call fails and nothing is created. Still one backend command (`code/tasks`).
+- `chat_task_set_agent(task_id, agent)` changes it later, with the same check.
+- `turn/task_slots.rs → send`, where every turn of an active task's chat starts, replaces the request's model with the task's agent (`code::model_for`), as an Agent's chat uses its agent's model whatever the composer shows. So regenerating, resuming a failed turn or a queued turn all use it too.
+- The task's chat shows a line above its message box: "This task is run by {0}." with Change (a select: Cortex, then the agents). The Code home's task row shows the agent's name.
 - The page asks only when at least one external agent is available, so a user who has none never sees the choice. This is why it is not behind "Mostrar opções avançadas": only someone who installed or added an agent gets the question, and for them it is the point of the feature.
 
 ### D2. One driver per kind, with no window (layer 1)
@@ -95,10 +98,11 @@ The app's own environment (the agent needs `HOME`, `PATH` and its login), minus 
 
 ### D7. Commands and the interface
 
-- `chat_task_create(repo_id, title, agent)` (D1). `chat_task_agents() -> Vec<ModelView>`: the external agents available now (ACP, then installed programs), for New task.
+- `chat_task_create(repo_id, title, agent)` and `chat_task_set_agent(task_id, agent)` (D1). `chat_task_agents() -> Vec<ModelView>`: the external agents available now (ACP, then installed programs), for New task and Change.
 - `chat/code-tasks.ts`: `newTask` asks for the title as now; when `chat_task_agents` lists any, the dialog adds a "Run by" select (Cortex first and chosen). The Code home's New task (`code-home.ts`) uses the same function.
+- New `chat/task-agent.ts`: the "Run by" select, the line above a task chat's message box with Change (`chat-view.ts` draws it with the queue notice), and the task row's agent and usage.
 - The task row (Code home) shows, when the task has external runs, a line: the last agent's name, then the cost (`Intl.NumberFormat` currency) and tokens, or "cost unknown", and "{0} runs not measured" when some were (`plural`); its tooltip says the figures are what the agent reported. Classes `code-task-agent` on tokens.
-- The notices of D3 are listed in `chat/code-tasks.ts` so the catalogue has them.
+- The notices of D3 are listed in `chat/task-agent.ts` so the catalogue has them.
 
 ### Approval and sandbox
 

@@ -1,19 +1,23 @@
 ## ADDED Requirements
 
 ### Requirement: A task can be run by an external agent
-A code task SHALL be run by Cortex's engine or by an external agent (an ACP agent or an agent program such as Claude Code) chosen for it at creation, as its chat's model, which the chat's model picker changes later. New task SHALL offer the choice, Cortex first, only when an external agent is available. An unavailable agent SHALL be refused and nothing created.
+A code task SHALL be run by Cortex's engine or by an external agent (an ACP agent or an agent program such as Claude Code), chosen in New task or later from the task's chat, and kept with the task. Its turns SHALL use that agent whatever model the composer has. New task SHALL offer the choice, Cortex first, only when an external agent is available; an unavailable agent SHALL be refused.
 
 #### Scenario: Choosing an agent at creation
 - **WHEN** Claude Code is installed and the user creates a task choosing it in "Run by"
-- **THEN** the task's chat has Claude Code as its model, and its first message is answered by Claude Code
+- **THEN** the task records Claude Code, its chat says the task is run by Claude Code, and its first message is answered by Claude Code even though the composer shows another model
+
+#### Scenario: Changing it later
+- **WHEN** the user presses Change in a task chat run by Codex and picks Cortex
+- **THEN** the next message of the task is answered by the composer's model
 
 #### Scenario: No external agent
 - **WHEN** no ACP agent is added or found and no agent program is installed
 - **THEN** New task asks only for the title
 
 #### Scenario: An agent that is gone
-- **WHEN** the page asks to create a task with an agent that is not available
-- **THEN** nothing is created and the user sees an error
+- **WHEN** the page asks to create a task, or to set a task's agent, with an agent that is not available
+- **THEN** nothing is created or changed and the user sees an error
 
 ### Requirement: An external agent works in the task's worktree
 A turn of an external agent in a task's chat SHALL run the agent with the task's worktree as its working folder (the ACP session's `cwd` and the program's current folder). When the worktree is missing, the turn SHALL fail with a message and SHALL NOT start the agent elsewhere.

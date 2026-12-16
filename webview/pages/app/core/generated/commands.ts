@@ -301,6 +301,7 @@ export type Command =
   | 'chat_task_push'
   | 'chat_task_reconcile'
   | 'chat_task_restore'
+  | 'chat_task_set_agent'
   | 'chat_task_set_settings'
   | 'chat_task_settings'
   | 'chat_task_states'

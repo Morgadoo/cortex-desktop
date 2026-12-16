@@ -171,6 +171,7 @@ mod tests {
             snapshot: None,
             last_run: None,
             environment: Default::default(),
+            agent: None,
             agent_sessions: Vec::new(),
             agent_usage: AgentUsage::default(),
             created_at: Utc::now(),

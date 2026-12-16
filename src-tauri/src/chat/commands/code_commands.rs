@@ -158,6 +158,20 @@ pub(crate) fn chat_task_agents(
     Ok(crate::chat::agent_process::available(&config_dir(&app)?))
 }
 
+/// Sets who runs a task: an external agent (a model reference from `chat_task_agents`), or
+/// Cortex's own engine when `agent` is `None`.
+#[tauri::command]
+pub(crate) fn chat_task_set_agent(
+    app: AppHandle,
+    task_id: String,
+    agent: Option<String>,
+) -> Result<crate::chat::code::CodeTask, String> {
+    let config = config_dir(&app)?;
+    let task = crate::chat::code::set_task_agent(&config, &task_id, agent.as_deref())?;
+    crate::chat::task_slots::announce(&app, &task);
+    Ok(task)
+}
+
 /// A code task chat's environment for its header: configuration, approval, ports and the files
 /// kept from the model. `None` for any other chat.
 #[tauri::command]

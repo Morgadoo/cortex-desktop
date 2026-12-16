@@ -13,7 +13,7 @@
 
 - [x] 3.1 New `turn/external.rs`: the task's worktree as `cwd`, the stored session, events through the `Host`, ACP permissions through `Host::approve`, record and notices; `engine.rs` dispatch
 - [x] 3.2 `Host::waiting`; `TauriHost::approve` uses it; `TestHost` records it
-- [x] 3.3 `chat_task_create` takes `agent` (validated, set as the chat's model); `chat_task_agents`; regenerate commands and types
+- [x] 3.3 `CodeTask.agent`; `chat_task_create` takes `agent` (validated); `chat_task_set_agent`; `task_slots::send` runs a task's turns with its agent; `chat_task_agents`; regenerate commands and types
 
 ## 4. Tests (fake ACP and CLI agents)
 
@@ -23,17 +23,17 @@
 - [x] 4.4 Usage: reported tokens and cost add up per task (ACP cumulative cost as a delta); runs that report nothing leave "unknown" and count as unmeasured
 - [x] 4.5 An external agent's permission request goes through the host's approval and marks the task waiting
 - [x] 4.6 The agent's environment and arguments hold no task variable, port, `CORTEX_*` or copies' folder
-- [x] 4.7 `chat_task_create`'s agent check (unknown agent refused, nothing created)
+- [x] 4.7 The agent check at creation and on change (unknown agent refused, nothing created or changed); a task's turns use its agent until it is handed back to Cortex
 
 ## 5. The interface (design D7)
 
-- [x] 5.1 `chat/code-tasks.ts`: "Run by" in New task when agents exist; the task row's agent, cost and tokens or "cost unknown", unmeasured runs; the notices listed; CSS on tokens
+- [x] 5.1 `chat/code-tasks.ts`: "Run by" in New task when agents exist; new `chat/task-agent.ts`: the line in the task's chat with Change, the task row's agent, cost and tokens or "cost unknown", unmeasured runs, the notices listed; CSS on tokens
 - [x] 5.2 Run `node scripts/ui-strings.mjs`; translate into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test HOME and a throwaway repository, a fake ACP agent: create a task run by it, send a message, see the answer, the approval badge and the cost; restart the app, send another, see the session resumed; screenshots
+- [x] 6.1 On :99 with a fresh test HOME and a throwaway repository, a fake ACP agent: create a task run by it, send a message, see the answer, the approval badge and the cost; restart the app, send another, see the session resumed; screenshots. Done: the agent worked in the task's worktree and saw no task variable; its write request showed "Precisa de ti"; after a restart the same session went on at turn 3 with no notice; the row showed US$ 0,0375 and 4.500 tokens over 3 runs; Change back to Cortex hid the task's agent line
 
 ## 7. Checks
 
-- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate external-agents-per-task --strict`; all pass
+- [x] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate external-agents-per-task --strict`; all pass

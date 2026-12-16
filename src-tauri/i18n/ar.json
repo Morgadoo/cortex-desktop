@@ -3130,5 +3130,7 @@
  "cost unknown": "التكلفة غير معروفة",
  "Run by": "يُنفّذها",
  "What the agent reported; nothing is estimated.": "ما أبلغ عنه الوكيل؛ لا يُقدَّر أي شيء.",
- "One run not measured": "{0, plural, zero {لا توجد تشغيلات غير مقيسة} one {تشغيل واحد غير مقيس} two {تشغيلان غير مقيسين} few {# تشغيلات غير مقيسة} many {# تشغيلًا غير مقيس} other {# تشغيل غير مقيس}}"
+ "One run not measured": "{0, plural, zero {لا توجد تشغيلات غير مقيسة} one {تشغيل واحد غير مقيس} two {تشغيلان غير مقيسين} few {# تشغيلات غير مقيسة} many {# تشغيلًا غير مقيس} other {# تشغيل غير مقيس}}",
+ "This task is run by {0}.": "يُنفّذ هذه المهمة {0}.",
+ "Who runs this task?": "من يُنفّذ هذه المهمة؟"
 }

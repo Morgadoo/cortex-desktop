@@ -92,6 +92,10 @@ pub struct CodeTask {
     /// Set once its branch is merged: through its PR, locally, or outside the app.
     #[serde(default)]
     pub merged: Option<super::Merged>,
+    /// The external agent that runs the task's turns in place of the composer's model, as a model
+    /// reference (`acp/claude-code`); `None` for Cortex's own engine (R3.10).
+    #[serde(default)]
+    pub agent: Option<String>,
     /// The sessions its chats have with external agents, to resume them (R3.10).
     #[serde(default)]
     pub agent_sessions: Vec<super::AgentSession>,
@@ -376,8 +380,22 @@ pub(in crate::chat) fn create_task(
     )
 }
 
-/// [`create_task`] run by the external agent `agent` (a model reference, R3.10): it becomes the
-/// task chat's model. An agent that cannot run now is refused before anything is made.
+/// Refuses an external agent that cannot run on this computer now.
+fn check_agent(config_dir: &Path, agent: &str) -> Result<(), ChatError> {
+    if crate::chat::agent_process::available(config_dir)
+        .iter()
+        .any(|m| m.reference == agent)
+    {
+        Ok(())
+    } else {
+        Err(ChatError::Invalid(
+            "That agent is not available on this computer.".into(),
+        ))
+    }
+}
+
+/// [`create_task`] run by the external agent `agent` (a model reference, R3.10). An agent that
+/// cannot run now is refused before anything is made.
 pub(in crate::chat) fn create_task_run_by(
     config_dir: &Path,
     worktrees: &Path,
@@ -386,14 +404,7 @@ pub(in crate::chat) fn create_task_run_by(
     title: &str,
     agent: &str,
 ) -> Result<CodeTask, ChatError> {
-    if !crate::chat::agent_process::available(config_dir)
-        .iter()
-        .any(|m| m.reference == agent)
-    {
-        return Err(ChatError::Invalid(
-            "That agent is not available on this computer.".into(),
-        ));
-    }
+    check_agent(config_dir, agent)?;
     create_task_with(
         config_dir,
         worktrees,
@@ -484,6 +495,7 @@ fn create_task_with(
         environment,
         pr: None,
         merged: None,
+        agent: model.clone(),
         agent_sessions: Vec::new(),
         agent_usage: super::AgentUsage::default(),
         created_at: now,
@@ -613,6 +625,27 @@ pub(in crate::chat) fn restore_task(
     Ok(task)
 }
 
+/// Sets who runs the task's turns: the external agent `agent`, or Cortex's own engine (`None`).
+pub(in crate::chat) fn set_task_agent(
+    config_dir: &Path,
+    task_id: &str,
+    agent: Option<&str>,
+) -> Result<CodeTask, ChatError> {
+    if let Some(agent) = agent {
+        check_agent(config_dir, agent)?;
+    }
+    let mut task = load_task(config_dir, task_id)?;
+    task.agent = agent.map(str::to_string);
+    save_task(config_dir, &mut task)?;
+    Ok(task)
+}
+
+/// The model a turn of `task`'s chat runs with: the task's agent when it has one, whatever the
+/// composer had chosen, else `requested`.
+pub(in crate::chat) fn model_for(task: &CodeTask, requested: &str) -> String {
+    task.agent.clone().unwrap_or_else(|| requested.to_string())
+}
+
 /// Works out how a run of the task ended (from `failed` and its worktree) and keeps it in the
 /// task; returns the task as saved. A task archived meanwhile keeps its state.
 pub(in crate::chat) fn record_run(
@@ -679,6 +712,7 @@ pub(in crate::chat) fn join_task(
         },
         pr: None,
         merged: None,
+        agent: None,
         agent_sessions: Vec::new(),
         agent_usage: super::AgentUsage::default(),
         created_at: now,

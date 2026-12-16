@@ -120,6 +120,7 @@ commands.allow = [
   "chat_task_environment",
   "chat_task_list",
   "chat_task_restore",
+  "chat_task_set_agent",
   "chat_task_set_settings",
   "chat_task_settings",
   "chat_task_states",

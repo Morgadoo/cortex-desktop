@@ -13,7 +13,7 @@ Since R3.2 a task is a branch, a worktree and a chat, and that chat can already 
 
 ## What Changes
 
-- **An agent per task.** When at least one external agent is available (an ACP agent the user added or found installed, or an agent program on `PATH`), New task asks who runs the task: Cortex (the default) or one of those agents. The choice is the task chat's model, so it can be changed later with the chat's model picker, as today.
+- **An agent per task.** When at least one external agent is available (an ACP agent the user added or found installed, or an agent program on `PATH`), New task asks who runs the task: Cortex (the default) or one of those agents. The task keeps the choice; its chat says which agent runs it, with Change to pick another (or Cortex) later. Its turns use the agent whatever model the composer shows.
 - **`cwd` = worktree.** A turn of an external agent in a task's chat runs in the task's worktree, always.
 - **Resume.** The agent's session id is stored with the task, per chat and agent. The next turn, also after the app restarts, resumes it: ACP `session/load` (when the agent says it can), Claude Code `--resume <id>`, Codex `exec resume <id>`. A resumed turn sends only the new message. When the agent cannot resume (no `loadSession`, no resume flag, as Gemini CLI) or resuming fails, the chat says so in a notice and the agent starts a new session with a summary of the chat (the transcript it gets today).
 - **Costs.** Tokens and money the agent reports (ACP `usage_update` / `token_usage` / the prompt result's `usage`; Claude Code's `total_cost_usd` and `usage`; Codex's `turn.completed` usage) are added to the task and shown on its row on the Code home. Runs that report nothing are counted as not measured; a task with no figure says "cost unknown". No price table: nothing is estimated.
@@ -37,9 +37,9 @@ None. `code/tasks` keeps its requirements (creating a task is still one backend 
 
 ## Impact
 
-- Rust: `models/acp.rs` (session load, usage, the environment, a driver with no Tauri handle), `models/agent_cli.rs` (JSON output, resume flags, usage, the environment), new `toolkit/code/agent_runs.rs` (layer 1: the sessions and usage kept in the task), `toolkit/code/tasks.rs` (`CodeTask.agent_sessions`, `CodeTask.agent_usage`, an optional agent at creation), new `turn/external.rs` (layer 2: one turn of an external agent through the `Host`), `turn/engine.rs` (dispatch), `commands/code_commands.rs` (`chat_task_create` takes `agent`; `chat_task_agents`), generated `handlers.rs`, `permissions/commands.toml`, TypeScript bindings.
-- Webview: `chat/code-tasks.ts` (New task's "Run by" choice, the task row's agent and cost line), `chat/code-home.ts` (the same New task), CSS.
-- Stored format: two new fields in the task file, with defaults (no migration, proposal rule).
+- Rust: `models/acp.rs` (session load, usage, the environment, a driver with no Tauri handle), `models/agent_cli.rs` (JSON output, resume flags, usage, the environment), new `toolkit/code/agent_runs.rs` (layer 1: the sessions and usage kept in the task), `toolkit/code/tasks.rs` (`CodeTask.agent_sessions`, `CodeTask.agent_usage`, an optional agent at creation), new `turn/external.rs` (layer 2: one turn of an external agent through the `Host`), `turn/engine.rs` (dispatch), `commands/code_commands.rs` (`chat_task_create` takes `agent`; `chat_task_agents`, `chat_task_set_agent`), generated `handlers.rs`, `permissions/commands.toml`, TypeScript bindings.
+- Webview: `chat/code-tasks.ts` (New task's "Run by" choice), new `chat/task-agent.ts` (the line in the task's chat with Change, the task row's agent and cost), `chat/chat-view.ts`, CSS.
+- Stored format: three new fields in the task file, with defaults (no migration, proposal rule).
 - No network call by the app. Linux, macOS and Windows alike.
 
 ## Out of scope

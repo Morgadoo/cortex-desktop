@@ -276,6 +276,11 @@ lastRun: LastRun | null,
  */
 environment: TaskEnvironment, 
 /**
+ * The external agent that runs the task's turns in place of the composer's model, as a model
+ * reference (`acp/claude-code`); `None` for Cortex's own engine (R3.10).
+ */
+agent: string | null, 
+/**
  * The sessions its chats have with external agents, to resume them (R3.10).
  */
 agentSessions: Array<AgentSession>, 

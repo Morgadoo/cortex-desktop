@@ -299,6 +299,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_task_push,
         crate::chat::commands::chat_task_reconcile,
         crate::chat::commands::chat_task_restore,
+        crate::chat::commands::chat_task_set_agent,
         crate::chat::commands::chat_task_set_settings,
         crate::chat::commands::chat_task_settings,
         crate::chat::commands::chat_task_states,

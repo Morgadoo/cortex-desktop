@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { usageParts } from './code-tasks';
+import { usageParts } from './task-agent';
 
 test('a task whose agent reported nothing says the cost is unknown', () => {
   assert.deepEqual(usageParts({ runs: 2, unmeasured: 2, tokens: null, costs: [] }), ['cost unknown']);

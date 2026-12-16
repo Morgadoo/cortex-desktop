@@ -14,10 +14,11 @@ import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { changed, navigate, state } from '../core/state';
-import type { AgentUsage, CodeTask, Cost, ModelView, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
+import type { CodeTask, ModelView, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { setCodeTasks, taskBadge } from './code-status';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
+import { agentLine, availableAgents, RUN_BY_HINT, runBySelect } from './task-agent';
 
 /** The folder's last name, as a list shows it. */
 const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -108,12 +109,6 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
 }
 
 /**
- * What the chat says when an external agent's session could not go on (sent by the backend,
- * `turn/external_turn.rs`); listed here so the interface translates them.
- */
-export const agentNotices = (name: string) => [`${name} cannot resume sessions, so it started a new one with a summary of this chat.`, `${name} could not resume its earlier session, so it started a new one with a summary of this chat.`];
-
-/**
  * Asks for the task's title and, when an external agent is available, who runs it (Cortex first);
  * resolves to null when cancelled. With no agent it is the plain title prompt.
  */
@@ -125,12 +120,7 @@ async function askTask(agents: ModelView[]): Promise<{ title: string; agent: str
   let result: { title: string; agent: string | null } | null = null;
   await modal((close) => {
     const input = h('input', { class: 'input', placeholder: 'What the task is about' });
-    const runBy = h(
-      'select',
-      { class: 'input', 'aria-label': 'Run by' },
-      h('option', { value: '' }, 'Cortex'),
-      agents.map((a) => h('option', { value: a.reference, class: 'no-translate' }, a.name))
-    );
+    const runBy = runBySelect(agents, null);
     const submit = () => {
       const title = input.value.trim();
       if (!title) return void input.focus();
@@ -149,7 +139,7 @@ async function askTask(agents: ModelView[]): Promise<{ title: string; agent: str
       { class: 'dialog-small task-new-dialog' },
       h('h2', {}, 'New task'),
       input,
-      field('Run by', runBy, 'An external agent works in the task with its own tools and permissions.'),
+      field('Run by', runBy, RUN_BY_HINT),
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Create'))
     );
   });
@@ -158,7 +148,7 @@ async function askTask(agents: ModelView[]): Promise<{ title: string; agent: str
 
 /** Asks for a task's title (and who runs it) and creates it in `repo`; one backend command. */
 export async function newTask(repo: Repo, refresh: () => Promise<void>) {
-  const agents = await call<ModelView[]>('chat_task_agents').catch(() => [] as ModelView[]);
+  const agents = await availableAgents();
   const asked = await askTask(agents);
   if (!asked) return;
   try {
@@ -168,41 +158,6 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
   } catch {
     // Already shown.
   }
-}
-
-/** The interface's language, for numbers; the default where there is no page (tests). */
-const numberLocale = () => globalThis.document?.documentElement.lang || undefined;
-
-/** An amount of money as the interface's language writes it in its currency. */
-function money(cost: Cost): string {
-  try {
-    return new Intl.NumberFormat(numberLocale(), { style: 'currency', currency: cost.currency, maximumFractionDigits: cost.amount < 1 ? 4 : 2 }).format(cost.amount);
-  } catch {
-    return [cost.amount.toFixed(4), cost.currency].join(' ');
-  }
-}
-
-/** What a task's external agents reported they spent: the cost per currency, the tokens, and the runs that reported nothing. */
-export function usageParts(usage: AgentUsage): string[] {
-  const parts: string[] = [];
-  if (usage.costs.length) parts.push(usage.costs.map(money).join(' + '));
-  else parts.push('cost unknown');
-  if (usage.tokens !== null) parts.push(`${new Intl.NumberFormat(numberLocale()).format(usage.tokens)} tokens`);
-  if (usage.unmeasured && usage.unmeasured < usage.runs) parts.push(plural(usage.unmeasured, { one: 'One run not measured', other: '{0} runs not measured' }));
-  return parts;
-}
-
-/** The task's external agent and what it reported, under its title; nothing when no agent ran in it. */
-function agentLine(task: CodeTask): HTMLElement | null {
-  const usage = task.agentUsage;
-  if (!usage?.runs) return null;
-  const last = [...(task.agentSessions ?? [])].sort((a, b) => b.at.localeCompare(a.at))[0];
-  return h(
-    'span',
-    { class: 'code-task-agent muted', title: 'What the agent reported; nothing is estimated.' },
-    last ? h('span', { class: 'no-translate' }, last.name) : null,
-    usageParts(usage).map((p) => h('span', {}, p))
-  );
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
