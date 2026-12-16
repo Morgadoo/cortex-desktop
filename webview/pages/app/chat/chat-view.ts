@@ -301,7 +301,13 @@ export class ChatView {
           class: 'changes-btn',
           trailing: this.changeCount ? h('span', { class: 'count-badge' }, String(this.changeCount)) : null,
         });
-        changesBtn.addEventListener('click', () => openChanges(this.id, workdir.split(/[\\/]/).pop() ?? workdir));
+        changesBtn.addEventListener('click', () =>
+          openChanges(this.id, workdir.split(/[\\/]/).pop() ?? workdir, () => {
+            // The folder is gone: count again, which hides Changes and Terminal.
+            this.changeCount = undefined;
+            this.renderHeader();
+          })
+        );
       }
     }
     exportBtn.addEventListener('click', () => {

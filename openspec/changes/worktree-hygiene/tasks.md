@@ -27,9 +27,9 @@
 
 ## 5. The panel
 
-- [ ] 5.1 `chat/changes.ts`: Uncommitted | Branch switch, Branch mode without the commit box, its empty state and title (design D6)
-- [ ] 5.2 "Remove worktree" button, first confirmation, warning with counts (`plural()`), second call with `confirmed`; `chat/chat-view.ts` redraws the header after removal
-- [ ] 5.3 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
+- [x] 5.1 `chat/changes.ts`: Uncommitted | Branch switch, Branch mode without the commit box, its empty state and title (design D6)
+- [x] 5.2 "Remove worktree" button, first confirmation, warning with counts (`plural()`), second call with `confirmed`; `chat/chat-view.ts` redraws the header after removal
+- [x] 5.3 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
 
 ## 6. Verification in the app
 

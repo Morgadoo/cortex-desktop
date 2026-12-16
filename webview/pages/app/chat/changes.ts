@@ -1,11 +1,16 @@
-/** A coding session's working-tree changes: the files touched and their diffs. */
+/**
+ * A coding session's changes: the files touched and their diffs, uncommitted or (in a worktree)
+ * everything its branch committed, and removing the worktree when the work is done.
+ */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { modal, promptText, toast } from '../ui/overlay';
+import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
 import { iconButton, modalHeader } from '../ui/ui';
 import { choice } from '../core/prefs';
 import { call, invoke } from '../core/call';
 import { sentence } from '../core/i18n';
+import { plural } from '../core/plural';
+import type { ChangesMode, Removal, Worktree } from '../core/generated/ipc';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -23,9 +28,11 @@ export interface Changes {
   files: ChangedFile[];
   diff: string;
   truncated: boolean;
+  /** The chat's worktree, when it works in one that is still there. */
+  worktree: Worktree | null;
 }
 
-export const loadChanges = (conversationId: string) => invoke<Changes>('chat_code_changes', { conversationId });
+export const loadChanges = (conversationId: string, mode: ChangesMode = 'uncommitted') => invoke<Changes>('chat_code_changes', { conversationId, mode });
 
 /** Unified diff lines, colored: additions, removals, hunk headers and context. */
 export function diffLines(lines: string[]): HTMLElement {
@@ -91,7 +98,8 @@ function splitDiff(diff: string): Map<string, string[]> {
 
 const STATUS_LETTER: Record<ChangedFile['status'], string> = { modified: 'M', added: 'A', deleted: 'D', renamed: 'R', untracked: 'U' };
 
-export function openChanges(conversationId: string, folder: string) {
+/** The Changes panel; `onRemoved` runs after the user removed the chat's worktree from it. */
+export function openChanges(conversationId: string, folder: string, onRemoved?: () => void) {
   void modal((close) => {
     const list = h('div', { class: 'changes-files' });
     const view = h('div', { class: 'changes-diff' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Reading changes'));
@@ -112,9 +120,28 @@ export function openChanges(conversationId: string, folder: string) {
     unified.addEventListener('click', () => setLayout('unified'));
     split.addEventListener('click', () => setLayout('split'));
     const layoutSwitch = h('div', { class: 'segmented' }, unified, split);
+    // In a worktree: what is not committed yet, or all the branch committed since its base. Each
+    // opening starts on the first, as the panel always did.
+    let mode: ChangesMode = 'uncommitted';
+    let worktree: Worktree | null = null;
+    const uncommittedSeg = h('button', { class: 'seg active' }, 'Uncommitted');
+    const branchSeg = h('button', { class: 'seg', title: 'Everything this branch committed since it started' }, 'Branch');
+    const modeSwitch = h('div', { class: 'segmented', hidden: true }, uncommittedSeg, branchSeg);
+    const setMode = (next: ChangesMode) => {
+      mode = next;
+      uncommittedSeg.classList.toggle('active', next === 'uncommitted');
+      branchSeg.classList.toggle('active', next === 'branch');
+      void load();
+    };
+    uncommittedSeg.addEventListener('click', () => setMode('uncommitted'));
+    branchSeg.addEventListener('click', () => setMode('branch'));
+    const removeBtn = h('button', { class: 'btn btn-danger btn-sm', hidden: true, title: "Delete this worktree's folder; its branch and commits stay in the repository" }, icon('trash', 14), 'Remove worktree');
+    removeBtn.addEventListener('click', () => void removeWorktree());
     const load = async () => {
-      const changes = await loadChanges(conversationId).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false }) as Changes);
-      title.textContent = changes.branch ? `${folder} · ${changes.branch}` : folder;
+      const changes = await loadChanges(conversationId, mode).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, worktree: null }) as Changes);
+      worktree = changes.worktree;
+      modeSwitch.hidden = removeBtn.hidden = !worktree;
+      title.textContent = !changes.branch ? folder : mode === 'branch' && worktree ? `${folder} · ${changes.branch} · since ${worktree.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
       if (!changes.git) {
         clear(list);
         clear(view, h('div', { class: 'empty-state' }, h('p', { class: 'muted' }, 'This folder is not a git repository, so there are no changes to compare.')));
@@ -122,7 +149,7 @@ export function openChanges(conversationId: string, folder: string) {
       }
       if (!changes.files.length) {
         clear(list);
-        clear(view, h('div', { class: 'empty-state' }, icon('check', 22), h('p', { class: 'muted' }, 'No uncommitted changes.')));
+        clear(view, h('div', { class: 'empty-state' }, icon('check', 22), h('p', { class: 'muted' }, mode === 'branch' ? 'No commits on this branch yet.' : 'No uncommitted changes.')));
         return;
       }
       const diffs = splitDiff(changes.diff);
@@ -174,7 +201,8 @@ export function openChanges(conversationId: string, folder: string) {
       all.addEventListener('click', () => show(null, all));
       clear(
         list,
-        h('div', { class: 'commit-box' }, message, commit),
+        // Committed work has nothing left to commit.
+        mode === 'uncommitted' ? h('div', { class: 'commit-box' }, message, commit) : null,
         all,
         changes.files.map((f) => {
           const row = h('button', { class: 'chg-row', title: f.path }, h('span', { class: `chg-letter ${f.status}` }, STATUS_LETTER[f.status]), h('span', { class: 'chg-path' }, f.path), stat(f.additions, f.deletions));
@@ -185,6 +213,46 @@ export function openChanges(conversationId: string, folder: string) {
       show(null, all);
     };
     refresh.addEventListener('click', () => void load());
+    // Removing asks first; work that exists nowhere else gets a second, explicit warning.
+    const removeWorktree = async () => {
+      const tree = worktree;
+      if (!tree) return;
+      const ok = await confirmDialog('Remove this worktree?', [`The folder ${folder} is deleted and removed from git's list of worktrees.`, `The branch ${tree.branch} and its commits stay in the repository.`], 'Remove');
+      if (!ok) return;
+      removeBtn.setAttribute('disabled', '');
+      try {
+        let removal = await call<Removal>('chat_remove_worktree', { conversationId, confirmed: false });
+        if (removal.kind === 'atRisk') {
+          const risks = [
+            removal.uncommitted
+              ? plural(removal.uncommitted, {
+                  one: 'One file has uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
+                  other: '{0} files have uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
+                })
+              : null,
+            removal.unpushed
+              ? plural(
+                  removal.unpushed,
+                  {
+                    one: 'One commit is not on any remote. It stays on the branch {1}, on this computer only.',
+                    other: '{0} commits are not on any remote. They stay on the branch {1}, on this computer only.',
+                  },
+                  tree.branch
+                )
+              : null,
+          ].filter((text): text is string => text !== null);
+          if (!(await confirmDialog('This worktree has work that is not saved elsewhere', risks, 'Remove anyway'))) return;
+          removal = await call<Removal>('chat_remove_worktree', { conversationId, confirmed: true });
+        }
+        toast(removal.kind === 'removed' && removal.snapshot ? `Worktree removed. Its uncommitted changes are kept in ${removal.snapshot}.` : 'Worktree removed. Its branch stays in the repository.');
+        close();
+        onRemoved?.();
+      } catch {
+        // Already shown.
+      } finally {
+        removeBtn.removeAttribute('disabled');
+      }
+    };
     // Push the session's branch and open a pull request: gh or glab when installed, else the host's page.
     const pullRequest = h('button', { class: 'btn btn-secondary btn-sm' }, icon('share', 14), 'Pull request');
     pullRequest.addEventListener('click', async () => {
@@ -236,7 +304,7 @@ export function openChanges(conversationId: string, folder: string) {
     return h(
       'div',
       { class: 'changes-modal' },
-      modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [layoutSwitch, pullRequest, refresh] }),
+      modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, pullRequest, removeBtn, refresh] }),
       prBar,
       h('div', { class: 'changes-body' }, list, view)
     );

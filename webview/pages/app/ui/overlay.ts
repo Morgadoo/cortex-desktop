@@ -87,14 +87,15 @@ export function promptText(title: string, value = '', placeholder = ''): Promise
   }).then(() => result);
 }
 
-export function confirmDialog(title: string, body: string, action = 'Delete', danger = true): Promise<boolean> {
+/** Asks before an action; `body` may be several sentences, each its own paragraph (and translation). */
+export function confirmDialog(title: string, body: string | string[], action = 'Delete', danger = true): Promise<boolean> {
   let ok = false;
   return modal((close) =>
     h(
       'div',
       { class: 'dialog-small' },
       h('h2', {}, title),
-      h('p', { class: 'muted' }, body),
+      (Array.isArray(body) ? body : [body]).map((text) => h('p', { class: 'muted' }, text)),
       h(
         'div',
         { class: 'dialog-actions' },
