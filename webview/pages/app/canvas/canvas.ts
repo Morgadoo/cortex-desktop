@@ -194,6 +194,8 @@ export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: bo
   edit.addEventListener('click', async () => {
     const id = idOf(part);
     if (!id) return;
+    // A document is edited with formatting in the panel; the Markdown modal is for when there is no panel.
+    if (kind === 'document' && (await openArtifact(id, { edit: true }))) return;
     // Edit the newest version, which may hold the user's or a later reply's changes.
     const latest = await api.get(id).catch(() => null);
     const current = latest?.versions[latest.versions.length - 1]?.content ?? content;

@@ -89,10 +89,56 @@ fn the_diagram_page_has_its_own_closed_policy() {
 fn the_diagram_page_loads_libraries_from_the_app() {
     assert!(!DIAGRAM_HTML.contains("https://"));
     assert!(!DIAGRAM_HTML.contains("http://"));
-    for name in LIBRARIES {
+    // Every bundled library but the editor's is the diagram frame's.
+    for name in LIBRARIES.iter().filter(|name| **name != "editor.js") {
         assert!(DIAGRAM_HTML.contains(&format!("library('{name}'")));
         assert!(DIAGRAM_HTML.contains(&format!("'{LIB_PREFIX}' + file")));
     }
+}
+
+#[test]
+fn the_editor_page_has_its_own_closed_policy() {
+    let page = serve(Path::new("/nonexistent"), "/_editor/");
+    assert_eq!(page.status(), 200);
+    let csp = page.headers()["Content-Security-Policy"].to_str().unwrap();
+    assert_eq!(csp, EDITOR_CSP);
+    for (name, value) in [
+        ("default-src", "'none'"),
+        ("connect-src", "'none'"),
+        ("frame-src", "'none'"),
+        ("form-action", "'none'"),
+        (
+            "script-src",
+            "cortexapp: http://cortexapp.localhost 'unsafe-inline'",
+        ),
+        (
+            "img-src",
+            "cortexapp: http://cortexapp.localhost data: blob:",
+        ),
+    ] {
+        assert_eq!(directive(csp, name), value, "{name}");
+    }
+    // The only host is the app's own (Windows' spelling of its scheme).
+    assert!(!csp
+        .replace("http://cortexapp.localhost", "")
+        .contains("http"));
+    // The page loads the bundled editor from the app and nothing from elsewhere.
+    let html = String::from_utf8_lossy(page.body()).into_owned();
+    assert_eq!(html, EDITOR_HTML);
+    assert!(html.contains(&format!("'{LIB_PREFIX}editor.js'")));
+    assert!(html.contains("cortexEditor.start()"));
+    assert!(!html.contains("https://") && !html.contains("http://"));
+}
+
+#[test]
+fn the_editor_library_is_served() {
+    let js = |path: &str| Some(format!("var cortexEditor=1;//{path}").into_bytes());
+    let ok = serve_library("editor.js", js);
+    assert_eq!(ok.status(), 200);
+    assert!(String::from_utf8_lossy(ok.body()).ends_with("//vendor/editor.js"));
+    // Tauri's answer for a missing file (the app's index.html) is not a library.
+    let html = |_: &str| Some(b"<!doctype html>".to_vec());
+    assert_eq!(serve_library("editor.js", html).status(), 404);
 }
 
 #[test]

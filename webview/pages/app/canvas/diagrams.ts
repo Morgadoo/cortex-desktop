@@ -31,7 +31,8 @@ window.addEventListener('message', (e) => {
   frame.style.height = `${Math.min(Math.max(data.height, 60), 1400)}px`;
 });
 
-function theme(): 'light' | 'dark' {
+/** The theme the page shows now, for a frame to match. */
+export function pageTheme(): 'light' | 'dark' {
   const set = document.documentElement.dataset.theme;
   if (set === 'light' || set === 'dark') return set;
   return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -41,7 +42,7 @@ function theme(): 'light' | 'dark' {
 export function diagramFrame(code: string, kind: 'mermaid' | 'marp'): HTMLIFrameElement {
   const key = `d${++counter}`;
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg-elevated').trim();
-  const params = new URLSearchParams({ code, key, theme: theme(), bg, kind });
+  const params = new URLSearchParams({ code, key, theme: pageTheme(), bg, kind });
   const frame = h('iframe', { class: `diagram-frame ${kind}`, sandbox: 'allow-scripts', title: kind === 'marp' ? 'Slides' : 'Diagram', src: `${appUrl('_diagram')}#${params.toString()}` });
   frames.set(key, frame);
   frame.dataset.key = key;

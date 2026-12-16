@@ -5,14 +5,22 @@
  *
  * Undo and Restore copy an earlier version as a new one (`chat_restore_canvas`), so history is
  * never lost. The header's contents come from `artifact-model.ts`.
+ *
+ * A document can be edited here (R2.14): "Edit" swaps the view for the formatting editor
+ * (`document-editor.ts`) and Source for its Markdown in a text area; both work on one draft, and
+ * Save makes one version through `chat_save_canvas`.
  */
 import { invoke, reported, shown } from '../core/call';
 import { clockHour12 } from '../core/clock';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
-import { modal, popover, toast } from '../ui/overlay';
+import { confirmDialog, modal, popover, toast } from '../ui/overlay';
 import { button, iconButton, modalHeader } from '../ui/ui';
+import { markdownToolbar } from '../ui/mdformat';
+import { improveButton } from '../chat/improve';
+import { type DocumentEditor, documentEditor } from './document-editor';
+import { DocumentDraft } from './editor/draft';
 import { appUrl } from './app-files';
 import { appCodeText, appFrame, codeView, openAppWindow } from './app-view';
 import { type Artifact, type ArtifactKind, type ExportEntry, headerModel, reviewActions, reviewOf, type View } from './artifact-model';
@@ -27,6 +35,7 @@ import { closePanel, hasPanel, openSidePanel } from './side-panel';
 const api = {
   get: (id: string) => invoke<Artifact>('chat_get_canvas', { id }),
   restore: (id: string, version: number) => invoke<Artifact>('chat_restore_canvas', { id, version }),
+  save: (id: string, title: string, content: string) => invoke<Artifact>('chat_save_canvas', { id, title, content }),
   export: (id: string) => invoke<boolean>('chat_export_canvas', { id }),
 };
 
@@ -98,7 +107,14 @@ interface Shown {
   saved: number;
   /** The diagram frame on screen, for SVG and PNG export. */
   frame: HTMLIFrameElement | null;
+  /** A document being edited: its draft, and the editor once drawn (kept across redraws). */
+  edit: { draft: DocumentDraft; editor: DocumentEditor | null } | null;
+  /** What the editor's own keys and notice call: Save, and switching to Source. */
+  actions: { save: () => void; source: () => void } | null;
 }
+
+/** Documents being edited in the panel, by id, with the panel showing them, so unsaved edits are not replaced. */
+const editing = new Map<string, { s: Shown; root: HTMLElement }>();
 
 /** The body of version `at` in `view`. */
 function body(s: Shown): HTMLElement {
@@ -107,6 +123,7 @@ function body(s: Shown): HTMLElement {
   const version = artifact.versions[s.at];
   const content = version?.content ?? '';
   s.frame = null;
+  if (s.edit) return editBody(s);
   let inner: Node;
   if (kind === 'image') inner = h('img', { class: 'artifact-image', src: imageUrl(artifact.id, s.at + 1), alt: artifact.title });
   else if (s.view === 'source') inner = kind === 'app' ? codeView(content) : h('pre', { class: 'step-pre canvas-source' }, content);
@@ -117,6 +134,33 @@ function body(s: Shown): HTMLElement {
   else inner = documentView(content);
   const scroll = kind !== 'app' || s.view === 'source';
   return h('div', { class: `panel-body artifact-body kind-${kind}` }, scroll ? h('div', { class: 'artifact-scroll markdown' }, inner) : inner);
+}
+
+/** The body while editing: the formatting editor, or the draft's Markdown in a text area. */
+function editBody(s: Shown): HTMLElement {
+  const edit = s.edit!;
+  if (s.view === 'view') {
+    edit.editor ??= documentEditor({
+      draft: edit.draft,
+      onSave: () => s.actions?.save(),
+      onSource: () => s.actions?.source(),
+    });
+    return h('div', { class: 'panel-body artifact-body kind-document editing' }, edit.editor.element);
+  }
+  const area = h('textarea', { class: 'input textarea mono canvas-editor doc-source-editor', 'aria-label': 'Markdown source' });
+  area.value = edit.draft.markdown;
+  const changed = () => {
+    edit.draft.markdown = area.value;
+  };
+  area.addEventListener('input', changed);
+  area.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      s.actions?.save();
+    }
+  });
+  queueMicrotask(() => area.focus());
+  return h('div', { class: 'panel-body artifact-body kind-document editing' }, h('div', { class: 'doc-source' }, h('div', { class: 'doc-source-tools' }, markdownToolbar(area, changed), improveButton(area, changed)), area));
 }
 
 /** Runs an Export entry: its own `run`, or one of the ways the panel knows. */
@@ -224,27 +268,39 @@ function strip(s: Shown, redraw: () => void, restore: (version: number, done: st
   return h('div', { class: 'canvas-history' }, older, newer, byline(version.author, version.at), h('span', { class: 'spacer' }), changes, back);
 }
 
-/** The panel's header: the same for every type. */
-function header(s: Shown, redraw: () => void): HTMLElement {
+/** What the header's editing buttons do; `openArtifact` provides them. */
+interface EditControls {
+  start: () => void;
+  save: () => void;
+  cancel: () => void;
+  view: (view: View) => void;
+}
+
+/** The panel's header: the same for every type. While editing, Cancel and Save take Export's place. */
+function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
   const model = headerModel(s.artifact, s.at);
   const close = iconButton({ icon: 'close', title: 'Close', size: 'sm', onClick: closePanel });
-  const version = h(
-    'button',
-    {
-      class: `artifact-version${s.mode === 'history' ? ' active' : ''}`,
-      title: 'Versions and changes',
-      on: {
-        click: () => {
-          s.mode = s.mode === 'history' ? 'plain' : 'history';
-          s.changes = false;
-          if (s.mode === 'plain') s.at = s.artifact.versions.length - 1;
-          redraw();
+  const versionLabel = h('span', {}, `Version ${model.version.number} of ${model.version.count}`);
+  // While editing, the history stays shut: the draft is of the current version.
+  const version = s.edit
+    ? h('span', { class: 'artifact-version editing' }, icon('clock', 13), versionLabel)
+    : h(
+        'button',
+        {
+          class: `artifact-version${s.mode === 'history' ? ' active' : ''}`,
+          title: 'Versions and changes',
+          on: {
+            click: () => {
+              s.mode = s.mode === 'history' ? 'plain' : 'history';
+              s.changes = false;
+              if (s.mode === 'plain') s.at = s.artifact.versions.length - 1;
+              redraw();
+            },
+          },
         },
-      },
-    },
-    icon('clock', 13),
-    h('span', {}, `Version ${model.version.number} of ${model.version.count}`)
-  );
+        icon('clock', 13),
+        versionLabel
+      );
   const views =
     model.views.length > 1 && s.mode !== 'review'
       ? h(
@@ -257,6 +313,7 @@ function header(s: Shown, redraw: () => void): HTMLElement {
                 class: `seg${s.view === v ? ' active' : ''}`,
                 on: {
                   click: () => {
+                    if (s.edit) return ctl.view(v);
                     s.view = v;
                     redraw();
                   },
@@ -286,16 +343,35 @@ function header(s: Shown, redraw: () => void): HTMLElement {
     version,
     views,
     appTools,
-    exportMenu(model.exports, s)
+    ...(s.edit
+      ? [button({ variant: 'subtle', size: 'sm', label: 'Cancel', onClick: ctl.cancel }), button({ variant: 'primary', size: 'sm', icon: 'check', label: 'Save', title: 'Save (Ctrl+S)', onClick: ctl.save })]
+      : [
+          // A document's current version can be edited with formatting (not in a review or an older version).
+          model.kind === 'document' && s.mode !== 'review' && s.at === s.artifact.versions.length - 1 ? iconButton({ icon: 'edit', title: 'Edit', size: 'sm', onClick: ctl.start }) : null,
+          exportMenu(model.exports, s),
+        ])
   );
 }
 
 /**
  * Opens artifact `id` in the side panel. `review` is the version a model change just saved: the
- * panel opens on what changed, with Accept and Undo. `history` opens the version strip.
+ * panel opens on what changed, with Accept and Undo. `history` opens the version strip; `edit`
+ * opens a document in the formatting editor.
  */
-export async function openArtifact(id: string, opts: { review?: number; history?: boolean } = {}): Promise<boolean> {
+export async function openArtifact(id: string, opts: { review?: number; history?: boolean; edit?: boolean } = {}): Promise<boolean> {
   if (!hasPanel()) return false;
+  // Unsaved edits are never thrown away: opening the document again shows them, and a model
+  // change waits until they are saved or cancelled.
+  const open = editing.get(id);
+  if (open?.s.edit?.draft.changed) {
+    if (opts.review !== undefined) {
+      toast('The assistant changed this document. Save or cancel your edits to see its change.');
+      return false;
+    }
+    openSidePanel(id, open.root, open.s.artifact.title);
+    return true;
+  }
+  if (open) stopEditing(open.s);
   const artifact = await api.get(id).catch(() => null);
   if (!artifact?.versions.length) return false;
   const reviewing = opts.review !== undefined && reviewOf(artifact, opts.review) !== null;
@@ -307,8 +383,62 @@ export async function openArtifact(id: string, opts: { review?: number; history?
     changes: false,
     saved: opts.review ?? 0,
     frame: null,
+    edit: null,
+    actions: null,
   };
   const root = h('div', { class: 'panel-inner artifact-panel' });
+  const ctl: EditControls = {
+    start: () => {
+      const current = s.artifact.versions[s.artifact.versions.length - 1]!;
+      s.at = s.artifact.versions.length - 1;
+      s.mode = 'plain';
+      s.view = 'view';
+      s.edit = { draft: new DocumentDraft(current.content, s.artifact.versions.length), editor: null };
+      editing.set(s.artifact.id, { s, root });
+      redraw();
+    },
+    save: () => void saveEdit(),
+    cancel: () => void cancelEdit(),
+    view: (view) => void switchView(view),
+  };
+  s.actions = { save: ctl.save, source: () => ctl.view('source') };
+  /** The draft as it stands, with what is still being typed in the editor. */
+  const flushed = async () => {
+    if (s.edit?.editor && s.view === 'view') await s.edit.editor.flush();
+    return s.edit;
+  };
+  const switchView = async (view: View) => {
+    if (!s.edit || view === s.view) return;
+    await flushed();
+    s.view = view;
+    redraw();
+  };
+  const leave = (artifact?: Artifact) => {
+    stopEditing(s);
+    if (artifact) s.artifact = artifact;
+    s.at = s.artifact.versions.length - 1;
+    s.view = 'view';
+    redraw();
+  };
+  const saveEdit = async () => {
+    const edit = await flushed();
+    if (!edit) return;
+    try {
+      const result = await reported(edit.draft.save((markdown) => api.save(s.artifact.id, s.artifact.title, markdown)));
+      if (!result) return;
+      if (result.kind === 'unchanged') return leave();
+      leave(await api.get(s.artifact.id).catch(() => s.artifact));
+      toast(result.newer ? 'Saved. The assistant changed this document while you were editing; its version is in the history.' : 'Saved. The assistant sees your edit on its next reply.');
+    } catch {
+      // Already shown; the draft stays open.
+    }
+  };
+  const cancelEdit = async () => {
+    const edit = await flushed();
+    if (!edit) return;
+    if (edit.draft.changed && !(await confirmDialog('Discard your changes?', 'Your edits to this document have not been saved.', 'Discard'))) return;
+    leave();
+  };
   const redraw = () => {
     const kind = headerModel(s.artifact).kind;
     let main: HTMLElement;
@@ -318,7 +448,7 @@ export async function openArtifact(id: string, opts: { review?: number; history?
     else if (s.mode === 'history' && s.changes && previous)
       main = h('div', { class: 'panel-body artifact-body' }, h('div', { class: 'artifact-scroll' }, diffView(sourceText(kind, previous.content), sourceText(kind, s.artifact.versions[s.at]!.content))));
     else main = body(s);
-    root.replaceChildren(header(s, redraw), strip(s, redraw, restore) ?? '', main);
+    root.replaceChildren(header(s, redraw, ctl), strip(s, redraw, restore) ?? '', main);
   };
   const restore = async (version: number, done: string) => {
     try {
@@ -332,9 +462,17 @@ export async function openArtifact(id: string, opts: { review?: number; history?
       // Already shown.
     }
   };
-  redraw();
+  if (opts.edit && headerModel(artifact).kind === 'document' && !reviewing) ctl.start();
+  else redraw();
   openSidePanel(id, root, artifact.title);
   return true;
+}
+
+/** Ends editing `s`: the editor stops listening and the document is no longer marked as edited. */
+function stopEditing(s: Shown) {
+  s.edit?.editor?.close();
+  s.edit = null;
+  if (editing.get(s.artifact.id)?.s === s) editing.delete(s.artifact.id);
 }
 
 /** Calls whose change was already put up for review, so a re-drawn turn does not reopen it. */

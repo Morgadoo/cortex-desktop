@@ -81,6 +81,17 @@ const ICONS: Record<string, string> = {
   sparkle: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
   wait: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5h4',
   code: 'M9 7l-5 5 5 5M15 7l5 5-5 5',
+  // The document editor's toolbar.
+  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
+  listOrdered: 'M10 6h10M10 12h10M10 18h10M5 4v4M4 14.5a1 1 0 0 1 2 .5l-2 2h2',
+  checklist: 'M4 5h5v5H4zM4 14h5v5H4zM13 7.5h7M13 16.5h7',
+  quote: 'M10 7H5v5h5zM10 12c0 3-1.5 5-4 6M19 7h-5v5h5zM19 12c0 3-1.5 5-4 6',
+  rule: 'M4 12h16',
+  rowAdd: 'M4 4h16v9H4zM4 8.5h16M12 16v5M9.5 18.5h5',
+  columnAdd: 'M4 4h9v16H4zM8.5 4v16M18.5 9.5v5M16 12h5',
+  rowDelete: 'M4 4h16v9H4zM4 8.5h16M9.5 18.5h5',
+  columnDelete: 'M4 4h9v16H4zM8.5 4v16M16 12h5',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
   react:

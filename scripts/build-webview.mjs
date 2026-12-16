@@ -6,6 +6,7 @@
 //   webview/styles/app/        →  dist/styles/app.css   the app's stylesheet, by interface folder, joined in order.txt's order
 //   webview/pages/             →  dist/scripts/    one bundle per entry below
 //   node_modules (mermaid, marp) → dist/vendor/    one self-contained classic script each, for the diagram frame
+//   pages/app/canvas/editor/     → dist/vendor/editor.js   Tiptap and the document editor, for the editor frame
 //
 // dist/ is gitignored and rebuilt every run, so it cannot drift from its sources. Only the
 // folders this script owns are cleared.
@@ -39,13 +40,15 @@ const entries = {
 }
 
 // "<output name in dist/vendor/>": [the global the script sets, the source that exports it]. The
-// diagram frame (DIAGRAM_HTML in src-tauri/src/chat/toolkit/canvas.rs) loads these from
-// `cortexapp://localhost/_vendor/<name>`, so diagrams and slides draw without Internet. The names
-// must match LIBRARIES there. Classic scripts rather than ES modules: a module is fetched in CORS
+// diagram and editor frames (src-tauri/src/chat/toolkit/canvas/frames.rs) load these from
+// `cortexapp://localhost/_vendor/<name>`, so diagrams, slides and the document editor work without
+// Internet, and their code is fetched only when a frame needs it. The names must match LIBRARIES
+// there. Classic scripts rather than ES modules: a module is fetched in CORS
 // mode, which WebKitGTK refuses from the frame's opaque origin to the app's own scheme.
 const vendorEntries = {
   'mermaid.js': ['cortexMermaid', "export { default as mermaid } from 'mermaid'"],
   'marp.js': ['cortexMarp', "export { Marp } from '@marp-team/marp-core'"],
+  'editor.js': ['cortexEditor', "export { start } from './webview/pages/app/canvas/editor/frame.ts'"],
 }
 
 function fail(message) {
