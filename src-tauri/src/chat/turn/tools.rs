@@ -260,7 +260,8 @@ pub(in crate::chat::turn) async fn execute(
             };
         }
     }
-    let approved = if guarded || needs_approval(tool, &input, mode) {
+    let asks = guarded || needs_approval(tool, &input, mode);
+    let approved = if asks {
         match host
             .approve(
                 tool,
@@ -286,6 +287,8 @@ pub(in crate::chat::turn) async fn execute(
         conversation: Some(conversation_id),
         whole: true,
         scope: Some(scope),
+        // Reaching here after asking means the user said yes to this call.
+        confirmed: asks,
         ..CallContext::default()
     };
     if is_external(connector_id) {
