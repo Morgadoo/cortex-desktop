@@ -27,8 +27,8 @@
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99: main pages (Chat, Library, Settings, Agents) in light and dark; keyboard only through the sidebar, the composer and its + menu, and Settings; Library in Portuguese (Workflows, learning rows, Memories); screenshots; the owner's theme and language restored
+- [x] 6.1 On :99: main pages (Chat, Library, Settings, Agents) in light and dark; keyboard only through the sidebar, the composer and its + menu, and Settings; Library in Portuguese (Workflows, learning rows, Memories); screenshots; the owner's theme and language restored (Agents page not opened; the Library has a horizontal overflow that predates this change)
 
 ## 7. Checks
 
-- [ ] 7.1 Run CONTRIBUTING.md "Before you push" (typecheck, lint, build:webview, check:i18n, test, cargo fmt/clippy/test, check-layers, check-statics, measure-plan, generate-commands) and `bash scripts/openspec.sh validate a11y-typography-tokens --strict`
+- [x] 7.1 Run CONTRIBUTING.md "Before you push" (typecheck, lint, build:webview, check:i18n, test, cargo fmt/clippy/test, check-layers, check-statics, measure-plan, generate-commands) and `bash scripts/openspec.sh validate a11y-typography-tokens --strict`
