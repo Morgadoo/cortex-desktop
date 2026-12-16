@@ -2713,5 +2713,20 @@
  "M4 4h16v9H4zM4 8.5h16M9.5 18.5h5": "M4 4h16v9H4zM4 8.5h16M9.5 18.5h5",
  "M4 4h9v16H4zM8.5 4v16M16 12h5": "M4 4h9v16H4zM8.5 4v16M16 12h5",
  "M4 4h9v16H4zM8.5 4v16M18.5 9.5v5M16 12h5": "M4 4h9v16H4zM8.5 4v16M18.5 9.5v5M16 12h5",
- "M4 5h5v5H4zM4 14h5v5H4zM13 7.5h7M13 16.5h7": "M4 5h5v5H4zM4 14h5v5H4zM13 7.5h7M13 16.5h7"
+ "M4 5h5v5H4zM4 14h5v5H4zM13 7.5h7M13 16.5h7": "M4 5h5v5H4zM4 14h5v5H4zM13 7.5h7M13 16.5h7",
+ "{0} added. It is listed under Apps.": "{0} hinzugefügt. Es steht unter Apps.",
+ "Add one in Connections": "Eine unter Verbindungen hinzufügen",
+ "Coming soon": "Demnächst",
+ "Connect any Model Context Protocol server. Its tools appear under Apps.": "Verbinde einen beliebigen Model-Context-Protocol-Server. Seine Werkzeuge erscheinen unter Apps.",
+ "Custom": "Eigene",
+ "Hub": "Hub",
+ "Manage connections": "Verbindungen verwalten",
+ "Messengers": "Messenger",
+ "Messengers (Telegram, Slack, Discord)": "Messenger (Telegram, Slack, Discord)",
+ "No connectors yet.": "Noch keine Konnektoren.",
+ "Not available yet": "Noch nicht verfügbar",
+ "Set up in Connections": "In Verbindungen einrichten",
+ "Share sources, recipes and topics with your team through a shared folder or a Hub server.": "Teile Quellen, Rezepte und Themen mit deinem Team über einen geteilten Ordner oder einen Hub-Server.",
+ "Web search engine": "Websuchmaschine",
+ "What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.": "Was der Assistent über diesen Computer hinaus erreichen kann: deine Apps, das Web, Messenger und deine eigenen Server."
 }
