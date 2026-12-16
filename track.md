@@ -16,12 +16,12 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R3.1 higiene dos worktrees** | `feat/worktree-hygiene` | Em implementação. Primeiro pacote da R3. |
+| ⏳ | **R3.3 barra lateral por repositório, R3.5 ambiente do worktree, R3.6 pontos de restauro** | branches `feat/<nome>` | Em implementação. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ R3.2 entidades Repositório e Tarefa, depois R3.3 a R3.12 pela ordem das dependências.
+1. ⏭️ Depois: R3.4 espaço do pilar Código, R3.8 PR/merge/limpeza, R3.9 quadro, R3.10 agentes externos, R3.11 artefactos da tarefa, R3.12 jornada e2e.
 2. ⏭️ Artefactos de teste dos agentes ainda no armazém do dono ("Export check", "Relatório de teste", "Plano de viagem"…); apagar só com o acordo do dono, agora pela galeria.
 3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 
@@ -77,6 +77,10 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | R2.19 tokens de tipografia, contraste AA, foco visível, papéis e nomes acessíveis | PR #66 |
 | 2026-12-16 | R2.12 galeria Artefactos na Biblioteca | PR #67 |
 | 2026-12-16 | **R2 completa** (19 pacotes) | PRs #38–#67 |
+| 2026-12-16 | R3.1 higiene dos worktrees (modo Ramo, remover com instantâneo); teste instável do `gh` falso corrigido | PR #69 |
+| 2026-12-16 | Funções públicas em `chat` de volta abaixo de 400 | PR #70 |
+| 2026-12-16 | R3.7 comentários por linha no diff, enviados ao agente | PR #71 |
+| 2026-12-16 | R3.2 repositórios e tarefas de código (worktree na pasta da app, um só comando) | PR #72 |
 
 ## Bloqueado ou à espera
 
