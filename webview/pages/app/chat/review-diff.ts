@@ -7,6 +7,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { iconButton } from '../ui/ui';
+import { hunkAt } from './hunks';
 import { json } from '../core/prefs';
 import { plural } from '../core/plural';
 import { state } from '../core/state';
@@ -25,6 +26,10 @@ export interface ReviewTarget {
   layout: 'unified' | 'split';
   /** After a comment was added, edited or removed: the send bar counts again. */
   onChange: () => void;
+  /** False where comments are not kept (the diff since a restore point): lines cannot be picked. */
+  comments?: boolean;
+  /** Puts one hunk back to the diff's left side; a button on each hunk header when given. */
+  revertHunk?: (hunk: string[]) => void;
 }
 
 const PREFIX: Record<string, string> = { add: '+', del: '-', ctx: ' ' };
@@ -37,7 +42,8 @@ let formIds = 0;
  */
 export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null): HTMLElement {
   const rows: Row[] = lines ? (t.layout === 'split' ? splitRows : unifiedRows)(numberLines(lines)) : [];
-  const pickable = rows.flatMap((r, i) => (r.ref ? [i] : []));
+  const commentable = t.comments !== false;
+  const pickable = commentable ? rows.flatMap((r, i) => (r.ref ? [i] : [])) : [];
   // The keyboard's row, and the other end of a range (equal when one line is picked).
   let cursor = pickable[0] ?? -1;
   let anchor = cursor;
@@ -67,11 +73,22 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
   const cell = (line: DiffLine | null, side: 'old' | 'new') =>
     h('span', { class: `rv-cell ${line?.kind ?? 'empty'}` }, h('span', { class: 'rv-num', title: line && PREFIX[line.kind] ? GUTTER_TITLE : undefined }, String(line?.[side] ?? '')), h('span', { class: 'rv-code' }, line?.text ?? ''));
 
+  /** "Revert hunk" on a hunk header's row, when the panel can revert. */
+  const revertButton = (row: Row) => {
+    const head = row.cells.find((c) => c?.kind === 'hunk');
+    const hunk = head && lines && t.revertHunk ? hunkAt(lines, head.index) : null;
+    if (!hunk) return null;
+    const button = h('button', { type: 'button', class: 'btn btn-ghost btn-sm rv-revert', title: 'Put these lines back as they were on the left side of the diff' }, icon('undo', 12), 'Revert hunk');
+    button.addEventListener('click', () => t.revertHunk?.(hunk));
+    return button;
+  };
+
   const rowEl = (row: Row, i: number): HTMLElement => {
-    const attrs = { class: 'rv-row', role: 'option', 'data-i': String(i), 'aria-selected': 'false', 'aria-disabled': row.ref ? undefined : 'true' };
+    const attrs = { class: 'rv-row', role: 'option', 'data-i': String(i), 'aria-selected': 'false', 'aria-disabled': row.ref && commentable ? undefined : 'true' };
     if (t.layout === 'split') {
       const [left, right] = row.cells;
-      return h('div', attrs, cell(left ?? null, 'old'), cell(right ?? null, 'new'));
+      const revert = revertButton(row);
+      return h('div', attrs, cell(left ?? null, 'old'), revert ? h('span', { class: 'rv-cell hunk' }, h('span', { class: 'rv-num' }), h('span', { class: 'rv-code' }, right?.text ?? ''), revert) : cell(right ?? null, 'new'));
     }
     const l = row.cells[0]!;
     const numbered = PREFIX[l.kind] !== undefined;
@@ -79,7 +96,8 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
       'div',
       { ...attrs, class: `rv-row ${l.kind}` },
       h('span', { class: 'rv-gutter', title: numbered ? GUTTER_TITLE : undefined }, h('span', { class: 'rv-num' }, String(l.old ?? '')), h('span', { class: 'rv-num' }, String(l.new ?? ''))),
-      h('span', { class: 'rv-code' }, numbered ? `${PREFIX[l.kind]}${l.text}` : l.text)
+      h('span', { class: 'rv-code' }, numbered ? `${PREFIX[l.kind]}${l.text}` : l.text),
+      revertButton(row)
     );
   };
 
@@ -204,7 +222,7 @@ export function reviewDiff(t: ReviewTarget, path: string, lines: string[] | null
     const target = e.target as HTMLElement;
     const row = target.closest<HTMLElement>('.rv-row');
     // Only the line numbers pick: the code stays free to select and copy.
-    if (!row || !target.closest('.rv-num, .rv-gutter')) return;
+    if (!commentable || !row || !target.closest('.rv-num, .rv-gutter')) return;
     const i = Number(row.dataset.i);
     if (!rows[i]?.ref) return;
     if (!(e.shiftKey && anchor >= 0)) anchor = i;
