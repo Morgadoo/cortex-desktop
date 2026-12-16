@@ -278,6 +278,7 @@ export type Command =
   | 'chat_ui_coverage'
   | 'chat_ui_languages'
   | 'chat_ui_translations'
+  | 'chat_ui_translations_of'
   | 'chat_upload_to_library'
   | 'chat_uploads'
   | 'chat_usage_breakdown'
