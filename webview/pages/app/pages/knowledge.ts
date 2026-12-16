@@ -96,10 +96,12 @@ export class KnowledgePage {
   private pages: KnowledgePageData[] = [];
   private readonly tab: KnowledgeKind;
   private body = h('div', { class: 'knowledge' });
+  /** Hidden while there are no memories. */
+  private readonly clearAll = h('button', { class: 'btn btn-danger', hidden: true }, 'Delete all');
 
   constructor(only: KnowledgeKind) {
     this.tab = only;
-    const clearAll = h('button', { class: 'btn btn-danger' }, 'Delete all');
+    const clearAll = this.clearAll;
     clearAll.addEventListener('click', async () => {
       if (await confirmDialog('Delete all knowledge?', 'The assistant will forget everything it saved about you.', 'Delete all')) {
         this.set(await api.deleteMemory(null));
@@ -172,6 +174,8 @@ export class KnowledgePage {
 
   private set(memories: Memories) {
     this.memories = memories;
+    // Nothing to delete: no "Delete all".
+    this.clearAll.hidden = memories.items.length === 0;
     this.render();
   }
 

@@ -7,6 +7,9 @@ import { clockHour12 } from '../core/clock';
 import { historyButton } from '../canvas/versions';
 import { button, modalHeader, pageHeader } from '../ui/ui';
 import { invoke, reported } from '../core/call';
+import { sentence } from '../core/i18n';
+import { plural } from '../core/plural';
+import { BUILTIN_WORKFLOW_TEXT } from './builtin-workflows';
 
 export const workflowsApi = {
   list: () => invoke<Workflow[]>('chat_workflows'),
@@ -26,14 +29,27 @@ export function approvalText(step: string): string {
   return step.replace(/^\s*(approve|approval|\[approve\])\s*[:-]\s*/i, '').trim() || 'Check the result so far';
 }
 
+/**
+ * A workflow's own text: translated only when it is a built-in workflow's shipped text (in the
+ * catalog, whole); what a user wrote is shown as written, never matched by a template.
+ */
+function workflowText(text: string, builtin: boolean): HTMLElement {
+  return h('span', { class: builtin && BUILTIN_WORKFLOW_TEXT.includes(text) ? 'app-text' : 'no-translate' }, text);
+}
+
 /** The steps as a flow: one node per step, approvals marked, arrows between. */
-export function flowView(steps: string[]): HTMLElement {
+export function flowView(steps: string[], builtin = false): HTMLElement {
   return h(
     'div',
     { class: 'workflow-flow' },
     steps.flatMap((s, i) => [
       i ? h('div', { class: 'flow-arrow' }, icon('chevron', 14)) : null,
-      h('div', { class: `flow-node${isApproval(s) ? ' approval' : ''}` }, h('span', { class: 'flow-index' }, isApproval(s) ? icon('check', 13) : String(i + 1)), h('span', {}, isApproval(s) ? `Your approval: ${approvalText(s)}` : s)),
+      h(
+        'div',
+        { class: `flow-node${isApproval(s) ? ' approval' : ''}` },
+        h('span', { class: 'flow-index' }, isApproval(s) ? icon('check', 13) : String(i + 1)),
+        h('span', {}, isApproval(s) ? sentence('Your approval: {0}', workflowText(approvalText(s), builtin)) : workflowText(s, builtin))
+      ),
     ])
   );
 }
@@ -243,7 +259,7 @@ export class WorkflowsPage {
         edit.addEventListener('click', () => editWorkflow(w, (next) => this.render(next)));
         const remove = w.builtin ? null : h('button', { class: 'icon-btn', title: 'Delete' }, icon('trash', 16));
         remove?.addEventListener('click', async () => {
-          if (await confirmDialog(`Delete "${w.name}"?`, 'Delete')) this.render(await workflowsApi.remove(w.id));
+          if (await confirmDialog(`Delete "${w.name}"?`, 'The workflow is removed from the + menu and the Library.', 'Delete')) this.render(await workflowsApi.remove(w.id));
         });
         return h(
           'div',
@@ -255,18 +271,18 @@ export class WorkflowsPage {
             h(
               'div',
               { class: 'skill-name' },
-              w.name,
-              w.builtin ? h('span', { class: 'tag' }, 'built-in') : null,
+              workflowText(w.name, w.builtin),
+              w.builtin ? h('span', { class: 'tag app-text' }, 'Built-in') : null,
               w.production
                 ? h(
                     'span',
-                    { class: 'tag tag-production', title: 'The marked version runs; differences below are a draft' },
+                    { class: 'tag tag-production app-text', title: 'The marked version runs; differences below are a draft' },
                     JSON.stringify(w.production.steps) === JSON.stringify(w.steps) && w.production.name === w.name ? 'Production' : 'Production · draft changes'
                   )
                 : null
             ),
-            h('div', { class: 'muted small' }, w.description || `${w.steps.length} steps`),
-            flowView(w.steps)
+            h('div', { class: 'muted small' }, w.description ? workflowText(w.description, w.builtin) : plural(w.steps.length, { one: '{0} step', other: '{0} steps' })),
+            flowView(w.steps, w.builtin)
           ),
           edit,
           remove

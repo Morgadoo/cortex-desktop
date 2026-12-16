@@ -1,11 +1,11 @@
 /* A branch's pull request and CI checks, in the Changes view. */
-.pr-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 18px 10px;font-size:13px}
+.pr-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 18px 10px;font-size:var(--fs-sm)}
 .pr-bar:empty{display:none}
-.pr-link{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--text)}
-.pr-state,.pr-review{padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--bg-hover);text-transform:capitalize}
+.pr-link{display:inline-flex;align-items:center;gap:6px;font-weight:var(--fw-semibold);color:var(--text)}
+.pr-state,.pr-review{padding:2px 9px;border-radius:999px;font-size:var(--fs-xs);font-weight:var(--fw-semibold);background:var(--bg-hover);text-transform:capitalize}
 .pr-state.open{background:color-mix(in srgb,var(--status-ok) 20%,transparent);color:var(--status-ok)}.pr-state.merged{background:color-mix(in srgb,var(--status-merged) 22%,transparent);color:var(--status-merged)}.pr-state.closed{color:var(--status-failed)}
 .pr-review.changes-requested{color:var(--status-pending)}.pr-review.approved{color:var(--status-ok)}
-.pr-checks summary{cursor:pointer;font-weight:600}.pr-checks summary.failed{color:var(--status-failed)}.pr-checks summary.passed{color:var(--status-ok)}.pr-checks summary.running{color:var(--status-pending)}
+.pr-checks summary{cursor:pointer;font-weight:var(--fw-semibold)}.pr-checks summary.failed{color:var(--status-failed)}.pr-checks summary.passed{color:var(--status-ok)}.pr-checks summary.running{color:var(--status-pending)}
 .pr-checks[open]{flex-basis:100%}
 .pr-check{display:flex;align-items:center;gap:8px;padding:3px 0 3px 4px;color:var(--text)}
 .pr-check .dot{width:8px;height:8px;border-radius:50%;background:var(--text-muted)}
@@ -21,10 +21,10 @@ video.output-thumb { object-fit: cover; background: var(--media-bg); }
 .panel-pane > .panel-inner { flex: 1; min-height: 0; }
 .chat.panel-split-wide { --panel-w: 66%; }
 .chat-beside { display: flex; flex-direction: column; gap: 14px; padding: 4px 14px 14px; overflow-y: auto; }
-.chat-beside .beside-user { align-self: flex-end; max-width: 85%; background: var(--bubble, var(--surface-2)); border-radius: 14px; padding: 8px 12px; white-space: pre-wrap; }
+.chat-beside .beside-user { align-self: flex-end; max-width: 85%; background: var(--bubble, var(--bg-active)); border-radius: 14px; padding: 8px 12px; white-space: pre-wrap; }
 .chat-beside .beside-assistant { min-width: 0; }
 .file-tab-body { overflow: auto; padding: 4px 14px 14px; }
-.file-tab-body pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
+.file-tab-body pre { white-space: pre-wrap; word-break: break-word; font-size: var(--fs-sm); }
 .file-tab-body img { max-width: 100%; border-radius: 8px; }
 /* A narrow chat (a split side panel, a small window): the composer's controls wrap inside it. */
 .composer-bar { flex-wrap: wrap; row-gap: 4px; }
@@ -33,7 +33,7 @@ video.output-thumb { object-fit: cover; background: var(--media-bg); }
 .chat-beside { overflow-x: hidden; }
 .chat-beside .beside-user, .chat-beside .beside-assistant { overflow-wrap: anywhere; }
 .chat-beside pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.local-models h4 { margin: 14px 0 6px; font-size: var(--fs-sm); color: var(--text-secondary); font-weight: 600; }
+.local-models h4 { margin: 14px 0 6px; font-size: var(--fs-sm); color: var(--text-secondary); font-weight: var(--fw-semibold); }
 .local-model { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 .local-model-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .local-progress { display: flex; align-items: center; gap: 8px; margin-top: 6px; position: relative; }

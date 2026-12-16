@@ -247,7 +247,9 @@ export class ChatView {
     });
     // Bookmarked messages of this chat, to jump to.
     const marks = summary?.bookmarks ?? [];
-    const marksBtn = marks.length ? h('button', { class: 'icon-btn', title: `Bookmarks (${marks.length})` }, icon('bookmark', 18), h('span', { class: 'badge-count' }, String(marks.length))) : null;
+    const marksBtn = marks.length
+      ? h('button', { class: 'icon-btn', title: `Bookmarks (${marks.length})`, 'aria-label': `Bookmarks (${marks.length})` }, icon('bookmark', 18), h('span', { class: 'badge-count' }, String(marks.length)))
+      : null;
     marksBtn?.addEventListener('click', () => {
       const close = popover(
         marksBtn,

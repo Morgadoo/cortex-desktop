@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------ artifact panel: one header for every type */
 
 .artifact-head { gap: 8px; }
-.artifact-heading { display: flex; flex-direction: column; min-width: 48px; flex: 1 1 auto; line-height: 1.2; }
+.artifact-heading { display: flex; flex-direction: column; min-width: 48px; flex: 1 1 auto; line-height: var(--lh-tight); }
 .artifact-heading .panel-title { min-width: 0; }
 .artifact-head > .btn { flex-shrink: 0; }
 .artifact-type { font-size: var(--fs-xs); text-transform: none; }

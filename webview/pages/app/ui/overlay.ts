@@ -1,29 +1,68 @@
 /** What floats over the page: modal dialogs, prompts, confirmations, popovers and toasts. */
+import { menuRoles } from './a11y';
 import { h } from './h';
 import { menuKey } from './menu-keys';
 
-/** A modal dialog over the page. Resolves when closed. */
+/** What Tab can reach inside a dialog, as shown. */
+function focusables(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(
+    (el) => el.getClientRects().length > 0
+  );
+}
+
+let dialogIds = 0;
+/** The open popover's close, so the next one to open closes it properly. */
+let closeOpenPopover: (() => void) | null = null;
+
+/**
+ * A modal dialog over the page. Resolves when closed. It is named by its first heading, keeps
+ * Tab inside itself, and gives the focus back to where it was when it closes.
+ */
 export function modal(build: (close: () => void) => HTMLElement, wide = false): Promise<void> {
   return new Promise((resolve) => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const backdrop = h('div', { class: 'modal-backdrop' });
     const close = () => {
       backdrop.remove();
       document.removeEventListener('keydown', onKey);
+      if (before?.isConnected) before.focus();
       resolve();
     };
+    const box = h('div', { class: wide ? 'modal modal-wide' : 'modal', role: 'dialog', 'aria-modal': 'true' });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
+      else if (e.key === 'Tab') trapTab(box, e);
     };
-    const box = h('div', { class: wide ? 'modal modal-wide' : 'modal', role: 'dialog' });
     box.append(build(close));
+    const heading = box.querySelector<HTMLElement>('h1, h2, h3');
+    if (heading) {
+      heading.id ||= ['dialog-title', ++dialogIds].join('-');
+      box.setAttribute('aria-labelledby', heading.id);
+    }
     backdrop.append(box);
     backdrop.addEventListener('mousedown', (e) => {
       if (e.target === backdrop) close();
     });
     document.addEventListener('keydown', onKey);
     document.body.append(backdrop);
-    box.querySelector<HTMLElement>('input, textarea, [autofocus]')?.focus();
+    (box.querySelector<HTMLElement>('input, textarea, [autofocus]') ?? focusables(box)[0])?.focus();
   });
+}
+
+/** Tab from the last control goes to the first, Shift+Tab from the first to the last. */
+function trapTab(box: HTMLElement, e: KeyboardEvent) {
+  const controls = focusables(box);
+  if (!controls.length) return;
+  const first = controls[0]!;
+  const last = controls[controls.length - 1]!;
+  const inside = box.contains(document.activeElement);
+  if (e.shiftKey && (document.activeElement === first || !inside)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 /** A one-field prompt in a modal; resolves to the trimmed value or null. */
@@ -126,6 +165,8 @@ function menuKeys(pop: HTMLElement, anchor: HTMLElement, close: () => void) {
  * `focus`, the focus goes to its first entry, for menus that are moved through by keyboard.
  */
 export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'below' | 'above' = 'below', options: { focus?: boolean } = {}): () => void {
+  // One popover at a time: the open one closes properly (its listeners, its trigger's state).
+  closeOpenPopover?.();
   document.querySelectorAll('.popover').forEach((p) => p.remove());
   const pop = h('div', { class: 'popover' }, content);
   document.body.append(pop);
@@ -138,8 +179,20 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   } else {
     pop.style.top = `${rect.bottom + 6}px`;
   }
+  // A menu says it is one, and its entries what they are; submenus filled in later too.
+  menuRoles(pop);
+  const roles = new MutationObserver(() => menuRoles(pop));
+  roles.observe(pop, { childList: true, subtree: true });
+  const isMenu = Boolean(pop.querySelector('.menu'));
+  if (isMenu) {
+    if (!anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-haspopup', 'menu');
+    anchor.setAttribute('aria-expanded', 'true');
+  }
   const close = () => {
+    if (closeOpenPopover === close) closeOpenPopover = null;
     pop.remove();
+    roles.disconnect();
+    if (isMenu) anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('mousedown', outside, true);
     document.removeEventListener('keydown', onKey, true);
   };
@@ -151,6 +204,7 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   const onKey = (e: KeyboardEvent) => (pop.isConnected ? keys(e) : document.removeEventListener('keydown', onKey, true));
   // Capture: an Escape for the menu must not also close what is behind it (a side panel).
   document.addEventListener('keydown', onKey, true);
+  closeOpenPopover = close;
   setTimeout(() => document.addEventListener('mousedown', outside, true));
   if (options.focus)
     entriesOf(pop)

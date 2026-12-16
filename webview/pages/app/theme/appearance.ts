@@ -7,21 +7,22 @@
 import { createShaderBackdrop, renderShaderPreview, type ShaderBackdrop } from './backdropgl';
 import { json, textPref } from '../core/prefs';
 import { callQuiet } from '../core/call';
+import { readableOn } from './contrast';
 
 export interface AccentPreset {
   id: string;
   label: string;
-  /** The accent in the dark theme and in the light one; light needs more contrast on white. */
+  /** The accent in the dark theme and in the light one: each reads at 4.5:1 as text (theme/tokens.test.ts). */
   dark: string;
   light: string;
 }
 
 export const ACCENTS: AccentPreset[] = [
-  { id: 'violet', label: 'Violet', dark: '#8b6dff', light: '#6d4aff' },
+  { id: 'violet', label: 'Violet', dark: '#9a80ff', light: '#6d4aff' },
   { id: 'blue', label: 'Blue', dark: '#5b9cff', light: '#2563eb' },
-  { id: 'teal', label: 'Teal', dark: '#2dd4bf', light: '#0f9488' },
+  { id: 'teal', label: 'Teal', dark: '#2dd4bf', light: '#0f766e' },
   { id: 'green', label: 'Green', dark: '#4ade80', light: '#15803d' },
-  { id: 'orange', label: 'Orange', dark: '#ff8a3d', light: '#e2570f' },
+  { id: 'orange', label: 'Orange', dark: '#ff8a3d', light: '#c2410c' },
   { id: 'rose', label: 'Rose', dark: '#fb7185', light: '#e11d48' },
   { id: 'gold', label: 'Gold', dark: '#facc15', light: '#a16207' },
   { id: 'graphite', label: 'Graphite', dark: '#a1a1aa', light: '#52525b' },
@@ -57,14 +58,14 @@ export const BACKGROUNDS: BackgroundPreset[] = [
   {
     id: 't3-code',
     label: 'T3 Code',
-    accent: { dark: '#346bf1', light: '#1b4ed8' },
+    accent: { dark: '#5080f5', light: '#1b4ed8' },
     dark: { bg: '#0a0a0a', sidebar: '#000000', elevated: '#111111', input: '#111111', bubble: '#1a1a1a', code: '#0d0d0d', border: '#191919', borderStrong: '#262626' },
     light: { bg: '#fcfcfc', sidebar: '#fafafa', elevated: '#ffffff', input: '#ffffff', bubble: '#f4f4f5', code: '#fafafa', border: '#e4e4e7', borderStrong: '#d4d4d8' },
   },
   {
     id: 't3-chat',
     label: 'T3 Chat',
-    accent: { dark: 'oklch(0.68 0.2 0.58)', light: 'oklch(0.591646 0.217985 0.584)' },
+    accent: { dark: 'oklch(0.68 0.2 0.58)', light: 'oklch(0.55 0.217985 0.584)' },
     dark: tintedDark(325, 0.02),
     light: {
       bg: 'oklch(0.982446 0.010114 325.653)',
@@ -80,7 +81,7 @@ export const BACKGROUNDS: BackgroundPreset[] = [
   {
     id: 'grove',
     label: 'Grove',
-    accent: { dark: 'oklch(0.7 0.13 158)', light: 'oklch(0.523295 0.112292 158.089)' },
+    accent: { dark: 'oklch(0.7 0.13 158)', light: 'oklch(0.505 0.112292 158.089)' },
     dark: tintedDark(160),
     light: {
       bg: 'oklch(0.972369 0.005497 157.15)',
@@ -96,7 +97,7 @@ export const BACKGROUNDS: BackgroundPreset[] = [
   {
     id: 'ocean',
     label: 'Ocean',
-    accent: { dark: 'oklch(0.7 0.13 247)', light: 'oklch(0.536684 0.120219 247.01)' },
+    accent: { dark: 'oklch(0.7 0.13 247)', light: 'oklch(0.52 0.120219 247.01)' },
     dark: tintedDark(245, 0.016),
     light: {
       bg: 'oklch(0.974199 0.002856 241.597)',
@@ -112,7 +113,7 @@ export const BACKGROUNDS: BackgroundPreset[] = [
   {
     id: 'ember',
     label: 'Ember',
-    accent: { dark: 'oklch(0.72 0.15 45)', light: 'oklch(0.552831 0.129438 44.656)' },
+    accent: { dark: 'oklch(0.72 0.15 45)', light: 'oklch(0.535 0.129438 44.656)' },
     dark: tintedDark(50, 0.014),
     light: {
       bg: 'oklch(0.976527 0.002685 60.725)',
@@ -166,20 +167,6 @@ export function storedBackground(): string {
   return v && BACKGROUNDS.some((b) => b.id === v) ? v : 'default';
 }
 
-function rgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-/** Relative luminance of a hex colour, to pick readable text on it. */
-function luminance(hex: string): number {
-  const [r, g, b] = rgb(hex).map((v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-}
-
 function palette(): BackgroundPreset {
   return BACKGROUNDS.find((x) => x.id === storedBackground()) ?? BACKGROUNDS[0]!;
 }
@@ -200,7 +187,8 @@ export function applyAppearance() {
   root.style.setProperty('--accent', accent);
   root.style.setProperty('--accent-strong', `color-mix(in oklab, ${accent} ${dark ? '78%, white' : '85%, black'})`);
   root.style.setProperty('--accent-soft', `color-mix(in srgb, ${accent} ${dark ? 16 : 10}%, transparent)`);
-  root.style.setProperty('--accent-contrast', accent.startsWith('#') && luminance(accent) > 0.45 ? '#111111' : '#ffffff');
+  // Measured, for hex and oklch accents alike: near-black on light accents, white on deep ones.
+  root.style.setProperty('--accent-contrast', readableOn(accent));
 
   const surface = dark ? palette().dark : palette().light;
   const set: [string, string][] = [

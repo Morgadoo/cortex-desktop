@@ -28,7 +28,7 @@
   --border-strong: rgba(255, 255, 255, 0.14);
   --text: #ececef;
   --text-secondary: #b4b4bb;
-  --text-muted: #8f8f97;
+  --text-muted: #a6a6ae;
   --accent: #2dd4bf;
   --accent-strong: #5eead4;
   --accent-soft: rgba(45, 212, 191, 0.16);
@@ -36,8 +36,11 @@
   --primary-btn: var(--accent);
   --primary-btn-text: var(--accent-contrast);
   --success: #34d399;
-  --danger: #ff6467;
+  --danger: #ff7f81;
   --warning: #ffb900;
+  /* Text on a solid danger or success fill (the error toast, a done check): >= 4.5:1. */
+  --danger-contrast: #111111;
+  --success-contrast: #111111;
   --shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.04);
   --shadow-composer: 0 4px 24px rgba(0, 0, 0, 0.18);
   --overlay: rgba(0, 0, 0, 0.55);
@@ -61,16 +64,18 @@
   --border-strong: rgba(0, 0, 0, 0.14);
   --text: #1b1a17;
   --text-secondary: #4d4a44;
-  --text-muted: #6b675f; /* 5.39:1 on --bg, 4.99 on the sidebar, 4.81 on a bubble (AA asks 4.5) */
+  --text-muted: #625e57;
   --accent: #0f766e;
   --accent-strong: #115e59;
   --accent-soft: rgba(15, 118, 110, 0.1);
   --accent-contrast: #ffffff;
   --primary-btn: var(--accent);
   --primary-btn-text: var(--accent-contrast);
-  --success: #059669;
+  --success: #047857;
   --danger: #c10007;
-  --warning: #bb4d00;
+  --warning: #9a4300;
+  --danger-contrast: #ffffff;
+  --success-contrast: #ffffff;
   --shadow: 0 12px 32px -12px rgba(24, 24, 27, 0.18), 0 0 0 1px rgba(24, 24, 27, 0.06);
   --shadow-composer: 0 1px 2px rgba(0, 0, 0, 0.05);
   --overlay: rgba(24, 24, 27, 0.32);
@@ -81,7 +86,10 @@
 }
 
 /* Scales shared by both themes: radii, type, spacing, elevation and motion. Components use
-   these instead of raw numbers, so the app has one rhythm. */
+   these instead of raw numbers, so the app has one rhythm. Type is tokens only: a stylesheet
+   with a literal size, weight, unitless line height or colour fails `npm run lint`
+   (scripts/check-tokens.mjs), and --fs-2xs is the smallest text. The colour pairs are held to
+   WCAG AA by theme/tokens.test.ts. */
 :root {
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -98,6 +106,19 @@
   --fs-xl: 20px;
   --fs-2xl: 24px;
   --fs-3xl: 30px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-heavy: 800;
+  --lh-none: 1;
+  --lh-tight: 1.25;
+  --lh-snug: 1.35;
+  --lh-normal: 1.5;
+  --lh-body: 1.55;
+  --lh-relaxed: 1.65;
+  /* The smallest pointer target: icon buttons drawn smaller keep a hit area this size. */
+  --target-min: 32px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -110,6 +131,7 @@
   --dur-fast: 120ms;
   --dur: 180ms;
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, "Segoe UI", system-ui, Ubuntu, Cantarell, sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --focus-ring: 0 0 0 1px var(--bg), 0 0 0 3px color-mix(in srgb, var(--accent) 75%, transparent);
   --info: #5b9cff;
@@ -121,6 +143,9 @@
   --swatch-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   --paper: #ffffff;
   --media-bg: #000000;
+  /* The slide counter and hint over a presentation, on the black stage. */
+  --presenting-ink: rgb(255 255 255 / 0.75);
+  --presenting-chip: rgb(0 0 0 / 0.45);
   --mask-opaque: #000000;
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-raised-strong: 0 1px 2px rgba(0, 0, 0, 0.25);

@@ -12,8 +12,9 @@
     "typecheck": "tsc --noEmit -p webview",
     "i18n:catalog": "node scripts/ui-strings.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
+    "check:tokens": "node scripts/check-tokens.mjs",
     "format": "biome format --write",
-    "lint": "biome check && node scripts/check-html-sinks.mjs && node scripts/check-import-cycles.mjs",
+    "lint": "biome check && node scripts/check-html-sinks.mjs && node scripts/check-import-cycles.mjs && node scripts/check-tokens.mjs",
     "test": "node scripts/test-webview.mjs"
   },
   "devDependencies": {

@@ -1,4 +1,6 @@
 /** The element builder: `h()` makes elements from tags, attributes and children, never from HTML. */
+import { iconOnlyLabel } from './a11y';
+
 type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, unknown> & {
   class?: string;
@@ -27,6 +29,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
       el.setAttribute(key, value === true ? '' : String(value));
     }
   }
+  // A button showing only an icon is named by its tooltip, for screen readers and voice control.
+  const label = iconOnlyLabel(tag, attrs, children);
+  if (label) el.setAttribute('aria-label', label);
   append(el, children);
   return el;
 }

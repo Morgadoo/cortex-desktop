@@ -4,7 +4,7 @@
 /* Bookmarked messages. */
 .turn.flash { animation: turn-flash 1.6s ease-out; border-radius: var(--radius-lg); }
 @keyframes turn-flash { 0% { background: var(--accent-soft); } 100% { background: transparent; } }
-.header-actions .badge-count { font-size: 10px; margin-left: 2px; color: var(--text-muted); }
+.header-actions .badge-count { font-size: var(--fs-2xs); margin-left: 2px; color: var(--text-muted); }
 .bookmarks-menu { max-width: 380px; max-height: 60vh; overflow-y: auto; }
-.bookmarks-menu .menu-item span { white-space: normal; line-height: 1.35; }
+.bookmarks-menu .menu-item span { white-space: normal; line-height: var(--lh-snug); }
 
