@@ -181,9 +181,17 @@ function translateAttrs(el: Element) {
   }
 }
 
+/** Whether a text node sits in user or model text (a streamed answer's new words, say). */
+function inUserText(node: Node): boolean {
+  return userText(node.parentElement);
+}
+
 function walk(root: Node) {
-  if (root.nodeType === Node.TEXT_NODE) return translateText(root as Text);
+  if (root.nodeType === Node.TEXT_NODE) return inUserText(root) ? undefined : translateText(root as Text);
   if (!(root instanceof Element)) return;
+  // A block added inside user or model text (a streaming answer adds its Markdown blocks one by
+  // one into a `.markdown` element): only the app's own text marked inside it, without a walk.
+  if (!(root instanceof HTMLInputElement || root instanceof HTMLTextAreaElement) && !root.matches(USER_TEXT) && userText(root)) return walkAppText(root);
   translateAttrs(root);
   walkAppText(root);
   if (root.matches(USER_TEXT) && !(root instanceof HTMLInputElement)) return;
@@ -208,8 +216,10 @@ export function start(code: string, map: Record<string, string>) {
   walk(document.body);
   new MutationObserver((records) => {
     for (const r of records) {
-      if (r.type === 'characterData') translateText(r.target as Text);
-      else if (r.type === 'attributes') translateAttrs(r.target as Element);
+      // Streaming splits the answer's text nodes to fade new words in: not interface text.
+      if (r.type === 'characterData') {
+        if (!inUserText(r.target)) translateText(r.target as Text);
+      } else if (r.type === 'attributes') translateAttrs(r.target as Element);
       else r.addedNodes.forEach(walk);
     }
   }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] });

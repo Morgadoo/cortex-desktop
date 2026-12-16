@@ -13,7 +13,7 @@ import { planOf, renderChecklist, textOf } from './transcript';
 import { renderUserTurn } from './user-turn';
 import { bookmarked, renderAssistantTurn, renderUnanswered, scrollToTurn, sourcesOf, versionSwitcher } from './turn-actions';
 import { autoPlay } from './speech';
-import { renderLiveTurn } from './live-turn';
+import { LiveTurnView } from './live-turn';
 import { pendingUser, refreshConversations, temporaryChats } from './send';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
@@ -50,6 +50,10 @@ export class ChatView {
   /** Files changed in the session's folder: undefined until asked, null while asking, -1 without git. */
   private changeCount: number | null | undefined = undefined;
   private stickToBottom = true;
+  /** The streaming reply's view, kept across frames so only what changed is redrawn. */
+  private liveView: LiveTurnView | null = null;
+  /** What the plan panel shows, so it is redrawn only when that changes. */
+  private planKey = '';
 
   constructor(private id: string) {
     this.key = `chat:${id}`;
@@ -349,20 +353,50 @@ export class ChatView {
 
   update() {
     this.renderHeader();
-    const live = state.live.get(this.id);
-    clear(this.liveSlot, live ? renderLiveTurn(this.id, live) : null);
-    // While the model works through a plan, the plan stays in view beside the conversation.
-    const plan = live ? [...live.parts].reverse().find((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'update_plan') : undefined;
-    const showPlan = Boolean(plan && !live?.error);
-    clear(this.planPanel, showPlan && plan ? [h('div', { class: 'plan-head' }, icon('check', 15), 'Plan'), renderChecklist(planOf(plan))] : null);
-    this.planPanel.classList.toggle('visible', showPlan);
-    this.el.classList.toggle('with-plan', showPlan);
+    const live = this.patchLive();
     const approval = renderApprovals();
     const question = live?.question ? renderQuestion(this.id, live.question) : null;
     clear(this.overlay, approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
     if (this.stickToBottom && followStreamOn()) this.scrollToBottom(false);
+  }
+
+  /**
+   * A streaming frame for the chats in `ids`: only the live reply and the plan beside it. The
+   * header and the composer bar show nothing a streamed piece changes.
+   */
+  updateLive(ids: Set<string>) {
+    if (!ids.has(this.id)) return;
+    this.patchLive();
+    if (this.stickToBottom && followStreamOn()) this.scrollToBottom(false);
+  }
+
+  /** Brings the live reply and the plan panel up to date; returns the live turn, if any. */
+  private patchLive() {
+    const live = state.live.get(this.id);
+    if (!live) {
+      if (this.liveView) clear(this.liveSlot);
+      this.liveView = null;
+    } else {
+      // A new turn (or one replayed from the backend) gets a view of its own.
+      if (this.liveView?.turn !== live) {
+        this.liveView = new LiveTurnView(this.id, live);
+        clear(this.liveSlot, this.liveView.el);
+      }
+      this.liveView.update();
+    }
+    // While the model works through a plan, the plan stays in view beside the conversation.
+    const plan = live ? [...live.parts].reverse().find((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'update_plan') : undefined;
+    const showPlan = Boolean(plan && !live?.error);
+    const planKey = showPlan && plan ? `${plan.callId}:${JSON.stringify(plan.arguments)}` : '';
+    if (planKey !== this.planKey) {
+      this.planKey = planKey;
+      clear(this.planPanel, showPlan && plan ? [h('div', { class: 'plan-head' }, icon('check', 15), 'Plan'), renderChecklist(planOf(plan))] : null);
+      this.planPanel.classList.toggle('visible', showPlan);
+      this.el.classList.toggle('with-plan', showPlan);
+    }
+    return live;
   }
 
   private updateSticky() {

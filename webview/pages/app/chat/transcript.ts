@@ -34,7 +34,7 @@ export function recordStepTimes(conversationId: string, startedAt: number[], end
   );
 }
 
-function seconds(ms: number | undefined): string {
+export function seconds(ms: number | undefined): string {
   if (ms === undefined || ms < 950) return '';
   const s = Math.round(ms / 1000);
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
@@ -475,124 +475,123 @@ function groupSummary(parts: Part[], live: boolean): string {
   return labels.slice(0, 3).join(' · ');
 }
 
+/** A run of activity steps, or one part shown on its own (text, a card, a pill, a notice). */
+export type Segment = { kind: 'part'; index: number } | { kind: 'group'; indices: number[] };
+
+/** Parts shown on their own, not folded into an activity group. */
+function standalone(part: Part): boolean {
+  if (part.kind === 'text' || part.kind === 'notice') return true;
+  if (part.kind !== 'tool') return false;
+  // A failed edit saved nothing: it stays in the activity list with its error, not as a card.
+  if (part.name === 'canvas') return !(part.isError && editCount(part.arguments));
+  return ['browser_view', 'browser_act', 'generate_image', 'generate_video', 'make_animation', 'run_code', ...KNOWLEDGE_TOOLS].includes(part.name);
+}
+
+/** The parts cut into what is drawn: each run of activity is one group, the rest stand alone. */
+export function segmentParts(parts: Part[]): Segment[] {
+  const out: Segment[] = [];
+  let group: number[] | null = null;
+  parts.forEach((part, i) => {
+    if (standalone(part)) {
+      group = null;
+      out.push({ kind: 'part', index: i });
+      return;
+    }
+    if (!group) {
+      group = [];
+      out.push({ kind: 'group', indices: group });
+    }
+    group.push(i);
+  });
+  return out;
+}
+
+/** One part shown on its own. A text part is drawn whole; the live turn draws its text block by block. */
+export function renderStandalone(part: Part, live: boolean, conversationId: string): HTMLElement {
+  if (part.kind === 'text') return h('div', { class: 'markdown' }, markdown(part.text));
+  if (part.kind === 'notice') {
+    // Inline, as in Vibe 3.1.0: what happened to the reply stays with it.
+    return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
+  }
+  if (part.kind !== 'tool') return h('div', {});
+  if (part.name === 'canvas') return renderCanvasCard(part, live);
+  if (part.name === 'browser_view' || part.name === 'browser_act') return renderPageView(part, live, conversationId);
+  if (part.name === 'generate_image') return renderImage(part, live, conversationId);
+  if (part.name === 'generate_video' || part.name === 'make_animation') return renderVideo(part, live, conversationId);
+  // Knowledge read and written shows as pills in the answer (Vibe's knowledge pills).
+  if (KNOWLEDGE_TOOLS.includes(part.name)) return knowledgePill(part);
+  return renderCodeRun(part, live, conversationId);
+}
+
+/**
+ * One run of activity, open while it is happening and folded under its last step once the answer
+ * follows. `groupIndex` counts the groups before it, for remembering the user's open or close.
+ */
+export function renderGroup(parts: Part[], indices: number[], live: boolean, key: string, groupIndex: number, durations: number[] = []): HTMLElement {
+  const members = indices.map((i) => parts[i]!);
+  const isTail = live && indices[indices.length - 1] === parts.length - 1;
+  const groupKey = `${key}:${groupIndex}`;
+  const choice = groupOpen.get(groupKey);
+  const open = choice && choice.running === isTail ? choice.open : isTail;
+  const details = h('details', { class: 'activity', open });
+  details.addEventListener('toggle', () => groupOpen.set(groupKey, { open: details.open, running: isTail }));
+  const timeline = h('div', { class: 'timeline' });
+  // Consecutive calls to the same tool read as one step with a table, not a repeated label.
+  for (let j = 0; j < members.length; ) {
+    const p = members[j]!;
+    const index = indices[j]!;
+    if (p.kind !== 'tool') {
+      const stepLive = isTail && index === parts.length - 1;
+      if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms));
+      j += 1;
+      continue;
+    }
+    let end = j + 1;
+    while (end < members.length) {
+      const next = members[end]!;
+      if (next.kind !== 'tool' || next.name !== p.name) break;
+      end += 1;
+    }
+    const run = members.slice(j, end) as Extract<Part, { kind: 'tool' }>[];
+    const runDuration = indices.slice(j, end).reduce((sum, k) => sum + (durations[k] ?? 0), 0);
+    timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
+    j = end;
+  }
+  details.append(h('summary', {}, h('span', { class: 'activity-label' }, groupSummary(members, isTail)), icon('chevron', 14)), timeline);
+  return details;
+}
+
 /**
  * Text, and the activity between it, in the order the model produced them. Each run of activity
  * is one group: open while it is happening, folded under its last step once the answer follows.
  */
 export function renderParts(parts: Part[], live: boolean, key: string, durations: number[] = []): HTMLElement[] {
-  const out: HTMLElement[] = [];
-  let group: { parts: Part[]; indices: number[] } | null = null;
-  const groups: { parts: Part[]; indices: number[] }[] = [];
-  const flush = () => {
-    if (!group) return;
-    const g = group;
-    const groupIndex = groups.length;
-    groups.push(g);
-    const isTail = live && g.indices[g.indices.length - 1] === parts.length - 1;
-    const groupKey = `${key}:${groupIndex}`;
-    const choice = groupOpen.get(groupKey);
-    const open = choice && choice.running === isTail ? choice.open : isTail;
-    const details = h('details', { class: 'activity', open });
-    details.addEventListener('toggle', () => groupOpen.set(groupKey, { open: details.open, running: isTail }));
-    const timeline = h('div', { class: 'timeline' });
-    // Consecutive calls to the same tool read as one step with a table, not a repeated label.
-    for (let j = 0; j < g.parts.length; ) {
-      const p = g.parts[j]!;
-      const index = g.indices[j]!;
-      if (p.kind !== 'tool') {
-        const stepLive = isTail && index === parts.length - 1;
-        if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms));
-        j += 1;
-        continue;
-      }
-      let end = j + 1;
-      while (end < g.parts.length) {
-        const next = g.parts[end]!;
-        if (next.kind !== 'tool' || next.name !== p.name) break;
-        end += 1;
-      }
-      const run = g.parts.slice(j, end) as Extract<Part, { kind: 'tool' }>[];
-      const runDuration = g.indices.slice(j, end).reduce((sum, k) => sum + (durations[k] ?? 0), 0);
-      timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
-      j = end;
-    }
-    details.append(h('summary', {}, h('span', { class: 'activity-label' }, groupSummary(g.parts, isTail)), icon('chevron', 14)), timeline);
-    out.push(details);
-    group = null;
-  };
-  parts.forEach((part, i) => {
-    // A failed edit saved nothing: it stays in the activity list with its error, not as a card.
-    if (part.kind === 'tool' && part.name === 'canvas' && !(part.isError && editCount(part.arguments))) {
-      flush();
-      out.push(renderCanvasCard(part, live));
-      return;
-    }
-    if (part.kind === 'tool' && (part.name === 'browser_view' || part.name === 'browser_act')) {
-      flush();
-      out.push(renderPageView(part, live, key.split(':')[0] ?? ''));
-      return;
-    }
-    if (part.kind === 'tool' && part.name === 'generate_image') {
-      flush();
-      out.push(renderImage(part, live, key.split(':')[0] ?? ''));
-      return;
-    }
-    if (part.kind === 'tool' && (part.name === 'generate_video' || part.name === 'make_animation')) {
-      flush();
-      out.push(renderVideo(part, live, key.split(':')[0] ?? ''));
-      return;
-    }
-    // Knowledge read and written shows as pills in the answer (Vibe's knowledge pills).
-    if (part.kind === 'tool' && KNOWLEDGE_TOOLS.includes(part.name)) {
-      flush();
-      out.push(knowledgePill(part));
-      return;
-    }
-    if (part.kind === 'tool' && part.name === 'run_code') {
-      flush();
-      out.push(renderCodeRun(part, live, key.split(':')[0] ?? ''));
-      return;
-    }
-    if (part.kind === 'notice') {
-      // Inline, as in Vibe 3.1.0: what happened to the reply stays with it.
-      flush();
-      out.push(h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text)));
-      return;
-    }
-    if (part.kind === 'text') {
-      flush();
-      const body = h('div', { class: 'markdown' });
-      body.append(markdown(part.text));
-      if (live && i === parts.length - 1) {
-        body.classList.add('streaming');
-        fadeInFresh(body, part.text);
-      }
-      out.push(body);
-      return;
-    }
-    group ??= { parts: [], indices: [] };
-    group.parts.push(part);
-    group.indices.push(i);
+  const conversationId = key.split(':')[0] ?? '';
+  let groups = 0;
+  return segmentParts(parts).map((segment) => {
+    if (segment.kind === 'group') return renderGroup(parts, segment.indices, live, key, groups++, durations);
+    const el = renderStandalone(parts[segment.index]!, live, conversationId);
+    if (live && segment.index === parts.length - 1 && parts[segment.index]!.kind === 'text') el.classList.add('streaming');
+    return el;
   });
-  flush();
-  return out;
 }
 
-/** The streamed text at the last render, to know which characters are new. */
-let lastStreamed = '';
-
 /**
- * Smooth streaming (LibreChat's fade-in): the characters that arrived since the last render are
- * wrapped in a span that fades in, once; what was already shown is left as it is, so nothing
- * flickers when the reply is rendered again.
+ * Smooth streaming (LibreChat's fade-in): the last `fresh` characters of the text under `roots`,
+ * the ones that arrived since the last frame, are wrapped in a span that fades in, once; what
+ * was already shown is left as it is, so nothing flickers when the reply is drawn again.
  */
-function fadeInFresh(body: HTMLElement, text: string) {
-  let fresh = text.startsWith(lastStreamed) ? text.length - lastStreamed.length : 0;
-  lastStreamed = text;
+export function fadeInFresh(roots: Node[], fresh: number) {
   if (fresh <= 0 || fresh > 400 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const nodes: Text[] = [];
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
+  for (const root of roots) {
+    if (root.nodeType === Node.TEXT_NODE) {
+      nodes.push(root as Text);
+      continue;
+    }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
+  }
   for (let k = nodes.length - 1; k >= 0 && fresh > 0; k--) {
     const node = nodes[k]!;
     if (!node.data.trim() || node.parentElement?.closest('pre, code, .katex')) {
