@@ -21,7 +21,7 @@
 //! deleting an artifact or the project leave what was copied (design D3).
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{DateTime, Utc};
 use cortex_artifacts::{Envelope, TypeGroup, Uuid7};
@@ -316,7 +316,7 @@ fn write_artifact(
 
 /// The folder an artifact's copy is in, for tests and the window: `None` when it was not copied.
 #[cfg(test)]
-pub(crate) fn copied_folder(root: &Path, envelope: &Envelope) -> Option<PathBuf> {
+pub(crate) fn copied_folder(root: &Path, envelope: &Envelope) -> Option<std::path::PathBuf> {
     existing_folder(root, &envelope.id).map(|name| root.join(name))
 }
 

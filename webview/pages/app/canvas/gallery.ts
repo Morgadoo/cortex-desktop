@@ -213,7 +213,7 @@ export class GalleryPage {
         options.embedded ? null : this.create,
         h(
           'div',
-          { class: 'gallery-controls' },
+          { class: 'gallery-controls', hidden: true },
           this.typeSelect,
           this.originSelect,
           sort,
@@ -289,6 +289,9 @@ export class GalleryPage {
     }
     const types = typeOptions(this.items);
     this.typeSelect.hidden = !types.length;
+    // In a project's Files tab, an empty gallery shows no controls: the empty state says it all.
+    const controls = this.el.querySelector<HTMLElement>('.gallery-controls');
+    if (controls) controls.hidden = !!this.options.embedded && !this.items.length;
     if (!this.items.length) {
       this.originSelect.hidden = true;
       clear(this.typeSelect);
