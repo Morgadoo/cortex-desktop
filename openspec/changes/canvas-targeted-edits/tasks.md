@@ -13,7 +13,7 @@
 
 ## 3. Interface
 
-- [ ] 3.1 In `canvas/canvas.ts` and `canvas/sheet.ts`, show edit calls as "Editing {0}…" while running and "Edited {0}" with "{0} changes" after, loading the saved version with `api.get`; verify by hand on a document, an app and a sheet, in light and dark themes
+- [x] 3.1 In `canvas/canvas.ts` and `canvas/sheet.ts`, show edit calls as "Editing {0}…" while running and "Edited {0}" with "{0} changes" after, loading the saved version with `api.get`; verify by hand on a document, an app and a sheet, in light and dark themes
 
 ## 4. Translations
 
@@ -25,4 +25,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`); all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`); all pass
