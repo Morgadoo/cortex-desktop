@@ -233,7 +233,7 @@ export async function renderAudio(content: HTMLElement) {
       needsServer
         ? field(
             'Model',
-            text(s.tts.model, s.tts.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : s.tts.engine === 'xai' ? 'grok-tts' : 'tts-1  ·  gpt-4o-mini-tts  ·  kokoro', (v) => (s.tts.model = v))
+            text(s.tts.model, s.tts.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : s.tts.engine === 'xai' ? 'grok-tts' : 'kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts', (v) => (s.tts.model = v))
           )
         : null,
       s.tts.engine !== 'off' && s.tts.engine !== 'provider' ? field('Voice', h('div', {}, voiceInput, voiceList)) : null,
