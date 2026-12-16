@@ -9,6 +9,7 @@ use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
+use crate::tools::session_scope::SessionScope;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -42,35 +43,52 @@ impl BashConnector {
         Self::new(enabled, allowed_roots)
     }
 
-    fn allowed_roots_for_prompt(&self) -> Vec<String> {
-        self.allowed_roots
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    /// The folders a command in `scope` may start in: the session's own that allow the shell,
+    /// then the ones open to every chat when the account allows shell commands. The first is
+    /// the default working directory, so a Code chat's commands start in its folder.
+    fn shell_roots(&self, scope: &SessionScope) -> Vec<PathBuf> {
+        let mut roots: Vec<PathBuf> = scope
+            .roots
             .iter()
-            .map(|path| display_root_path(path.as_path()))
-            .collect()
-    }
-
-    fn resolve_workdir(&self, workdir: Option<&str>) -> Result<PathBuf, ToolError> {
-        let roots = self
-            .allowed_roots
+            .filter(|root| root.shell && root.path.exists())
+            .map(|root| root.path.clone())
+            .collect();
+        let enabled = *self
+            .enabled
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if roots.is_empty() {
+        if scope.global_roots && enabled {
+            roots.extend(
+                self.allowed_roots
+                    .read()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .iter()
+                    .cloned(),
+            );
+        }
+        roots
+    }
+
+    fn resolve_workdir(
+        &self,
+        workdir: Option<&str>,
+        roots: &[PathBuf],
+    ) -> Result<PathBuf, ToolError> {
+        let Some(first) = roots.first() else {
             return Err(ToolError::AccessDenied(
                 "no allowed directories configured for shell commands".into(),
             ));
-        }
+        };
 
         let candidate = match workdir {
             Some(path) => sanitize_user_path(path)?,
-            None => roots[0].clone(),
+            None => first.clone(),
         };
 
         let resolved = if candidate.is_absolute() {
             candidate
         } else {
-            roots[0].join(candidate)
+            first.join(candidate)
         };
 
         let canonical = resolved
@@ -84,7 +102,7 @@ impl BashConnector {
             )));
         }
 
-        for root in roots.iter() {
+        for root in roots {
             let canonical_root = root
                 .canonicalize()
                 .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
@@ -165,7 +183,15 @@ impl Connector for BashConnector {
     }
 
     fn tools(&self) -> Vec<ToolDefinition> {
-        let roots = self.allowed_roots_for_prompt();
+        self.tools_in(&SessionScope::global())
+    }
+
+    fn tools_in(&self, scope: &SessionScope) -> Vec<ToolDefinition> {
+        let roots: Vec<String> = self
+            .shell_roots(scope)
+            .iter()
+            .map(|path| display_root_path(path))
+            .collect();
         vec![ToolDefinition {
             read_only: Some(false),
             open_world: None,
@@ -197,33 +223,53 @@ impl Connector for BashConnector {
     }
 
     fn readiness(&self) -> Readiness {
+        self.readiness_in(&SessionScope::global())
+    }
+
+    fn readiness_in(&self, scope: &SessionScope) -> Readiness {
         let enabled = *self
             .enabled
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let roots = self
-            .allowed_roots
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !enabled {
-            Readiness::blocked("Enable shell access")
-        } else if roots.is_empty() {
-            Readiness::blocked("Add folders first")
-        } else {
+        if !self.shell_roots(scope).is_empty() {
             Readiness::Ready
+        } else if !enabled {
+            Readiness::blocked("Enable shell access")
+        } else {
+            Readiness::blocked("Add folders first")
         }
     }
 
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
+        self.invoke_in(tool_name, input, &SessionScope::global())
+            .await
+    }
+
+    async fn invoke_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
         match tool_name {
-            "run" => self.run_command(input).await,
+            "run" => self.run_command(input, &self.shell_roots(scope)).await,
             _ => Err(ToolError::UnknownTool(tool_name.into())),
         }
+    }
+
+    async fn invoke_read_only_in(
+        &self,
+        tool_name: &str,
+        input: Value,
+        scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        self.check_read_only(tool_name)?;
+        self.invoke_in(tool_name, input, scope).await
     }
 }
 
 impl BashConnector {
-    async fn run_command(&self, input: Value) -> Result<Value, ToolError> {
+    async fn run_command(&self, input: Value, roots: &[PathBuf]) -> Result<Value, ToolError> {
         let script = input.get("script");
         let command = input
             .get("command")
@@ -242,7 +288,7 @@ impl BashConnector {
             .clamp(1, MAX_TIMEOUT_MS);
 
         let workdir = input.get("workdir").and_then(Value::as_str);
-        let cwd = self.resolve_workdir(workdir)?;
+        let cwd = self.resolve_workdir(workdir, roots)?;
 
         let mut process = if let Some(script) = script {
             // The native skill adapter supplies argv, so skill arguments never become shell code.
@@ -372,7 +418,10 @@ mod tests {
         .unwrap();
         let connector = BashConnector::new(true, vec![dir.path().to_path_buf()]);
         let error = connector
-            .run_command(json!({ "command": "sh run.sh", "timeout": 500 }))
+            .run_command(
+                json!({ "command": "sh run.sh", "timeout": 500 }),
+                &connector.shell_roots(&SessionScope::global()),
+            )
             .await
             .unwrap_err();
         assert!(error.to_string().contains("command timed out after 500ms"));
@@ -419,7 +468,7 @@ mod tests {
         for workdir in [r"\\attacker.example\share", "//attacker.example/share"] {
             assert!(
                 matches!(
-                    connector.resolve_workdir(Some(workdir)),
+                    connector.resolve_workdir(Some(workdir), &connector.shell_roots(&SessionScope::global())),
                     Err(ToolError::AccessDenied(message)) if message.contains("network")
                 ),
                 "{workdir}"
@@ -437,12 +486,96 @@ mod tests {
             "echo stdout; echo stderr >&2; exit 7"
         };
         let result = connector
-            .run_command(json!({ "command": command }))
+            .run_command(
+                json!({ "command": command }),
+                &connector.shell_roots(&SessionScope::global()),
+            )
             .await
             .unwrap();
         assert_eq!(result["exit_code"], 7);
         assert!(result["stdout"].as_str().unwrap().contains("stdout"));
         assert!(result["stderr"].as_str().unwrap().contains("stderr"));
+    }
+
+    use crate::tools::session_scope::{RootOrigin, ScopedRoot};
+
+    fn with_root(dir: &Path, shell: bool) -> SessionScope {
+        SessionScope {
+            roots: vec![ScopedRoot {
+                path: dir.to_path_buf(),
+                write: shell,
+                shell,
+                origin: if shell {
+                    RootOrigin::ChatFolder
+                } else {
+                    RootOrigin::AddedToChat
+                },
+            }],
+            ..SessionScope::global()
+        }
+    }
+
+    #[test]
+    fn the_shell_needs_a_shell_root() {
+        let dir = tempfile::tempdir().unwrap();
+        // Shell access is off for the folders open to every chat, and none is open.
+        let connector = BashConnector::new(false, Vec::new());
+        assert!(!connector.readiness().is_ready());
+        // A folder added to a chat for reading does not open the shell.
+        let reading = with_root(dir.path(), false);
+        assert!(!connector.readiness_in(&reading).is_ready());
+        assert!(matches!(
+            connector.resolve_workdir(None, &connector.shell_roots(&reading)),
+            Err(ToolError::AccessDenied(_))
+        ));
+        // A Code folder does, for its chat, and commands start there.
+        let code = with_root(dir.path(), true);
+        assert!(connector.readiness_in(&code).is_ready());
+        assert_eq!(
+            connector
+                .resolve_workdir(None, &connector.shell_roots(&code))
+                .unwrap(),
+            dir.path().canonicalize().unwrap()
+        );
+        // The account's shell switch, off, keeps the shared folders out even in a Code chat.
+        let shared = tempfile::tempdir().unwrap();
+        let connector = BashConnector::new(false, vec![shared.path().to_path_buf()]);
+        assert_eq!(connector.shell_roots(&code), vec![dir.path().to_path_buf()]);
+    }
+
+    #[tokio::test]
+    async fn workdir_outside_the_session_is_refused() {
+        let (mine, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let connector = BashConnector::new(true, Vec::new());
+        let scope = with_root(mine.path(), true);
+        let ran = connector
+            .invoke_in(
+                "run",
+                json!({ "command": "echo hi", "workdir": other.path() }),
+                &scope,
+            )
+            .await;
+        assert!(
+            matches!(&ran, Err(ToolError::AccessDenied(m)) if m.contains("outside")),
+            "{ran:?}"
+        );
+        // Another chat's folder is not reachable by a relative climb either.
+        let climbed = connector
+            .invoke_in(
+                "run",
+                json!({ "command": "echo hi", "workdir": "../x" }),
+                &scope,
+            )
+            .await;
+        assert!(matches!(climbed, Err(ToolError::AccessDenied(_))));
+        // And with no session, a chat's folder is not a shell root at all.
+        let global = connector
+            .invoke(
+                "run",
+                json!({ "command": "echo hi", "workdir": mine.path() }),
+            )
+            .await;
+        assert!(matches!(global, Err(ToolError::AccessDenied(_))));
     }
 
     #[test]

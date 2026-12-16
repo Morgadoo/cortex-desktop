@@ -33,7 +33,10 @@ async fn the_eval_sets_traces_and_audit_log_are_out_of_reach() {
     ] {
         let path = config.join(target);
         let written = core
-            .fs_write(json!({ "path": path.to_string_lossy(), "content": "tampered" }))
+            .fs_write(
+                json!({ "path": path.to_string_lossy(), "content": "tampered" }),
+                &core.global(),
+            )
             .await;
         assert!(
             matches!(&written, Err(ToolError::AccessDenied(m)) if m.contains("not available to tools")),
@@ -44,6 +47,7 @@ async fn the_eval_sets_traces_and_audit_log_are_out_of_reach() {
     let ok = core
         .fs_write(
             json!({ "path": home.path().join("notes.txt").to_string_lossy(), "content": "x" }),
+            &core.global(),
         )
         .await;
     assert!(ok.is_ok(), "{ok:?}");
@@ -72,31 +76,32 @@ async fn cortex_own_directories_stay_out_of_reach_inside_an_allowed_folder() {
         .into_owned();
 
     assert!(matches!(
-        core.fs_read(json!({ "path": config })).await,
+        core.fs_read(json!({ "path": config }), &core.global())
+            .await,
         Err(ToolError::AccessDenied(_))
     ));
     assert!(matches!(
-        core.fs_write(json!({ "path": config, "content": "{}" }))
+        core.fs_write(json!({ "path": config, "content": "{}" }), &core.global())
             .await,
         Err(ToolError::AccessDenied(_))
     ));
     let created = app_dir.join("new.json").to_string_lossy().into_owned();
     assert!(matches!(
-        core.fs_write(json!({ "path": created, "content": "{}" }))
+        core.fs_write(json!({ "path": created, "content": "{}" }), &core.global())
             .await,
         Err(ToolError::AccessDenied(_))
     ));
 
     for mode in ["name", "content"] {
         let found = core
-            .fs_search(json!({ "query": "servers", "mode": mode }))
+            .fs_search(json!({ "query": "servers", "mode": mode }), &core.global())
             .await
             .unwrap();
         let text = found.to_string();
         assert!(!text.contains("mcp_servers.json"), "{mode}: {text}");
     }
     assert!(core
-        .fs_search(json!({ "query": "notes", "mode": "name" }))
+        .fs_search(json!({ "query": "notes", "mode": "name" }), &core.global())
         .await
         .unwrap()
         .to_string()
@@ -117,7 +122,10 @@ fn path_in(root: &TempDir, file_name: &str) -> String {
 async fn reading_a_file_returns_its_contents() {
     let (root, core) = core_rooted_at_temp_dir(false);
     let file = create_file(&root, "readable_document.txt", "hello world");
-    let result = core.fs_read(json!({ "path": file })).await.unwrap();
+    let result = core
+        .fs_read(json!({ "path": file }), &core.global())
+        .await
+        .unwrap();
     assert_eq!(result["content"]["content"], json!("hello world"));
 }
 
@@ -137,7 +145,7 @@ async fn whole_file_transport_is_format_agnostic_and_lossless() {
         let path = root.path().join(name);
         std::fs::write(&path, &bytes).unwrap();
         let result = core
-            .fs_read(json!({"path":path,"format":"file"}))
+            .fs_read(json!({"path":path,"format":"file"}), &core.global())
             .await
             .unwrap();
         assert_eq!(result["type"], "cortex_file");
@@ -148,7 +156,10 @@ async fn whole_file_transport_is_format_agnostic_and_lossless() {
             bytes
         );
         assert!(core
-            .fs_read(json!({"path":path,"format":"file","start":1}))
+            .fs_read(
+                json!({"path":path,"format":"file","start":1}),
+                &core.global()
+            )
             .await
             .is_err());
     }
@@ -163,7 +174,7 @@ async fn file_transport_enforces_size_and_folder_permissions() {
         .set_len(MAX_FILE_SIZE_BYTES + 1)
         .unwrap();
     assert!(core
-        .fs_read(json!({"path":path,"format":"file"}))
+        .fs_read(json!({"path":path,"format":"file"}), &core.global())
         .await
         .unwrap_err()
         .to_string()
@@ -172,7 +183,8 @@ async fn file_transport_enforces_size_and_folder_permissions() {
     let path = outside.path().join("secret.pdf");
     std::fs::write(&path, "secret").unwrap();
     assert!(matches!(
-        core.fs_read(json!({"path":path,"format":"file"})).await,
+        core.fs_read(json!({"path":path,"format":"file"}), &core.global())
+            .await,
         Err(ToolError::AccessDenied(_))
     ));
 }
@@ -196,9 +208,12 @@ fn recognizes_supported_image_signatures() {
 async fn writing_a_new_file_under_the_root_creates_it_on_disk() {
     let (root, core) = core_rooted_at_temp_dir(true);
     let path = path_in(&root, "created_by_write.txt");
-    core.fs_write(json!({ "path": path, "content": "fresh contents" }))
-        .await
-        .unwrap();
+    core.fs_write(
+        json!({ "path": path, "content": "fresh contents" }),
+        &core.global(),
+    )
+    .await
+    .unwrap();
     let on_disk = std::fs::read_to_string(root.path().join("created_by_write.txt")).unwrap();
     assert_eq!(on_disk, "fresh contents");
 }
@@ -209,7 +224,10 @@ async fn writing_a_new_file_outside_the_root_is_denied() {
     let outside_root = tempdir().unwrap();
     let target = outside_root.path().join("created_outside_root.txt");
     let error = core
-        .fs_write(json!({ "path": target.to_string_lossy(), "content": "escaped" }))
+        .fs_write(
+            json!({ "path": target.to_string_lossy(), "content": "escaped" }),
+            &core.global(),
+        )
         .await
         .unwrap_err();
     assert!(matches!(error, ToolError::AccessDenied(_)));
@@ -225,7 +243,10 @@ async fn writing_a_new_file_through_a_symlink_that_escapes_the_root_is_denied() 
     std::os::unix::fs::symlink(outside_root.path().join("smuggled.txt"), &link_inside_root)
         .unwrap();
     let error = core
-        .fs_write(json!({ "path": link_inside_root.to_string_lossy(), "content": "smuggled" }))
+        .fs_write(
+            json!({ "path": link_inside_root.to_string_lossy(), "content": "smuggled" }),
+            &core.global(),
+        )
         .await
         .unwrap_err();
     assert!(matches!(error, ToolError::AccessDenied(_)));
@@ -236,10 +257,13 @@ async fn writing_a_new_file_through_a_symlink_that_escapes_the_root_is_denied() 
 async fn writing_over_an_existing_file_replaces_its_contents() {
     let (root, core) = core_rooted_at_temp_dir(true);
     create_file(&root, "existing_document.txt", "old contents");
-    core.fs_write(json!({
-        "path": path_in(&root, "existing_document.txt"),
-        "content": "new contents"
-    }))
+    core.fs_write(
+        json!({
+            "path": path_in(&root, "existing_document.txt"),
+            "content": "new contents"
+        }),
+        &core.global(),
+    )
     .await
     .unwrap();
     let on_disk = std::fs::read_to_string(root.path().join("existing_document.txt")).unwrap();
@@ -250,11 +274,14 @@ async fn writing_over_an_existing_file_replaces_its_contents() {
 async fn editing_a_file_replaces_matched_text_on_disk() {
     let (root, core) = core_rooted_at_temp_dir(true);
     create_file(&root, "editable_document.txt", "the quick brown fox");
-    core.fs_edit(json!({
-        "path": path_in(&root, "editable_document.txt"),
-        "old_string": "quick",
-        "new_string": "slow"
-    }))
+    core.fs_edit(
+        json!({
+            "path": path_in(&root, "editable_document.txt"),
+            "old_string": "quick",
+            "new_string": "slow"
+        }),
+        &core.global(),
+    )
     .await
     .unwrap();
     let on_disk = std::fs::read_to_string(root.path().join("editable_document.txt")).unwrap();
@@ -265,7 +292,7 @@ async fn editing_a_file_replaces_matched_text_on_disk() {
 async fn reading_a_parent_traversal_path_is_denied() {
     let (_root, core) = core_rooted_at_temp_dir(false);
     let error = core
-        .fs_read(json!({ "path": "../outside_the_root.txt" }))
+        .fs_read(json!({ "path": "../outside_the_root.txt" }), &core.global())
         .await
         .unwrap_err();
     assert!(matches!(error, ToolError::AccessDenied(_)));
@@ -306,7 +333,10 @@ async fn content_search_over_non_ascii_and_non_utf8_files_returns_matches() {
     std::fs::write(root.path().join("latin1.txt"), b"caf\xe9 needle\n").unwrap();
 
     let found = core
-        .fs_search(json!({ "query": "needle", "mode": "content" }))
+        .fs_search(
+            json!({ "query": "needle", "mode": "content" }),
+            &core.global(),
+        )
         .await
         .unwrap()
         .to_string();
@@ -334,22 +364,31 @@ async fn network_and_device_paths_are_refused_before_the_os_sees_them() {
     for path in SHARES_AND_DEVICES {
         assert!(refused_as_remote(sanitize_user_path(path)), "{path}");
         assert!(
-            refused_as_remote(core.fs_read(json!({ "path": path })).await),
-            "{path}"
-        );
-        assert!(
-            refused_as_remote(core.fs_write(json!({ "path": path, "content": "x" })).await),
+            refused_as_remote(core.fs_read(json!({ "path": path }), &core.global()).await),
             "{path}"
         );
         assert!(
             refused_as_remote(
-                core.fs_edit(json!({ "path": path, "old_string": "a", "new_string": "b" }))
+                core.fs_write(json!({ "path": path, "content": "x" }), &core.global())
                     .await
             ),
             "{path}"
         );
         assert!(
-            refused_as_remote(core.fs_search(json!({ "query": "x", "root": path })).await),
+            refused_as_remote(
+                core.fs_edit(
+                    json!({ "path": path, "old_string": "a", "new_string": "b" }),
+                    &core.global()
+                )
+                .await
+            ),
+            "{path}"
+        );
+        assert!(
+            refused_as_remote(
+                core.fs_search(json!({ "query": "x", "root": path }), &core.global())
+                    .await
+            ),
             "{path}"
         );
     }
@@ -372,7 +411,7 @@ async fn reading_an_absolute_path_outside_the_root_is_denied() {
     let secret = outside_root.path().join("secret_outside_root.txt");
     std::fs::write(&secret, "confidential").unwrap();
     let error = core
-        .fs_read(json!({ "path": secret.to_string_lossy() }))
+        .fs_read(json!({ "path": secret.to_string_lossy() }), &core.global())
         .await
         .unwrap_err();
     assert!(matches!(error, ToolError::AccessDenied(_)));
@@ -388,7 +427,10 @@ async fn reading_through_a_symlink_that_escapes_the_root_is_denied() {
     let link_inside_root = root.path().join("link_escaping_root.txt");
     std::os::unix::fs::symlink(&secret, &link_inside_root).unwrap();
     let error = core
-        .fs_read(json!({ "path": link_inside_root.to_string_lossy() }))
+        .fs_read(
+            json!({ "path": link_inside_root.to_string_lossy() }),
+            &core.global(),
+        )
         .await
         .unwrap_err();
     assert!(matches!(error, ToolError::AccessDenied(_)));
@@ -404,7 +446,10 @@ async fn content_search_skips_symlinks_that_escape_the_root() {
     std::os::unix::fs::symlink(&secret, root.path().join("link_escaping_root.txt")).unwrap();
     create_file(&root, "inside_root.txt", "needle visible");
     let result = core
-        .fs_search(json!({ "query": "needle", "mode": "content" }))
+        .fs_search(
+            json!({ "query": "needle", "mode": "content" }),
+            &core.global(),
+        )
         .await
         .unwrap()
         .to_string();
@@ -416,12 +461,281 @@ async fn content_search_skips_symlinks_that_escape_the_root() {
 async fn writing_is_denied_when_write_access_is_disabled() {
     let (root, core) = core_rooted_at_temp_dir(false);
     let error = core
-        .fs_write(json!({
-            "path": path_in(&root, "should_not_be_created.txt"),
-            "content": "blocked"
-        }))
+        .fs_write(
+            json!({
+                "path": path_in(&root, "should_not_be_created.txt"),
+                "content": "blocked"
+            }),
+            &core.global(),
+        )
         .await
         .unwrap_err();
     assert!(matches!(error, ToolError::AccessDenied(_)));
     assert!(!root.path().join("should_not_be_created.txt").exists());
+}
+
+impl FilesystemCore {
+    /// The roots a call outside any session reaches.
+    fn global(&self) -> Vec<Root> {
+        self.roots_for(&SessionScope::global())
+    }
+}
+
+use crate::tools::session_scope::{RootOrigin, ScopedRoot};
+
+/// A chat whose own folder is `dir`, with the access a Code folder gets.
+fn code_chat(dir: &Path) -> SessionScope {
+    SessionScope {
+        roots: vec![ScopedRoot {
+            path: dir.to_path_buf(),
+            write: true,
+            shell: true,
+            origin: RootOrigin::ChatFolder,
+        }],
+        ..SessionScope::global()
+    }
+}
+
+/// A chat that was given `dir` from the composer: reading only.
+fn reading_chat(dir: &Path) -> SessionScope {
+    SessionScope {
+        roots: vec![ScopedRoot {
+            path: dir.to_path_buf(),
+            write: false,
+            shell: false,
+            origin: RootOrigin::AddedToChat,
+        }],
+        ..SessionScope::global()
+    }
+}
+
+#[tokio::test]
+async fn session_a_cannot_read_session_b_root() {
+    let (a, b) = (tempdir().unwrap(), tempdir().unwrap());
+    let secret = create_file(&b, "secret.txt", "b's secret");
+    let mine = create_file(&a, "mine.txt", "a's notes");
+    // Nothing is open to every chat.
+    let connector = FilesystemConnector::new(Vec::new(), false);
+    let (chat_a, chat_b) = (code_chat(a.path()), code_chat(b.path()));
+
+    let read = |scope: SessionScope, path: String| {
+        let connector = &connector;
+        async move {
+            connector
+                .invoke_in("fs_read", json!({ "path": path }), &scope)
+                .await
+        }
+    };
+    assert!(read(chat_a.clone(), mine.clone()).await.is_ok());
+    assert!(matches!(
+        read(chat_a.clone(), secret.clone()).await,
+        Err(ToolError::AccessDenied(_))
+    ));
+    assert!(read(chat_b.clone(), secret.clone()).await.is_ok());
+    assert!(matches!(
+        read(chat_b, mine.clone()).await,
+        Err(ToolError::AccessDenied(_))
+    ));
+    // A search in chat A walks A's folder only.
+    let found = connector
+        .invoke_in(
+            "fs_search",
+            json!({ "query": "secret", "mode": "content" }),
+            &chat_a,
+        )
+        .await
+        .unwrap()
+        .to_string();
+    assert!(!found.contains("b's secret"), "{found}");
+    // Writing into B from A is refused as well, and nothing is created.
+    let planted = path_in(&b, "planted.txt");
+    assert!(matches!(
+        connector
+            .invoke_in(
+                "fs_write",
+                json!({ "path": planted, "content": "x" }),
+                &chat_a
+            )
+            .await,
+        Err(ToolError::AccessDenied(_))
+    ));
+    assert!(!b.path().join("planted.txt").exists());
+    // And a call with no session sees neither chat's folder.
+    assert!(matches!(
+        connector.invoke("fs_read", json!({ "path": secret })).await,
+        Err(ToolError::AccessDenied(_))
+    ));
+}
+
+#[tokio::test]
+async fn global_roots_apply_to_every_session() {
+    let (shared, a) = (tempdir().unwrap(), tempdir().unwrap());
+    let file = create_file(&shared, "shared.txt", "for everyone");
+    let connector = FilesystemConnector::new(vec![shared.path().to_path_buf()], false);
+    for scope in [
+        SessionScope::global(),
+        code_chat(a.path()),
+        reading_chat(a.path()),
+    ] {
+        let read = connector
+            .invoke_in("fs_read", json!({ "path": file }), &scope)
+            .await;
+        assert!(read.is_ok(), "{read:?}");
+    }
+    // The account's write switch still governs the shared folder, even in a Code chat.
+    let written = connector
+        .invoke_in(
+            "fs_write",
+            json!({ "path": path_in(&shared, "new.txt"), "content": "x" }),
+            &code_chat(a.path()),
+        )
+        .await;
+    assert!(
+        matches!(&written, Err(ToolError::AccessDenied(m)) if m.contains("read-only")),
+        "{written:?}"
+    );
+    // A session that does not take the shared folders (an agent with a machine, later) does not
+    // see them.
+    let own_only = SessionScope {
+        global_roots: false,
+        ..code_chat(a.path())
+    };
+    assert!(matches!(
+        connector
+            .invoke_in("fs_read", json!({ "path": file }), &own_only)
+            .await,
+        Err(ToolError::AccessDenied(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_session_root_without_write_refuses_writes() {
+    let dir = tempdir().unwrap();
+    let file = create_file(&dir, "notes.txt", "original");
+    // Writing is on for the folders open to every chat, which must not lend it to this one.
+    let connector = FilesystemConnector::new(Vec::new(), true);
+    let scope = reading_chat(dir.path());
+    assert!(connector
+        .invoke_in("fs_read", json!({ "path": file }), &scope)
+        .await
+        .is_ok());
+    let written = connector
+        .invoke_in(
+            "fs_write",
+            json!({ "path": path_in(&dir, "new.txt"), "content": "x" }),
+            &scope,
+        )
+        .await;
+    assert!(matches!(written, Err(ToolError::AccessDenied(_))));
+    assert!(!dir.path().join("new.txt").exists());
+    let edited = connector
+        .invoke_in(
+            "fs_edit",
+            json!({ "path": file, "old_string": "original", "new_string": "changed" }),
+            &scope,
+        )
+        .await;
+    assert!(matches!(edited, Err(ToolError::AccessDenied(_))));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
+        "original"
+    );
+    // Not offered either: the model is not shown write tools it cannot use.
+    let names: Vec<String> = connector
+        .tools_in(&scope)
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    assert!(!names.contains(&"fs_write".to_string()), "{names:?}");
+    // A Code folder can be written, with write tools offered, though the account's write switch
+    // is off.
+    let connector = FilesystemConnector::new(Vec::new(), false);
+    let code = code_chat(dir.path());
+    assert!(connector.readiness_in(&code).is_ready());
+    assert!(!connector.readiness().is_ready());
+    assert!(connector
+        .tools_in(&code)
+        .iter()
+        .any(|t| t.name == "fs_write"));
+    let written = connector
+        .invoke_in(
+            "fs_write",
+            json!({ "path": path_in(&dir, "new.txt"), "content": "x" }),
+            &code,
+        )
+        .await;
+    assert!(written.is_ok(), "{written:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_symlink_out_of_a_session_root_is_refused() {
+    let (dir, outside) = (tempdir().unwrap(), tempdir().unwrap());
+    create_file(&outside, "secret.txt", "outside");
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("door")).unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("secret.txt"),
+        dir.path().join("secret-link.txt"),
+    )
+    .unwrap();
+    let connector = FilesystemConnector::new(Vec::new(), false);
+    let scope = code_chat(dir.path());
+    for path in [
+        dir.path().join("door").join("secret.txt"),
+        dir.path().join("secret-link.txt"),
+    ] {
+        let read = connector
+            .invoke_in("fs_read", json!({ "path": path }), &scope)
+            .await;
+        assert!(matches!(read, Err(ToolError::AccessDenied(_))), "{read:?}");
+    }
+    let written = connector
+        .invoke_in(
+            "fs_write",
+            json!({ "path": dir.path().join("door").join("new.txt"), "content": "x" }),
+            &scope,
+        )
+        .await;
+    assert!(matches!(written, Err(ToolError::AccessDenied(_))));
+    assert!(!outside.path().join("new.txt").exists());
+    // `..` never reaches the OS.
+    let up = connector
+        .invoke_in(
+            "fs_read",
+            json!({ "path": dir.path().join("..").join("x") }),
+            &scope,
+        )
+        .await;
+    assert!(matches!(up, Err(ToolError::AccessDenied(_))));
+}
+
+#[tokio::test]
+async fn protected_folders_stay_refused_inside_a_session_root() {
+    let dir = tempdir().unwrap();
+    let app_dir = dir.path().join("cortex-config");
+    std::fs::create_dir_all(&app_dir).unwrap();
+    std::fs::write(app_dir.join("settings.json"), "{}").unwrap();
+    let connector = FilesystemConnector::with_protected(
+        Vec::new(),
+        vec![app_dir.canonicalize().unwrap()],
+        false,
+    );
+    let scope = code_chat(dir.path());
+    let target = app_dir.join("settings.json");
+    let read = connector
+        .invoke_in("fs_read", json!({ "path": target }), &scope)
+        .await;
+    assert!(
+        matches!(&read, Err(ToolError::AccessDenied(m)) if m.contains("not available to tools")),
+        "{read:?}"
+    );
+    let written = connector
+        .invoke_in(
+            "fs_write",
+            json!({ "path": target, "content": "{\"filesystem_allowed_roots\":[\"/\"]}" }),
+            &scope,
+        )
+        .await;
+    assert!(matches!(written, Err(ToolError::AccessDenied(_))));
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "{}");
 }
