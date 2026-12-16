@@ -131,6 +131,17 @@ Interface: `core/roots-writers.test.ts` (`only the permissions page writes the g
 
 In the running app (Linux, macOS, Windows): open two Code chats on two different folders and ask each to list the other's folder (refused); create a worktree chat and check Settings → Permissions is unchanged; add a folder from + in one chat and check another chat cannot read it; run `/security-review` on the branch and attach the result to the PR.
 
+## Implementation notes
+
+Changes to the decisions above, made while implementing:
+
+- D1: the trait also gains `invoke_read_only_in` (scheduled read-only runs keep their scope) and `tools_in` (a Code chat is offered `fs_write` and the shell when its own folder allows them, though the account's switches are off); the registry gains `all_manifests_in(scope)`, which the turn uses to list its tools.
+- D3: the chat's `workdir` becomes a root only if it passes the D5 check again when the turn starts (inside `code_folders`, or a worktree git lists for one). A conversation that got its folder another way (an imported Claude Code or Codex session, a file edited by hand) gets no access from it. The terminal tool starts in the scope's shell folder, not in the raw `workdir`. A sub-agent worker inherits its parent chat's `workdir` and `folders`, so it keeps the parent's scope.
+- D3: `network` is `Open` only for an agent with `code_network`; every other chat's `run_code` is offline, as it already was (`run_in` with no agent environment has no network). `SessionScope::global()` keeps `Open`, as no connector reads it.
+- D4: `chat_add_chat_folder(conversation_id, dir)` takes a folder the page got from `pick_directory`, and accepts it only if that picker returned it in this run (`PickedFolders` in `ChatState`); one mechanism for both the open chat and the pending one.
+- D4/D5: `code_folders` is written only by `chat_approve_code_folder(dir)`, which requires a folder just returned by the picker (or the repository of a picked `.git` folder); `save_app_settings` keeps the stored list whatever the page sends, so a script in the page cannot approve a folder.
+- Threat 3 also covers a scheduled task's watched folder: `chat_save_task` accepts a new or changed `NewFiles` folder only if the picker returned it in this run.
+
 ## Risks / Trade-offs
 
 - [A user relied on "Add a folder…" opening a folder to every chat] → the Settings page offers the global list with a hint pointing to it; the composer toast says "this chat".
