@@ -19,14 +19,19 @@ fn path(root: &Path, hash: &ContentHash) -> PathBuf {
 }
 
 /// Writes `bytes` to `path` through a temporary file beside it, so a reader never sees half a
-/// file; sealed when encryption at rest covers the path.
-pub(super) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+/// file; through encryption at rest when `sealed` (a sealed store), as it is otherwise.
+pub(super) fn write_atomically(path: &Path, bytes: &[u8], sealed: bool) -> Result<(), StoreError> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| StoreError::write(dir, e))?;
     }
     // A random suffix: two saves of the same blob at once must not share a temporary file.
     let tmp = path.with_extension(format!("{:016x}.tmp", rand::random::<u64>()));
-    crate::at_rest::write(&tmp, bytes).map_err(|e| StoreError::write(&tmp, e))?;
+    if sealed {
+        crate::at_rest::write(&tmp, bytes)
+    } else {
+        std::fs::write(&tmp, bytes)
+    }
+    .map_err(|e| StoreError::write(&tmp, e))?;
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         StoreError::write(path, e)
@@ -34,7 +39,12 @@ pub(super) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), StoreErr
 }
 
 /// Stores `bytes` under `hash` unless a blob of that name is there already.
-pub(super) fn put(root: &Path, hash: &ContentHash, bytes: &[u8]) -> Result<(), StoreError> {
+pub(super) fn put(
+    root: &Path,
+    hash: &ContentHash,
+    bytes: &[u8],
+    sealed: bool,
+) -> Result<(), StoreError> {
     let path = path(root, hash);
     if path.is_file() {
         return Ok(());
@@ -43,7 +53,7 @@ pub(super) fn put(root: &Path, hash: &ContentHash, bytes: &[u8]) -> Result<(), S
     gz.write_all(bytes)
         .and_then(|()| gz.finish())
         .map_err(|e| StoreError::write(&path, e))
-        .and_then(|compressed| write_atomically(&path, &compressed))
+        .and_then(|compressed| write_atomically(&path, &compressed, sealed))
 }
 
 /// The content of blob `hash`, refused when it does not hash to its name.

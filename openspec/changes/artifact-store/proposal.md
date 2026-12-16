@@ -21,10 +21,11 @@ order) and §14 (R2 row); the archived change `artifact-envelope-v1` (design D5 
 - New module `artifacts` in `cortex-store` with an `ArtifactStore`: one folder per artifact
   holding `artifact.json` and the current content under `source/`, every file and version
   tree as a compressed, content-addressed blob under `blobs/sha256/<2 hex>/<64 hex>`,
-  versions without limit, "unchanged content adds no version", and every file written
-  through encryption at rest, so the store is sealed whenever "Encrypt data on this
-  computer" is on. The app's store is `<config>/chat/artifact-store/`, laid out as a sealed
-  store (folders named by id, never by title).
+  versions without limit, "unchanged content adds no version", and every file sealed by
+  encryption at rest **by default** (B5), whatever the "Encrypt data on this computer" switch
+  says: the at-rest key is kept in the keychain from the first start. The app's store is
+  `<config>/chat/artifact-store/`, laid out as a sealed store (folders named by id, never by
+  title). A plain store (R4.6) is a hook in the API only.
 - Canvases (document, app, sheet) are saved and read through the store. The `canvas` tool
   (create, rewrite, R1.5 targeted edits), the canvas panel (history, comparison, restore),
   app serving, exports and the composer's canvas picker keep working unchanged; the 50-version
@@ -61,14 +62,15 @@ order) and §14 (R2 row); the archived change `artifact-envelope-v1` (design D5 
   (R8.9), and skills or script tools as artifacts.
 - Deleting artifacts and collecting unreferenced blobs (canvases are never deleted today
   either).
-- Turning encryption at rest on by default for every user (see design D3).
+- Turning the global encryption switch on by default (not needed, design D3).
 - Migrating old canvases (see above).
 
 ## Impact
 
 - New: `src-tauri/crates/cortex-store/src/artifacts.rs` (+ `artifacts/blobs.rs`,
   `artifacts/tests.rs`), `src-tauri/crates/cortex-store/tests/artifact_store_sealed.rs`.
-- Changed: `cortex-store/Cargo.toml` (depends on `cortex-artifacts`, `flate2`),
+- Changed: `cortex-store/src/at_rest.rs` and `chat/storage/at_rest.rs` (the key is kept
+  with the switch off; the store is always sealed), `cortex-store/Cargo.toml` (depends on `cortex-artifacts`, `flate2`),
   `src-tauri/src/chat/toolkit/canvas.rs`, `toolkit/outputs.rs`,
   `src-tauri/crates/cortex-traces/src/registry.rs`, `chat/storage/mod.rs` and `chat.rs`
   (re-export), `chat/storage/sync.rs`, `chat/automation/evals/trial.rs`, the perf and turn

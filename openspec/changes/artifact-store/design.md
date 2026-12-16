@@ -89,28 +89,42 @@ change alone updates the manifest without adding a version.
 - No `index/` yet: `list` reads the manifests (small JSON), which is cheaper than today's
   canvas listing, which parsed every version's text.
 
-### D3. Encryption at rest ("encrypted by default", B5)
+### D3. Encryption at rest: sealed by default (B5)
 
-Every file of the store is written and read through `cortex_store::at_rest`, and
-`chat/artifact-store` is not in its plain list, so manifests, `source/` files and blobs are
-sealed whenever encryption at rest is on, including what is already there when it is turned
-on (its `rewrite_all` covers the folder). The local store always uses the sealed layout, so a
-folder name never reveals a title.
+B5 is "cifrados por defeito; em claro por escolha, projeto a projeto", so the artifact store is
+sealed **whatever the global switch** ("Encrypt data on this computer") says:
 
-B5 reads "cifrados por defeito; em claro por escolha, projeto a projeto". This change
-implements it as report 09 §15 n.º 4 words it ("por omissão cifrado (como hoje)"): artifacts
-live in the app's data folder, sealed exactly when the rest of it is, and a plain folder is
-only ever an explicit choice per Projeto (R4.6). Turning encryption at rest **on by default
-for every installation** is not done here: it changes every file of the data folder, depends
-on a working OS keychain (a Linux session without a secret service would leave the data
-locked), and is a product decision for the owner (open question below).
+- `cortex_store::at_rest` holds one key, read from the OS keychain at start (`KEY_NAME`). Until
+  now the key existed only with the switch on. Now the app's `unlock_at_start` also reads it
+  with the switch off and, when the keychain answers that there is none, makes one and keeps it
+  there (read back to be sure), exactly as turning the switch on does. A keychain that *fails*
+  never leads to a new key (it could not open what the old one sealed).
+- With the switch off, `at_rest` seals only the folders in `ALWAYS_SEALED`
+  (`chat/artifact-store`); with it on, everything it sealed before, as before. Plain files left
+  in the store (written while no key was in hand) are sealed at the next start (`hold`).
+- Turning the switch on reuses the key in hand; turning it off writes the rest of the folder
+  back in the clear, keeps the store sealed, and keeps the key (it is no longer deleted from
+  the keychain).
+- Without a key (no keychain, or it refused) the store is **locked**, as the whole folder is
+  today with the switch on: nothing is written there in the clear; saving a canvas fails with
+  the existing "encrypted and locked" error. This is the price of B5 on a system without a
+  keychain (some bare Linux sessions); it is the same behaviour the switch already has there.
+- Hook for R4.6: `ArtifactStore::open(root, StoreKind::Plain)` writes files as they are, never
+  through `at_rest`; a folder the person chooses for a Projeto will be such a store. No UI now.
 
-**Blob names are the plain content hash**, not the keyed hash the envelope design D7
-proposed. Each device has its own at-rest key, and sync copies paths as they are, so names
-keyed per device would not match across devices; a per-store salt would need the first
-device's salt before any other device writes. The cost: in a sealed store, someone with the
-folder can test whether it holds a file they already have (by its SHA-256); they still cannot
-read anything. Revisit for the shared team folder (R10), where the folder key is shared.
+Option rejected: turning the global switch on by default for new installs. It would seal every
+file of the data folder (not only artifacts) and is not what B5 asks; holding the key with the
+switch off weakens nothing (the same key, keychain and cipher), so it was not needed.
+
+The local store always uses the sealed layout, so a folder name never reveals a title.
+
+**Change to envelope D7: blob names are the plain content hash**, not a keyed hash. Each device
+has its own at-rest key and sync copies paths as they are, so names keyed per device would not
+match across devices; a per-store salt would need the first device's salt before any other
+device writes. **Cost:** someone who has the folder can test whether it holds a file they
+already have (by its SHA-256) and see how many distinct files and versions there are and their
+approximate sizes; they still cannot read any content, title or manifest. Revisit for the
+shared team folder (R10), where the folder key is shared.
 
 ### D4. Canvases on the store
 
@@ -175,6 +189,8 @@ envelope's checked types (`ContentPath`, relative, no `..`), and blob paths from
 
 - [The owner's existing canvases vanish from the app] → stated in the proposal and here; the
   files stay on disk.
+- [No keychain means no canvases] → the store is locked with the existing message rather than
+  written in the clear (D3); the same as the switch on today.
 - [Reading a canvas now opens several files (manifest, tree, file blobs)] → small files;
   listing reads only manifests and one tree per artifact; measured by the existing perf test.
 - [A failed sync conflict on `artifact.json` keeps the newer manifest and drops the other
@@ -183,5 +199,4 @@ envelope's checked types (`ContentPath`, relative, no `..`), and blob paths from
 
 ## Open Questions
 
-- Should encryption at rest be turned on by default for new installations (B5 read strictly)?
-  For the owner; it affects every file, not only artifacts.
+(none)

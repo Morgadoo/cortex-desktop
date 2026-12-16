@@ -101,7 +101,8 @@ sign-in and settings overlay) was removed; data it left on disk is kept under it
 ## Where data lives
 
 In the app's config folder (see the README for each platform). Files under `chat/` are sealed
-when the user turns on encryption at rest (`storage/at_rest.rs`), except the folders other
+when the user turns on encryption at rest (`storage/at_rest.rs`; `chat/artifact-store` always
+is), except the folders other
 programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 
 | Path | Owner |
@@ -126,8 +127,9 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 The artifact store `chat/artifact-store/` holds `artifacts/<year>/<id>/artifact.json` (the
 envelope; folders are named by id so no title shows on disk) beside `source/` with the current
 version's files, and `blobs/sha256/<2 hex>/<64 hex>`: every file and version tree, gzip-compressed,
-named by its SHA-256. Versions have no limit. Every file is sealed when encryption at rest is on
-(design of the `artifact-store` change). There is no `index/` yet. Canvases saved before the
+named by its SHA-256. Versions have no limit. Every file is sealed by default, with the
+encryption switch on or off: the at-rest key is kept in the keychain from the first start
+(decision B5; design of the `artifact-store` change). There is no `index/` yet. Canvases saved before the
 store, in `chat/canvases/`, are no longer read (no migration).
 
 `chat/page-reads/<year-month>.jsonl` (`storage/page_reads.rs`) is a promise to later versions:

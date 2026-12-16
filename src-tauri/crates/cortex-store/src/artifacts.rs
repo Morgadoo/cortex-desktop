@@ -10,9 +10,10 @@
 //!
 //! Versions only grow and have no cap (decision C3): a save whose files equal the head's adds
 //! none, and a blob already present is not written again, whichever artifact it belongs to.
-//! Every file goes through encryption at rest, so the app's store (`chat/artifact-store`) is
-//! sealed whenever the rest of the data folder is (decision B5), and it names folders by id
-//! only, so no title shows on disk. The `source/` files are a view for people: reads always go
+//! A sealed store writes every file through encryption at rest, which seals the app's store
+//! (`chat/artifact-store`) whether or not the rest of the data folder is (decision B5:
+//! encrypted by default), and it names folders by id only, so no title shows on disk. A plain
+//! store (a folder the person chooses for a Projeto, R4.6) writes files as they are. The `source/` files are a view for people: reads always go
 //! through the blobs, whose hashes are checked.
 
 mod blobs;
@@ -128,6 +129,19 @@ impl ArtifactStore {
         &self.root
     }
 
+    /// Whether files go through encryption at rest.
+    fn sealed(&self) -> bool {
+        self.kind == StoreKind::Sealed
+    }
+
+    fn storage(&self) -> Storage {
+        if self.sealed() {
+            Storage::Sealed
+        } else {
+            Storage::Plain
+        }
+    }
+
     fn artifacts_dir(&self) -> PathBuf {
         self.root.join("artifacts")
     }
@@ -200,8 +214,8 @@ impl ArtifactStore {
         let manifest = folder.join(MANIFEST);
         let _one_writer = crate::file_lock::hold(&manifest);
         self.put_version(&tree, &new.files)?;
-        write_view(&folder, &new.files)?;
-        settings_file::write_json(&manifest, Storage::Sealed, &envelope)?;
+        write_view(&folder, &new.files, self.sealed())?;
+        settings_file::write_json(&manifest, self.storage(), &envelope)?;
         Ok(envelope)
     }
 
@@ -236,9 +250,9 @@ impl ArtifactStore {
         envelope.validate().map_err(invalid)?;
         if matches!(saved, Saved::Added(_)) {
             self.put_version(&tree, &save.files)?;
-            write_view(&folder, &save.files)?;
+            write_view(&folder, &save.files, self.sealed())?;
         }
-        settings_file::write_json(&manifest, Storage::Sealed, &envelope)?;
+        settings_file::write_json(&manifest, self.storage(), &envelope)?;
         Ok((envelope, saved))
     }
 
@@ -284,9 +298,19 @@ impl ArtifactStore {
     /// Stores the blobs of a version: each file, then its tree, each only if not there yet.
     fn put_version(&self, tree: &Tree, files: &[ContentFile]) -> Result<(), StoreError> {
         for f in files {
-            blobs::put(&self.root, &ContentHash::of(&f.bytes), &f.bytes)?;
+            blobs::put(
+                &self.root,
+                &ContentHash::of(&f.bytes),
+                &f.bytes,
+                self.sealed(),
+            )?;
         }
-        blobs::put(&self.root, &tree.hash(), &tree.canonical_json())
+        blobs::put(
+            &self.root,
+            &tree.hash(),
+            &tree.canonical_json(),
+            self.sealed(),
+        )
     }
 }
 
@@ -297,7 +321,7 @@ fn read_manifest(path: &Path) -> Result<Envelope, StoreError> {
 }
 
 /// Writes the head's files under the folder, and removes the ones the head no longer has.
-fn write_view(folder: &Path, files: &[ContentFile]) -> Result<(), StoreError> {
+fn write_view(folder: &Path, files: &[ContentFile], sealed: bool) -> Result<(), StoreError> {
     let keep: Vec<PathBuf> = files
         .iter()
         .map(|f| under(folder, f.path.as_str()))
@@ -314,7 +338,7 @@ fn write_view(folder: &Path, files: &[ContentFile]) -> Result<(), StoreError> {
         }
     }
     for (f, path) in files.iter().zip(&keep) {
-        blobs::write_atomically(path, &f.bytes)?;
+        blobs::write_atomically(path, &f.bytes, sealed)?;
     }
     Ok(())
 }

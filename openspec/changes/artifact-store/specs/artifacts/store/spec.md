@@ -37,13 +37,21 @@ Each save whose content differs from the head SHALL add exactly one version, a s
 - **WHEN** a canvas is changed sixty times
 - **THEN** it has sixty-one versions and the first is still readable
 
-### Requirement: The store is sealed when encryption at rest is on
-Every file the store writes SHALL go through encryption at rest, so that while "Encrypt data on this computer" is on no manifest, content file or blob is on disk in the clear.
+### Requirement: The store is sealed by default
+Every file of the app's artifact store SHALL be sealed by encryption at rest with default settings, whether or not "Encrypt data on this computer" is on; artifacts SHALL be written in the clear only in a store the person chose to keep plain; and when the key cannot be obtained the store SHALL refuse to save rather than write in the clear.
 
-#### Scenario: No plaintext on disk
-- **WHEN** encryption at rest is on and a document containing a known phrase is created and edited
+#### Scenario: Default settings
+- **WHEN** the switch has never been turned on and a document containing a known phrase is created and edited
 - **THEN** no file under the store contains that phrase or the title in the clear
-- **AND** the document reads back with the key
+- **AND** the document reads back with the key, and files elsewhere in the data folder stay plain
+
+#### Scenario: Turning the switch off
+- **WHEN** encryption at rest is turned on and then off
+- **THEN** the rest of the data folder is written back in the clear and the artifact store stays sealed and readable
+
+#### Scenario: No key
+- **WHEN** the key cannot be read from the keychain
+- **THEN** saving an artifact fails with a "locked" error and nothing is written in the clear
 
 ### Requirement: Canvases are artifacts in the store
 Document, sheet and app canvases SHALL be saved and read through the store, with their chat as the artifact's origin; the `canvas` tool, targeted edits, the history, the comparison and restore SHALL work as before, and canvases saved before the store existed SHALL NOT be migrated.

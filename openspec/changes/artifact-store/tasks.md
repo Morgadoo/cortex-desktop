@@ -19,6 +19,11 @@
 - [x] 3.3 `storage/sync.rs` carries `chat/artifact-store` (keeping `chat/canvases`); `evals/trial.rs` leaves it out; extend the sync test's allowed-path check
 - [x] 3.4 `docs/architecture.md` and `README.md`: where canvases live now
 
+## 3b. Sealed by default (B5)
+
+- [x] 3b.1 `at_rest`: hold the key with the switch off and seal `ALWAYS_SEALED` (`chat/artifact-store`) only; `unlock` handles both; `disable_files` leaves the store sealed; the app keeps the key in the keychain from the first start and on disable; `StoreKind::Plain` writes bypass `at_rest` (R4.6 hook)
+- [x] 3b.2 Test `the_store_is_sealed_by_default_and_whatever_the_switch_says` in `tests/artifact_store_sealed.rs` (default settings, stray plain file, switch on and off, no key, plain store)
+
 ## 4. Translations
 
 - [x] 4.1 No new user-facing string is added (errors reuse the existing wording); confirm with `node scripts/ui-strings.mjs` and `npm run check:i18n`
