@@ -33,10 +33,10 @@ Windows; no network; exports recorded against their version.
 | Module | Layer | Holds |
 |---|---|---|
 | `chat/toolkit/presentation.rs` | 1 (`toolkit/`) | `split` (slides of a deck), `Look` (deck directives), `PresentationFormat`, `PresentationExport`, `title`, `export_to` |
-| `chat/toolkit/presentation/frame.rs` | 1 | the slide frame's page (`_slides`), served by `canvas::serve` with the diagram frame's policy |
-| `chat/toolkit/document_export/pdf.rs` | 1 | the page geometry becomes a value (`Sheet`) instead of A4 constants; `render_slides` |
+| `chat/toolkit/presentation/frame.rs` | 1 | the slide frame's page (`_slides`), served with the other frame pages (`canvas/frames.rs`) under the diagram frame's policy |
+| `chat/toolkit/document_export/pdf.rs`, `pdf/sheet.rs`, `pdf/slides.rs` | 1 | the page geometry becomes a value (`Sheet`, its own file) instead of A4 constants; `render_slides` (its own file, so `pdf.rs` stays under 800 lines) |
 | `chat/toolkit/document_export.rs` | 1 | `slides_pdf`: the entry `presentation` calls (blocks and pdf stay private to the module) |
-| `chat/toolkit/canvas/stored.rs`, `canvas.rs` | 1 | kind `slides` ↔ type `slides`, `source/slides.md`; `_slides` routed |
+| `chat/toolkit/canvas/stored.rs`, `canvas/frames.rs` | 1 | kind `slides` ↔ type `slides`, `source/slides.md`; `_slides` routed |
 | `chat/turn/builtins/schemas.rs` | 2 | `kind: slides` in the `canvas` tool |
 | `commands/exports_commands.rs`: `chat_export_presentation`; `app_commands.rs`: `chat_set_fullscreen` | 3 | thin: save dialog and call; window full screen |
 | `webview/pages/app/canvas/presentation.ts` (+ `presentation-model.ts`, `presentation.css`) | window | slide view, presentation mode, Export entries |
