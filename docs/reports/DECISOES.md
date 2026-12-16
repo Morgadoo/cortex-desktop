@@ -19,7 +19,7 @@ Para alterar uma decisão, basta indicar o número e a escolha, por exemplo "A3:
 | A5 | **Guardar os relatórios no repositório** | Commit num branch `docs/analise-2026-12` com PR · deixar só em disco | Branch com PR | — |
 | A6 | **Capturas com dados teus** (um projeto pessoal na barra lateral; um caminho local na `ux-33`). **Feito:** as capturas foram limpas a 2026-12-16 (decisão A6 aceite) | Tirar ou desfocar antes de publicar · publicar assim | Tirar ou desfocar | [03](03-ux-testes-e-casos-de-uso.md) |
 | A7 | **Dados de teste que ficaram na app** (agente "Assistente de Loja", projeto "Viagem a Lisboa", 3 conversas) | Apagar · manter | Apagar | [03](03-ux-testes-e-casos-de-uso.md) |
-| A8 | **Medir as velocidades dos modelos neste PC** (descarregar o llama.cpp e dois modelos pequenos para uma pasta temporária) | Autorizar · ficar com estimativas | Autorizar; substitui as estimativas por números reais | [05](05-modelos-locais.md) |
+| A8 | **Medir as velocidades dos modelos neste PC** (descarregar o llama.cpp e dois modelos pequenos para uma pasta temporária) | Autorizar · ficar com estimativas | Autorizar; substitui as estimativas por números reais. **Feito a 16/12/2026:** Rápido 39 tok/s, Equilibrado 12, Inteligente 16 (CUDA); ver 05 §5.4 | [05](05-modelos-locais.md) |
 
 ---
 
@@ -58,7 +58,7 @@ Para alterar uma decisão, basta indicar o número e a escolha, por exemplo "A3:
 | # | Decisão | Opções | Recomendação | Onde |
 |---|---|---|---|---|
 | C4 | **Modelo por defeito para português europeu** | Qwen3.5 · Gemma 4 · AMALIA-9B | Fazer primeiro um teste curto em PT-PT | [05](05-modelos-locais.md) |
-| C5 | **Placa gráfica de 4 GB**: chat e voz locais não cabem ao mesmo tempo | O perfil Rápido passa para o processador durante o modo de voz · a voz fica no processador | A primeira, com "um dono da placa de cada vez"; confirmar com medições (ver A8) | [06](06-voz-e-agente-de-voz.md) |
+| C5 | **Placa gráfica de 4 GB**: chat e voz locais não cabem ao mesmo tempo | O perfil Rápido passa para o processador durante o modo de voz · a voz fica no processador | A primeira, com "um dono da placa de cada vez". **Confirmado pelas medições:** o Rápido ocupa 3,5 GB dos 4 GB, por isso não sobra lugar para a voz |  [06](06-voz-e-agente-de-voz.md) |
 | C6 | **Usar a NPU** (segundo motor, OpenVINO, ao lado do `llama-server`) | Sim · não · mais tarde | Mais tarde: experiência depois de R7, só para transcrição de voz e embeddings; nunca para o chat | [05](05-modelos-locais.md) |
 
 ### Agentes (R6)
