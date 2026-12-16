@@ -295,7 +295,7 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
       const summary = ciSummary(pr);
       parts.push(
         h('a', { class: 'pr-link no-translate', href: pr.url, target: '_blank', rel: 'noopener noreferrer' }, icon('share', 14), `#${pr.number} ${pr.title}`),
-        h('span', { class: `pr-state ${pr.state}` }, pr.state === 'draft' ? 'Draft' : 'Open'),
+        h('span', { class: `pr-state ${pr.state}` }, pr.state === 'draft' ? 'Draft' : 'PR open'),
         h(
           'details',
           { class: 'pr-checks' },
@@ -382,7 +382,7 @@ export function taskPrBar(initial: CodeTask, onLeave: (removed: boolean) => void
   return el;
 }
 
-const CHECK_LABEL: Record<TaskPr['checks'][number]['state'], string> = { passed: 'passed', failed: 'failed', running: 'running', skipped: 'skipped', pending: 'pending' };
+const CHECK_LABEL: Record<TaskPr['checks'][number]['state'], string> = { passed: 'Passed', failed: 'Failed', running: 'Running', skipped: 'Skipped', pending: 'Pending' };
 
 /**
  * Once when the app starts: tasks whose worktree vanished become orphans, branches merged

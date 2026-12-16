@@ -3061,5 +3061,11 @@
  "The worktree of one task is gone. Restore it from its branch, or forget the task, on the Code home.": "{0, plural, one {O worktree de uma tarefa desapareceu. Restaura-o a partir do ramo, ou esquece a tarefa, no início do Código.} many {Os worktrees de # tarefas desapareceram. Restaura-os a partir dos ramos, ou esquece as tarefas, no início do Código.} other {Os worktrees de # tarefas desapareceram. Restaura-os a partir dos ramos, ou esquece as tarefas, no início do Código.}}",
  "The worktrees of {0} tasks are gone. Restore them from their branches, or forget the tasks, on the Code home.": "{0, plural, one {O worktree de uma tarefa desapareceu. Restaura-o a partir do ramo, ou esquece a tarefa, no início do Código.} many {Os worktrees de # tarefas desapareceram. Restaura-os a partir dos ramos, ou esquece as tarefas, no início do Código.} other {Os worktrees de # tarefas desapareceram. Restaura-os a partir dos ramos, ou esquece as tarefas, no início do Código.}}",
  "This repository has no remote, so there is no pull request: merge the task here instead.": "Este repositório não tem remoto, por isso não há pull request: integra antes a tarefa aqui.",
- "This repository has no remote: merge the task here when it is ready.": "Este repositório não tem remoto: integra a tarefa aqui quando estiver pronta."
+ "This repository has no remote: merge the task here when it is ready.": "Este repositório não tem remoto: integra a tarefa aqui quando estiver pronta.",
+ "Failed": "Falhou",
+ "Its worktree is gone. The task leaves the list; the branch {0} and its chats stay.": "O worktree desapareceu. A tarefa sai da lista; o ramo {0} e os chats ficam.",
+ "Passed": "Passou",
+ "Pending": "Pendente",
+ "Running": "A correr",
+ "Skipped": "Ignorada"
 }

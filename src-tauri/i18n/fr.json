@@ -3061,5 +3061,11 @@
  "The worktree of one task is gone. Restore it from its branch, or forget the task, on the Code home.": "{0, plural, one {Le worktree de # tâche a disparu. Restaurez-le depuis sa branche, ou oubliez la tâche, depuis l’accueil de Code.} many {Les worktrees de # de tâches ont disparu. Restaurez-les depuis leurs branches, ou oubliez les tâches, depuis l’accueil de Code.} other {Les worktrees de # tâches ont disparu. Restaurez-les depuis leurs branches, ou oubliez les tâches, depuis l’accueil de Code.}}",
  "The worktrees of {0} tasks are gone. Restore them from their branches, or forget the tasks, on the Code home.": "{0, plural, one {Le worktree de # tâche a disparu. Restaurez-le depuis sa branche, ou oubliez la tâche, depuis l’accueil de Code.} many {Les worktrees de # de tâches ont disparu. Restaurez-les depuis leurs branches, ou oubliez les tâches, depuis l’accueil de Code.} other {Les worktrees de # tâches ont disparu. Restaurez-les depuis leurs branches, ou oubliez les tâches, depuis l’accueil de Code.}}",
  "This repository has no remote, so there is no pull request: merge the task here instead.": "Ce dépôt n’a pas de dépôt distant, donc pas de pull request : fusionnez plutôt la tâche ici.",
- "This repository has no remote: merge the task here when it is ready.": "Ce dépôt n’a pas de dépôt distant : fusionnez la tâche ici quand elle est prête."
+ "This repository has no remote: merge the task here when it is ready.": "Ce dépôt n’a pas de dépôt distant : fusionnez la tâche ici quand elle est prête.",
+ "Failed": "Échouée",
+ "Its worktree is gone. The task leaves the list; the branch {0} and its chats stay.": "Son worktree a disparu. La tâche quitte la liste ; la branche {0} et ses chats restent.",
+ "Passed": "Réussie",
+ "Pending": "En attente",
+ "Running": "En cours",
+ "Skipped": "Ignorée"
 }

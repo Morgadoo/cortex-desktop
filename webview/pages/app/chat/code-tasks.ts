@@ -225,7 +225,8 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
     icon: 'trash',
     label: 'Forget',
     onClick: async () => {
-      const ok = await confirmDialog('Forget this task?', [`Its worktree is gone. The task leaves the list; the branch ${task.branch} and its chats stay.`], 'Forget');
+      const body = `Its worktree is gone. The task leaves the list; the branch ${task.branch} and its chats stay.`;
+      const ok = await confirmDialog('Forget this task?', [body], 'Forget');
       if (!ok) return;
       await call('chat_task_forget', { taskId: task.id }).catch(shown);
       await refresh();
