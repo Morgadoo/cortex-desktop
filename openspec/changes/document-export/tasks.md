@@ -21,8 +21,8 @@
 
 ## 4. Verification in the app
 
-- [ ] 4.1 On the test display with a cheap model: create a document in a new chat, export it to Word and to PDF into a scratch folder, check both files (DOCX structure, PDF text); delete the test chat through the UI. LibreOffice is not installed on the build machine: the DOCX is checked structurally
+- [x] 4.1 On the test display with a cheap model: create a document in a new chat, export it to Word and to PDF into a scratch folder, check both files (DOCX structure, PDF text); delete the test chat through the UI. LibreOffice is not installed on the build machine: the DOCX is checked structurally
 
 ## 5. Checks
 
-- [ ] 5.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate document-export --strict`; all pass
+- [x] 5.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`), `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate document-export --strict`; all pass
