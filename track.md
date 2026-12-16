@@ -16,8 +16,6 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
-| ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
 | ⏳ | **R2.6 barra lateral por pilares, R2.18 frases inteiras nas traduções** | branches `feat/<nome>` | Em implementação. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
@@ -26,7 +24,6 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 1. ⏭️ Fundir R2.6 e R2.18; depois R2.7, R2.10, R2.17, R2.19 e R2.12.
 2. ⏭️ Medir de novo `perf_baseline_turn` com o PC calmo (depois do rebase da R1.2 deu p95 2,65 ms com carga 14,8).
 3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
-4. ⏭️ Fechar R1 e passar às propostas OpenSpec da R2.
 
 ## Feito
 
