@@ -63,7 +63,7 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
     },
     h('span', { class: `code-repo-chevron${folded ? ' folded' : ''}` }, icon('chevron', 14)),
     h('span', { class: 'conv-title no-translate' }, repo.name),
-    h('span', { class: 'code-repo-count', title: plural(count, { one: 'One active task', other: '{0} active tasks' }) }, String(count))
+    h('span', { class: 'code-repo-count app-text', title: plural(count, { one: 'One active task', other: '{0} active tasks' }) }, String(count))
   );
   if (folded) return [head];
   const out: HTMLElement[] = [head];

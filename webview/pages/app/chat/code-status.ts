@@ -83,7 +83,7 @@ export function badge(activity: TaskActivity): { label: string; title: string; t
 /** The badge element for a task. */
 export function taskBadge(task: CodeTask): HTMLElement {
   const b = badge(activityOf(task, state.taskStatus));
-  return h('span', { class: `task-badge ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.label);
+  return h('span', { class: `task-badge app-text ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.label);
 }
 
 /** Loads the repositories, tasks and statuses into the state; the sidebar redraws. */
