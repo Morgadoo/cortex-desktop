@@ -51,6 +51,8 @@ pub enum ChangesMode {
     Uncommitted,
     /// What the worktree's branch committed since its base: `<base>...HEAD`.
     Branch,
+    /// What changed since one of the task's restore points, untracked files included.
+    Checkpoint,
 }
 
 /// Files listed at most, and bytes of one file shown.
@@ -136,7 +138,7 @@ pub fn changes(dir: &str) -> Changes {
     let path = Path::new(dir);
     // A repository without commits has no HEAD to compare with; diff the index instead.
     let head = git(path, &["rev-parse", "--verify", "-q", "HEAD"]).is_some();
-    diff_against(dir, if head { Some("HEAD") } else { None }, true)
+    diff_against(dir, if head { &["HEAD"] } else { &[] }, true)
 }
 
 /// What the branch committed since `base`: the diff of `<base>...HEAD`, which starts from where
@@ -144,12 +146,18 @@ pub fn changes(dir: &str) -> Changes {
 /// Uncommitted changes are not part of it; [`changes`] shows those.
 pub(crate) fn branch_changes(dir: &str, base: &str) -> Changes {
     let range = format!("{base}...HEAD");
-    diff_against(dir, Some(&range), false)
+    diff_against(dir, &[&range], false)
 }
 
-/// The files and unified diff of `git diff <range>` in `dir` (the index when `range` is `None`),
+/// What changed from the tree-ish `from` to the tree-ish `to`: the diff between two captured
+/// states, which hold untracked files too (see [`super::checkpoints`]).
+pub(super) fn diff_trees(dir: &str, from: &str, to: &str) -> Changes {
+    diff_against(dir, &[from, to], false)
+}
+
+/// The files and unified diff of `git diff <range…>` in `dir` (the index when `range` is empty),
 /// with the untracked files when asked.
-fn diff_against(dir: &str, range: Option<&str>, untracked: bool) -> Changes {
+fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
     let path = Path::new(dir);
     let Some(branch) = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]) else {
         return Changes {
@@ -164,7 +172,7 @@ fn diff_against(dir: &str, range: Option<&str>, untracked: bool) -> Changes {
     let with_range = |args: &[&str]| -> Vec<String> {
         args.iter()
             .copied()
-            .chain(range)
+            .chain(range.iter().copied())
             .map(str::to_string)
             .collect()
     };

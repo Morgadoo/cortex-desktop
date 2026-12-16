@@ -132,11 +132,13 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
         .collect()
 }
 
+mod checkpoints;
 mod folders;
 mod pull_requests;
 mod tasks;
 mod workspace;
 mod worktrees;
+pub use checkpoints::*;
 pub use folders::*;
 pub use pull_requests::*;
 pub use tasks::*;
