@@ -16,9 +16,9 @@
 
 ## 3. The Code header and mode labels
 
-- [ ] 3.1 New `chat/code-header.ts` (`codeHeader`, `crumbLabels`) and its test: only the allowed controls in the bar, the rest in ⋯ by mode, no git hides Changes and Terminal; long title and folder keep their full text in tooltips (design D3)
-- [ ] 3.2 `chat/chat-view.ts`: a Code chat's header from `codeHeader`, the ⋯ menu, "Changes (n)"; CSS truncation on tokens
-- [ ] 3.3 `composer/composer.ts`: the mode labels and lines (design D4), with a test of the four labels
+- [x] 3.1 New `chat/code-header.ts` (`codeHeader`, `crumbLabels`) and its test: only the allowed controls in the bar, the rest in ⋯ by mode, no git hides Changes and Terminal; long title and folder keep their full text in tooltips (design D3)
+- [x] 3.2 `chat/chat-view.ts`: a Code chat's header from `codeHeader`, the ⋯ menu, "Changes (n)"; CSS truncation on tokens
+- [x] 3.3 `composer/composer.ts`: the mode labels and lines (design D4), with a test of the four labels
 
 ## 4. The Código home and settings links
 

@@ -38,15 +38,8 @@ export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?
   { name: 'clear', desc: 'Remove the attachments from the composer', icon: 'close' },
 ];
 
-/** The modes, in menu order; the number keys pick them while the menu is open. */
-export const MODE_ORDER: ApprovalMode[] = ['auto', 'accept_edits', 'plan', 'ask'];
-// `label`, not `name`: the string catalog (scripts/ui-strings.mjs) takes a `name` for code.
-export const MODES: Record<ApprovalMode, { label: string; desc: string }> = {
-  auto: { label: 'Auto', desc: 'The assistant handles permission decisions' },
-  accept_edits: { label: 'Accept edits', desc: 'Automatically accept all file edits' },
-  plan: { label: 'Plan', desc: 'Create a plan before making changes' },
-  ask: { label: 'Ask', desc: 'Ask before every change' },
-};
+export { MODE_ORDER, MODES } from './modes';
+import { MODE_ORDER, MODES } from './modes';
 
 // ---------------------------------------------------------------------------------------------
 // Composer
