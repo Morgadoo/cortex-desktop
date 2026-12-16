@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::store::{chat_dir, write_json, ChatCard, Conversation, ConversationSummary};
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 9;
+const INDEX_VERSION: u32 = 10;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
 
@@ -114,18 +114,18 @@ fn preview(c: &Conversation) -> String {
     }
 }
 
-/// What search reads: the title, then what was said, one message a line.
+/// What search reads: the title, then exactly one line per message, so line `k + 1` is message
+/// `k` and a match knows the message it is in (project search cites it). A message's own line
+/// breaks become spaces, and a message without text (a tool call) leaves its line empty.
 fn searchable(c: &Conversation) -> String {
-    let mut text = format!("{}\n", c.title);
+    let mut text = format!("{}\n", c.title.replace('\n', " "));
     for message in &c.messages {
-        let said = cortex_kernel::context::message_text(message);
-        if !said.trim().is_empty() {
-            text.push_str(said.trim());
-            text.push('\n');
-        }
         if text.len() > MAX_TEXT {
             break;
         }
+        let said = cortex_kernel::context::message_text(message);
+        text.push_str(&said.split_whitespace().collect::<Vec<_>>().join(" "));
+        text.push('\n');
     }
     if text.len() > MAX_TEXT {
         let mut cut = MAX_TEXT;
@@ -299,6 +299,44 @@ pub fn project_cards(
     out
 }
 
+/// The project's conversations other than `except` that share with the project, each with its
+/// card when it has one, in the sidebar's order: what project search looks in. Like
+/// [`project_cards`], it never reads `except`.
+pub fn project_chats(
+    config_dir: &Path,
+    project_id: &str,
+    except: &str,
+) -> Vec<(ConversationSummary, Option<ChatCard>)> {
+    let mut out: Vec<(ConversationSummary, Option<ChatCard>)> =
+        synced(config_dir, Some(except), |index| {
+            index
+                .entries
+                .values()
+                .filter_map(|e| Some((e.summary.clone()?, e.card.clone())))
+                .filter(|(s, _)| {
+                    s.project_id.as_deref() == Some(project_id)
+                        && s.id != except
+                        && s.share_with_project
+                })
+                .collect()
+        });
+    sort_rows(&mut out, |(s, _)| s);
+    out
+}
+
+/// What each message of a conversation said, with the message's index, from the index's text
+/// (one line per message); messages without text are left out. The text is as fresh as the last
+/// listing ([`list`], [`project_chats`]) made it.
+pub fn chat_messages(config_dir: &Path, id: &str) -> Vec<(usize, String)> {
+    let text = crate::at_rest::read_to_string(text_path(config_dir, id)).unwrap_or_default();
+    text.lines()
+        .skip(1)
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(i, line)| (i, line.to_string()))
+        .collect()
+}
+
 /// Conversation files that exist but cannot be read.
 pub fn damaged(config_dir: &Path) -> Vec<String> {
     synced(config_dir, None, |index| {
@@ -363,6 +401,17 @@ fn snippet(text: &str, lower: &str, term: &str) -> String {
 /// Full-text search over titles and what was said: every word must appear. Title matches come
 /// first, then the newest.
 pub fn search(config_dir: &Path, query: &str, limit: usize) -> Vec<Hit> {
+    search_in(config_dir, query, limit, &|_| true)
+}
+
+/// [`search`] among the conversations `keep` accepts, chosen before the limit so others cannot
+/// crowd them out.
+pub fn search_in(
+    config_dir: &Path,
+    query: &str,
+    limit: usize,
+    keep: &dyn Fn(&ConversationSummary) -> bool,
+) -> Vec<Hit> {
     let terms: Vec<String> = query
         .to_lowercase()
         .split_whitespace()
@@ -373,6 +422,7 @@ pub fn search(config_dir: &Path, query: &str, limit: usize) -> Vec<Hit> {
     }
     let mut hits: Vec<Hit> = list(config_dir)
         .into_iter()
+        .filter(|c| keep(c))
         .filter_map(|c| {
             let title = c.title.to_lowercase();
             let in_title = terms.iter().all(|t| title.contains(t));
@@ -409,7 +459,16 @@ pub fn search(config_dir: &Path, query: &str, limit: usize) -> Vec<Hit> {
 
 /// Earlier conversations matching `query`: every word first; failing that, the most words.
 pub fn search_chats(config_dir: &Path, query: &str) -> Vec<Hit> {
-    let all = search(config_dir, query, 8);
+    search_chats_in(config_dir, query, &|_| true)
+}
+
+/// [`search_chats`] among the conversations `keep` accepts.
+pub fn search_chats_in(
+    config_dir: &Path,
+    query: &str,
+    keep: &dyn Fn(&ConversationSummary) -> bool,
+) -> Vec<Hit> {
+    let all = search_in(config_dir, query, 8, keep);
     let words: Vec<&str> = query
         .split_whitespace()
         .filter(|w| w.chars().count() > 2)
@@ -419,7 +478,7 @@ pub fn search_chats(config_dir: &Path, query: &str) -> Vec<Hit> {
     }
     let mut found: Vec<(usize, crate::index::Hit)> = Vec::new();
     for word in words {
-        for hit in search(config_dir, word, 20) {
+        for hit in search_in(config_dir, word, 20, keep) {
             match found.iter_mut().find(|(_, h)| h.id == hit.id) {
                 Some((n, _)) => *n += 1,
                 None => found.push((1, hit)),
@@ -608,6 +667,82 @@ mod tests {
         assert_eq!(
             listed.iter().find(|c| c.id == "me").unwrap().preview,
             "And now?"
+        );
+    }
+
+    #[test]
+    fn message_lines_keep_their_indexes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = conversation("m", "Trip", "Where do we stay?\nTwo lines.");
+        // A message without text (a tool call's turn, say) still takes its index.
+        c.messages
+            .push(rig_core::completion::Message::assistant(""));
+        c.messages
+            .push(rig_core::completion::Message::assistant("In Alfama."));
+        save_conversation(dir.path(), &c).unwrap();
+        list(dir.path());
+        assert_eq!(
+            chat_messages(dir.path(), "m"),
+            vec![
+                (0, "Where do we stay? Two lines.".to_string()),
+                (2, "In Alfama.".to_string())
+            ]
+        );
+        assert!(chat_messages(dir.path(), "missing").is_empty());
+    }
+
+    #[test]
+    fn project_chats_keep_to_the_project_and_its_sharing() {
+        let dir = tempfile::tempdir().unwrap();
+        save_conversation(dir.path(), &project_chat("a", "p", "Alfama.")).unwrap();
+        let mut bare = project_chat("bare", "p", "No card yet.");
+        bare.card = None;
+        save_conversation(dir.path(), &bare).unwrap();
+        let mut private = project_chat("private", "p", "Secret.");
+        private.share_with_project = false;
+        save_conversation(dir.path(), &private).unwrap();
+        save_conversation(dir.path(), &project_chat("other", "q", "Elsewhere.")).unwrap();
+        save_conversation(dir.path(), &project_chat("me", "p", "Mine.")).unwrap();
+        let mut ids: Vec<(String, bool)> = project_chats(dir.path(), "p", "me")
+            .into_iter()
+            .map(|(s, card)| (s.id, card.is_some()))
+            .collect();
+        ids.sort();
+        assert_eq!(
+            ids,
+            vec![("a".to_string(), true), ("bare".to_string(), false)]
+        );
+    }
+
+    #[test]
+    fn a_filtered_search_is_not_crowded_out() {
+        let dir = tempfile::tempdir().unwrap();
+        // Ten newer chats elsewhere would fill the first eight places of an unfiltered search.
+        let mut mine = conversation("mine", "Budget", "The apartment costs 900.");
+        mine.project_id = Some("p".into());
+        mine.updated_at = Utc::now() - chrono::Duration::days(30);
+        save_conversation(dir.path(), &mine).unwrap();
+        for k in 0..10 {
+            save_conversation(
+                dir.path(),
+                &conversation(&format!("x{k}"), "Other", "Another apartment."),
+            )
+            .unwrap();
+        }
+        assert!(!search_chats(dir.path(), "apartment")
+            .iter()
+            .any(|h| h.id == "mine"));
+        let only = |s: &ConversationSummary| s.project_id.as_deref() == Some("p");
+        let hits = search_chats_in(dir.path(), "apartment", &only);
+        assert_eq!(
+            hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+            vec!["mine"]
+        );
+        // The relaxed form ("most words") keeps the filter too.
+        let hits = search_chats_in(dir.path(), "apartment walnut", &only);
+        assert_eq!(
+            hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+            vec!["mine"]
         );
     }
 }

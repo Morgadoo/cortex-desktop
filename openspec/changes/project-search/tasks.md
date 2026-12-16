@@ -2,8 +2,8 @@
 
 ## 1. Index: messages with their indexes, project rows, filtered search
 
-- [ ] 1.1 In `index.rs`, write one line per message in the searchable text (empty for a message without text), bump `INDEX_VERSION` to 10; add `project_chats` and `chat_messages`; add `search_in`/`search_chats_in` with a row filter applied before the limit
-- [ ] 1.2 Tests: message lines keep their indexes; `project_chats` leaves out other projects, the asking chat and chats with sharing off; a filtered search is not crowded out by other chats
+- [x] 1.1 In `index.rs`, write one line per message in the searchable text (empty for a message without text), bump `INDEX_VERSION` to 10; add `project_chats` and `chat_messages`; add `search_in`/`search_chats_in` with a row filter applied before the limit
+- [x] 1.2 Tests: message lines keep their indexes; `project_chats` leaves out other projects, the asking chat and chats with sharing off; a filtered search is not crowded out by other chats
 
 ## 2. Ranking and the tool
 
