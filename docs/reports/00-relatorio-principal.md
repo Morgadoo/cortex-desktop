@@ -135,6 +135,10 @@ Isto vai notar-se em históricos longos ([02](02-arquitetura-e-funcionalidades.m
 - **Decisor:** Laya local primeiro, Kev-4B para as dúvidas e Haiku 5.5 na cloud. É o mesmo Decisor no chat, na voz, nas aprovações e nos agentes.
 - **Português europeu:** o AMALIA-9B é o único modelo feito para PT-PT. É preciso um pequeno teste antes de escolher o modelo por defeito.
 - **Motor:** juntar à app o `llama-server` com Vulkan (NVIDIA, Intel e AMD num binário), manter Ollama e LM Studio como opções e usar o candle só para o Whisper ([05](05-modelos-locais.md) §6–7).
+- **Computadores fracos** (8 GB, sem placa gráfica): Rápido = Qwen3.5-2B, Equilibrado = Qwen3.5-4B, e o perfil Inteligente usa a cloud ou aparece como "Não disponível neste computador" ([05](05-modelos-locais.md) §3.7).
+- **Dispositivo:** "Automático" por defeito (placa dedicada, depois a integrada, depois o processador, que funciona sempre), com um teste curto no primeiro arranque. A escolha manual fica no modo avançado ([05](05-modelos-locais.md) §6.2).
+- **NPU deste PC:** tem 13 TOPS e não serve para o chat. Fica como experiência depois de R7, para transcrição de voz e embeddings em fundo ([05](05-modelos-locais.md) §6.3).
+- **Placa de 4 GB:** um dono de cada vez. No modo de voz, a placa fica com a transcrição e o modelo de conversa rápida, e o perfil Rápido passa para o processador ([05](05-modelos-locais.md) §6.4).
 
 ### O Decisor (modelo de decisão, tipo Jev)
 

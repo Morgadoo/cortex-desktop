@@ -904,7 +904,7 @@ sequenceDiagram
     HUB-->>CA: proposta para a Sofia rever
 ```
 
-**Legislação de IA: a Marta e o Luís partilham fontes validadas do EUR-Lex.**
+**Legislação de IA: a Marta e o Tiago partilham fontes validadas do EUR-Lex.**
 
 ```mermaid
 sequenceDiagram
@@ -912,25 +912,25 @@ sequenceDiagram
     participant CM as Cortex da Marta
     participant HUB as Hub da equipa
     participant EUR as EUR-Lex e Cellar
-    participant CL as Cortex do Luís
-    actor Luis as Luís
+    participant CL as Cortex do Tiago
+    actor Tiago
     Marta->>CM: "Que obrigações tem um sistema de risco elevado?"
     CM->>EUR: Regulamento UE 2024/1689 pelo número CELEX
     EUR-->>CM: texto em português
     CM->>CM: Fonte com ELI e CELEX, cópia com hash, tópico proposto "Legislação de IA"
     Marta->>CM: valida a fonte e confirma o tópico
     CM->>HUB: publica fonte, validação e tópico
-    Luis->>CL: cria o projeto "Conformidade com o Regulamento IA"
+    Tiago->>CL: cria o projeto "Conformidade com o Regulamento IA"
     CL->>HUB: descoberta pelo nome do projeto
     HUB-->>CL: 1 tópico, 6 fontes validadas, 1 documento publicado
-    CL->>Luis: "A Marta já trabalhou em 'Legislação de IA'. Usar?"
-    Luis->>CL: "Usar"
+    CL->>Tiago: "A Marta já trabalhou em 'Legislação de IA'. Usar?"
+    Tiago->>CL: "Usar"
     CL->>EUR: nova leitura da versão consolidada
     EUR-->>CL: texto com hash diferente
     CL->>HUB: nova cópia e evento "conteúdo mudou"
     HUB-->>CM: "A fonte que validaste mudou. Rever?"
     Marta->>CM: vê as diferenças e revalida
-    Luis->>CL: acrescenta e valida o Regulamento UE 2026/1744, que altera o primeiro
+    Tiago->>CL: acrescenta e valida o Regulamento UE 2026/1744, que altera o primeiro
     CL->>HUB: nova fonte e relação proposta "altera"
     HUB-->>CM: proposta de ligação para rever
     Marta->>CM: confirma a relação
@@ -1144,7 +1144,7 @@ Ensaio: três a cinco pessoas, quatro semanas, com os dois temas deste relatóri
 | **Ana**, estudante | Faz um trabalho de grupo sobre o Regulamento da IA. Cada colega pesquisa por si e o grupo acaba com três versões diferentes do mesmo artigo, uma delas de um blogue | O grupo cria uma pasta de equipa. A Ana valida o texto oficial do regulamento e o ato de 2026 que o altera. Quando o colega pergunta "quando se aplicam as regras de risco elevado?", o Cortex dele responde a partir das fontes validadas pela Ana e diz de onde veio. No fim, a bibliografia sai das Fontes do projeto, com as datas de consulta | 2 |
 | **Rui**, dono de loja | Tem duas carrinhas de entregas e quer saber onde abastecer mais barato. Não sabe o que é uma API | Escreve "onde está o gasóleo mais barato perto de Almada?". O Cortex usa a receita da DGEG que vem no catálogo de receitas de exemplo e responde com uma tabela e a hora da última atualização. O Rui pede "avisa-me todas as segundas" e um Agente passa a correr a receita. O Rui nunca vê a palavra "receita" se não quiser: vê "Preços dos combustíveis (DGEG), atualizado hoje às 07:00" | 1 |
 | **Marta**, investigadora | Acompanha legislação de IA para um centro de investigação. Usa o Zotero há anos e não o vai largar | Liga a biblioteca de grupo do Zotero como Ligação. As referências entram como Fontes, com "adicionado por". Valida as que confirmou. Quando o regulamento é alterado, recebe "3 fontes que validaste mudaram" e revê as diferenças. Publica um documento de síntese que os colegas encontram pela descoberta | 2 |
-| **Luís**, programador | Está a construir um painel de preços de combustíveis para um cliente. Quer os dados no código, não num chat | Encontra a receita da Sofia pela descoberta. Usa-a a partir do editor, pelo servidor MCP do Hub, e lê o esquema do conjunto de dados. Repara que falta o GPL e propõe uma versão nova da receita, que a Sofia revê como quem revê código | 2 ou 3 |
+| **Tiago**, programador | Está a construir um painel de preços de combustíveis para um cliente. Quer os dados no código, não num chat | Encontra a receita da Sofia pela descoberta. Usa-a a partir do editor, pelo servidor MCP do Hub, e lê o esquema do conjunto de dados. Repara que falta o GPL e propõe uma versão nova da receita, que a Sofia revê como quem revê código | 2 ou 3 |
 | **Sofia**, analista | Faz relatórios mensais sobre o mercado de combustíveis. Perde uma manhã por mês a recolher os mesmos dados | Cria a receita uma vez, com agenda diária. O conjunto de dados fica sempre atualizado. Cada relatório é um artefacto que cita as cópias exatas dos dados usados, por isso consegue responder a "de onde veio este número?" seis meses depois. Quando a API da DGEG muda, recebe o aviso de avaria e a correção proposta | 1, depois 2 |
 
 ### 7.2 Uma organização: equipa de 10 numa consultora de regulação

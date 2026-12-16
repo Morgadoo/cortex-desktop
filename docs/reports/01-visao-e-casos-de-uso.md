@@ -24,7 +24,7 @@ Este relatório descreve **quem** usa o Cortex e **como**. Para cada persona há
 | **Ana, estudante** | 21 anos, portátil de 16 GB, sem conhecimentos técnicos | Resumos, explicações, ajuda a estudar, por voz no autocarro | Ecrãs cheios de opções em inglês |
 | **Rui, dono de uma loja** | 45 anos, usa email, calendário e folhas de cálculo | Um assistente que leia os emails de manhã, responda a clientes e trate de encomendas | Configurar IMAP, chaves de API, "tokens" |
 | **Marta, investigadora** | Trabalha um tema durante meses, com muitos PDFs | Um projeto onde todos os chats sabem o que já se decidiu, com fontes | Respostas que contradizem decisões anteriores |
-| **Luís, programador (power user)** | Vários repositórios, CI, PRs, modelos locais e cloud | Vários agentes a trabalhar em paralelo em PRs diferentes; controlo fino | Perder trabalho, agentes a mexer onde não devem, lentidão |
+| **Tiago, programador (power user)** | Vários repositórios, CI, PRs, modelos locais e cloud | Vários agentes a trabalhar em paralelo em PRs diferentes; controlo fino | Perder trabalho, agentes a mexer onde não devem, lentidão |
 | **Sofia, analista de operações** | Tarefas repetitivas em sites e apps web | Agentes que naveguem e preencham formulários sozinhos, numa máquina à parte | O agente a usar o seu próprio ecrã ou as suas passwords |
 
 ---
@@ -75,7 +75,7 @@ O email deteta o fornecedor a partir do endereço (Gmail, Outlook, Proton Bridge
 | Chat 2 | O resumo de 400 caracteres perdeu a decisão e o assistente respondeu o contrário ([ux-30](images/ux-30-projeto-contexto-partilhado.png)) | O chat 2 vê o caderno e as decisões aceites, e cita "decidido no chat 1" |
 | Ver tudo | Página do projeto com "New chat in…" em inglês ([ux-25](images/ux-25-projeto-pagina.png)) | Página do projeto com abas Caderno · Decisões · Ficheiros · Chats · Memórias ([wire-06](images/wire-06-projeto-conhecimento.png)) |
 
-### 3.4 Luís: três PRs em paralelo no mesmo repositório
+### 3.4 Tiago: três PRs em paralelo no mesmo repositório
 
 ```mermaid
 stateDiagram-v2
@@ -126,7 +126,7 @@ Detalhes em [07](07-agentes-computer-use-e-conectores.md) §6.
 | 7 | "Liga o meu Home Assistant e apaga as luzes quando eu disser boa noite" | Ligações + Voz | Ligação Home Assistant e palavra de ativação |
 | 8 | "Arranja uma VM com Python e corre esta análise" | Agentes | Ligação Podman/Docker com uma imagem de dados |
 | 9 | Rui: "Pega na folha das vendas e faz-me uma apresentação para o banco" | Chat + Artefactos | Folha e Apresentação como artefactos com versões; transformação com "derivado de"; "Descarregar PowerPoint" ([relatório 09](09-artefactos.md)) |
-| 10 | Luís: "Faz um suporte para o router e abre-o no fatiador" | Chat ou Código + Artefactos | Artefacto 3D e CAD (OpenSCAD), verificação da malha, exportação 3MF e "Abrir no fatiador" ([relatório 09](09-artefactos.md), secção 8) |
+| 10 | Tiago: "Faz um suporte para o router e abre-o no fatiador" | Chat ou Código + Artefactos | Artefacto 3D e CAD (OpenSCAD), verificação da malha, exportação 3MF e "Abrir no fatiador" ([relatório 09](09-artefactos.md), secção 8) |
 | 11 | Marta: "Usa as fontes que a minha colega já validou sobre o Regulamento da IA" | Projetos + Biblioteca | Hub de equipa: fontes validadas com cópia guardada, aviso de descoberta e "Usar neste chat" ([relatório 10](10-hub-de-dados-e-conhecimento-partilhado.md)) |
 | 12 | Sofia: "Vai buscar os preços dos combustíveis todos os dias e avisa-me se a origem mudar" | Agentes + Biblioteca | Receita de dados com teste e agenda, conjunto de dados atualizado por um Agente ([relatório 10](10-hub-de-dados-e-conhecimento-partilhado.md), secção 4.7) |
 

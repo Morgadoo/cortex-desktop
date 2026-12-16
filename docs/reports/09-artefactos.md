@@ -1050,13 +1050,13 @@ Regras de ida e volta:
 - Como Marta, quero um **quadro branco** onde colo as notas de 20 artigos e peço para as agrupar por método.
 - Como Marta, quero marcar um conjunto de dados como **confidencial** e ter a certeza de que só os modelos em Privado (no computador) o leem.
 
-**Luís, programador** (pilar Código visível)
+**Tiago, programador** (pilar Código visível)
 
-- Como Luís, quero que uma tarefa de código me entregue, além do PR, um **diagrama de arquitetura** e um **relatório de revisão** como entregáveis ligados à tarefa.
-- Como Luís, quero abrir a **fonte** de qualquer artefacto, ver o diff entre versões e pôr a pasta de artefactos de um projeto num repositório git.
-- Como Luís, quero escrever uma peça em **OpenSCAD**, ver a pré-visualização ao lado, pedir "arredonda os cantos 2 mm" como edição dirigida e exportar **3MF**.
-- Como Luís, quero que uma aplicação minha chame o modelo e uma Ligação (o Git) com permissões que eu vejo e controlo.
-- Como Luís, quero esboçar a arquitetura num quadro e pedir "gera o plano de tarefas a partir disto".
+- Como Tiago, quero que uma tarefa de código me entregue, além do PR, um **diagrama de arquitetura** e um **relatório de revisão** como entregáveis ligados à tarefa.
+- Como Tiago, quero abrir a **fonte** de qualquer artefacto, ver o diff entre versões e pôr a pasta de artefactos de um projeto num repositório git.
+- Como Tiago, quero escrever uma peça em **OpenSCAD**, ver a pré-visualização ao lado, pedir "arredonda os cantos 2 mm" como edição dirigida e exportar **3MF**.
+- Como Tiago, quero que uma aplicação minha chame o modelo e uma Ligação (o Git) com permissões que eu vejo e controlo.
+- Como Tiago, quero esboçar a arquitetura num quadro e pedir "gera o plano de tarefas a partir disto".
 
 **Sofia, analista** (modo avançado, numa organização)
 
