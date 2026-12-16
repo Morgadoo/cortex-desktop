@@ -116,6 +116,8 @@ test('each view belongs to its pillar, or to none', () => {
     [{ kind: 'page', page: 'connections' }, null],
     [{ kind: 'page', page: 'library' }, null],
     [{ kind: 'page', page: 'library', tab: 'skills' }, null],
+    [{ kind: 'project', id: 'p1' }, 'projects'],
+    [{ kind: 'project', id: 'p1', tab: 'memories' }, 'projects'],
   ];
   for (const [view, pillar] of cases) assert.equal(pillarOf(view, CHATS), pillar, JSON.stringify(view));
 });
