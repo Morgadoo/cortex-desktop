@@ -56,7 +56,7 @@ const summary = (id, title, extra = {}) => ({
 // What the stubbed commands answer; any other command gets [] when its name reads as a list,
 // else null.
 const RESPONSES = {
-  chat_list_conversations: [summary('c1', 'Planning the garden', { pinned: true, tags: ['home'] }), summary('c2', 'Rust error handling')],
+  chat_list_conversations: [summary('c1', 'Planning the garden', { pinned: true, tags: ['home'], cost: 0.42 }), summary('c2', 'Rust error handling')],
   chat_get_conversation: {
     id: 'c1',
     running: false,
@@ -115,11 +115,30 @@ const click = (selector) => async (page) => {
 const VIEWS = [
   ['app', 'index.html', null],
   ['app-chat', 'index.html', click('text=Planning the garden')],
-  ['app-scheduled', 'index.html', click('text=Scheduled')],
-  ['app-context', 'index.html', click('text=Context')],
-  ['app-apps', 'index.html', click('text=Apps')],
+  // The pillar navigation (R2.6): Chat, Projects, Agents, and Code by its shortcut (hidden in a
+  // fresh profile); Library's tabs hold the former Context items and Apps.
+  ['app-projects', 'index.html', click('button:has-text("Projects")')],
   ['app-agents', 'index.html', click('button:has-text("Agents")')],
-  ['app-code', 'index.html', click('button:has-text("Code")')],
+  [
+    'app-scheduled',
+    'index.html',
+    async (page) => {
+      await click('button:has-text("Agents")')(page);
+      await page.waitForTimeout(500);
+      await click('text=Scheduled')(page);
+    },
+  ],
+  ['app-code', 'index.html', (page) => page.keyboard.press('Control+Shift+3')],
+  ['app-library', 'index.html', click('button:has-text("Library")')],
+  [
+    'app-apps',
+    'index.html',
+    async (page) => {
+      await click('button:has-text("Library")')(page);
+      await page.waitForTimeout(500);
+      await click('text=Apps')(page);
+    },
+  ],
   ['app-user-menu', 'index.html', click('text=Alex Doe')],
   ['app-plus', 'index.html', click('button[title="Add"]')],
   ['app-settings', 'index.html', (page) => page.keyboard.press('Control+,')],
