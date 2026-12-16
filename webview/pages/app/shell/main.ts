@@ -46,8 +46,10 @@ import { openWelcome } from '../pages/welcome';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
-import { switchMode } from './nav';
-import { newChat, sidebar } from './nav';
+import { newChat, openPillar, sidebar } from './nav';
+import { libraryTabs } from './library-tabs';
+import { ProjectsPage } from '../pages/projects';
+import { isLibraryPage, isPillar } from '../core/pillars';
 
 interface View {
   readonly el: HTMLElement;
@@ -74,7 +76,7 @@ function viewKey(): string {
   if (v.kind === 'compare') return `compare:${v.columns.map((c) => c.id).join(',')}`;
   if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
-  return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${state.mode}`;
+  return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${v.code ? 'code' : ''}`;
 }
 
 /**
@@ -131,18 +133,21 @@ function renderMain() {
                         ? new TasksPage()
                         : v.page === 'knowledge'
                           ? new KnowledgePage()
-                          : new PlaceholderPage(v.page);
+                          : v.page === 'projects'
+                            ? new ProjectsPage()
+                            : new PlaceholderPage(v.page);
   } else if (v.kind === 'compare') {
     view = new CompareView(v.prompt, v.columns);
   } else if (v.kind === 'agent') {
     view = new AgentPage(v.id, (agentId) => navigate({ kind: 'home', agentId }));
   } else {
-    const home = new HomeView(v.projectId ?? null, v.agentId ?? null);
+    const home = new HomeView(v.projectId ?? null, v.agentId ?? null, v.code ?? false);
     viewCache.home = home;
     view = home;
   }
-  // A shader backdrop's canvas stays across views, so its WebGL context is not rebuilt.
-  clear(main, backdropLayer(), view.el);
+  // A shader backdrop's canvas stays across views, so its WebGL context is not rebuilt. Library's
+  // pages share a row of tabs until R2.10 makes them one page.
+  clear(main, backdropLayer(), isLibraryPage(v) ? libraryTabs(v) : null, view.el);
 }
 
 type AppLink = { kind: 'new'; prompt: string; model: string | null; mode: 'work' | 'code' | null } | { kind: 'open'; conversationId: string };
@@ -154,14 +159,12 @@ async function takeLink() {
   if (link.kind === 'open') {
     if (!state.conversations.some((c) => c.id === link.conversationId)) await refreshConversations();
     const found = state.conversations.find((c) => c.id === link.conversationId);
-    if (found) {
-      state.mode = found.workdir ? 'code' : 'work';
-      navigate({ kind: 'chat', id: link.conversationId });
-    } else toast('That conversation is not here.', 'error');
+    // The sidebar follows: a Code session's link selects Code (`core/pillars.ts`).
+    if (found) navigate({ kind: 'chat', id: link.conversationId });
+    else toast('That conversation is not here.', 'error');
     return;
   }
-  if (link.mode) state.mode = link.mode;
-  navigate({ kind: 'home' });
+  navigate(link.mode === 'code' ? { kind: 'home', code: true } : { kind: 'home' });
   if (link.model) {
     if (state.models.some((m) => m.reference === link.model)) state.model = link.model;
     else toast(`The link asks for ${link.model}, which is not set up here; using ${state.model ?? 'your default'}.`);
@@ -360,7 +363,7 @@ async function start() {
       else if (action === 'sidebar') {
         state.sidebarCollapsed = !state.sidebarCollapsed;
         changed();
-      } else if (action === 'work' || action === 'code' || action === 'agents') switchMode(action);
+      } else if (isPillar(action)) openPillar(action);
       return;
     }
     // Zoom the interface: Ctrl+= (or Ctrl++), Ctrl+-, Ctrl+0.

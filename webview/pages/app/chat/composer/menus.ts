@@ -180,7 +180,7 @@ const methods = {
   workdir(this: Composer): string | null {
     const open = this.conversationId ? state.conversations.find((c) => c.id === this.conversationId) : null;
     if (open) return open.workdir ?? null;
-    return state.mode === 'code' ? state.workdir : null;
+    return state.view.kind === 'home' && state.view.code ? state.workdir : null;
   },
 
   /**
@@ -442,7 +442,6 @@ const methods = {
       const agent = state.agents.find((a) => a.id === name.slice(6));
       this.setText('');
       if (!agent) return;
-      state.mode = 'agents';
       navigate({ kind: 'home', agentId: agent.id });
       toast(`New chat with ${agent.name}.`);
       return void setTimeout(() => this.focus());

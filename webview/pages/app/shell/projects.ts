@@ -8,15 +8,10 @@ import { modal, popover, promptText, confirmDialog, toast } from '../ui/overlay'
 import { changed, navigate, state } from '../core/state';
 import { modalHeader } from '../ui/ui';
 import { conversationLink, sectionHeading } from './nav';
+import { newProject } from '../pages/projects';
 
 export function renderProjects(): HTMLElement {
-  const add = h('button', { class: 'icon-btn tiny', title: 'New project' }, icon('plus', 15));
-  add.addEventListener('click', async () => {
-    const name = await promptText('New project', '', 'Project name');
-    if (!name) return;
-    state.projects = await api.saveProject({ id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, shareChats: true });
-    changed();
-  });
+  const add = h('button', { class: 'icon-btn tiny', title: 'New project', on: { click: () => void newProject() } }, icon('plus', 15));
   const section = h('div', { class: 'sidebar-section' }, sectionHeading('Projects', add));
   for (const project of state.projects) {
     const active = state.view.kind === 'home' && state.view.projectId === project.id;

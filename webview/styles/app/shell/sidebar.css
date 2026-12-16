@@ -35,18 +35,8 @@
 .icon-btn.active-good { color: var(--success); }
 .icon-btn.active-bad { color: var(--danger); }
 
-.mode-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  background: var(--bg-track);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 3px;
-}
-.mode-switch button { padding: 7px 0; border-radius: var(--radius-sm); font-weight: 600; color: var(--text-secondary); }
-.mode-switch button.active { background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-raised-strong); }
-
 .sidebar-scroll { flex: 1; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+.sidebar-scroll > .sidebar-section:first-child { margin-top: 4px; }
 .nav { display: flex; flex-direction: column; gap: 1px; }
 .nav-link, .conv-link {
   display: flex;
@@ -63,9 +53,14 @@
 .nav-link:hover, .conv-link:hover { background: var(--bg-hover); }
 .nav-link.active, .conv-link.active { background: var(--bg-active); }
 .nav-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.subnav { margin: 2px 0 4px 19px; padding-left: 10px; border-left: 1px solid var(--border-strong); display: flex; flex-direction: column; gap: 1px; }
 .nav-link.sub { padding-left: 12px; min-height: 36px; position: relative; }
-.nav-link.sub.active::before { content: ""; position: absolute; left: -11px; top: 8px; bottom: 8px; width: 2px; background: var(--accent); border-radius: 2px; }
+.nav-link:focus-visible, .sidebar-nav .icon-btn:focus-visible, .sidebar-hubs .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nav-link.active .icon, .nav-link.active svg { color: var(--accent-strong); }
+/* The pillars' list scrolls between the navigation and the hubs, which stay at the foot. */
+.sidebar-hubs { border-top: 1px solid var(--border); padding-top: 8px; margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
+.sidebar-hubs + .sidebar-footer { border-top: none; padding-top: 0; }
+.sidebar-collapsed .sidebar-nav, .sidebar-collapsed .sidebar-hubs { align-items: center; gap: 4px; border-top: none; margin: 0; padding: 0; }
+.sidebar-collapsed .sidebar-nav { margin-top: 6px; }
 .badge { font-size: var(--fs-xs); font-weight: 600; color: var(--accent-strong); background: var(--accent-soft); padding: 2px 8px; border-radius: var(--radius-xs); }
 
 .sidebar-section { margin-top: 18px; display: flex; flex-direction: column; gap: 1px; }
@@ -87,6 +82,17 @@
 .avatar { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--bg-active); font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); flex-shrink: 0; }
 .user-text { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
 .user-text small { color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* Library's tabs above its pages (shell/library-tabs.ts), until R2.10 makes them one page. */
+.library-tabs { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; max-width: 1200px; width: 100%; margin: 0 auto; padding: 20px 48px 0; }
+.library-tabs-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text-secondary); }
+.library-tabs + .page { padding-top: 24px; }
+
+/* The Projects pillar's page (pages/projects.ts). */
+.project-rows { display: flex; flex-direction: column; gap: 6px; }
+.project-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); text-align: left; }
+.project-row:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+.project-row-name { flex: 1; font-weight: 600; }
 
 /* ------------------------------------------------------------------ main */
 

@@ -68,7 +68,7 @@ New `pages/projects.ts → ProjectsPage` (layer: pages): header "Projects" with 
 ### D6. Keys
 
 - `nav.sidebar-nav` and `nav.sidebar-hubs` together are one list for ↑/↓/Home/End, computed with `ui/menu-keys.ts → menuKey` (only `move` is applied; Escape and ←/→ do nothing here). Tab still moves in and out as usual.
-- `core/shortcuts.ts`: actions `work`/`code`/`agents` become `pillarChat`, `pillarProjects`, `pillarCode`, `pillarAgents` on Mod+Shift+1…4, labelled Chat, Projects, Code, Agents. Old saved bindings for the removed ids are ignored (no migration, per the project rules).
+- `core/shortcuts.ts`: actions `work`/`code`/`agents` become `chat`, `projects`, `code`, `agents` (named after the pillar, so `isPillar(action)` opens it) on Mod+Shift+1…4, labelled Chat, Projects, Code, Agents. A binding saved for `work` is no longer read, and one saved for `code` now opens Code at its new place in the order (no migration, per the project rules).
 - Ctrl+K: "Switch to Work/Code/Agents" become Chat, Projects, Code and Agents (each `openPillar`), plus "Show advanced options"/"Hide advanced options", which flips `showAdvanced` and calls `changed()`. R2.7 decides whether Code shows there.
 
 `shell/nav.ts → switchMode` becomes `openPillar(pillar)`: `navigate(pillarView(pillar))`, and New Chat also focuses the composer as today.

@@ -71,13 +71,17 @@ function dateGroup(iso: string, now = new Date()): string {
 const SIDEBAR_LIMIT = 30;
 let sidebarExpanded = false;
 
-export function renderConversations(): HTMLElement {
-  const code = state.mode === 'code';
+/**
+ * The Chat pillar's chats (outside projects, agents and Code) or the Code pillar's sessions (chats
+ * with a working folder), with the pinned ones first.
+ */
+export function renderConversations(kind: 'chats' | 'sessions'): HTMLElement {
+  const code = kind === 'sessions';
   const section = h('div', { class: 'sidebar-section' });
   const all = state.conversations.filter((c) => !c.archived && !c.projectId && !c.agentId && Boolean(c.workdir) === code);
   const pinned = all.filter((c) => c.pinned);
   const loose = sortChats(filterChats(all.filter((c) => !c.pinned)));
-  // Pinned agents (Work mode) start a new chat with the agent.
+  // Pinned agents (in the Chat pillar) start a new chat with the agent.
   const agents = code
     ? []
     : pinnedAgents()
@@ -210,7 +214,8 @@ export function renderConversations(): HTMLElement {
   });
   const tags = [...new Set(all.flatMap((c) => c.tags))].sort();
   const allBtn = h('button', { class: 'icon-btn tiny', title: 'All chats, by status', on: { click: () => navigate({ kind: 'page', page: 'chats' }) } }, icon('grid', 14));
-  section.append(sectionHeading(code ? 'Sessions' : 'Chats', h('span', { class: 'section-actions' }, allBtn, sortBtn)));
+  const newSession = code ? h('button', { class: 'icon-btn tiny', title: 'New session', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15)) : null;
+  section.append(sectionHeading(code ? 'Sessions' : 'Chats', h('span', { class: 'section-actions' }, newSession, allBtn, sortBtn)));
   if (!loose.length) {
     section.append(
       filtering()

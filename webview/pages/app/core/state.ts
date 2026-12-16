@@ -4,18 +4,18 @@ import { merge, noTopics, type Topic, type Topics } from './change-topics';
 import { perfFrame } from './perf';
 import { choice, flag } from './prefs';
 import type { ConnectionGroup } from './connections';
+import { pillarOf, type Pillar } from './pillars';
 
-export type Page = 'connections' | 'skills' | 'scheduled' | 'apps' | 'agents' | 'knowledge' | 'libraries' | 'workflows' | 'chats' | 'resources';
+export type Page = 'connections' | 'skills' | 'scheduled' | 'apps' | 'agents' | 'knowledge' | 'libraries' | 'workflows' | 'chats' | 'resources' | 'projects';
 
 export type View =
-  | { kind: 'home'; projectId?: string | null; agentId?: string | null }
+  // `code`: the Code pillar's new session (a folder to work in), not a plain new chat.
+  | { kind: 'home'; projectId?: string | null; agentId?: string | null; code?: boolean }
   | { kind: 'agent'; id: string }
   | { kind: 'chat'; id: string }
   | { kind: 'compare'; prompt: string; columns: { id: string; model: string }[] }
   // `group` is read by Ligações only: the group it opens at (`core/connections.ts`).
   | { kind: 'page'; page: Page; group?: ConnectionGroup };
-
-export type Mode = 'work' | 'code' | 'agents';
 
 export interface SubagentStatus {
   title: string;
@@ -70,7 +70,8 @@ function storedMode(): ApprovalMode {
 
 export const state = {
   view: { kind: 'home' } as View,
-  mode: 'work' as Mode,
+  /** The pillar whose list the sidebar shows: the one the view belongs to, or the last one (see `show`). */
+  pillar: 'chat' as Pillar,
   conversations: [] as ConversationSummary[],
   projects: [] as Project[],
   models: [] as Model[],
@@ -93,8 +94,7 @@ export const state = {
   /** The latest usage of each conversation, and its model's window. */
   usage: new Map<string, { usage: UsageTotals; window: number }>(),
   sidebarCollapsed: false,
-  contextOpen: false,
-  /** Code mode: the folder new sessions work in. */
+  /** The Code pillar: the folder new sessions work in. */
   workdir: null as string | null,
   history: [] as View[],
   future: [] as View[],
@@ -155,29 +155,36 @@ export function eventTopic(event: ChatEvent, fresh: boolean): Topic {
   }
 }
 
+/**
+ * Shows `view`, and selects the pillar it belongs to; a view outside the pillars (Library's
+ * pages, Ligações) keeps the one in use, so the sidebar's list stays where the user was.
+ */
+function show(view: View) {
+  state.view = view;
+  state.pillar = pillarOf(view, state.conversations) ?? state.pillar;
+  changed();
+}
+
 export function navigate(view: View, record = true) {
   if (record) {
     state.history.push(state.view);
     state.future = [];
   }
-  state.view = view;
-  changed();
+  show(view);
 }
 
 export function back() {
   const previous = state.history.pop();
   if (!previous) return;
   state.future.push(state.view);
-  state.view = previous;
-  changed();
+  show(previous);
 }
 
 export function forward() {
   const next = state.future.pop();
   if (!next) return;
   state.history.push(state.view);
-  state.view = next;
-  changed();
+  show(next);
 }
 
 export function currentModel(): Model | undefined {

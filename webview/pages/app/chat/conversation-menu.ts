@@ -89,7 +89,6 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
                             try {
                               const next = await reported(api.forkConversation(id, null, false, a.id));
                               await reported(refreshConversations());
-                              state.mode = 'agents';
                               navigate({ kind: 'chat', id: next });
                               toast(`${a.name} has the conversation now.`);
                             } catch {
@@ -261,7 +260,6 @@ export function selectMessages(conversationId: string) {
     const text = transcriptText();
     const n = selected.size;
     exit();
-    if (agentId) state.mode = 'agents';
     navigate({ kind: 'home', agentId: agentId ?? undefined });
     setTimeout(() => {
       composer.attachText(`Forwarded messages (${n})`, text);

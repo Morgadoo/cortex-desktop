@@ -431,6 +431,7 @@ const PLACEHOLDERS: Record<Page, { title: string; subtitle: string; icon: string
   connections: { title: 'Connections', subtitle: '', icon: 'plug', empty: '', body: '' },
   chats: { title: 'Chats', subtitle: '', icon: 'chat', empty: '', body: '' },
   resources: { title: 'Resources', subtitle: '', icon: 'outputs', empty: '', body: '' },
+  projects: { title: 'Projects', subtitle: '', icon: 'folder', empty: '', body: '' },
   skills: {
     title: 'Skills',
     subtitle: 'Reusable instructions the assistant can follow. Set them up once, use them whenever you need.',

@@ -1,9 +1,10 @@
-/** What the shell's parts share: the sidebar element, starting a new chat, switching mode, and the sidebar's links and headings. */
+/** What the shell's parts share: the sidebar element, starting a new chat, opening a pillar, and the sidebar's links and headings. */
 import { composer } from '../chat/composer/index';
 import { conversationMenu } from '../chat/conversation-menu';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { navigate, state } from '../core/state';
+import { pillarView, type Pillar } from '../core/pillars';
 
 export const sidebar = h('aside', { class: 'sidebar' });
 
@@ -13,9 +14,11 @@ export function newChat() {
   setTimeout(() => composer.focus());
 }
 
-export function switchMode(mode: 'work' | 'code' | 'agents') {
-  state.mode = mode;
-  navigate(mode === 'agents' ? { kind: 'page', page: 'agents' } : { kind: 'home' });
+/** Opens a pillar's page; the sidebar then shows its list (`core/pillars.ts`). */
+export function openPillar(pillar: Pillar) {
+  navigate(pillarView(pillar));
+  // A new chat or Code session is for typing in.
+  if (pillar === 'chat' || pillar === 'code') setTimeout(() => composer.focus());
 }
 
 export function sectionHeading(label: string, action?: HTMLElement): HTMLElement {

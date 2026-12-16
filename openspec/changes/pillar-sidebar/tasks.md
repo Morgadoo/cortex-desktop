@@ -2,26 +2,26 @@
 
 ## 1. Navigation model
 
-- [ ] 1.1 `core/pillars.ts`: `Pillar`, `PILLARS`, `codeVisible`, `navEntries`, `pillarOf`, `pillarView`, `LIBRARY_PAGES`, `isLibraryPage` (design D1)
-- [ ] 1.2 Tests `core/pillars.test.ts`: entries per condition (fresh install, advanced, programmer, a Code session, current pillar Code), `pillarOf` for each view kind, `pillarView` round-trips through `pillarOf`, and a source check that no module reads `state.mode` or `contextOpen` and the sidebar has no `mode-switch` or `subnav`
+- [x] 1.1 `core/pillars.ts`: `Pillar`, `PILLARS`, `codeVisible`, `navEntries`, `pillarOf`, `pillarView`, `LIBRARY_PAGES`, `isLibraryPage` (design D1)
+- [x] 1.2 Tests `core/pillars.test.ts`: entries per condition (fresh install, advanced, programmer, a Code session, current pillar Code), `pillarOf` for each view kind, `pillarView` round-trips through `pillarOf`, and a source check that no module reads `state.mode` or `contextOpen` and the sidebar has no `mode-switch` or `subnav`
 
 ## 2. State follows the view
 
-- [ ] 2.1 `core/state.ts`: `pillar` replaces `mode` and `contextOpen`; `navigate`/`back`/`forward` set it through `pillarOf`; home view gets `code?` (design D2)
-- [ ] 2.2 `home-view.ts`, `send.ts`, `composer/menus.ts`, `main.ts` (view key, links) read `view.code`; drop `state.mode = 'agents'` in `conversation-menu.ts`, `composer/menus.ts`, `search.ts`
-- [ ] 2.3 Tests in `core/pillars.test.ts`: navigating to a Code chat selects Code, to Connections keeps the pillar, back restores it
+- [x] 2.1 `core/state.ts`: `pillar` replaces `mode` and `contextOpen`; `navigate`/`back`/`forward` set it through `pillarOf`; home view gets `code?` (design D2)
+- [x] 2.2 `home-view.ts`, `send.ts`, `composer/menus.ts`, `main.ts` (view key, links) read `view.code`; drop `state.mode = 'agents'` in `conversation-menu.ts`, `composer/menus.ts`, `search.ts`
+- [x] 2.3 Tests in `core/pillars.test.ts`: navigating to a Code chat selects Code, to Connections keeps the pillar, back restores it
 
 ## 3. Sidebar, pages and keys
 
-- [ ] 3.1 `shell/nav.ts → openPillar`; `shell/sidebar.ts`: navigation, per-pillar list, hubs, folded icons, `aria-current` (design D3)
-- [ ] 3.2 `shell/chat-list.ts` takes the list kind; `shell/projects.ts` and new `pages/projects.ts` (design D5); route `projects` in `main.ts`
-- [ ] 3.3 `shell/library-tabs.ts` above Library pages (design D4)
-- [ ] 3.4 Keys: ↑/↓/Home/End in the navigation; `core/shortcuts.ts` pillar actions on Mod+Shift+1…4; Ctrl+K pillar actions and the advanced switch (design D6)
-- [ ] 3.5 `webview/styles/app/shell/sidebar.css`: remove the mode switch and subnav rules, style the hubs, the folded icons and the Library tabs; light and dark through existing tokens
+- [x] 3.1 `shell/nav.ts → openPillar`; `shell/sidebar.ts`: navigation, per-pillar list, hubs, folded icons, `aria-current` (design D3)
+- [x] 3.2 `shell/chat-list.ts` takes the list kind; `shell/projects.ts` and new `pages/projects.ts` (design D5); route `projects` in `main.ts`
+- [x] 3.3 `shell/library-tabs.ts` above Library pages (design D4)
+- [x] 3.4 Keys: ↑/↓/Home/End in the navigation; `core/shortcuts.ts` pillar actions on Mod+Shift+1…4; Ctrl+K pillar actions and the advanced switch (design D6)
+- [x] 3.5 `webview/styles/app/shell/sidebar.css`: remove the mode switch and subnav rules, style the hubs, the folded icons and the Library tabs; light and dark through existing tokens
 
 ## 4. Translations
 
-- [ ] 4.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"; "Chat" and "Novo chat"); `npm run check:i18n` passes
+- [x] 4.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"; "Chat" and "Novo chat"); `npm run check:i18n` passes
 
 ## 5. User journeys
 
