@@ -59,7 +59,7 @@ A failed run reads as "Precisa de ti" because the user has to act (retry, or loo
 | `Error` | failed (the turn ends next) |
 | anything else | none |
 
-Approvals have no `ChatEvent` and their card does not name the chat, so the turn's host reports them: `TauriHost` gains the conversation of the turn it runs (`TauriHost::for_turn(app, id)`, used by `run_turn`), and its `approve` sends *waiting: approval* before asking and *resumed* after the answer. The eight call sites are unchanged. A sub-agent's approval, asked through its parent's host, marks the parent's task: that task is the one waiting.
+Approvals have no `ChatEvent` and their card does not name the chat, so the turn's host reports them: `TauriHost` gains the conversation of the turn it runs (`TauriHost::turn(app, request)`, used by `run_turn`), and its `approve` sends *waiting: approval* before asking and *resumed* after the answer. The eight call sites are unchanged. A sub-agent's approval, asked through its parent's host, marks the parent's task: that task is the one waiting.
 
 `Runs::observe(conversation, signal)` applies a signal to the running entry of that conversation and says whether the task's status changed, so only changes are emitted. Chats that are not task turns have no entry, and the lookup is one map read under a lock per event (text deltas map to no signal and skip it).
 

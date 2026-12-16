@@ -70,11 +70,11 @@ impl TauriHost {
         Self { app, turn: None }
     }
 
-    /// The host of the turn of `conversation`.
-    pub fn for_turn(app: AppHandle, conversation: &str) -> Self {
+    /// The host of `request`'s turn.
+    pub fn turn(app: AppHandle, request: &crate::chat::engine::TurnRequest) -> Self {
         Self {
             app,
-            turn: Some(conversation.to_string()),
+            turn: Some(request.conversation_id.clone()),
         }
     }
 }

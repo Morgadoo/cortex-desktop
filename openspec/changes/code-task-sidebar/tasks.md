@@ -10,7 +10,7 @@
 ## 2. Turns through the queue (layer 2) and commands
 
 - [x] 2.1 New `turn/task_slots.rs`: `TaskSlots` part, `send`, `finished`, `cancel`, `observe`, `waiting`, `pump`, `statuses`, `announce`; `chat://code-task` events (design D4)
-- [x] 2.2 `TauriHost::for_turn`; `emit` and `approve` report to `task_slots` (design D2)
+- [x] 2.2 `TauriHost::turn`; `emit` and `approve` report to `task_slots` (design D2)
 - [x] 2.3 `chat_send` and `chat_cancel` go through `task_slots`; new commands `chat_task_states`, `chat_task_settings`, `chat_task_set_settings`; create, archive and restore announce; run `python3 scripts/generate-commands.py` and `LC_ALL=C bash scripts/generate-types.sh` (design D6)
 - [x] 2.4 Settings schema: `SettingValue::Number`, the `code-tasks-at-once` setting (Tools, advanced) and its default test (design D5)
 
