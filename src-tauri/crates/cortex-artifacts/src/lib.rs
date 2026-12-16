@@ -10,16 +10,22 @@
 //! It is a leaf: no other Cortex crate, no Tauri, no model SDK, and no disk I/O, so the storage
 //! engine, the artifact registry and a future Hub server can all depend on it.
 
+mod content;
 mod envelope;
+mod history;
+mod layout;
 mod validate;
 mod values;
 
+pub use content::{BlobKey, Tree, TreeFile};
 pub use envelope::{
     Access, Actor, AiGenerated, ArtifactType, Asset, Capabilities, Classification, Derivation,
     Encoding, Envelope, Export, NewArtifact, Origin, Permission, Provenance, Relation, Render,
     Retention, SchemaUrn, SchemaVersion, Source, SourceKind, SourceRef, TypeGroup, Version,
     Versioning, Visibility,
 };
+pub use history::{Change, Saved};
+pub use layout::{folder_path, title_slug, StoreKind};
 pub use validate::{EnvelopeError, Problem};
 pub use values::{
     AuthorId, Capability, ContentHash, ContentPath, ExportPath, ExtensionKey, GranteeId,
