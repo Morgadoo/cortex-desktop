@@ -24,6 +24,7 @@ fn project(host: &TestHost, id: &str, share_mode: ShareMode) -> Project {
         icon: String::new(),
         library_id: None,
         share_mode,
+        sources: Vec::new(),
     };
     projects.push(project.clone());
     store::save_projects(host.dir.path(), &projects).unwrap();

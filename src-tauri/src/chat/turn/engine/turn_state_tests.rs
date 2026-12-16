@@ -222,6 +222,7 @@ async fn the_project_notebook_is_read_once_until_it_changes() {
         icon: String::new(),
         library_id: None,
         share_mode: store::ShareMode::Cards,
+        sources: Vec::new(),
     };
     store::save_projects(d, std::slice::from_ref(&project)).unwrap();
     let artifacts = crate::chat::artifacts::ArtifactStore::local(d);

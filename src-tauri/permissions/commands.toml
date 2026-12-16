@@ -208,7 +208,6 @@ commands.allow = [
   "chat_add_memory",
   "chat_add_skill_catalog",
   "chat_artifacts",
-  "chat_choose_project_folder",
   "chat_delete_eval_case",
   "chat_delete_knowledge_page",
   "chat_delete_memory",
@@ -227,10 +226,8 @@ commands.allow = [
   "chat_learning",
   "chat_list_projects",
   "chat_list_skills",
-  "chat_pick_source_folder",
   "chat_plugin_marketplace",
   "chat_preview_instructions",
-  "chat_project_folder",
   "chat_record_draft",
   "chat_restore_skill",
   "chat_restore_version",
@@ -253,7 +250,6 @@ commands.allow = [
   "chat_skill_read_file",
   "chat_skill_remove_file",
   "chat_skill_write_file",
-  "chat_stop_project_folder",
   "chat_version_diff",
   "chat_version_texts",
   "chat_versions",
@@ -296,6 +292,16 @@ commands.allow = [
   "chat_refresh_project_notebook",
   "chat_restore_project_notebook",
   "chat_save_project_notebook",
+]
+
+[[permission]]
+identifier = "allow-chat-commands-project-folder-commands"
+description = "A project's plain-text copy and its source folders (R4.6) (src/chat/commands/project_folder_commands.rs)"
+commands.allow = [
+  "chat_choose_project_folder",
+  "chat_pick_source_folder",
+  "chat_project_folder",
+  "chat_stop_project_folder",
 ]
 
 [[permission]]

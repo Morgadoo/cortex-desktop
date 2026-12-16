@@ -14,6 +14,7 @@ fn project(id: &str) -> Project {
         icon: String::new(),
         library_id: None,
         share_mode: ShareMode::Cards,
+        sources: Vec::new(),
     }
 }
 

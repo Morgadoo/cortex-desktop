@@ -5,6 +5,14 @@ use super::*;
 use crate::chat::store::{save_conversation, save_projects, Conversation, Project, ShareMode};
 use std::path::PathBuf;
 
+/// The gallery's items of project `project`: what the Files tab shows, as the window filters them.
+fn list_in(d: &std::path::Path, project: &str) -> Vec<crate::chat::gallery::GalleryItem> {
+    crate::chat::gallery::list(d)
+        .into_iter()
+        .filter(|i| i.project_id.as_deref() == Some(project))
+        .collect()
+}
+
 /// A data folder with projects `p1` and `p2`, chat `c1` in `p1`, `c2` in `p2` and `c3` in none.
 fn data() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
@@ -91,12 +99,9 @@ fn the_files_tab_lists_only_the_projects_artifacts() {
     let mine = write(d, "c1", None, "Mine", "a");
     write(d, "c2", None, "Theirs", "b");
     write(d, "c3", None, "Loose", "c");
-    let ids: Vec<String> = crate::chat::gallery::list_in(d, "p1")
-        .into_iter()
-        .map(|i| i.id)
-        .collect();
+    let ids: Vec<String> = list_in(d, "p1").into_iter().map(|i| i.id).collect();
     assert_eq!(ids, [mine]);
-    assert!(crate::chat::gallery::list_in(d, "p3").is_empty());
+    assert!(list_in(d, "p3").is_empty());
 }
 
 #[test]
@@ -147,10 +152,8 @@ fn turning_it_on_writes_readable_files_of_the_project_only() {
     assert_eq!(mermaid, ["flowchart LR\n  A --> B"]);
     assert!(copied_folder(&root, &envelope(d, &other)).is_none());
     assert_eq!(folder(d, "p1").unwrap().path, root.to_string_lossy());
-    assert!(crate::chat::gallery::list_in(d, "p1")
-        .iter()
-        .all(|i| i.copied));
-    assert!(!crate::chat::gallery::list_in(d, "p2")[0].copied);
+    assert!(list_in(d, "p1").iter().all(|i| i.copied));
+    assert!(!list_in(d, "p2")[0].copied);
 }
 
 #[test]

@@ -29,13 +29,13 @@ A chat later moved out of the project keeps its newer artifacts in the project (
 
 `filesPanel` moves from `project-panels.ts` to a new `pages/project-files.ts` (R4.1 D4: a package fills its tab in its own module), and has three sections, each with a heading:
 
-1. **Artifacts** — a `GalleryPage` built with `{ projectId, embedded: true }`: no page header, no Create row (new artifacts are made in the project's chats), no footnote; its controls, cards, miniatures, list view, Export/More/Delete and the side panel are the gallery's. It keeps the items whose `projectId` is the project at load. Empty: "No artifacts yet" and that what the project's chats make shows here. Above the cards, the **plain-text copy** row (D3).
+1. **Artifacts** — a `GalleryPage` built with the project (R4.8's scope argument) and `{ embedded: true }`: no page header, no Create row (new artifacts are made in the project's chats), no footnote; its controls, cards, miniatures, list view, Export/More/Delete and the side panel are the gallery's. It keeps the items R4.8's `artifactProject` gives to the project: the item's `projectId` (D1), else its chat's project. One rule serves the Library's project scope and this tab. Empty: "No artifacts yet" and that what the project's chats make shows here. Above the cards, the **plain-text copy** row (D3).
 2. **Reference files** — the current list and "Add files", unchanged.
 3. **Sources** — D5.
 
-Count (`COUNTS.files` and the panel's `setCount`): artifacts plus reference files. `chat_gallery` is called with `projectId` so the backend filters (D1) and the count needs no second listing.
+Count (`COUNTS.files` and the panel's `setCount`): artifacts plus reference files. The count filters `chat_gallery` with the same `artifactProject`.
 
-`GalleryPage` gains an optional second constructor argument `scope: { projectId?: string; embedded?: boolean }`; the Library keeps calling it with none. (R4.8 `library-project-scope`, on its own branch, adds a project id argument too; whichever merges second folds the two into this one shape.)
+`GalleryPage(changed, project, options)`: R4.8 added `project`; this change adds an optional third argument `options: { embedded?: boolean; onCount?: (n) => void }`, and the Library keeps calling it without one. Only the embedded gallery hides its whole controls row while it is empty; the Library keeps R4.8's behaviour (only the Type select hides).
 
 ### D3. The plain-text copy (`toolkit/project_folder.rs`, layer 1)
 

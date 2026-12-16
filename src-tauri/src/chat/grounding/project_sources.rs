@@ -32,7 +32,9 @@ impl From<BadSources> for String {
 pub(crate) fn check(config_dir: &Path, sources: &[ProjectSource]) -> Result<(), BadSources> {
     let bad = |sentence: &str| Err(BadSources(sentence.to_string()));
     if sources.len() > MAX_SOURCES {
-        return Err(BadSources(format!("A project keeps at most {MAX_SOURCES} sources.")));
+        return Err(BadSources(format!(
+            "A project keeps at most {MAX_SOURCES} sources."
+        )));
     }
     let mut seen = std::collections::HashSet::new();
     for source in sources {
@@ -111,7 +113,10 @@ mod tests {
                 &format!("https://x.pt/{}", "a".repeat(MAX_CHARS)),
             ),
         ] {
-            assert!(check(d, &[bad.clone()]).is_err(), "{bad:?} accepted");
+            assert!(
+                check(d, std::slice::from_ref(&bad)).is_err(),
+                "{bad:?} accepted"
+            );
         }
         let twice = [good[0].clone(), good[0].clone()];
         assert!(check(d, &twice).is_err(), "a repeat is refused");

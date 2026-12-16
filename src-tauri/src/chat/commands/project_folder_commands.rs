@@ -10,10 +10,7 @@ pub(crate) fn chat_project_folder(
     app: AppHandle,
     project_id: String,
 ) -> Result<Option<project_folder::ProjectFolder>, String> {
-    Ok(project_folder::folder(
-        &config_dir(&app)?,
-        &project_id,
-    ))
+    Ok(project_folder::folder(&config_dir(&app)?, &project_id))
 }
 
 /// "Save in a folder of my choice": the system picker, then the copy of the project's artifacts
@@ -35,12 +32,10 @@ pub(crate) async fn chat_choose_project_folder(
     };
     let folder = path.into_path().map_err(|e| e.to_string())?;
     let dir = config_dir(&app)?;
-    tokio::task::spawn_blocking(move || {
-        project_folder::choose(&dir, &project_id, &folder)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-    .map_err(String::from)
+    tokio::task::spawn_blocking(move || project_folder::choose(&dir, &project_id, &folder))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
 }
 
 /// Turns project `project_id`'s plain-text copy off; the files already there stay.

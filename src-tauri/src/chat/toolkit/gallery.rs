@@ -274,14 +274,6 @@ fn item(
     }
 }
 
-/// The artifacts of project `project_id` (R4.6), as [`list`] gives them.
-pub(crate) fn list_in(config_dir: &Path, project_id: &str) -> Vec<GalleryItem> {
-    list(config_dir)
-        .into_iter()
-        .filter(|i| i.project_id.as_deref() == Some(project_id))
-        .collect()
-}
-
 /// Every artifact a person makes, newest change first.
 pub(crate) fn list(config_dir: &Path) -> Vec<GalleryItem> {
     let store = ArtifactStore::local(config_dir);

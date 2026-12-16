@@ -2,7 +2,7 @@
 
 ## 1. Backend: which artifacts belong to a project
 
-- [x] 1.1 `origin_of` writes the chat's project into `origin.projectId`; `gallery.rs → project_of` (envelope, origin, chat now) fills `GalleryItem.projectId`; `chat_gallery` takes an optional `projectId` (design D1, D2). Tests in `gallery.rs`. Verify: `cargo test -p cortex --lib gallery`
+- [x] 1.1 `origin_of` writes the chat's project into `origin.projectId`; `gallery.rs → project_of` (envelope, origin, chat now) fills `GalleryItem.projectId` (design D1); the window filters with R4.8's `artifactProject` (D2). Tests in `gallery.rs`. Verify: `cargo test -p cortex --lib gallery`
 
 ## 2. Backend: the project's sources
 
@@ -19,7 +19,7 @@
 
 ## 4. The Files tab
 
-- [x] 4.1 `canvas/gallery.ts`: `GalleryPage(changed, { projectId, embedded })` (design D2); `gallery-model.ts`: the delete question with a copy; tests
+- [x] 4.1 `canvas/gallery.ts`: `GalleryPage(changed, project, { embedded, onCount })` (design D2); `gallery-model.ts`: the delete question with a copy; tests
 - [x] 4.2 `core/project-sources.ts` (pure: `parseLink`, a source's label and icon) with tests
 - [x] 4.3 `pages/project-files.ts`: Artifacts (embedded gallery and the copy row, design D4), Reference files (moved from `project-panels.ts`), Sources (design D5); `project-home.ts` registers it and its count; a source test that `PANELS.files` comes from it
 - [x] 4.4 Styles in `webview/styles/app/pages/project-page.css`, tokens only. Verify: `npm run check:tokens`
