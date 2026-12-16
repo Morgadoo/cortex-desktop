@@ -2303,7 +2303,6 @@
  "This is a product photo. Unless I said, ask me with ask_user for the setting (options: White studio, Lifestyle scene, Flat lay, Dramatic dark). Realistic lighting, sharp focus on the product.",
  "This is a prompt the user is about to send to an AI assistant. Rewrite it as a clearer, more complete prompt:",
  "this message",
- "This model does not reason; replies are unchanged",
  "This month",
  "This prompt has blanks to fill before it is sent.",
  "This reply stopped before it finished",

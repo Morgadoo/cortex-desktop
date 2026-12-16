@@ -433,6 +433,9 @@ export class Composer {
 
     const model = currentModel();
     const SPEED_NAMES: Record<Speed, string> = { fast: 'Fast', low: 'Think a little', think: 'Think', deep: 'Think harder' };
+    // The thinking level is offered only where it does something: not for a model that does not
+    // reason (the catalogue's `reasoning`). With no model chosen yet it stays, as before.
+    const canThink = !model || model.reasoning;
     const speed = trigger({ label: SPEED_NAMES[state.speed] ?? 'Fast', title: 'Thinking level' });
     speed.addEventListener('click', () => {
       const option = (value: Speed, name: string, desc: string, ic: string) =>
@@ -457,13 +460,9 @@ export class Composer {
           'div',
           { class: 'menu' },
           option('fast', 'Fast', 'Quick answers, no extended reasoning', 'bolt'),
-          ...(model && !model.reasoning
-            ? [option('think', 'Think', 'This model does not reason; replies are unchanged', 'brain')]
-            : [
-                option('low', 'Think a little', 'A short reasoning pass', 'brain'),
-                option('think', 'Think', 'Reasons longer for complex tasks', 'brain'),
-                option('deep', 'Think harder', 'The most reasoning, for the hardest problems; slower and costlier', 'brain'),
-              ])
+          option('low', 'Think a little', 'A short reasoning pass', 'brain'),
+          option('think', 'Think', 'Reasons longer for complex tasks', 'brain'),
+          option('deep', 'Think harder', 'The most reasoning, for the hardest problems; slower and costlier', 'brain')
         ),
         'above'
       );
@@ -504,7 +503,7 @@ export class Composer {
       this.renderBar();
       this.focus();
     });
-    clear(this.bar, h('div', { class: 'bar-left' }, plus, approval), h('div', { class: 'bar-right' }, speed, modelBtn, expand, dictation, voice, action));
+    clear(this.bar, h('div', { class: 'bar-left' }, plus, approval), h('div', { class: 'bar-right' }, canThink ? speed : null, modelBtn, expand, dictation, voice, action));
   }
 
   recorder: Recording | null = null;

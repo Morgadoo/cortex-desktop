@@ -1958,7 +1958,6 @@
  "This is a poster. Unless I said, ask me with ask_user for the mood (options: Bold and modern, Vintage, Minimal, Playful) and any text to show; keep text short and spelled exactly.": "Il s'agit d'une affiche. Sauf indication contraire de ma part, demande-moi l'ambiance avec ask_user (options : Audacieuse et moderne, Vintage, Minimal, Ludique) et le texte à afficher ; garde le texte court et orthographié exactement.",
  "This is a product photo. Unless I said, ask me with ask_user for the setting (options: White studio, Lifestyle scene, Flat lay, Dramatic dark). Realistic lighting, sharp focus on the product.": "Il s'agit d'une photo de produit. Sauf indication contraire de ma part, demande-moi le décor avec ask_user (options : Studio blanc, Scène de vie, Vue à plat, Sombre dramatique). Éclairage réaliste, mise au point nette sur le produit.",
  "This is a prompt the user is about to send to an AI assistant. Rewrite it as a clearer, more complete prompt:": "Voici un prompt que l’utilisateur s’apprête à envoyer à un assistant IA. Réécrivez-le sous forme de prompt plus clair et plus complet :",
- "This model does not reason; replies are unchanged": "Ce modèle ne raisonne pas ; les réponses restent inchangées",
  "This month": "Ce mois-ci",
  "This prompt has blanks to fill before it is sent.": "Ce prompt contient des champs à compléter avant l’envoi.",
  "This reply stopped before it finished": "Cette réponse s’est arrêtée avant la fin",

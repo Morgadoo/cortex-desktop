@@ -1958,7 +1958,6 @@
  "This is a poster. Unless I said, ask me with ask_user for the mood (options: Bold and modern, Vintage, Minimal, Playful) and any text to show; keep text short and spelled exactly.": "هذا ملصق. ما لم أذكر غير ذلك، اسألني باستخدام ask_user عن الطابع (الخيارات: جريء وعصري، وكلاسيكي، وبسيط، ومرح) وعن أي نص يُعرض؛ واجعل النص قصيرًا ومكتوبًا بدقة.",
  "This is a product photo. Unless I said, ask me with ask_user for the setting (options: White studio, Lifestyle scene, Flat lay, Dramatic dark). Realistic lighting, sharp focus on the product.": "هذه صورة منتج. ما لم أذكر غير ذلك، اسألني باستخدام ask_user عن البيئة (الخيارات: استوديو أبيض، ومشهد نمط حياة، وتصوير من الأعلى، وظلام درامي). إضاءة واقعية، مع تركيز حاد على المنتج.",
  "This is a prompt the user is about to send to an AI assistant. Rewrite it as a clearer, more complete prompt:": "هذا نص على وشك أن يرسله المستخدم إلى مساعد ذكاء اصطناعي. أعد كتابته كنص أوضح وأكمل:",
- "This model does not reason; replies are unchanged": "هذا النموذج لا يستدل؛ تبقى الردود دون تغيير",
  "This month": "هذا الشهر",
  "This prompt has blanks to fill before it is sent.": "يحتوي هذا النص على فراغات يجب ملؤها قبل إرساله.",
  "This reply stopped before it finished": "توقف هذا الرد قبل اكتماله",
