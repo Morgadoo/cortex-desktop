@@ -260,7 +260,7 @@
       "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*(;.*)?$"
     },
     "localId": {
-      "description": "An id of a chat, project, code task or agent run, as the app writes it.",
+      "description": "An id of a chat, project, code task, repository or agent run, as the app writes it.",
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
@@ -384,6 +384,10 @@
         "chatId": { "$ref": "#/$defs/localId" },
         "projectId": { "$ref": "#/$defs/localId" },
         "codeTaskId": { "$ref": "#/$defs/localId" },
+        "repoId": {
+          "description": "The repository of the code task named by codeTaskId.",
+          "$ref": "#/$defs/localId"
+        },
         "agentRunId": { "$ref": "#/$defs/localId" }
       }
     },

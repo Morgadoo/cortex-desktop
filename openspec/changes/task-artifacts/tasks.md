@@ -2,15 +2,15 @@
 
 ## 1. Origin (`docs/schemas`, `cortex-artifacts`, `toolkit/canvas.rs`)
 
-- [ ] 1.1 Schema: `origin.repoId` (`localId`) with its description; `Origin.repo_id` in `cortex-artifacts` (design D1)
-- [ ] 1.2 `canvas::origin_of` used by `write_code` and `create_image`: `chatId`, plus `codeTaskId` and `repoId` for a task's chat (design D2)
+- [x] 1.1 Schema: `origin.repoId` (`localId`) with its description; `Origin.repo_id` in `cortex-artifacts` (design D1)
+- [x] 1.2 `canvas::origin_of` used by `write_code` and `create_image`: `chatId`, plus `codeTaskId` and `repoId` for a task's chat (design D2)
 
 ## 2. Backend (`toolkit/gallery.rs`, `toolkit/canvas.rs`, new `toolkit/code/deliverables.rs`, commands)
 
-- [ ] 2.1 `GalleryItem.task: Option<TaskOrigin>`, filled from the repositories and tasks once per listing (design D3)
-- [ ] 2.2 `canvas::repo_file` (the exportable file) and its use in `chat_export_canvas`; the proposed path (design D5)
-- [ ] 2.3 `deliverables.rs`: `deliverables`, `safe_relative`, `copy_to_worktree` with `CopyOutcome` and `Refusal` (design D6)
-- [ ] 2.4 Commands `chat_task_deliverables`, `chat_deliverable_path`, `chat_copy_artifact_to_repo`; handlers, permissions, generated types and command list (design D8)
+- [x] 2.1 `GalleryItem.task: Option<TaskOrigin>`, filled from the repositories and tasks once per listing (design D3)
+- [x] 2.2 `canvas::repo_file` (the exportable file) and its use in `chat_export_canvas`; the proposed path (design D5)
+- [x] 2.3 `deliverables.rs`: `deliverables`, `safe_relative`, `copy_to_worktree` with `CopyOutcome` and `Refusal` (design D6)
+- [x] 2.4 Commands `chat_task_deliverables`, `chat_deliverable_path`, `chat_copy_artifact_to_repo`; handlers, permissions, generated types and command list (design D8)
 
 ## 3. Webview (`canvas/gallery-model.ts`, `canvas/gallery.ts`, `chat/changes.ts`, new `chat/deliverables.ts`)
 
@@ -21,10 +21,10 @@
 
 ## 4. Tests
 
-- [ ] 4.1 Rust: an artifact created in a task's chat records `codeTaskId` and `repoId` and validates; one in a plain chat does not
-- [ ] 4.2 Rust: the gallery item carries the task, its title and repository, and "a deleted task" when the task is gone; deliverables keep only the task's artifacts
-- [ ] 4.3 Rust: the copy writes inside the worktree only: `..`, absolute paths, a symlinked folder, a symlinked file and `.git` (any case) are each refused and write nothing; an existing file returns `Exists` until replacing is asked; an archived task is refused
-- [ ] 4.4 Rust: the copied file shows as an untracked change in the task's `changes`, and the main checkout is unchanged
+- [x] 4.1 Rust: an artifact created in a task's chat records `codeTaskId` and `repoId` and validates; one in a plain chat does not
+- [x] 4.2 Rust: the gallery item carries the task, its title and repository, and "a deleted task" when the task is gone; deliverables keep only the task's artifacts
+- [x] 4.3 Rust: the copy writes inside the worktree only: `..`, absolute paths, a symlinked folder, a symlinked file and `.git` (any case) are each refused and write nothing; an existing file returns `Exists` until replacing is asked; an archived task is refused
+- [x] 4.4 Rust: the copied file shows as an untracked change in the task's `changes`, and the main checkout is unchanged
 - [ ] 4.5 TypeScript: `sourceLabel` for task artifacts, `originChoices`, and `filterGallery` by task and by repository
 
 ## 5. Strings and documents

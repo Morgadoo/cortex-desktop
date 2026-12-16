@@ -115,8 +115,9 @@ pub async fn chat_export_canvas(app: AppHandle, id: String) -> Result<bool, Stri
     let canvas = crate::chat::canvas::load(&dir, &id)?;
     // Diagrams, code files and images are saved as their own file, as stored.
     if matches!(canvas.kind.as_str(), "diagram" | "code" | "image") {
-        let (name, bytes) = crate::chat::canvas::version_file(&dir, &id, None)?;
-        let extension = name.rsplit('.').next().unwrap_or("txt").to_string();
+        // The same file "Copy to repository" writes.
+        let (extension, bytes) =
+            crate::chat::canvas::repo_file(&dir, &id)?.ok_or("This canvas has no file.")?;
         let dialog = app
             .dialog()
             .file()

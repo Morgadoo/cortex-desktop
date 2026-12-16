@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use cortex_artifacts::{AiGenerated, LocalId, Origin};
+use cortex_artifacts::AiGenerated;
 
 use super::{actor, canvas_of, envelope, no_canvas, stored, Canvas, Depth};
 use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Save};
@@ -80,8 +80,7 @@ pub(in crate::chat) fn create_image(
         media_type: cortex_artifacts::MediaType::try_from(media).map_err(ChatError::internal)?,
         encoding: None,
     };
-    let chat_id = LocalId::try_from(conversation_id)
-        .map_err(|_| ChatError::Invalid(format!("invalid conversation id `{conversation_id}`")))?;
+    let origin = super::origin_of(config_dir, conversation_id)?;
     let title = crate::support::text::clip(title.trim(), 80);
     let store = ArtifactStore::local(config_dir);
     let envelope = store.create(Create {
@@ -99,10 +98,7 @@ pub(in crate::chat) fn create_image(
         source,
         author: actor("assistant"),
         ai_generated: AiGenerated::Generated,
-        origin: Some(Origin {
-            chat_id: Some(chat_id),
-            ..Origin::default()
-        }),
+        origin: Some(origin),
     })?;
     crate::chat::traces::track(config_dir, "image", &envelope.id.to_string());
     let id = envelope.id.to_string();

@@ -348,6 +348,11 @@ preview: string,
  */
 bookmarks: Array<[number, string]>, };
 
+/**
+ * What a copy did.
+ */
+export type CopyOutcome = { "kind": "copied", path: string, } | { "kind": "exists", path: string, } | { "kind": "refused", reason: Refusal, };
+
 export type Damaged = { id: string, 
 /**
  * The date of the newest backup that can replace it.
@@ -457,7 +462,11 @@ bytes: number,
  * The first characters of a text artifact's current source, as plain text; empty for apps,
  * images and large files.
  */
-excerpt: string, };
+excerpt: string, 
+/**
+ * The code task it was made in, when its origin names one.
+ */
+task: TaskOrigin | null, };
 
 /**
  * Who a permission is granted to: `user:`, `agent:` or `group:`.
@@ -618,7 +627,11 @@ note: string | null, };
 /**
  * Where the artifact was born; ids are the app's own.
  */
-export type Origin = { chatId?: LocalId, projectId?: LocalId, codeTaskId?: LocalId, agentRunId?: LocalId, };
+export type Origin = { chatId?: LocalId, projectId?: LocalId, codeTaskId?: LocalId, 
+/**
+ * The repository of the code task in `code_task_id`.
+ */
+repoId?: LocalId, agentRunId?: LocalId, };
 
 /**
  * Who owns an artifact: `user:` or `group:`.
@@ -828,6 +841,11 @@ export type Reconciled = { taskId: string, change: Reconciliation, };
  * What putting the records right changed for a task.
  */
 export type Reconciliation = "orphaned" | "mergedOutside";
+
+/**
+ * Why a copy was refused; the page says each in the person's language.
+ */
+export type Refusal = "invalid" | "outside" | "link" | "git" | "folder" | "noFile" | "taskGone";
 
 /**
  * How an artifact derives from another.
@@ -1150,6 +1168,31 @@ files: string | null, setup: SetupState, };
  * the variables its processes get.
  */
 export type TaskEnvironmentView = { taskId: string, environment: TaskEnvironment, approved: boolean, variables: Array<PortVariable>, };
+
+/**
+ * The code task an artifact was made in, as the gallery and the task's deliverables show it.
+ */
+export type TaskOrigin = { id: string, repoId: string | null, 
+/**
+ * `None` when the task no longer exists.
+ */
+title: string | null, 
+/**
+ * `None` when the repository is no longer listed.
+ */
+repoName: string | null, 
+/**
+ * The task's own chat, while the task is active: where its Changes panel opens.
+ */
+chatId: string | null, 
+/**
+ * The task's worktree, while the task is active.
+ */
+worktree: string | null, 
+/**
+ * Whether "Copy to repository" is offered: the task is active and the artifact is one file.
+ */
+copyable: boolean, };
 
 /**
  * A task's PR as the forge last reported it.

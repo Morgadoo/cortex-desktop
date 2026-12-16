@@ -192,6 +192,32 @@ pub(in crate::chat) fn app_zip(content: &str) -> Result<Vec<u8>, ChatError> {
     Ok(out)
 }
 
+/// The current version of canvas `id` as the one file its export writes by default, with that
+/// file's extension: the stored file of a diagram (Mermaid), code file or image; Markdown for a
+/// document or presentation; the first sheet as CSV; the page of a one-file app. `None` for a
+/// multi-file app, which is no one file. Export and "Copy to repository" (R3.11) both use it.
+pub(in crate::chat) fn repo_file(
+    config_dir: &Path,
+    id: &str,
+) -> Result<Option<(String, Vec<u8>)>, ChatError> {
+    let canvas = load_to(config_dir, id, Depth::Head)?;
+    Ok(match canvas.kind.as_str() {
+        "diagram" | "code" | "image" => {
+            let (name, bytes) = version_file(config_dir, id, None)?;
+            let extension = name.rsplit_once('.').map_or("txt", |(_, e)| e).to_string();
+            Some((extension, bytes))
+        }
+        "sheet" => {
+            let sheets = crate::chat::sheets::split_sheets(canvas.content(), &canvas.title);
+            let csv = sheets.first().map(|(_, c)| c.clone()).unwrap_or_default();
+            Some(("csv".into(), csv.into_bytes()))
+        }
+        "app" if app_files(canvas.content()).is_some() => None,
+        "app" => Some(("html".into(), app_html(canvas.content()).into_bytes())),
+        _ => Some(("md".into(), canvas.content().as_bytes().to_vec())),
+    })
+}
+
 /// An app's HTML: its content, unwrapped from a ```html fence if the model added one.
 pub(in crate::chat) fn app_html(content: &str) -> String {
     let trimmed = content.trim();
@@ -538,9 +564,7 @@ pub(in crate::chat) fn write_code(
             let kind = kind_of(artifact_type).unwrap_or("document");
             let (source, files) = content_files(kind, content, language)?;
             let title = title.unwrap_or_else(|| default_title(content));
-            let chat_id = LocalId::try_from(conversation_id).map_err(|_| {
-                ChatError::Invalid(format!("invalid conversation id `{conversation_id}`"))
-            })?;
+            let origin = origin_of(config_dir, conversation_id)?;
             let envelope = store.create(Create {
                 artifact_type,
                 title,
@@ -552,10 +576,7 @@ pub(in crate::chat) fn write_code(
                 } else {
                     AiGenerated::Generated
                 },
-                origin: Some(Origin {
-                    chat_id: Some(chat_id),
-                    ..Origin::default()
-                }),
+                origin: Some(origin),
             })?;
             crate::chat::traces::track(
                 config_dir,
@@ -567,6 +588,37 @@ pub(in crate::chat) fn write_code(
     };
     let id = envelope.id.to_string();
     canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(&id))?
+}
+
+/// Where a new artifact of `conversation_id` is born: that chat and, when the chat works in a
+/// code task that still exists, the task and its repository (R3.11), so the gallery and the task
+/// can find it. A chat that cannot be read gives the chat alone: the artifact is still made.
+pub(in crate::chat) fn origin_of(
+    config_dir: &Path,
+    conversation_id: &str,
+) -> Result<Origin, ChatError> {
+    let chat_id = LocalId::try_from(conversation_id)
+        .map_err(|_| ChatError::Invalid(format!("invalid conversation id `{conversation_id}`")))?;
+    let task = crate::chat::store::load_conversation(config_dir, conversation_id)
+        .ok()
+        .and_then(|c| crate::chat::code::task_of(config_dir, &c));
+    let id = |s: &str| LocalId::try_from(s).ok();
+    Ok(Origin {
+        chat_id: Some(chat_id),
+        code_task_id: task.as_ref().and_then(|t| id(&t.id)),
+        repo_id: task.as_ref().and_then(|t| id(&t.repo_id)),
+        ..Origin::default()
+    })
+}
+
+/// The code task artifact `id` was made in, as its origin names it.
+pub(in crate::chat) fn code_task_of(config_dir: &Path, id: &str) -> Result<Option<String>, ChatError> {
+    let store = ArtifactStore::local(config_dir);
+    Ok(envelope(&store, id)?
+        .provenance
+        .origin
+        .and_then(|o| o.code_task_id)
+        .map(|t| t.to_string()))
 }
 
 /// A new canvas's title when none is given: its first line of text, past a front matter block

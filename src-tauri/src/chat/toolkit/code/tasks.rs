@@ -629,4 +629,4 @@ pub(in crate::chat) fn join_task(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

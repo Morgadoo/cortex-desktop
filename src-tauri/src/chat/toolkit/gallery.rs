@@ -2,10 +2,13 @@
 //! a person makes, for the Library's Artifacts tab, and deleting one at the person's request.
 //!
 //! A summary is read from the manifest, the head's tree (its size) and, for text types, the
-//! head's source file (a short excerpt for the card and the search). Internal types (skills,
+//! head's source file (a short excerpt for the card and the search). An artifact made in a code
+//! task's chat carries the task and its repository (R3.11), named from the Código pillar's own
+//! files, so the card can say "Task X · repo" and the gallery can filter by them. Internal types (skills,
 //! memories…) belong to their own Library tabs and are not listed. Only the gallery's Delete,
 //! after the person confirms it, reaches [`delete`]; no tool of the model does.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use cortex_artifacts::{ArtifactType, Envelope, Timestamp, TypeGroup, Uuid7};
@@ -41,6 +44,81 @@ pub struct GalleryItem {
     /// The first characters of a text artifact's current source, as plain text; empty for apps,
     /// images and large files.
     pub excerpt: String,
+    /// The code task it was made in, when its origin names one.
+    pub task: Option<TaskOrigin>,
+}
+
+/// The code task an artifact was made in, as the gallery and the task's deliverables show it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct TaskOrigin {
+    pub id: String,
+    pub repo_id: Option<String>,
+    /// `None` when the task no longer exists.
+    pub title: Option<String>,
+    /// `None` when the repository is no longer listed.
+    pub repo_name: Option<String>,
+    /// The task's own chat, while the task is active: where its Changes panel opens.
+    pub chat_id: Option<String>,
+    /// The task's worktree, while the task is active.
+    pub worktree: Option<String>,
+    /// Whether "Copy to repository" is offered: the task is active and the artifact is one file.
+    pub copyable: bool,
+}
+
+/// The Código pillar's repositories and tasks, read once per listing.
+struct Tasks {
+    repos: HashMap<String, crate::chat::code::Repo>,
+    tasks: HashMap<String, crate::chat::code::CodeTask>,
+}
+
+impl Tasks {
+    fn read(config_dir: &Path) -> Self {
+        Self {
+            repos: crate::chat::code::list_repos(config_dir)
+                .into_iter()
+                .map(|r| (r.id.clone(), r))
+                .collect(),
+            tasks: crate::chat::code::list_tasks(config_dir, None)
+                .into_iter()
+                .map(|t| (t.id.clone(), t))
+                .collect(),
+        }
+    }
+
+    /// The task of `envelope`'s origin; `files` is the head's number of files.
+    fn origin(&self, envelope: &Envelope, files: usize) -> Option<TaskOrigin> {
+        let origin = envelope.provenance.origin.as_ref()?;
+        let id = origin.code_task_id.as_ref()?.to_string();
+        let task = self.tasks.get(&id);
+        // The task's own record wins: a manifest may predate `repoId`.
+        let repo_id = task
+            .map(|t| t.repo_id.clone())
+            .or_else(|| origin.repo_id.as_ref().map(ToString::to_string));
+        let active = task.filter(|t| t.state == crate::chat::code::TaskState::Active);
+        Some(TaskOrigin {
+            title: task.map(|t| t.title.clone()),
+            repo_name: repo_id
+                .as_ref()
+                .and_then(|r| self.repos.get(r))
+                .map(|r| r.name.clone()),
+            chat_id: active.and_then(|t| t.conversations.first().cloned()),
+            worktree: active.map(|t| t.worktree.clone()),
+            copyable: active.is_some() && one_file(envelope.artifact_type, files),
+            repo_id,
+            id,
+        })
+    }
+}
+
+/// Whether an artifact of this type with `files` files is one file to copy into a repository: a
+/// multi-file app is not (design D5 of `task-artifacts`).
+pub(crate) fn one_file(artifact_type: ArtifactType, files: usize) -> bool {
+    match artifact_type {
+        ArtifactType::App => files == 1,
+        _ => crate::chat::canvas::kind_of(artifact_type).is_some(),
+    }
 }
 
 /// Whether the gallery lists an artifact of this type: the types a person makes.
@@ -128,13 +206,16 @@ fn excerpt(store: &ArtifactStore, envelope: &Envelope) -> String {
     }
 }
 
-fn item(store: &ArtifactStore, envelope: &Envelope) -> GalleryItem {
+fn item(store: &ArtifactStore, tasks: &Tasks, envelope: &Envelope) -> GalleryItem {
     let origin = envelope.provenance.origin.as_ref();
-    let bytes = envelope
+    let tree = envelope
         .head_version()
-        .and_then(|head| store.tree(head).ok())
+        .and_then(|head| store.tree(head).ok());
+    let bytes = tree
+        .as_ref()
         .map(|t| t.files().iter().map(|f| f.size).sum())
         .unwrap_or(0);
+    let files = tree.as_ref().map_or(0, |t| t.files().len());
     GalleryItem {
         id: envelope.id.to_string(),
         artifact_type: envelope.artifact_type,
@@ -150,17 +231,19 @@ fn item(store: &ArtifactStore, envelope: &Envelope) -> GalleryItem {
         versions: envelope.versions.len(),
         bytes,
         excerpt: excerpt(store, envelope),
+        task: tasks.origin(envelope, files),
     }
 }
 
 /// Every artifact a person makes, newest change first.
 pub(crate) fn list(config_dir: &Path) -> Vec<GalleryItem> {
     let store = ArtifactStore::local(config_dir);
+    let tasks = Tasks::read(config_dir);
     let mut out: Vec<GalleryItem> = store
         .list()
         .iter()
         .filter(|e| listed(e.artifact_type))
-        .map(|e| item(&store, e))
+        .map(|e| item(&store, &tasks, e))
         .collect();
     out.sort_by(|a, b| {
         b.modified

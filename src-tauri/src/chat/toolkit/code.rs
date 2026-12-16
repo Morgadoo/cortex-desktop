@@ -187,6 +187,7 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
 }
 
 mod checkpoints;
+mod deliverables;
 mod environment;
 mod folders;
 mod integration;
@@ -197,6 +198,7 @@ mod tasks;
 mod workspace;
 mod worktrees;
 pub use checkpoints::*;
+pub use deliverables::*;
 pub(in crate::chat) use environment::{
     approve as approve_environment, hidden_files, process_env, start as start_task_command,
     user_env, view as environment_view,

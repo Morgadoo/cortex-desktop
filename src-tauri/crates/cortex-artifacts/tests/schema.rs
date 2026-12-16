@@ -252,3 +252,25 @@ fn an_extension_key_without_a_namespace_is_rejected() {
     let err = Envelope::from_value(read_json(&path)).expect_err("rejected");
     assert!(err.to_string().contains("costCenter"), "{err}");
 }
+
+/// A code task's artifact names the task and its repository (R3.11): both sides accept
+/// `origin.repoId`, keep it on a round trip, and still refuse an origin field neither defines.
+#[test]
+fn a_code_task_origin_with_its_repository_is_valid_on_both_sides() {
+    let validator = validator();
+    let mut value = read_json(&examples()[0]);
+    value["provenance"]["origin"] = serde_json::json!({
+        "chatId": "c-71f0a2",
+        "codeTaskId": "0b9e5c1d-6a1f-4c55-9f0e-2d4b8a7c6e10",
+        "repoId": "4f2a9c3e-1b7d-4e8a-a6c5-9d0f3b2e1a77"
+    });
+    assert!(validator.is_valid(&value), "the schema refuses repoId");
+    let envelope = Envelope::from_value(value.clone()).expect("Rust reads repoId");
+    envelope.validate().expect("semantic checks");
+    let written: Value = serde_json::from_str(&envelope.to_json()).expect("written JSON");
+    assert_eq!(written, value);
+
+    value["provenance"]["origin"]["repository"] = Value::from("shop-api");
+    assert!(!validator.is_valid(&value));
+    assert!(Envelope::from_value(value).is_err());
+}
