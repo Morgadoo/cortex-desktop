@@ -282,3 +282,86 @@ async fn changing_profile_changes_the_resolved_model() {
         "openai/gpt-5.5"
     );
 }
+
+#[test]
+fn private_prefers_the_provisional_defaults_over_size() {
+    let settings = ProfileSettings {
+        private: true,
+        ..Default::default()
+    };
+    // By size alone Rápido would take the 2B, Equilibrado the 14B and Inteligente the
+    // 32B; the defaults (Qwen3.5-4B, Qwen3.5-9B, Gemma 4 26B-A4B) win however a server names them.
+    let models = [
+        model("ollama", "qwen3.5:2b"),
+        model("llamacpp", "Qwen3.5-4B-Q4_K_M.gguf"),
+        model("ollama", "qwen3.5:9b"),
+        model("ollama", "qwen3.5:14b"),
+        model("ollama", "gemma4:26b"),
+        model("ollama", "qwen3.6:32b"),
+    ];
+    assert_eq!(
+        Profile::ALL.map(|p| pick_local(p, &settings, &models)),
+        [
+            Some("llamacpp/Qwen3.5-4B-Q4_K_M.gguf".into()),
+            Some("ollama/qwen3.5:9b".into()),
+            Some("ollama/gemma4:26b".into()),
+        ]
+    );
+    // The user's choice still wins over the default.
+    let mut chosen = settings.clone();
+    chosen.local.fast = Some("ollama/qwen3.5:2b".into());
+    assert_eq!(
+        pick_local(Profile::Fast, &chosen, &models),
+        Some("ollama/qwen3.5:2b".into())
+    );
+}
+
+#[test]
+fn provisional_defaults_match_only_their_family_and_size() {
+    for id in [
+        "qwen3.5-4b",
+        "qwen3.5:4b",
+        "Qwen3.5-4B-Q4_K_M",
+        "unsloth/Qwen3.5-4B-GGUF",
+    ] {
+        assert!(is_default(Profile::Fast, id), "{id}");
+    }
+    for id in [
+        "gemma-4-26b-a4b",
+        "gemma4:26b",
+        "gemma-4-26B-A4B-it-UD-Q4_K_M",
+    ] {
+        assert!(is_default(Profile::Smart, id), "{id}");
+    }
+    for id in [
+        "qwen3.5:2b",
+        "qwen3.5-14b",
+        "qwen3-4b",
+        "qwen2.5-4b",
+        "gemma4:12b",
+    ] {
+        assert!(!is_default(Profile::Fast, id), "{id}");
+        assert!(!is_default(Profile::Smart, id), "{id}");
+    }
+}
+
+#[test]
+fn without_a_default_size_decides() {
+    let settings = ProfileSettings {
+        private: true,
+        ..Default::default()
+    };
+    let models = [
+        model("ollama", "llama3.2:3b"),
+        model("ollama", "mistral-small:24b"),
+        model("ollama", "phi4:14b"),
+    ];
+    assert_eq!(
+        Profile::ALL.map(|p| pick_local(p, &settings, &models)),
+        [
+            Some("ollama/llama3.2:3b".into()),
+            Some("ollama/phi4:14b".into()),
+            Some("ollama/mistral-small:24b".into()),
+        ]
+    );
+}

@@ -241,9 +241,21 @@ fn size(id: &str) -> Option<f64> {
         .find_map(|w| w.strip_suffix('b').and_then(|n| n.parse::<f64>().ok()))
 }
 
+/// Whether the local model `id` is `profile`'s provisional default, however its server names it:
+/// `qwen3.5:4b`, `Qwen3.5-4B-Q4_K_M` and `unsloth/qwen3.5-4b-gguf` are all Rápido's.
+fn is_default(profile: Profile, id: &str) -> bool {
+    let default = crate::chat::local_models::provisional_default(profile);
+    let compact: String = id
+        .to_lowercase()
+        .chars()
+        .filter(|c| !matches!(c, '-' | '_' | ':' | '/' | ' '))
+        .collect();
+    compact.contains(default.family) && size(id) == Some(default.billions)
+}
+
 /// The model `profile` uses with Privado on, among `models` (those on this computer): the user's
-/// choice, else by size: the smallest for Rápido, the largest for Inteligente, the middle one for
-/// Equilibrado. Never a cloud model.
+/// choice, else the profile's provisional default if it is there, else by size: the smallest for
+/// Rápido, the largest for Inteligente, the middle one for Equilibrado. Never a cloud model.
 pub fn pick_local(
     profile: Profile,
     settings: &ProfileSettings,
@@ -255,6 +267,9 @@ pub fn pick_local(
     let mut local: Vec<&ModelView> = models.iter().filter(|m| is_local(m)).collect();
     if local.is_empty() {
         return None;
+    }
+    if let Some(model) = local.iter().find(|m| is_default(profile, &m.id)) {
+        return Some(model.reference.clone());
     }
     // Sized models from small to large; those without a size after them.
     local.sort_by(|a, b| match (size(&a.id), size(&b.id)) {

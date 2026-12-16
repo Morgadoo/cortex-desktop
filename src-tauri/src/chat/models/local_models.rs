@@ -10,6 +10,7 @@
 //!   composer's microphone and for dictation anywhere.
 
 use crate::chat::error::ChatError;
+use crate::chat::profiles::Profile;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -224,6 +225,40 @@ pub const CATALOG: &[Entry] = &[
         ],
     },
 ];
+
+/// The model a profile uses with Privado on when the user chose none, if it is on this computer.
+pub(crate) struct ProfileDefault {
+    /// The family as it appears in model ids with separators removed (`qwen3.5`, `gemma4`).
+    pub family: &'static str,
+    /// Billions of parameters, as the id says (`26` for `gemma-4-26b-a4b`).
+    pub billions: f64,
+}
+
+/// The default local model of each profile. PROVISIONAL until decision C4, the blind European
+/// Portuguese test only the owner can judge (kit in `scripts/pt-pt-test/`). Chosen from the speeds
+/// measured on the owner's PC (`docs/modelos-locais-medicoes.md`, report 05 §5.4) and report 05
+/// §7.3: Rápido 39 tok/s on a 4 GB card, Equilibrado 12, Inteligente 16 (a mixture of experts,
+/// faster than the 9B). Not in [`CATALOG`]: this runtime cannot load them yet (R5.2), so for now
+/// they only steer the choice among the models a local server already has.
+pub(crate) const fn provisional_default(profile: Profile) -> ProfileDefault {
+    match profile {
+        // Qwen3.5-4B.
+        Profile::Fast => ProfileDefault {
+            family: "qwen3.5",
+            billions: 4.0,
+        },
+        // Qwen3.5-9B.
+        Profile::Balanced => ProfileDefault {
+            family: "qwen3.5",
+            billions: 9.0,
+        },
+        // Gemma 4 26B-A4B.
+        Profile::Smart => ProfileDefault {
+            family: "gemma4",
+            billions: 26.0,
+        },
+    }
+}
 
 /// Chat models no longer offered because their licences are not free software (the Llama
 /// Community License, the Qwen Research License). Copies already downloaded keep working and can

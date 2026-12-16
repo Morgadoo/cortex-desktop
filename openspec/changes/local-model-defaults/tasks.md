@@ -6,9 +6,9 @@
 
 ## 2. Provisional defaults (Rust)
 
-- [ ] 2.1 Add `ProfileDefault` and `provisional_default` next to `CATALOG` in `local_models.rs`, documented as provisional until C4 (design D1)
-- [ ] 2.2 `profiles::pick_local` prefers an installed model that matches the profile's default (design D2)
-- [ ] 2.3 Tests in `profiles/tests.rs`: the default wins over size across Ollama and llama.cpp names; a near miss (2B, 14B) does not match; without a match the size rule holds; the user's choice still wins
+- [x] 2.1 Add `ProfileDefault` and `provisional_default` next to `CATALOG` in `local_models.rs`, documented as provisional until C4 (design D1)
+- [x] 2.2 `profiles::pick_local` prefers an installed model that matches the profile's default (design D2)
+- [x] 2.3 Tests in `profiles/tests.rs`: the default wins over size across Ollama and llama.cpp names; a near miss (2B, 14B) does not match; without a match the size rule holds; the user's choice still wins
 
 ## 3. Gateway models in the catalog (Rust)
 
