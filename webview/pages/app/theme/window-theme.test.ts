@@ -4,6 +4,8 @@ import { syncWindowTheme, windowTheme } from './window-theme';
 
 const calls: [string, unknown][] = [];
 let fail = false;
+let userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15';
+Object.defineProperty(globalThis, 'navigator', { configurable: true, get: () => ({ userAgent }) });
 Object.assign(globalThis, {
   window: {
     __TAURI_INTERNALS__: {
@@ -34,4 +36,13 @@ test('syncWindowTheme sends each theme, and a refusal stays quiet', async () => 
     ['plugin:window|set_theme', { value: 'dark' }],
     ['plugin:window|set_theme', { value: null }],
   ]);
+});
+
+test('syncWindowTheme leaves the window alone off Linux', () => {
+  calls.length = 0;
+  for (userAgent of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/120', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)']) {
+    syncWindowTheme('dark');
+  }
+  userAgent = 'Mozilla/5.0 (X11; Linux x86_64)';
+  assert.deepEqual(calls, []);
 });
