@@ -410,17 +410,35 @@ pub(crate) fn load(config_dir: &Path, id: &str) -> Result<Canvas, ChatError> {
     load_to(config_dir, id, Depth::All)
 }
 
-/// A conversation's canvases, oldest first, with their current text.
+/// A conversation's canvases, oldest first, with their current text. Turns get them through
+/// the turn state cache (`TurnState::canvases_for`), which keeps each artifact between turns.
+#[cfg(test)]
 pub(in crate::chat) fn list_for(config_dir: &Path, conversation_id: &str) -> Vec<Canvas> {
-    let mut out = canvases(config_dir, |e| {
-        e.provenance
-            .origin
-            .as_ref()
-            .and_then(|o| o.chat_id.as_ref())
-            .is_some_and(|c| c.as_str() == conversation_id)
-    });
-    out.sort_by_key(|c| c.versions.first().map(|v| v.at));
-    out
+    oldest_first(canvases(config_dir, |e| of_chat(e, conversation_id)))
+}
+
+/// Whether the artifact was made in `conversation_id`.
+pub(in crate::chat) fn of_chat(envelope: &Envelope, conversation_id: &str) -> bool {
+    envelope
+        .provenance
+        .origin
+        .as_ref()
+        .and_then(|o| o.chat_id.as_ref())
+        .is_some_and(|c| c.as_str() == conversation_id)
+}
+
+/// The canvas an artifact is, with its current text only; `None` when it is not a canvas or
+/// cannot be read (logged, as in [`list_for`]).
+pub(in crate::chat) fn head_of(store: &ArtifactStore, envelope: &Envelope) -> Option<Canvas> {
+    canvas_of(store, envelope, Depth::Head)?
+        .map_err(|e| log::warn!("a canvas could not be read: {e}"))
+        .ok()
+}
+
+/// `canvases` in the order a chat shows them: the first made first.
+pub(in crate::chat) fn oldest_first(mut canvases: Vec<Canvas>) -> Vec<Canvas> {
+    canvases.sort_by_key(|c| c.versions.first().map(|v| v.at));
+    canvases
 }
 
 /// Writes a new version, creating the canvas when `id` is `None`.

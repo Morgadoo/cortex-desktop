@@ -155,39 +155,21 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
 }
 
 /// What the project's other conversations were about: titles and how each ended, for a new
-/// conversation that may build on them.
+/// conversation that may build on them. From the index, which keeps how each ended when it is
+/// saved, so no conversation file is opened (docs/performance.md).
 pub fn project_digest(config_dir: &Path, project_id: &str, except: &str) -> Option<String> {
-    let mut lines = Vec::new();
-    for summary in list_conversations(config_dir)
+    let lines: Vec<String> = crate::index::project_rows(config_dir, project_id, except)
         .into_iter()
-        .filter(|c| c.project_id.as_deref() == Some(project_id) && c.id != except)
         .take(8)
-    {
-        let Ok(c) = load_conversation(config_dir, &summary.id) else {
-            continue;
-        };
-        let last = c.messages.iter().rev().find_map(|m| match m {
-            Message::Assistant(a) => a.content.iter().find_map(|x| match x {
-                AssistantContent::Text(t) if !t.text.trim().is_empty() => Some(t.text.clone()),
-                _ => None,
-            }),
-            _ => None,
-        });
-        let excerpt: String = last
-            .unwrap_or_default()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .chars()
-            .take(400)
-            .collect();
-        lines.push(format!(
-            "- \"{}\" ({}): {}",
-            summary.title,
-            summary.updated_at.format("%Y-%m-%d"),
-            excerpt
-        ));
-    }
+        .map(|(summary, excerpt)| {
+            format!(
+                "- \"{}\" ({}): {}",
+                summary.title,
+                summary.updated_at.format("%Y-%m-%d"),
+                excerpt
+            )
+        })
+        .collect();
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 

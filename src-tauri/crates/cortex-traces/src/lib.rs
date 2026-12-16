@@ -291,6 +291,44 @@ mod tests {
     }
 
     #[test]
+    fn what_a_run_had_is_recorded_at_once_as_item_by_item() {
+        let (one, many) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for d in [one.path(), many.path()] {
+            start_run(d, "run-a", "chat-1", None, "m");
+        }
+        in_front(
+            one.path(),
+            "run-a",
+            &[
+                ("skill", "summarize", true),
+                ("tool", "web_search", false),
+                ("memory", "m1", true),
+            ],
+        );
+        let m = many.path();
+        loaded(m, "skill", &["summarize".into()]);
+        attribute(m, "run-a", "skill", "summarize", false);
+        attribute(m, "run-a", "tool", "web_search", false);
+        loaded(m, "memory", &["m1".into()]);
+        attribute(m, "run-a", "memory", "m1", false);
+        let seen = |d: &Path| {
+            let counts: Vec<(String, String, i64)> = artifacts(d, None)
+                .into_iter()
+                .map(|a| (a.kind, a.id, a.loaded))
+                .collect();
+            (counts, run_detail(d, "run-a").unwrap().artifacts)
+        };
+        assert_eq!(seen(one.path()), seen(m));
+        // A use recorded before stays a use.
+        attribute(one.path(), "run-a", "tool", "web_search", true);
+        in_front(one.path(), "run-a", &[("tool", "web_search", false)]);
+        assert!(run_detail(one.path(), "run-a")
+            .unwrap()
+            .artifacts
+            .contains(&("tool".to_string(), "web_search".to_string(), true)));
+    }
+
+    #[test]
     fn implicit_signals_are_counted_and_unknown_kinds_ignored() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();

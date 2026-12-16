@@ -139,23 +139,46 @@ pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<Vec<Page>, ChatError
 
 /// Pages ranked by BM25 against `query`, best first, with their scores; the title counts twice.
 pub(in crate::chat) fn rank<'a>(pages: &'a [Page], query: &str) -> Vec<(&'a Page, f64)> {
-    let corpus = crate::chat::retrieval::Corpus::new(pages.iter().map(|p| {
+    rank_in(pages, &index(pages), query)
+}
+
+/// The search index [`rank`] builds over `pages`: most of a ranking's cost, so a caller that
+/// ranks the same pages for many messages keeps it.
+pub(in crate::chat) fn index(pages: &[Page]) -> crate::chat::retrieval::Corpus {
+    crate::chat::retrieval::Corpus::new(pages.iter().map(|p| {
         let mut words = tokens(&p.title);
         words.extend(tokens(&p.title));
         words.extend(tokens(&p.body));
         words
-    }));
-    corpus
+    }))
+}
+
+/// [`rank`], over an [`index`] of exactly these `pages`.
+fn rank_in<'a>(
+    pages: &'a [Page],
+    index: &crate::chat::retrieval::Corpus,
+    query: &str,
+) -> Vec<(&'a Page, f64)> {
+    index
         .search(query)
         .into_iter()
-        .map(|(i, score)| (&pages[i], score))
+        .filter_map(|(i, score)| Some((pages.get(i)?, score)))
         .collect()
 }
 
 /// The pages that come into the prompt in full for `query`: clear matches only, within reach of
 /// the best score and above a floor.
 pub(in crate::chat) fn recalled<'a>(pages: &'a [Page], query: &str) -> Vec<&'a Page> {
-    let ranked = rank(pages, query);
+    recalled_in(pages, &index(pages), query)
+}
+
+/// [`recalled`], over an [`index`] of exactly these `pages`.
+pub(in crate::chat) fn recalled_in<'a>(
+    pages: &'a [Page],
+    index: &crate::chat::retrieval::Corpus,
+    query: &str,
+) -> Vec<&'a Page> {
+    let ranked = rank_in(pages, index, query);
     let best = ranked.first().map_or(0.0, |r| r.1);
     ranked
         .iter()
@@ -166,7 +189,14 @@ pub(in crate::chat) fn recalled<'a>(pages: &'a [Page], query: &str) -> Vec<&'a P
 }
 
 /// The system-prompt section: the pages that matter for `query` in full, the rest by title.
+#[cfg(test)]
 pub(crate) fn prompt(pages: &[Page], query: &str) -> Option<String> {
+    prompt_recalled(pages, &recalled(pages, query))
+}
+
+/// [`prompt`], with the pages [`recalled`] for the query already found: a turn finds them once
+/// for the prompt and for its record of what it had.
+pub(crate) fn prompt_recalled(pages: &[Page], recalled: &[&Page]) -> Option<String> {
     if pages.is_empty() {
         return Some(
             "\n\nKnowledge pages: none yet. When the user shares lasting, detailed context (a project, \
@@ -174,14 +204,13 @@ pub(crate) fn prompt(pages: &[Page], query: &str) -> Option<String> {
                 .into(),
         );
     }
-    let recalled = recalled(pages, query);
     let mut out = String::from(
         "\n\nKnowledge pages: the user's knowledge base. Pages relevant to this message are below; \
          read others with `knowledge_read`, search with `knowledge_search`, and create or update one \
          with `knowledge_write` when you learn something lasting. When an answer uses a page, cite it \
          inline as [Knowledge: Page title].",
     );
-    for page in &recalled {
+    for page in recalled {
         let body: String = crate::support::text::clip(&page.body, RECALL_CHARS);
         out.push_str(&format!(
             "\n\n<knowledge_page id=\"{}\" title=\"{}\">\n{}\n</knowledge_page>",

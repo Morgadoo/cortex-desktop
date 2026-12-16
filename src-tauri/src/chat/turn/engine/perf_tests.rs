@@ -157,11 +157,11 @@ pub(super) fn seed_profile(dir: &Path) -> Fixture {
 
 /// One `turn prepared in …` line, parsed.
 #[derive(Debug, Clone, Copy)]
-struct Prepared {
-    ms: f64,
-    reads: u64,
-    prompt_chars: u64,
-    tools: u64,
+pub(super) struct Prepared {
+    pub ms: f64,
+    pub reads: u64,
+    pub prompt_chars: u64,
+    pub tools: u64,
 }
 
 fn parse(line: &str) -> Option<Prepared> {
@@ -182,7 +182,7 @@ fn parse(line: &str) -> Option<Prepared> {
 
 /// Keeps the `turn prepared` lines with the thread that logged them. A scripted turn under
 /// `#[tokio::test]` prepares on the test's own thread, so each test reads only its own lines.
-struct Capture(Mutex<Vec<(ThreadId, String)>>);
+pub(super) struct Capture(Mutex<Vec<(ThreadId, String)>>);
 
 impl log::Log for Capture {
     fn enabled(&self, metadata: &log::Metadata) -> bool {
@@ -202,7 +202,7 @@ impl log::Log for Capture {
     fn flush(&self) {}
 }
 
-fn capture() -> &'static Capture {
+pub(super) fn capture() -> &'static Capture {
     static CAPTURE: OnceLock<Capture> = OnceLock::new();
     let capture = CAPTURE.get_or_init(|| Capture(Mutex::new(Vec::new())));
     if log::set_logger(capture).is_ok() {
@@ -212,7 +212,7 @@ fn capture() -> &'static Capture {
 }
 
 /// This thread's `turn prepared` lines so far, parsed.
-fn prepared_here() -> Vec<Prepared> {
+pub(super) fn prepared_here() -> Vec<Prepared> {
     let me = std::thread::current().id();
     capture()
         .0
@@ -344,8 +344,9 @@ async fn perf_baseline_turn() {
     let lines = prepared_here();
     assert_eq!(lines.len(), 1 + MEASURED_TURNS);
     let (first, measured) = lines.split_first().unwrap();
-    // Preparation runs on this thread; a zero would mean it moved and the count lost it.
-    assert!(measured.iter().all(|p| p.reads > 0));
+    // Preparation runs on this thread; a zero on the first turn would mean it moved and the
+    // count lost it. Later turns read nothing: the turn state cache keeps what is unchanged.
+    assert!(first.reads > 0);
     let ms: Vec<f64> = measured.iter().map(|p| p.ms).collect();
     let reads: Vec<f64> = measured.iter().map(|p| p.reads as f64).collect();
     let report = serde_json::json!({

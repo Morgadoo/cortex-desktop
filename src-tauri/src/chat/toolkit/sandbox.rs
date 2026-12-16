@@ -227,10 +227,16 @@ pub(in crate::chat) fn code_gate(
 }
 
 /// The `run_code` tool, when an interpreter is installed (or the workbench is ready).
+#[cfg(test)]
 pub(crate) fn definition(bench: &Bench, config_dir: &Path) -> Option<ChatTool> {
+    definition_with(bench, crate::chat::workbench::enabled(config_dir))
+}
+
+/// [`definition`], with whether the workbench is turned on already known.
+pub(crate) fn definition_with(bench: &Bench, workbench_on: bool) -> Option<ChatTool> {
     // The workbench is checked in the background the first time; until then, and wherever it is
     // off or not built, runs use what this machine has.
-    let bench = if crate::chat::workbench::enabled(config_dir) {
+    let bench = if workbench_on {
         match crate::chat::workbench::status_now(bench) {
             Some(crate::chat::workbench::Status::Ready { gpu }) => Some(gpu),
             None => {

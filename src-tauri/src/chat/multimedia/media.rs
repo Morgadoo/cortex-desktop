@@ -276,8 +276,8 @@ pub(crate) async fn connect(
 }
 
 /// The `generate_image` tool, when a provider can make images.
-pub(crate) fn definition(config_dir: &Path) -> Option<ChatTool> {
-    let model = image_model(&providers::load(config_dir))?;
+pub(crate) fn definition(providers: &providers::ProvidersFile) -> Option<ChatTool> {
+    let model = image_model(providers)?;
     Some(ChatTool {
         name: GENERATE_IMAGE.into(),
         description: format!(

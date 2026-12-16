@@ -23,6 +23,7 @@ use cortex_kernel::agent_loop::{Reply, Steps};
 use crate::chat::host::{Host, TauriHost};
 use crate::chat::store::{self, Conversation, Instructions, Project};
 use crate::chat::tools::{self, ApprovalMode, ChatTool, ASK_USER};
+use crate::chat::turn::state_cache::{TurnState, TurnStateCache};
 use crate::chat::ChatState;
 use crate::chat::{
     agents, builtins, canvas, context, deferred, knowledge, libraries, media, memory, privacy,
@@ -369,19 +370,21 @@ async fn traced_turn(
     // Preparing the turn is synchronous, so counting this thread's reads around it is exact. The
     // line is how a slow first token is told apart from a slow model (docs/performance.md).
     let started = std::time::Instant::now();
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(&config_dir);
     let ((scope, offered, defer, system, window), reads) = cortex_store::io_stats::count(|| {
-        let scope = turn_scope(host, &config_dir, &conversation, agent.as_ref());
+        let scope = turn_scope(host, &state, &conversation, agent.as_ref());
         let (mut offered, defer) = tools_for_turn(
             registry,
             &bench(host),
-            &config_dir,
+            &state,
             request,
             &conversation,
             agent.as_ref(),
             &scope,
         );
         let (system, window) = system_prompt(
-            &config_dir,
+            &state,
             run,
             request,
             &mut conversation,
@@ -446,16 +449,15 @@ async fn traced_turn(
 /// approved Code folders and where its code runs.
 fn turn_scope(
     host: &Arc<dyn Host>,
-    config_dir: &std::path::Path,
+    state: &TurnState,
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
 ) -> crate::tools::session_scope::SessionScope {
-    let task = conversation.task_id.as_deref().and_then(|id| {
-        crate::chat::tasks::load(config_dir)
-            .into_iter()
-            .find(|t| t.id == id)
-    });
-    let runtime = if crate::chat::workbench::enabled(config_dir) {
+    let task = conversation
+        .task_id
+        .as_deref()
+        .and_then(|id| state.tasks().iter().find(|t| t.id == id).cloned());
+    let runtime = if state.workbench_enabled() {
         crate::tools::session_scope::Runtime::Workbench
     } else {
         crate::tools::session_scope::Runtime::Sandbox
@@ -464,7 +466,7 @@ fn turn_scope(
         conversation,
         agent,
         task.as_ref(),
-        &host.code_folders(),
+        &state.code_folders(|| host.code_folders()),
         runtime,
     )
 }
@@ -573,7 +575,7 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
 /// A built-in local model gets a short brief and no tools instead. Returns the prompt and the
 /// window it was fitted to.
 fn system_prompt(
-    config_dir: &std::path::Path,
+    state: &TurnState,
     run: &str,
     request: &TurnRequest,
     conversation: &mut Conversation,
@@ -581,24 +583,26 @@ fn system_prompt(
     offered: &mut Vec<ChatTool>,
     defer: bool,
 ) -> (String, u64) {
+    let config_dir = state.dir();
     let id = request.conversation_id.as_str();
-    let project = conversation.project_id.as_ref().and_then(|pid| {
-        store::load_projects(config_dir)
-            .into_iter()
-            .find(|p| &p.id == pid)
-    });
+    let project = conversation
+        .project_id
+        .as_ref()
+        .and_then(|pid| state.projects().iter().find(|p| &p.id == pid).cloned());
     let instructions = if request.instructions_off {
         store::Instructions::default()
     } else {
-        store::load_instructions(config_dir)
+        (*state.instructions()).clone()
     };
-    let mut memories = memory::load(config_dir);
+    let all_memories = state.memories();
+    let mut memories = (*all_memories).clone();
     memories
         .items
         .retain(|m| !request.facts_off.contains(&m.id));
-    let mut pages = knowledge::load(config_dir);
+    let all_pages = state.pages();
+    let mut pages = (*all_pages).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
-    let mut skill_list = skills::list(config_dir);
+    let mut skill_list = (*state.skills()).clone();
     if let Some(agent) = agent.as_ref().filter(|a| !a.skills.is_empty()) {
         skill_list.retain(|s| agent.skills.contains(&s.name));
     }
@@ -608,32 +612,45 @@ fn system_prompt(
         .filter(|s| s.enabled)
         .map(|s| s.name.clone())
         .collect();
-    crate::chat::traces::loaded(config_dir, "skill", &listed_skills);
-    for name in &listed_skills {
-        crate::chat::traces::attribute(config_dir, run, "skill", name, false);
-    }
-    let canvases = canvas::list_for(config_dir, id);
+    let canvases = state.canvases_for(id);
     let latest_prompt = store::last_prompt(conversation)
         .and_then(|i| conversation.messages.get(i))
         .map(crate::chat::context::message_text)
         .unwrap_or_default();
-    attribute_loaded(
-        config_dir,
-        run,
-        offered,
-        &memories,
-        &pages,
-        &latest_prompt,
+    // The facts and pages that fit this message, chosen once for the prompt and the record,
+    // through the search indexes the cache keeps while nothing was turned off for this turn.
+    let (project_id, agent_id) = (
         project.as_ref().map(|p| p.id.as_str()),
         agent.as_ref().map(|a| a.id.as_str()),
     );
-    let library_list = libraries::list(config_dir);
+    let shown = memory::shown_with(&memories, &latest_prompt, project_id, agent_id, || {
+        state
+            .memory_index(project_id, agent_id)
+            .for_value(&all_memories)
+            .filter(|_| request.facts_off.is_empty())
+            .unwrap_or_else(|| Arc::new(memory::index(&memories, project_id, agent_id)))
+    });
+    let recalled = if !memories.enabled {
+        Vec::new()
+    } else {
+        match state
+            .page_index()
+            .for_value(&all_pages)
+            .filter(|_| request.pages_off.is_empty())
+        {
+            Some(index) => knowledge::recalled_in(&pages, &index, &latest_prompt),
+            None => knowledge::recalled(&pages, &latest_prompt),
+        }
+    };
+    attribute_loaded(config_dir, run, &listed_skills, offered, &shown, &recalled);
+    let library_list = state.libraries();
     let mut prompt = preamble_prompt(
         &Context {
             instructions: Some(&instructions),
             project: project.as_ref(),
             workdir: conversation.workdir.as_deref(),
             memories: Some(&memories),
+            memories_shown: Some(&shown),
             skills: &skill_list,
             canvases: &canvases,
             agent: agent.as_ref(),
@@ -663,7 +680,7 @@ fn system_prompt(
     }
     add_turn_sections(
         &mut prompt,
-        config_dir,
+        state,
         request,
         conversation,
         agent.as_ref(),
@@ -671,12 +688,12 @@ fn system_prompt(
         defer,
         &memories,
         &pages,
-        &latest_prompt,
+        &recalled,
     );
     if let Some(brief) = &request.system {
         prompt.replace_all("brief", brief.clone());
     }
-    let window = context::context_window(&request.model);
+    let window = state.context_window(&request.model);
     // Within its budget, the least useful sections give way; the context view shows what stayed.
     let (system, parts, dropped) = prompt.fit(window);
     if !dropped.is_empty() {
@@ -695,41 +712,27 @@ fn cancelled_outcome() -> tools::Outcome {
 
 use cortex_kernel::approval::{change_gate, ChangeGate};
 
-/// Attribution: what this run had in front of it, beyond skills: the tools offered, the facts
-/// listed and the knowledge pages recalled in full. A tool called, a page read and a skill opened
-/// are marked used as they happen, so a good or bad run can be traced to what it had and used.
-#[allow(clippy::too_many_arguments)]
+/// Attribution: what this run had in front of it: the skills listed, the tools offered, the
+/// facts listed and the knowledge pages recalled in full. A tool called, a page read and a skill
+/// opened are marked used as they happen, so a good or bad run can be traced to what it had and
+/// used. Recorded in one write: the turn waits for it before it asks the model.
 fn attribute_loaded(
     config_dir: &std::path::Path,
     run: &str,
+    skills: &[String],
     offered: &[tools::ChatTool],
-    memories: &memory::Memories,
-    pages: &[knowledge::Page],
-    query: &str,
-    project: Option<&str>,
-    agent: Option<&str>,
+    facts: &[memory::Memory],
+    recalled: &[&knowledge::Page],
 ) {
-    for tool in offered {
-        crate::chat::traces::attribute(config_dir, run, "tool", &tool.name, false);
-    }
-    let facts: Vec<String> = memory::shown(memories, query, project, agent)
-        .into_iter()
-        .map(|m| m.id)
+    // Skills, facts and pages count as loaded; tools are only attributed to the run.
+    let items: Vec<(&str, &str, bool)> = skills
+        .iter()
+        .map(|s| ("skill", s.as_str(), true))
+        .chain(offered.iter().map(|t| ("tool", t.name.as_str(), false)))
+        .chain(facts.iter().map(|m| ("memory", m.id.as_str(), true)))
+        .chain(recalled.iter().map(|p| ("page", p.id.as_str(), true)))
         .collect();
-    crate::chat::traces::loaded(config_dir, "memory", &facts);
-    for id in &facts {
-        crate::chat::traces::attribute(config_dir, run, "memory", id, false);
-    }
-    if memories.enabled {
-        let recalled: Vec<String> = knowledge::recalled(pages, query)
-            .into_iter()
-            .map(|p| p.id.clone())
-            .collect();
-        crate::chat::traces::loaded(config_dir, "page", &recalled);
-        for id in &recalled {
-            crate::chat::traces::attribute(config_dir, run, "page", id, false);
-        }
-    }
+    crate::chat::traces::in_front(config_dir, run, &items);
 }
 
 pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
@@ -797,6 +800,8 @@ use turn_parts::*;
 
 #[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod turn_state_tests;
 #[cfg(test)]
 mod turn_tests;
 

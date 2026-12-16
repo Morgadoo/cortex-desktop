@@ -206,20 +206,49 @@ pub(crate) fn search<'a>(
     project: Option<&str>,
     agent: Option<&str>,
 ) -> Vec<&'a Memory> {
+    search_in(
+        memories,
+        &index(memories, project, agent),
+        query,
+        project,
+        agent,
+    )
+}
+
+/// The search index [`search`] builds over the facts that apply to `project` and `agent`: most
+/// of a search's cost, so a caller that searches the same facts for many messages keeps it.
+pub(in crate::chat) fn index(
+    memories: &Memories,
+    project: Option<&str>,
+    agent: Option<&str>,
+) -> crate::chat::retrieval::Corpus {
+    crate::chat::retrieval::Corpus::new(
+        memories
+            .items
+            .iter()
+            .filter(|m| applies(m, project, agent))
+            .map(|m| crate::chat::retrieval::tokens(&format!("{} {}", m.category, m.text))),
+    )
+    .with_prefixes()
+}
+
+/// [`search`], over an [`index`] of exactly these `memories` for `project` and `agent`.
+fn search_in<'a>(
+    memories: &'a Memories,
+    index: &crate::chat::retrieval::Corpus,
+    query: &str,
+    project: Option<&str>,
+    agent: Option<&str>,
+) -> Vec<&'a Memory> {
     let here: Vec<&Memory> = memories
         .items
         .iter()
         .filter(|m| applies(m, project, agent))
         .collect();
-    let corpus = crate::chat::retrieval::Corpus::new(
-        here.iter()
-            .map(|m| crate::chat::retrieval::tokens(&format!("{} {}", m.category, m.text))),
-    )
-    .with_prefixes();
-    corpus
+    index
         .search(query)
         .into_iter()
-        .map(|(i, _)| here[i])
+        .filter_map(|(i, _)| here.get(i).copied())
         .collect()
 }
 
@@ -231,12 +260,30 @@ pub(in crate::chat) fn prompt_for(
     project: Option<&str>,
     agent: Option<&str>,
 ) -> Option<String> {
+    prompt_shown(
+        memories,
+        shown(memories, query, project, agent),
+        project,
+        agent,
+    )
+}
+
+/// [`prompt_for`], with the facts [`shown`] for the query already chosen: a turn chooses them
+/// once for the prompt and for its record of what it had.
+pub(in crate::chat) fn prompt_shown(
+    memories: &Memories,
+    shown: Vec<Memory>,
+    project: Option<&str>,
+    agent: Option<&str>,
+) -> Option<String> {
     if !memories.enabled {
         return None;
     }
     let shown = Memories {
-        items: shown(memories, query, project, agent),
-        ..memories.clone()
+        enabled: memories.enabled,
+        update: memories.update,
+        items: shown,
+        keep_sensitive_out: memories.keep_sensitive_out,
     };
     let mut out = render(&shown)?;
     let more = memories
@@ -261,6 +308,19 @@ pub(crate) fn shown(
     project: Option<&str>,
     agent: Option<&str>,
 ) -> Vec<Memory> {
+    shown_with(memories, query, project, agent, || {
+        index(memories, project, agent)
+    })
+}
+
+/// [`shown`], with the [`index`] of these `memories` from `index` when a search is needed.
+pub(crate) fn shown_with<I: std::borrow::Borrow<crate::chat::retrieval::Corpus>>(
+    memories: &Memories,
+    query: &str,
+    project: Option<&str>,
+    agent: Option<&str>,
+    index: impl FnOnce() -> I,
+) -> Vec<Memory> {
     if !memories.enabled {
         return Vec::new();
     }
@@ -278,7 +338,8 @@ pub(crate) fn shown(
             .copied()
             .filter(|m| m.importance == 3)
             .collect();
-        for m in search(memories, query, project, agent) {
+        let index = index();
+        for m in search_in(memories, index.borrow(), query, project, agent) {
             if keep.len() >= LIST_RELEVANT {
                 break;
             }

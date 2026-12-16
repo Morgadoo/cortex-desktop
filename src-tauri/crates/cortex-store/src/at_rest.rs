@@ -122,7 +122,7 @@ fn open(key: &[u8; 32], data: &[u8]) -> io::Result<Vec<u8>> {
 
 /// Reads a file, opening it when it is sealed.
 pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
-    crate::io_stats::add_read();
+    crate::io_stats::add_read(path.as_ref());
     let data = std::fs::read(path)?;
     if !data.starts_with(MAGIC) {
         return Ok(data);

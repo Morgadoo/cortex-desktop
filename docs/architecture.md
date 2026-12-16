@@ -37,7 +37,8 @@ src-tauri/crates/         the AI core that needs no window
    cortex-sandbox         the WebAssembly sandbox for tools the assistant writes
    cortex-store           the artifact store, conversations, their index, backups and trash,
                           version history, partial answers, settings files, encryption at
-                          rest, storage errors
+                          rest, storage errors, the file-stamped cache a turn reuses its
+                          state from (file_cache)
    cortex-tools           the tool contract: connector trait and registry, approval and
                           exposure rules, credentials, connector state, tool results
 ```
