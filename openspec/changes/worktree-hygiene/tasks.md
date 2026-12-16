@@ -33,7 +33,7 @@
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test HOME and a throwaway repository: start a Code chat in a new worktree, make and commit a change, see it in Ramo mode, remove the worktree (through the warning when there is unsaved work), and check the main checkout and branch afterwards; screenshots
+- [x] 6.1 On :99 with a fresh test HOME and a throwaway repository: start a Code chat in a new worktree, make and commit a change, see it in Ramo mode, remove the worktree (through the warning when there is unsaved work), and check the main checkout and branch afterwards; screenshots (done on Linux in Portuguese with claude-haiku-5-5: the record was stored with the repository's HEAD as base; Ramo showed the committed `app.py` while "Por confirmar" was empty; with one untracked file and one unpushed commit the warning named both; after "Remover mesmo assim" the folder was gone and pruned, the branch kept its commit, `refs/cortex/archive/…` held the file, the main checkout was clean, and the header lost Alterações and Terminal. The first screenshot showed the header's controls wrapping, so `chat/code-runs.css` now keeps them on one line and shortens the folder instead. The GTK folder picker does not work on the bare X server: the test approved the folder in the test HOME's settings and set the `workdir` preference from the inspector)
 
 ## 7. Checks
 

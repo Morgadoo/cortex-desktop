@@ -52,6 +52,13 @@
 .count-badge { background: var(--accent); color: var(--accent-contrast); border-radius: var(--radius-sm); padding: 0 6px; font-size: var(--fs-2xs); font-weight: var(--fw-bold); line-height: 17px; }
 .changes-modal { display: flex; flex-direction: column; height: 100%; }
 .changes-modal .modal-head { gap: 10px; }
+/* A worktree chat's header holds two switches and more buttons: they keep their size, and the
+   folder and branch shorten instead. */
+.changes-modal .modal-title { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.changes-modal .modal-title .muted { overflow: hidden; text-overflow: ellipsis; }
+.changes-modal .modal-head > :not(.modal-title):not(.spacer) { flex-shrink: 0; }
+.changes-modal .modal-head .segmented { margin-left: 0; }
+.changes-modal .modal-head :is(.seg, .btn) { white-space: nowrap; }
 .changes-body { flex: 1; display: grid; grid-template-columns: 280px 1fr; min-height: 0; border-top: 1px solid var(--border); }
 .changes-files { overflow-y: auto; padding: 8px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .chg-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--radius-sm); text-align: left; font-size: var(--fs-sm); }
