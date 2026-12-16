@@ -24,4 +24,4 @@
 ## 4. Checks
 
 - [x] 4.1 In the running app (fresh profile, claude-haiku-5-5), the Alfama case: chat A decides "ficamos em Alfama"; new chat B answers and names A; with A's sharing off, B no longer knows; screenshots — A's card was written by Rápido (haiku) in about a second; B's prompt had "project's other chats" (141 tokens) and B answered "Alfama" naming A. A third chat then learned it from B's card (see design, Risks), so for the off case it was deleted and B's answer regenerated: with A off, B found nothing (its search_chats calls no longer list A)
-- [ ] 4.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate chat-cards --strict`; all pass
+- [x] 4.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate chat-cards --strict`; all pass — 1,138 Rust tests, interface tests, clippy, fmt, layers, statics, measure-plan, generate-commands, generate-types, openspec strict
