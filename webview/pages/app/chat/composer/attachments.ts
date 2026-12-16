@@ -11,6 +11,8 @@ import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
 import { Composer, IMAGE_TYPES, readImage } from './composer';
 import { call, invoke, reported } from '../../core/call';
+import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
+import { openArtifact } from '../../canvas/artifact-panel';
 
 const methods = {
   /** Turns image mode on (with the image tool) or off. */
@@ -303,7 +305,7 @@ const methods = {
     input.click();
   },
 
-  /** Attaches files: images as images, documents and workbooks as their text. */
+  /** Attaches files: images as images, documents and workbooks as their text; an Office file may be imported as an artifact instead. */
   async addFiles(this: Composer, files: File[]) {
     for (const file of files) {
       if (IMAGE_TYPES.includes(file.type)) {
@@ -343,6 +345,16 @@ const methods = {
           toast(`${file.name}: ${String(e)}`, 'error');
         }
         continue;
+      }
+      // A Word, PowerPoint or Excel file can instead become an artifact of this chat (R4.7).
+      if (isOfficeFile(file.name)) {
+        const choice = await askImport(file.name);
+        if (choice === null) continue;
+        if (choice === 'import') {
+          const done = await importOffice(file, this.conversationId);
+          if (done && this.conversationId) void openArtifact(done.id);
+          continue;
+        }
       }
       // PDFs, Office documents and ZIP archives are read into text, as libraries read them.
       if (/\.(pdf|docx|pptx|odt|odp|zip)$/i.test(file.name)) {

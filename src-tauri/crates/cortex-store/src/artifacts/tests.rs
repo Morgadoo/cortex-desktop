@@ -484,3 +484,64 @@ fn opening_is_recorded_and_forgotten_on_delete() {
         assert_eq!(store.opened().len(), 1, "{kind:?}");
     }
 }
+
+fn import(store: &ArtifactStore, title: &str, text: &str, original: &[u8]) -> Envelope {
+    store
+        .create_with_original(
+            Create {
+                artifact_type: ArtifactType::Document,
+                title: title.into(),
+                source: markdown_source(),
+                files: doc(text),
+                author: Actor::local_user(),
+                ai_generated: AiGenerated::None,
+                origin: None,
+            },
+            Original {
+                name: "report.docx".into(),
+                bytes: original.to_vec(),
+            },
+        )
+        .unwrap()
+}
+
+#[test]
+fn an_imported_file_is_kept_and_named_in_provenance() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let original = b"PK\x03\x04 the original bytes".to_vec();
+    let made = import(&store, "Report", "# Report", &original);
+    let sources = made.provenance.sources.clone().unwrap();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].kind, SourceKind::File);
+    assert_eq!(sources[0].reference, "upload:report.docx");
+    assert_eq!(sources[0].hash, Some(ContentHash::of(&original)));
+    assert_eq!(store.original(&made).unwrap(), Some(original.clone()));
+    // An edit keeps the record and the bytes.
+    let (edited, _) = save(&store, &made.id, "# Report\n\nMore.");
+    assert_eq!(edited.provenance.sources, Some(sources));
+    assert_eq!(store.original(&edited).unwrap(), Some(original));
+    // A plain artifact has none.
+    let plain = create(&store, "Plain", "text");
+    assert_eq!(store.original(&plain).unwrap(), None);
+}
+
+#[test]
+fn deleting_an_import_removes_its_original_unless_shared() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let a = import(&store, "A", "first", b"same file");
+    let b = import(&store, "B", "second", b"same file");
+    // Two files, two trees and one original.
+    assert_eq!(blob_files(&store).len(), 5);
+    store.delete(&a.id).unwrap();
+    assert_eq!(
+        blob_files(&store).len(),
+        3,
+        "B's file, tree and the shared original"
+    );
+    let b = store.load(&b.id).unwrap();
+    assert_eq!(store.original(&b).unwrap(), Some(b"same file".to_vec()));
+    store.delete(&b.id).unwrap();
+    assert!(blob_files(&store).is_empty(), "nothing of either is left");
+}

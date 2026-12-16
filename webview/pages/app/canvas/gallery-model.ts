@@ -80,12 +80,13 @@ export function taskLabel(task: TaskOrigin): string {
   return task.repoName ? `Task ${task.title} · ${task.repoName}` : `Task ${task.title}`;
 }
 
-/** Where an artifact came from, as a whole sentence: "From the chat Shop plans, in Renovation". */
+/** Where an artifact came from, as a whole sentence: "From the chat Shop plans, in Renovation", "Imported from budget.xlsx". */
 export function sourceLabel(item: GalleryItem, chats: readonly ChatRef[], projects: readonly ProjectRef[]): string {
   if (item.task) return taskLabel(item.task);
   if (!item.chatId) {
     const project = projects.find((p) => p.id === item.projectId);
-    return project ? `From the project ${project.name}` : '';
+    if (project) return `From the project ${project.name}`;
+    return item.imported ? `Imported from ${item.imported}` : '';
   }
   const chat = chats.find((c) => c.id === item.chatId);
   if (!chat) return 'From a deleted chat';
@@ -181,15 +182,18 @@ export function createTypes(advanced: boolean): CreateType[] {
 }
 
 /** The confirmation before deleting, as one whole sentence for one version and for several. */
-export function deleteQuestion(title: string, versions: number): string {
-  return plural(
-    versions,
-    {
-      one: 'Delete “{1}”? It is removed from this computer. The chat it came from stays.',
-      other: 'Delete “{1}” and its {0} versions? They are removed from this computer. The chat it came from stays.',
-    },
-    title || 'Untitled'
-  );
+export function deleteQuestion(title: string, versions: number, fromChat = true): string {
+  // An imported file or a template's artifact came from no chat: the question names none.
+  const forms = fromChat
+    ? {
+        one: 'Delete “{1}”? It is removed from this computer. The chat it came from stays.',
+        other: 'Delete “{1}” and its {0} versions? They are removed from this computer. The chat it came from stays.',
+      }
+    : {
+        one: 'Delete “{1}”? It is removed from this computer.',
+        other: 'Delete “{1}” and its {0} versions? They are removed from this computer.',
+      };
+  return plural(versions, forms, title || 'Untitled');
 }
 
 /** How many artifacts are shown, as a whole sentence. */

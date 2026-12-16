@@ -406,6 +406,48 @@ pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), Stri
         .map_err(String::from)
 }
 
+/// Imports a Word, PowerPoint or Excel file the person picked or dropped (base64) as a new
+/// artifact, of chat `chat_id` when given; a file the import does not read is refused, not an
+/// error.
+#[tauri::command]
+pub(crate) async fn chat_import_office(
+    app: AppHandle,
+    name: String,
+    data: String,
+    chat_id: Option<String>,
+) -> Result<crate::chat::office_import::ImportOutcome, String> {
+    use base64::Engine as _;
+    let dir = config_dir(&app)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.as_bytes())
+        .map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::office_import::import(&dir, &name, bytes, chat_id.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// Creates a document or presentation from a built-in template, written by the window in the
+/// person's language; returns the new artifact's id.
+#[tauri::command]
+pub(crate) async fn chat_create_from_template(
+    app: AppHandle,
+    artifact_type: cortex_artifacts::ArtifactType,
+    title: String,
+    content: String,
+) -> Result<String, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::canvas::create_from_template(&dir, artifact_type, &title, &content)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map(|c| c.id)
+    .map_err(String::from)
+}
+
 /// Opens a local dev server's page in Cortex's browser window (the Terminal panel's preview).
 #[tauri::command]
 pub fn chat_open_preview(app: AppHandle, url: String) -> Result<(), String> {

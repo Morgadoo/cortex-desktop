@@ -45,6 +45,7 @@ function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
     bytes: 10,
     excerpt: '',
     task: null,
+    imported: null,
     ...over,
   };
 }
@@ -121,6 +122,7 @@ test('the source names the chat, its project, or a deleted chat', () => {
   assert.equal(at('letter'), 'From a deleted chat');
   assert.equal(at('notes'), '');
   assert.equal(sourceLabel(item('x', { projectId: 'p1' }), CHATS, PROJECTS), 'From the project Renovation');
+  assert.equal(sourceLabel(item('x', { imported: 'budget.xlsx' }), CHATS, PROJECTS), 'Imported from budget.xlsx');
 });
 
 test('the Create menu has five types in simple mode and more with advanced options', () => {
@@ -141,6 +143,9 @@ test('the Create menu has five types in simple mode and more with advanced optio
 test('the delete question is one whole sentence for one and for several versions', () => {
   assert.equal(deleteQuestion('Draft letter', 1), 'Delete “Draft letter”? It is removed from this computer. The chat it came from stays.');
   assert.equal(deleteQuestion('Draft letter', 2), 'Delete “Draft letter” and its 2 versions? They are removed from this computer. The chat it came from stays.');
+  // An imported file or a template came from no chat.
+  assert.equal(deleteQuestion('Budget', 1, false), 'Delete “Budget”? It is removed from this computer.');
+  assert.equal(deleteQuestion('Budget', 3, false), 'Delete “Budget” and its 3 versions? They are removed from this computer.');
   assert.equal(shownCount(1), '1 artifact');
   assert.equal(shownCount(3), '3 artifacts');
 });
