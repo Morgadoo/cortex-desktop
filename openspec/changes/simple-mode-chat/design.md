@@ -39,7 +39,7 @@ Why a table and not `if (advanced)` at each element: one place to read and test 
 
 Upload files, Folders ▸, Projects ▸ (reports 03 §5 item 6 and 04 §3.6: "Adicionar ficheiros · Adicionar pasta · Usar projeto") and a **Web search** switch: report 03 §6 gives the simple composer a "Web" control, and today web search can only be turned off inside Tools ▸, which is advanced. The switch is the same per-composer `toolsOff` as the Tools ▸ row (`TOOL_GROUPS[0]`), so both stay in step. Recent files, Create an image and Connectors go under "More…" as report 04 says.
 
-"More…" replaces itself, in the open menu, with the rest of the advanced list (in advanced order, without the four already shown), and moves the focus to the first entry it added. It is not remembered: the next `+` opens simple again. With the switch on the menu is today's 15 entries.
+"More…" replaces itself, in the open menu, with the rest of the advanced list (in advanced order, without the four already shown), and moves the focus to the first entry it added; the grown menu is moved so it stays on screen (upward when it opened above the `+`). It is not remembered: the next `+` opens simple again. With the switch on the menu is today's 15 entries.
 
 ### D3. Answer actions: a labelled ⋯ menu
 

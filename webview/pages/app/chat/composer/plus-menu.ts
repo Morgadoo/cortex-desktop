@@ -340,8 +340,17 @@ const methods = {
       more: () => {
         const more = h('button', { class: 'menu-item more-entries', on: { mouseenter: () => flyout.classList.remove('open') } }, icon('more', 17), h('span', {}, 'More…'));
         more.addEventListener('click', () => {
+          const pop = menu.closest<HTMLElement>('.popover');
+          const before = pop?.getBoundingClientRect();
           const rest = moreOf('plus').flatMap((id) => entries[id]());
           more.replaceWith(...rest.filter((el): el is HTMLElement => el !== null));
+          // The menu grew: one opened above the + grows upward, one below stays on screen.
+          if (pop && before) {
+            const after = pop.getBoundingClientRect();
+            const above = before.bottom <= anchor.getBoundingClientRect().top + 1;
+            const top = above ? before.bottom - after.height : Math.min(after.top, window.innerHeight - 8 - after.height);
+            pop.style.top = `${Math.max(8, top)}px`;
+          }
           rest.find((el) => el?.matches('button'))?.focus();
         });
         return [sep(), more];

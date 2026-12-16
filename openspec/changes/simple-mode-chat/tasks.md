@@ -27,7 +27,7 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On :99: `+`, header, answer row and ⋯ menus in simple and advanced mode; an answer with tools (a web search or a file read on claude-haiku-5-5 or claude-sonnet-5-5) collapsed and expanded; Escape and arrows in the menus; screenshots light and dark; the switch and theme put back; test chats deleted through the interface
+- [x] 5.1 On :99: `+`, header, answer row and ⋯ menus in simple and advanced mode; an answer with tools (a web search or a file read on claude-haiku-5-5 or claude-sonnet-5-5) collapsed and expanded; Escape and arrows in the menus; screenshots light and dark; the switch and theme put back; test chats deleted through the interface (done on Linux in Portuguese with claude-sonnet-5-5: one line "2 searches · 1 page" in simple, two lines in advanced, redrawn when the switch turned; ↓/→/←/Enter/Escape in `+` and the conversation menu; Translate from ⋯ anchored on ⋯; no Compare models in simple. Found and fixed: the `+` menu grown by More… ran off the window)
 
 ## 6. Checks
 
