@@ -15,10 +15,10 @@
 
 ## 3. Citations in the interface
 
-- [ ] 3.1 `ui/markdown.ts`: `[chat:<id>#<n>]` becomes a `.cite-chat` pill
-- [ ] 3.2 New `chat/chat-citations.ts` (regex, `citedChats`, `resolve`, `turnFor`, `openCitation`) with `chat-citations.test.ts`: the citation opens the right chat at the right message
-- [ ] 3.3 `turn-actions.ts`: chat pills become buttons with the chat's title that open the message; `scrollToMessage` used by them and by Ctrl+K; library footnotes read `search_project` passages
-- [ ] 3.4 Run `node scripts/ui-strings.mjs` and translate the new strings into pt (tu), es, fr, de and ar; `npm run check:i18n`
+- [x] 3.1 `ui/markdown.ts`: `[chat:<id>#<n>]` becomes a `.cite-chat` pill
+- [x] 3.2 New `chat/chat-citations.ts` (regex, `citedChats`, `resolve`, `turnFor`, `openCitation`) with `chat-citations.test.ts`: the citation opens the right chat at the right message
+- [x] 3.3 `turn-actions.ts`: chat pills become buttons with the chat's title that open the message; `scrollToMessage` used by them and by Ctrl+K; library footnotes read `search_project` passages
+- [x] 3.4 Run `node scripts/ui-strings.mjs` and translate the new strings into pt (tu), es, fr, de and ar; `npm run check:i18n`
 
 ## 4. Checks
 

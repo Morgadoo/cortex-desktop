@@ -1,7 +1,7 @@
 /** The search dialog (Ctrl+K): chats, messages and commands. */
 import { openSearchMode } from '../chat/searchmode';
 import { api } from '../core/api';
-import { scrollToTurn } from '../chat/turn-actions';
+import { openChatAt } from '../chat/turn-actions';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';
@@ -25,17 +25,6 @@ const PILLAR_ACTION: Record<Pillar, { label: string; icon: string; keys: string 
   code: { label: 'Code', icon: 'code', keys: 'Ctrl+Shift+3' },
   agents: { label: 'Agents', icon: 'user', keys: 'Ctrl+Shift+4' },
 };
-
-/** Opens a chat and scrolls to one of its messages once it is on screen. */
-function openAt(id: string, index: number) {
-  navigate({ kind: 'chat', id });
-  let tries = 0;
-  const attempt = () => {
-    if (scrollToTurn(index) || ++tries > 30) return;
-    setTimeout(attempt, 100);
-  };
-  setTimeout(attempt, 150);
-}
 
 export function openSearch() {
   void modal((close) => {
@@ -194,7 +183,7 @@ export function openSearch() {
               on: {
                 click: () => {
                   close();
-                  openAt(m.c.id, m.index);
+                  openChatAt(m.c.id, m.index);
                 },
               },
             },

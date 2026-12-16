@@ -19,6 +19,7 @@ import { viewCache } from './views';
 import { refreshConversations, regenerate } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
+import { citedChats, openCitation, resolveChat, type CitationTarget } from './chat-citations';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
@@ -168,6 +169,39 @@ export function scrollToTurn(index: number) {
   void target.offsetWidth;
   target.classList.add('flash');
   return true;
+}
+
+/** The turn indexes on screen for chat `id`, in order; empty while another chat is shown. */
+function turnIndexes(id: string): number[] {
+  const transcript = [...document.querySelectorAll<HTMLElement>('.transcript')].find((t) => t.dataset.chat === id);
+  return transcript ? [...transcript.querySelectorAll<HTMLElement>('.turn[data-index]')].map((t) => Number(t.dataset.index)).filter((i) => i >= 0) : [];
+}
+
+/** Opens chat `id` and scrolls to the turn that holds message `index` once it is on screen. */
+export function openChatAt(id: string, index: number, title = '') {
+  openCitation({ id, title, message: index }, { open: (chat) => navigate({ kind: 'chat', id: chat }), turnIndexes, scrollTo: (i) => void scrollToTurn(i), later: (fn, ms) => void setTimeout(fn, ms) });
+}
+
+/**
+ * Makes the answer's project chat citations ([chat:<id>#<n>], drawn as pills by the Markdown
+ * renderer) into buttons named after the chat, which open it at the cited message.
+ */
+export function linkChatCitations(el: HTMLElement, parts: Part[]) {
+  const pills = [...el.querySelectorAll<HTMLElement>('.cite-chat[data-chat]')];
+  if (!pills.length) return;
+  const known = citedChats(parts);
+  for (const pill of pills) {
+    const target: CitationTarget | null = resolveChat(pill.dataset.chat ?? '', Number(pill.dataset.message), known, state.conversations);
+    const name = target?.title || 'Chat';
+    const button = h('button', { class: 'cite cite-doc cite-chat', title: target ? `Open this message in the chat ${name}` : 'This chat is no longer available.' }, icon('chat', 12), name.length > 40 ? `${name.slice(0, 40).trim()}…` : name);
+    button.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (target) openChatAt(target.id, target.message, target.title);
+      else toast('This chat is no longer available.');
+    });
+    pill.replaceWith(button);
+  }
 }
 
 const TRANSLATE_TO = ['English', 'Português', 'Español', 'Français', 'Deutsch', 'Italiano', '日本語', '中文'];
@@ -393,6 +427,7 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   const durations = isLast ? stepDurations.get(conversation.id) : undefined;
   const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index) }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
   numberLibraryCitations(el, turn.parts);
+  linkChatCitations(el, turn.parts);
   // Opening a link the answer gave says it pointed somewhere useful: a signal in the run trace.
   el.addEventListener(
     'click',

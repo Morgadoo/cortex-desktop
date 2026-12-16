@@ -73,6 +73,8 @@ export class ChatView {
 
   constructor(private id: string) {
     this.key = `chat:${id}`;
+    // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
+    this.transcript.dataset.chat = id;
     this.scroller.append(this.sticky, h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
     this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     this.scroller.addEventListener('scroll', () => this.updateSticky());

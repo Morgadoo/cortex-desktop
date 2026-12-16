@@ -209,15 +209,16 @@ export function openSourcesPanel(sources: Source[]) {
  * number, and the passages the answer drew on are listed under it; a number jumps to its passage.
  */
 export function numberLibraryCitations(el: HTMLElement, parts: Part[]) {
-  const pills = [...el.querySelectorAll<HTMLElement>('.cite-doc:not(.cite-knowledge)')];
+  const pills = [...el.querySelectorAll<HTMLElement>('.cite-doc:not(.cite-knowledge):not(.cite-chat)')];
   if (!pills.length) return;
   // The passages each document gave, from the library searches of this reply.
   const passages = new Map<string, { library: string; text: string }>();
   for (const part of parts) {
-    if (part.kind !== 'tool' || part.name !== 'search_library' || !part.output) continue;
+    // search_project's library results carry the same fields.
+    if (part.kind !== 'tool' || (part.name !== 'search_library' && part.name !== 'search_project') || !part.output) continue;
     try {
-      const value = JSON.parse(part.output) as { passages?: { library?: string; document?: string; text?: string }[] };
-      for (const p of value.passages ?? []) {
+      const value = JSON.parse(part.output) as { passages?: { library?: string; document?: string; text?: string }[]; results?: { library?: string; document?: string; text?: string }[] };
+      for (const p of value.passages ?? value.results ?? []) {
         if (p.document && p.text && !passages.has(p.document)) passages.set(p.document, { library: p.library ?? '', text: p.text });
       }
     } catch {
