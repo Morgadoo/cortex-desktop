@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change artifact-store. Update Purpose after archive.
+Defines the one local store every artifact is kept in: the envelope manifest and content-addressed blobs on disk, unlimited versions, sealing at rest by default, and how canvases read and write through it.
 
 ## Requirements
 
