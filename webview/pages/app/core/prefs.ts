@@ -101,7 +101,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 // Preferences more than one module reads, declared once.
 
-/** Code mode: the folder new sessions work in. */
+/** The Code pillar: the folder new sessions work in. */
 export const workdir = textPref('workdir');
 
 /**

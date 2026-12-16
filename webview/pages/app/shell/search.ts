@@ -8,8 +8,8 @@ import { modal } from '../ui/overlay';
 import { openSettings } from '../settings/index';
 import { changed, navigate, state } from '../core/state';
 import { openConnections } from '../core/connections';
-import { newChat } from './nav';
-import { switchMode } from './nav';
+import { newChat, openPillar } from './nav';
+import { showAdvanced } from '../core/prefs';
 import { openArchived } from './chat-list';
 import { openWhatsNew } from './footer';
 
@@ -63,10 +63,21 @@ export function openSearch() {
     };
     const actions: { label: string; icon: string; keys?: string; run: () => void }[] = [
       { label: 'New chat', icon: 'plus', keys: 'Ctrl+N', run: newChat },
-      { label: 'Switch to Work', icon: 'chat', keys: 'Ctrl+Shift+1', run: () => switchMode('work') },
-      { label: 'Switch to Code', icon: 'terminal', keys: 'Ctrl+Shift+2', run: () => switchMode('code') },
-      { label: 'Switch to Agents', icon: 'sparkle', keys: 'Ctrl+Shift+3', run: () => switchMode('agents') },
+      // The pillars (`core/pillars.ts`); R2.7 decides when Code is offered.
+      { label: 'Chat', icon: 'chat', keys: 'Ctrl+Shift+1', run: () => openPillar('chat') },
+      { label: 'Projects', icon: 'folder', keys: 'Ctrl+Shift+2', run: () => openPillar('projects') },
+      { label: 'Code', icon: 'code', keys: 'Ctrl+Shift+3', run: () => openPillar('code') },
+      { label: 'Agents', icon: 'user', keys: 'Ctrl+Shift+4', run: () => openPillar('agents') },
+      {
+        label: showAdvanced.get() ? 'Hide advanced options' : 'Show advanced options',
+        icon: 'settings',
+        run: () => {
+          showAdvanced.set(!showAdvanced.get());
+          changed();
+        },
+      },
       { label: 'Skills', icon: 'skill', run: () => navigate({ kind: 'page', page: 'skills' }) },
+      { label: 'Library', icon: 'library', run: () => navigate({ kind: 'page', page: 'knowledge' }) },
       { label: 'Knowledge', icon: 'book', run: () => navigate({ kind: 'page', page: 'knowledge' }) },
       { label: 'Connections', icon: 'plug', run: () => openConnections() },
       { label: 'Web search engine', icon: 'globe', run: () => openConnections('web-search') },
@@ -149,7 +160,6 @@ export function openSearch() {
               on: {
                 click: () => {
                   close();
-                  state.mode = 'agents';
                   navigate({ kind: 'home', agentId: a.id });
                 },
               },

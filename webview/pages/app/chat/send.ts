@@ -35,7 +35,7 @@ export async function send(text: string, conversationId: string | null, images: 
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
   const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
-  let workdir = !conversationId && state.mode === 'code' ? state.workdir : null;
+  let workdir = !conversationId && state.view.kind === 'home' && state.view.code ? state.workdir : null;
   // A new Code session can work in its own git worktree, on a branch of its own.
   if (workdir && worktreeNext()) {
     try {

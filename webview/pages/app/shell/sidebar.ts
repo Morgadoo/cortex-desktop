@@ -1,14 +1,20 @@
-/** The sidebar: navigation, context pages, agents, conversation links and the app menu. */
+/**
+ * The sidebar: the fixed navigation by pillars (Chat, Projects, Code, Agents), the list of the
+ * pillar in use, the hubs (Library, Connections) and Settings at its foot, and the app menu.
+ * What it shows under which conditions is decided in `core/pillars.ts`.
+ */
 import { popover } from '../ui/overlay';
-import { openInstructions } from '../pages/instructions';
 import { newAgent, orgOrder } from '../pages/agents';
 import { agentName, avatar } from '../pages/agent-list';
 import { back, forward, type Page } from '../core/state';
+import { isLibraryPage, navEntries, type BottomEntry, type Pillar } from '../core/pillars';
+import { programmer, showAdvanced } from '../core/prefs';
+import { menuKey } from '../ui/menu-keys';
 import { call, shown } from '../core/call';
 import { openWhatsNew, renderFooter } from './footer';
 import { renderConversations } from './chat-list';
 import { renderProjects } from './projects';
-import { newChat, sidebar } from './nav';
+import { newChat, openPillar, sidebar } from './nav';
 import { openSearchMode } from '../chat/searchmode';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -21,19 +27,37 @@ import { conversationLink, sectionHeading } from './nav';
 // ---------------------------------------------------------------------------------------------
 // Sidebar
 
-function navItem(ic: string, label: string, active: boolean, onClick: () => void, extra?: HTMLElement | null): HTMLElement {
-  return h('button', { class: `nav-link${active ? ' active' : ''}`, on: { click: onClick } }, icon(ic, 18), h('span', { class: 'nav-label' }, label), extra ?? null);
+/** `nav` names the entry, so the focus finds it again after the sidebar is redrawn. */
+function navItem(ic: string, label: string, active: boolean, onClick: () => void, nav?: string): HTMLElement {
+  return h('button', { class: `nav-link${active ? ' active' : ''}`, 'aria-current': active ? 'page' : undefined, 'data-nav': nav, on: { click: onClick } }, icon(ic, 18), h('span', { class: 'nav-label' }, label));
 }
 
-const CONTEXT_PAGES: { page: Page; label: string; preview?: boolean }[] = [
-  { page: 'skills', label: 'Skills' },
-  { page: 'agents', label: 'Agents' },
-  { page: 'knowledge', label: 'Knowledge' },
-  { page: 'connections', label: 'Connections' },
-  { page: 'libraries', label: 'Libraries' },
-  { page: 'workflows', label: 'Workflows' },
-  { page: 'resources', label: 'Resources' },
-];
+const PILLAR_ENTRY: Record<Pillar, { icon: string; label: string }> = {
+  chat: { icon: 'chat', label: 'Chat' },
+  projects: { icon: 'folder', label: 'Projects' },
+  code: { icon: 'code', label: 'Code' },
+  agents: { icon: 'user', label: 'Agents' },
+};
+
+const BOTTOM_ENTRY: Record<BottomEntry, { icon: string; label: string; open: () => void }> = {
+  library: { icon: 'library', label: 'Library', open: () => navigate({ kind: 'page', page: 'knowledge' }) },
+  connections: { icon: 'plug', label: 'Connections', open: () => openConnections() },
+  settings: { icon: 'settings', label: 'Settings', open: () => void openSettings() },
+};
+
+/**
+ * ↑/↓/Home/End move between the navigation's entries (both lists, as one), as in a menu; Tab
+ * still moves in and out. Escape and ←/→ are left to the page.
+ */
+function navKeys(e: KeyboardEvent) {
+  const entries = [...sidebar.querySelectorAll<HTMLElement>('[data-nav]')];
+  const index = entries.indexOf(document.activeElement as HTMLElement);
+  if (index < 0 || e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;
+  const action = menuKey(e.key, { index, count: entries.length, inSub: false, onSub: false, inText: false });
+  if (action?.kind !== 'move') return;
+  e.preventDefault();
+  entries[action.index]?.focus();
+}
 
 /** The app menu at the top left (Vibe's hamburger menu): the app's own actions in one place. */
 function openAppMenu(anchor: HTMLElement) {
@@ -75,6 +99,13 @@ function openAppMenu(anchor: HTMLElement) {
 }
 
 export function renderSidebar() {
+  // The sidebar is drawn anew on each change: an entry chosen from the keyboard keeps the focus.
+  const focused = document.activeElement instanceof HTMLElement && sidebar.contains(document.activeElement) ? (document.activeElement.dataset.nav ?? null) : null;
+  draw();
+  if (focused && !sidebar.contains(document.activeElement)) sidebar.querySelector<HTMLElement>(`[data-nav="${focused}"]`)?.focus();
+}
+
+function draw() {
   document.body.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
   const v = state.view;
   const isPage = (page: Page) => v.kind === 'page' && v.page === page;
@@ -101,78 +132,37 @@ export function renderSidebar() {
     h('span', { class: 'spacer' }),
     h('button', { class: 'icon-btn', title: 'Search conversations (Ctrl+K)', on: { click: openSearch } }, icon('search', 18))
   );
+
+  const entries = navEntries({ advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: state.conversations.filter((c) => c.workdir).length }, state.pillar);
+  // A pillar is the current place unless a page outside the pillars (Library's, Connections) is shown.
+  const outside = isLibraryPage(v) || isPage('connections');
+  const pillarActive = (p: Pillar) => !outside && state.pillar === p;
+  const bottomActive: Record<BottomEntry, boolean> = { library: isLibraryPage(v), connections: isPage('connections'), settings: false };
+  const nav = h('nav', { class: 'nav sidebar-nav', 'aria-label': 'Main navigation', on: { keydown: navKeys } });
+  const hubs = h('nav', { class: 'nav sidebar-hubs', 'aria-label': 'Places', on: { keydown: navKeys } });
+
   if (state.sidebarCollapsed) {
-    clear(sidebar, top, h('button', { class: 'icon-btn', title: 'New chat', on: { click: newChat } }, icon('plus', 18)));
+    const iconEntry = (ic: string, label: string, active: boolean, run: () => void, key: string) =>
+      h('button', { class: `icon-btn${active ? ' active' : ''}`, title: label, 'aria-label': label, 'aria-current': active ? 'page' : undefined, 'data-nav': key, on: { click: run } }, icon(ic, 18));
+    nav.append(iconEntry('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => iconEntry(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p)));
+    hubs.append(...entries.bottom.map((b) => iconEntry(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b)));
+    clear(sidebar, top, nav, h('span', { class: 'spacer' }), hubs);
     return;
   }
 
-  const modes = h(
-    'div',
-    { class: 'mode-switch' },
-    (['work', 'code', 'agents'] as const).map((mode) =>
-      h(
-        'button',
-        {
-          class: state.mode === mode ? 'active' : '',
-          on: {
-            click: () => {
-              state.mode = mode;
-              navigate(mode === 'agents' ? { kind: 'page', page: 'agents' } : { kind: 'home' });
-            },
-          },
-        },
-        mode === 'work' ? 'Work' : mode === 'code' ? 'Code' : 'Agents'
-      )
-    )
-  );
+  nav.append(navItem('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => navItem(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p)));
+  hubs.append(...entries.bottom.map((b) => navItem(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b)));
 
-  const nav = h('div', { class: 'nav' });
-  if (state.mode === 'agents') {
-    nav.append(
-      navItem('plus', 'New agent', false, () => void newAgent()),
-      navItem('apps', 'All agents', isPage('agents'), () => navigate({ kind: 'page', page: 'agents' })),
-      navItem('clock', 'Scheduled', isPage('scheduled'), () => navigate({ kind: 'page', page: 'scheduled' }))
-    );
-    const scroll = h('div', { class: 'sidebar-scroll' }, nav, renderAgents());
-    clear(sidebar, top, modes, scroll, renderFooter());
-    return;
-  }
-  nav.append(navItem('plus', state.mode === 'code' ? 'New Session' : 'New Chat', v.kind === 'home', newChat));
-  if (state.mode === 'work') {
-    nav.append(navItem('apps', 'Apps', isPage('apps'), () => navigate({ kind: 'page', page: 'apps' }), h('span', { class: 'badge' }, 'Preview')));
-  }
-  const contextActive = CONTEXT_PAGES.some((c) => isPage(c.page));
-  nav.append(
-    navItem('context', 'Context', contextActive && !state.contextOpen, () => {
-      state.contextOpen = !state.contextOpen;
-      changed();
-    })
-  );
-  // Code mode's way to Ligações, the tools a session can plug in (MCP servers and the rest).
-  if (state.mode === 'code') nav.append(navItem('plug', 'Connections', isPage('connections'), () => openConnections()));
-  if (state.contextOpen || contextActive) {
-    const sub = h('div', { class: 'subnav' });
-    for (const c of CONTEXT_PAGES) {
-      sub.append(
-        h(
-          'button',
-          { class: `nav-link sub${isPage(c.page) ? ' active' : ''}`, on: { click: () => navigate({ kind: 'page', page: c.page }) } },
-          h('span', { class: 'nav-label' }, c.label),
-          c.preview ? h('span', { class: 'badge' }, 'Preview') : null
-        )
-      );
-    }
-    sub.append(h('button', { class: 'nav-link sub', on: { click: () => void openInstructions() } }, h('span', { class: 'nav-label' }, 'Instructions')));
-    nav.append(sub);
-  }
-  if (state.mode === 'work') nav.append(navItem('clock', 'Scheduled', isPage('scheduled'), () => navigate({ kind: 'page', page: 'scheduled' })));
-
-  const scroll = h('div', { class: 'sidebar-scroll' }, nav, renderProjects(), renderConversations());
-  clear(sidebar, top, modes, scroll, renderFooter());
+  const list = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderConversations('sessions') : state.pillar === 'agents' ? renderAgents(isPage('scheduled')) : renderConversations('chats');
+  const scroll = h('div', { class: 'sidebar-scroll' }, list);
+  clear(sidebar, top, nav, scroll, hubs, renderFooter());
 }
 
-function renderAgents(): HTMLElement {
-  const section = h('div', { class: 'sidebar-section' }, sectionHeading('Agents'));
+/** The Agents pillar's list: the agents in their organisation, each with its latest runs, and Scheduled. */
+function renderAgents(scheduledActive: boolean): HTMLElement {
+  const add = h('button', { class: 'icon-btn tiny', title: 'New agent', on: { click: () => void newAgent() } }, icon('plus', 15));
+  const section = h('div', { class: 'sidebar-section' }, sectionHeading('Agents', add));
+  section.append(navItem('clock', 'Scheduled', scheduledActive, () => navigate({ kind: 'page', page: 'scheduled' })));
   if (!state.agents.length) section.append(h('p', { class: 'sidebar-empty' }, 'No agents yet'));
   for (const agent of orgOrder(state.agents)) {
     const active = (state.view.kind === 'agent' && state.view.id === agent.id) || (state.view.kind === 'home' && state.view.agentId === agent.id);

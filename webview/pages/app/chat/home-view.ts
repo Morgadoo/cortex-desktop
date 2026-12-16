@@ -1,4 +1,4 @@
-/** The home screen: greeting, suggestions, the connect banner and the folder for code mode. */
+/** The home screen: greeting, suggestions, the connect banner and the folder for a Code session. */
 import { api } from '../core/api';
 import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
@@ -47,9 +47,11 @@ export class HomeView {
   readonly key: string;
   constructor(
     private projectId: string | null,
-    private agentId: string | null = null
+    private agentId: string | null = null,
+    /** The Code pillar's new session: pick the folder it works in. */
+    private code = false
   ) {
-    this.key = `home:${projectId ?? ''}:${agentId ?? ''}:${state.mode}`;
+    this.key = `home:${projectId ?? ''}:${agentId ?? ''}:${code ? 'code' : ''}`;
     this.build();
   }
 
@@ -57,7 +59,7 @@ export class HomeView {
     this.noModels = state.models.length === 0;
     const project = state.projects.find((p) => p.id === this.projectId);
     const agent = state.agents.find((a) => a.id === this.agentId);
-    const code = state.mode === 'code' && !agent;
+    const code = this.code && !agent;
     const title = code
       ? h(
           'h1',
@@ -104,7 +106,7 @@ export class HomeView {
               'div',
               { class: 'composer-banner connect' },
               h('span', { class: 'banner-app' }, BANNER_APPS[new Date().getMinutes() % BANNER_APPS.length]),
-              h('span', { class: 'grow' }, 'Work mode is better with your apps connected'),
+              h('span', { class: 'grow' }, 'Chats are better with your apps connected'),
               button({ variant: 'link', label: 'Connect', class: 'strong', onClick: () => openConnections() }),
               dismiss
             )

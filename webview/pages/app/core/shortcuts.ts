@@ -10,7 +10,8 @@ export type ShortcutAction =
   | 'searchAll'
   | 'newChat'
   | 'sidebar'
-  | 'work'
+  | 'chat'
+  | 'projects'
   | 'code'
   | 'agents'
   | 'promptHistory'
@@ -33,9 +34,11 @@ export const SHORTCUTS: { action: ShortcutAction; label: string; fallback: strin
   { action: 'newChat', label: 'New chat', fallback: 'Mod+N' },
   { action: 'sidebar', label: 'Show or hide the sidebar', fallback: 'Mod+B' },
   { action: 'settings', label: 'Settings', fallback: 'Mod+,' },
-  { action: 'work', label: 'Work', fallback: 'Mod+Shift+1' },
-  { action: 'code', label: 'Code', fallback: 'Mod+Shift+2' },
-  { action: 'agents', label: 'Agents', fallback: 'Mod+Shift+3' },
+  // The pillars, in their order (`core/pillars.ts`); each action is named after its pillar.
+  { action: 'chat', label: 'Chat', fallback: 'Mod+Shift+1' },
+  { action: 'projects', label: 'Projects', fallback: 'Mod+Shift+2' },
+  { action: 'code', label: 'Code', fallback: 'Mod+Shift+3' },
+  { action: 'agents', label: 'Agents', fallback: 'Mod+Shift+4' },
   { action: 'promptHistory', label: 'Search earlier prompts (in the message box)', fallback: 'Mod+R' },
   { action: 'toggleSteps', label: 'Fold or unfold every activity group', fallback: 'Mod+O' },
   { action: 'cycleMode', label: 'Next approval mode (in the message box)', fallback: 'Shift+Tab' },

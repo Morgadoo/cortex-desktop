@@ -1,4 +1,4 @@
-/** Agents mode: the workforce overview, an agent's page, and the agent editor. */
+/** The Agents pillar: the workforce overview, an agent's page, and the agent editor. */
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';

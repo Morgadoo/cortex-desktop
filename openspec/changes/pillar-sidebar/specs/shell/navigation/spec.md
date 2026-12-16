@@ -1,0 +1,77 @@
+# Spec Delta: shell/navigation
+
+## Purpose
+
+Defines the sidebar's navigation by pillars: which entries it shows and when, what each pillar shows, how the selected pillar follows what is on screen, where the former "Context" items live, and how the navigation answers the keyboard.
+
+## ADDED Requirements
+
+### Requirement: The sidebar shows pillars and hubs, not modes
+The sidebar SHALL show a fixed navigation: New Chat, then the pillars Chat, Projects, Code and Agents in that order, and at its bottom Library, Connections and Settings. The navigation SHALL NOT change with the pillar in use, and the sidebar SHALL NOT offer Work/Code/Agents tabs, a "Context" submenu or "Apps" as a navigation entry.
+
+#### Scenario: Fresh install
+- **WHEN** a new profile opens the app with advanced options off, "I'm a programmer" off and no Code session
+- **THEN** the sidebar shows New Chat, Chat, Projects and Agents, and at its bottom Library, Connections and Settings, and no Code entry
+
+#### Scenario: Switching pillars keeps the navigation
+- **WHEN** the user goes from Chat to Agents
+- **THEN** the same navigation entries stay in place and only the list under them changes
+
+### Requirement: The Code entry shows under one condition
+The sidebar SHALL show the Code entry when advanced options are on, or "I'm a programmer" is on, or at least one Code session exists, and also while Code is the pillar in use. The Code pillar SHALL work whether or not its entry is shown.
+
+#### Scenario: Advanced options on
+- **WHEN** the user turns on "Show advanced options"
+- **THEN** the Code entry appears between Projects and Agents
+
+#### Scenario: A programmer
+- **WHEN** the user turned on "I'm a programmer" in the welcome
+- **THEN** the Code entry is shown
+
+#### Scenario: A Code session exists
+- **WHEN** a chat with a working folder exists, with advanced options and "I'm a programmer" off
+- **THEN** the Code entry is shown
+
+#### Scenario: Reaching Code with its entry hidden
+- **WHEN** the entry is hidden and the user presses the Code shortcut
+- **THEN** the Code home opens and the Code entry shows, selected, while it is in use
+
+### Requirement: Each pillar shows its own list
+Choosing a pillar SHALL open its page and show its list under the navigation: Chat opens a new chat and lists the chats outside projects, agents and Code; Projects opens the list of projects and lists the projects with their chats; Code opens a new Code session and lists the Code sessions; Agents opens the agents page and lists the agents with their latest runs and Scheduled.
+
+#### Scenario: Projects
+- **WHEN** the user chooses Projects
+- **THEN** a page lists the projects with a "New project" action, and the sidebar lists the projects with their chats
+
+#### Scenario: Agents
+- **WHEN** the user chooses Agents
+- **THEN** the agents page opens, and the sidebar lists the agents with their latest runs and an entry to Scheduled
+
+### Requirement: The pillar follows what is on screen
+Opening a chat, a new chat, an agent or a page that belongs to a pillar SHALL select that pillar: a chat with a working folder belongs to Code, an agent's chat to Agents, a project's chat to Projects, any other chat to Chat. Pages outside the pillars (Library's pages, Connections) SHALL keep the pillar and list the user came from.
+
+#### Scenario: Opening a Code chat from search
+- **WHEN** the user is in Chat and opens a Code session from Ctrl+K
+- **THEN** the sidebar selects Code and lists the Code sessions
+
+#### Scenario: Opening Connections
+- **WHEN** the user is in Projects and opens Connections
+- **THEN** the sidebar keeps listing the projects and marks Connections as the current place
+
+### Requirement: Library holds the former Context items
+The Library entry SHALL open the Knowledge page, and every Library page (Knowledge, Skills, Libraries, Workflows, Resources, Apps) SHALL show tabs to the others and to Instructions.
+
+#### Scenario: Reaching Skills
+- **WHEN** the user chooses Library and then the Skills tab
+- **THEN** the Skills page opens with the Library tabs above it and Library marked as the current place
+
+### Requirement: The navigation works from the keyboard
+↑ and ↓ SHALL move the focus between the navigation's entries (Home and End to the first and last), the entry of the current place SHALL be marked as current for assistive technology, and Ctrl+Shift+1 to 4 (Cmd on macOS, rebindable) SHALL open Chat, Projects, Code and Agents. The command palette (Ctrl+K) SHALL offer the four pillars and a switch for advanced options.
+
+#### Scenario: Arrow keys
+- **WHEN** the focus is on Chat and the user presses ↓ twice
+- **THEN** the focus is on the entry two below Chat
+
+#### Scenario: Shortcut
+- **WHEN** the user presses Ctrl+Shift+4
+- **THEN** the Agents pillar opens
