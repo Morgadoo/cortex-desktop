@@ -44,8 +44,10 @@ export interface Command {
   group: CommandGroup;
   /** The button's name, with its shortcut, as its tooltip and accessible name. */
   title: string;
-  /** What the button shows: a few characters, or an icon name for the page's icon set. */
+  /** What the button shows: a few characters, unless it has an icon. */
   text: string;
+  /** An icon of the page's set (`ui/icons.ts`), shown instead of `text`. */
+  icon?: string;
   /** Runs it; `href` is the link address for `link` ('' removes the link). */
   run: (editor: Editor, href?: string) => boolean;
   /** Whether the selection already has it (the button shows pressed). */
@@ -56,8 +58,8 @@ export interface Command {
 const chain = (editor: Editor) => (editor.isEditable && editor.options.element ? editor.chain().focus() : editor.chain());
 
 export const COMMANDS: Command[] = [
-  { id: 'undo', group: 'history', title: 'Undo (Ctrl+Z)', text: '↶', run: (e) => chain(e).undo().run() },
-  { id: 'redo', group: 'history', title: 'Redo (Ctrl+Shift+Z)', text: '↷', run: (e) => chain(e).redo().run() },
+  { id: 'undo', group: 'history', title: 'Undo (Ctrl+Z)', text: '↶', icon: 'undo', run: (e) => chain(e).undo().run() },
+  { id: 'redo', group: 'history', title: 'Redo (Ctrl+Shift+Z)', text: '↷', icon: 'redo', run: (e) => chain(e).redo().run() },
   { id: 'h1', group: 'heading', title: 'Heading 1', text: 'H1', run: (e) => chain(e).toggleHeading({ level: 1 }).run(), active: (e) => e.isActive('heading', { level: 1 }) },
   { id: 'h2', group: 'heading', title: 'Heading 2', text: 'H2', run: (e) => chain(e).toggleHeading({ level: 2 }).run(), active: (e) => e.isActive('heading', { level: 2 }) },
   { id: 'h3', group: 'heading', title: 'Heading 3', text: 'H3', run: (e) => chain(e).toggleHeading({ level: 3 }).run(), active: (e) => e.isActive('heading', { level: 3 }) },
@@ -70,6 +72,7 @@ export const COMMANDS: Command[] = [
     group: 'inline',
     title: 'Link (Ctrl+K)',
     text: '🔗',
+    icon: 'link',
     run: (e, href = '') => {
       // A link covers the whole link under the cursor, or the selection; with no selection, the address itself becomes the text.
       const c = chain(e).extendMarkRange('link');
@@ -79,18 +82,18 @@ export const COMMANDS: Command[] = [
     },
     active: (e) => e.isActive('link'),
   },
-  { id: 'bullet', group: 'block', title: 'Bulleted list', text: '•', run: (e) => chain(e).toggleBulletList().run(), active: (e) => e.isActive('bulletList') },
-  { id: 'number', group: 'block', title: 'Numbered list', text: '1.', run: (e) => chain(e).toggleOrderedList().run(), active: (e) => e.isActive('orderedList') },
-  { id: 'task', group: 'block', title: 'Checklist', text: '☐', run: (e) => chain(e).toggleTaskList().run(), active: (e) => e.isActive('taskList') },
-  { id: 'quote', group: 'block', title: 'Quote', text: '❝', run: (e) => chain(e).toggleBlockquote().run(), active: (e) => e.isActive('blockquote') },
+  { id: 'bullet', group: 'block', title: 'Bulleted list', text: '•', icon: 'list', run: (e) => chain(e).toggleBulletList().run(), active: (e) => e.isActive('bulletList') },
+  { id: 'number', group: 'block', title: 'Numbered list', text: '1.', icon: 'listOrdered', run: (e) => chain(e).toggleOrderedList().run(), active: (e) => e.isActive('orderedList') },
+  { id: 'task', group: 'block', title: 'Checklist', text: '☐', icon: 'checklist', run: (e) => chain(e).toggleTaskList().run(), active: (e) => e.isActive('taskList') },
+  { id: 'quote', group: 'block', title: 'Quote', text: '❝', icon: 'quote', run: (e) => chain(e).toggleBlockquote().run(), active: (e) => e.isActive('blockquote') },
   { id: 'codeblock', group: 'block', title: 'Code block', text: '{ }', run: (e) => chain(e).toggleCodeBlock().run(), active: (e) => e.isActive('codeBlock') },
-  { id: 'table', group: 'insert', title: 'Table', text: '▦', run: (e) => chain(e).insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run() },
-  { id: 'rule', group: 'insert', title: 'Horizontal line', text: '―', run: (e) => chain(e).setHorizontalRule().run() },
-  { id: 'add-row', group: 'table', title: 'Add a row', text: '+ ▤', run: (e) => chain(e).addRowAfter().run() },
-  { id: 'add-column', group: 'table', title: 'Add a column', text: '+ ▥', run: (e) => chain(e).addColumnAfter().run() },
-  { id: 'delete-row', group: 'table', title: 'Delete the row', text: '− ▤', run: (e) => chain(e).deleteRow().run() },
-  { id: 'delete-column', group: 'table', title: 'Delete the column', text: '− ▥', run: (e) => chain(e).deleteColumn().run() },
-  { id: 'delete-table', group: 'table', title: 'Delete the table', text: '✕ ▦', run: (e) => chain(e).deleteTable().run() },
+  { id: 'table', group: 'insert', title: 'Table', text: '▦', icon: 'table', run: (e) => chain(e).insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run() },
+  { id: 'rule', group: 'insert', title: 'Horizontal line', text: '―', icon: 'rule', run: (e) => chain(e).setHorizontalRule().run() },
+  { id: 'add-row', group: 'table', title: 'Add a row', text: '+ ▤', icon: 'rowAdd', run: (e) => chain(e).addRowAfter().run() },
+  { id: 'add-column', group: 'table', title: 'Add a column', text: '+ ▥', icon: 'columnAdd', run: (e) => chain(e).addColumnAfter().run() },
+  { id: 'delete-row', group: 'table', title: 'Delete the row', text: '− ▤', icon: 'rowDelete', run: (e) => chain(e).deleteRow().run() },
+  { id: 'delete-column', group: 'table', title: 'Delete the column', text: '− ▥', icon: 'columnDelete', run: (e) => chain(e).deleteColumn().run() },
+  { id: 'delete-table', group: 'table', title: 'Delete the table', text: '✕ ▦', icon: 'trash', run: (e) => chain(e).deleteTable().run() },
 ];
 
 /** The command `id`. */

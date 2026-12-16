@@ -23,3 +23,4 @@
 .doc-link-box .dialog-actions { margin: 0; }
 .artifact-version.editing { cursor: default; }
 .artifact-version.editing:hover { background: none; color: var(--text-secondary); }
+.doc-tool svg { display: block; margin: auto; }

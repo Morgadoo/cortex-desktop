@@ -49,6 +49,9 @@ body{font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
 .ProseMirror th>p,.ProseMirror td>p{margin:0}
 .ProseMirror .selectedCell:after{content:"";position:absolute;inset:0;background:var(--accent,#4f8cff);opacity:.15;pointer-events:none}
 .ProseMirror ::selection{background:color-mix(in srgb,var(--accent,#4f8cff) 30%,transparent)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text,#888) 22%,transparent);border-radius:5px}
 `;
 
 let editor: Editor | null = null;

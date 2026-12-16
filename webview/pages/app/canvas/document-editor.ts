@@ -9,10 +9,11 @@
  * again and nothing typed is lost.
  */
 import { h } from '../ui/h';
+import { icon } from '../ui/icons';
 import { popover, toast } from '../ui/overlay';
 import { button } from '../ui/ui';
 import { appUrl } from './app-files';
-import { COMMANDS, type CommandId } from './editor/commands';
+import { type Command, COMMANDS, type CommandId } from './editor/commands';
 import type { DocumentDraft } from './editor/draft';
 import { type FromFrame, fromFrame, safeHref, type Theme, type ToFrame } from './editor/protocol';
 import { pageTheme } from './diagrams';
@@ -69,8 +70,9 @@ export interface EditorOptions {
 }
 
 /** A toolbar button from the command table; it keeps the selection in the frame. */
-function toolButton(id: CommandId, title: string, text: string, run: () => void): HTMLButtonElement {
-  const el = h('button', { type: 'button', class: `md-btn doc-tool doc-tool-${id}`, title, 'aria-label': title, 'aria-pressed': 'false' }, h('span', { class: 'no-translate' }, text));
+function toolButton(c: Command, run: () => void): HTMLButtonElement {
+  const face = c.icon ? icon(c.icon, 16) : h('span', { class: 'no-translate' }, c.text);
+  const el = h('button', { type: 'button', class: `md-btn doc-tool doc-tool-${c.id}`, title: c.title, 'aria-label': c.title, 'aria-pressed': 'false' }, face);
   el.addEventListener('mousedown', (e) => e.preventDefault());
   el.addEventListener('click', run);
   return el;
@@ -126,7 +128,7 @@ export function documentEditor(opts: EditorOptions): DocumentEditor {
   const buttons = new Map<CommandId, HTMLButtonElement>();
   const groups = new Map<string, HTMLElement>();
   for (const c of COMMANDS) {
-    const el = toolButton(c.id, c.title, c.text, () => (c.id === 'link' ? askLink() : send({ type: 'command', id: c.id })));
+    const el = toolButton(c, () => (c.id === 'link' ? askLink() : send({ type: 'command', id: c.id })));
     buttons.set(c.id, el);
     let group = groups.get(c.group);
     if (!group) {
