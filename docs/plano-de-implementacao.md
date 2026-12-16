@@ -21,9 +21,9 @@
 
 | Fase | Objetivo numa linha | Depende de | Pacotes | Estado |
 |---|---|---|---|---|
-| Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[~]` |
-| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[~]` |
-| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[ ]` |
+| Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` |
+| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[~]` |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 19 | `[ ]` |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 12 | `[ ]` |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 8 | `[ ]` |
@@ -68,9 +68,9 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 
 | ID | O quê | Onde | Estado |
 |---|---|---|---|
-| P1 | Relatórios de análise 00–10, visão canónica e decisões | PR #15, branch `docs/analise-2026-12` | `[~]` à espera de fusão |
-| P2 | Configuração do OpenSpec | PR #16, branch `chore/openspec` | `[~]` à espera de fusão |
-| P3 | Medições dos modelos locais no PC do dono (decisão A8) | [05 §9, ponto 6](reports/05-modelos-locais.md) | `[~]` em curso |
+| P1 | Relatórios de análise 00–10, visão canónica e decisões | PR #15 | `[x]` |
+| P2 | Configuração do OpenSpec | PR #16 | `[x]` |
+| P3 | Medições dos modelos locais no PC do dono (decisão A8) | [05 §5.4](reports/05-modelos-locais.md), PR #24 | `[x]` |
 
 ---
 
@@ -88,18 +88,18 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 
 | ID · nome | Entrega | Módulos principais | Origem | Tam. | Verificação | Est. |
 |---|---|---|---|---|---|---|
-| R0.1 `opaque-menus` | Menus, diálogos e painéis com opacidade ≥ 96 % | `webview/styles/app/ui/frosted-panels-see.css` | 03 §7.1; 04 Q1 | S | Capturas dos menus nos dois temas | `[~]` |
-| R0.2 `light-theme-contrast` | Texto atenuado do tema claro em `#6b675f` | `webview/static/styles/tokens.css` | 04 Q6 | S | Captura no tema claro; contraste AA | `[~]` |
-| R0.3 `quick-ask-shortcut` | Atalho por defeito Ctrl+Alt+Espaço; sem migração do valor antigo | `src-tauri/src/quick_ask/` | 03 §5 n.º 3 | S | Ctrl+L livre noutra app; o novo atalho abre a janela | `[~]` |
-| R0.4 `quick-ask-placeholder` | Texto da janela de pergunta rápida traduzido, sem vestígio do Lumo | `src-tauri/src/quick_ask/`, `src-tauri/i18n/*.json` | 00 §11 n.º 10 | S | Abrir a janela em pt-PT | `[~]` |
-| R0.5 `untranslated-strings` | As frases que ficavam em inglês passam pelo tradutor; "tu" em toda a interface | `scripts/ui-strings.mjs`, `src-tauri/i18n/*.json`, `webview/pages/app/chat/composer/` | 03 §5 n.º 4; 04 Q3–Q5 | S | `npm run check:i18n`; teste Rust das 5 línguas | `[~]` |
-| R0.6 `decode-folder-names` | Descodificar nome e caminho da pasta; recusar `.git` | `webview/pages/app/chat/home-view.ts`, `webview/pages/app/chat/send.ts` | 03 §5 n.º 5 | S | Pasta com espaços mostra o nome certo; `.git` é recusada | `[~]` |
-| R0.7 `confirm-folder-access` | Confirmação antes de uma pasta ganhar acesso permanente | `webview/pages/app/chat/home-view.ts` | 03 §5 n.º 5; 00 §4.3 | S | O diálogo aparece; cancelar não grava nada | `[~]` |
-| R0.8 `hide-think-and-approval-pill` | "Pensar" só quando o modelo suporta; pílula de aprovação fora do Chat | `webview/pages/app/chat/composer/composer.ts`, `pickers.ts` | 03 §5 n.º 12–13; 04 Q2 | S | Modelo sem raciocínio não mostra "Pensar"; o Chat não mostra a pílula | `[~]` |
-| R0.9 `projects-share-chats-default` | Projetos novos partilham chats por defeito | `webview/pages/app/shell/projects.ts`, `src-tauri/crates/cortex-store/` | 00 §11 n.º 6; C2 | S | Criar projeto: partilha ligada | `[~]` |
-| R0.10 `advanced-options-pref` | Preferência "Mostrar opções avançadas", desligada para todos; esconde tokens e Depuração | `webview/pages/app/core/prefs.ts`, `webview/pages/app/chat/chat-view.ts` | 03 §6; 00 §11 n.º 3 | S | Desligada: sem tokens nem Depuração; ligada: voltam | `[~]` |
-| R0.11 `default-tts-model` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) | `src-tauri/src/chat/multimedia/audio.rs` | 06 §9.1 f0; A2 | S | Teste do valor por defeito; "ler em voz alta" funciona | `[~]` |
-| R0.12 `neutral-email-default` | Ligação de Email sem Proton Mail Bridge por defeito | `webview/pages/app/pages/email-setup.ts` | 03 §5 n.º 16 | S | Abrir a configuração de Email: valor neutro | `[~]` |
+| R0.1 `opaque-menus` | Menus, diálogos e painéis com opacidade ≥ 96 % | `webview/styles/app/ui/frosted-panels-see.css` | 03 §7.1; 04 Q1 | S | Capturas dos menus nos dois temas | `[x]` |
+| R0.2 `light-theme-contrast` | Texto atenuado do tema claro em `#6b675f` | `webview/static/styles/tokens.css` | 04 Q6 | S | Captura no tema claro; contraste AA | `[x]` |
+| R0.3 `quick-ask-shortcut` | Atalho por defeito Ctrl+Alt+Espaço; sem migração do valor antigo | `src-tauri/src/quick_ask/` | 03 §5 n.º 3 | S | Ctrl+L livre noutra app; o novo atalho abre a janela | `[x]` |
+| R0.4 `quick-ask-placeholder` | Texto da janela de pergunta rápida traduzido, sem vestígio do Lumo | `src-tauri/src/quick_ask/`, `src-tauri/i18n/*.json` | 00 §11 n.º 10 | S | Abrir a janela em pt-PT | `[x]` |
+| R0.5 `untranslated-strings` | As frases que ficavam em inglês passam pelo tradutor; "tu" em toda a interface | `scripts/ui-strings.mjs`, `src-tauri/i18n/*.json`, `webview/pages/app/chat/composer/` | 03 §5 n.º 4; 04 Q3–Q5 | S | `npm run check:i18n`; teste Rust das 5 línguas | `[x]` |
+| R0.6 `decode-folder-names` | Descodificar nome e caminho da pasta; recusar `.git` | `webview/pages/app/chat/home-view.ts`, `webview/pages/app/chat/send.ts` | 03 §5 n.º 5 | S | Pasta com espaços mostra o nome certo; `.git` é recusada | `[x]` |
+| R0.7 `confirm-folder-access` | Confirmação antes de uma pasta ganhar acesso permanente | `webview/pages/app/chat/home-view.ts` | 03 §5 n.º 5; 00 §4.3 | S | O diálogo aparece; cancelar não grava nada | `[x]` |
+| R0.8 `hide-think-and-approval-pill` | "Pensar" só quando o modelo suporta; pílula de aprovação fora do Chat | `webview/pages/app/chat/composer/composer.ts`, `pickers.ts` | 03 §5 n.º 12–13; 04 Q2 | S | Modelo sem raciocínio não mostra "Pensar"; o Chat não mostra a pílula | `[x]` |
+| R0.9 `projects-share-chats-default` | Projetos novos partilham chats por defeito | `webview/pages/app/shell/projects.ts`, `src-tauri/crates/cortex-store/` | 00 §11 n.º 6; C2 | S | Criar projeto: partilha ligada | `[x]` |
+| R0.10 `advanced-options-pref` | Preferência "Mostrar opções avançadas", desligada para todos; esconde tokens e Depuração | `webview/pages/app/core/prefs.ts`, `webview/pages/app/chat/chat-view.ts` | 03 §6; 00 §11 n.º 3 | S | Desligada: sem tokens nem Depuração; ligada: voltam | `[x]` |
+| R0.11 `default-tts-model` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) | `src-tauri/src/chat/multimedia/audio.rs` | 06 §9.1 f0; A2 | S | Teste do valor por defeito; "ler em voz alta" funciona | `[x]` |
+| R0.12 `neutral-email-default` | Ligação de Email sem Proton Mail Bridge por defeito | `webview/pages/app/pages/email-setup.ts` | 03 §5 n.º 16 | S | Abrir a configuração de Email: valor neutro | `[x]` |
 
 **Soma:** 12 itens de até 1 dia, portanto até 12 dias (2,4 semanas) no pior caso, contra 1 semana do cânone. A 16/12 o branch já tem commits para R0.1 a R0.5.
 
@@ -121,9 +121,9 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 | R1.1 `perf-baseline` | Medição do turno e do render, com números de base escritos; fixa o orçamento de desempenho | `src-tauri/src/chat/turn/engine.rs`, `webview/pages/app/shell/main.ts`, `docs/` | 02 §5.4 f0, §1.7 | — | S | Números reproduzíveis com um comando documentado | `[ ]` |
 | R1.2 `turn-state-cache` | Cache de estado em `ChatState` com invalidação por escrita; resumo de projeto guardado no fim do turno | `src-tauri/src/chat/turn/engine.rs`, `src-tauri/crates/cortex-store/` | 02 §5.4 f1 | R1.1 | M | Teste: segundo turno sem leituras repetidas; editar instruções reflete-se no turno seguinte | `[ ]` |
 | R1.3 `incremental-streaming-render` | Só o último bloco de Markdown é redesenhado; barra lateral parada; tradução só em nós novos | `webview/pages/app/chat/chat-view.ts`, `webview/pages/app/shell/main.ts`, `webview/pages/app/core/i18n.ts` | 02 §5.4 f1, §1.7 | R1.1 | M | Teste `.test.ts` do render incremental; resposta longa na app | `[ ]` |
-| R1.4 `session-scope-permissions` | `Scope { roots, network, runtime }` por sessão no registo de ferramentas; raiz de ficheiros por conversa | `src-tauri/crates/cortex-tools/`, `src-tauri/src/tools/connectors/`, `webview/pages/app/chat/send.ts` | 02 §5.1 n.º 3, §5.2; 08 §7 f0 | — | M | Teste: sessão A não lê a raiz da sessão B; revisão de segurança | `[ ]` |
-| R1.5 `canvas-targeted-edits` | A ferramenta `canvas` ganha operações (`replace`, `insert`, `delete` por âncora; `set_cells`) | `src-tauri/src/chat/toolkit/canvas.rs`, `sheets.rs` | 09 §14 R1, §9.3 | — | M | Testes das operações; mudar uma frase num documento longo sem o reescrever | `[ ]` |
-| R1.6 `artifact-envelope-v1` | **Envelope v1** (`artifact.json`, chaves em inglês) e **lista fechada de tipos**: 15, mais os internos e os 4 do Hub. Esquema JSON publicado e tipos Rust; sem interface | novo módulo `artifacts` em `src-tauri/crates/cortex-store/`, `docs/` | 09 §6.1, §5.2, §15 n.º 1–3; 10 §6.2 R2; B2, B3 | — | M | Testes de ida e volta e de validação contra o esquema; dono revê os nomes dos campos | `[ ]` |
+| R1.4 `session-scope-permissions` | `Scope { roots, network, runtime }` por sessão no registo de ferramentas; raiz de ficheiros por conversa | `src-tauri/crates/cortex-tools/`, `src-tauri/src/tools/connectors/`, `webview/pages/app/chat/send.ts` | 02 §5.1 n.º 3, §5.2; 08 §7 f0 | — | M | Teste: sessão A não lê a raiz da sessão B; revisão de segurança | `[x]` |
+| R1.5 `canvas-targeted-edits` | A ferramenta `canvas` ganha operações (`replace`, `insert`, `delete` por âncora; `set_cells`) | `src-tauri/src/chat/toolkit/canvas.rs`, `sheets.rs` | 09 §14 R1, §9.3 | — | M | Testes das operações; mudar uma frase num documento longo sem o reescrever | `[x]` |
+| R1.6 `artifact-envelope-v1` | **Envelope v1** (`artifact.json`, chaves em inglês) e **lista fechada de tipos**: 15, mais os internos e os 4 do Hub. Esquema JSON publicado e tipos Rust; sem interface | novo módulo `artifacts` em `src-tauri/crates/cortex-store/`, `docs/` | 09 §6.1, §5.2, §15 n.º 1–3; 10 §6.2 R2; B2, B3 | — | M | Testes de ida e volta e de validação contra o esquema; dono revê os nomes dos campos | `[x]` |
 | R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[ ]` |
 | R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[ ]` |
 
@@ -597,4 +597,7 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 
 | Data | Pacote | O que mudou | PR |
 |---|---|---|---|
-| | | | |
+| 2026-12-16 | R0 (12 pacotes) | Correções rápidas; testada na app | #17 |
+| 2026-12-16 | R1.4 | Permissões por sessão; teste manual na app por fazer | #27 |
+| 2026-12-16 | R1.5 | Edições pontuais nos canvas; testada na app | #28 |
+| 2026-12-16 | R1.6 | Envelope v1: especificação e crate `cortex-artifacts` | #18, #30 |
