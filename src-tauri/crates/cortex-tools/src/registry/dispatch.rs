@@ -246,6 +246,9 @@ impl ToolRegistry {
                 info!("refused {connector_id}.{tool_name}: {why}");
                 return Err(ToolError::AccessDenied(why.into()));
             }
+            // The user just approved this exact call: asking again would show a second card
+            // for it, which reads as the first one never going away.
+            Gate::Ask(reason) if context.confirmed && reason.kind != "hidden_text" => (false, None),
             Gate::Ask(reason) => (true, Some(reason)),
             Gate::Allow => (policy == ToolPolicy::Ask && !auto_approve, None),
         };

@@ -7,20 +7,13 @@ import statistics
 import sys
 import time
 
-from selenium import webdriver
-from selenium.webdriver.common.options import ArgOptions
+from common import connect, screenshot
 
 OUT = pathlib.Path(sys.argv[1])
 THEME = sys.argv[2] if len(sys.argv) > 2 else "light"
 RUNS = 3
-APP = str(pathlib.Path(__file__).resolve().parents[2] / "src-tauri/target/debug/cortex-desktop")
 
-opts = ArgOptions()
-opts.set_capability("browserName", "wry")
-opts.set_capability("tauri:options", {"application": APP})
-d = webdriver.Remote(command_executor="http://127.0.0.1:4444", options=opts)
-d.set_window_size(1280, 840)
-time.sleep(6)
+d = connect()
 
 
 def median_report(reports):
@@ -64,7 +57,7 @@ except Exception as e:  # noqa: BLE001 — a journey reports, it does not raise
     status = 1
 finally:
     try:
-        d.get_screenshot_as_file(str(OUT / "perf.png"))
+        screenshot(d, OUT / "perf.png")
     except Exception:  # noqa: BLE001
         pass
     d.quit()

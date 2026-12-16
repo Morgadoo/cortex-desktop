@@ -40,6 +40,10 @@ pub struct CallContext<'a> {
     /// The folders and network the calling session may use. `None` is
     /// [`SessionScope::global`]: only the folders open to every chat.
     pub scope: Option<&'a SessionScope>,
+    /// The user approved this very call on a card a moment ago (the chat's approval mode asked).
+    /// That answers the untrusted-content gate's question too, so the user is not asked twice
+    /// about one call; input with hidden text still asks, since only the gate's card shows it.
+    pub confirmed: bool,
 }
 
 pub struct ToolRegistry {
