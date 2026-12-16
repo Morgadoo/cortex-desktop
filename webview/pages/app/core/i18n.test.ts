@@ -46,3 +46,9 @@ test('strings that used to stay in English are in the catalog', () => {
   assert.equal(translate('Paused 0'), 'Em pausa 0');
   assert.equal(translate('Done 12'), 'Concluídas 12');
 });
+
+test('a more specific template wins over a shorter one that also fits', () => {
+  load({ 'Version {0}': 'Versão {0}', 'Version {0} of {1}': 'Versão {0} de {1}' });
+  assert.equal(translate('Version 2 of 2'), 'Versão 2 de 2');
+  assert.equal(translate('Version 3'), 'Versão 3');
+});

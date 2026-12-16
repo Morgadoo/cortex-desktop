@@ -65,6 +65,8 @@ interface Template {
   out: string;
   /** The longest fixed part, for a quick check before the expression runs. */
   hint: string;
+  /** How much fixed text it has: the more, the more specific. */
+  fixed: number;
 }
 
 let exact = new Map<string, string>();
@@ -121,8 +123,11 @@ export function load(map: Record<string, string>) {
     let out = tr;
     // The translation names slots by number; captures come in the English order.
     out = out.replace(/\{(\d+)\}/g, (_, n: string) => `\u0000${order.indexOf(Number(n))}\u0000`);
-    templates.push({ re: new RegExp(`^${source.join('')}$`, 's'), out, hint });
+    templates.push({ re: new RegExp(`^${source.join('')}$`, 's'), out, hint, fixed: parts.filter((p) => !/^\{\d+\}$/.test(p)).join('').length });
   }
+  // The most specific template first: "Version {0} of {1}" before "Version {0}", which would
+  // also match "Version 2 of 2" and leave "2 of 2" untranslated.
+  templates.sort((a, b) => b.fixed - a.fixed);
 }
 
 /** The translation of one piece of interface text, or null when it is not catalog text. */
