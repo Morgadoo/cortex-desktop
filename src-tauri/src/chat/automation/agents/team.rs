@@ -55,30 +55,42 @@ pub(in crate::chat) fn message_text(
     out
 }
 
-/// Reads the files an agent shares: paths inside its folder (or absolute), text only.
-pub(in crate::chat) fn read_shared(
+/// Reads the files an agent shares, text only, through the Filesystem connector in the sending
+/// session's `scope`: the same folders and refusals as the file tools (the session's own folders,
+/// then the ones open to every chat; the app's own data, symlinks out and `..` refused), so a
+/// message cannot carry a file the session could not read itself. A relative path starts in the
+/// session's first folder.
+pub(in crate::chat) async fn read_shared(
     paths: &[String],
-    workdir: Option<&Path>,
+    registry: &crate::tools::registry::ToolRegistry,
+    scope: &crate::tools::session_scope::SessionScope,
 ) -> Result<Vec<(String, String)>, ChatError> {
+    use crate::tools::registry::Connector as _;
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let files = registry
+        .connectors()
+        .into_iter()
+        .find(|c| c.id() == "filesystem")
+        .filter(|_| registry.is_connector_enabled("filesystem"))
+        .ok_or_else(|| {
+            ChatError::Invalid("Sharing files needs the Filesystem connector.".into())
+        })?;
     let mut out = Vec::new();
     for p in paths.iter().take(5) {
-        let path = Path::new(p);
-        let full = if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            workdir
-                .ok_or_else(|| {
-                    ChatError::Invalid(
-                        "Relative paths need the chat's folder; give a full path.".into(),
-                    )
-                })?
-                .join(path)
-        };
-        let bytes = std::fs::read(&full)
+        let read = files
+            .invoke_in("fs_read", serde_json::json!({ "path": p }), scope)
+            .await
             .map_err(|e| ChatError::Invalid(format!("could not read {p}: {e}")))?;
-        let text = String::from_utf8(bytes)
-            .map_err(|_| ChatError::Invalid(format!("{p} is not a text file.")))?;
-        let name = full
+        if read["binary"].as_bool() != Some(false) {
+            return Err(ChatError::Invalid(format!("{p} is not a text file.")));
+        }
+        let text = read["content"]["content"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let name = Path::new(read["path"].as_str().unwrap_or(p))
             .file_name()
             .map_or_else(|| p.clone(), |n| n.to_string_lossy().into_owned());
         out.push((name, text));

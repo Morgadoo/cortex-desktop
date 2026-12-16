@@ -23,6 +23,8 @@
 
 ## 5. Interface
 
+Manual checks pending, done by the reviewer (5.1–5.3, 7.1, 7.2).
+
 - [ ] 5.1 `send.ts`: stop writing the worktree to the global list; `home-view.ts` `pickWorkdir`: write `code_folders` only (after R0.7's confirmation) and stop switching on global write and shell; `tasks.ts`: stop writing the watched folder; verify by hand that Settings → Permissions is unchanged after each
 - [ ] 5.2 `pickers.ts` and `plus-menu.ts`: "Add a folder…" adds to the current chat (or to the pending chat), the menu lists this chat's folders then the global ones under "Folders this chat can read"; verify by hand in two chats
 - [ ] 5.3 `settings/permissions.ts`: heading "Folders every chat can read" with the hint "To give one chat a folder, use + → Add a folder… in that chat."; verify by hand

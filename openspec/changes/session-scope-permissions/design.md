@@ -140,6 +140,7 @@ Changes to the decisions above, made while implementing:
 - D3: `network` is `Open` only for an agent with `code_network`; every other chat's `run_code` is offline, as it already was (`run_in` with no agent environment has no network). `SessionScope::global()` keeps `Open`, as no connector reads it.
 - D4: `chat_add_chat_folder(conversation_id, dir)` takes a folder the page got from `pick_directory`, and accepts it only if that picker returned it in this run (`PickedFolders` in `ChatState`); one mechanism for both the open chat and the pending one.
 - D4/D5: `code_folders` is written only by `chat_approve_code_folder(dir)`, which requires a folder just returned by the picker (or the repository of a picked `.git` folder); `save_app_settings` keeps the stored list whatever the page sends, so a script in the page cannot approve a folder.
+- Files an agent attaches to `message_agent` (`read_shared`) are read through the Filesystem connector in the sender's scope, with the file tools' rules; before, any absolute path was read.
 - Threat 3 also covers a scheduled task's watched folder: `chat_save_task` accepts a new or changed `NewFiles` folder only if the picker returned it in this run.
 
 ## Risks / Trade-offs

@@ -51,7 +51,7 @@ pub(super) fn on_message_agent<'a>(
             r.id,
             r.agent,
             &arguments,
-            r.workdir.as_deref(),
+            r.scope,
             r.request.approval,
         )
         .await;
