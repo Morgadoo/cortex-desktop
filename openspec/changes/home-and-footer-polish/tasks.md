@@ -13,8 +13,8 @@
 
 ## 3. Titles in the interface language
 
-- [ ] 3.1 `core/i18n.ts → interfaceLanguage()`; `core/api.ts → send` adds `uiLanguage` (design D4)
-- [ ] 3.2 `TurnRequest.ui_language`; `name_unless`/`name_conversation` take it; `title_language()` and the prompt, with Rust tests
+- [x] 3.1 `core/i18n.ts → interfaceLanguage()`; `core/api.ts → send` adds `uiLanguage` (design D4)
+- [x] 3.2 `TurnRequest.ui_language`; `name_unless`/`name_conversation` take it; `title_language()` and the prompt, with Rust tests
 
 ## 4. Translations
 

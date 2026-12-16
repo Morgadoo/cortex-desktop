@@ -320,6 +320,7 @@ pub(in crate::chat) async fn run_case(
         facts_off: without.facts.clone(),
         pages_off: without.pages.clone(),
         instructions_off: without.instructions,
+        ui_language: None,
         ..TurnRequest::default()
     };
     let answer = match recorder.state.begin(&id) {

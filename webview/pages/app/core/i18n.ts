@@ -266,6 +266,14 @@ export function start(code: string, map: Record<string, string>) {
   }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] });
 }
 
+/**
+ * The language the interface is shown in, as `start()` set it ('en' until then or in English):
+ * sent with each message so chat titles are written in it (report 04 Q11).
+ */
+export function interfaceLanguage(): string {
+  return (typeof document === 'undefined' ? '' : document.documentElement.lang) || 'en';
+}
+
 /** The interface's language, read at startup. */
 export async function startUiLanguage() {
   try {

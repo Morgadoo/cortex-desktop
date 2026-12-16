@@ -150,4 +150,8 @@ pub struct TurnRequest {
     pub pages_off: Vec<String>,
     #[serde(default)]
     pub instructions_off: bool,
+    /// The interface language the message was sent from (`pt`, `en`…), so a new chat's title is
+    /// written in it. Absent for runs without a window (agents, schedules, the CLI).
+    #[serde(default)]
+    pub ui_language: Option<String>,
 }
