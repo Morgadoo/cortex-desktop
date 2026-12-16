@@ -4,6 +4,12 @@ name: CI
 # lints, unit and integration tests), and live tests against real servers and real models that
 # no unit test can stand in for: Qdrant and Apache Tika as service containers, and the built-in
 # chat, speech and embedding models downloaded from Hugging Face.
+#
+# Only what a change can affect runs. The `changes` job (on a hosted runner, so it never waits in
+# the self-hosted runner's queue) sorts the changed files: a pull request that only touches
+# documentation, plans or specs runs nothing on `cortex-desktop-ci`; one that only touches the
+# window's code skips the Rust build; the live tests run on master and on pull requests that touch
+# the code they exercise. A skipped job reports as skipped, which GitHub counts as passing.
 
 on:
   push:
@@ -23,8 +29,79 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      webview: ${{ steps.sort.outputs.webview }}
+      rust: ${{ steps.sort.outputs.rust }}
+      live: ${{ steps.sort.outputs.live }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sort the changed files
+        id: sort
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          # Everything runs when there is nothing reliable to compare with: a manual run, the
+          # first push of a branch, or a base the checkout does not have.
+          all() { printf 'webview=true\nrust=true\nlive=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$EVENT" = workflow_dispatch ] && all
+          case "$BASE" in ''|0000000000000000000000000000000000000000) all ;; esac
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || all
+          files=$(git diff --name-only "$BASE" "$HEAD")
+          printf 'Changed files:\n%s\n' "$files"
+
+          webview=false rust=false live=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              # The workflow itself, and what both jobs install or run.
+              .github/workflows/ci.yml|package.json|package-lock.json|scripts/*)
+                webview=true rust=true live=true ;;
+              # Generated from the Rust types (the Rust job checks they still match), and a logo
+              # the Rust code embeds.
+              webview/pages/app/core/generated/*|webview/static/images/*)
+                webview=true rust=true ;;
+              # The window's own code and styles. The Rust build embeds the built window, but
+              # nothing in Rust reads its sources, so the window job covers them. Keep it so: a
+              # test that reads webview/ files belongs in a .test.ts file.
+              webview/*|biome.json|tsconfig*.json)
+                webview=true ;;
+              # Interface translations: the window checks the catalog, a Rust test every language.
+              src-tauri/i18n/*)
+                webview=true rust=true ;;
+              # Code the live tests exercise: document extraction, embeddings, local models,
+              # retrieval, and dependency updates.
+              src-tauri/src/chat/grounding/*|src-tauri/src/chat/models/local_models*|src-tauri/crates/cortex-retrieval/*|src-tauri/Cargo.toml|src-tauri/Cargo.lock)
+                rust=true live=true ;;
+              src-tauri/*)
+                rust=true ;;
+              # Plans whose cited tests and measures the Rust job checks.
+              docs/agent-kernel-plan.md|docs/codebase-improvements-plan.md)
+                rust=true ;;
+              # Documentation, plans, specs, agent skills, packaging (its own workflow), the
+              # browser extension and end-to-end journeys (not run here): nothing to build.
+              *.md|docs/*|openspec/*|.agents/*|.claude/*|flatpak/*|extension/*|e2e/*|LICENSE|.github/*|.githooks/*)
+                ;;
+              # Anything not listed above runs everything, so a new folder is never skipped silently.
+              *)
+                webview=true rust=true live=true ;;
+            esac
+          done <<< "$files"
+          # Master always runs the live tests of what it builds.
+          [ "$EVENT" = push ] && [ "$rust" = true ] && live=true
+          printf 'webview=%s\nrust=%s\nlive=%s\n' "$webview" "$rust" "$live" | tee -a "$GITHUB_OUTPUT"
+
   webview:
     name: Webview (types, format, lints, build, translations, tests)
+    needs: changes
+    if: needs.changes.outputs.webview == 'true'
     runs-on: cortex-desktop-ci
     timeout-minutes: 15
     steps:
@@ -47,6 +124,8 @@ jobs:
 
   rust:
     name: Rust (format, lints, tests)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: cortex-desktop-ci
     timeout-minutes: 60
     steps:
@@ -104,6 +183,8 @@ jobs:
     # The Windows- and macOS-only code (#[cfg(windows)], #[cfg(target_os = "macos")]) is never
     # compiled by the Linux jobs. This compiles and lints it; no tests, no bundles.
     name: Compile (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -130,7 +211,8 @@ jobs:
 
   live:
     name: Live (Qdrant, Tika, built-in models)
-    needs: rust
+    needs: [changes, rust]
+    if: needs.changes.outputs.live == 'true'
     runs-on: cortex-desktop-ci
     timeout-minutes: 60
     services:
