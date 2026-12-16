@@ -2,7 +2,8 @@
 import type { ChatEvent, UsageTotals } from '../core/api';
 import { openOutputsPanel } from '../canvas/outputs';
 import { applyEvent, followStreamOn, replyPending } from '../core/state';
-import { closePanel, enableAskAboutSelection, setPanelHost } from '../canvas/canvas';
+import { enableAskAboutSelection } from '../canvas/canvas';
+import { closePanel, setPanelHost } from '../canvas/side-panel';
 import { escapeHtml } from '../core/format';
 import { loadChanges, openChanges, openFiles, openDebug } from './changes';
 import { openTerminal } from './terminal';

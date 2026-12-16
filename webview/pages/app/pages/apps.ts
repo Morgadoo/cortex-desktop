@@ -1,6 +1,6 @@
 /** Apps: every mini app the assistant built, each running live in its own sandbox. */
 import { invoke } from '../core/call';
-import { appFrame, openAppWindow } from '../canvas/canvas';
+import { appFrame, openAppWindow } from '../canvas/app-view';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';

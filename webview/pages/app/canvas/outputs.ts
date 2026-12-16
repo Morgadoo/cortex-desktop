@@ -4,7 +4,9 @@
  * text; images show as thumbnails; files can be saved anywhere.
  */
 import { workspaceVideo } from '../chat/coderun';
-import { appFrame, closePanel, openAppPanel, openSidePanel } from './canvas';
+import { openAppPanel } from './canvas';
+import { appFrame } from './app-view';
+import { closePanel, openSidePanel } from './side-panel';
 import { splitSheets } from './sheet';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
