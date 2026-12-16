@@ -1,0 +1,34 @@
+/* A project's page (pages/project-home.ts, R4.1): header with the instructions, the tab row, the tabs' panels. */
+.project-page { gap: 16px; }
+.project-head { display: flex; flex-direction: column; gap: 14px; }
+.project-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.project-title h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-3xl); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.project-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--bg-active); color: var(--text-secondary); font-size: var(--fs-xl); }
+.project-instructions { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); }
+.project-instructions-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.project-instructions-heading { margin: 0; font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.project-instructions-text { margin: 0; max-height: 9.5em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.project-instructions-empty { margin: 0; }
+.project-instructions-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.project-instructions-actions.start { justify-content: flex-start; }
+.project-tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; overflow-x: auto; scrollbar-width: thin; }
+.project-tabs .tab { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.project-tabs .tab .tab-count { margin-left: 0; }
+.project-tabs .tab:focus-visible, .project-chat-row:focus-visible, .project-panel:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.project-panel { display: flex; flex-direction: column; gap: 12px; border-radius: var(--radius-sm); }
+.project-intro { margin: 0; }
+.project-panel-head { display: flex; align-items: center; gap: 12px; }
+.project-note { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-hover); color: var(--text-secondary); }
+.project-chats, .project-memories, .project-files { display: flex; flex-direction: column; gap: 12px; }
+.project-chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.project-chat-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text-secondary); text-align: left; border-radius: var(--radius-sm); }
+.project-chat-row:hover { background: var(--bg-hover); }
+.project-chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.project-chat-title { color: var(--text); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-chat-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.project-chat-when { flex: none; white-space: nowrap; }
+@media (max-width: 720px) {
+  .project-title .page-actions { width: 100%; }
+  .project-panel-head { flex-direction: column; align-items: stretch; }
+  .project-note { flex-wrap: wrap; }
+}

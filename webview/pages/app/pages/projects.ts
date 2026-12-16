@@ -1,21 +1,24 @@
 /**
- * The Projects pillar's page: the projects, each opening its new-chat view, and "New project".
- * R4.1 gives each project a page of its own; until then a project opens where its chats start.
+ * The Projects pillar's page: the projects, each opening its own page (`pages/project-home.ts`),
+ * and "New project", which opens the new project's page at once (report 03 §5 n.º 29).
  */
 import { api } from '../core/api';
 import { plural } from '../core/plural';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { promptText } from '../ui/overlay';
-import { changed, navigate, state } from '../core/state';
+import { changed, state } from '../core/state';
+import { openProject } from '../core/project-page';
 import { button, emptyState, pageHeader } from '../ui/ui';
 
-/** Asks for a name and creates a project (the sidebar's `+` and this page's button). */
+/** Asks for a name, creates a project and opens its page (the sidebar's `+` and this page's button). */
 export async function newProject() {
   const name = await promptText('New project', '', 'Project name');
   if (!name) return;
-  state.projects = await api.saveProject({ id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, shareChats: true });
+  const project = { id: crypto.randomUUID(), name, instructions: '', tone: '', icon: '', libraryId: null, shareChats: true };
+  state.projects = await api.saveProject(project);
   changed();
+  openProject(project.id);
 }
 
 const addButton = () => button({ variant: 'primary', icon: 'plus', label: 'New project', onClick: () => void newProject() });
@@ -47,7 +50,7 @@ export class ProjectsPage {
         const n = chats(p.id);
         return h(
           'button',
-          { class: 'project-row', on: { click: () => navigate({ kind: 'home', projectId: p.id }) } },
+          { class: 'project-row', on: { click: () => openProject(p.id) } },
           p.icon ? h('span', { class: 'project-icon' }, p.icon) : icon('folder', 18),
           h('span', { class: 'project-row-name' }, p.name),
           h('small', { class: 'muted' }, plural(n, { one: '{0} chat', other: '{0} chats' }))
