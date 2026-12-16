@@ -21,7 +21,7 @@
 
 ## 4. Verification in the app
 
-- [ ] 4.1 On the test display with a cheap model: create a document in a new chat, export it to Word and to PDF into a scratch folder, check both files (DOCX structure, PDF text); delete the test chat through the UI. LibreOffice is not installed on the build machine: the DOCX is checked structurally
+- [x] 4.1 On the test display with a cheap model: create a document in a new chat, export it to Word and to PDF into a scratch folder, check both files (DOCX structure, PDF text); delete the test chat through the UI. LibreOffice is not installed on the build machine: the DOCX is checked structurally
 
 ## 5. Checks
 

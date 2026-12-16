@@ -26,7 +26,7 @@ pub enum DocumentFormat {
 }
 
 impl DocumentFormat {
-    pub fn extension(self) -> &'static str {
+    pub(in crate::chat) fn extension(self) -> &'static str {
         match self {
             DocumentFormat::Docx => "docx",
             DocumentFormat::Pdf => "pdf",
@@ -34,7 +34,7 @@ impl DocumentFormat {
     }
 
     /// The save dialog's filter name.
-    pub fn filter(self) -> &'static str {
+    pub(in crate::chat) fn filter(self) -> &'static str {
         match self {
             DocumentFormat::Docx => "Word document",
             DocumentFormat::Pdf => "PDF",
@@ -85,13 +85,13 @@ fn document(store: &ArtifactStore, id: &str) -> Result<Envelope, ChatError> {
 }
 
 /// The title of document `id`, to name the file in the save dialog.
-pub fn title(config_dir: &Path, id: &str) -> Result<String, ChatError> {
+pub(in crate::chat) fn title(config_dir: &Path, id: &str) -> Result<String, ChatError> {
     Ok(document(&ArtifactStore::local(config_dir), id)?.title)
 }
 
 /// Renders the head of document `id` as `format`, writes it to `target` and records the
 /// export in the envelope (with a copy in the artifact's `exports/`).
-pub fn export_to(
+pub(in crate::chat) fn export_to(
     config_dir: &Path,
     id: &str,
     format: DocumentFormat,
