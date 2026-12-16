@@ -68,6 +68,17 @@ The index entry (`index.rs`, `Entry`, next to the summary rather than in `Conver
 
 *As implemented:* R1.4 (`session-scope`) already replaced that reload with the folder from the session scope (`scope::shell_folder`), so nothing is left to change here. The one remaining `load_conversation` in `Runner` (`auto_check`, Auto mode's safety check) runs during a tool call, not while the turn is prepared, and is out of scope.
 
+### D5. Costs that were not reads (added while measuring)
+
+With the cache in place, the later turns of the fixture read nothing but still took about 10 ms. Timing the preparation's parts showed where the rest went, none of it in reading:
+
+- **Attribution** wrote one SQLite statement per skill, tool, fact and page put in front of the model (about a hundred a turn), each its own transaction and, with the WAL in its default `synchronous=FULL`, its own disk sync. `cortex_traces::in_front` now records them all in one transaction, with the same rows and counts as before (`what_a_run_had_is_recorded_at_once_as_item_by_item`). On a real disk this was the largest cost of all.
+- **The model's context window**: the built-in catalog's lookup of a reference it does not know (a gateway's model, the tests' `mock/main`) took milliseconds on every turn. The cache keeps each reference's window (`TurnState::context_window`); the catalog cannot change while the app runs.
+- **Ranking twice**: the facts that fit the message and the knowledge pages recalled for it were ranked once for attribution and again for the prompt. They are now chosen once and passed to both (`memory::prompt_shown`, `knowledge::prompt_recalled`).
+- **Building the search indexes**: ranking tokenized every page and every fact into a fresh BM25 index on each message. The cache keeps each index (`page_index`, `memory_index(project, agent)`) beside the value it was built from (`Indexed { of, index }`), and a turn uses it only when its own pages or facts are that same `Arc` and nothing was turned off for the turn (`pages_off`, `facts_off`, used by ablation runs); otherwise it builds the index as before. Search over the index is unchanged.
+
+The proposal kept "making `system_prompt` itself cheaper" out of scope; these change no output and were needed for the budget.
+
 ### Safety
 
 Nothing here runs commands, lets a model act or widens what is read: the cache holds what the turn read before, in the process's memory. Decrypted data stays in memory for the life of the app instead of the life of a turn. When encryption at rest is turned off or on, every sealed file is rewritten, so every stamp changes. Locking the app is not a feature today; if it becomes one, it must clear this cache (noted in the module's doc comment).
@@ -76,7 +87,7 @@ Nothing here runs commands, lets a model act or widens what is read: the cache h
 
 Rust, using R1.1's fixture and `io_stats` counter:
 - `file_cache.rs`: `same_stamp_returns_the_cached_value`, `a_rewrite_is_seen_even_at_the_same_size`, `a_deleted_file_reads_as_absent`, `a_new_child_in_a_folder_is_loaded`, plus folder listings, values built on cached values and keys of other types.
-- `turn/state_cache/tests.rs`: one test per source, each changing it between two reads and checking the change is seen and an unchanged second read reads nothing: projects, instructions, memories rewritten in place by another program, knowledge pages, skills (new, disabled, deleted, a file added by hand), libraries, vault, agents, an agent's notebook, calendars, providers, computer use, the workbench switch and scheduled tasks (the session scope's inputs), OpenAPI connectors, custom tools, script tools (a hand-written file is read and not offered), canvases, and two settings folders kept apart.
+- `turn/state_cache/tests.rs`: one test per source, each changing it between two reads and checking the change is seen and an unchanged second read reads nothing: projects, instructions, memories rewritten in place by another program, knowledge pages, skills (new, disabled, deleted, a file added by hand), libraries, vault, agents, an agent's notebook, calendars, providers, computer use, the workbench switch and scheduled tasks (the session scope's inputs), OpenAPI connectors, custom tools, script tools (a hand-written file is read and not offered), canvases, two settings folders kept apart, and the search indexes following the pages and facts they index.
 - `turn/engine/turn_state_tests.rs` (beside `turn_tests.rs`, which is over its size): `a_second_turn_reads_no_state_files` (two turns over the fixture; the second turn's preparation reads 0 state files); `an_edited_instruction_is_in_the_next_turn` (change `instructions.json` with `save_instructions` between turns; the second turn's system prompt has the new text); `a_memory_written_by_another_process_is_seen` (write `memories.json` directly with `write_json`); `a_new_canvas_in_another_chat_is_not_read_for_this_chat` (reads stay 0 apart from the new file); `a_deleted_skill_disappears_from_the_next_turn`, `a_setting_changed_between_turns_changes_the_tools`, `the_digest_shows_another_chat_s_latest_answer`.
 - `cortex-store` index tests: `the_index_keeps_the_last_answer_excerpt`, `project_digest_reads_no_conversation_file` (counter shows only the index read).
 - `perf_baseline_turn` from R1.1, rerun; the new numbers go into `docs/performance.md`.
