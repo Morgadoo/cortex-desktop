@@ -2,8 +2,8 @@
 
 ## 1. The folded list (pure)
 
-- [ ] 1.1 Add `webview/pages/app/core/model-list.ts` (`versionOf`, `readableName`, `modelGroups`) as in design D1–D5
-- [ ] 1.2 Add `webview/pages/app/core/model-list.test.ts`: duplicates listed once; dated (`-2025-04-14`, `-20250514`, `-2512`) and `-latest` ids folded under the base with the undated/newest first; non-dates (`-4-5`, `-0-8`, `-8b`) not folded; readable names (`claude-sonnet-5-5` → "Claude Sonnet 5.5", `gpt-5-mini` → "GPT-5 mini", catalogue names without "(latest)"); the active model's group and row first, an active older version opens its row; search over ids opens the row; the same id in two providers stays two rows; profiles skipped
+- [x] 1.1 Add `webview/pages/app/core/model-list.ts` (`versionOf`, `readableName`, `modelGroups`) as in design D1–D5
+- [x] 1.2 Add `webview/pages/app/core/model-list.test.ts`: duplicates listed once; dated (`-2025-04-14`, `-20250514`, `-2512`) and `-latest` ids folded under the base with the undated/newest first; non-dates (`-4-5`, `-0-8`, `-8b`) not folded; readable names (`claude-sonnet-5-5` → "Claude Sonnet 5.5", `gpt-5-mini` → "GPT-5 mini", catalogue names without "(latest)"); the active model's group and row first, an active older version opens its row; search over ids opens the row; the same id in two providers stays two rows; profiles skipped
 
 ## 2. The picker
 
