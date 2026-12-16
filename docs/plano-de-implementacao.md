@@ -124,8 +124,8 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 | R1.4 `session-scope-permissions` | `Scope { roots, network, runtime }` por sessão no registo de ferramentas; raiz de ficheiros por conversa | `src-tauri/crates/cortex-tools/`, `src-tauri/src/tools/connectors/`, `webview/pages/app/chat/send.ts` | 02 §5.1 n.º 3, §5.2; 08 §7 f0 | — | M | Teste: sessão A não lê a raiz da sessão B; revisão de segurança | `[x]` |
 | R1.5 `canvas-targeted-edits` | A ferramenta `canvas` ganha operações (`replace`, `insert`, `delete` por âncora; `set_cells`) | `src-tauri/src/chat/toolkit/canvas.rs`, `sheets.rs` | 09 §14 R1, §9.3 | — | M | Testes das operações; mudar uma frase num documento longo sem o reescrever | `[x]` |
 | R1.6 `artifact-envelope-v1` | **Envelope v1** (`artifact.json`, chaves em inglês) e **lista fechada de tipos**: 15, mais os internos e os 4 do Hub. Esquema JSON publicado e tipos Rust; sem interface | novo módulo `artifacts` em `src-tauri/crates/cortex-store/`, `docs/` | 09 §6.1, §5.2, §15 n.º 1–3; 10 §6.2 R2; B2, B3 | — | M | Testes de ida e volta e de validação contra o esquema; dono revê os nomes dos campos | `[x]` |
-| R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[ ]` |
-| R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[ ]` |
+| R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[x]` |
+| R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[x]` |
 
 **Soma:** 3 S + 5 M = 18–31 dias (3,6–6,2 semanas) contra 2 semanas. O núcleo do cânone (R1.1–R1.4) dá 10–17 dias; o resto vem dos relatórios 09 e 10. `R1.6` é obrigatório antes de R2. Em `R1.7`, se as aplicações precisarem de rede, a permissão é a decidir na proposta.
 
@@ -601,4 +601,6 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-16 | R1.4 | Permissões por sessão; teste manual na app por fazer | #27 |
 | 2026-12-16 | R1.5 | Edições pontuais nos canvas; testada na app | #28 |
 | 2026-12-16 | R1.1 | Medições de base; metas para R1.2 e R1.3 | #32 |
+| 2026-12-16 | R1.7 | Diagramas sem Internet; apps sem rede | #34 |
+| 2026-12-16 | R1.8 | Registo das páginas lidas | #35 |
 | 2026-12-16 | R1.6 | Envelope v1: especificação e crate `cortex-artifacts` | #18, #30 |

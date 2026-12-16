@@ -18,13 +18,14 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 |---|---|---|---|
 | ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
 | ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
-| ⏳ | **R1.7 aplicações sem rede, depois R1.8 registo das páginas lidas** | branches `feat/app-sandbox-offline`, `feat/page-read-provenance` | Em implementação. |
+| ⏳ | **R1.2 cache do estado do turno** | branch `feat/turn-state-cache` | Em implementação; meta: 0 leituras num turno sem mudanças, p95 ≤ 2,5 ms. |
+| ⏳ | **R1.3 streaming incremental** | branch `feat/incremental-streaming-render` | Em implementação; meta: p95 ≤ 4 ms por fotograma; corrige o aviso "Sem resposta". |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ Rever e fundir R1.6, R1.1, R1.7 e R1.8 à medida que terminam.
-2. ⏭️ Lançar R1.2 e R1.3 quando houver os números de R1.1.
+1. ⏭️ Rever e fundir R1.2 e R1.3.
+2. ⏭️ Escrever as propostas OpenSpec da R2 enquanto a R1 acaba.
 3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 4. ⏭️ Fechar R1 e passar às propostas OpenSpec da R2.
 
@@ -51,6 +52,10 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | CI do `master` deixa de se cancelar a si próprio | PR #26 |
 | 2026-12-16 | **R1.4 permissões por sessão** (com revisão de segurança) | PR #27 |
 | 2026-12-16 | **R1.5 edições pontuais nos canvas** (testada na app) | PR #28 |
+| 2026-12-16 | **R1.6 crate `cortex-artifacts`** (envelope v1) | PR #30 |
+| 2026-12-16 | **R1.1 medições de base** (turno 12,6 ms p95, 135 leituras; fotograma 12 ms p95) | PR #32 |
+| 2026-12-16 | **R1.7 diagramas sem Internet, apps sem rede** | PR #34 |
+| 2026-12-16 | **R1.8 registo das páginas lidas** | PR #35 |
 
 ## Bloqueado ou à espera
 
@@ -121,6 +126,8 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **R1.4, a saber:** uma pasta de código escolhida antes da R1.4 tem de ser escolhida de novo ("This folder was not approved for Code chats."). As pastas acrescentadas a um chat só são verificadas quando entram, não a cada turno (são só de leitura). Os comandos da shell ainda correm no PC (contentor só mais tarde, C1). Foi também fechada uma falha antiga: um agente lia qualquer caminho ao partilhar ficheiros com outro.
 - **Frases antigas por traduzir:** "Versão 2 of 2", "1 line added, 1 line removed" (histórico dos canvas). Juntar numa passagem de tradução.
 - **Ecrã de testes partilhado:** a app só abre uma instância de cada vez; vários agentes a testar ao mesmo tempo atropelam-se. Testes na app passam a ser feitos um de cada vez.
+
+- **Seguimentos da R1:** a viagem automática de desempenho precisa de `tauri-driver`, `WebKitWebDriver` e `dbus-launch` (não estão na toolbox). As apps ainda carregam scripts de três CDNs até haver bibliotecas próprias (R2/R8). `npm audit`: 3 avisos baixos do katex dentro do mermaid e do marp (resolve com marp-core 5 ou mermaid 12). Teste sem rede física, exportação SVG/PNG e tema escuro dos diagramas por fazer.
 
 ## Perguntas em aberto
 
