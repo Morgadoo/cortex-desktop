@@ -151,8 +151,12 @@ const CODE_CALLS = new Set([
   'json',
 ])
 
+// Single lowercase words that are shown as text (the rule below takes such words for keys).
+const WORDS = new Set(['reasoning', 'model'])
+
 function looksLikeText(s) {
   const t = s.trim()
+  if (WORDS.has(t)) return true
   if (t.length < 2 || t.length > 600) return false
   if (!/[A-Za-z]{2}/.test(t)) return false
   if (/^(oklch|rgba?|hsla?|color-mix|calc|var|url)\(/.test(t)) return false

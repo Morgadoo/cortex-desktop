@@ -33,3 +33,16 @@ test('placeholders may move in the translation', () => {
   load({ '{0} of {1}': '{1}: {0}' });
   assert.equal(translate('3 of 9'), '9: 3');
 });
+
+test('strings that used to stay in English are in the catalog', () => {
+  load(ptText);
+  // The approval modes, the model menu's tag and the theme buttons.
+  for (const key of ['Auto', 'Accept edits', 'reasoning', 'Light', 'Dark', 'System', 'Weekly', 'Details', 'More', 'Composer’s model']) assert.equal(translate(key), word(key));
+  assert.equal(translate('Accept edits'), 'Aceitar edições');
+  // A project's home, with or without an icon before it (the icon is a text node of its own).
+  assert.equal(translate('New chat in Viagem a Lisboa'), 'Novo chat em Viagem a Lisboa');
+  // The scheduled tasks' tabs: the state and its count are one phrase.
+  assert.equal(translate('Scheduled 3'), 'Agendadas 3');
+  assert.equal(translate('Paused 0'), 'Em pausa 0');
+  assert.equal(translate('Done 12'), 'Concluídas 12');
+});

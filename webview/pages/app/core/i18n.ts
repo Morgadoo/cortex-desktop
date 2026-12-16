@@ -51,6 +51,12 @@ const USER_TEXT = [
   'style',
 ].join(',');
 
+/**
+ * The app's own text inside one of those: a row's "More" button, a tool step's "Details". These
+ * are translated like the rest of the interface (only they, not what is around them).
+ */
+const APP_TEXT = '.app-text, .row-more';
+
 const ATTRS = ['placeholder', 'title', 'aria-label'] as const;
 
 interface Template {
@@ -138,7 +144,18 @@ export function translate(text: string): string | null {
 }
 
 function userText(el: Element | null): boolean {
-  return !!el?.closest(USER_TEXT);
+  const owner = el?.closest(`${APP_TEXT}, ${USER_TEXT}`);
+  return !!owner && !owner.matches(APP_TEXT);
+}
+
+/** The app's own text under `root`, which the walk below skips with the user text around it. */
+function walkAppText(root: Element) {
+  const marked = [...root.querySelectorAll(APP_TEXT)];
+  if (root.matches(APP_TEXT)) marked.push(root);
+  for (const el of marked) {
+    translateAttrs(el);
+    for (const child of el.childNodes) if (child.nodeType === Node.TEXT_NODE) translateText(child as Text);
+  }
 }
 
 function translateText(node: Text) {
@@ -166,6 +183,7 @@ function walk(root: Node) {
   if (root.nodeType === Node.TEXT_NODE) return translateText(root as Text);
   if (!(root instanceof Element)) return;
   translateAttrs(root);
+  walkAppText(root);
   if (root.matches(USER_TEXT) && !(root instanceof HTMLInputElement)) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode: (n) => (n instanceof Element && n.matches(USER_TEXT) && !(n instanceof HTMLInputElement) && !(n instanceof HTMLTextAreaElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),

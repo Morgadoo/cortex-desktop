@@ -52,13 +52,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
     const kind = h(
       'select',
       { class: 'input' },
-      (['once', 'daily', 'weekly', 'monthly', 'yearly', 'cron', 'newFiles', 'newFeedItems'] as const).map((k) =>
-        h(
-          'option',
-          { value: k, selected: freq.kind === k },
-          k === 'once' ? 'Once' : k === 'cron' ? 'Custom (cron)' : k === 'newFiles' ? 'When new files arrive in a folder' : k === 'newFeedItems' ? 'When a feed has new items' : k.charAt(0).toUpperCase() + k.slice(1)
-        )
-      )
+      (['once', 'daily', 'weekly', 'monthly', 'yearly', 'cron', 'newFiles', 'newFeedItems'] as const).map((k) => h('option', { value: k, selected: freq.kind === k }, FREQUENCY_NAMES[k]))
     );
     const time = h('input', { class: 'input', type: 'time', value: 'time' in freq ? freq.time : '09:00' });
     // Event trigger: a folder to watch.
@@ -315,7 +309,8 @@ export class TasksPage {
               },
             },
           },
-          `${b === 'scheduled' ? 'Scheduled' : b === 'paused' ? 'Paused' : 'Done'} ${count(b)}`
+          // Whole phrases, so each is one catalog string a language can word and order its own way.
+          b === 'scheduled' ? `Scheduled ${count(b)}` : b === 'paused' ? `Paused ${count(b)}` : `Done ${count(b)}`
         )
       )
     );
@@ -471,6 +466,18 @@ export class TasksPage {
 
   update() {}
 }
+
+/** How often, as the task form's menu words it. */
+const FREQUENCY_NAMES: Record<Frequency['kind'], string> = {
+  once: 'Once',
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  yearly: 'Yearly',
+  cron: 'Custom (cron)',
+  newFiles: 'When new files arrive in a folder',
+  newFeedItems: 'When a feed has new items',
+};
 
 function describe(f: Frequency): string {
   const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

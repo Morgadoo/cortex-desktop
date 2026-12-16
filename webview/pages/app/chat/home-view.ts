@@ -56,7 +56,7 @@ export class HomeView {
         )
       : agent
         ? h('h1', { class: 'greeting' }, `What should ${agent.name} do?`)
-        : h('h1', { class: 'greeting' }, project ? `${project.icon ? `${project.icon} ` : ''}New chat in ${project.name}` : greeting(state.instructions.name));
+        : h('h1', { class: 'greeting' }, project?.icon ? `${project.icon} ` : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
     // Code sessions can each get their own git worktree (Vibe's worktrees).
     const worktreeToggle =
       code && state.workdir
