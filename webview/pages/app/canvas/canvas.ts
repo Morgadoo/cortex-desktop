@@ -292,8 +292,56 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
   return h('div', { class: 'canvas-step' }, label, card);
 }
 
+/** How many targeted edits a call sends (some models send the list as a JSON string); null for a call that writes the whole canvas. */
+export function editCount(args: Record<string, unknown>): number | null {
+  let edits = args.edits;
+  if (typeof edits === 'string') {
+    try {
+      edits = JSON.parse(edits);
+    } catch {
+      return null;
+    }
+  }
+  return Array.isArray(edits) && edits.length ? edits.length : null;
+}
+
+/**
+ * A call that changed part of a canvas with `edits`. It carries no full text, so the card loads
+ * the version that call saved and draws it with the card of the canvas's kind.
+ */
+function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): HTMLElement {
+  let out: { title?: string; kind?: string; version?: number } = {};
+  try {
+    out = part.output ? (JSON.parse(part.output) as typeof out) : {};
+  } catch {
+    out = {};
+  }
+  const id = idOf(part);
+  const done = part.output !== null;
+  const label = (title: string) => h('div', { class: 'canvas-label' }, done ? `Edited ${title}` : `Editing ${title}…`, done ? h('small', { class: 'canvas-edit-count' }, count === 1 ? '1 change' : `${count} changes`) : null);
+  const named = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : out.title;
+  const step = h('div', { class: 'canvas-step' }, label(named ?? 'Canvas'));
+  if (!id) return step;
+  void api
+    .get(id)
+    .then((canvas) => {
+      const title = named ?? canvas.title;
+      if (!done || !out.version) return step.replaceChildren(label(title));
+      // The version this call saved; later ones may have followed it.
+      const saved = canvas.versions[Math.min(out.version, canvas.versions.length) - 1];
+      if (!saved) return step.replaceChildren(label(title));
+      const card = renderCanvasCard({ ...part, arguments: { id, kind: out.kind ?? 'document', title, content: saved.content } }, false);
+      card.querySelector('.canvas-label')?.replaceWith(label(title));
+      step.replaceChildren(...Array.from(card.childNodes));
+    })
+    .catch(() => undefined);
+  return step;
+}
+
 /** A canvas the model created or updated, shown as a document card in the reply. */
 export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
+  const edits = editCount(part.arguments);
+  if (edits) return renderEditCard(part, edits);
   if (part.arguments.kind === 'app') return renderAppCard(part, live);
   if (part.arguments.kind === 'sheet') return renderSheetCard(part, live);
   const created = typeof part.arguments.id !== 'string' || !part.arguments.id;

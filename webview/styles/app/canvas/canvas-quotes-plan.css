@@ -3,6 +3,7 @@
 .chat.with-plan .chat-scroll { padding-right: 300px; }
 .canvas-step { display: flex; flex-direction: column; gap: 8px; }
 .canvas-label { color: var(--text-muted); font-weight: 600; font-size: var(--fs-md); }
+.canvas-edit-count { margin-left: 8px; font-weight: 400; font-size: var(--fs-sm); }
 .canvas-card { border: 1px solid var(--border-strong); border-radius: var(--radius-xl); background: var(--bg-elevated); overflow: hidden; display: flex; flex-direction: column; }
 .canvas-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .canvas-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
