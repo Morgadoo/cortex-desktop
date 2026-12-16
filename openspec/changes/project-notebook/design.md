@@ -109,6 +109,10 @@ Window: `core/context-in-use.ts` (pure, tested): `inUseItems(used)` → `['Instr
 
 `chat_project_notebook(projectId) -> NotebookView | null`, `chat_project_notebook_version(projectId, number) -> string`, `chat_save_project_notebook(projectId, markdown) -> NotebookView`, `chat_restore_project_notebook(projectId, number) -> NotebookView`, `chat_refresh_project_notebook(projectId) -> NotebookView | null`, `chat_project_context(projectId, conversationId) -> ContextInUse`. `NotebookView { markdown, versions: [{number, byCortex, at, message}], yours: [heading], updatedAt }`. Each validates the project id; thin wrappers. They have their own file, so their own permission: the knowledge permission stays under the plan's 50 commands. `chat_delete_project` (knowledge) deletes the notebook.
 
+### D10. Project search finds the notebook (R4.5's slot)
+
+`grounding/project_search.rs` left a slot for the notebook: `Origin::Notebook { section }` and one more ranked list in `search`. Each non-empty section is a document (its heading counts as part of it), ranked by keywords on its own list and fused with the chats and the library by reciprocal rank fusion, so each source weighs the same. The notebook is not embedded: it is short, and keywords on headings find it. Its cite tag is `[notebook: <heading>]` and its JSON `kind` is `notebook`. The notebook goes to every chat of the project whatever its sharing (D5), so a project whose chats do not share still finds it; the chats are left out as R4.5 decided.
+
 ## Layers
 
 - `grounding/project_notebook.rs` + `project_notebook/stored.rs`: layer 1; use `storage` and `grounding::chat_cards`.

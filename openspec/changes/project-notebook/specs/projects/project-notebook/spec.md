@@ -114,3 +114,14 @@ The header of a chat in a project SHALL say what the chat uses from the project,
 #### Scenario: Nothing to use
 - **WHEN** a chat's project has no instructions, no notebook and no other shared chat
 - **THEN** the header shows no "Using:" line
+
+### Requirement: Project search finds the notebook
+`search_project` SHALL search the project's notebook section by section, as one more source ranked on its own and merged with the chats and the library with the same weight. A section found SHALL be cited by its heading. The notebook SHALL be searched whatever the project's sharing, as it goes to every chat of the project.
+
+#### Scenario: A decision in the notebook
+- **WHEN** the notebook has a section "Stay" saying "The Alfama apartment" and a chat of the project searches the project for "Alfama apartment"
+- **THEN** the results include that section, cited as `[notebook: Stay]`
+
+#### Scenario: Chats that do not share
+- **WHEN** the project's sharing is off and a chat searches the project for words of the notebook
+- **THEN** the results include the notebook's section and no other chat

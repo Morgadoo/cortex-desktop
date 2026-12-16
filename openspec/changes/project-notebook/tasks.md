@@ -9,6 +9,7 @@
 
 - [x] 2.1 `turn/engine/notebook.rs`: `NotebookJobs` in `ChatState::part`, `schedule` (30-second quiet period, latest ticket runs), `run` (one at a time, merge on the head as it is when saving), `notebook_model` (local chat's model, else Rápido, else extract); `refresh_card` reports the project when it saved a card and `run_turn_on` schedules; `ChatEvent::Notebook`. Tests with a fake model on a `TestHost`: consolidation from cards writes the notebook; a chat with sharing off is not sent; an edit made while the model runs survives; a burst schedules one run; no model → extract and no request
 - [x] 2.2 `TurnState::project_notebook` (D7) and the notebook in `system_prompt` / `engine/prompt.rs` (D5): tests that a new chat's prompt has the notebook, another project's has not, and a second turn reads no notebook file
+- [x] 2.3 The notebook in `search_project` (D10): `Origin::Notebook`, a keyword list fused with the chats and the library, the tool's description; test: a matching section is found and cited, a section that does not match is not, and a project that does not share still finds it
 
 ## 3. Commands
 

@@ -4,8 +4,8 @@
 //!
 //! Every source is ranked on its own and the sources are merged by reciprocal rank fusion, each
 //! with the same weight: the chats by keywords (BM25) and, with an embedding model set up, by
-//! meaning too; the library by its own hybrid search. The project notebook (R4.3) joins as one
-//! more source: an [`Origin`] variant and one more ranked list in [`search`].
+//! meaning too; the library by its own hybrid search; the project notebook (R4.3) section by
+//! section, by keywords.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -51,6 +51,8 @@ pub enum Origin {
     },
     /// A passage of the project's library.
     Library { library: String, document: String },
+    /// A section of the project's notebook, by its heading.
+    Notebook { section: String },
 }
 
 /// A searchable piece of the project.
@@ -80,6 +82,7 @@ impl Found {
             }
             Origin::Message { chat, message, .. } => format!("[chat:{}#{message}]", short(chat)),
             Origin::Library { document, .. } => format!("[{document}]"),
+            Origin::Notebook { section } => format!("[notebook: {section}]"),
         }
     }
 
@@ -102,6 +105,9 @@ impl Found {
             }
             Origin::Library { library, document } => {
                 json!({ "cite": cite, "kind": "library", "library": library, "document": document, "text": self.text })
+            }
+            Origin::Notebook { section } => {
+                json!({ "cite": cite, "kind": "notebook", "title": section, "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text })
             }
         }
     }
@@ -154,12 +160,43 @@ fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc> {
     docs
 }
 
-/// The chat documents ranked by keywords, best first; the chat's title counts as part of each.
+/// The notebook's sections, one document each; none when the project has no notebook. The
+/// notebook goes to every chat of the project whatever its sharing, so the search finds it too.
+fn notebook_docs(config_dir: &Path, project: &Project) -> Vec<Doc> {
+    use crate::chat::project_notebook::{stored, Notebook};
+    let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
+    let head = match stored::load(&store, &project.id) {
+        Ok(Some(head)) => head,
+        Ok(None) => return Vec::new(),
+        Err(e) => {
+            log::warn!("could not read the project's notebook for a search: {e}");
+            return Vec::new();
+        }
+    };
+    let date = head.envelope.modified_at.at();
+    Notebook::parse(&head.markdown)
+        .sections
+        .into_iter()
+        .filter(|s| !s.body.trim().is_empty())
+        .map(|s| Doc {
+            origin: Origin::Notebook { section: s.heading },
+            text: clip(&s.body, DOC_CHARS),
+            date,
+        })
+        .collect()
+}
+
+/// The documents ranked by keywords, best first; a chat's title or a notebook section's heading
+/// counts as part of each.
 fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
     let corpus = Corpus::new(docs.iter().map(|d| {
         let mut words = tokens(&d.text);
-        if let Origin::Card { title, .. } | Origin::Message { title, .. } = &d.origin {
-            words.extend(tokens(title));
+        match &d.origin {
+            Origin::Card { title, .. } | Origin::Message { title, .. } => {
+                words.extend(tokens(title))
+            }
+            Origin::Notebook { section } => words.extend(tokens(section)),
+            Origin::Library { .. } => {}
         }
         words
     }))
@@ -326,7 +363,7 @@ async fn chat_semantic(
             Origin::Card { chat, .. } | Origin::Message { chat, .. } => {
                 here || !local_chats.contains(chat)
             }
-            Origin::Library { .. } => false,
+            Origin::Library { .. } | Origin::Notebook { .. } => false,
         })
         .collect();
     let vectors = doc_vectors(config_dir, settings, &project.id, docs, &allowed).await?;
@@ -381,8 +418,15 @@ pub(crate) async fn search(
             });
         }
     }
-    // One list per source, so each weighs the same. R4.3's notebook adds its list here.
-    let found = fuse_ranks(&[chats, library])
+    let notes = notebook_docs(config_dir, project);
+    let first = docs.len();
+    let notebook: Vec<usize> = keyword_rank(&notes, query)
+        .into_iter()
+        .map(|i| first + i)
+        .collect();
+    docs.extend(notes);
+    // One list per source, so each weighs the same.
+    let found = fuse_ranks(&[chats, library, notebook])
         .into_iter()
         .take(RESULTS)
         .map(|i| Found {

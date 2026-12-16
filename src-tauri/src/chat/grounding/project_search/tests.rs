@@ -154,7 +154,7 @@ async fn keeps_to_the_project_and_its_sharing() {
         .into_iter()
         .filter_map(|f| match f.origin {
             Origin::Card { chat, .. } | Origin::Message { chat, .. } => Some(chat),
-            Origin::Library { .. } => None,
+            Origin::Library { .. } | Origin::Notebook { .. } => None,
         })
         .collect();
     assert!(!chats.is_empty());
@@ -190,6 +190,41 @@ async fn a_project_that_does_not_share_searches_only_its_library() {
         .iter()
         .all(|f| matches!(f.origin, Origin::Library { .. })));
     assert_eq!(only[0].to_json()["kind"], "library");
+}
+
+#[tokio::test]
+async fn the_notebook_is_one_more_source_found_whatever_the_sharing() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let mut p = project("p");
+    let store = crate::chat::artifacts::ArtifactStore::local(dir.path());
+    crate::chat::project_notebook::stored::save_by_person(
+        &store,
+        &p,
+        "## Stay\nThe Alfama apartment, three nights in May.\n\n## Food\nDinner at O Pateo.\n",
+    )
+    .unwrap();
+    let both = found(dir.path(), &p, "Alfama apartment").await;
+    // Chats and notebook alternate: the notebook's best section is among the first three.
+    let stay = both[..3]
+        .iter()
+        .find(|f| matches!(&f.origin, Origin::Notebook { section } if section == "Stay"))
+        .expect("the notebook's section is found");
+    assert_eq!(stay.cite(), "[notebook: Stay]");
+    assert_eq!(stay.to_json()["kind"], "notebook");
+    assert!(stay.text.contains("three nights"));
+    // A section that does not match is not returned.
+    assert!(!both
+        .iter()
+        .any(|f| matches!(&f.origin, Origin::Notebook { section } if section == "Food")));
+    // The notebook goes to every chat of the project, so a project that does not share its
+    // chats still finds it; the chats are left out.
+    p.share_mode = ShareMode::Off;
+    let only = found(dir.path(), &p, "Alfama apartment").await;
+    assert!(!only.is_empty());
+    assert!(only
+        .iter()
+        .all(|f| matches!(f.origin, Origin::Notebook { .. })));
 }
 
 #[test]
