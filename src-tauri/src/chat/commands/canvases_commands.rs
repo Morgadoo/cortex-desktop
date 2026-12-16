@@ -94,6 +94,17 @@ pub fn chat_save_canvas(
     .map_err(String::from)
 }
 
+/// Makes an earlier version current again as a new version by the user (the panel's "Undo" and
+/// "Restore this version"); every version is kept.
+#[tauri::command]
+pub fn chat_restore_canvas(
+    app: AppHandle,
+    id: String,
+    version: usize,
+) -> Result<crate::chat::canvas::Canvas, String> {
+    crate::chat::canvas::restore(&config_dir(&app)?, &id, version).map_err(String::from)
+}
+
 /// Opens an app canvas in a window of its own (LibreChat's artifact in a new window), or brings
 /// its window forward when it is open already.
 #[tauri::command]

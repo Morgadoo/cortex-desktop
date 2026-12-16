@@ -111,7 +111,24 @@ pub async fn chat_export_conversation(app: AppHandle, id: String) -> Result<bool
 #[tauri::command]
 pub async fn chat_export_canvas(app: AppHandle, id: String) -> Result<bool, String> {
     use tauri_plugin_dialog::DialogExt;
-    let canvas = crate::chat::canvas::load(&config_dir(&app)?, &id)?;
+    let dir = config_dir(&app)?;
+    let canvas = crate::chat::canvas::load(&dir, &id)?;
+    // Diagrams, code files and images are saved as their own file, as stored.
+    if matches!(canvas.kind.as_str(), "diagram" | "code" | "image") {
+        let (name, bytes) = crate::chat::canvas::version_file(&dir, &id, None)?;
+        let extension = name.rsplit('.').next().unwrap_or("txt").to_string();
+        let dialog = app
+            .dialog()
+            .file()
+            .set_file_name(format!("{}.{extension}", sanitize_file_name(&canvas.title)))
+            .add_filter(extension.to_uppercase(), &[extension.as_str()]);
+        let Some(path) = crate::support::dialogs::save_file(dialog).await? else {
+            return Ok(false);
+        };
+        let path = path.into_path().map_err(|e| e.to_string())?;
+        crate::chat::at_rest::write(path, bytes).map_err(|e| e.to_string())?;
+        return Ok(true);
+    }
     let sheet = canvas.kind == "sheet";
     let web_app = canvas.kind == "app";
     let dialog = app.dialog().file();

@@ -1,5 +1,9 @@
 //! A canvas as an artifact: which envelope type and files each kind of canvas is stored as, and
 //! how an artifact's versions are read back into the canvas the window and the model see.
+//!
+//! Besides documents, sheets and apps, diagrams (Mermaid), code files and generated images are
+//! canvases too, so every artifact the side panel opens has the same shape. An image's content is
+//! its file name, never its bytes: the window loads the bytes from the app protocol.
 
 use cortex_artifacts::{
     Actor, ArtifactType, AuthorId, ContentPath, Encoding, Envelope, MediaType, PrincipalKind, Slug,
@@ -24,6 +28,9 @@ pub(in crate::chat) fn kind_of(artifact_type: ArtifactType) -> Option<&'static s
         ArtifactType::Document => Some("document"),
         ArtifactType::Sheet => Some("sheet"),
         ArtifactType::App => Some("app"),
+        ArtifactType::Diagram => Some("diagram"),
+        ArtifactType::Code => Some("code"),
+        ArtifactType::Image => Some("image"),
         _ => None,
     }
 }
@@ -32,6 +39,9 @@ pub(super) fn type_of(kind: &str) -> ArtifactType {
     match kind {
         "app" => ArtifactType::App,
         "sheet" => ArtifactType::Sheet,
+        "diagram" => ArtifactType::Diagram,
+        "code" => ArtifactType::Code,
+        "image" => ArtifactType::Image,
         _ => ArtifactType::Document,
     }
 }
@@ -61,11 +71,83 @@ fn author_of(actor: &Actor) -> String {
     .into()
 }
 
+/// The file extension a code file in `language` gets; unknown languages are plain text.
+pub(super) fn code_extension(language: &str) -> &'static str {
+    match language.trim().to_ascii_lowercase().as_str() {
+        "python" | "py" => "py",
+        "rust" | "rs" => "rs",
+        "typescript" | "ts" => "ts",
+        "javascript" | "js" => "js",
+        "tsx" => "tsx",
+        "jsx" => "jsx",
+        "html" => "html",
+        "css" => "css",
+        "json" => "json",
+        "yaml" | "yml" => "yaml",
+        "toml" => "toml",
+        "sql" => "sql",
+        "bash" | "sh" | "shell" => "sh",
+        "go" => "go",
+        "java" => "java",
+        "kotlin" => "kt",
+        "swift" => "swift",
+        "c" => "c",
+        "cpp" | "c++" => "cpp",
+        "csharp" | "c#" | "cs" => "cs",
+        "ruby" | "rb" => "rb",
+        "php" => "php",
+        "r" => "r",
+        "lua" => "lua",
+        "markdown" | "md" => "md",
+        "xml" => "xml",
+        _ => "txt",
+    }
+}
+
+/// A code file's language as the manifest's format: the name the model gave, as a slug, or
+/// `text` when it gave none or one that is not a slug.
+fn code_format(language: Option<&str>) -> String {
+    language
+        .map(|l| match l.trim().to_ascii_lowercase().as_str() {
+            "c++" => "cpp".to_string(),
+            "c#" => "csharp".to_string(),
+            other => other.to_string(),
+        })
+        .filter(|l| Slug::try_from(l.as_str()).is_ok())
+        .unwrap_or_else(|| "text".into())
+}
+
+/// The language of a stored code file: its format, unless that is the `text` fallback.
+pub(super) fn language_of(envelope: &Envelope) -> String {
+    if envelope.artifact_type != ArtifactType::Code || envelope.source.format.as_str() == "text" {
+        return String::new();
+    }
+    envelope.source.format.as_str().to_string()
+}
+
+/// The image formats `generate_image` writes, by extension.
+pub(super) fn image_media_type(extension: &str) -> Option<&'static str> {
+    match extension {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        _ => None,
+    }
+}
+
 /// A media type the envelope accepts, from a file name (`mime` without its parameters).
-fn media_type(path: &str) -> MediaType {
+pub(super) fn media_type(path: &str) -> MediaType {
+    let extension = path.rsplit('.').next().unwrap_or_default();
     // `mime` serves Markdown to the app frame as plain text; the manifest names what it is.
     let essence = if path.ends_with(".md") {
         "text/markdown"
+    } else if path.ends_with(".mmd") {
+        "text/vnd.mermaid"
+    } else if let Some(image) = image_media_type(extension) {
+        image
+    } else if path.starts_with("source/code.") && mime(path).starts_with("application/octet") {
+        "text/plain"
     } else {
         mime(path).split(';').next().unwrap_or_default()
     };
@@ -84,11 +166,14 @@ fn text_source(path: &str, format: &str) -> Result<Source, ChatError> {
 }
 
 /// A canvas's content as the files of an artifact version: a document is `source/document.md`,
-/// a sheet `source/sheet.csv`, a one-file app `source/index.html`, and a multi-file app each of
-/// its files under `source/`, with its entry page as the source.
+/// a sheet `source/sheet.csv`, a diagram `source/diagram.mmd`, a code file
+/// `source/code.<extension of its language>`, a one-file app `source/index.html`, and a
+/// multi-file app each of its files under `source/`, with its entry page as the source. Images
+/// are not text and are saved by [`super::create_image`].
 pub(super) fn content_files(
     kind: &str,
     content: &str,
+    language: Option<&str>,
 ) -> Result<(Source, Vec<ContentFile>), ChatError> {
     let file = |path: String, text: &str| -> Result<ContentFile, ChatError> {
         Ok(ContentFile {
@@ -110,6 +195,15 @@ pub(super) fn content_files(
     };
     match (kind, app_files(content)) {
         ("sheet", _) => one("source/sheet.csv", "csv"),
+        ("diagram", _) => one("source/diagram.mmd", "mermaid"),
+        ("code", _) => {
+            let format = code_format(language);
+            let path = format!("source/code.{}", code_extension(&format));
+            one(&path, &format)
+        }
+        ("image", _) => Err(ChatError::Invalid(
+            "An image is not changed as text; make a new one with generate_image.".into(),
+        )),
         ("app", Some(files)) => {
             let entry = entry(&files).map_or("index.html", |f| f.path.as_str());
             let source = text_source(&format!("source/{entry}"), "html")?;
@@ -128,6 +222,9 @@ pub(super) fn content_files(
 /// app lists its entry page first, so `entry` finds the same page as before it was saved.
 fn content_of(kind: &str, source: &str, files: Vec<(ContentPath, Vec<u8>)>) -> String {
     let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+    if kind == "image" {
+        return source.rsplit('/').next().unwrap_or(source).to_string();
+    }
     let one_file =
         files.len() == 1 && (kind != "app" || files[0].0.as_str() == "source/index.html");
     if kind != "app" || one_file {
@@ -161,7 +258,10 @@ pub(super) fn canvas_of(
 ) -> Option<Result<Canvas, ChatError>> {
     let kind = kind_of(envelope.artifact_type)?;
     let versions = envelope.versions.iter().map(|v| {
-        let content = if depth == Depth::All || v.id == envelope.head {
+        let content = if kind == "image" {
+            // The file name only: the bytes are served by the app protocol, not read here.
+            content_of(kind, envelope.source.path.as_str(), Vec::new())
+        } else if depth == Depth::All || v.id == envelope.head {
             content_of(kind, envelope.source.path.as_str(), store.files(v)?)
         } else {
             String::new()
@@ -184,6 +284,7 @@ pub(super) fn canvas_of(
                 .unwrap_or_default(),
             title: envelope.title.clone(),
             kind: kind.into(),
+            language: language_of(envelope),
             versions,
         }
     }))

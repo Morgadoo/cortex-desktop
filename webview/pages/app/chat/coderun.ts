@@ -6,6 +6,7 @@ import { modal, toast } from '../ui/overlay';
 import { fileSize } from '../core/format';
 import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
+import { openArtifact } from '../canvas/artifact-panel';
 
 interface RunReport {
   language: string;
@@ -43,9 +44,12 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
   const prompt = typeof part.arguments.prompt === 'string' ? part.arguments.prompt : '';
   const running = live && part.output === null;
   let files: string[] = [];
+  // Each image is also an artifact (newer calls name them), which opens in the artifact panel.
+  let artifacts: string[] = [];
   try {
-    const out = part.output && !part.isError ? (JSON.parse(part.output) as { file?: string; files?: string[] }) : {};
+    const out = part.output && !part.isError ? (JSON.parse(part.output) as { file?: string; files?: string[]; artifacts?: string[] }) : {};
     files = out.files?.length ? out.files : out.file ? [out.file] : [];
+    artifacts = out.artifacts ?? [];
   } catch {
     files = [];
   }
@@ -54,10 +58,15 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
   if (running) {
     body = h('div', { class: 'image-wait' }, h('span', { class: 'dots' }), count > 1 ? `Creating ${count} images…` : 'Creating the image…');
   } else if (files.length) {
-    const imgs = files.map((file) => {
+    const imgs = files.map((file, i) => {
       const url = workspaceUrl(conversationId, file);
       const img = h('img', { class: 'generated-image', src: url, alt: prompt, title: 'Open larger' });
-      img.addEventListener('click', () => void modal((close) => h('div', { class: 'image-modal', on: { click: close } }, h('img', { src: url, alt: prompt })), true));
+      const larger = () => void modal((close) => h('div', { class: 'image-modal', on: { click: close } }, h('img', { src: url, alt: prompt })), true);
+      img.addEventListener('click', () => {
+        const id = artifacts[i];
+        if (!id) return larger();
+        void openArtifact(id).then((opened) => opened || larger());
+      });
       return img;
     });
     body = imgs.length === 1 ? imgs[0]! : h('div', { class: `image-grid n${Math.min(imgs.length, 4)}` }, imgs);

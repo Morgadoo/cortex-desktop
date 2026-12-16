@@ -7,7 +7,7 @@ import { markdown } from '../ui/markdown';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
 import { timeLabel, clockHour12 } from '../core/clock';
 import { changed, navigate, state } from '../core/state';
-import { lineDiff } from '../canvas/canvas';
+import { lineDiff } from '../canvas/changes';
 import { hostOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
 import { button, iconButton, modalHeader } from '../ui/ui';

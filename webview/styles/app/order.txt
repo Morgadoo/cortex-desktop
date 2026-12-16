@@ -24,6 +24,7 @@ canvas/app-side-panel.css
 pages/agent-stats-notebook.css
 chat/sticky-prompt-usage.css
 canvas/canvas-history.css
+canvas/artifact-panel.css
 chat/favicons-hover-cards.css
 ui/mode-menu-claude.css
 chat/library-footnotes.css

@@ -94,7 +94,8 @@ fn canvases(config_dir: &Path, chat: Option<&str>) -> Vec<Output> {
         .list()
         .into_iter()
         .filter_map(|e| {
-            let kind = crate::chat::canvas::kind_of(e.artifact_type)?;
+            // A generated image is listed once, as its workspace file.
+            let kind = crate::chat::canvas::kind_of(e.artifact_type).filter(|k| *k != "image")?;
             let conversation_id = e
                 .provenance
                 .origin
@@ -186,5 +187,17 @@ mod tests {
         assert_eq!((plan.bytes, plan.at.is_some()), (6, true));
         assert_eq!(all(dir.path()).len(), 3);
         assert!(for_conversation(dir.path(), "other").is_empty());
+    }
+
+    #[test]
+    fn images_are_not_listed_twice_in_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = crate::chat::sandbox::workspace(dir.path(), "c1").unwrap();
+        std::fs::create_dir_all(ws.join("images")).unwrap();
+        std::fs::write(ws.join("images/fox.png"), b"png").unwrap();
+        crate::chat::canvas::create_image(dir.path(), "c1", "Fox", "png", b"png".to_vec()).unwrap();
+        let mine = for_conversation(dir.path(), "c1");
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0].id, "images/fox.png");
     }
 }

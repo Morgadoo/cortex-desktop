@@ -22,8 +22,10 @@ use crate::chat::toolkit::canvas_edits::{self, Edit};
 use crate::support::error::StoreError;
 
 mod stored;
+mod versions;
 pub(in crate::chat) use stored::kind_of;
-use stored::{actor, canvas_of, content_files, type_of, Depth};
+use stored::{actor, canvas_of, content_files, language_of, type_of, Depth};
+pub(in crate::chat) use versions::{create_image, restore, version_file};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -40,10 +42,14 @@ pub struct Canvas {
     pub id: String,
     pub conversation_id: String,
     pub title: String,
-    /// `document` (Markdown), `app` (a self-contained HTML page run in a sandbox) or `sheet`
-    /// (a table, as CSV).
+    /// `document` (Markdown), `app` (a self-contained HTML page run in a sandbox), `sheet`
+    /// (a table, as CSV), `diagram` (Mermaid), `code` (one source file) or `image` (whose
+    /// versions' content is the file name; the bytes are served by the app protocol).
     #[serde(default = "document_kind")]
     pub kind: String,
+    /// A code file's language (`python`); empty for other kinds and for plain text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub language: String,
     pub versions: Vec<Version>,
 }
 
@@ -372,7 +378,42 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
         .split_once('/')
         .map(|(_, rest)| rest.split(['?', '#']).next().unwrap_or_default())
         .unwrap_or_default();
-    match load(config_dir, id) {
+    match load_to(config_dir, id, Depth::Head) {
+        // An image: `/<id>/` is the current version, `/<id>/<n>` version n.
+        Ok(canvas) if canvas.kind == "image" => {
+            let number = if file.is_empty() {
+                None
+            } else {
+                match file.parse::<usize>() {
+                    Ok(n) => Some(n),
+                    Err(_) => {
+                        return builder
+                            .status(404)
+                            .header("Content-Type", "text/plain")
+                            .body(b"No such version".to_vec())
+                            .unwrap_or_default()
+                    }
+                }
+            };
+            match version_file(config_dir, id, number) {
+                Ok((name, bytes)) => builder
+                    .status(200)
+                    .header(
+                        "Content-Type",
+                        stored::image_media_type(name.rsplit('.').next().unwrap_or_default())
+                            .unwrap_or("application/octet-stream"),
+                    )
+                    .header("Content-Security-Policy", "default-src 'none'")
+                    .header("Cache-Control", "no-store")
+                    .body(bytes)
+                    .unwrap_or_default(),
+                Err(_) => builder
+                    .status(404)
+                    .header("Content-Type", "text/plain")
+                    .body(b"No such version".to_vec())
+                    .unwrap_or_default(),
+            }
+        }
         Ok(canvas) if canvas.kind == "app" => {
             let (body, kind) = match app_files(canvas.content()) {
                 Some(files) => {
@@ -523,6 +564,31 @@ pub(in crate::chat) fn write_kind(
     author: &str,
     kind: Option<&str>,
 ) -> Result<Canvas, ChatError> {
+    write_code(
+        config_dir,
+        conversation_id,
+        id,
+        title,
+        content,
+        author,
+        kind,
+        None,
+    )
+}
+
+/// [`write_kind`] with the language of a code file (`python`), which names its extension. An
+/// existing code file keeps its language.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::chat) fn write_code(
+    config_dir: &Path,
+    conversation_id: &str,
+    id: Option<&str>,
+    title: Option<&str>,
+    content: &str,
+    author: &str,
+    kind: Option<&str>,
+    language: Option<&str>,
+) -> Result<Canvas, ChatError> {
     let store = ArtifactStore::local(config_dir);
     let title = title
         .map(str::trim)
@@ -542,7 +608,12 @@ pub(in crate::chat) fn write_kind(
                 ));
             }
             let kind = kind_of(existing.artifact_type).unwrap_or("document");
-            let (source, files) = content_files(kind, content)?;
+            let language = language_of(&existing);
+            let (source, files) = content_files(
+                kind,
+                content,
+                Some(language.as_str()).filter(|l| !l.is_empty()),
+            )?;
             let save = Save {
                 source,
                 files,
@@ -555,7 +626,7 @@ pub(in crate::chat) fn write_kind(
         None => {
             let artifact_type = type_of(kind.unwrap_or("document"));
             let kind = kind_of(artifact_type).unwrap_or("document");
-            let (source, files) = content_files(kind, content)?;
+            let (source, files) = content_files(kind, content, language)?;
             let title = title.unwrap_or_else(|| {
                 content
                     .lines()
@@ -671,7 +742,12 @@ pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
          one with `canvas`, its id and `edits` naming only the parts that change):",
     );
     for c in canvases {
-        let content: String = crate::support::text::clip(c.content(), PROMPT_CHARS);
+        // An image's content is a file name: not text the model reads or edits.
+        let content: String = if c.kind == "image" {
+            "(image)".into()
+        } else {
+            crate::support::text::clip(c.content(), PROMPT_CHARS)
+        };
         out.push_str(&format!(
             "\n\n<canvas id=\"{}\" kind=\"{}\" title=\"{}\">\n{}\n</canvas>",
             c.id, c.kind, c.title, content

@@ -1,5 +1,5 @@
 /** What opens beside a conversation or over it: sources, the reader, another chat. */
-import { hasPanel, openSidePanel } from '../canvas/canvas';
+import { hasPanel, openSidePanel } from '../canvas/side-panel';
 import { previewFor } from '../ui/favicon';
 import { host, renderParts } from './transcript';
 import type { Source } from './turn-actions';
@@ -9,7 +9,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { popover, toast } from '../ui/overlay';
 import { navigate, state } from '../core/state';
-import { closePanel } from '../canvas/canvas';
+import { closePanel } from '../canvas/side-panel';
 import { siteIcon } from '../ui/favicon';
 import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';

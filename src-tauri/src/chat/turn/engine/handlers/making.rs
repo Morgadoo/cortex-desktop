@@ -123,8 +123,59 @@ pub(super) fn on_generate_image<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        return media::generate(r.config_dir, r.id, &arguments).await;
+        let outcome = media::generate(r.config_dir, r.id, &arguments).await;
+        keep_images(r, &arguments, outcome)
     })
+}
+
+/// Saves each image `generate_image` made as an image artifact of the chat, and names their ids
+/// in the outcome (`artifacts`), so the image opens in the artifact panel. An image that cannot be
+/// saved there is logged and still shown from the workspace.
+fn keep_images(r: &Runner<'_>, arguments: &Value, outcome: tools::Outcome) -> tools::Outcome {
+    if outcome.is_error {
+        return outcome;
+    }
+    let Ok(mut out) = serde_json::from_str::<Value>(&outcome.text) else {
+        return outcome;
+    };
+    let Ok(workspace) = crate::chat::sandbox::workspace(r.config_dir, r.id) else {
+        return outcome;
+    };
+    let title = arguments
+        .get("prompt")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let files: Vec<String> = out
+        .get("files")
+        .and_then(Value::as_array)
+        .map(|f| {
+            f.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let ids: Vec<String> = files
+        .iter()
+        .filter_map(|file| {
+            // Names come from `generate_image` itself (images/<name>.<ext>), inside the workspace.
+            let extension = file
+                .rsplit('.')
+                .next()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let bytes = crate::chat::at_rest::read(workspace.join(file)).ok()?;
+            crate::chat::canvas::create_image(r.config_dir, r.id, title, &extension, bytes)
+                .map_err(|e| log::warn!("an image could not be kept as an artifact: {e}"))
+                .ok()
+                .map(|c| c.id)
+        })
+        .collect();
+    out["artifacts"] = serde_json::json!(ids);
+    tools::Outcome {
+        text: out.to_string(),
+        is_error: false,
+    }
 }
 
 #[allow(unused_variables, unused_mut)]

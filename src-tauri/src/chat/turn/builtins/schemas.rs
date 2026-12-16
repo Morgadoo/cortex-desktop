@@ -104,8 +104,9 @@ fn work_tools(out: &mut Vec<ChatTool>) {
     out.push(tool(
         CANVAS,
         "Write a document the user will keep, read at length or edit: a report, letter, plan, \
-         article, README or code file, or an interactive mini app (calculator, game, chart, \
-         form, dashboard). To change an existing canvas, send `id` and `edits` with only the \
+         article or README; a code file (kind code); a diagram to keep or change (kind \
+         diagram, Mermaid); or an interactive mini app (calculator, game, chart, form, \
+         dashboard). To change an existing canvas, send `id` and `edits` with only the \
          parts that change; each `find`/`before`/`after` must be text that appears exactly once \
          in the canvas as shown, copied exactly (if a call fails, add surrounding text and try \
          again). Send the full `content` only to create a canvas or when the user asks for a \
@@ -117,10 +118,11 @@ fn work_tools(out: &mut Vec<ChatTool>) {
                 "id": { "type": "string", "description": "The canvas to change; omit to create one." },
                 "kind": {
                     "type": "string",
-                    "enum": ["document", "app", "sheet"],
-                    "description": "document: Markdown. sheet: a spreadsheet table as CSV (first row is the header), which the user edits as a grid and downloads as Excel; for several sheets, start each with a line `## Sheet: Name` followed by its CSV. app: an interactive mini app, as one complete self-contained HTML document with inline CSS and JS (libraries only from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com); it runs sandboxed with a live preview. Apps run offline: they cannot fetch data from the network; put the data in the app."
+                    "enum": ["document", "app", "sheet", "diagram", "code"],
+                    "description": "document: Markdown. diagram: Mermaid source only (no fence), drawn for the user. code: one source file, with `language`. sheet: a spreadsheet table as CSV (first row is the header), which the user edits as a grid and downloads as Excel; for several sheets, start each with a line `## Sheet: Name` followed by its CSV. app: an interactive mini app, as one complete self-contained HTML document with inline CSS and JS (libraries only from cdn.jsdelivr.net, unpkg.com or cdnjs.cloudflare.com); it runs sandboxed with a live preview. Apps run offline: they cannot fetch data from the network; put the data in the app."
                 },
                 "title": { "type": "string" },
+                "language": { "type": "string", "description": "kind code: the file's language (python, typescript, rust…)." },
                 "content": { "type": "string", "description": "The full document, in Markdown (or the app's HTML), to create a canvas or rewrite it whole. Leave it out when sending `edits`." },
                 "edits": {
                     "type": "array",

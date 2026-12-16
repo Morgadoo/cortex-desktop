@@ -175,7 +175,7 @@ pub(super) fn on_canvas<'a>(
         } else {
             text("kind")
         };
-        match canvas::write_kind(r.config_dir, r.id, id.as_deref(), text("title").as_deref(), &content, "assistant", kind.as_deref()) {
+        match canvas::write_code(r.config_dir, r.id, id.as_deref(), text("title").as_deref(), &content, "assistant", kind.as_deref(), text("language").as_deref()) {
             Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() }).to_string()),
             Err(e) => tools::Outcome::err(e),
         }
