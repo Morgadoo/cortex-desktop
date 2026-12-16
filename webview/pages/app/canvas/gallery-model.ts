@@ -1,10 +1,11 @@
 /**
  * The Artefactos gallery (R2.12, report 09 §9.2) as plain data: how each artifact type is named
- * and drawn, the type filter with its counts, search, sort by date, where an artifact came from,
- * the Create menu's types in simple and advanced mode, and the delete question. No DOM here, so
+ * and drawn, the type filter with its counts, search, sort by date, where an artifact came from
+ * (a chat, a project, or a code task and its repository, R3.11), the filter by repository or
+ * task, the Create menu's types in simple and advanced mode, and the delete question. No DOM here, so
  * the rules are unit-tested; `gallery.ts` draws what this module says.
  */
-import type { ArtifactType, GalleryItem } from '../core/generated/ipc';
+import type { ArtifactType, GalleryItem, TaskOrigin } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 
 export type { GalleryItem };
@@ -71,8 +72,15 @@ export interface ProjectRef {
   name: string;
 }
 
+/** Where a code task's artifact came from: "Task Login refactor · shop-api". */
+export function taskLabel(task: TaskOrigin): string {
+  if (task.title === null) return task.repoName ? `From a deleted task · ${task.repoName}` : 'From a deleted task';
+  return task.repoName ? `Task ${task.title} · ${task.repoName}` : `Task ${task.title}`;
+}
+
 /** Where an artifact came from, as a whole sentence: "From the chat Shop plans, in Renovation". */
 export function sourceLabel(item: GalleryItem, chats: readonly ChatRef[], projects: readonly ProjectRef[]): string {
+  if (item.task) return taskLabel(item.task);
   if (!item.chatId) {
     const project = projects.find((p) => p.id === item.projectId);
     return project ? `From the project ${project.name}` : '';
@@ -86,20 +94,55 @@ export function sourceLabel(item: GalleryItem, chats: readonly ChatRef[], projec
 
 export type GallerySort = 'newest' | 'oldest';
 
+/** The Origin filter's value: every artifact, a repository's (`repo:<id>`) or a task's (`task:<id>`). */
+export type OriginFilter = 'all' | `repo:${string}` | `task:${string}`;
+
+/** A repository in the Origin filter, with its tasks that made artifacts. */
+export interface OriginChoice {
+  value: OriginFilter;
+  name: string;
+  tasks: { value: OriginFilter; name: string }[];
+}
+
+/** The repositories and tasks the artifacts came from, by name; empty when none came from a task. */
+export function originChoices(items: readonly GalleryItem[]): OriginChoice[] {
+  const repos = new Map<string, OriginChoice>();
+  for (const { task } of items) {
+    if (!task) continue;
+    const key = task.repoId ?? '';
+    let repo = repos.get(key);
+    if (!repo) {
+      repo = { value: `repo:${key}`, name: task.repoName ?? 'Removed repository', tasks: [] };
+      repos.set(key, repo);
+    }
+    if (!repo.tasks.some((t) => t.value === `task:${task.id}`)) repo.tasks.push({ value: `task:${task.id}`, name: task.title ?? 'Deleted task' });
+  }
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  return [...repos.values()].sort(byName).map((r) => ({ ...r, tasks: r.tasks.sort(byName) }));
+}
+
+/** Whether `item` came from the repository or task `origin` names. */
+function fromOrigin(item: GalleryItem, origin: OriginFilter): boolean {
+  if (origin === 'all') return true;
+  if (!item.task) return false;
+  return origin.startsWith('task:') ? origin === `task:${item.task.id}` : origin === `repo:${item.task.repoId ?? ''}`;
+}
+
 /** Lower case without accents, so "orçamento" is found by "orcamento" (as the Library's search). */
 function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 /**
- * The artifacts shown: of the chosen type, holding every word of the query in their title,
- * excerpt or source (`sourceOf`), sorted by their last change; ties by title.
+ * The artifacts shown: of the chosen type and origin, holding every word of the query in their
+ * title, excerpt or source (`sourceOf`), sorted by their last change; ties by title.
  */
-export function filterGallery(items: readonly GalleryItem[], c: { kind: KindFilter; query: string; sort: GallerySort; sourceOf?: (item: GalleryItem) => string }): GalleryItem[] {
+export function filterGallery(items: readonly GalleryItem[], c: { kind: KindFilter; query: string; sort: GallerySort; origin?: OriginFilter; sourceOf?: (item: GalleryItem) => string }): GalleryItem[] {
   const words = fold(c.query).split(/\s+/).filter(Boolean);
   const time = (i: GalleryItem) => Date.parse(i.modified) || 0;
   return items
     .filter((i) => c.kind === 'all' || i.artifactType === c.kind)
+    .filter((i) => fromOrigin(i, c.origin ?? 'all'))
     .filter((i) => {
       if (!words.length) return true;
       const text = fold([i.title, i.excerpt, c.sourceOf?.(i) ?? ''].join(' '));

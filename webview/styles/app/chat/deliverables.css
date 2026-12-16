@@ -1,0 +1,10 @@
+/* A code task's deliverables in the Changes panel's header (R3.11), and the copy dialog. */
+.deliverables-btn .tab-count { margin-left: 2px; }
+.deliverables-menu { width: min(420px, 90vw); max-height: 60vh; overflow-y: auto; padding: var(--space-1); }
+.deliverables-head { padding: var(--space-1) var(--space-2); font-size: var(--fs-xs); }
+.deliverable-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.deliverable-open { flex: 1 1 auto; min-width: 0; }
+.deliverable-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.deliverable-row .btn { flex: none; }
+.deliverables-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-xs); }
+.deliverable-copy .input { width: 100%; font-family: var(--font-mono); }

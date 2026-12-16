@@ -1,9 +1,10 @@
 /**
  * The Artefactos gallery (R2.12, report 09 §9.2): the Library's Artifacts tab, one card per
  * artifact of the store with its type, title, source, date and a cheap preview; a filter by type,
- * search and sort; Open (the artifact panel, beside the gallery), Export (the panel's own list),
- * Open its chat and Delete (after a confirmation); and the Create menu (§9.5). It replaces the
- * former Resources and Apps pages. What it shows is decided in `gallery-model.ts`.
+ * search and sort, and by repository or code task when some came from one (R3.11); Open (the
+ * artifact panel, beside the gallery), Export (the panel's own list), Open its chat, Copy to
+ * repository (a task's artifact) and Delete (after a confirmation); and the Create menu (§9.5).
+ * It replaces the former Resources and Apps pages. What it shows is decided in `gallery-model.ts`.
  */
 import { invoke, reportError } from '../core/call';
 import { daysAgo } from '../core/clock';
@@ -16,7 +17,9 @@ import { icon } from '../ui/icons';
 import { confirmDialog, popover, toast } from '../ui/overlay';
 import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
 import { exportArtifactMenu, imageUrl, openArtifact } from './artifact-panel';
-import { createTypes, deleteQuestion, filterGallery, kindCounts, kindDef, shownCount, sourceLabel, type GalleryItem, type GallerySort, type KindFilter } from './gallery-model';
+import { createTypes, deleteQuestion, filterGallery, kindCounts, kindDef, originChoices, shownCount, sourceLabel, type GalleryItem, type GallerySort, type KindFilter, type OriginFilter } from './gallery-model';
+import { copyToRepository } from '../chat/deliverables';
+import { openChanges } from '../chat/changes';
 import { closePanel, openPanelId, setPanelHost } from './side-panel';
 
 /** The Create menu under `anchor`: a new chat set up to make the chosen type. */
@@ -62,6 +65,9 @@ export class GalleryPage {
   private kind: KindFilter = 'all';
   private query = '';
   private sort: GallerySort = 'newest';
+  private origin: OriginFilter = 'all';
+  /** By repository or task; drawn only when some artifact came from a code task. */
+  private originSelect = h('select', { class: 'input gallery-origin', 'aria-label': 'Origin', hidden: true });
   private chips = h('div', { class: 'gallery-chips', role: 'group', 'aria-label': 'Filter by type' });
   private grid = h('div', { class: 'gallery-grid' });
   private count = h('span', { class: 'muted small gallery-count' });
@@ -79,12 +85,16 @@ export class GalleryPage {
       this.sort = sort.value === 'oldest' ? 'oldest' : 'newest';
       this.render();
     });
+    this.originSelect.addEventListener('change', () => {
+      this.origin = this.originSelect.value as OriginFilter;
+      this.render();
+    });
     this.el.append(
       h(
         'div',
         { class: 'gallery-main' },
         pageHeader('Artifacts', 'What you made with the assistant: documents, presentations, sheets, apps and images. Open, export or delete them here.', createButton('primary')),
-        h('div', { class: 'gallery-toolbar' }, h('div', { class: 'search-wrap gallery-search' }, icon('search', 16), search), sort),
+        h('div', { class: 'gallery-toolbar' }, h('div', { class: 'search-wrap gallery-search' }, icon('search', 16), search), this.originSelect, sort),
         this.chips,
         this.count,
         this.grid,
@@ -149,9 +159,31 @@ export class GalleryPage {
         )
       )
     );
-    const shown = filterGallery(this.items, { kind: this.kind, query: this.query, sort: this.sort, sourceOf: this.sourceOf });
+    this.renderOrigins();
+    const shown = filterGallery(this.items, { kind: this.kind, query: this.query, sort: this.sort, origin: this.origin, sourceOf: this.sourceOf });
     this.count.textContent = shownCount(shown.length);
     clear(this.grid, shown.length ? shown.map((item) => this.card(item)) : h('p', { class: 'muted empty-line' }, 'No artifact matches.'));
+  }
+
+  /** The Origin filter: all, then each repository ("All of …") and its tasks; a choice gone falls back to all. */
+  private renderOrigins() {
+    const repos = originChoices(this.items);
+    const values = new Set<string>(['all', ...repos.flatMap((r) => [r.value, ...r.tasks.map((t) => t.value)])]);
+    if (!values.has(this.origin)) this.origin = 'all';
+    this.originSelect.hidden = !repos.length;
+    clear(
+      this.originSelect,
+      h('option', { value: 'all' }, 'All origins'),
+      repos.map((r) =>
+        h(
+          'optgroup',
+          { label: r.name },
+          h('option', { value: r.value }, `All of ${r.name}`),
+          r.tasks.map((t) => h('option', { value: t.value }, `Task ${t.name}`))
+        )
+      )
+    );
+    this.originSelect.value = this.origin;
   }
 
   private preview(item: GalleryItem): HTMLElement {
@@ -209,11 +241,19 @@ export class GalleryPage {
         'div',
         { class: 'menu' },
         chat ? entry('chat', 'Open its chat', () => navigate({ kind: 'chat', id: chat.id })) : null,
+        item.task?.copyable ? entry('download', 'Copy to repository', () => void this.copy(item)) : null,
         entry('trash', 'Delete', () => void this.remove(item), true)
       ),
       'below',
       { focus: true }
     );
+  }
+
+  /** Copies a task's artifact into its worktree, then shows the file in the task's Changes panel. */
+  private async copy(item: GalleryItem) {
+    const path = await copyToRepository(item);
+    const task = item.task;
+    if (path && task?.chatId && task.worktree) openChanges(task.chatId, task.repoName ?? task.worktree, undefined, path);
   }
 
   /** Deletes after the person confirms; the chat it came from stays. */

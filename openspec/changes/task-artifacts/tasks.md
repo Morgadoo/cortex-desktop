@@ -14,10 +14,10 @@
 
 ## 3. Webview (`canvas/gallery-model.ts`, `canvas/gallery.ts`, `chat/changes.ts`, new `chat/deliverables.ts`)
 
-- [ ] 3.1 `sourceLabel` for a task's artifact; `originChoices`; `filterGallery` by origin (design D3)
-- [ ] 3.2 The gallery's Origin filter and the card's "Copy to repository" (design D3, D7)
-- [ ] 3.3 "Deliverables (N)" in the Alterações panel, the copy dialog (path, replace confirmation, refusals), and opening the panel on the copied file (design D4, D7)
-- [ ] 3.4 CSS on tokens, in `order.txt` if a new file
+- [x] 3.1 `sourceLabel` for a task's artifact; `originChoices`; `filterGallery` by origin (design D3)
+- [x] 3.2 The gallery's Origin filter and the card's "Copy to repository" (design D3, D7)
+- [x] 3.3 "Deliverables (N)" in the Alterações panel, the copy dialog (path, replace confirmation, refusals), and opening the panel on the copied file (design D4, D7)
+- [x] 3.4 CSS on tokens, in `order.txt` if a new file
 
 ## 4. Tests
 
@@ -25,11 +25,11 @@
 - [x] 4.2 Rust: the gallery item carries the task, its title and repository, and "a deleted task" when the task is gone; deliverables keep only the task's artifacts
 - [x] 4.3 Rust: the copy writes inside the worktree only: `..`, absolute paths, a symlinked folder, a symlinked file and `.git` (any case) are each refused and write nothing; an existing file returns `Exists` until replacing is asked; an archived task is refused
 - [x] 4.4 Rust: the copied file shows as an untracked change in the task's `changes`, and the main checkout is unchanged
-- [ ] 4.5 TypeScript: `sourceLabel` for task artifacts, `originChoices`, and `filterGallery` by task and by repository
+- [x] 4.5 TypeScript: `sourceLabel` for task artifacts, `originChoices`, and `filterGallery` by task and by repository
 
 ## 5. Strings and documents
 
-- [ ] 5.1 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
+- [x] 5.1 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
 - [ ] 5.2 Mark R3.11 in `docs/plano-de-implementacao.md` when done
 
 ## 6. Verification in the app
