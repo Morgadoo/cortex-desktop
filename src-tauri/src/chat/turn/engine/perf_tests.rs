@@ -294,10 +294,7 @@ fn perf_fixture_builds_a_full_profile() {
         .count();
     assert_eq!(own_skills, SKILLS);
     assert_eq!(libraries::list(config).len(), LIBRARIES);
-    let canvases = std::fs::read_dir(config.join("chat").join("canvases"))
-        .unwrap()
-        .count();
-    assert_eq!(canvases, CANVASES);
+    assert_eq!(canvas::list_all(config).len(), CANVASES);
     assert_eq!(
         canvas::list_for(config, &fixture.chat).len(),
         CANVASES / CANVAS_CHATS

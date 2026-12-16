@@ -114,6 +114,9 @@ read anything. Revisit for the shared team folder (R10), where the folder key is
 
 ### D4. Canvases on the store
 
+The mapping below lives in `toolkit/canvas/stored.rs`, a child of `canvas.rs` (layer 1), so
+`canvas.rs` keeps its size; `canvas.rs` keeps the public functions every caller uses.
+
 | Canvas kind | `type` | Files | `source` |
 |---|---|---|---|
 | `document` | `document` | `source/document.md` | `markdown`, `text/markdown`, `utf-8` |
