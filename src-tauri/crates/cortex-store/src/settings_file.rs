@@ -98,7 +98,10 @@ pub fn read_json<T: DeserializeOwned>(
 ) -> Result<Option<T>, StoreError> {
     let text = match storage {
         Storage::Sealed => crate::at_rest::read_to_string(path),
-        Storage::Plain => std::fs::read_to_string(path),
+        Storage::Plain => {
+            crate::io_stats::add_read();
+            std::fs::read_to_string(path)
+        }
     };
     let text = match text {
         Ok(text) => text,

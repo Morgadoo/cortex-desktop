@@ -2,8 +2,8 @@
 
 ## 1. Read counter in cortex-store
 
-- [ ] 1.1 Add `crates/cortex-store/src/io_stats.rs` with a thread-local read counter and `count(f) -> (R, u64)`; increment it in `at_rest::read` and in the `Storage::Plain` branch of `settings_file::read_json`; verify with unit tests `counts_sealed_and_plain_reads` and `does_not_count_other_threads`
-- [ ] 1.2 Give the thread-local its `Process-wide:` comment and raise `MAX` in `scripts/check-statics.py` only if the script counts it; verify `python3 scripts/check-statics.py` passes
+- [x] 1.1 Add `crates/cortex-store/src/io_stats.rs` with a thread-local read counter and `count(f) -> (R, u64)`; increment it in `at_rest::read` and in the `Storage::Plain` branch of `settings_file::read_json`; verify with unit tests `counts_sealed_and_plain_reads` and `does_not_count_other_threads`
+- [x] 1.2 Give the thread-local its `Process-wide:` comment and raise `MAX` in `scripts/check-statics.py` only if the script counts it; verify `python3 scripts/check-statics.py` passes
 
 ## 2. Turn timing
 
