@@ -23,7 +23,7 @@
 ## 5. Screenshots
 
 - [x] 5.1 `scripts/screenshot-pages.mjs`: views follow the pillar navigation (design D5)
-- [ ] 5.2 `docs/screenshots/{app-panel,sources-panel,agent-page}.png` retaken from a fresh test HOME with sample content; no private data
+- [x] 5.2 `docs/screenshots/{sources-panel,agent-page}.png` retaken and `home.png` replacing `app-panel.png` (README updated), from a fresh test HOME with sample content; no private data (design D5)
 
 ## 6. Verification in the app
 

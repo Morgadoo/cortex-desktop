@@ -18,7 +18,7 @@ Roadmap phase **R2 (Simples e avançado)**, package R2.17. Report 04 §5 (quick 
 - **Exactly four suggestions.** The home screen shows four everyday tasks and no "Discover more". When the welcome's place is known, its suggestion leads and the other three follow. All of them are strings that already exist in five languages.
 - **Titles in the interface language.** Each send carries the interface language; the title prompt asks for that language (English, Portuguese from Portugal, Spanish, French, German, …). An interface language the app has no name for keeps today's rule (the message's language).
 - **"Apps" out of the navigation:** checked by a test (no change).
-- **Screenshots:** `docs/screenshots/` taken again, from a test profile with sample content and no private data; `scripts/screenshot-pages.mjs` follows the pillar navigation (its views clicked the removed Work/Code/Agents tabs and "Context").
+- **Screenshots:** `docs/screenshots/` taken again (the mini-app image becomes the home screen, design D5), from a test profile with sample content and no private data; `scripts/screenshot-pages.mjs` follows the pillar navigation (its views clicked the removed Work/Code/Agents tabs and "Context").
 - New strings in five languages.
 
 ## Capabilities
@@ -34,7 +34,7 @@ None. `onboarding/welcome`'s "Place changes suggestions" (the first suggestion f
 
 ## Impact
 
-- Webview: `shell/footer.ts`, `chat/home-view.ts`, `core/welcome.ts`, `core/i18n.ts`, `core/api.ts`, new pure `core/spend.ts` with tests, `webview/styles/app/…` for the no-model panel; `scripts/screenshot-pages.mjs`; `docs/screenshots/*.png`.
+- Webview: `shell/footer.ts`, `chat/home-view.ts`, `core/welcome.ts`, `core/i18n.ts`, `core/api.ts`, new pure `core/spend.ts` with tests, `webview/styles/app/…` for the no-model panel; `scripts/screenshot-pages.mjs`; `docs/screenshots/*.png`; `README.md`.
 - Rust: `TurnRequest` gains `ui_language`; `chat/turn/engine/titles.rs` names the language in the prompt, with tests.
 - No stored format, no migration, no new network call (the title request already exists). Linux, macOS and Windows alike.
 

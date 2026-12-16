@@ -48,7 +48,10 @@ Headless runs (agents, schedules, the CLI) build `TurnRequest` without a languag
 
 ### D5. Screenshots
 
-The three images the README shows (`app-panel.png`, `sources-panel.png`, `agent-page.png`) are taken again on the virtual display from a fresh test HOME with sample content (a sample name, a mini app, a short web answer, a sample agent), at 1440×900, light theme, then cropped as today. Playwright is not installed, so `scripts/screenshot-pages.mjs` cannot run here; its views are updated to the pillar navigation (Chat, Projects, Agents, Library tabs, the user menu), so it works again where Playwright is installed.
+Playwright is not installed here (it is deliberately not a dependency), so `scripts/screenshot-pages.mjs` cannot run; its views are updated to the pillar navigation so it works again where Playwright is installed. The README's images are taken on the virtual display instead, from a fresh test HOME (sample name "Alex Doe", sample chats, the ready-made Researcher agent), dark theme, English, cropped to the 1280×840 window:
+
+- `home.png` (new) replaces `app-panel.png`: in a test HOME the keychain is out of reach (no session bus), so the artifact store stays locked and a mini app cannot be built there; the home screen shows this change's footer and suggestions instead.
+- `sources-panel.png` and `agent-page.png` are taken again.
 
 ### Layers, approval and platforms
 

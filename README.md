@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/app-panel.png" alt="A mini app built in chat, open in the side panel" width="860">
+  <img src="docs/screenshots/home.png" alt="The home screen: the pillar sidebar, the message box and four suggestions" width="860">
 </p>
 
 ---
