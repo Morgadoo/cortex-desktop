@@ -84,9 +84,14 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
         h(
           'span',
           { class: 'mode-text' },
-          h('strong', {}, PROFILE_LABEL[p], p === 'balanced' ? h('span', { class: 'tag' }, 'Recommended') : null),
-          h('small', {}, PROFILE_PROMISE[p]),
-          missing ? h('small', { class: 'profile-uses' }, 'Not available') : uses?.name ? h('small', { class: 'profile-uses' }, uses.name) : null
+          h(
+            'span',
+            { class: 'profile-head' },
+            h('strong', {}, PROFILE_LABEL[p]),
+            p === 'balanced' ? h('span', { class: 'tag' }, 'Recommended') : null,
+            missing ? h('small', { class: 'profile-uses' }, 'Not available') : uses?.name ? h('small', { class: 'profile-uses', title: uses.reference ?? '' }, uses.name) : null
+          ),
+          h('small', {}, PROFILE_PROMISE[p])
         ),
         h('span', { class: 'mode-check' }, current === p ? icon('check', 16) : null)
       );
@@ -158,6 +163,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
         }
       }
       if (!groups.size) list.append(h('div', { class: 'empty-small' }, 'No model matches.'));
+      reposition();
     };
     search.addEventListener('input', render);
     render();
