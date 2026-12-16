@@ -14,9 +14,9 @@ pub fn chat_set_code_runs_allowed(app: AppHandle, allowed: bool) -> Result<(), S
     crate::chat::sandbox::set_always_allowed(&config_dir(&app)?, allowed).map_err(String::from)
 }
 
-/// A coding session's changes for the Changes panel: the working tree's, or what its worktree's
-/// branch committed since its base. Carries the chat's worktree record, so the panel knows which
-/// modes and actions to offer.
+/// A coding session's changes for the Changes panel: the working tree's, or what its task's
+/// branch committed since its base. Carries the chat's code task while its worktree is there, so
+/// the panel knows which modes and actions to offer.
 #[tauri::command]
 pub async fn chat_code_changes(
     app: AppHandle,
@@ -24,16 +24,17 @@ pub async fn chat_code_changes(
     mode: Option<crate::chat::code::ChangesMode>,
 ) -> Result<crate::chat::code::Changes, String> {
     use crate::chat::code::ChangesMode;
-    let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
+    let config = config_dir(&app)?;
+    let conversation = store::load_conversation(&config, &conversation_id)?;
+    let task = crate::chat::code::task_of(&config, &conversation)
+        .filter(|t| t.state == crate::chat::code::TaskState::Active);
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
-    let worktree = conversation.worktree.filter(|w| !w.removed);
     let base = match mode.unwrap_or_default() {
         ChangesMode::Uncommitted => None,
         ChangesMode::Branch => Some(
-            worktree
-                .as_ref()
+            task.as_ref()
                 .ok_or("This conversation has no worktree.")?
                 .base_commit
                 .clone(),
@@ -45,48 +46,122 @@ pub async fn chat_code_changes(
     })
     .await
     .map_err(|e| e.to_string())?;
-    changes.worktree = worktree;
+    changes.task = task;
     Ok(changes)
 }
 
-/// Removes a Code chat's worktree and prunes it from git, keeping its branch. With work that
-/// exists nowhere else it removes nothing and says how much, until called with `confirmed`.
+/// Adds a git repository to the Código pillar: one inside an approved Code folder, or just chosen
+/// in the folder picker. Its own folder becomes an approved Code folder, so its tasks' worktrees
+/// are admitted as their chats' folders. Adding it again returns the same record.
 #[tauri::command]
-pub async fn chat_remove_worktree(
+pub(crate) fn chat_repo_add(
     app: AppHandle,
     state: State<'_, ChatState>,
-    conversation_id: String,
+    path: String,
+) -> Result<crate::chat::code::Repo, String> {
+    let code_folders = crate::settings::code_folders(&app);
+    let repo = crate::chat::code::add_repo(
+        &config_dir(&app)?,
+        &code_folders,
+        &state.part::<crate::chat::code::PickedFolders>(),
+        &path,
+    )?;
+    if !code_folders
+        .iter()
+        .any(|f| f.to_string_lossy() == repo.path)
+    {
+        crate::settings::approve_code_folder(&app, &repo.path)?;
+    }
+    Ok(repo)
+}
+
+#[tauri::command]
+pub(crate) fn chat_repo_list(app: AppHandle) -> Result<Vec<crate::chat::code::Repo>, String> {
+    Ok(crate::chat::code::list_repos(&config_dir(&app)?))
+}
+
+/// Forgets a repository with no active task; its files and branches are not touched.
+#[tauri::command]
+pub(crate) fn chat_repo_remove(app: AppHandle, repo_id: String) -> Result<(), String> {
+    crate::chat::code::remove_repo(&config_dir(&app)?, &repo_id).map_err(String::from)
+}
+
+/// Creates a code task: its branch, its worktree in the app's own folder, and its conversation,
+/// which gets the worktree as its Code folder. The page names only the repository and a title.
+#[tauri::command]
+pub(crate) async fn chat_task_create(
+    app: AppHandle,
+    repo_id: String,
+    title: String,
+) -> Result<crate::chat::code::CodeTask, String> {
+    let config = config_dir(&app)?;
+    let worktrees = crate::settings::worktrees_dir(&app)?;
+    let code_folders = crate::settings::code_folders(&app);
+    tokio::task::spawn_blocking(move || {
+        crate::chat::code::create_task(&config, &worktrees, &code_folders, &repo_id, &title)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// The code tasks of one repository, or of all, newest first.
+#[tauri::command]
+pub(crate) fn chat_task_list(
+    app: AppHandle,
+    repo_id: Option<String>,
+) -> Result<Vec<crate::chat::code::CodeTask>, String> {
+    Ok(crate::chat::code::list_tasks(
+        &config_dir(&app)?,
+        repo_id.as_deref(),
+    ))
+}
+
+/// Archives a code task: removes its worktree and keeps its branch. With work that exists nowhere
+/// else it removes nothing and says how much, until called with `confirmed`.
+#[tauri::command]
+pub(crate) async fn chat_task_archive(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    task_id: String,
     confirmed: bool,
 ) -> Result<crate::chat::code::Removal, String> {
     let config = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&config, &conversation_id)?;
-    let (Some(dir), Some(record)) = (
-        conversation.workdir.clone(),
-        conversation.worktree.clone().filter(|w| !w.removed),
-    ) else {
-        return Err("This conversation has no worktree.".into());
-    };
+    let task = crate::chat::code::load_task(&config, &task_id)?;
     // The model could be writing in the folder.
-    if state.is_running(&conversation_id) {
+    if task.conversations.iter().any(|id| state.is_running(id)) {
         return Err("Wait for the answer to finish, or stop it, first.".into());
     }
     // Commands still running there hold the folder open.
     let terminals = state.part::<Terminals>();
-    for command in terminals.list(&conversation_id) {
-        let _ = terminals.stop(&command.id);
+    for id in &task.conversations {
+        for command in terminals.list(id) {
+            let _ = terminals.stop(&command.id);
+        }
     }
-    let removal = tokio::task::spawn_blocking(move || {
-        crate::chat::code::remove_worktree(&dir, &record, confirmed)
+    tokio::task::spawn_blocking(move || {
+        crate::chat::code::archive_task(&config, &task_id, confirmed)
     })
     .await
-    .map_err(|e| e.to_string())??;
-    if matches!(removal, crate::chat::code::Removal::Removed { .. }) {
-        if let Some(record) = conversation.worktree.as_mut() {
-            record.removed = true;
-        }
-        store::save_conversation(&config, &conversation)?;
-    }
-    Ok(removal)
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// Restores an archived code task: its worktree again from its branch, with the uncommitted
+/// changes kept when it was archived.
+#[tauri::command]
+pub(crate) async fn chat_task_restore(
+    app: AppHandle,
+    task_id: String,
+) -> Result<crate::chat::code::CodeTask, String> {
+    let config = config_dir(&app)?;
+    let code_folders = crate::settings::code_folders(&app);
+    tokio::task::spawn_blocking(move || {
+        crate::chat::code::restore_task(&config, &code_folders, &task_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -196,18 +271,6 @@ pub fn chat_open_workspace_file(
         t
     };
     open::that_detached(&target).map_err(|e| format!("No app here opens this file: {e}"))
-}
-
-/// Makes a git worktree of a repository on a new branch for a Code session; returns its folder
-/// and branch.
-#[tauri::command]
-pub fn chat_create_worktree(
-    app: AppHandle,
-    dir: String,
-    name: String,
-) -> Result<(String, String), String> {
-    crate::chat::code::create_approved_worktree(&crate::settings::code_folders(&app), &dir, &name)
-        .map_err(String::from)
 }
 
 /// Approves a folder the user just chose in the folder picker for Code chats on this computer.

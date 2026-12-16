@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::store::{chat_dir, write_json, Conversation, ConversationSummary};
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 7;
+const INDEX_VERSION: u32 = 8;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
 /// Characters of the last answer kept per conversation for a project's digest.
@@ -79,6 +79,7 @@ fn summarize(c: &Conversation) -> ConversationSummary {
         workdir: c.workdir.clone(),
         agent_id: c.agent_id.clone(),
         task_id: c.task_id.clone(),
+        code_task_id: c.code_task_id.clone(),
         unread: c.unread,
         pinned: c.pinned,
         created_at: c.created_at,

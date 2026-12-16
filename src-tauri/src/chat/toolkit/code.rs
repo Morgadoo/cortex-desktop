@@ -1,5 +1,5 @@
-//! Coding sessions: what the model is told about the repository it works in, and the working
-//! tree's changes for the Changes panel.
+//! Coding sessions: what the model is told about the repository it works in, the working tree's
+//! changes for the Changes panel, and the Código pillar's repositories and code tasks.
 //!
 //! Like Mistral Vibe and other coding agents, a session reads the project's own agent
 //! instructions (`AGENTS.md`, `CLAUDE.md`, ...) and knows its git branch and status, so the
@@ -134,10 +134,12 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
 
 mod folders;
 mod pull_requests;
+mod tasks;
 mod workspace;
 mod worktrees;
 pub use folders::*;
 pub use pull_requests::*;
+pub use tasks::*;
 pub use workspace::*;
 pub use worktrees::*;
 

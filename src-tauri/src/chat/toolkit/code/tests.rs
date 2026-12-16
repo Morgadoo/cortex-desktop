@@ -305,39 +305,20 @@ fn parses_renames() {
 
 #[test]
 fn worktrees_get_their_own_branch_and_folder() {
-    if Command::new("git").arg("--version").output().is_err() {
+    let Some((base, repo)) = repository() else {
         return;
-    }
-    let base = std::env::temp_dir().join(format!("cortex-wt-{}", std::process::id()));
-    let repo = base.join("app");
-    std::fs::create_dir_all(&repo).unwrap();
-    let run = |dir: &Path, args: &[&str]| {
-        assert!(Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args(args)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .status()
-            .unwrap()
-            .success())
     };
-    run(&repo, &["init", "-q"]);
-    crate::chat::at_rest::write(repo.join("a.txt"), "a").unwrap();
-    run(&repo, &["add", "."]);
-    run(&repo, &["commit", "-qm", "first"]);
-    let (folder, branch) = create_worktree(repo.to_str().unwrap(), "Add a login page!").unwrap();
+    let trees = base.path().join("trees");
+    let (folder, branch) = create_worktree(&repo, &trees, "Add a login page!", "HEAD").unwrap();
     assert_eq!(branch, "cortex/add-a-login-page");
-    assert!(folder.ends_with("app-add-a-login-page"));
-    assert!(Path::new(&folder).join("a.txt").exists());
+    assert_eq!(folder, trees.join("add-a-login-page"));
+    assert!(folder.join("a.txt").exists());
     // The same name again gets a second folder and branch.
-    let (second, branch2) = create_worktree(repo.to_str().unwrap(), "Add a login page").unwrap();
+    let (second, branch2) = create_worktree(&repo, &trees, "Add a login page", "HEAD").unwrap();
     assert_eq!(branch2, "cortex/add-a-login-page-2");
-    assert!(second.ends_with("app-add-a-login-page-2"));
-    assert!(create_worktree(base.to_str().unwrap(), "x").is_err());
-    let _ = std::fs::remove_dir_all(&base);
+    assert_eq!(second, trees.join("add-a-login-page-2"));
+    // A folder that is no repository makes none.
+    assert!(create_worktree(base.path(), &trees, "x", "HEAD").is_err());
 }
 
 /// A repository with one commit, in a folder of its own under a fresh temporary folder.
@@ -355,12 +336,14 @@ fn repository() -> Option<(tempfile::TempDir, std::path::PathBuf)> {
 
 #[test]
 fn a_worktree_of_an_approved_folder_is_accepted() {
-    let Some((_base, repo)) = repository() else {
+    let Some((base, repo)) = repository() else {
         return;
     };
     let approved = [repo.clone()];
-    let (tree, _) = create_approved_worktree(&approved, repo.to_str().unwrap(), "fix it").unwrap();
-    // The worktree sits beside the repository, not inside it: git vouches for it.
+    assert!(check_worktree_source(&approved, repo.to_str().unwrap()).is_ok());
+    let (tree, _) = create_worktree(&repo, &base.path().join("trees"), "fix it", "HEAD").unwrap();
+    let tree = tree.to_string_lossy().into_owned();
+    // The worktree is not inside the repository: git vouches for it.
     assert!(!Path::new(&tree).starts_with(&repo));
     assert_eq!(
         admitted(&approved, &tree),
@@ -373,7 +356,7 @@ fn a_worktree_of_an_approved_folder_is_accepted() {
         Some(crate::tools::session_scope::RootOrigin::ChatFolder)
     );
     // A worktree is not a source for another worktree: only approved folders are.
-    assert!(create_approved_worktree(&approved, &tree, "again").is_err());
+    assert!(check_worktree_source(&approved, &tree).is_err());
 }
 
 #[test]
@@ -407,7 +390,7 @@ fn an_unapproved_workdir_is_refused() {
         );
     }
     // No worktree from a folder that was not approved.
-    assert!(create_approved_worktree(&[], repo.to_str().unwrap(), "x").is_err());
+    assert!(check_worktree_source(&[], repo.to_str().unwrap()).is_err());
     // Composer folders must have come from the picker.
     let unpicked = check_new_chat(
         config.path(),
@@ -440,10 +423,10 @@ fn an_unapproved_workdir_is_refused() {
 }
 
 /// The backend side of "nothing but Settings → Permissions writes the global folder list":
-/// making a worktree and starting a chat in it leave the account's settings file as it was.
+/// creating a task (its worktree and its chat) leaves the account's settings file as it was.
 #[test]
 fn creating_a_worktree_leaves_global_roots_unchanged() {
-    let Some((_base, repo)) = repository() else {
+    let Some((base, repo)) = repository() else {
         return;
     };
     let config = tempfile::tempdir().unwrap();
@@ -456,13 +439,22 @@ fn creating_a_worktree_leaves_global_roots_unchanged() {
     let before = r#"{"filesystem_allowed_roots":["/home/ana/shared"],"filesystem_write_enabled":false,"bash_enabled":false,"code_folders":[]}"#;
     std::fs::write(&settings, before).unwrap();
     let approved = [repo.clone()];
-    let (tree, _) = create_approved_worktree(&approved, repo.to_str().unwrap(), "a task").unwrap();
+    let chosen = PickedFolders::default();
+    let added = add_repo(config.path(), &approved, &chosen, repo.to_str().unwrap()).unwrap();
+    let task = create_task(
+        config.path(),
+        &base.path().join("worktrees"),
+        &approved,
+        &added.id,
+        "a task",
+    )
+    .unwrap();
     check_new_chat(
         config.path(),
         "new-chat",
         &approved,
-        &PickedFolders::default(),
-        Some(&tree),
+        &chosen,
+        Some(&task.worktree),
         &[],
     )
     .unwrap();
@@ -492,12 +484,12 @@ fn repository_with_worktree() -> Option<(
     tempfile::TempDir,
     std::path::PathBuf,
     std::path::PathBuf,
-    crate::chat::store::Worktree,
+    Worktree,
 )> {
     let (base, repo) = repository()?;
-    let (tree, _) = create_worktree(repo.to_str().unwrap(), "a task").unwrap();
-    let record = worktree_record(&tree).unwrap();
-    Some((base, repo, std::path::PathBuf::from(tree), record))
+    let (tree, _) = create_worktree(&repo, &base.path().join("trees"), "a task", "HEAD").unwrap();
+    let record = worktree_record(tree.to_str().unwrap()).unwrap();
+    Some((base, repo, tree, record))
 }
 
 #[test]
@@ -511,7 +503,6 @@ fn a_worktree_chat_records_its_repository_branch_and_base() {
     );
     assert_eq!(record.branch, "cortex/a-task");
     assert_eq!(record.base_commit, out(&repo, &["rev-parse", "HEAD"]));
-    assert!(!record.removed);
     // The main checkout is not a worktree of anything.
     assert!(worktree_record(repo.to_str().unwrap()).is_none());
     // An existing worktree that has moved on: its base is where it left the main branch, even
@@ -521,12 +512,24 @@ fn a_worktree_chat_records_its_repository_branch_and_base() {
     commit_file(&repo, "c.txt", "c", "on main");
     let used = worktree_record(tree.to_str().unwrap()).unwrap();
     assert_eq!(used.base_commit, start);
-    // A new conversation in the worktree gets the record from the engine's own rule.
+    // A new conversation in the worktree gets the record, kept in its code task, from the
+    // engine's own rule.
+    let config = tempfile::tempdir().unwrap();
     let mut chat = crate::chat::store::Conversation::new("c".into(), None, None);
-    set_workdir(&mut chat, tree.to_str());
-    assert_eq!(chat.worktree, Some(used));
-    set_workdir(&mut chat, repo.to_str());
-    assert!(chat.worktree.is_none());
+    set_workdir(config.path(), &mut chat, tree.to_str());
+    let task = task_of(config.path(), &chat).expect("a task for the worktree");
+    assert_eq!(
+        (task.branch.as_str(), task.base_commit.as_str()),
+        (used.branch.as_str(), used.base_commit.as_str())
+    );
+    let repos = list_repos(config.path());
+    assert_eq!(
+        Path::new(&repos[0].path).canonicalize().unwrap(),
+        Path::new(&used.repo).canonicalize().unwrap()
+    );
+    let mut main = crate::chat::store::Conversation::new("m".into(), None, None);
+    set_workdir(config.path(), &mut main, repo.to_str());
+    assert!(main.code_task_id.is_none());
 }
 
 #[test]
@@ -617,7 +620,7 @@ fn removal_after_confirmation_keeps_the_branch_and_a_snapshot() {
     assert_eq!(snapshot, "refs/cortex/archive/cortex/a-task");
     assert!(!tree.exists());
     let listed = out(&repo, &["worktree", "list", "--porcelain"]);
-    assert!(!listed.contains("app-a-task"), "{listed}");
+    assert!(!listed.contains("trees/a-task"), "{listed}");
     // The branch keeps its commits, and the snapshot holds the uncommitted file on top of them.
     assert_eq!(out(&repo, &["rev-parse", "refs/heads/cortex/a-task"]), tip);
     assert_eq!(

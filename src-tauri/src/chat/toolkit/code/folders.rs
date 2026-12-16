@@ -118,16 +118,6 @@ pub(crate) fn check_worktree_source(code_folders: &[PathBuf], dir: &str) -> Resu
     }
 }
 
-/// [`create_worktree`](super::create_worktree) of an approved Code folder only.
-pub(crate) fn create_approved_worktree(
-    code_folders: &[PathBuf],
-    dir: &str,
-    name: &str,
-) -> Result<(String, String), ChatError> {
-    check_worktree_source(code_folders, dir)?;
-    super::create_worktree(dir, name)
-}
-
 /// The checks a message that starts a chat passes: its Code folder must be [`admitted`] and the
 /// folders added in the composer [`picked`]. Returns those folders, canonical. A message to a
 /// chat that already exists carries neither (they are read only when a chat is created), so

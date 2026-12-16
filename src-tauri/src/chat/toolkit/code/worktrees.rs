@@ -1,16 +1,17 @@
-//! Removing a Code chat's worktree without losing work: its branch and commits always stay, work
-//! that exists nowhere else is removed only once the user confirms, and uncommitted changes are
-//! first kept in a snapshot commit. The main checkout is never what gets removed.
+//! Removing a code task's worktree without losing work, and bringing it back: its branch and
+//! commits always stay, work that exists nowhere else is removed only once the user confirms,
+//! uncommitted changes are first kept in a snapshot commit that restoring puts back. The main
+//! checkout is never what gets removed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Serialize;
 
+use super::Worktree;
 use crate::chat::error::ChatError;
-use crate::chat::store::Worktree;
 
-/// Where snapshots of uncommitted changes go; R3.8's restore reads them back.
+/// Where snapshots of uncommitted changes go; [`restore_worktree`] reads them back.
 const ARCHIVE_REFS: &str = "refs/cortex/archive";
 
 /// What removing a worktree did, or why it did not.
@@ -165,4 +166,60 @@ pub(crate) fn remove_worktree(
     run(&repo, &remove, &[])?;
     run(&repo, &["worktree", "prune"], &[])?;
     Ok(Removal::Removed { snapshot })
+}
+
+/// Removes a worktree and branch made a moment ago, when the task they were for could not be
+/// saved: nothing was done in them yet.
+pub(crate) fn discard_new_worktree(repo: &Path, dir: &Path, branch: &str) {
+    let folder = dir.to_string_lossy();
+    let _ = run(repo, &["worktree", "remove", "--force", &folder], &[]);
+    let _ = run(repo, &["worktree", "prune"], &[]);
+    let _ = run(repo, &["branch", "-D", branch], &[]);
+}
+
+/// Forgets worktrees whose folders are gone (deleted by hand), so their branches can be checked
+/// out again.
+pub(crate) fn prune(repo: &Path) -> Result<(), ChatError> {
+    run(repo, &["worktree", "prune"], &[]).map(drop)
+}
+
+/// Makes a worktree at `dir` on the existing `branch` again, and puts back the uncommitted
+/// changes kept in `snapshot` when it was removed, as long as the branch has not moved since (a
+/// snapshot is a commit on top of the branch's tip). Returns whether the snapshot was put back.
+pub(crate) fn restore_worktree(
+    repo: &Path,
+    dir: &Path,
+    branch: &str,
+    snapshot: Option<&str>,
+) -> Result<bool, ChatError> {
+    let tip = run(
+        repo,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+        &[],
+    )
+    .map_err(|_| ChatError::Invalid(format!("The branch {branch} no longer exists.")))?;
+    prune(repo)?;
+    let folder = dir.to_string_lossy();
+    run(repo, &["worktree", "add", "-q", &folder, branch], &[])?;
+    let Some(snapshot) = snapshot else {
+        return Ok(false);
+    };
+    let parent = run(
+        repo,
+        &["rev-parse", "--verify", "--quiet", &format!("{snapshot}^")],
+        &[],
+    );
+    if parent.ok().as_deref().map(str::trim) != Some(tip.trim()) {
+        return Ok(false);
+    }
+    // The snapshot's files in the folder, deletions included; then the index back to the
+    // branch's, so the changes read as uncommitted and new files as untracked, as they were.
+    run(dir, &["read-tree", "-u", "--reset", snapshot], &[])?;
+    run(dir, &["reset", "-q"], &[])?;
+    Ok(true)
 }

@@ -156,4 +156,64 @@ mod tests {
         agent.code_network = true;
         assert_eq!(scope(Some(&agent)).network, Network::Open);
     }
+
+    /// Creating a code task is all it takes for its chat to work in its worktree, and in no other
+    /// task's: the scope follows from the worktree being one git lists for the approved
+    /// repository.
+    #[test]
+    fn a_task_chat_works_in_its_own_worktree_only() {
+        use std::process::Command;
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let base = tempfile::tempdir().unwrap();
+        let repo = base.path().canonicalize().unwrap().join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            assert!(Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .env("GIT_AUTHOR_NAME", "t")
+                .env("GIT_AUTHOR_EMAIL", "t@t")
+                .env("GIT_COMMITTER_NAME", "t")
+                .env("GIT_COMMITTER_EMAIL", "t@t")
+                .status()
+                .unwrap()
+                .success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(repo.join("a.txt"), "a").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-qm", "first"]);
+        let config = base.path().join("config");
+        let worktrees = base.path().join("worktrees");
+        let approved = [repo.clone()];
+        let chosen = crate::chat::code::PickedFolders::default();
+        let added =
+            crate::chat::code::add_repo(&config, &approved, &chosen, repo.to_str().unwrap())
+                .unwrap();
+        let create = |title: &str| {
+            crate::chat::code::create_task(&config, &worktrees, &approved, &added.id, title)
+                .unwrap()
+        };
+        let (first, second) = (create("First"), create("Second"));
+        let chat = crate::chat::store::load_conversation(&config, &first.conversations[0]).unwrap();
+        let scope = scope_for(&chat, None, None, &approved, Runtime::Sandbox);
+        assert_eq!(scope.roots.len(), 1);
+        let root = &scope.roots[0];
+        assert_eq!(root.path, PathBuf::from(&first.worktree));
+        assert_eq!(root.origin, RootOrigin::Worktree);
+        assert!(root.write && root.shell);
+        assert_eq!(shell_folder(&scope), Some(root.path.as_path()));
+        // Nothing of the other task's folder, nor the repository's own.
+        assert!(scope
+            .roots
+            .iter()
+            .all(|r| !r.path.starts_with(&second.worktree) && !r.path.starts_with(&repo)));
+        // A repository no longer approved gives its tasks nothing.
+        assert!(scope_for(&chat, None, None, &[], Runtime::Sandbox)
+            .roots
+            .is_empty());
+    }
 }

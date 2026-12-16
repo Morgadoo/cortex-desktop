@@ -160,6 +160,36 @@ instructions: string, };
 
 export type Classification = "public" | "internal" | "confidential" | "restricted";
 
+/**
+ * A unit of parallel work in a repository: a branch, its worktree and the chats working in it.
+ */
+export type CodeTask = { 
+/**
+ * The `code_task_id` conversations carry.
+ */
+id: string, repoId: string, title: string, branch: string, 
+/**
+ * The branch `base_commit` was taken from, when known.
+ */
+baseBranch: string | null, 
+/**
+ * The commit the branch started from: the left side of the branch diff.
+ */
+baseCommit: string, 
+/**
+ * The worktree's folder (gone while archived).
+ */
+worktree: string, state: TaskState, 
+/**
+ * The chats working in the task; the first is the task's own.
+ */
+conversations: Array<string>, 
+/**
+ * The ref holding the uncommitted changes kept when the task was last archived, until
+ * restoring puts them back.
+ */
+snapshot: string | null, createdAt: string, updatedAt: string, };
+
 export type Comment = { at: string, text: string, };
 
 /**
@@ -215,7 +245,11 @@ versions: Array<VersionsView>, };
 /**
  * A sidebar row.
  */
-export type ConversationSummary = { archived: boolean, tags: Array<string>, id: string, title: string, projectId: string | null, workdir: string | null, agentId: string | null, taskId: string | null, unread: boolean, pinned: boolean, createdAt: string, updatedAt: string, 
+export type ConversationSummary = { archived: boolean, tags: Array<string>, id: string, title: string, projectId: string | null, workdir: string | null, agentId: string | null, taskId: string | null, 
+/**
+ * The code task the conversation belongs to, for grouping Code chats by repository.
+ */
+codeTaskId: string | null, unread: boolean, pinned: boolean, createdAt: string, updatedAt: string, 
 /**
  * Tokens used (in and out) and their cost, for budgets and the agent pages.
  */
@@ -614,6 +648,28 @@ export type Render = { renderer: Slug, theme?: string,
 options?: Record<string, unknown>, };
 
 /**
+ * A git repository the user added to the Código pillar.
+ */
+export type Repo = { id: string, 
+/**
+ * The main checkout's folder, canonical.
+ */
+path: string, 
+/**
+ * The folder's name, as the list shows it.
+ */
+name: string, 
+/**
+ * The branch new tasks start from: `origin`'s default, else the one checked out when the
+ * repository was added.
+ */
+defaultBranch: string | null, 
+/**
+ * `origin`'s address (else the first remote's), without any user name or password in it.
+ */
+remote: string | null, addedAt: string, };
+
+/**
  * How long to keep an artifact. There is no version cap (decision C3): retention is a policy.
  */
 export type Retention = { policy?: Slug, until?: Timestamp, };
@@ -812,6 +868,12 @@ webhook?: string,
 comments?: Array<Comment>, };
 
 /**
+ * Where a task is in its life. R3.3 and R3.8 add the states of a running task, its pull request
+ * and a worktree gone missing.
+ */
+export type TaskState = "active" | "archived";
+
+/**
  * How a task's latest run went, as saved in `tasks.json` and shown on the Tasks page.
  */
 export type TaskStatus = "running" | "ok" | "failed" | "unknown";
@@ -902,27 +964,4 @@ export type Workflow = { production?: LiveWorkflow, id: string, name: string, de
  * Ships with the app; editing one saves a copy of your own.
  */
 builtin: boolean, };
-
-/**
- * Where a Code chat's worktree came from, so its branch can be reviewed against its start and the
- * worktree removed without touching the repository's main checkout. Worked out from git by the
- * backend, never taken from the page. R3.2 moves these into the code task.
- */
-export type Worktree = { 
-/**
- * The folder of the repository's main checkout.
- */
-repo: string, 
-/**
- * The worktree's branch (`HEAD` when it was detached).
- */
-branch: string, 
-/**
- * The commit the branch started from: the left side of the branch diff.
- */
-baseCommit: string, 
-/**
- * The folder was removed ("Remove worktree"); the branch and its commits are kept.
- */
-removed: boolean, };
 
