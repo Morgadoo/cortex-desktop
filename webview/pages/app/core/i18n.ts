@@ -10,7 +10,8 @@
 import { tauriInvoke } from '../../../shared/tauri';
 import { textPref } from './prefs';
 
-const KEY = 'cortex.uiLanguage';
+/** Where the chosen language is kept; the small windows watch it for a change. */
+export const LANGUAGE_KEY = 'cortex.uiLanguage';
 
 /** Where text belongs to the user or the model: never translated. */
 const USER_TEXT = [
@@ -50,6 +51,12 @@ const USER_TEXT = [
   'style',
 ].join(',');
 
+/**
+ * The app's own text inside one of those: a row's "More" button, a tool step's "Details". These
+ * are translated like the rest of the interface (only they, not what is around them).
+ */
+const APP_TEXT = '.app-text, .row-more';
+
 const ATTRS = ['placeholder', 'title', 'aria-label'] as const;
 
 interface Template {
@@ -66,7 +73,7 @@ let active = false;
 const shown = new WeakMap<Node, string>();
 
 /** The chosen language code; '' is English, 'auto' follows the system. */
-const language = textPref(KEY);
+const language = textPref(LANGUAGE_KEY);
 
 export function storedLanguage(): string {
   return language.get() ?? 'auto';
@@ -76,12 +83,16 @@ export function setStoredLanguage(code: string) {
   language.set(code);
 }
 
-/** The language to show: the stored choice, or the system's when it is offered. */
-export function effectiveLanguage(offered: string[]): string {
+/** The language asked for: the stored choice, or the system's. '' and 'en' are English. */
+export function wantedLanguage(): string {
   const stored = storedLanguage();
-  if (stored !== 'auto') return offered.includes(stored) ? stored : '';
-  const system = (navigator.language || 'en').slice(0, 2).toLowerCase();
-  return offered.includes(system) ? system : '';
+  return stored === 'auto' ? (navigator.language || 'en').slice(0, 2).toLowerCase() : stored;
+}
+
+/** The language to show: the one asked for, when it is offered. */
+export function effectiveLanguage(offered: string[]): string {
+  const wanted = wantedLanguage();
+  return offered.includes(wanted) ? wanted : '';
 }
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -133,7 +144,18 @@ export function translate(text: string): string | null {
 }
 
 function userText(el: Element | null): boolean {
-  return !!el?.closest(USER_TEXT);
+  const owner = el?.closest(`${APP_TEXT}, ${USER_TEXT}`);
+  return !!owner && !owner.matches(APP_TEXT);
+}
+
+/** The app's own text under `root`, which the walk below skips with the user text around it. */
+function walkAppText(root: Element) {
+  const marked = [...root.querySelectorAll(APP_TEXT)];
+  if (root.matches(APP_TEXT)) marked.push(root);
+  for (const el of marked) {
+    translateAttrs(el);
+    for (const child of el.childNodes) if (child.nodeType === Node.TEXT_NODE) translateText(child as Text);
+  }
 }
 
 function translateText(node: Text) {
@@ -161,6 +183,7 @@ function walk(root: Node) {
   if (root.nodeType === Node.TEXT_NODE) return translateText(root as Text);
   if (!(root instanceof Element)) return;
   translateAttrs(root);
+  walkAppText(root);
   if (root.matches(USER_TEXT) && !(root instanceof HTMLInputElement)) return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode: (n) => (n instanceof Element && n.matches(USER_TEXT) && !(n instanceof HTMLInputElement) && !(n instanceof HTMLTextAreaElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),

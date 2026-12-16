@@ -41,7 +41,7 @@
 .card { background: var(--bg-elevated); border-color: var(--border); border-radius: var(--radius-lg); }
 .menu { border-color: var(--border-strong); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-elevated) 96%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1); }
 .menu-item { padding: 7px 9px; border-radius: var(--radius-sm); font-size: var(--fs-md); }
-.flyout { background: color-mix(in srgb, var(--bg-elevated) 86%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1); border-radius: var(--radius-lg); }
+.flyout { background: color-mix(in srgb, var(--bg-elevated) 96%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1); border-radius: var(--radius-lg); }
 .modal { border-color: var(--border-strong); border-radius: var(--radius-xl); }
 .chip { border-radius: var(--radius-md); }
 .tab, .seg, .mini-tab { border-radius: var(--radius-sm); }

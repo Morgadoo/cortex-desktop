@@ -94,12 +94,13 @@ export function renderFooter(): HTMLElement {
         clear(usage, h('span', { class: 'muted' }, 'This month'), h('span', {}, `${compactCount(u.tokens)} tokens${u.cost > 0 ? ` · $${u.cost.toFixed(2)}` : ''} · ${u.runs} chats`));
       })
       .catch(() => clear(usage));
+    const themeNames = { light: 'Light', dark: 'Dark', system: 'System' };
     const themeBtn = (t: 'light' | 'dark' | 'system', ic: string) =>
       h(
         'button',
         {
           class: `icon-btn${theme === t ? ' active' : ''}`,
-          title: t,
+          title: themeNames[t],
           on: {
             click: () => {
               setTheme(t);

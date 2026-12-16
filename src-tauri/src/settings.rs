@@ -13,6 +13,10 @@ pub const KEYCHAIN_SERVICE: &str = crate::rename_migration::ID;
 #[cfg(not(windows))]
 pub const LEGACY_KEYCHAIN_SERVICE: &str = crate::rename_migration::LEGACY_ID;
 
+/// The quick-ask shortcut of a new install. Not Ctrl+L, the default before: browsers and GTK file
+/// dialogs use that for "go to the address", and a global shortcut takes it from them.
+pub const DEFAULT_SEARCH_SHORTCUT: &str = "Ctrl+Alt+Space";
+
 /// The IPC shape the settings page reads and writes. Persisted as [`DeviceSettings`] plus
 /// [`AccountSettings`] in separate files.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -62,7 +66,7 @@ fn default_true() -> bool {
 impl Default for DeviceSettings {
     fn default() -> Self {
         Self {
-            search_shortcut: "Ctrl+L".to_string(),
+            search_shortcut: DEFAULT_SEARCH_SHORTCUT.to_string(),
             search_shortcut_enabled: true,
             launch_at_startup: false,
             settings_hotkey_enabled: true,
@@ -162,7 +166,20 @@ pub fn account_config_dir(app_handle: &AppHandle, account: &AccountId) -> Result
 
 #[cfg(test)]
 mod tests {
-    use super::{AccountSettings, AppSettings, DeviceSettings};
+    use super::{AccountSettings, AppSettings, DeviceSettings, DEFAULT_SEARCH_SHORTCUT};
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+
+    #[test]
+    fn the_default_shortcut_is_one_the_hotkey_parser_reads() {
+        assert_eq!(
+            DEFAULT_SEARCH_SHORTCUT.parse::<Shortcut>().unwrap(),
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
+        );
+        assert_eq!(
+            DeviceSettings::default().search_shortcut,
+            DEFAULT_SEARCH_SHORTCUT
+        );
+    }
 
     /// A field dropped by either direction would silently reset a capability grant.
     #[test]

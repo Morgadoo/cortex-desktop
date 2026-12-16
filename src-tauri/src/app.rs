@@ -319,7 +319,9 @@ fn register_quick_ask_shortcut(app: &App, settings: &DeviceSettings) {
         let shortcut = settings
             .search_shortcut
             .parse::<Shortcut>()
-            .unwrap_or_else(|_| Shortcut::new(Some(Modifiers::CONTROL), Code::KeyL));
+            .unwrap_or_else(|_| {
+                Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
+            });
         if let Err(e) = app.handle().global_shortcut().register(shortcut) {
             warn!("could not register the quick-ask shortcut {shortcut}: {e}");
         }

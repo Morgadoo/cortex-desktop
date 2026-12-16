@@ -180,7 +180,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const running = live && run.some((p) => p.output === null);
   const failed = run.filter((p) => p.isError).length;
   const title = RUN_LABELS[first.name]?.(run.length) ?? `${label.connector ? `${label.connector} · ` : ''}${label.action} ×${run.length}`;
-  const raw = h('details', { class: 'step-raw' }, h('summary', {}, 'Details'));
+  const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
     raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
     if (p.output !== null) raw.append(h('pre', { class: 'step-pre' }, p.output.length > 3000 ? `${p.output.slice(0, 3000)}\n…` : p.output));
@@ -385,7 +385,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   // The raw call, for anyone who wants to see exactly what ran.
   const raw = h('details', { class: 'step-raw' });
   const args = JSON.stringify(part.arguments, null, 2);
-  raw.append(h('summary', {}, results ? 'Details' : part.isError ? 'Error details' : 'Input and result'));
+  raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : part.isError ? 'Error details' : 'Input and result'));
   if (args !== '{}') raw.append(h('div', { class: 'step-label' }, 'Input'), h('pre', { class: 'step-pre' }, args));
   if (part.output !== null) {
     const output = part.output.length > 6000 ? `${part.output.slice(0, 6000)}\n…` : part.output;

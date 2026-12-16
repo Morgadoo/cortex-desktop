@@ -97,6 +97,22 @@ pub fn chat_ui_translations(
     ))
 }
 
+/// The translations for `code` of the few `strings` a small window shows (the quick-ask bar is not
+/// the app's page, so it asks for its own text). Only catalog text has a translation.
+// IPC: own permission (see permissions/windows.toml)
+#[tauri::command]
+pub fn chat_ui_translations_of(
+    app: AppHandle,
+    code: String,
+    strings: Vec<String>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut all = crate::chat::ui_language::translations(&config_dir(&app)?, &code);
+    Ok(strings
+        .into_iter()
+        .filter_map(|s| all.remove(&s).map(|t| (s, t)))
+        .collect())
+}
+
 /// How much of the interface `code` covers.
 #[tauri::command]
 pub fn chat_ui_coverage(

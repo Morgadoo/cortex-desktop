@@ -16,6 +16,7 @@
     "log:default",
     "deep-link:default",
     "allow-quick-ask-window",
+    "allow-window-text",
     "allow-settings-commands",
     "allow-tools-commands"
   ]

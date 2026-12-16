@@ -13,6 +13,11 @@ description = "The Recording pill shown while a task is recorded: its time, and 
 commands.allow = ["chat_record_status", "chat_record_stop"]
 
 [[permission]]
+identifier = "allow-window-text"
+description = "The interface's translations of the strings a small window shows (the quick-ask bar)."
+commands.allow = ["chat_ui_translations_of"]
+
+[[permission]]
 identifier = "allow-reset-local-configuration"
 description = "Reset the active account's file-based configuration and secrets, then restart."
 commands.allow = ["reset_local_configuration"]

@@ -6,11 +6,53 @@
  */
 import { logError } from '../shared/logger';
 import { tauriInvoke } from '../shared/tauri';
+import { LANGUAGE_KEY, wantedLanguage } from './app/core/i18n';
+
+/** The window's text, in English as search.html has it. Listed in the interface's string catalog. */
+const TEXT = {
+  placeholder: 'Ask anything…',
+  field: 'Ask Cortex',
+  askHint: 'Ask (Enter)',
+  ask: 'Ask',
+};
 
 document.addEventListener('DOMContentLoaded', () => {
   const searchInput = document.getElementById('search') as HTMLInputElement;
   const hint = document.getElementById('hint') as HTMLElement;
   const pill = document.getElementById('pill') as HTMLElement;
+  const askButton = document.getElementById('ask') as HTMLButtonElement;
+
+  /*
+   * The window's text in the interface's language. This page is not the app's, so the app's
+   * translation layer does not run here; it asks for its own few strings instead. Without a
+   * translation (English, or a language not shipped) the English text stays.
+   */
+  let shownLanguage = '';
+  const applyLanguage = async () => {
+    const code = wantedLanguage();
+    if (code === shownLanguage) return;
+    shownLanguage = code;
+    let known: Record<string, string> = {};
+    if (code && code !== 'en') {
+      try {
+        known = await tauriInvoke<Record<string, string>>('chat_ui_translations_of', { code, strings: Object.values(TEXT) });
+      } catch (error) {
+        logError('could not load the quick-ask translations:', error);
+      }
+    }
+    // A newer choice was made while this one loaded.
+    if (code !== shownLanguage) return;
+    const text = (english: string) => known[english] ?? english;
+    searchInput.placeholder = text(TEXT.placeholder);
+    searchInput.setAttribute('aria-label', text(TEXT.field));
+    askButton.title = text(TEXT.askHint);
+    askButton.setAttribute('aria-label', text(TEXT.ask));
+  };
+  void applyLanguage();
+  // Fired here when the main window saves another language; the pill stays loaded while hidden.
+  window.addEventListener('storage', (event) => {
+    if (event.key === LANGUAGE_KEY || event.key === null) void applyLanguage();
+  });
 
   const showError = (message: string) => {
     hint.textContent = message;
@@ -48,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // One frame to apply the change, one to be sure it has reached the screen.
       await nextFrame();
       await nextFrame();
-      // Shown again meanwhile (Ctrl+L right after closing): stay open.
+      // Shown again meanwhile (the shortcut right after closing): stay open.
       if (!pill.classList.contains('stowed')) return;
       await tauriInvoke('hide_search');
     } catch (error) {
@@ -92,7 +134,6 @@ document.addEventListener('DOMContentLoaded', () => {
     await hide();
   };
 
-  const askButton = document.getElementById('ask') as HTMLButtonElement;
   // Keep the caret in the field: clicking the button must not take focus from it.
   askButton.addEventListener('mousedown', (e) => e.preventDefault());
   askButton.addEventListener('click', () => {

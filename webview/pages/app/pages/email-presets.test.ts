@@ -14,11 +14,18 @@ const account = (imap_host: string, smtp_host: string): EmailAccount => ({
   smtp_security: 'tls',
 });
 
-test('a new setup starts on Proton Mail Bridge on this device', () => {
+test('a new setup starts on the open IMAP/SMTP form, with no server filled in', () => {
   const preset = presetFor(undefined);
-  assert.equal(preset.id, 'bridge');
-  assert.deepEqual(preset.imap, ['127.0.0.1', 1143, 'start_tls']);
-  assert.deepEqual(preset.smtp, ['127.0.0.1', 1025, 'start_tls']);
+  assert.equal(preset, OTHER_SERVER);
+  assert.equal(EMAIL_PRESETS[0], OTHER_SERVER);
+  assert.deepEqual(preset.imap, ['', 993, 'tls']);
+  assert.deepEqual(preset.smtp, ['', 465, 'tls']);
+});
+
+test('Proton Mail Bridge on this device stays one of the choices', () => {
+  const bridge = EMAIL_PRESETS.find((p) => p.id === 'bridge');
+  assert.deepEqual(bridge?.imap, ['127.0.0.1', 1143, 'start_tls']);
+  assert.deepEqual(bridge?.smtp, ['127.0.0.1', 1025, 'start_tls']);
 });
 
 test('a saved account reopens on the preset its servers match', () => {

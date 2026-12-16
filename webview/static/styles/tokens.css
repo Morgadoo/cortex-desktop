@@ -61,7 +61,7 @@
   --border-strong: rgba(0, 0, 0, 0.14);
   --text: #1b1a17;
   --text-secondary: #4d4a44;
-  --text-muted: #85817a;
+  --text-muted: #6b675f; /* 5.39:1 on --bg, 4.99 on the sidebar, 4.81 on a bubble (AA asks 4.5) */
   --accent: #0f766e;
   --accent-strong: #115e59;
   --accent-soft: rgba(15, 118, 110, 0.1);
@@ -163,7 +163,9 @@
 /* ================================================================== 2. Liquid Glass */
 
 html[data-material="glass"] {
-  --glass-tint: color-mix(in srgb, var(--bg-elevated) 74%, transparent);
+  /* Menus, dialogs and the sticky prompt: at least 96% opaque in both themes, so what is behind
+     them cannot be read where the webview draws no blur. */
+  --glass-tint: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
   --glass-tint-input: color-mix(in srgb, var(--bg-input) 70%, transparent);
   --glass-rim: rgba(255, 255, 255, 0.09);
   --glass-rim-top: rgba(255, 255, 255, 0.16);
@@ -173,7 +175,7 @@ html[data-material="glass"] {
   --glass-button-glint: rgba(255, 255, 255, 0.35);
 }
 html[data-material="glass"][data-theme="light"] {
-  --glass-tint: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+  --glass-tint: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
   --glass-tint-input: color-mix(in srgb, var(--bg-input) 66%, transparent);
   --glass-rim: rgba(255, 255, 255, 0.6);
   --glass-rim-top: rgba(255, 255, 255, 0.95);
@@ -193,7 +195,7 @@ html[data-material="glass"][data-theme="light"] {
     --cortex-bg: #FFFFFF;
 
     --cortex-text: #1A1523;
-    --cortex-text-muted: #8A8299;
+    --cortex-text-muted: #6b675f; /* 5.63:1 on --cortex-bg */
 
     --cortex-border-strong: #D4CFE6;
 

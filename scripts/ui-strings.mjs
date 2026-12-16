@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 //
-// Collects the interface's English strings from the app page's source into
+// Collects the interface's English strings from the app page's source (and the quick-ask window's) into
 // src-tauri/i18n/catalog.json: the list the interface translations cover. Template literals
 // become `{0}`, `{1}`… in place of what they insert. Only the app's own text is listed, so the
 // page translates only text from this catalog and never what users wrote.
@@ -151,8 +151,12 @@ const CODE_CALLS = new Set([
   'json',
 ])
 
+// Single lowercase words that are shown as text (the rule below takes such words for keys).
+const WORDS = new Set(['reasoning', 'model'])
+
 function looksLikeText(s) {
   const t = s.trim()
+  if (WORDS.has(t)) return true
   if (t.length < 2 || t.length > 600) return false
   if (!/[A-Za-z]{2}/.test(t)) return false
   if (/^(oklch|rgba?|hsla?|color-mix|calc|var|url)\(/.test(t)) return false
@@ -281,6 +285,8 @@ const sources = readdirSync(srcDir, { recursive: true, withFileTypes: true })
   .filter((e) => e.parentPath !== GENERATED)
   .map((e) => relative(srcDir, join(e.parentPath, e.name)))
   .sort()
+// The quick-ask window is a page of its own; it asks for the translations of its few strings.
+sources.push(join('..', 'search.ts'))
 for (const file of sources) {
   for (const lit of literals(readFileSync(join(srcDir, file), 'utf8'))) {
     if (isCode(lit)) continue

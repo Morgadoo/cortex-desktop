@@ -1,7 +1,8 @@
-/* Frosted panels: see-through enough for the blur behind them to show. */
-.menu{background:color-mix(in srgb,var(--bg-elevated) 80%,transparent)}
-.flyout{background:color-mix(in srgb,var(--bg-elevated) 78%,transparent)}
-.sticky-prompt{background:color-mix(in srgb,var(--bg-elevated) 72%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
+/* Frosted panels: a hint of the blur behind them, and opaque enough (96%) that text under a menu
+   never reads through it. WebKitGTK often draws no blur at all, so the tint alone must do. */
+.menu{background:color-mix(in srgb,var(--bg-elevated) 96%,transparent)}
+.flyout{background:color-mix(in srgb,var(--bg-elevated) 96%,transparent)}
+.sticky-prompt{background:color-mix(in srgb,var(--bg-elevated) 96%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
 .popover{-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
 /* WebKitGTK draws no blur at all when one backdrop-filter sits inside another, so a popover
    holding a menu or flyout (which blur themselves) leaves the blur to them. */

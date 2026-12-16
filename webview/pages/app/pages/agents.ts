@@ -696,7 +696,9 @@ export class AgentPage {
       stat(String(s?.runs ?? 0), 'conversations this month'),
       stat(compactCount(s?.tokens ?? 0), 'tokens this month'),
       stat(s && s.cost > 0 ? `$${s.cost.toFixed(2)}` : '$0', agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month'),
-      stat(agent.model ? agent.model.split('/').pop()! : 'Composer’s', agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
+      agent.model
+        ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
+        : stat('Composer’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
     );
     const runs = state.conversations.filter((c) => c.agentId === this.id).slice(0, 12);
     clear(

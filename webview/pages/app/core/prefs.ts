@@ -103,3 +103,10 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 /** Code mode: the folder new sessions work in. */
 export const workdir = textPref('workdir');
+
+/**
+ * Settings → General → Show advanced options: off by default. What only someone curious about
+ * the machinery wants (the token counter in a chat's header, a Code session's Debug panel) is
+ * shown only while it is on. Further advanced controls belong behind this same switch.
+ */
+export const showAdvanced = flag('cortex.showAdvanced', false);

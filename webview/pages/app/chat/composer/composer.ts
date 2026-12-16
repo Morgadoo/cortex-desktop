@@ -39,11 +39,12 @@ export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?
 
 /** The modes, in menu order; the number keys pick them while the menu is open. */
 export const MODE_ORDER: ApprovalMode[] = ['auto', 'accept_edits', 'plan', 'ask'];
-export const MODES: Record<ApprovalMode, { name: string; desc: string }> = {
-  auto: { name: 'Auto', desc: 'The assistant handles permission decisions' },
-  accept_edits: { name: 'Accept edits', desc: 'Automatically accept all file edits' },
-  plan: { name: 'Plan', desc: 'Create a plan before making changes' },
-  ask: { name: 'Ask', desc: 'Ask before every change' },
+// `label`, not `name`: the string catalog (scripts/ui-strings.mjs) takes a `name` for code.
+export const MODES: Record<ApprovalMode, { label: string; desc: string }> = {
+  auto: { label: 'Auto', desc: 'The assistant handles permission decisions' },
+  accept_edits: { label: 'Accept edits', desc: 'Automatically accept all file edits' },
+  plan: { label: 'Plan', desc: 'Create a plan before making changes' },
+  ask: { label: 'Ask', desc: 'Ask before every change' },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -390,7 +391,7 @@ export class Composer {
     plus.addEventListener('click', () => this.openPlusMenu(plus));
 
     // The mode, as in Claude: who decides about changes, and whether to build or plan first.
-    const approval = h('button', { class: `mode-pill mode-${state.approval}`, title: 'Mode (Shift+Tab to switch)' }, MODES[state.approval].name);
+    const approval = h('button', { class: `mode-pill mode-${state.approval}`, title: 'Mode (Shift+Tab to switch)' }, MODES[state.approval].label);
     approval.addEventListener('click', () => {
       const choose = (value: ApprovalMode) => {
         setMode(value);
@@ -418,7 +419,7 @@ export class Composer {
             h(
               'button',
               { class: `menu-item rich mode-item${state.approval === value ? ' selected' : ''}`, on: { click: () => choose(value) } },
-              h('span', { class: 'mode-text' }, h('strong', {}, MODES[value].name), h('small', {}, MODES[value].desc)),
+              h('span', { class: 'mode-text' }, h('strong', {}, MODES[value].label), h('small', {}, MODES[value].desc)),
               state.approval === value ? h('span', { class: 'mode-check' }, icon('check', 16)) : h('span', { class: 'mode-check' }),
               h('span', { class: 'mode-key' }, String(i + 1))
             )
@@ -432,6 +433,9 @@ export class Composer {
 
     const model = currentModel();
     const SPEED_NAMES: Record<Speed, string> = { fast: 'Fast', low: 'Think a little', think: 'Think', deep: 'Think harder' };
+    // The thinking level is offered only where it does something: not for a model that does not
+    // reason (the catalogue's `reasoning`). With no model chosen yet it stays, as before.
+    const canThink = !model || model.reasoning;
     const speed = trigger({ label: SPEED_NAMES[state.speed] ?? 'Fast', title: 'Thinking level' });
     speed.addEventListener('click', () => {
       const option = (value: Speed, name: string, desc: string, ic: string) =>
@@ -456,13 +460,9 @@ export class Composer {
           'div',
           { class: 'menu' },
           option('fast', 'Fast', 'Quick answers, no extended reasoning', 'bolt'),
-          ...(model && !model.reasoning
-            ? [option('think', 'Think', 'This model does not reason; replies are unchanged', 'brain')]
-            : [
-                option('low', 'Think a little', 'A short reasoning pass', 'brain'),
-                option('think', 'Think', 'Reasons longer for complex tasks', 'brain'),
-                option('deep', 'Think harder', 'The most reasoning, for the hardest problems; slower and costlier', 'brain'),
-              ])
+          option('low', 'Think a little', 'A short reasoning pass', 'brain'),
+          option('think', 'Think', 'Reasons longer for complex tasks', 'brain'),
+          option('deep', 'Think harder', 'The most reasoning, for the hardest problems; slower and costlier', 'brain')
         ),
         'above'
       );
@@ -503,7 +503,7 @@ export class Composer {
       this.renderBar();
       this.focus();
     });
-    clear(this.bar, h('div', { class: 'bar-left' }, plus, approval), h('div', { class: 'bar-right' }, speed, modelBtn, expand, dictation, voice, action));
+    clear(this.bar, h('div', { class: 'bar-left' }, plus, approval), h('div', { class: 'bar-right' }, canThink ? speed : null, modelBtn, expand, dictation, voice, action));
   }
 
   recorder: Recording | null = null;

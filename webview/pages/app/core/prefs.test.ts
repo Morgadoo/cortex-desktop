@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { choice, flag, json, number, textPref } from './prefs';
+import { choice, flag, json, number, showAdvanced, textPref } from './prefs';
 
 const store = new Map<string, string>();
 const memory = {
@@ -99,5 +99,15 @@ test('without storage, reads give the fallback and writes are dropped', () => {
   });
   withStorage(undefined, () => {
     assert.equal(choice('c', ['x', 'y'] as const, 'y').get(), 'y');
+  });
+});
+
+test('advanced options are hidden until switched on', () => {
+  withStorage(memory, () => {
+    store.clear();
+    assert.equal(showAdvanced.get(), false);
+    showAdvanced.set(true);
+    assert.equal(store.get('cortex.showAdvanced'), 'on');
+    assert.equal(showAdvanced.get(), true);
   });
 });

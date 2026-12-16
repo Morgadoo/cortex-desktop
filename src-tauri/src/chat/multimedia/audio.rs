@@ -235,14 +235,17 @@ pub(in crate::chat) async fn speak(
                     "Set the text-to-speech server's base URL in Settings → Audio.".into(),
                 ));
             }
-            let model = if settings.model.is_empty() {
-                if xai {
-                    "grok-tts".into()
-                } else {
-                    "tts-1".into()
-                }
-            } else {
+            // No guessed model for an OpenAI-compatible server: each serves its own (`tts-1`,
+            // the old guess, is retired by OpenAI on 2027-01-06 and most other servers never had
+            // it), so a missing one is asked for instead of failing at the server.
+            let model = if !settings.model.is_empty() {
                 settings.model.clone()
+            } else if xai {
+                "grok-tts".into()
+            } else {
+                return Err(ChatError::Invalid(
+                    "Set the text-to-speech model in Settings → Audio.".into(),
+                ));
             };
             let voice = if settings.voice.is_empty() {
                 if xai {
