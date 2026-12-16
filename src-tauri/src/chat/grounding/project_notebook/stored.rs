@@ -53,7 +53,7 @@ pub struct Head {
 }
 
 impl Head {
-    pub fn text(&self) -> NotebookText {
+    pub(crate) fn text(&self) -> NotebookText {
         NotebookText {
             markdown: self.markdown.clone(),
             updated_at: self.envelope.modified_at.at(),
@@ -64,7 +64,11 @@ impl Head {
 /// One version, as the notebook's history shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export, rename = "NotebookVersion"))]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(export, rename = "NotebookVersion")
+)]
 pub struct VersionView {
     /// 1 for the first.
     pub number: usize,
@@ -77,7 +81,11 @@ pub struct VersionView {
 /// A notebook as the Caderno tab shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export, rename = "NotebookView"))]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(export, rename = "NotebookView")
+)]
 pub struct View {
     pub markdown: String,
     /// Newest last, as the store keeps them.
@@ -89,7 +97,7 @@ pub struct View {
 }
 
 /// Whether `envelope` is the notebook of `project`.
-pub fn is_notebook_of(envelope: &Envelope, project: &str) -> bool {
+pub(crate) fn is_notebook_of(envelope: &Envelope, project: &str) -> bool {
     envelope.artifact_type == ArtifactType::ProjectNotebook
         && envelope
             .provenance
@@ -100,7 +108,10 @@ pub fn is_notebook_of(envelope: &Envelope, project: &str) -> bool {
 }
 
 /// The notebook of `project` among `envelopes`: the oldest, should two first saves have raced.
-pub fn pick(envelopes: impl IntoIterator<Item = Envelope>, project: &str) -> Option<Envelope> {
+pub(crate) fn pick(
+    envelopes: impl IntoIterator<Item = Envelope>,
+    project: &str,
+) -> Option<Envelope> {
     envelopes
         .into_iter()
         .filter(|e| is_notebook_of(e, project))
@@ -108,12 +119,12 @@ pub fn pick(envelopes: impl IntoIterator<Item = Envelope>, project: &str) -> Opt
 }
 
 /// The notebook of `project`, when it has one.
-pub fn find(store: &ArtifactStore, project: &str) -> Option<Envelope> {
+pub(crate) fn find(store: &ArtifactStore, project: &str) -> Option<Envelope> {
     pick(store.list(), project)
 }
 
 /// The text and record of `envelope`'s head.
-pub fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Head, ChatError> {
+pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Head, ChatError> {
     let version = envelope
         .head_version()
         .ok_or_else(|| ChatError::Invalid("The notebook has no version.".into()))?;
@@ -133,7 +144,7 @@ pub fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Head, ChatErro
 }
 
 /// The head of `project`'s notebook, when it has one.
-pub fn load(store: &ArtifactStore, project: &str) -> Result<Option<Head>, ChatError> {
+pub(crate) fn load(store: &ArtifactStore, project: &str) -> Result<Option<Head>, ChatError> {
     find(store, project).map(|e| head(store, &e)).transpose()
 }
 
@@ -163,7 +174,7 @@ fn files(markdown: &str, record: &Record) -> Result<(Source, Vec<ContentFile>), 
 
 /// Saves `markdown` and `record` as `project`'s notebook by `author`: the first save creates the
 /// artifact. Returns the new head, or `None` when nothing changed.
-pub fn save(
+pub(crate) fn save(
     store: &ArtifactStore,
     project: &Project,
     markdown: &str,
@@ -188,7 +199,9 @@ pub fn save(
         }
         None => {
             let origin = Origin {
-                project_id: Some(LocalId::try_from(project.id.as_str()).map_err(ChatError::internal)?),
+                project_id: Some(
+                    LocalId::try_from(project.id.as_str()).map_err(ChatError::internal)?,
+                ),
                 ..Origin::default()
             };
             let ai_generated = match author {
@@ -215,7 +228,7 @@ pub fn save(
 
 /// The person's save of the whole notebook: the new text with the head's record, so whose each
 /// section is reads from the text (design D3).
-pub fn save_by_person(
+pub(crate) fn save_by_person(
     store: &ArtifactStore,
     project: &Project,
     markdown: &str,
@@ -227,7 +240,7 @@ pub fn save_by_person(
 }
 
 /// The history, oldest first.
-pub fn versions(envelope: &Envelope) -> Vec<VersionView> {
+pub(crate) fn versions(envelope: &Envelope) -> Vec<VersionView> {
     envelope
         .versions
         .iter()
@@ -242,7 +255,7 @@ pub fn versions(envelope: &Envelope) -> Vec<VersionView> {
 }
 
 /// The notebook as the tab shows it.
-pub fn view(head: &Head) -> View {
+pub(crate) fn view(head: &Head) -> View {
     View {
         markdown: head.markdown.clone(),
         versions: versions(&head.envelope),
@@ -272,7 +285,7 @@ fn version_files(
 }
 
 /// The text of version `number` (1 for the first).
-pub fn version_text(
+pub(crate) fn version_text(
     store: &ArtifactStore,
     envelope: &Envelope,
     number: usize,
@@ -282,7 +295,7 @@ pub fn version_text(
 
 /// Makes version `number` current again as a new version by the person, with its record: the
 /// sections that were Cortex's then are Cortex's again. Every version is kept.
-pub fn restore(
+pub(crate) fn restore(
     store: &ArtifactStore,
     project: &Project,
     number: usize,
@@ -301,15 +314,19 @@ pub fn restore(
 }
 
 /// Deletes `project`'s notebook and every version of it, when it has one.
-pub fn delete(store: &ArtifactStore, project: &str) -> Result<(), ChatError> {
-    for envelope in store.list().into_iter().filter(|e| is_notebook_of(e, project)) {
+pub(crate) fn delete(store: &ArtifactStore, project: &str) -> Result<(), ChatError> {
+    for envelope in store
+        .list()
+        .into_iter()
+        .filter(|e| is_notebook_of(e, project))
+    {
         store.delete(&envelope.id)?;
     }
     Ok(())
 }
 
 /// Whether `markdown` has anything in it besides blank lines.
-pub fn has_content(markdown: &str) -> bool {
+pub(crate) fn has_content(markdown: &str) -> bool {
     let notebook = Notebook::parse(markdown);
     !notebook.preamble.is_empty() || !notebook.sections.is_empty()
 }

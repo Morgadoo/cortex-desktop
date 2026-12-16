@@ -11,7 +11,7 @@
 .project-instructions-empty { margin: 0; }
 .project-instructions-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .project-instructions-actions.start { justify-content: flex-start; }
-.project-tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; overflow-x: auto; scrollbar-width: thin; }
+.project-tabs { display: flex; flex: none; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; overflow-x: auto; scrollbar-width: thin; }
 .project-tabs .tab { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .project-tabs .tab .tab-count { margin-left: 0; }
 .project-tabs .tab:focus-visible, .project-chat-row:focus-visible, .project-panel:focus-visible { outline: none; box-shadow: var(--focus-ring); }

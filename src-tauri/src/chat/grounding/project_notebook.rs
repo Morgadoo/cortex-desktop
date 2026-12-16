@@ -66,7 +66,7 @@ fn heading_of(line: &str) -> Option<&str> {
 
 impl Notebook {
     /// Reads `markdown`. A `## ` line inside a fenced code block is not a heading.
-    pub fn parse(markdown: &str) -> Self {
+    pub(crate) fn parse(markdown: &str) -> Self {
         let mut out = Notebook::default();
         let mut fenced = false;
         let mut current: Option<Section> = None;
@@ -102,7 +102,7 @@ impl Notebook {
     }
 
     /// The notebook as Markdown.
-    pub fn render(&self) -> String {
+    pub(crate) fn render(&self) -> String {
         let mut blocks: Vec<String> = Vec::new();
         if !self.preamble.is_empty() {
             blocks.push(self.preamble.clone());
@@ -131,15 +131,20 @@ fn render_section(s: &Section) -> String {
 }
 
 /// Headings are the same when they read the same, whatever their case and spacing.
-pub fn same_heading(a: &str, b: &str) -> bool {
-    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+pub(crate) fn same_heading(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
     norm(a) == norm(b)
 }
 
 /// A section's fingerprint: the SHA-256 of its letters and digits, lower-cased. What the editor
 /// changes when it saves (list marks, escapes, blank lines) leaves it as it was; changing any word
 /// does not.
-pub fn fingerprint(body: &str) -> String {
+pub(crate) fn fingerprint(body: &str) -> String {
     let letters: String = body
         .chars()
         .filter(|c| c.is_alphanumeric())
@@ -170,9 +175,10 @@ pub struct Record {
 
 impl Record {
     /// Whether `section` is still as Cortex wrote it. Anything else is the person's.
-    pub fn is_cortex(&self, section: &Section) -> bool {
+    pub(crate) fn is_cortex(&self, section: &Section) -> bool {
         self.cortex.iter().any(|w| {
-            same_heading(&w.heading, &section.heading) && w.fingerprint == fingerprint(&section.body)
+            same_heading(&w.heading, &section.heading)
+                && w.fingerprint == fingerprint(&section.body)
         })
     }
 
@@ -196,7 +202,7 @@ impl Record {
 }
 
 /// The headings of `markdown`'s sections that are the person's.
-pub fn yours(markdown: &str, record: &Record) -> Vec<String> {
+pub(crate) fn yours(markdown: &str, record: &Record) -> Vec<String> {
     Notebook::parse(markdown)
         .sections
         .iter()
@@ -217,7 +223,7 @@ pub struct Proposal {
 /// proposal of the same heading; a proposal for a section of the person's, or for a heading they
 /// deleted, is dropped; a proposal for a new heading is added at the end. Nothing is removed.
 /// Returns the new Markdown and record, or `None` when nothing changes.
-pub fn merge(
+pub(crate) fn merge(
     markdown: &str,
     record: &Record,
     proposals: &[Proposal],
@@ -287,7 +293,7 @@ pub enum WrittenBy {
 
 /// The cards to fold in, by recency, as `index::project_cards` gives them: of the chats that
 /// share with the project, and only those updated after `since` (all of them when `None`).
-pub fn cards_since(
+pub(crate) fn cards_since(
     rows: Vec<(ConversationSummary, ChatCard)>,
     since: Option<DateTime<Utc>>,
 ) -> Vec<(ConversationSummary, ChatCard)> {
@@ -414,7 +420,7 @@ fn demote_headings(body: &str) -> String {
 
 /// Sections made without a model: one per chat, headed by its title, with its topic, a line per
 /// thing decided or found and a task per open question. Needs no translation.
-pub fn extract(cards: &[(ConversationSummary, ChatCard)]) -> Vec<Proposal> {
+pub(crate) fn extract(cards: &[(ConversationSummary, ChatCard)]) -> Vec<Proposal> {
     cards
         .iter()
         .take(MAX_SECTIONS)
@@ -444,7 +450,7 @@ pub fn extract(cards: &[(ConversationSummary, ChatCard)]) -> Vec<Proposal> {
 /// The sections to add or rewrite from `cards`, and who wrote them. `ask` sends the prompt to
 /// the model and gives back its reply; with no model (`None`), a failed call or a reply that has
 /// no sections, [`extract`] makes them. `None` when there is nothing to fold in.
-pub async fn consolidate<F, Fut>(
+pub(crate) async fn consolidate<F, Fut>(
     project: &str,
     markdown: &str,
     record: &Record,
@@ -479,7 +485,7 @@ const NOTEBOOK_HEADER: &str = "\n\nThe project's notebook: what is known about t
 /// The prompt section with `markdown` within `budget` tokens: the preamble and whole sections in
 /// order, a section that does not fit left out and counted. `None` when the notebook is empty or
 /// nothing fits.
-pub fn notebook_section(markdown: &str, budget: u64) -> Option<String> {
+pub(crate) fn notebook_section(markdown: &str, budget: u64) -> Option<String> {
     let notebook = Notebook::parse(markdown);
     let mut blocks: Vec<String> = Vec::new();
     if !notebook.preamble.is_empty() {
@@ -560,7 +566,7 @@ pub struct ProjectContext {
 /// notebook leaves of [`PROJECT_BUDGET`], at most [`crate::chat::chat_cards::CARDS_BUDGET`]),
 /// and what the chat uses. `brief_only` is a built-in local model, which gets a short brief with
 /// the instructions instead of these sections.
-pub fn project_context(
+pub(crate) fn project_context(
     project: &Project,
     notebook: Option<&NotebookText>,
     rows: &[(ConversationSummary, ChatCard)],
@@ -585,7 +591,8 @@ pub fn project_context(
         notebook.and_then(|n| notebook_section(&n.markdown, NOTEBOOK_BUDGET).map(|t| (t, n)));
     let spent = notebook_text.as_ref().map_or(0, |(t, _)| tokens(t));
     used.notebook = notebook_text.as_ref().map(|(_, n)| n.updated_at);
-    let cards_budget = crate::chat::chat_cards::CARDS_BUDGET.min(PROJECT_BUDGET - spent.min(PROJECT_BUDGET));
+    let cards_budget =
+        crate::chat::chat_cards::CARDS_BUDGET.min(PROJECT_BUDGET - spent.min(PROJECT_BUDGET));
     let cards = if project.share_mode == ShareMode::Cards {
         crate::chat::chat_cards::prompt_section_kept(rows, cards_budget)
     } else {

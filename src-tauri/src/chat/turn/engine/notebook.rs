@@ -53,7 +53,12 @@ pub(super) fn schedule(host: Arc<dyn Host>, project: String, trigger: String) {
     schedule_after(host, project, trigger, QUIET);
 }
 
-pub(super) fn schedule_after(host: Arc<dyn Host>, project: String, trigger: String, quiet: Duration) {
+pub(super) fn schedule_after(
+    host: Arc<dyn Host>,
+    project: String,
+    trigger: String,
+    quiet: Duration,
+) {
     let jobs = host.chat_state().part::<NotebookJobs>();
     let ticket = {
         let mut tickets = lock(&jobs.tickets);
@@ -84,6 +89,30 @@ pub(super) async fn notebook_model(
         return Some(local);
     }
     profiles::resolve(config_dir, Profile::Fast).await.ok()
+}
+
+/// What the project gives a chat's prompt besides its instructions (the notebook and the other
+/// chats' cards, within one budget), and the record of it for the chat's "Using:" line. The
+/// notebook comes through the turn's state cache and the cards from the conversation index, so
+/// no sibling's file is opened.
+pub(crate) fn project_context(
+    state: &TurnState,
+    project: &Project,
+    id: &str,
+    model: &str,
+) -> crate::chat::project_notebook::ProjectContext {
+    let notebook = state.project_notebook(&project.id);
+    let rows = if project.share_mode == store::ShareMode::Cards {
+        cortex_store::index::project_cards(state.dir(), &project.id, id)
+    } else {
+        Vec::new()
+    };
+    crate::chat::project_notebook::project_context(
+        project,
+        notebook.as_deref(),
+        &rows,
+        model.starts_with("local/"),
+    )
 }
 
 /// Consolidates `project_id`'s notebook from its shared cards (`mode` says which) and returns
@@ -164,8 +193,15 @@ async fn consolidate_into(
         .unwrap_or_default();
     let ask = reference.clone().map(|reference| {
         move |prompt: String| async move {
-            super::cards::ask_model(host, &reference, prompt, REPLY_TOKENS, NOTEBOOK_SECS, "notebook")
-                .await
+            super::cards::ask_model(
+                host,
+                &reference,
+                prompt,
+                REPLY_TOKENS,
+                NOTEBOOK_SECS,
+                "notebook",
+            )
+            .await
         }
     });
     let Some((proposals, by)) =
@@ -174,7 +210,15 @@ async fn consolidate_into(
         return Ok(None);
     };
     let model = reference.filter(|_| by == WrittenBy::Model);
-    save_merged(host, artifacts, project, &proposals, model, cards.len(), trigger)
+    save_merged(
+        host,
+        artifacts,
+        project,
+        &proposals,
+        model,
+        cards.len(),
+        trigger,
+    )
 }
 
 /// Merges `proposals` into the notebook as it is now, not as it was when the model was asked

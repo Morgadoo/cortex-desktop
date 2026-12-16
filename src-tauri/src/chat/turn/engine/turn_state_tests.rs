@@ -224,9 +224,13 @@ async fn the_project_notebook_is_read_once_until_it_changes() {
     };
     store::save_projects(d, std::slice::from_ref(&project)).unwrap();
     let artifacts = crate::chat::artifacts::ArtifactStore::local(d);
-    stored::save_by_person(&artifacts, &project, "## Beds\n\nTomatoes in the south bed.\n")
-        .unwrap()
-        .unwrap();
+    stored::save_by_person(
+        &artifacts,
+        &project,
+        "## Beds\n\nTomatoes in the south bed.\n",
+    )
+    .unwrap()
+    .unwrap();
     assert!(turn_in(&host, &model, "Hi")
         .await
         .system
@@ -234,9 +238,13 @@ async fn the_project_notebook_is_read_once_until_it_changes() {
     let second = turn_in(&host, &model, "Hi").await;
     assert_eq!(second.reads, 0, "an unchanged notebook was read again");
     assert!(second.system.contains("Tomatoes in the south bed."));
-    stored::save_by_person(&artifacts, &project, "## Beds\n\nPeppers in the south bed.\n")
-        .unwrap()
-        .unwrap();
+    stored::save_by_person(
+        &artifacts,
+        &project,
+        "## Beds\n\nPeppers in the south bed.\n",
+    )
+    .unwrap()
+    .unwrap();
     let third = turn_in(&host, &model, "Hi").await;
     assert!(third.system.contains("Peppers") && !third.system.contains("Tomatoes"));
 }

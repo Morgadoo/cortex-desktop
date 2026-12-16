@@ -32,8 +32,18 @@ fn project(host: &TestHost, id: &str, share_mode: ShareMode) -> Project {
 
 /// A saved chat of `project` where the user and the assistant said `said`, with the card the
 /// extract makes of it.
-fn chat(host: &TestHost, id: &str, project: Option<&str>, title: &str, said: &[&str]) -> Conversation {
-    let mut c = Conversation::new(id.into(), project.map(String::from), Some("mock/main".into()));
+fn chat(
+    host: &TestHost,
+    id: &str,
+    project: Option<&str>,
+    title: &str,
+    said: &[&str],
+) -> Conversation {
+    let mut c = Conversation::new(
+        id.into(),
+        project.map(String::from),
+        Some("mock/main".into()),
+    );
     c.title = title.into();
     for (k, text) in said.iter().enumerate() {
         c.messages.push(if k % 2 == 0 {
@@ -58,9 +68,11 @@ fn head(host: &TestHost, project: &str) -> Option<stored::Head> {
 /// Consolidates `project` with the fake writer.
 async fn consolidate(host: &TestHost, project: &str, mode: Mode) -> Option<stored::Head> {
     let dir = host.dir.path().to_path_buf();
-    run_with(host, &dir, project, mode, Some("a"), |_| async { Some(WRITER.to_string()) })
-        .await
-        .unwrap()
+    run_with(host, &dir, project, mode, Some("a"), |_| async {
+        Some(WRITER.to_string())
+    })
+    .await
+    .unwrap()
 }
 
 fn writer(replies: &[&str]) -> MockCompletionModel {
@@ -71,18 +83,33 @@ fn writer(replies: &[&str]) -> MockCompletionModel {
 async fn the_notebook_is_written_from_the_shared_cards_only() {
     let host = TestHost::new();
     project(&host, "trip", ShareMode::Cards);
-    let model = writer(&[
-        r#"{"sections": [{"heading": "Alojamento", "body": "Ficamos em Alfama."}]}"#,
-    ]);
+    let model =
+        writer(&[r#"{"sections": [{"heading": "Alojamento", "body": "Ficamos em Alfama."}]}"#]);
     host.model(WRITER, model.clone().erase());
-    chat(&host, "a", Some("trip"), "Viagem", &["Ficamos em Alfama?", "Sim, Alfama."]);
-    let mut private = chat(&host, "p", Some("trip"), "Segredo", &["Prenda surpresa: relógio.", "Ok."]);
+    chat(
+        &host,
+        "a",
+        Some("trip"),
+        "Viagem",
+        &["Ficamos em Alfama?", "Sim, Alfama."],
+    );
+    let mut private = chat(
+        &host,
+        "p",
+        Some("trip"),
+        "Segredo",
+        &["Prenda surpresa: relógio.", "Ok."],
+    );
     private.share_with_project = false;
     store::save_conversation(host.dir.path(), &private).unwrap();
     chat(&host, "x", Some("work"), "Outro", &["Reunião às 9.", "Ok."]);
 
-    let head = consolidate(&host, "trip", Mode::Changed).await.expect("a notebook");
-    assert!(head.markdown.contains("## Alojamento\n\nFicamos em Alfama."));
+    let head = consolidate(&host, "trip", Mode::Changed)
+        .await
+        .expect("a notebook");
+    assert!(head
+        .markdown
+        .contains("## Alojamento\n\nFicamos em Alfama."));
     let version = &head.envelope.versions[0];
     assert_eq!(
         version.author.model.as_ref().map(|m| m.as_str()),
@@ -91,7 +118,11 @@ async fn the_notebook_is_written_from_the_shared_cards_only() {
     let prompts = asked(&model);
     assert_eq!(prompts.len(), 1);
     assert!(prompts[0].contains("Viagem") && prompts[0].contains("Alfama"));
-    assert!(!prompts[0].contains("relógio") && !prompts[0].contains("Segredo"), "{}", prompts[0]);
+    assert!(
+        !prompts[0].contains("relógio") && !prompts[0].contains("Segredo"),
+        "{}",
+        prompts[0]
+    );
     assert!(!prompts[0].contains("Reunião"));
     assert!(host
         .events()
@@ -128,8 +159,12 @@ async fn an_edit_made_while_the_model_writes_is_kept() {
     let artifacts = ArtifactStore::local(host.dir.path());
 
     // The model was asked from this notebook; before its answer is saved, the person edits.
-    let edited = first.markdown.replace("Ficamos em Alfama.", "Ficamos na Graça.");
-    stored::save_by_person(&artifacts, &trip, &edited).unwrap().unwrap();
+    let edited = first
+        .markdown
+        .replace("Ficamos em Alfama.", "Ficamos na Graça.");
+    stored::save_by_person(&artifacts, &trip, &edited)
+        .unwrap()
+        .unwrap();
     let proposals = [
         project_notebook::Proposal {
             heading: "Alojamento".into(),
@@ -146,7 +181,10 @@ async fn an_edit_made_while_the_model_writes_is_kept() {
     assert!(after.markdown.contains("Ficamos na Graça."));
     assert!(!after.markdown.contains("dois quartos"));
     assert!(after.markdown.contains("às 9h"));
-    let by: Vec<bool> = stored::versions(&after.envelope).iter().map(|v| v.by_cortex).collect();
+    let by: Vec<bool> = stored::versions(&after.envelope)
+        .iter()
+        .map(|v| v.by_cortex)
+        .collect();
     assert_eq!(by, [true, false, true]);
 }
 
@@ -155,7 +193,13 @@ async fn with_no_model_set_up_the_extract_writes_it() {
     // No provider is set up: Rápido resolves to nothing, and nothing is asked.
     let host = TestHost::new();
     project(&host, "trip", ShareMode::Cards);
-    chat(&host, "a", Some("trip"), "Viagem", &["Decidimos: ficamos em Alfama.", "Ótimo, Alfama."]);
+    chat(
+        &host,
+        "a",
+        Some("trip"),
+        "Viagem",
+        &["Decidimos: ficamos em Alfama.", "Ótimo, Alfama."],
+    );
     let head = run(&host, "trip", Mode::Changed, None)
         .await
         .unwrap()
@@ -171,7 +215,10 @@ async fn a_local_chat_keeps_the_notebook_local() {
     let mut a = chat(&host, "a", Some("trip"), "Viagem", &["Hi", "Hello"]);
     a.model = Some("ollama/qwen3:4b".into());
     store::save_conversation(host.dir.path(), &a).unwrap();
-    let models = vec!["anthropic/claude-haiku-5-5".to_string(), "ollama/qwen3:4b".to_string()];
+    let models = vec![
+        "anthropic/claude-haiku-5-5".to_string(),
+        "ollama/qwen3:4b".to_string(),
+    ];
     assert_eq!(
         notebook_model(host.dir.path(), models).await.as_deref(),
         Some("ollama/qwen3:4b")
@@ -186,7 +233,13 @@ async fn a_burst_of_card_updates_consolidates_once() {
     // Three turns, each in another chat, 150 ms apart: closer than the quiet period, so only
     // the last schedule runs; each schedule alone would have made a version of its own.
     for (k, id) in ["a", "b", "c"].iter().enumerate() {
-        chat(&host, id, Some("trip"), &format!("Chat {id}"), &[&format!("Decision {k}."), "Ok."]);
+        chat(
+            &host,
+            id,
+            Some("trip"),
+            &format!("Chat {id}"),
+            &[&format!("Decision {k}."), "Ok."],
+        );
         schedule_after(host.clone(), "trip".into(), (*id).into(), quiet);
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
@@ -245,6 +298,9 @@ async fn a_new_chat_of_the_project_gets_the_notebook() {
         .collect();
     assert!(parts.contains(&"project notebook".to_string()));
     for outside in ["other", "loose"] {
-        assert!(!prompt_of(&host, outside).await.contains("Alfama"), "{outside} saw it");
+        assert!(
+            !prompt_of(&host, outside).await.contains("Alfama"),
+            "{outside} saw it"
+        );
     }
 }

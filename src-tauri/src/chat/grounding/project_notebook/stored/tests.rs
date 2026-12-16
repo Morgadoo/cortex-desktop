@@ -63,7 +63,10 @@ fn the_first_save_creates_the_project_s_notebook() {
     // Another project has none. An internal type: the gallery, which lists the types a person
     // makes, leaves it out.
     assert!(find(&store, "other").is_none());
-    assert_ne!(envelope.artifact_type.group(), cortex_artifacts::TypeGroup::User);
+    assert_ne!(
+        envelope.artifact_type.group(),
+        cortex_artifacts::TypeGroup::User
+    );
 }
 
 #[test]
@@ -73,7 +76,9 @@ fn the_history_has_cortex_and_the_person_and_restore_adds_a_version() {
     let trip = project("trip");
     let (md, record) = first(&store, &trip);
     let edited = md.replace("Alfama", "Graça");
-    save_by_person(&store, &trip, &edited).unwrap().expect("a version");
+    save_by_person(&store, &trip, &edited)
+        .unwrap()
+        .expect("a version");
     // Saving the same text again adds nothing.
     assert!(save_by_person(&store, &trip, &edited).unwrap().is_none());
     let (merged, next) = merge(
@@ -86,9 +91,16 @@ fn the_history_has_cortex_and_the_person_and_restore_adds_a_version() {
         chrono::Utc::now(),
     )
     .unwrap();
-    save(&store, &trip, &merged, &next, cortex(), "Updated from 1 chat")
-        .unwrap()
-        .unwrap();
+    save(
+        &store,
+        &trip,
+        &merged,
+        &next,
+        cortex(),
+        "Updated from 1 chat",
+    )
+    .unwrap()
+    .unwrap();
     let head = load(&store, "trip").unwrap().unwrap();
     let history = versions(&head.envelope);
     let by: Vec<bool> = history.iter().map(|v| v.by_cortex).collect();

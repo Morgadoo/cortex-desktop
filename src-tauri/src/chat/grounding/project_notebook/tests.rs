@@ -18,7 +18,12 @@ fn proposal(heading: &str, body: &str) -> Proposal {
     }
 }
 
-fn row(id: &str, title: &str, found: &[&str], updated: DateTime<Utc>) -> (ConversationSummary, ChatCard) {
+fn row(
+    id: &str,
+    title: &str,
+    found: &[&str],
+    updated: DateTime<Utc>,
+) -> (ConversationSummary, ChatCard) {
     let mut c = Conversation::new(id.into(), Some("trip".into()), None);
     c.title = title.into();
     let summary = cortex_store::index::summarize(&c);
@@ -64,7 +69,11 @@ fn sections_are_read_outside_code_fences() {
     let md = "Intro line.\n\n## Goal\n\nA week in May.\n\n```\n## not a heading\n```\n\n## Next steps\n\n- Book the flat\n### Detail\nkept in the body\n";
     let notebook = Notebook::parse(md);
     assert_eq!(notebook.preamble, "Intro line.");
-    let headings: Vec<&str> = notebook.sections.iter().map(|s| s.heading.as_str()).collect();
+    let headings: Vec<&str> = notebook
+        .sections
+        .iter()
+        .map(|s| s.heading.as_str())
+        .collect();
     assert_eq!(headings, ["Goal", "Next steps"]);
     assert!(notebook.sections[0].body.contains("## not a heading"));
     assert!(notebook.sections[1].body.contains("### Detail"));
@@ -76,7 +85,9 @@ fn sections_are_read_outside_code_fences() {
 fn formatting_alone_keeps_a_section_cortex_s() {
     let (md, record) = written(&[proposal("Stay", "* Alfama, near the castle\n* Two rooms")]);
     // What the editor does when it saves: other list marks, escapes, blank lines.
-    let edited = md.replace("* Alfama", "- Alfama").replace("* Two", "\n- Two");
+    let edited = md
+        .replace("* Alfama", "- Alfama")
+        .replace("* Two", "\n- Two");
     assert!(yours(&edited, &record).is_empty());
     // A changed word makes it the person's.
     let changed = md.replace("Two rooms", "Three rooms");
@@ -108,7 +119,10 @@ fn a_person_s_edit_is_kept_and_the_rest_still_updates() {
     let (again, _) = merge(
         &merged,
         &next,
-        &[proposal("Stay", "Alfama again."), proposal("Budget", "900 €")],
+        &[
+            proposal("Stay", "Alfama again."),
+            proposal("Budget", "900 €"),
+        ],
         now(),
     )
     .unwrap();
@@ -123,7 +137,10 @@ fn a_deleted_section_is_not_added_back() {
     let (merged, next) = merge(
         &without_budget,
         &record,
-        &[proposal("Budget", "1000 €"), proposal("Stay", "Alfama, two rooms.")],
+        &[
+            proposal("Budget", "1000 €"),
+            proposal("Stay", "Alfama, two rooms."),
+        ],
         now(),
     )
     .unwrap();
@@ -137,8 +154,15 @@ fn a_deleted_section_is_not_added_back() {
 #[test]
 fn new_headings_are_added_at_the_end_and_nothing_is_removed() {
     let md = "My own notes.\n\n## People\n\nAna and Rui.\n";
-    let (merged, next) = merge(md, &Record::default(), &[proposal("Goal", "A week in May.")], now()).unwrap();
-    assert!(merged.starts_with("My own notes.\n\n## People\n\nAna and Rui.\n\n## Goal\n\nA week in May."));
+    let (merged, next) = merge(
+        md,
+        &Record::default(),
+        &[proposal("Goal", "A week in May.")],
+        now(),
+    )
+    .unwrap();
+    assert!(merged
+        .starts_with("My own notes.\n\n## People\n\nAna and Rui.\n\n## Goal\n\nA week in May."));
     // A proposal for the person's own section is dropped.
     assert!(merge(&merged, &next, &[proposal("People", "Only Ana.")], now()).is_none());
     // A proposal that leaves a section as it is changes nothing.
@@ -168,9 +192,14 @@ async fn consolidation_asks_with_the_cards_and_the_sections_it_may_write() {
     assert_eq!(sections, [proposal("Stay", "### Big\nAlfama, two rooms.")]);
     let prompt = asked.lock().unwrap().clone();
     assert!(prompt.contains("Chat \"Viagem\"") && prompt.contains("Ficamos em Alfama."));
-    let (yours_part, theirs_part) = prompt.split_once("The user's sections, read only:").unwrap();
+    let (yours_part, theirs_part) = prompt
+        .split_once("The user's sections, read only:")
+        .unwrap();
     assert!(yours_part.contains("## Stay") && theirs_part.contains("## People"));
 }
+
+/// A model that is never asked: the type `consolidate` takes when there is no model.
+type Ask = fn(String) -> std::future::Ready<Option<String>>;
 
 #[tokio::test]
 async fn an_unusable_reply_or_no_model_falls_back_to_the_extract() {
@@ -178,7 +207,7 @@ async fn an_unusable_reply_or_no_model_falls_back_to_the_extract() {
         row("a", "Viagem", &["Ficamos em Alfama."], now()),
         row("b", "Voos", &["Voo a 12 de março."], now()),
     ];
-    let none: Option<fn(String) -> std::future::Ready<Option<String>>> = None;
+    let none: Option<Ask> = None;
     let (sections, by) = consolidate("Lisbon", "", &Record::default(), &cards, none)
         .await
         .unwrap();
@@ -243,7 +272,10 @@ fn the_notebook_stays_within_its_budget_in_whole_sections() {
     assert!(tokens(&text) <= NOTEBOOK_BUDGET, "{} tokens", tokens(&text));
     assert!(text.contains("## Section 0") && !text.contains("## Section 29"));
     let shown = text.matches("## Section").count();
-    assert!(text.contains(&format!("({} more sections of the notebook are not shown.)", 30 - shown)));
+    assert!(text.contains(&format!(
+        "({} more sections of the notebook are not shown.)",
+        30 - shown
+    )));
     // Every section shown is whole.
     let body = format!("{}word", "word ".repeat(79));
     assert_eq!(text.matches(&body).count(), shown);
@@ -269,10 +301,23 @@ fn notebook_and_cards_share_the_project_budget() {
         markdown: long_notebook(30),
         updated_at: now(),
     };
-    let full = project_context(&project("Rules.", ShareMode::Cards), Some(&notebook), &many, false);
-    let (n, c) = (full.notebook.as_deref().unwrap(), full.cards.as_deref().unwrap());
+    let full = project_context(
+        &project("Rules.", ShareMode::Cards),
+        Some(&notebook),
+        &many,
+        false,
+    );
+    let (n, c) = (
+        full.notebook.as_deref().unwrap(),
+        full.cards.as_deref().unwrap(),
+    );
     assert!(tokens(n) <= NOTEBOOK_BUDGET);
-    assert!(tokens(n) + tokens(c) <= PROJECT_BUDGET, "{} + {}", tokens(n), tokens(c));
+    assert!(
+        tokens(n) + tokens(c) <= PROJECT_BUDGET,
+        "{} + {}",
+        tokens(n),
+        tokens(c)
+    );
     // With no notebook the cards get their own budget, as in R4.2.
     let alone = project_context(&project("", ShareMode::Cards), None, &many, false);
     let cards = alone.cards.unwrap();
@@ -291,7 +336,12 @@ fn what_a_chat_uses_matches_its_prompt() {
         markdown: "## Stay\n\nAlfama.\n".into(),
         updated_at: now(),
     };
-    let ctx = project_context(&project("Two adults.", ShareMode::Cards), Some(&notebook), &rows, false);
+    let ctx = project_context(
+        &project("Two adults.", ShareMode::Cards),
+        Some(&notebook),
+        &rows,
+        false,
+    );
     assert!(ctx.used.instructions);
     assert_eq!(ctx.used.notebook, Some(now()));
     let titles: Vec<&str> = ctx.used.chats.iter().map(|c| c.title.as_str()).collect();
@@ -305,7 +355,14 @@ fn what_a_chat_uses_matches_its_prompt() {
     assert!(off.cards.is_none() && off.used.chats.is_empty() && off.used.notebook.is_some());
     assert!(!off.used.instructions);
     // A built-in local model gets its brief: only the instructions.
-    let local = project_context(&project("Two adults.", ShareMode::Cards), Some(&notebook), &rows, true);
+    let local = project_context(
+        &project("Two adults.", ShareMode::Cards),
+        Some(&notebook),
+        &rows,
+        true,
+    );
     assert!(local.notebook.is_none() && local.cards.is_none());
-    assert!(local.used.instructions && local.used.notebook.is_none() && local.used.chats.is_empty());
+    assert!(
+        local.used.instructions && local.used.notebook.is_none() && local.used.chats.is_empty()
+    );
 }

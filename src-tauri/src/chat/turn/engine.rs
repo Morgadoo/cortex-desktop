@@ -656,7 +656,7 @@ fn system_prompt(
             libraries: &library_list,
             project_context: project
                 .as_ref()
-                .map(|p| project_context(state, p, id, &request.model)),
+                .map(|p| notebook::project_context(state, p, id, &request.model)),
             query: &latest_prompt,
         },
         offered,
@@ -702,30 +702,6 @@ fn system_prompt(
     }
     conversation.prompt_parts = parts;
     (system, window)
-}
-
-/// What the project gives a chat's prompt besides its instructions (the notebook and the other
-/// chats' cards, within one budget), and the record of it for the chat's "Using:" line. The
-/// notebook comes through the turn's state cache and the cards from the conversation index, so
-/// no sibling's file is opened.
-pub(crate) fn project_context(
-    state: &TurnState,
-    project: &Project,
-    id: &str,
-    model: &str,
-) -> crate::chat::project_notebook::ProjectContext {
-    let notebook = state.project_notebook(&project.id);
-    let rows = if project.share_mode == store::ShareMode::Cards {
-        cortex_store::index::project_cards(state.dir(), &project.id, id)
-    } else {
-        Vec::new()
-    };
-    crate::chat::project_notebook::project_context(
-        project,
-        notebook.as_deref(),
-        &rows,
-        model.starts_with("local/"),
-    )
 }
 
 fn cancelled_outcome() -> tools::Outcome {
