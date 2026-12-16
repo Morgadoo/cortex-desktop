@@ -27,6 +27,23 @@
 .project-chat-title { color: var(--text); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-chat-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .project-chat-when { flex: none; white-space: nowrap; }
+/* The Notebook tab (pages/project-notebook.ts, R4.3): its bar, the rendered notebook, the history. */
+.project-notebook { display: flex; flex-direction: column; gap: 12px; }
+.notebook-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.notebook-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.notebook-byline { font-size: var(--fs-sm); }
+.notebook-note { margin: 0; font-size: var(--fs-sm); }
+.notebook-body { padding: 4px 2px; color: var(--text); overflow-wrap: anywhere; }
+.notebook-body h2 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.notebook-yours { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-secondary); background: var(--bg-active); border-radius: var(--radius-sm); padding: 1px 6px; }
+.notebook-source { min-height: 320px; font-family: var(--font-mono); }
+.project-notebook .doc-editor { min-height: 420px; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.notebook-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.notebook-version { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text-secondary); text-align: start; border-radius: var(--radius-sm); }
+.notebook-version:hover { background: var(--bg-hover); }
+.notebook-version:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.notebook-version-label { color: var(--text); font-weight: var(--fw-semibold); }
+.notebook-version-at { margin-inline-start: auto; white-space: nowrap; }
 @media (max-width: 720px) {
   .project-title .page-actions { width: 100%; }
   .project-panel-head { flex-direction: column; align-items: stretch; }

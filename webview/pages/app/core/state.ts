@@ -100,6 +100,8 @@ export const state = {
   agents: [] as Agent[],
   /** Sub-agent progress by the `delegate` call that started them. */
   subagents: new Map<string, SubagentStatus[]>(),
+  /** When each project's notebook last changed in the background (`notebook` events), by project id. */
+  notebooks: new Map<string, number>(),
   /** The latest usage of each conversation, and its model's window. */
   usage: new Map<string, { usage: UsageTotals; window: number }>(),
   sidebarCollapsed: false,
@@ -286,6 +288,10 @@ export function applyEvent(event: ChatEvent): boolean {
       if (summary) summary.title = event.title;
       return false;
     }
+    case 'notebook':
+      // Not part of a turn: the Notebook tab and the chat's "Using:" line read it again.
+      state.notebooks.set(event.projectId, Date.now());
+      return false;
     case 'subagent': {
       const list = state.subagents.get(event.callId) ?? [];
       list[event.index] = { title: event.title, status: event.status, activity: event.activity };

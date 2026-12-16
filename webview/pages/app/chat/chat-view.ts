@@ -24,13 +24,14 @@ import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
 import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
 import { avatarHue } from './home-view';
-import { api, type Conversation, type Part } from '../core/api';
+import { api, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
+import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { actionFor } from '../core/shortcuts';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { popover, toast } from '../ui/overlay';
-import { changed, state } from '../core/state';
+import { changed, navigate, state } from '../core/state';
 import { openProject } from '../core/project-page';
 import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
@@ -70,6 +71,9 @@ export class ChatView {
   private drawnPending = false;
   /** The mode ("Show advanced options") the transcript was last drawn in. */
   private drawnAdvanced = showAdvanced.get();
+  /** What the chat uses from its project (the "Using:" line), and what it was asked for. */
+  private used: ContextInUse | null = null;
+  private usedKey = '';
 
   constructor(private id: string) {
     this.key = `chat:${id}`;
@@ -351,6 +355,8 @@ export class ChatView {
       h(
         'div',
         { class: 'header-actions' },
+        // What the chat uses from its project, in both modes (R4's "O topo do chat diz o que está a usar").
+        project ? this.usingButton(project, `${summary?.updatedAt ?? ''}:${c?.turns.length ?? 0}`) : null,
         // Simple mode keeps the title and Share (`simple-mode.ts`); a Code chat's header is `renderCodeHeader`.
         visible('header', showAdvanced.get()).flatMap((id) => {
           switch (id) {
@@ -373,6 +379,91 @@ export class ChatView {
           }
         })
       )
+    );
+  }
+
+  /**
+   * The "Using:" line of a project chat: what its next turn takes from the project (instructions,
+   * notebook, other chats), asked again when the chat, the project or its notebook changes.
+   * Choosing it shows the details.
+   */
+  private usingButton(project: Project, changedAt: string): HTMLElement | null {
+    const key = JSON.stringify([project.id, project.instructions.length, project.shareMode, changedAt, state.notebooks.get(project.id) ?? 0]);
+    if (key !== this.usedKey) {
+      this.usedKey = key;
+      void api
+        .projectContext(project.id, this.id)
+        .then((used) => {
+          if (this.usedKey !== key) return;
+          this.used = used;
+          this.renderHeader();
+        })
+        .catch(() => undefined);
+    }
+    const used = this.used;
+    const items = inUseItems(used);
+    if (!used || !items.length) return null;
+    const btn = h(
+      'button',
+      { type: 'button', class: 'context-in-use', 'aria-haspopup': 'menu' },
+      icon('context', 15),
+      h('span', { class: 'context-in-use-label' }, 'Using:'),
+      items.flatMap((item, i) => [i ? h('span', { class: 'context-in-use-plus', 'aria-hidden': 'true' }, '+') : null, h('span', { class: 'context-in-use-item' }, item.label)])
+    );
+    btn.addEventListener('click', () => this.showUsing(btn, project, used));
+    return btn;
+  }
+
+  private showUsing(anchor: HTMLElement, project: Project, used: ContextInUse) {
+    const item = (ic: string, label: string, hint: string, run: () => void, cls = '') =>
+      h(
+        'button',
+        {
+          class: `menu-item rich${cls}`,
+          on: {
+            click: () => {
+              close();
+              run();
+            },
+          },
+        },
+        icon(ic, 17),
+        h('span', {}, h('strong', {}, label), hint ? h('small', {}, hint) : null)
+      );
+    const notebookAt = used.notebook ? new Date(used.notebook).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const note = leftOutNote(used);
+    const close = popover(
+      anchor,
+      h(
+        'div',
+        { class: 'menu context-in-use-menu' },
+        h('div', { class: 'menu-heading' }, 'What this chat uses from its project'),
+        used.instructions ? item('book', 'Project instructions', 'Open the project', () => openProject(project.id)) : null,
+        used.notebook ? item('book', 'Notebook', `Updated on ${notebookAt}`, () => openProject(project.id, 'notebook')) : null,
+        used.chats.length ? h('div', { class: 'menu-note muted' }, 'Summaries of other chats in the project') : null,
+        used.chats.map((chat) =>
+          h(
+            'button',
+            {
+              class: 'menu-item',
+              on: {
+                click: () => {
+                  close();
+                  navigate({ kind: 'chat', id: chat.id });
+                },
+              },
+            },
+            icon('chat', 15),
+            h('span', { class: 'no-translate' }, chat.title || 'New chat')
+          )
+        ),
+        note ? h('div', { class: 'menu-note muted' }, note) : null,
+        used.sharing === 'off' ? h('div', { class: 'menu-note muted' }, 'This project does not share its chats with each other.') : null,
+        h('div', { class: 'menu-sep', role: 'separator' }),
+        item('context', 'Context details', 'Everything this chat sends to the model', () => void showContext(this.id))
+      ),
+      'below',
+      { focus: true }
     );
   }
 

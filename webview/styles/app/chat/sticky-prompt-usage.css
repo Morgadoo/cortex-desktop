@@ -22,3 +22,17 @@
 .tool-toggle.ask { border-color: var(--warning); color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); }
 .tool-toggle.blocked { opacity: 0.6; }
 
+
+/* A project chat's "Using:" line (chat/chat-view.ts, R4.3): what the chat takes from its project. */
+.context-in-use { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 340px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--bg-elevated); color: var(--text-secondary); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; }
+.context-in-use:hover { background: var(--bg-hover); color: var(--text); }
+.context-in-use:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.context-in-use svg { flex: none; }
+.context-in-use-label { color: var(--text-muted); }
+.context-in-use-item { color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.context-in-use-plus { color: var(--text-muted); }
+.context-in-use-menu { min-width: 280px; max-width: 360px; }
+.context-in-use-menu .menu-item span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) {
+  .context-in-use-label { display: none; }
+}

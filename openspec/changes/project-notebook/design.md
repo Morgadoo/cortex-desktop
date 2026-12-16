@@ -80,6 +80,7 @@ The merge runs on the notebook as it is **when Cortex saves**, not when it start
 
 ### D5. The notebook in the prompt, sharing the project budget with the cards
 
+- A first version has no message (the store's `create` takes none); the tab calls it "Started".
 - `NOTEBOOK_BUDGET = 1_500`, `PROJECT_BUDGET = 2_400` tokens (the context view's measure). The notebook section is the header plus whole sections in order while they fit; a section that does not fit is left out and counted ("(2 more sections of the notebook are not shown.)"); the preamble comes first.
 - The cards get `min(CARDS_BUDGET, PROJECT_BUDGET − notebook tokens)`: 1,200 with an empty notebook (R4.2 unchanged), 900 with a full one. The notebook is the consolidated view; the newest cards add what it does not have yet.
 - Section `project notebook`, priority USEFUL (above the cards' OPTIONAL, below the instructions), after `project` and before `project's other chats`. The header tells the model that the notebook is what is known so far and that the person's sections override chat summaries.
@@ -89,7 +90,7 @@ The merge runs on the notebook as it is **when Cortex saves**, not when it start
 
 `ContextInUse { instructions: bool, notebook: Option<Timestamp>, chats: Vec<{id, title}>, chatsLeftOut: usize, sharing: ShareMode }`, from `project_context` (D5). `chat_project_context(projectId, conversationId)` computes it for the chat now (what its next turn uses), reading the index and the notebook, no sibling file.
 
-Window: `core/context-in-use.ts` (pure, tested): `inUseItems(used)` → `['Instructions', 'Notebook', '2 chats']` (plural for the count), empty when nothing. The header of a project chat shows a button "Using:" followed by the items as chips joined by "+" (each translated alone, so no sentence is built from pieces). It opens a popover: the instructions (→ project page), the notebook with its date (→ Caderno tab), each chat used (→ opens it), how many did not fit, a note when sharing is off, and "Context details" (the existing context view). Reloaded when the chat changes (after each turn) and on a `notebook` event. It is header id `context` in both modes: R4's "Feito quando" puts it in every project chat.
+Window: `core/context-in-use.ts` (pure, tested): `inUseItems(used)` → `['Instructions', 'Notebook', '2 chats']` (plural for the count), empty when nothing. The header of a project chat shows a button "Using:" followed by the items as chips joined by "+" (each translated alone, so no sentence is built from pieces). It opens a popover: the instructions (→ project page), the notebook with its date (→ Caderno tab), each chat used (→ opens it), how many did not fit, a note when sharing is off, and "Context details" (the existing context view). Reloaded when the chat changes (after each turn) and on a `notebook` event. It is drawn in both modes before the header's entries, not as a `simple-mode.ts` id (that table also drives a Code chat's ⋯ menu, which has no project line): R4's "Feito quando" puts it in every project chat.
 
 ### D7. The turn reads the notebook through the state cache
 
