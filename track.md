@@ -16,13 +16,13 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R3.10 agentes externos por tarefa, R3.11 artefactos da tarefa, R3.12 jornada e2e do pilar Código** | branches `feat/<nome>` | Em implementação. As ferramentas e2e (tauri-driver, WebKitWebDriver, selenium) estão instaladas no toolbox. |
+| ⏳ | **R4 Projetos** | branches `feat/<nome>` | A começar. As ferramentas e2e (tauri-driver, WebKitWebDriver, selenium) estão instaladas no toolbox; `e2e/user-journeys/run.sh code` cobre o pilar Código. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ Depois da R3: R4. Seguimentos da R3: o selo de modo ainda aparece no Chat (03 n.º 13); botão "enviar saída ao agente" para processos que o utilizador arranca; passos comuns de "parar o trabalho da tarefa" ainda duplicados entre arquivar e limpar; o quadro conta as alterações da última execução (edições à mão só aparecem depois da próxima).
-2. ⏭️ Artefactos de teste dos agentes ainda no armazém do dono ("Export check", "Relatório de teste", "Plano de viagem"…); apagar só com o acordo do dono, agora pela galeria.
+1. ⏭️ Seguimentos da R3: o cartão de aprovação do chat ainda não diz que o chat leu conteúdo não confiável (desde a R3.12 responde também à porta de conteúdo não confiável); passos da checklist que precisam de resposta em streaming, `multitask` e `adapt` por correr com modelo; o selo de modo ainda aparece no Chat (03 n.º 13); botão "enviar saída ao agente" para processos que o utilizador arranca; passos comuns de "parar o trabalho da tarefa" ainda duplicados entre arquivar e limpar; o quadro conta as alterações da última execução (edições à mão só aparecem depois da próxima).
+2. ✅ Artefactos de teste dos agentes apagados da galeria do dono, com o acordo dele (6, 2026-12-16).
 3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 
 ## Feito
@@ -88,6 +88,10 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | R3.8 PR, CI, merge e limpeza segura a partir da tarefa | PR #78 |
 | 2026-12-16 | R3.9 quadro de tarefas por repositório | PR #79 |
 | 2026-12-16 | Arquivo OpenSpec de R3.3, R3.4, R3.5, R3.6, R3.8 e R3.9 (36 specs válidas) | este PR |
+| 2026-12-16 | R3.11 entregáveis da tarefa como artefactos, "Copiar para o repositório" | PR #81 |
+| 2026-12-16 | R3.10 tarefa feita por um agente externo, com retoma e custos reportados | PR #82 |
+| 2026-12-16 | R3.12 jornada e2e do pilar Código (12/12); avisos legíveis, aprovação pedida uma só vez, "Edita sozinho" já não pergunta | PR #83 |
+| 2026-12-16 | **R3 completa**; arquivo OpenSpec de R3.10–R3.12 (39 specs válidas) | este PR |
 
 ## Bloqueado ou à espera
 
@@ -165,7 +169,6 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **Teste instável (resolvido no #48):** uma escrita atrasada do registo de assinaturas apagava o registo; agora é ignorada.
 - **Dependências do `npm`:** depois de fundir algo que mexe no `package.json`, correr `npm ci --ignore-scripts` no checkout principal antes de copiar `node_modules` para worktrees novas.
 
-- **Artefactos de teste no armazém:** os testes na app deixam documentos no armazém (`chat/artifact-store`), porque apagar um chat não apaga os seus artefactos (relatório 09 §9.1) e ainda não há forma de apagar artefactos. O dono não criou nenhum; limpar a pasta quando houver "apagar artefacto" ou no fim da R2.
 - **Conflitos nas traduções:** os ficheiros `src-tauri/i18n/*.json` entram em conflito em quase todos os rebases; há um script que junta por chave e mantém os valores do `master` (indentação de um espaço). Depois tirar as chaves que já não estão no `catalog.json`.
 
 - **Seguimentos da R2:** PDF com uma fonte incluída para escrever árabe e outros alfabetos (R2.15); confirmar o DOCX no Word/LibreOffice (ordem `<w:rPr/>`/`<w:ind>` do `docx-rs`); editor perde o histórico de desfazer ao recarregar a moldura (R2.14); pesquisa das Definições e do Ctrl+K só em inglês; caminhos SVG dos ícones entram no catálogo de traduções (já acontecia).

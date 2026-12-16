@@ -25,7 +25,7 @@
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[x]` |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 19 | `[x]` |
-| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 12 | `[~]` |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 12 | `[x]` |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 8 | `[ ]` |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 10 | `[ ]` |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 10 | `[ ]` |
@@ -193,9 +193,9 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.7 `line-comments-review` | Comentários por linha no diff do branch, enviados ao agente | `webview/pages/app/chat/changes.ts` | 08 §7 f5 | R3.1 | M | Comentar uma linha e ver o agente responder | `[x]` |
 | R3.8 `task-pr-merge-cleanup` | PR com corpo gerado, sondagem do CI, "Corrigir CI", merge (`gh`, `glab` ou local), limpeza segura, reconciliação ao arrancar | `toolkit/code/pull_requests.rs`, `tasks.rs` | 08 §7 f5, §8 | R3.2 | L | Testes da limpeza com alterações por guardar e do estado "órfã"; PR real num repositório de teste | `[x]` |
 | R3.9 `repo-task-board` | Quadro de tarefas do repositório | nova `webview/pages/app/pages/repo-board.ts` | 08 §5.4, §7 f5 | R3.3 | M | Teste das colunas; captura com 3 tarefas | `[x]` |
-| R3.10 `external-agents-per-task` | ACP com retoma e `cwd` no worktree da tarefa; agente por tarefa; custos reportados | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs` | 08 §7 f6 | R3.2 | M | Tarefa com agente externo retoma após reiniciar | `[ ]` |
+| R3.10 `external-agents-per-task` | ACP com retoma e `cwd` no worktree da tarefa; agente por tarefa; custos reportados | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs` | 08 §7 f6 | R3.2 | M | Tarefa com agente externo retoma após reiniciar | `[x]` |
 | R3.11 `task-artifacts` | Entregáveis da tarefa como artefactos (`origin.codeTaskId`); "Copiar para o repositório" | módulo `artifacts`, `toolkit/code/` | 09 §14 R3 | R2.11, R3.2 | S | Um diagrama da tarefa aparece na galeria com a origem | `[x]` |
-| R3.12 `code-pillar-e2e` | Jornada e2e do pilar: três tarefas em paralelo | `e2e/user-journeys/` | 02 §5.4 f3 | R3.8 | S | A jornada passa | `[ ]` |
+| R3.12 `code-pillar-e2e` | Jornada e2e do pilar: três tarefas em paralelo | `e2e/user-journeys/` | 02 §5.4 f3 | R3.8 | S | A jornada passa | `[x]` |
 
 **Soma:** 3 S + 8 M + 1 L = 33–56 dias (6,6–11,2 semanas) contra 4–5. As "N variantes" de `R3.10` usam `models/arena.rs`, que a decisão A3 apaga: a decidir na proposta. O `bash` em contentor (C1) está em `R6.9`; até lá, a tarefa fica limitada pelas raízes de `R1.4`.
 
@@ -618,3 +618,4 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-16 | R2.3 | Modo simples no chat | #54 |
 | 2026-12-16 | R2.16 | Apresentações | #55 |
 | 2026-12-16 | R1.6 | Envelope v1: especificação e crate `cortex-artifacts` | #18, #30 |
+| 2026-12-16 | R3 (12 pacotes) | Pilar Código: tarefas com worktree, ambiente, pontos de restauro, revisão, PR/CI/merge/limpeza, quadro, agentes externos, artefactos da tarefa; jornada e2e `code` passa 12/12 na app real; **R3 completa** | #69–#83 |
