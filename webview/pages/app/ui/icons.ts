@@ -75,7 +75,7 @@ const ICONS: Record<string, string> = {
   pin: 'M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6',
   share: 'M18 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 11l8-4M8 13l8 4',
   download: 'M12 4v12M7 11l5 5 5-5M5 20h14',
-  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   arrowDown: 'M12 5v14M6 13l6 6 6-6',
   sparkle: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
