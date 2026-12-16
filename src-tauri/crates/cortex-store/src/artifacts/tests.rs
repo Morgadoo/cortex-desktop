@@ -300,3 +300,95 @@ fn an_invalid_manifest_is_not_listed() {
         Err(StoreError::NotFound { .. })
     ));
 }
+
+fn docx_export(from_version: Uuid7, bytes: &[u8]) -> NewExport {
+    NewExport {
+        format: Slug::try_from("docx").unwrap(),
+        path: ExportPath::try_from("exports/document.docx").unwrap(),
+        media_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            .try_into()
+            .unwrap(),
+        bytes: bytes.to_vec(),
+        tool: Some("test".into()),
+        from_version,
+    }
+}
+
+#[test]
+fn an_export_is_recorded_with_its_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Plain);
+    let first = create(&store, "Plan", "draft 0");
+    let (second, _) = save(&store, &first.id, "draft 1");
+    let envelope = store
+        .record_export(&first.id, docx_export(second.head, b"PK fake docx"))
+        .unwrap();
+    let exports = envelope.exports.clone().unwrap();
+    assert_eq!(exports.len(), 1);
+    assert_eq!(exports[0].format.as_str(), "docx");
+    assert_eq!(exports[0].path.as_str(), "exports/document.docx");
+    assert_eq!(exports[0].from_version, second.head);
+    assert_eq!(
+        exports[0].content_hash,
+        Some(ContentHash::of(b"PK fake docx"))
+    );
+    assert!(!envelope.is_out_of_date(&exports[0]));
+    // Recorded on disk, valid, with the copy beside the manifest.
+    let reread = store.load(&first.id).unwrap();
+    assert_eq!(reread.exports, envelope.exports);
+    reread.validate().unwrap();
+    let copy = store
+        .folder(&first.id)
+        .unwrap()
+        .join("exports")
+        .join("document.docx");
+    assert_eq!(std::fs::read(copy).unwrap(), b"PK fake docx");
+}
+
+#[test]
+fn exporting_twice_keeps_one_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Plain);
+    let first = create(&store, "Plan", "draft 0");
+    store
+        .record_export(&first.id, docx_export(first.head, b"one"))
+        .unwrap();
+    let (second, _) = save(&store, &first.id, "draft 1");
+    let envelope = store
+        .record_export(&first.id, docx_export(second.head, b"two"))
+        .unwrap();
+    let exports = envelope.exports.unwrap();
+    assert_eq!(exports.len(), 1);
+    assert_eq!(exports[0].from_version, second.head);
+}
+
+#[test]
+fn an_edit_makes_an_export_out_of_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Plain);
+    let first = create(&store, "Plan", "draft 0");
+    store
+        .record_export(&first.id, docx_export(first.head, b"one"))
+        .unwrap();
+    let (edited, _) = save(&store, &first.id, "draft 1");
+    let export = edited.exports.clone().unwrap().remove(0);
+    assert_eq!(export.from_version, first.head);
+    assert!(edited.is_out_of_date(&export));
+    // The copy is left where it was by the save.
+    let copy = store
+        .folder(&first.id)
+        .unwrap()
+        .join("exports/document.docx");
+    assert!(copy.is_file());
+}
+
+#[test]
+fn an_export_from_an_unknown_version_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Plain);
+    let first = create(&store, "Plan", "draft 0");
+    assert!(store
+        .record_export(&first.id, docx_export(Uuid7::new(), b"x"))
+        .is_err());
+    assert!(store.load(&first.id).unwrap().exports.is_none());
+}

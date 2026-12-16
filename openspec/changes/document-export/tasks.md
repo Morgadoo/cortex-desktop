@@ -2,8 +2,8 @@
 
 ## 1. Recording exports in the store
 
-- [ ] 1.1 `ArtifactStore::record_export` and `NewExport` in `cortex-store::artifacts` (design D5): sealed copy under `exports/`, one entry per path, `fromVersion` the rendered version, manifest validated and written under `file_lock`
-- [ ] 1.2 Tests in `artifacts/tests.rs`: `an_export_is_recorded_with_its_version`, `exporting_twice_keeps_one_entry`, `an_edit_makes_an_export_out_of_date`
+- [x] 1.1 `ArtifactStore::record_export` and `NewExport` in `cortex-store::artifacts` (design D5): sealed copy under `exports/`, one entry per path, `fromVersion` the rendered version, manifest validated and written under `file_lock`
+- [x] 1.2 Tests in `artifacts/tests.rs`: `an_export_is_recorded_with_its_version`, `exporting_twice_keeps_one_entry`, `an_edit_makes_an_export_out_of_date`, `an_export_from_an_unknown_version_is_refused`
 
 ## 2. Rendering (`toolkit/document_export`)
 
