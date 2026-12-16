@@ -410,6 +410,17 @@ impl ArtifactStore {
             .collect()
     }
 
+    /// One file of `version`, read from its blob and checked against its hash; `None` when the
+    /// version has no file at `path`.
+    pub fn file(&self, version: &Version, path: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        self.tree(version)?
+            .files()
+            .iter()
+            .find(|f| f.path.as_str() == path)
+            .map(|f| blobs::read(&self.root, &f.hash))
+            .transpose()
+    }
+
     /// Stores the blobs of a version: each file, then its tree, each only if not there yet.
     fn put_version(&self, tree: &Tree, files: &[ContentFile]) -> Result<(), StoreError> {
         for f in files {

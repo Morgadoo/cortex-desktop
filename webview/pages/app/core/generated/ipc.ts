@@ -304,6 +304,28 @@ export type ExportPath = string;
 export type Frequency = { "kind": "once", date: string, time: string, } | { "kind": "daily", time: string, } | { "kind": "weekly", days: Array<number>, time: string, } | { "kind": "monthly", day: number, time: string, } | { "kind": "yearly", month: number, day: number, time: string, } | { "kind": "newFiles", folder: string, } | { "kind": "newFeedItems", url: string, } | { "kind": "cron", expression: string, };
 
 /**
+ * One artifact as its gallery card shows it.
+ */
+export type GalleryItem = { id: string, artifactType: ArtifactType, title: string, 
+/**
+ * The chat it was made in, when it was made in one.
+ */
+chatId: string | null, 
+/**
+ * The project it belongs to, when its origin names one.
+ */
+projectId: string | null, created: Timestamp, modified: Timestamp, versions: number, 
+/**
+ * The current version's size, all files together.
+ */
+bytes: bigint, 
+/**
+ * The first characters of a text artifact's current source, as plain text; empty for apps,
+ * images and large files.
+ */
+excerpt: string, };
+
+/**
  * Who a permission is granted to: `user:`, `agent:` or `group:`.
  */
 export type GranteeId = string;

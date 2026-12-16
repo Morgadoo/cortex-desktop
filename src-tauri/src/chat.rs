@@ -43,7 +43,7 @@ pub use grounding::{
 use grounding::{favicon, preview};
 pub mod toolkit;
 pub use toolkit::{
-    canvas, canvas_edits, code, computer, custom_tools, document_export, openapi, outputs,
+    canvas, canvas_edits, code, computer, custom_tools, document_export, gallery, openapi, outputs,
     presentation, proposals, sandbox, script_tools, sheets, terminal, webpage, workbench,
 };
 pub mod multimedia;

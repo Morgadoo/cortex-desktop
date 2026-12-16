@@ -76,7 +76,7 @@ Mounted by `pages/library.ts` as the `artifacts` section, like the other kinds' 
 
 ### D5. The Library (`core/library.ts`, `pages/library.ts`)
 
-`LibrarySection` loses `resources` and `apps` and gains `artifacts` (label "Artifacts", icon `grid`, level `basic`, description "Documents, presentations, sheets, apps and images made in your chats.", empty state with the report's text and no add button, since one is made by asking in a chat). `ARTIFACT_SECTIONS` goes; the tabs draw a separator before `artifacts` (the slot) as before. `loadItems` reads `chat_artifacts` for the search and count (title, detail = type label and excerpt). The source check is updated: `ResourcesPage` and `AppsPage` no longer exist, `GalleryPage` is built only in `pages/library.ts`, and no file names the removed tabs (`'resources'`, `'apps'` as Library tabs) or `chat_list_apps`.
+`LibrarySection` loses `resources` and `apps` and gains `artifacts` (label "Artifacts", icon `grid`, level `basic`, description "Documents, presentations, sheets, apps and images made in your chats.", empty state with the report's text and no add button, since one is made by asking in a chat). `ARTIFACT_SECTIONS` goes; the tabs draw a separator before `artifacts` (the slot) as before. `loadItems` reads `chat_gallery` for the search and count (title, detail = type label and excerpt). The source check is updated: `ResourcesPage` and `AppsPage` no longer exist, `GalleryPage` is built only in `pages/library.ts`, and no file names the removed tabs (`'resources'`, `'apps'` as Library tabs) or `chat_list_apps`.
 
 `shell/search.ts`: Ctrl+K "Apps" becomes "Artifacts" → `openLibrary('artifacts')`.
 

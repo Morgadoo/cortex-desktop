@@ -12,7 +12,7 @@ R2.11 (`artifact-store`) keeps every artifact in one sealed store with its envel
 - **Find**: filter chips by type (only types the user has, with counts), a search box over title, text excerpt and source, and a sort switch (newest or oldest first).
 - **Act on one**: Open (the artifact panel of R2.13, beside the gallery, with its header, versions, View/Source, editing and Export), Export (the same per-type Export list as the panel, R2.15/R2.16, from the card), Open its chat, and Delete, after a confirmation that names it and says that every version goes and the chat stays.
 - **Delete in the store**: `ArtifactStore::delete` removes the artifact's folder (manifest, view files, exports) and the blobs no other artifact uses; a new command `chat_delete_artifact` calls it, only from the person's confirmed action. The model has no tool for it.
-- **Listing in the store**: a new command `chat_artifacts` returns one summary per artifact (type, title, origin, dates, version count, size, a short excerpt), read from manifests and the head's source file, sorted newest first.
+- **Listing in the store**: a new command `chat_gallery` returns one summary per artifact (type, title, origin, dates, version count, size, a short excerpt), read from manifests and the head's source file, sorted newest first.
 - **"Create" menu** in the gallery's header (report 09 §9.5): Document, Presentation, Sheet, App and Image; with advanced options also Diagram and Code. Choosing one opens a new chat with the canvas (or image) option on and a first sentence to finish.
 - **Empty state**: "You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.", with the Create menu.
 - **Simple mode shows it**: Artifacts is a basic section of the Library, shown always, as Memories or Pages are.
@@ -32,7 +32,7 @@ R2.11 (`artifact-store`) keeps every artifact in one sealed store with its envel
 
 ## Impact
 
-- Rust: `cortex-store::artifacts` (`delete`, a store-wide blob lock), `cortex-traces::registry` (`untrack`), new `src-tauri/src/chat/toolkit/gallery.rs` (listing and deleting), `chat/commands/canvases_commands.rs` (`chat_artifacts`, `chat_delete_artifact`), `handlers.rs`, generated `core/generated/{ipc,commands}.ts`.
+- Rust: `cortex-store::artifacts` (`delete`, a store-wide blob lock), `cortex-traces::registry` (`untrack`), new `src-tauri/src/chat/toolkit/gallery.rs` (listing and deleting), `chat/commands/canvases_commands.rs` (`chat_gallery`, `chat_delete_artifact`), `handlers.rs`, generated `core/generated/{ipc,commands}.ts`.
 - Webview: new `canvas/gallery-model.ts` (pure) with tests and `canvas/gallery.ts` (the tab); `core/library.ts` and `pages/library.ts` (the `artifacts` section), `canvas/artifact-panel.ts` (an Export menu usable from a card), `shell/search.ts`; `pages/apps.ts` and the Resources page in `canvas/outputs.ts` deleted (the chat's Outputs panel stays); styles; `e2e/user-journeys/checklist.py` if it names the removed tabs.
 - `src-tauri/i18n/{pt,es,fr,de,ar}.json` and `catalog.json`.
 - No network call, no stored format change (deleting removes files only). Linux, macOS and Windows alike.

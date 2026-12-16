@@ -8,8 +8,8 @@
 
 ## 2. Listing and commands
 
-- [ ] 2.1 `toolkit/gallery.rs`: `GalleryItem` (ts-rs), `list`, `delete`, with tests (design D2, D7)
-- [ ] 2.2 `chat_artifacts` and `chat_delete_artifact` in `commands/canvases_commands.rs`; regenerate `handlers.rs`, `core/generated/commands.ts` and `ipc.ts`
+- [x] 2.1 `toolkit/gallery.rs`: `GalleryItem` (ts-rs), `list`, `delete`, with tests (design D2, D7)
+- [x] 2.2 `chat_gallery` and `chat_delete_artifact` in `commands/canvases_commands.rs`; regenerate `handlers.rs`, `core/generated/commands.ts` and `ipc.ts`
 
 ## 3. Window
 

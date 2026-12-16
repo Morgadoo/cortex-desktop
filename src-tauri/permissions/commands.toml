@@ -53,8 +53,10 @@ commands.allow = [
 identifier = "allow-chat-commands-canvases-commands"
 description = "Canvases, mini apps, sheets, media and what chats produce. (src/chat/commands/canvases_commands.rs)"
 commands.allow = [
+  "chat_delete_artifact",
   "chat_emoji_install",
   "chat_emoji_status",
+  "chat_gallery",
   "chat_get_canvas",
   "chat_link_preview",
   "chat_list_apps",
