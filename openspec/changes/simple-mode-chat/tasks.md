@@ -13,13 +13,13 @@
 
 ## 3. Simple mode in the chat
 
-- [ ] 3.1 `+` menu: entries by id from `visible('plus', …)`, the Web search switch, More… revealing `moreOf('plus')` with the focus on the first; → opens a flyout and focuses its first entry (design D2)
-- [ ] 3.2 Header by `visible('header', …)` (design D5)
-- [ ] 3.3 Answer actions by `visible('turn', …)`; ⋯ menu with labels; translate, ⚡ actions and branch split into `open…(anchor)`; `toggleBookmark`; read aloud from the menu (design D3)
-- [ ] 3.4 Conversation menu by `visible('conversation', …)` with Share or export ▸ (design D4)
-- [ ] 3.5 `renderParts` applies `collapseActivity` to finished answers in simple mode (design D6)
-- [ ] 3.6 `ChatView.update()` redraws the transcript when the mode changed (design D8)
-- [ ] 3.7 "Compare models…" only in advanced mode (design D9)
+- [x] 3.1 `+` menu: entries by id from `visible('plus', …)`, the Web search switch, More… revealing `moreOf('plus')` with the focus on the first; → opens a flyout and focuses its first entry (design D2)
+- [x] 3.2 Header by `visible('header', …)` (design D5)
+- [x] 3.3 Answer actions by `visible('turn', …)`; ⋯ menu with labels; translate, ⚡ actions and branch split into `open…(anchor)`; `toggleBookmark`; read aloud from the menu (design D3)
+- [x] 3.4 Conversation menu by `visible('conversation', …)` with Share or export ▸ (design D4)
+- [x] 3.5 `renderParts` applies `collapseActivity` to finished answers in simple mode (design D6)
+- [x] 3.6 `ChatView.update()` redraws the transcript when the mode changed (design D8)
+- [x] 3.7 "Compare models…" only in advanced mode (design D9)
 
 ## 4. Translations
 

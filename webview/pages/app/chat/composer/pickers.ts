@@ -198,7 +198,8 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
       { class: 'menu model-menu' },
       body,
       h('div', { class: 'menu-sep' }),
-      state.view.kind === 'home' && state.models.length > 1
+      // Comparing models is for the curious: advanced mode only.
+      showAdvanced.get() && state.view.kind === 'home' && state.models.length > 1
         ? h(
             'button',
             {

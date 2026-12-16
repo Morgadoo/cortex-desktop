@@ -79,10 +79,8 @@ export function confirmDialog(title: string, body: string, action = 'Delete', da
 }
 
 /** What can take the focus in a menu: its entries and switches, when shown. */
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type="hidden"])';
-
 function entriesOf(scope: Element): HTMLElement[] {
-  return [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0 && !el.closest('.flyout:not(.open)'));
+  return [...scope.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]):not([type="hidden"])')].filter((el) => el.getClientRects().length > 0 && !el.closest('.flyout:not(.open)'));
 }
 
 /**
@@ -154,7 +152,10 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   // Capture: an Escape for the menu must not also close what is behind it (a side panel).
   document.addEventListener('keydown', onKey, true);
   setTimeout(() => document.addEventListener('mousedown', outside, true));
-  if (options.focus) entriesOf(pop).find((el) => !el.closest('.flyout'))?.focus();
+  if (options.focus)
+    entriesOf(pop)
+      .find((el) => !el.closest('.flyout'))
+      ?.focus();
   return close;
 }
 

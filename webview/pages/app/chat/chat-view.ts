@@ -31,6 +31,7 @@ import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
 import { showContext } from './chat-settings';
 import { showAdvanced } from '../core/prefs';
+import { visible } from './simple-mode';
 
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
@@ -57,6 +58,8 @@ export class ChatView {
   private planKey = '';
   /** Whether a reply was on its way when the transcript was last drawn (it hides the "no answer" notice). */
   private drawnPending = false;
+  /** The mode ("Show advanced options") the transcript was last drawn in. */
+  private drawnAdvanced = showAdvanced.get();
 
   constructor(private id: string) {
     this.key = `chat:${id}`;
@@ -165,6 +168,7 @@ export class ChatView {
     // A message just sent counts as answered: its turn is about to start.
     const running = replyPending(this.id);
     this.drawnPending = running;
+    this.drawnAdvanced = showAdvanced.get();
     const last = c.turns.length - 1;
     const divider = c.compactedBefore;
     let marked = false;
@@ -325,7 +329,9 @@ export class ChatView {
           }),
           item('globe', 'Share as web page', 'One file anyone can open in a browser', () => void this.shareAsPage()),
           item('download', 'Export as Markdown', 'The text, for notes and documents', () => void api.exportConversation(this.id).then((saved) => saved && toast('Conversation exported.')))
-        )
+        ),
+        'below',
+        { focus: true }
       );
     });
     clear(
@@ -342,23 +348,37 @@ export class ChatView {
       h(
         'div',
         { class: 'header-actions' },
-        filesBtn,
-        terminalBtn,
-        changesBtn,
-        debugBtn,
-        meter,
-        outlineBtn,
-        marksBtn,
-        h('button', { class: 'icon-btn', title: 'Outputs: what this chat made', on: { click: () => void openOutputsPanel(this.id) } }, icon('outputs', 17)),
-        pin,
-        exportBtn
+        // Simple mode keeps the title, a Code session's tools and Share (`simple-mode.ts`).
+        visible('header', showAdvanced.get()).flatMap((id) => {
+          switch (id) {
+            case 'title':
+              return [];
+            case 'code':
+              return [filesBtn, terminalBtn, changesBtn];
+            case 'debug':
+              return [debugBtn];
+            case 'usage':
+              return [meter];
+            case 'outline':
+              return [outlineBtn];
+            case 'bookmarks':
+              return [marksBtn];
+            case 'outputs':
+              return [h('button', { class: 'icon-btn', title: 'Outputs: what this chat made', on: { click: () => void openOutputsPanel(this.id) } }, icon('outputs', 17))];
+            case 'pin':
+              return [pin];
+            case 'share':
+              return [exportBtn];
+          }
+        })
       )
     );
   }
 
   update() {
     // The reply started, or a send failed before it did: the notice under the last message follows.
-    if (this.conversation && replyPending(this.id) !== this.drawnPending) this.renderTranscript();
+    // So do the answers' rows and activity lines when "Show advanced options" was turned.
+    if (this.conversation && (replyPending(this.id) !== this.drawnPending || showAdvanced.get() !== this.drawnAdvanced)) this.renderTranscript();
     this.renderHeader();
     const live = this.patchLive();
     const approval = renderApprovals();
