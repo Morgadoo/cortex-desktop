@@ -15,6 +15,7 @@ fn proposal(heading: &str, body: &str) -> Proposal {
     Proposal {
         heading: heading.into(),
         body: body.into(),
+        ..Proposal::default()
     }
 }
 
@@ -34,11 +35,13 @@ fn row(
             .map(|t| CardItem {
                 text: (*t).into(),
                 messages: vec![1],
+                from: Vec::new(),
             })
             .collect(),
         open: vec![CardItem {
             text: "Which day do we fly?".into(),
             messages: vec![3],
+            from: Vec::new(),
         }],
         covers_upto: 4,
         by: CardSource::Model,
@@ -182,6 +185,7 @@ async fn consolidation_asks_with_the_cards_and_the_sections_it_may_write() {
         &edited,
         &record,
         &cards,
+        &[],
         Some(|prompt: String| {
             *asked.lock().unwrap() = prompt;
             async { Some(r###"Sure: {"sections": [{"heading": "## Stay", "body": "# Big\nAlfama, two rooms."}]}"###.to_string()) }
@@ -190,7 +194,13 @@ async fn consolidation_asks_with_the_cards_and_the_sections_it_may_write() {
     .await
     .unwrap();
     assert_eq!(by, WrittenBy::Model);
-    assert_eq!(sections, [proposal("Stay", "### Big\nAlfama, two rooms.")]);
+    let got: Vec<(&str, &str)> = sections
+        .iter()
+        .map(|s| (s.heading.as_str(), s.body.as_str()))
+        .collect();
+    assert_eq!(got, [("Stay", "### Big\nAlfama, two rooms.")]);
+    // It named no chat: it was built from every chat folded in.
+    assert_eq!(sections[0].sources, ["a"]);
     let prompt = asked.lock().unwrap().clone();
     assert!(prompt.contains("Chat \"Viagem\"") && prompt.contains("Ficamos em Alfama."));
     let (yours_part, theirs_part) = prompt
@@ -209,7 +219,7 @@ async fn an_unusable_reply_or_no_model_falls_back_to_the_extract() {
         row("b", "Voos", &["Voo a 12 de março."], now()),
     ];
     let none: Option<Ask> = None;
-    let (sections, by) = consolidate("Lisbon", "", &Record::default(), &cards, none)
+    let (sections, by) = consolidate("Lisbon", "", &Record::default(), &cards, &[], none)
         .await
         .unwrap();
     assert_eq!(by, WrittenBy::Extract);
@@ -222,6 +232,7 @@ async fn an_unusable_reply_or_no_model_falls_back_to_the_extract() {
         "",
         &Record::default(),
         &cards,
+        &[],
         Some(|_| async { Some("I could not do it.".to_string()) }),
     )
     .await
@@ -233,6 +244,7 @@ async fn an_unusable_reply_or_no_model_falls_back_to_the_extract() {
         "Lisbon",
         "",
         &Record::default(),
+        &[],
         &[],
         Some(|_| {
             asked.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -304,6 +316,7 @@ fn notebook_and_cards_share_the_project_budget() {
     };
     let full = project_context(
         &project("Rules.", ShareMode::Cards),
+        None,
         Some(&notebook),
         &many,
         false,
@@ -320,7 +333,7 @@ fn notebook_and_cards_share_the_project_budget() {
         tokens(c)
     );
     // With no notebook the cards get their own budget, as in R4.2.
-    let alone = project_context(&project("", ShareMode::Cards), None, &many, false);
+    let alone = project_context(&project("", ShareMode::Cards), None, None, &many, false);
     let cards = alone.cards.unwrap();
     assert!(tokens(&cards) <= crate::chat::chat_cards::CARDS_BUDGET);
     assert!(tokens(&cards) > tokens(c));
@@ -339,6 +352,7 @@ fn what_a_chat_uses_matches_its_prompt() {
     };
     let ctx = project_context(
         &project("Two adults.", ShareMode::Cards),
+        None,
         Some(&notebook),
         &rows,
         false,
@@ -352,12 +366,19 @@ fn what_a_chat_uses_matches_its_prompt() {
         assert!(ctx.cards.as_deref().unwrap().contains(title));
     }
     // Sharing off: no cards and no chats, the notebook still.
-    let off = project_context(&project("", ShareMode::Off), Some(&notebook), &rows, false);
+    let off = project_context(
+        &project("", ShareMode::Off),
+        None,
+        Some(&notebook),
+        &rows,
+        false,
+    );
     assert!(off.cards.is_none() && off.used.chats.is_empty() && off.used.notebook.is_some());
     assert!(!off.used.instructions);
     // A built-in local model gets its brief: only the instructions.
     let local = project_context(
         &project("Two adults.", ShareMode::Cards),
+        None,
         Some(&notebook),
         &rows,
         true,
@@ -365,5 +386,154 @@ fn what_a_chat_uses_matches_its_prompt() {
     assert!(local.notebook.is_none() && local.cards.is_none());
     assert!(
         local.used.instructions && local.used.notebook.is_none() && local.used.chats.is_empty()
+    );
+}
+
+fn from_chats(heading: &str, body: &str, chats: &[&str]) -> Proposal {
+    Proposal {
+        sources: chats.iter().map(|c| c.to_string()).collect(),
+        ..proposal(heading, body)
+    }
+}
+
+#[test]
+fn merge_remembers_the_chats_each_section_came_from() {
+    let (md, record) = written(&[from_chats("Stay", "Alfama.", &["a"])]);
+    assert_eq!(record.cortex[0].sources, ["a"]);
+    // A rewrite adds the new chats; an untouched section keeps its own.
+    let (md, record) = merge(
+        &md,
+        &record,
+        &[
+            from_chats("Stay", "Alfama, two rooms.", &["b"]),
+            from_chats("Flights", "12 March.", &["c"]),
+        ],
+        now(),
+    )
+    .unwrap();
+    assert_eq!(record.cortex[0].sources, ["a", "b"]);
+    assert_eq!(record.cortex[1].sources, ["c"]);
+    let (_, record) = merge(
+        &md,
+        &record,
+        &[from_chats("Flights", "13 March.", &["c"])],
+        now(),
+    )
+    .unwrap();
+    assert_eq!(record.cortex[0].sources, ["a", "b"]);
+}
+
+#[test]
+fn retract_drops_only_cortex_sections_built_only_from_retracted_chats() {
+    let (md, record) = written(&[
+        from_chats("Stay", "Alfama.", &["a"]),
+        from_chats("Budget", "2000 €.", &["a", "b"]),
+        from_chats("Flights", "12 March.", &["b"]),
+        proposal("Old", "Written before sources were kept."),
+    ]);
+    // The person also wrote a section about what chat A said.
+    let md = format!("{md}\n## Our notes\n\nAlfama is near the river.\n");
+    let (left, next) = retract(&md, &record, &["a".to_string()], &[]).expect("a change");
+    assert!(!left.contains("## Stay"), "{left}");
+    for kept in ["## Budget", "## Flights", "## Old", "## Our notes"] {
+        assert!(left.contains(kept), "{kept} in {left}");
+    }
+    assert!(next.cortex.iter().all(|w| w.heading != "Stay"));
+    // Not dismissed: if the chat shares again, the section may come back.
+    assert!(next.dismissed.is_empty());
+    assert!(retract(&left, &next, &["a".to_string()], &[]).is_none());
+    assert!(retract(&md, &record, &[], &[]).is_none());
+    // A chat whose card lost lines taints every section it helped build, to be written again.
+    let (left, _) = retract(&md, &record, &[], &["b".to_string()]).expect("a change");
+    assert!(!left.contains("## Budget") && !left.contains("## Flights"));
+    assert!(left.contains("## Stay") && left.contains("## Old"));
+    // A Cortex section the person edited is theirs, and stays.
+    let edited = md.replace("Alfama.", "Alfama, we love it.");
+    assert!(retract(&edited, &record, &["a".to_string()], &[]).is_none());
+}
+
+#[tokio::test]
+async fn the_model_names_the_chats_and_hears_of_withdrawn_decisions() {
+    let cards = vec![
+        row("a", "Viagem", &["Ficamos em Alfama."], now()),
+        row("b", "Voos", &["Voo a 12."], now()),
+    ];
+    let asked = std::sync::Mutex::new(String::new());
+    let (sections, _) = consolidate(
+        "Lisbon",
+        "",
+        &Record::default(),
+        &cards,
+        &["Jantar no Ramiro".to_string()],
+        Some(|prompt: String| {
+            *asked.lock().unwrap() = prompt;
+            async {
+                Some(r#"{"sections": [{"heading": "Flights", "body": "12 March.", "chats": [2, 9]}]}"#.to_string())
+            }
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(sections[0].sources, ["b"]);
+    let prompt = asked.lock().unwrap().clone();
+    assert!(prompt.contains("1. Chat \"Viagem\"") && prompt.contains("2. Chat \"Voos\""));
+    assert!(
+        prompt.contains("Decisions the user withdrew") && prompt.contains("- Jantar no Ramiro")
+    );
+    // The extract's sections come from their one chat.
+    let none: Option<Ask> = None;
+    let (sections, _) = consolidate("Lisbon", "", &Record::default(), &cards, &[], none)
+        .await
+        .unwrap();
+    assert_eq!(sections[1].sources, ["b"]);
+}
+
+#[test]
+fn decisions_come_first_in_the_project_budget_and_are_counted() {
+    use crate::chat::decision_log::{Log, DECISIONS_BUDGET};
+    let mut log = Log::default();
+    for i in 0..40 {
+        log.add(
+            &format!("Decision {i}: {}", "detail ".repeat(20)),
+            None,
+            now(),
+        )
+        .unwrap();
+    }
+    log.propose("Not decided yet", None, None, now());
+    let many: Vec<_> = (0..20)
+        .map(|i| {
+            row(
+                &format!("c{i}"),
+                "Chat",
+                &["Something long enough to count."],
+                now(),
+            )
+        })
+        .collect();
+    let notebook = NotebookText {
+        markdown: long_notebook(30),
+        updated_at: now(),
+    };
+    let ctx = project_context(
+        &project("", ShareMode::Cards),
+        Some(&log),
+        Some(&notebook),
+        &many,
+        false,
+    );
+    let d = ctx.decisions.as_deref().unwrap();
+    let n = ctx.notebook.as_deref().unwrap();
+    assert!(tokens(d) <= DECISIONS_BUDGET);
+    assert!(!d.contains("Not decided yet"));
+    assert!(tokens(d) + tokens(n) <= PROJECT_BUDGET);
+    assert!(tokens(n) <= PROJECT_BUDGET - tokens(d));
+    let all = tokens(d) + tokens(n) + ctx.cards.as_deref().map_or(0, tokens);
+    assert!(all <= PROJECT_BUDGET, "{all}");
+    assert!(ctx.used.decisions > 0 && ctx.used.decisions < 40);
+    assert_eq!(
+        d.matches("[decision: ").count(),
+        ctx.used.decisions + 1,
+        "the header's example and one tag per decision shown"
     );
 }

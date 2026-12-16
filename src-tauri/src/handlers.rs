@@ -5,8 +5,10 @@
 
 pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        crate::chat::commands::chat_accept_decision,
         crate::chat::commands::chat_acp_agents,
         crate::chat::commands::chat_add_chat_folder,
+        crate::chat::commands::chat_add_decision,
         crate::chat::commands::chat_add_documents,
         crate::chat::commands::chat_add_library_folder,
         crate::chat::commands::chat_add_memory,
@@ -64,6 +66,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_create_library,
         crate::chat::commands::chat_custom_tools,
         crate::chat::commands::chat_debug,
+        crate::chat::commands::chat_decline_decision,
         crate::chat::commands::chat_delete_agent,
         crate::chat::commands::chat_delete_artifact,
         crate::chat::commands::chat_delete_conversation,
@@ -173,6 +176,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_plugin_marketplace,
         crate::chat::commands::chat_preview_instructions,
         crate::chat::commands::chat_project_context,
+        crate::chat::commands::chat_project_decisions,
         crate::chat::commands::chat_project_folder,
         crate::chat::commands::chat_project_library,
         crate::chat::commands::chat_project_notebook,
@@ -192,6 +196,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_refresh_openapi_server,
         crate::chat::commands::chat_refresh_project_notebook,
         crate::chat::commands::chat_remember_files,
+        crate::chat::commands::chat_replace_decision,
         crate::chat::commands::chat_repo_add,
         crate::chat::commands::chat_repo_list,
         crate::chat::commands::chat_repo_remove,
@@ -346,6 +351,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_version_texts,
         crate::chat::commands::chat_versions,
         crate::chat::commands::chat_video_poster,
+        crate::chat::commands::chat_withdraw_decision,
         crate::chat::commands::chat_workbench_build,
         crate::chat::commands::chat_workbench_set_enabled,
         crate::chat::commands::chat_workbench_status,

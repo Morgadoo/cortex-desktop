@@ -49,7 +49,7 @@ async fn the_card_is_updated_from_the_new_messages_only() {
     let (prompts, ask) = fake(
         r#"Sure: {"topic": "Lisbon trip", "found": [{"text": "We stay in Alfama.", "messages": [2, 3]}], "open": []}"#,
     );
-    let first = update(&c, Some(ask)).await.expect("a card");
+    let first = update(&c, Some(ask)).await.expect("a card").card;
     assert_eq!(first.topic, "Lisbon trip");
     assert_eq!(first.found[0].messages, vec![2, 3]);
     assert_eq!((first.covers_upto, first.by), (4, CardSource::Model));
@@ -61,7 +61,7 @@ async fn the_card_is_updated_from_the_new_messages_only() {
     let (prompts, ask) = fake(
         r#"{"topic": "Lisbon trip", "found": [{"text": "We stay in Alfama.", "messages": [2, 3]}, {"text": "We fly on 12 March.", "messages": [5]}]}"#,
     );
-    let second = update(&c, Some(ask)).await.expect("a card");
+    let second = update(&c, Some(ask)).await.expect("a card").card;
     let prompt = prompts.lock().unwrap()[0].clone();
     // The earlier messages are not sent again: the previous card stands for them.
     assert!(prompt.contains("[4] User: Which day do we fly?"));
@@ -103,7 +103,7 @@ async fn removed_messages_restart_the_card() {
         ..ChatCard::default()
     });
     let (prompts, ask) = fake(r#"{"topic": "Trip"}"#);
-    let card = update(&c, Some(ask)).await.unwrap();
+    let card = update(&c, Some(ask)).await.unwrap().card;
     let prompt = prompts.lock().unwrap()[0].clone();
     assert!(prompt.contains("[0] User: Plan the trip") && prompt.contains("(none yet)"));
     assert_eq!((card.topic.as_str(), card.covers_upto), ("Trip", 2));
@@ -117,7 +117,8 @@ async fn without_a_model_the_extract_writes_the_card() {
     ]);
     let card = update(&c, None::<fn(String) -> std::future::Ready<Option<String>>>)
         .await
-        .unwrap();
+        .unwrap()
+        .card;
     assert_eq!(card.by, CardSource::Extract);
     assert_eq!(card.topic, "Viagem a Lisboa");
     assert_eq!(card.found.len(), 1);
@@ -136,12 +137,13 @@ async fn an_unusable_answer_falls_back_to_the_extract() {
         found: vec![CardItem {
             text: "Voo a 12 de março.".into(),
             messages: vec![0],
+            from: Vec::new(),
         }],
         covers_upto: 0,
         ..ChatCard::default()
     });
     let (prompts, ask) = fake("I cannot help with that.");
-    let card = update(&c, Some(ask)).await.unwrap();
+    let card = update(&c, Some(ask)).await.unwrap().card;
     assert_eq!(prompts.lock().unwrap().len(), 1);
     assert_eq!(card.by, CardSource::Extract);
     // The extract builds on the previous card.
@@ -172,6 +174,7 @@ fn row(k: usize, found: usize) -> (ConversationSummary, ChatCard) {
                     "with detail ".repeat(15)
                 ),
                 messages: vec![i],
+                from: Vec::new(),
             })
             .collect(),
         ..ChatCard::default()
@@ -185,10 +188,13 @@ fn the_section_names_each_chat_and_cites_messages() {
     alfama.1.found.push(CardItem {
         text: "We stay in Alfama.".into(),
         messages: vec![2, 3],
+        from: Vec::new(),
     });
     let text = prompt_section(&[alfama], CARDS_BUDGET).unwrap();
     assert!(text.contains("- Chat \"Chat 1\""));
-    assert!(text.contains("Decided or found: We stay in Alfama. (messages 2, 3)"));
+    // Each message as the tag `search_project` gives, so the answer cites it the same way.
+    assert!(text.contains("Decided or found: We stay in Alfama. [chat:chat-1#2] [chat:chat-1#3]"));
+    assert!(text.contains("cite its tag"));
     assert!(text.contains("say which chat it came from"));
     assert!(prompt_section(&[], CARDS_BUDGET).is_none());
 }
@@ -215,4 +221,35 @@ fn the_section_keeps_to_its_budget() {
     let text = prompt_section(&rows, 700).unwrap();
     assert!(tokens(&text) <= 700);
     assert!(text.contains("\"Chat 3\""));
+}
+
+#[tokio::test]
+async fn the_update_proposes_decisions_and_traces_what_lines_cite() {
+    let mut c = chat(&[
+        "Where do we stay?",
+        "From the chat \"Viagem\": Alfama [chat:1a2b3c4d#2], as decided [decision: d1234567].",
+        "Ok, Alfama it is.",
+        "Booked.",
+    ]);
+    c.id = "9f9f9f9f-0000".into();
+    let (_, ask) = fake(
+        r#"{"topic": "Stay", "found": [{"text": "We stay in Alfama.", "messages": [1, 2]}, {"text": "Booked.", "messages": [3]}],
+            "decisions": [{"text": "We stay in Alfama.", "messages": [2]}, {"text": " ", "messages": []}]}"#,
+    );
+    let updated = update(&c, Some(ask)).await.unwrap();
+    assert_eq!(updated.decisions.len(), 1);
+    assert_eq!(updated.decisions[0].messages, vec![2]);
+    // The line citing message 1 came from another chat and a decision; the other from neither.
+    assert_eq!(
+        updated.card.found[0].from,
+        vec!["chat:1a2b3c4d".to_string(), "decision:d1234567".to_string()]
+    );
+    assert!(updated.card.found[1].from.is_empty());
+    // The extract traces too, and proposes nothing; a tag of the chat itself is not a source.
+    c.messages[1] = Message::assistant("See [chat:9f9f9f9f#0] and [chat:1a2b3c4d#2].");
+    let none = update(&c, None::<fn(String) -> std::future::Ready<Option<String>>>)
+        .await
+        .unwrap();
+    assert!(none.decisions.is_empty());
+    assert_eq!(none.card.found[0].from, vec!["chat:1a2b3c4d".to_string()]);
 }

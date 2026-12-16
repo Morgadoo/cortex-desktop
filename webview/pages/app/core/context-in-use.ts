@@ -9,15 +9,16 @@ import { plural } from './plural';
 
 /** One item of the line, and what choosing it in the details opens. */
 export interface InUseItem {
-  kind: 'instructions' | 'notebook' | 'chats';
+  kind: 'instructions' | 'decisions' | 'notebook' | 'chats';
   label: string;
 }
 
-/** The items of the "Using:" line in order: instructions, notebook, the other chats. Empty when the chat uses nothing from its project. */
+/** The items of the "Using:" line in order: instructions, decisions in force, notebook, the other chats. Empty when the chat uses nothing from its project. */
 export function inUseItems(used: ContextInUse | null | undefined): InUseItem[] {
   if (!used) return [];
   const items: InUseItem[] = [];
   if (used.instructions) items.push({ kind: 'instructions', label: 'Instructions' });
+  if (used.decisions) items.push({ kind: 'decisions', label: plural(used.decisions, { one: '{0} decision', other: '{0} decisions' }) });
   if (used.notebook) items.push({ kind: 'notebook', label: 'Notebook' });
   if (used.chats.length) items.push({ kind: 'chats', label: plural(used.chats.length, { one: '{0} chat', other: '{0} chats' }) });
   return items;

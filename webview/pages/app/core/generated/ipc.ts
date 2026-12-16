@@ -192,7 +192,7 @@ export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
 
 /**
  * Model settings for one conversation; unset ones follow the model's defaults.
@@ -374,6 +374,10 @@ export type ContextInUse = {
  */
 instructions: boolean, 
 /**
+ * The active decisions in the prompt (R4.4).
+ */
+decisions: number, 
+/**
  * When the notebook in the prompt was last saved; `None` when there is none in it.
  */
 notebook: string | null, 
@@ -452,6 +456,58 @@ export type Damaged = { id: string,
  * The date of the newest backup that can replace it.
  */
 backup: string | null, };
+
+/**
+ * Who decided: the person, or Cortex's suggestion that the person accepted.
+ */
+export type DecidedBy = { "kind": "person" } | { "kind": "cortex", model: string | null, };
+
+/**
+ * One decision of the log.
+ */
+export type Decision = { 
+/**
+ * Unique in its log; the answer cites it as `[decision: <id>]`.
+ */
+id: string, text: string, 
+/**
+ * When it was decided: recorded by the person, or accepted from a proposal.
+ */
+decidedAt: string, source: DecisionSource | null, by: DecidedBy, status: DecisionStatus, 
+/**
+ * The decision that replaced this one.
+ */
+supersededBy: string | null, 
+/**
+ * When its status last changed.
+ */
+changedAt: string, };
+
+/**
+ * Where a decision the person records was said: a chat and the message.
+ */
+export type DecisionAt = { chat: string, message: number | null, };
+
+/**
+ * A line of a chat's card the person may mark as a decision.
+ */
+export type DecisionCandidate = { chat: string, title: string, message: number | null, text: string, };
+
+/**
+ * Where a decision was said: a chat and, when known, the message (the index the transcript's
+ * turns carry, so the citation opens it).
+ */
+export type DecisionSource = { chat: string, title: string, message: number | null, };
+
+/**
+ * Where a decision stands. Only `Active` reaches the project's chats.
+ */
+export type DecisionStatus = "proposed" | "active" | "superseded" | "withdrawn" | "declined";
+
+/**
+ * The Decisions tab: the log, oldest first, and the card lines not yet decisions.
+ */
+export type DecisionsView = { decisions: Array<Decision>, candidates: Array<DecisionCandidate>, };
 
 /**
  * `prov:wasDerivedFrom` another artifact, at one version.

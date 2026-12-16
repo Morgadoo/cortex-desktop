@@ -61,7 +61,7 @@ pub struct Context<'a> {
     pub canvases: &'a [canvas::Canvas],
     pub agent: Option<&'a agents::Agent>,
     pub libraries: &'a [libraries::Library],
-    /// The project's notebook and the cards of its other chats, as their prompt sections
+    /// The project's active decisions, notebook and the cards of its other chats, as their prompt sections
     /// ([`crate::chat::project_notebook::project_context`]).
     pub project_context: Option<crate::chat::project_notebook::ProjectContext>,
     /// The user's latest message, to pick what fits it when there is too much to list.
@@ -101,6 +101,9 @@ pub(in crate::chat::turn) fn preamble_prompt(
             project_text(project, context.libraries),
         );
         let shared = context.project_context.as_ref();
+        if let Some(decisions) = shared.and_then(|c| c.decisions.clone()) {
+            p.push("project decisions", USEFUL, decisions);
+        }
         if let Some(notebook) = shared.and_then(|c| c.notebook.clone()) {
             p.push("project notebook", USEFUL, notebook);
         }
@@ -253,7 +256,9 @@ fn tool_guidance(tools: &[ChatTool]) -> String {
             "\n\nFor anything decided, found or discussed in this project's other chats or files \
              that is not in front of you, search with `search_project`. Cite each result you use \
              with its cite tag, as given (like [chat:1a2b3c4d#4]), right after the claim: the \
-             user can click it to open that message.",
+             user can click it to open that message. When the user takes a decision in this \
+             chat (\"we'll take the train\"), propose it with `propose_decision` so they can \
+             accept it on the project's Decisions tab; do not propose suggestions or questions.",
         );
     }
     if tools.iter().any(|t| t.name == builtins::DELEGATE) {

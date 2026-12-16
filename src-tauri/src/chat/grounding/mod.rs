@@ -4,6 +4,7 @@
 
 pub mod calendar;
 pub mod chat_cards;
+pub mod decision_log;
 pub mod embeddings;
 pub mod extraction;
 pub(super) mod favicon;

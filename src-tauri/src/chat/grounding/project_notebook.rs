@@ -11,6 +11,9 @@
 //! the notebook and the sibling cards within one budget, and the record of what it uses, so the
 //! prompt and the chat's "Using:" line cannot disagree. Reading and writing the artifact is in
 //! [`stored`].
+//!
+//! Each section Cortex wrote remembers the chats it was built from, so [`retract`] can drop the
+//! sections built only from chats that no longer share (R4.4, design D4 of `decision-log`).
 
 pub mod stored;
 
@@ -161,6 +164,9 @@ pub(crate) fn fingerprint(body: &str) -> String {
 pub struct Written {
     pub heading: String,
     pub fingerprint: String,
+    /// The ids of the chats whose cards it was built from.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
 }
 
 /// What Cortex keeps with every version of a notebook (`assets/notebook.json`): the sections it
@@ -217,6 +223,11 @@ pub(crate) fn yours(markdown: &str, record: &Record) -> Vec<String> {
 pub struct Proposal {
     pub heading: String,
     pub body: String,
+    /// The numbers of the chat summaries the model built it from, as the prompt numbers them.
+    pub chats: Vec<usize>,
+    /// The ids of the chats it was built from, filled by [`consolidate`].
+    #[serde(skip)]
+    pub sources: Vec<String>,
 }
 
 /// `proposals` merged into `markdown`, the person's word winning: a section of Cortex's gets the
@@ -242,16 +253,28 @@ pub(crate) fn merge(
             .iter()
             .enumerate()
             .find(|(i, p)| !used[*i] && same_heading(&p.heading, &section.heading));
+        let mut sources = record
+            .cortex
+            .iter()
+            .find(|w| same_heading(&w.heading, &section.heading))
+            .map(|w| w.sources.clone())
+            .unwrap_or_default();
         if let Some((i, p)) = proposal {
             used[i] = true;
             if fingerprint(&p.body) != fingerprint(&section.body) {
                 section.body = p.body.trim().to_string();
                 changed = true;
             }
+            for source in &p.sources {
+                if !sources.contains(source) {
+                    sources.push(source.clone());
+                }
+            }
         }
         cortex.push(Written {
             heading: section.heading.clone(),
             fingerprint: fingerprint(&section.body),
+            sources,
         });
     }
     for (i, p) in proposals.iter().enumerate() {
@@ -269,6 +292,7 @@ pub(crate) fn merge(
         cortex.push(Written {
             heading: section.heading.clone(),
             fingerprint: fingerprint(&section.body),
+            sources: p.sources.clone(),
         });
         notebook.sections.push(section);
         changed = true;
@@ -278,6 +302,40 @@ pub(crate) fn merge(
     }
     next.cortex = cortex;
     next.consolidated_at = Some(now);
+    Some((notebook.render(), next))
+}
+
+/// `markdown` without the sections that are still Cortex's and were built only from chats in
+/// `retracted` (their sharing is off), or from any chat in `tainted` (whose card lost lines that
+/// came from something retracted; the consolidation that follows writes them again from what is
+/// left). The person's sections, and a section with other sources or none recorded, stay. The
+/// headings are not dismissed: the chat may share again. `None` when nothing is removed.
+pub(crate) fn retract(
+    markdown: &str,
+    record: &Record,
+    retracted: &[String],
+    tainted: &[String],
+) -> Option<(String, Record)> {
+    if retracted.is_empty() && tainted.is_empty() {
+        return None;
+    }
+    let mut notebook = Notebook::parse(markdown);
+    let only_retracted = |section: &Section| {
+        record.cortex.iter().any(|w| {
+            same_heading(&w.heading, &section.heading)
+                && w.fingerprint == fingerprint(&section.body)
+                && !w.sources.is_empty()
+                && (w.sources.iter().all(|s| retracted.contains(s))
+                    || w.sources.iter().any(|s| tainted.contains(s)))
+        })
+    };
+    let before = notebook.sections.len();
+    notebook.sections.retain(|s| !only_retracted(s));
+    if notebook.sections.len() == before {
+        return None;
+    }
+    let mut next = record.clone();
+    next.cortex.retain(|w| notebook.find(&w.heading).is_some());
     Some((notebook.render(), next))
 }
 
@@ -306,8 +364,8 @@ pub(crate) fn cards_since(
         .collect()
 }
 
-fn card_text(summary: &ConversationSummary, card: &ChatCard) -> String {
-    let mut text = format!("- Chat \"{}\", about: {}", summary.title, card.topic);
+fn card_text(n: usize, summary: &ConversationSummary, card: &ChatCard) -> String {
+    let mut text = format!("{n}. Chat \"{}\", about: {}", summary.title, card.topic);
     for item in &card.found {
         text.push_str(&format!("\n  · Decided or found: {}", item.text));
     }
@@ -324,6 +382,7 @@ pub(crate) fn consolidation_prompt(
     markdown: &str,
     record: &Record,
     cards: &[(ConversationSummary, ChatCard)],
+    withdrawn: &[String],
 ) -> String {
     let notebook = Notebook::parse(markdown);
     let (mine, theirs): (Vec<&Section>, Vec<&Section>) =
@@ -347,15 +406,33 @@ pub(crate) fn consolidation_prompt(
     } else {
         record.dismissed.join("; ")
     };
-    let cards: Vec<String> = cards.iter().map(|(s, c)| card_text(s, c)).collect();
+    let cards: Vec<String> = cards
+        .iter()
+        .enumerate()
+        .map(|(i, (s, c))| card_text(i + 1, s, c))
+        .collect();
+    let withdrawn = if withdrawn.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\nDecisions the user withdrew: they no longer hold. Rewrite any section of yours \
+             that states one so it no longer does:\n{}",
+            withdrawn
+                .iter()
+                .map(|w| format!("- {w}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    };
     format!(
         "You keep the notebook of the project \"{project}\": a short Markdown document with what \
          is known about the project so far, which every chat of the project reads. Update it \
          with the chat summaries below.\n\n\
          Reply with JSON only, in this shape:\n\
-         {{\"sections\": [{{\"heading\": \"…\", \"body\": \"…\"}}]}}\n\
+         {{\"sections\": [{{\"heading\": \"…\", \"body\": \"…\", \"chats\": [1]}}]}}\n\
          List only the sections to add or to write anew, each with its whole new text in Markdown \
-         (lists welcome, no headings of level 1 or 2), at most {MAX_SECTIONS}. A section of yours \
+         (lists welcome, no headings of level 1 or 2), and in `chats` the numbers of the chat \
+         summaries it is built from, at most {MAX_SECTIONS}. A section of yours \
          you leave out stays as it is. Keep concrete names, places, numbers and dates; drop what \
          the chats overturned. For a new notebook, use sections such as the goal, the current \
          state, decisions, next steps and open questions. Write in the chats' language.\n\n\
@@ -365,7 +442,7 @@ pub(crate) fn consolidation_prompt(
          Your sections, which you may rewrite:\n{}\n\n\
          The user's sections, read only:\n{}\n\n\
          Headings the user deleted: {dismissed}\n\n\
-         New chat summaries:\n{}",
+         New chat summaries:\n{}{withdrawn}",
         list(&mine),
         list(&theirs),
         cards.join("\n")
@@ -392,6 +469,8 @@ pub(crate) fn parse_reply(reply: &str) -> Option<Vec<Proposal>> {
             (!heading.is_empty() && !body.is_empty()).then(|| Proposal {
                 heading: clip(heading, HEADING_CHARS),
                 body: clip(demote_headings(body), BODY_CHARS),
+                chats: p.chats,
+                sources: Vec::new(),
             })
         })
         .take(MAX_SECTIONS)
@@ -442,19 +521,24 @@ pub(crate) fn extract(cards: &[(ConversationSummary, ChatCard)]) -> Vec<Proposal
             (!body.trim().is_empty()).then(|| Proposal {
                 heading,
                 body: clip(body.trim(), BODY_CHARS),
+                chats: Vec::new(),
+                sources: vec![summary.id.clone()],
             })
         })
         .collect()
 }
 
-/// The sections to add or rewrite from `cards`, and who wrote them. `ask` sends the prompt to
-/// the model and gives back its reply; with no model (`None`), a failed call or a reply that has
-/// no sections, [`extract`] makes them. `None` when there is nothing to fold in.
+/// The sections to add or rewrite from `cards`, and who wrote them, each with the chats it was
+/// built from. `ask` sends the prompt to the model and gives back its reply; with no model
+/// (`None`), a failed call or a reply that has no sections, [`extract`] makes them. `withdrawn`
+/// are decisions the person withdrew, which the model is told to remove. `None` when there is
+/// nothing to fold in.
 pub(crate) async fn consolidate<F, Fut>(
     project: &str,
     markdown: &str,
     record: &Record,
     cards: &[(ConversationSummary, ChatCard)],
+    withdrawn: &[String],
     ask: Option<F>,
 ) -> Option<(Vec<Proposal>, WrittenBy)>
 where
@@ -465,8 +549,19 @@ where
         return None;
     }
     if let Some(ask) = ask {
-        let prompt = consolidation_prompt(project, markdown, record, cards);
-        if let Some(sections) = ask(prompt).await.as_deref().and_then(parse_reply) {
+        let prompt = consolidation_prompt(project, markdown, record, cards, withdrawn);
+        if let Some(mut sections) = ask(prompt).await.as_deref().and_then(parse_reply) {
+            // The chats each section names, or every chat folded in when it names none.
+            let all: Vec<String> = cards.iter().map(|(s, _)| s.id.clone()).collect();
+            for section in &mut sections {
+                let named: Vec<String> = section
+                    .chats
+                    .iter()
+                    .filter_map(|n| n.checked_sub(1).and_then(|i| cards.get(i)))
+                    .map(|(s, _)| s.id.clone())
+                    .collect();
+                section.sources = if named.is_empty() { all.clone() } else { named };
+            }
             return Some((sections, WrittenBy::Model));
         }
         log::info!("the notebook of project {project} was updated without a model");
@@ -536,6 +631,8 @@ pub struct UsedChat {
 pub struct ContextInUse {
     /// The project's instructions.
     pub instructions: bool,
+    /// The active decisions in the prompt (R4.4).
+    pub decisions: usize,
     /// When the notebook in the prompt was last saved; `None` when there is none in it.
     #[cfg_attr(feature = "typescript", ts(type = "string | null"))]
     pub notebook: Option<DateTime<Utc>>,
@@ -557,17 +654,22 @@ pub struct NotebookText {
 /// of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectContext {
+    /// The active decisions (R4.4), first in the project's budget.
+    pub decisions: Option<String>,
     pub notebook: Option<String>,
     pub cards: Option<String>,
     pub used: ContextInUse,
 }
 
-/// The notebook (within [`NOTEBOOK_BUDGET`]) and the sibling cards `rows` (within what the
-/// notebook leaves of [`PROJECT_BUDGET`], at most [`crate::chat::chat_cards::CARDS_BUDGET`]),
-/// and what the chat uses. `brief_only` is a built-in local model, which gets a short brief with
-/// the instructions instead of these sections.
+/// The active decisions of `decisions` (within
+/// [`crate::chat::decision_log::DECISIONS_BUDGET`]), the notebook (within what they leave of
+/// [`PROJECT_BUDGET`], at most [`NOTEBOOK_BUDGET`]) and the sibling cards `rows` (within what
+/// both leave, at most [`crate::chat::chat_cards::CARDS_BUDGET`]), and what the chat uses.
+/// `rows` come with what was retracted already taken out. `brief_only` is a built-in local
+/// model, which gets a short brief with the instructions instead of these sections.
 pub(crate) fn project_context(
     project: &Project,
+    decisions: Option<&crate::chat::decision_log::Log>,
     notebook: Option<&NotebookText>,
     rows: &[(ConversationSummary, ChatCard)],
     brief_only: bool,
@@ -575,6 +677,7 @@ pub(crate) fn project_context(
     let instructions = !project.instructions.trim().is_empty();
     let mut used = ContextInUse {
         instructions,
+        decisions: 0,
         notebook: None,
         chats: Vec::new(),
         chats_left_out: 0,
@@ -582,14 +685,24 @@ pub(crate) fn project_context(
     };
     if brief_only {
         return ProjectContext {
+            decisions: None,
             notebook: None,
             cards: None,
             used,
         };
     }
-    let notebook_text =
-        notebook.and_then(|n| notebook_section(&n.markdown, NOTEBOOK_BUDGET).map(|t| (t, n)));
-    let spent = notebook_text.as_ref().map_or(0, |(t, _)| tokens(t));
+    let decisions = decisions.and_then(|log| {
+        crate::chat::decision_log::decisions_section(
+            log,
+            crate::chat::decision_log::DECISIONS_BUDGET,
+        )
+    });
+    let decided = decisions.as_ref().map_or(0, |(t, _)| tokens(t));
+    used.decisions = decisions.as_ref().map_or(0, |(_, n)| *n);
+    let left = PROJECT_BUDGET.saturating_sub(decided);
+    let notebook_text = notebook
+        .and_then(|n| notebook_section(&n.markdown, NOTEBOOK_BUDGET.min(left)).map(|t| (t, n)));
+    let spent = decided + notebook_text.as_ref().map_or(0, |(t, _)| tokens(t));
     used.notebook = notebook_text.as_ref().map(|(_, n)| n.updated_at);
     let cards_budget =
         crate::chat::chat_cards::CARDS_BUDGET.min(PROJECT_BUDGET - spent.min(PROJECT_BUDGET));
@@ -614,6 +727,7 @@ pub(crate) fn project_context(
         used.chats_left_out = rows.len();
     }
     ProjectContext {
+        decisions: decisions.map(|(t, _)| t),
         notebook: notebook_text.map(|(t, _)| t),
         cards,
         used,

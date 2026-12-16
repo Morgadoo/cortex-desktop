@@ -482,14 +482,31 @@ fn review_tools(out: &mut Vec<ChatTool>) {
     ));
 }
 
+/// `propose_decision`, offered with `search_project`: a decision the user took, for the project's
+/// log, where it waits for them to accept it (R4.4).
+pub(in crate::chat::turn) fn decision_tool() -> ChatTool {
+    tool(
+        PROPOSE_DECISION,
+        "Propose a decision the user took in this chat for the project's decision log, such as \
+         \"We take the train\". It is not recorded as decided until the user accepts it on the \
+         project's Decisions tab. Use it only for a choice the user made, not for your \
+         suggestions or open questions, and once per decision.",
+        json!({
+            "type": "object",
+            "properties": { "text": { "type": "string", "description": "What was decided, in one short sentence in the chat's language." } },
+            "required": ["text"]
+        }),
+    )
+}
+
 /// `search_project`, offered by the engine only in a chat that belongs to a project.
 pub(in crate::chat::turn) fn project_tool() -> ChatTool {
     tool(
         SEARCH_PROJECT,
-        "Search this project: the summary cards and messages of its other chats, its notebook and \
-         its files. Use it when the user refers to something decided, found or discussed \
+        "Search this project: its decisions, the summary cards and messages of its other chats, \
+         its notebook and its files. Use it when the user refers to something decided, found or discussed \
          elsewhere in the project, or asks where it was said. Results come with a cite tag (like \
-         [chat:1a2b3c4d#4] or [contract.pdf]); cite each result you use by writing its tag right \
+         [chat:1a2b3c4d#4], [decision: d1a2b3c4] or [contract.pdf]); cite each result you use by writing its tag right \
          after the claim, so the user can open the message.",
         json!({
             "type": "object",

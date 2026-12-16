@@ -133,6 +133,7 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
             | builtins::MEMORY_SEARCH
             | builtins::SEARCH_CHATS
             | builtins::SEARCH_PROJECT
+            | builtins::PROPOSE_DECISION
     ) {
         let project = store::load_conversation(r.config_dir, r.id)
             .ok()
@@ -148,6 +149,16 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
             }
             // Project search leaves the asking chat out: it is already in the context.
             map.insert("_conversation".into(), Value::String(r.id.to_string()));
+            // A proposed decision cites the user's message it answers.
+            map.remove("_message");
+            if name == builtins::PROPOSE_DECISION {
+                if let Some(index) = store::load_conversation(r.config_dir, r.id)
+                    .ok()
+                    .and_then(|c| store::last_prompt(&c))
+                {
+                    map.insert("_message".into(), Value::from(index));
+                }
+            }
         }
     }
 }
@@ -249,6 +260,14 @@ fn on_builtin<'a>(
         let mut arguments = arguments;
         set_hidden_arguments(r, name, &mut arguments);
         let mut outcome = builtins::run(r.config_dir, name, &arguments).await;
+        if name == builtins::PROPOSE_DECISION && !outcome.is_error {
+            if let Some(project) = arguments.get("_project").and_then(Value::as_str) {
+                r.host.emit(ChatEvent::Decisions {
+                    conversation_id: r.id.to_string(),
+                    project_id: project.to_string(),
+                });
+            }
+        }
         if !outcome.is_error {
             outcome.text.push_str(&scores_note(&skill_scores));
         }

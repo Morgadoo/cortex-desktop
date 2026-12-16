@@ -27,6 +27,8 @@ mod knowledge_commands;
 pub use knowledge_commands::*;
 mod libraries_commands;
 pub use libraries_commands::*;
+mod decision_commands;
+pub(crate) use decision_commands::*;
 mod notebook_commands;
 pub(crate) use notebook_commands::*;
 mod project_folder_commands;

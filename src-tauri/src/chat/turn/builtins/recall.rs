@@ -220,6 +220,53 @@ pub(super) async fn search_project(config_dir: &Path, args: &Value) -> Outcome {
     .unwrap_or_default())
 }
 
+/// `PROPOSE_DECISION`: files a proposal in the chat's project's decision log, citing the user's
+/// message; it waits for the person. The project, chat and message are set by the engine.
+pub(super) fn propose_decision(config_dir: &Path, args: &Value) -> Outcome {
+    use crate::chat::decision_log::{cite, stored, Source};
+    let str_arg = |key: &str| text_arg(args, key);
+    let text = str_arg("text");
+    if text.is_empty() {
+        return err("Say what was decided.");
+    }
+    let Some(project) = crate::chat::store::load_projects(config_dir)
+        .into_iter()
+        .find(|p| p.id == str_arg("_project"))
+    else {
+        return err("This chat is not in a project, so it has no decision log.");
+    };
+    let chat = crate::chat::store::load_conversation(config_dir, &str_arg("_conversation")).ok();
+    let source = chat.as_ref().map(|c| Source {
+        chat: c.id.clone(),
+        title: c.title.clone(),
+        message: args
+            .get("_message")
+            .and_then(Value::as_u64)
+            .and_then(|m| usize::try_from(m).ok()),
+    });
+    let model = chat.as_ref().and_then(|c| c.model.clone());
+    let artifacts = crate::chat::artifacts::ArtifactStore::local(config_dir);
+    let mut log = match stored::load(&artifacts, &project.id) {
+        Ok(log) => log,
+        Err(e) => return err(format!("The decision log could not be read: {e}")),
+    };
+    let Some(id) = log.propose(&text, source, model.clone(), chrono::Utc::now()) else {
+        return ok(
+            "Nothing added: this decision is already in the log, was declined by the user, or \
+             many proposals are waiting. Do not propose it again.",
+        );
+    };
+    let author = stored::Author::Cortex { model };
+    if let Err(e) = stored::save(&artifacts, &project, &log, author, "Proposed") {
+        return err(format!("The decision could not be proposed: {e}"));
+    }
+    ok(format!(
+        "Proposed {}. It is not decided yet: it waits for the user to accept it on the project's \
+         Decisions tab. Tell them in one short sentence.",
+        cite(&id)
+    ))
+}
+
 /// `MEMORY_SEARCH`.
 pub(super) async fn memory_search(config_dir: &Path, args: &Value) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);

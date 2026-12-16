@@ -5,7 +5,9 @@
 //! Every source is ranked on its own and the sources are merged by reciprocal rank fusion, each
 //! with the same weight: the chats by keywords (BM25) and, with an embedding model set up, by
 //! meaning too; the library by its own hybrid search; the project notebook (R4.3) section by
-//! section, by keywords.
+//! section, and the active decisions (R4.4) one by one, by keywords. What was retracted (a card
+//! line that came from a chat that stopped sharing or from a withdrawn decision, the message a
+//! withdrawn decision was taken in) is not searched.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -15,6 +17,8 @@ use cortex_retrieval::{fuse_ranks, tokens, Corpus};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::chat::decision_log::retraction::{source_keys, Retracted};
+use crate::chat::decision_log::{stored, Log};
 use crate::chat::embeddings::{self, EmbeddingSettings};
 use crate::chat::error::ChatError;
 use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
@@ -53,6 +57,8 @@ pub enum Origin {
     Library { library: String, document: String },
     /// A section of the project's notebook, by its heading.
     Notebook { section: String },
+    /// An active decision of the project's log.
+    Decision { id: String },
 }
 
 /// A searchable piece of the project.
@@ -83,6 +89,7 @@ impl Found {
             Origin::Message { chat, message, .. } => format!("[chat:{}#{message}]", short(chat)),
             Origin::Library { document, .. } => format!("[{document}]"),
             Origin::Notebook { section } => format!("[notebook: {section}]"),
+            Origin::Decision { id } => crate::chat::decision_log::cite(id),
         }
     }
 
@@ -109,6 +116,9 @@ impl Found {
             Origin::Notebook { section } => {
                 json!({ "cite": cite, "kind": "notebook", "title": section, "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text })
             }
+            Origin::Decision { id } => {
+                json!({ "cite": cite, "kind": "decision", "id": id, "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text })
+            }
         }
     }
 }
@@ -119,9 +129,14 @@ fn short(id: &str) -> &str {
     id.get(..8).unwrap_or(id)
 }
 
-/// The cards and messages of the project's chats that share with it, other than `except`.
-/// None when the project's sharing is off.
-fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc> {
+/// The cards and messages of the project's chats that share with it, other than `except`,
+/// without what `retracted` names. None when the project's sharing is off.
+fn chat_docs(
+    config_dir: &Path,
+    project: &Project,
+    except: &str,
+    retracted: &Retracted,
+) -> Vec<Doc> {
     if project.share_mode == ShareMode::Off {
         return Vec::new();
     }
@@ -133,6 +148,7 @@ fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc> {
             summary.updated_at,
         );
         if let Some(card) = card {
+            let card = retracted.card(&chat, &card);
             for item in card.found.iter().chain(&card.open) {
                 docs.push(Doc {
                     origin: Origin::Card {
@@ -146,6 +162,11 @@ fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc> {
             }
         }
         for (message, text) in crate::chat::index::chat_messages(config_dir, &chat) {
+            let from_retracted = retracted.is_withdrawn_source(&chat, message)
+                || source_keys(&text).iter().any(|k| retracted.names(k));
+            if from_retracted {
+                continue;
+            }
             docs.push(Doc {
                 origin: Origin::Message {
                     chat: chat.clone(),
@@ -186,6 +207,22 @@ fn notebook_docs(config_dir: &Path, project: &Project) -> Vec<Doc> {
         .collect()
 }
 
+/// The project's active decisions, one document each, with the title of the chat they were taken
+/// in. They go to every chat of the project whatever its sharing, as the notebook does.
+fn decision_docs(log: &Log) -> Vec<Doc> {
+    log.active()
+        .into_iter()
+        .map(|d| Doc {
+            origin: Origin::Decision { id: d.id.clone() },
+            text: match d.source.as_ref().filter(|s| !s.title.trim().is_empty()) {
+                Some(s) => format!("{} (chat \"{}\")", d.text, s.title.trim()),
+                None => d.text.clone(),
+            },
+            date: d.decided_at,
+        })
+        .collect()
+}
+
 /// The documents ranked by keywords, best first; a chat's title or a notebook section's heading
 /// counts as part of each.
 fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
@@ -196,7 +233,7 @@ fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
                 words.extend(tokens(title))
             }
             Origin::Notebook { section } => words.extend(tokens(section)),
-            Origin::Library { .. } => {}
+            Origin::Library { .. } | Origin::Decision { .. } => {}
         }
         words
     }))
@@ -363,7 +400,7 @@ async fn chat_semantic(
             Origin::Card { chat, .. } | Origin::Message { chat, .. } => {
                 here || !local_chats.contains(chat)
             }
-            Origin::Library { .. } | Origin::Notebook { .. } => false,
+            Origin::Library { .. } | Origin::Notebook { .. } | Origin::Decision { .. } => false,
         })
         .collect();
     let vectors = doc_vectors(config_dir, settings, &project.id, docs, &allowed).await?;
@@ -382,7 +419,14 @@ pub(crate) async fn search(
     except: &str,
     query: &str,
 ) -> (Vec<Found>, Option<String>) {
-    let mut docs = chat_docs(config_dir, project, except);
+    let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
+    let log = stored::load(&store, &project.id).unwrap_or_else(|e| {
+        log::warn!("could not read the project's decisions for a search: {e}");
+        Log::default()
+    });
+    let unshared = cortex_store::index::project_unshared(config_dir, &project.id, except);
+    let retracted = Retracted::of(unshared, Some(&log));
+    let mut docs = chat_docs(config_dir, project, except, &retracted);
     let mut note = None;
     let keyword = keyword_rank(&docs, query);
     let settings = embeddings::load(config_dir);
@@ -425,8 +469,15 @@ pub(crate) async fn search(
         .map(|i| first + i)
         .collect();
     docs.extend(notes);
+    let decided = decision_docs(&log);
+    let first = docs.len();
+    let decisions: Vec<usize> = keyword_rank(&decided, query)
+        .into_iter()
+        .map(|i| first + i)
+        .collect();
+    docs.extend(decided);
     // One list per source, so each weighs the same.
-    let found = fuse_ranks(&[chats, library, notebook])
+    let found = fuse_ranks(&[chats, library, notebook, decisions])
         .into_iter()
         .take(RESULTS)
         .map(|i| Found {

@@ -143,9 +143,11 @@ def _():
     texts.append(text.splitlines()[0])
     js("document.querySelector(\".project-tabs [data-tab='decisions']\").click()")
     assert wait_for(lambda: selected() == "decisions", 5), selected()
+    assert wait_for(lambda: "No decisions yet" in js("return document.querySelector('.project-panel').innerText"), 10)
     text = js("return document.querySelector('.project-panel').innerText")
-    assert "instructions" in text and "soon" not in text.lower(), text
-    texts.append(text.splitlines()[0])
+    assert "Mark as decision" in text and "soon" not in text.lower(), text
+    assert js("return !!document.querySelector('.project-decisions .memory-add input')"), "no field to record one"
+    texts.append("No decisions yet")
     return " / ".join(texts)
 
 

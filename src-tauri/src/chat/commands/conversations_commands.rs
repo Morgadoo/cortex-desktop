@@ -90,7 +90,12 @@ pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Resu
     if let Some(project_id) = update.project_id {
         conversation.project_id = project_id;
     }
+    // Turning sharing off retracts what the chat gave its project's notebook (R4.4).
+    let mut retract_from = None;
     if let Some(share) = update.share_with_project {
+        if conversation.share_with_project && !share {
+            retract_from = conversation.project_id.clone();
+        }
         conversation.share_with_project = share;
     }
     if let Some((index, rating)) = update.rating {
@@ -113,7 +118,14 @@ pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Resu
             conversation.agent_id.as_deref(),
         );
     }
-    store::save_conversation(&dir, &conversation).map_err(String::from)
+    store::save_conversation(&dir, &conversation).map_err(String::from)?;
+    if let Some(project) = retract_from {
+        engine::notebook::retract_soon(
+            std::sync::Arc::new(crate::chat::host::TauriHost::new(app)),
+            project,
+        );
+    }
+    Ok(())
 }
 
 /// Something the user did with an answer (`copied`), recorded as a signal in the trace.

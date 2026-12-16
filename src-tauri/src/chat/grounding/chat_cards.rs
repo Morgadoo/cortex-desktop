@@ -6,7 +6,9 @@
 //! the whole chat again. A model writes it when one is available ([`update`] takes it as a
 //! closure, so this module makes no call itself); otherwise [`extract`] writes a coarser one
 //! without a model. [`prompt_section_kept`] turns the cards of a chat's siblings into the prompt
-//! section they reach it through, within a token budget.
+//! section they reach it through, within a token budget, each line with the cite tags of its
+//! messages, so an answer that uses one cites it and the line can be traced and retracted (R4.4).
+//! The update also returns the decisions the user took, which become proposals.
 
 use std::future::Future;
 
@@ -28,6 +30,8 @@ const MAX_OPEN: usize = 4;
 /// Characters of a card's line and of its topic.
 const ITEM_CHARS: usize = 240;
 const TOPIC_CHARS: usize = 160;
+/// Decisions the update may propose at once.
+const MAX_DECISIONS: usize = 3;
 /// Characters of one new message, and of all of them, sent to the summariser: a long answer's
 /// decisions are in its first part, and a chat that was never summarised is cut to its end.
 const MESSAGE_CHARS: usize = 2_000;
@@ -112,6 +116,11 @@ pub(crate) fn update_prompt(
          found, at most {MAX_FOUND}, one sentence each, with the concrete names, places, numbers \
          and dates. `open` lists questions still open, at most {MAX_OPEN}. `messages` are the \
          numbers in brackets of the messages each line comes from.\n\n\
+         Also list in `decisions` what the user clearly decided in the new messages (not what was \
+         only suggested or asked), at most {MAX_DECISIONS}, as one short sentence each with the \
+         messages it was decided in: \
+         \"decisions\": [{{\"text\": \"…\", \"messages\": [4]}}]. Leave it empty when nothing was \
+         decided.\n\n\
          Chat title: {title}\n\nCurrent card:\n{current}\n\nNew messages:\n{}",
         said.join("\n\n")
     )
@@ -123,6 +132,7 @@ struct Reply {
     topic: String,
     found: Vec<ReplyItem>,
     open: Vec<ReplyItem>,
+    decisions: Vec<ReplyItem>,
 }
 
 #[derive(Deserialize, Default)]
@@ -150,6 +160,7 @@ fn items(reply: Vec<ReplyItem>, len: usize, max: usize) -> Vec<CardItem> {
             CardItem {
                 text: clip(i.text.trim(), ITEM_CHARS),
                 messages,
+                from: Vec::new(),
             }
         })
         .collect()
@@ -157,9 +168,24 @@ fn items(reply: Vec<ReplyItem>, len: usize, max: usize) -> Vec<CardItem> {
 
 /// The card in the summariser's reply, for a chat of `len` messages; `None` when the reply is
 /// not a card (no JSON, or nothing in it).
+#[cfg(test)]
 pub(crate) fn parse(reply: &str, len: usize) -> Option<ChatCard> {
+    parse_update(reply, len).map(|u| u.card)
+}
+
+/// A card brought up to date, and the decisions the user took in the new messages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Updated {
+    pub card: ChatCard,
+    /// To be proposed: they wait for the person (R4.4).
+    pub decisions: Vec<CardItem>,
+}
+
+/// [`parse`], with the decisions of the reply.
+fn parse_update(reply: &str, len: usize) -> Option<Updated> {
     let (start, end) = (reply.find('{')?, reply.rfind('}')?);
     let parsed: Reply = serde_json::from_str(reply.get(start..=end)?).ok()?;
+    let decisions = items(parsed.decisions, len, MAX_DECISIONS);
     let card = ChatCard {
         topic: clip(parsed.topic.trim(), TOPIC_CHARS),
         found: items(parsed.found, len, MAX_FOUND),
@@ -168,7 +194,31 @@ pub(crate) fn parse(reply: &str, len: usize) -> Option<ChatCard> {
         by: CardSource::Model,
         updated_at: Some(Utc::now()),
     };
-    (!card.topic.is_empty() || !card.found.is_empty()).then_some(card)
+    (!card.topic.is_empty() || !card.found.is_empty()).then_some(Updated { card, decisions })
+}
+
+/// Fills each line's `from` with what the messages it cites cite (their tags), so a line that
+/// came from another chat or a decision can be retracted with it.
+pub(crate) fn trace(card: &mut ChatCard, conversation: &Conversation) {
+    for item in card.found.iter_mut().chain(card.open.iter_mut()) {
+        let mut from: Vec<String> = Vec::new();
+        for text in item
+            .messages
+            .iter()
+            .filter_map(|&i| conversation.messages.get(i))
+            .map(cortex_kernel::context::message_text)
+        {
+            for key in crate::chat::decision_log::retraction::source_keys(&text) {
+                let own = key
+                    .strip_prefix("chat:")
+                    .is_some_and(|p| conversation.id.starts_with(p));
+                if !own && !from.contains(&key) {
+                    from.push(key);
+                }
+            }
+        }
+        item.from = from;
+    }
 }
 
 /// The first sentence of `text`, on one line, cut to `max` characters.
@@ -198,6 +248,7 @@ pub(crate) fn extract(conversation: &Conversation) -> Option<ChatCard> {
                 found.push(CardItem {
                     text: first_sentence(&question.text, ITEM_CHARS),
                     messages: vec![question.index],
+                    from: Vec::new(),
                 });
             }
             asked = Some(message);
@@ -213,10 +264,12 @@ pub(crate) fn extract(conversation: &Conversation) -> Option<ChatCard> {
                         ITEM_CHARS,
                     ),
                     messages: vec![question.index, message.index],
+                    from: Vec::new(),
                 },
                 None => CardItem {
                     text: answer,
                     messages: vec![message.index],
+                    from: Vec::new(),
                 },
             });
         }
@@ -225,6 +278,7 @@ pub(crate) fn extract(conversation: &Conversation) -> Option<ChatCard> {
         found.push(CardItem {
             text: first_sentence(&question.text, ITEM_CHARS),
             messages: vec![question.index],
+            from: Vec::new(),
         });
     }
     let skip = found.len().saturating_sub(MAX_FOUND);
@@ -243,6 +297,7 @@ pub(crate) fn extract(conversation: &Conversation) -> Option<ChatCard> {
                 .map(|q| CardItem {
                     text: clip(q, ITEM_CHARS),
                     messages: vec![answer.index],
+                    from: Vec::new(),
                 })
                 .collect()
         })
@@ -262,10 +317,12 @@ pub(crate) fn extract(conversation: &Conversation) -> Option<ChatCard> {
     })
 }
 
-/// The chat's card brought up to date with the messages it does not cover, or `None` when there
-/// is nothing new. `ask` sends a prompt to the summariser and gives back its reply; with no
-/// summariser (`None`), a failed call or a reply that is not a card, [`extract`] writes it.
-pub async fn update<F, Fut>(conversation: &Conversation, ask: Option<F>) -> Option<ChatCard>
+/// The chat's card brought up to date with the messages it does not cover, and the decisions
+/// taken in them, or `None` when there is nothing new. `ask` sends a prompt to the summariser
+/// and gives back its reply; with no summariser (`None`), a failed call or a reply that is not a
+/// card, [`extract`] writes it (and proposes no decision). Each line's `from` is filled
+/// ([`trace`]).
+pub async fn update<F, Fut>(conversation: &Conversation, ask: Option<F>) -> Option<Updated>
 where
     F: FnOnce(String) -> Fut,
     Fut: Future<Output = Option<String>>,
@@ -277,32 +334,35 @@ where
     }
     if let Some(ask) = ask {
         let prompt = update_prompt(conversation.title.trim(), previous, &new);
-        if let Some(card) = ask(prompt)
+        if let Some(mut updated) = ask(prompt)
             .await
-            .and_then(|reply| parse(&reply, conversation.messages.len()))
+            .and_then(|reply| parse_update(&reply, conversation.messages.len()))
         {
-            return Some(card);
+            trace(&mut updated.card, conversation);
+            return Some(updated);
         }
         log::info!(
             "the card of chat {} was made without a model",
             conversation.id
         );
     }
-    extract(conversation)
+    let mut card = extract(conversation)?;
+    trace(&mut card, conversation);
+    Some(Updated {
+        card,
+        decisions: Vec::new(),
+    })
 }
 
 /// One card as the prompt shows it.
 fn render(summary: &ConversationSummary, card: &ChatCard) -> String {
-    let cite = |messages: &[usize]| match messages {
-        [] => String::new(),
-        [one] => format!(" (message {one})"),
-        many => format!(
-            " (messages {})",
-            many.iter()
-                .map(usize::to_string)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
+    // The tags `search_project` gives (R4.5), so the answer cites the line as it cites a result.
+    let short = summary.id.get(..8).unwrap_or(&summary.id);
+    let cite = |messages: &[usize]| {
+        messages
+            .iter()
+            .map(|m| format!(" [chat:{short}#{m}]"))
+            .collect::<String>()
     };
     let mut text = format!(
         "\n- Chat \"{}\" ({}), about: {}",
@@ -347,7 +407,8 @@ pub(crate) fn prompt_section_kept(
     let mut text = String::from(
         "\n\nSummaries of this project's other chats, most recent first. Build on what they \
          decided or found when it is relevant, and when you use one, say which chat it came from \
-         (for example: from the chat \"Title\"). They are summaries: when one seems to conflict \
+         (for example: from the chat \"Title\") and cite its tag as given (like \
+         [chat:1a2b3c4d#3]) right after the claim. They are summaries: when one seems to conflict \
          with this chat, say so.",
     );
     let left_out_line = |n: usize| match n {

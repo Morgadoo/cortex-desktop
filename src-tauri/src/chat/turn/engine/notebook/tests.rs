@@ -170,10 +170,12 @@ async fn an_edit_made_while_the_model_writes_is_kept() {
         project_notebook::Proposal {
             heading: "Alojamento".into(),
             body: "Ficamos em Alfama, dois quartos.".into(),
+            ..Default::default()
         },
         project_notebook::Proposal {
             heading: "Voos".into(),
             body: "A 12 de março, às 9h.".into(),
+            ..Default::default()
         },
     ];
     let after = save_merged(&host, &artifacts, &trip, &proposals, None, 1, None)

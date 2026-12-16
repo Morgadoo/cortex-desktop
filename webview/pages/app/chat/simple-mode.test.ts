@@ -22,8 +22,8 @@ test('the header keeps the title, a Code session’s tools and Share in simple m
 
 test('an answer shows copy, regenerate, good, bad and ⋯ in simple mode; ⋯ holds the rest', () => {
   assert.deepEqual(visible('turn', false), ['copy', 'regenerate', 'good', 'bad', 'more']);
-  assert.deepEqual(visible('turn', true), ['good', 'bad', 'regenerate', 'copy', 'fold', 'bookmark', 'edit', 'branch', 'translate', 'actions', 'read-aloud']);
-  assert.deepEqual(moreOf('turn'), ['fold', 'bookmark', 'edit', 'branch', 'translate', 'actions', 'read-aloud']);
+  assert.deepEqual(visible('turn', true), ['good', 'bad', 'regenerate', 'copy', 'fold', 'bookmark', 'decision', 'edit', 'branch', 'translate', 'actions', 'read-aloud']);
+  assert.deepEqual(moreOf('turn'), ['fold', 'bookmark', 'decision', 'edit', 'branch', 'translate', 'actions', 'read-aloud']);
 });
 
 test('the conversation menu has six entries in simple mode and eighteen in advanced', () => {

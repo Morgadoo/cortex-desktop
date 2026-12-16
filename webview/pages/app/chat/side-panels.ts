@@ -209,7 +209,7 @@ export function openSourcesPanel(sources: Source[]) {
  * number, and the passages the answer drew on are listed under it; a number jumps to its passage.
  */
 export function numberLibraryCitations(el: HTMLElement, parts: Part[]) {
-  const pills = [...el.querySelectorAll<HTMLElement>('.cite-doc:not(.cite-knowledge):not(.cite-chat)')];
+  const pills = [...el.querySelectorAll<HTMLElement>('.cite-doc:not(.cite-knowledge):not(.cite-chat):not(.cite-decision)')];
   if (!pills.length) return;
   // The passages each document gave, from the library searches of this reply.
   const passages = new Map<string, { library: string; text: string }>();

@@ -17,9 +17,10 @@ import { button, emptyState, iconButton } from '../ui/ui';
 import { projectSettings } from './project-settings';
 import { filesCount, filesPanel } from './project-files';
 import { notebookPanel } from './project-notebook';
-import { chatsCount, chatsPanel, decisionsPanel, memoriesCount, memoriesPanel, type PanelContext, type ProjectPanel } from './project-panels';
+import { decisionsCount, decisionsPanel } from './project-decisions';
+import { chatsCount, chatsPanel, memoriesCount, memoriesPanel, type PanelContext, type ProjectPanel } from './project-panels';
 
-/** What each tab shows. The Notebook is R4.3's and Files is R4.6's; R4.4 (Decisions) replaces its entry. */
+/** What each tab shows. The Notebook is R4.3's, the Decisions R4.4's and Files R4.6's. */
 const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
   notebook: notebookPanel,
   decisions: decisionsPanel,
@@ -30,6 +31,7 @@ const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
 
 /** The counts the tab row shows before a tab is opened, read once when the page opens. */
 const COUNTS: Partial<Record<ProjectTab, (ctx: PanelContext) => Promise<number | null> | number | null>> = {
+  decisions: decisionsCount,
   chats: chatsCount,
   memories: memoriesCount,
   files: filesCount,

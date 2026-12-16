@@ -93,14 +93,17 @@ pub(super) async fn refresh_with(
     conversation: &Conversation,
     reference: Option<String>,
 ) -> bool {
+    let model = reference.clone();
     let ask = reference.map(|reference| {
         move |prompt: String| async move {
             ask_model(host, &reference, prompt, 2_000, CARD_SECS, "chat card").await
         }
     });
-    let Some(card) = chat_cards::update(conversation, ask).await else {
+    let Some(chat_cards::Updated { card, decisions }) = chat_cards::update(conversation, ask).await
+    else {
         return false;
     };
+    propose_decisions(host, config_dir, conversation, &decisions, model);
     // The chat may have moved on while the card was written: only the card changes, and a newer
     // card another refresh saved meanwhile stays.
     let Ok(mut latest) = store::load_conversation(config_dir, &conversation.id) else {
@@ -120,6 +123,59 @@ pub(super) async fn refresh_with(
             warn!("could not save the card of chat {}: {e}", conversation.id);
             false
         }
+    }
+}
+
+/// Files the decisions the card update found as proposals in the chat's project's log: they
+/// wait for the person on the Decisions tab (R4.4), and an open tab is told.
+fn propose_decisions(
+    host: &dyn Host,
+    config_dir: &std::path::Path,
+    conversation: &Conversation,
+    decisions: &[store::CardItem],
+    model: Option<String>,
+) {
+    use crate::chat::decision_log::{stored, Source};
+    let Some(project) = conversation.project_id.as_ref().and_then(|id| {
+        store::load_projects(config_dir)
+            .into_iter()
+            .find(|p| &p.id == id)
+    }) else {
+        return;
+    };
+    if decisions.is_empty() {
+        return;
+    }
+    let artifacts = crate::chat::artifacts::ArtifactStore::local(config_dir);
+    let Ok(mut log) = stored::load(&artifacts, &project.id) else {
+        return;
+    };
+    let now = chrono::Utc::now();
+    let added = decisions
+        .iter()
+        .filter_map(|d| {
+            let source = Source {
+                chat: conversation.id.clone(),
+                title: conversation.title.clone(),
+                message: d.messages.first().copied(),
+            };
+            log.propose(&d.text, Some(source), model.clone(), now)
+        })
+        .count();
+    // Nothing new (all known, declined or waiting already): no version.
+    if added == 0 {
+        return;
+    }
+    let author = stored::Author::Cortex { model };
+    match stored::save(&artifacts, &project, &log, author, "Proposed") {
+        Ok(_) => host.emit(ChatEvent::Decisions {
+            conversation_id: conversation.id.clone(),
+            project_id: project.id,
+        }),
+        Err(e) => warn!(
+            "could not file the decisions of chat {}: {e}",
+            conversation.id
+        ),
     }
 }
 

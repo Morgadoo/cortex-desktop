@@ -1,7 +1,10 @@
 //! A project's notebook consolidated in the background after its chats' cards change
 //! ([`crate::chat::project_notebook`], design D4 of `project-notebook`): once per quiet period,
 //! one consolidation at a time, by a model the user set up or by the extract, and never in a
-//! turn's way. "Update now" runs the same consolidation at once over every shared card.
+//! turn's way. "Update now" runs the same consolidation at once over every shared card. When a
+//! chat stops sharing or a decision is withdrawn, a retraction runs at once: it drops the
+//! sections built only from chats that no longer share, and consolidates again without what was
+//! retracted (R4.4, design D4 of `decision-log`).
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -10,6 +13,7 @@ use chrono::{DateTime, Utc};
 
 use super::*;
 use crate::chat::artifacts::ArtifactStore;
+use crate::chat::decision_log::{self, retraction::Retracted};
 use crate::chat::profiles::{self, Profile};
 use crate::chat::project_notebook::{self, stored, WrittenBy};
 use crate::chat::store::{ChatCard, ConversationSummary, ShareMode};
@@ -45,6 +49,32 @@ pub(crate) enum Mode {
     Changed,
     /// Every shared card: "Update now".
     All,
+    /// Every shared card, after dropping what came only from chats that no longer share: a
+    /// chat's sharing was turned off or a decision withdrawn.
+    Retract,
+}
+
+/// Starts a [`Mode::Retract`] run for `project` in the background, at once.
+pub(crate) fn retract_soon(host: Arc<dyn Host>, project: String) {
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = run(host.as_ref(), &project, Mode::Retract, None).await {
+            warn!("could not retract from the notebook of project {project}: {e}");
+        }
+    });
+}
+
+/// What `project` no longer gives its chats, from the index and its decision log; `except` (the
+/// asking chat, which may have changed since) is not read.
+pub(crate) fn retracted(
+    dir: &std::path::Path,
+    project: &str,
+    except: &str,
+    log: Option<&decision_log::Log>,
+) -> Retracted {
+    Retracted::of(
+        cortex_store::index::project_unshared(dir, project, except),
+        log,
+    )
 }
 
 /// Consolidates `project`'s notebook after [`QUIET`], unless another card of the project changes
@@ -91,10 +121,10 @@ pub(super) async fn notebook_model(
     profiles::resolve(config_dir, Profile::Fast).await.ok()
 }
 
-/// What the project gives a chat's prompt besides its instructions (the notebook and the other
-/// chats' cards, within one budget), and the record of it for the chat's "Using:" line. The
-/// notebook comes through the turn's state cache and the cards from the conversation index, so
-/// no sibling's file is opened.
+/// What the project gives a chat's prompt besides its instructions (its active decisions, the
+/// notebook and the other chats' cards without what was retracted, within one budget), and the
+/// record of it for the chat's "Using:" line. The decisions and the notebook come through the
+/// turn's state cache and the cards from the conversation index, so no sibling's file is opened.
 pub(crate) fn project_context(
     state: &TurnState,
     project: &Project,
@@ -102,13 +132,16 @@ pub(crate) fn project_context(
     model: &str,
 ) -> crate::chat::project_notebook::ProjectContext {
     let notebook = state.project_notebook(&project.id);
+    let decisions = state.project_decisions(&project.id);
     let rows = if project.share_mode == store::ShareMode::Cards {
-        cortex_store::index::project_cards(state.dir(), &project.id, id)
+        let rows = cortex_store::index::project_cards(state.dir(), &project.id, id);
+        retracted(state.dir(), &project.id, id, decisions.as_deref()).cards(rows)
     } else {
         Vec::new()
     };
     crate::chat::project_notebook::project_context(
         project,
+        decisions.as_deref(),
         notebook.as_deref(),
         &rows,
         model.starts_with("local/"),
@@ -148,29 +181,89 @@ where
         .find(|p| p.id == project_id)
         .ok_or_else(|| ChatError::Invalid("There is no such project.".into()))?;
     let artifacts = ArtifactStore::local(dir);
-    let head = stored::load(&artifacts, project_id)?;
+    let log = decision_log::stored::load(&artifacts, project_id)?;
+    let retracted = retracted(dir, project_id, "", Some(&log));
+    let all_rows = cortex_store::index::project_cards(dir, project_id, "");
+    // A retraction also rewrites the sections of the chats whose cards lost lines; any other run
+    // drops only what came from chats that no longer share.
+    let tainted = if mode == Mode::Retract {
+        retracted.tainted(&all_rows)
+    } else {
+        Vec::new()
+    };
+    let mut head = stored::load(&artifacts, project_id)?;
+    let dropped = drop_retracted(
+        host,
+        &artifacts,
+        &project,
+        head.as_ref(),
+        &retracted,
+        &tainted,
+    )?;
+    if let Some(saved) = dropped {
+        head = Some(saved);
+    }
     // A project that does not share its chats gives the notebook nothing.
     if project.share_mode != ShareMode::Cards {
         return Ok(head);
     }
     let record = head.as_ref().map(|h| h.record.clone()).unwrap_or_default();
     let since = match mode {
-        Mode::All => None,
+        Mode::All | Mode::Retract => None,
         Mode::Changed => record
             .consolidated_at
             .max(lock(&jobs.last).get(project_id).copied()),
     };
     // Only chats that share with the project: `project_cards` leaves out the others.
-    let rows = cortex_store::index::project_cards(dir, project_id, "");
+    let rows = retracted.cards(all_rows);
     let cards = project_notebook::cards_since(rows, since);
     let reference = if cards.is_empty() {
         None
     } else {
         choose(cards.iter().filter_map(|(s, _)| s.model.clone()).collect()).await
     };
-    let result = consolidate_into(host, &artifacts, &project, &cards, trigger, reference).await;
+    let result = consolidate_into(
+        host,
+        &artifacts,
+        &project,
+        &cards,
+        &retracted.withdrawn,
+        trigger,
+        reference,
+    )
+    .await;
     lock(&jobs.last).insert(project_id.to_string(), Utc::now());
     result.map(|saved| saved.or(head))
+}
+
+/// Saves `head` without the sections built only from chats that no longer share
+/// ([`project_notebook::retract`]); returns the new head when it removed any.
+fn drop_retracted(
+    host: &dyn Host,
+    artifacts: &ArtifactStore,
+    project: &Project,
+    head: Option<&stored::Head>,
+    retracted: &Retracted,
+    tainted: &[String],
+) -> Result<Option<stored::Head>, ChatError> {
+    let Some(head) = head else {
+        return Ok(None);
+    };
+    let Some((markdown, record)) =
+        project_notebook::retract(&head.markdown, &head.record, &retracted.chats, tainted)
+    else {
+        return Ok(None);
+    };
+    let author = stored::Author::Cortex { model: None };
+    let message = "Removed what came from chats that no longer share";
+    if stored::save(artifacts, project, &markdown, &record, author, message)?.is_none() {
+        return Ok(None);
+    }
+    host.emit(ChatEvent::Notebook {
+        conversation_id: String::new(),
+        project_id: project.id.clone(),
+    });
+    stored::load(artifacts, &project.id)
 }
 
 /// Asks the model (or the extract) for the sections, then merges and saves them
@@ -180,6 +273,7 @@ async fn consolidate_into(
     artifacts: &ArtifactStore,
     project: &Project,
     cards: &[(ConversationSummary, ChatCard)],
+    withdrawn: &[String],
     trigger: Option<&str>,
     reference: Option<String>,
 ) -> Result<Option<stored::Head>, ChatError> {
@@ -205,7 +299,8 @@ async fn consolidate_into(
         }
     });
     let Some((proposals, by)) =
-        project_notebook::consolidate(&project.name, &markdown, &record, cards, ask).await
+        project_notebook::consolidate(&project.name, &markdown, &record, cards, withdrawn, ask)
+            .await
     else {
         return Ok(None);
     };
