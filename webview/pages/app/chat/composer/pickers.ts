@@ -53,8 +53,9 @@ export async function moveToProject(conversationId: string | null) {
 
 /**
  * The model menu: the three profiles (Rápido, Equilibrado, Inteligente) with the model each uses
- * now and the Privado switch; with advanced options on, "See all models" opens the full list,
- * folded and named by `core/model-list.ts`, where a model is pinned. Picking either saves it as the default model.
+ * now and the Privado switch; with advanced options on, "See all models" opens the full list
+ * (folded and named by `core/model-list.ts`), where a model is pinned. Picking either saves it as
+ * the default model.
  */
 export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
   let view = await api.modelProfiles().catch(() => null);
