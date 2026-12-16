@@ -1,4 +1,4 @@
-//! The tools the assistant works with: the code sandbox and workbench, written and custom tools, OpenAPI servers, computer use, web pages, the terminal, coding sessions, canvases, presentations, spreadsheets, importing Office files and proposals.
+//! The tools the assistant works with: the code sandbox and workbench, written and custom tools, OpenAPI servers, computer use, web pages, the terminal, coding sessions, canvases, presentations, spreadsheets, importing Office files, proposals and the plain-text copy of a project's artifacts.
 //!
 //! Each module is re-exported from `chat`, so it is also reachable as `crate::chat::<module>`.
 
@@ -13,6 +13,7 @@ pub mod office_import;
 pub mod openapi;
 pub mod outputs;
 pub mod presentation;
+pub mod project_folder;
 pub mod proposals;
 pub mod sandbox;
 pub mod script_tools;

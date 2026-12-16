@@ -23,6 +23,7 @@ fn project(host: &TestHost, id: &str, share_mode: store::ShareMode) {
         icon: String::new(),
         library_id: None,
         share_mode,
+        sources: Vec::new(),
     });
     store::save_projects(host.dir.path(), &projects).unwrap();
 }

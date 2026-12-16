@@ -59,6 +59,7 @@ pub(in crate::chat) fn restore(
         title: None,
     };
     let (envelope, _) = store.save(&existing.id, save)?;
+    crate::chat::project_folder::copy_artifact(config_dir, &envelope);
     canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(id))?
 }
 
@@ -102,6 +103,7 @@ pub(in crate::chat) fn create_image(
         origin: Some(origin),
     })?;
     crate::chat::traces::track(config_dir, "image", &envelope.id.to_string());
+    crate::chat::project_folder::copy_artifact(config_dir, &envelope);
     let id = envelope.id.to_string();
     canvas_of(&store, &envelope, Depth::Head).ok_or_else(|| no_canvas(&id))?
 }
@@ -191,6 +193,7 @@ pub(in crate::chat) fn create_by_person(
         None => store.create(new)?,
     };
     crate::chat::traces::track(config_dir, kind, &envelope.id.to_string());
+    crate::chat::project_folder::copy_artifact(config_dir, &envelope);
     let id = envelope.id.to_string();
     canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(&id))?
 }

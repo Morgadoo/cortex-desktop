@@ -434,3 +434,41 @@ fn a_notice_after_the_last_answer_closes_it() {
         .iter()
         .all(|t| t.parts.iter().all(|p| !matches!(p, Part::Notice { .. }))));
 }
+
+#[test]
+fn a_projects_sources_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let added = "2026-12-16T10:00:00Z".parse::<DateTime<Utc>>().unwrap();
+    let source = |kind, target: &str, name: &str| ProjectSource {
+        kind,
+        target: target.into(),
+        name: name.into(),
+        added,
+    };
+    let project = Project {
+        id: "p1".into(),
+        name: "AI Act".into(),
+        instructions: String::new(),
+        tone: String::new(),
+        icon: String::new(),
+        library_id: None,
+        share_mode: ShareMode::Cards,
+        sources: vec![
+            source(ProjectSourceKind::Folder, "/home/ana/act", "Drafts"),
+            source(ProjectSourceKind::Library, "lib1", ""),
+            source(
+                ProjectSourceKind::Link,
+                "https://eur-lex.europa.eu",
+                "EUR-Lex",
+            ),
+        ],
+    };
+    save_projects(dir.path(), std::slice::from_ref(&project)).unwrap();
+    assert_eq!(load_projects(dir.path()), vec![project]);
+    // A project written before the field existed reads with none.
+    let path = projects_path(dir.path());
+    std::fs::write(&path, r#"[{"id":"p2","name":"Old"}]"#).unwrap();
+    assert!(load_projects(dir.path())[0].sources.is_empty());
+    let json = serde_json::to_string(&load_projects(dir.path())).unwrap();
+    assert!(json.contains(r#""sources":[]"#));
+}

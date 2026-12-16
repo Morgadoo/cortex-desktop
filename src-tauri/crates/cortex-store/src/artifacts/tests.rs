@@ -545,3 +545,28 @@ fn deleting_an_import_removes_its_original_unless_shared() {
     store.delete(&b.id).unwrap();
     assert!(blob_files(&store).is_empty(), "nothing of either is left");
 }
+
+#[test]
+fn an_exports_kept_copy_is_read_back_and_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let first = create(&store, "Plan", "draft 0");
+    let envelope = store
+        .record_export(&first.id, docx_export(first.head, b"PK fake docx"))
+        .unwrap();
+    let export = &envelope.exports.clone().unwrap()[0];
+    assert_eq!(
+        store.export_bytes(&envelope, export).unwrap().as_deref(),
+        Some(&b"PK fake docx"[..])
+    );
+    // A copy changed on disk is not handed out.
+    let copy = store
+        .folder(&first.id)
+        .unwrap()
+        .join("exports/document.docx");
+    std::fs::write(&copy, b"tampered").unwrap();
+    assert!(store.export_bytes(&envelope, export).is_err());
+    // A copy no longer on disk is none.
+    std::fs::remove_file(&copy).unwrap();
+    assert_eq!(store.export_bytes(&envelope, export).unwrap(), None);
+}

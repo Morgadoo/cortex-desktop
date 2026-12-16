@@ -854,6 +854,7 @@ mod tests {
             icon: String::new(),
             library_id: None,
             share_mode: store::ShareMode::Off,
+            sources: Vec::new(),
         };
         let text = preamble(
             &Context {

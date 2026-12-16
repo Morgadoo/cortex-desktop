@@ -38,8 +38,12 @@ pub struct GalleryItem {
     pub title: String,
     /// The chat it was made in, when it was made in one.
     pub chat_id: Option<String>,
-    /// The project it belongs to, when its origin names one.
+    /// The project it belongs to (R4.6, design D1 of `project-files-artifacts`): the one its
+    /// envelope names, else the one it was made in, else the one its chat is in now.
     pub project_id: Option<String>,
+    /// Whether its project keeps a plain-text copy on this computer (R4.6), which deleting the
+    /// artifact leaves in place.
+    pub copied: bool,
     pub created: Timestamp,
     pub modified: Timestamp,
     /// When the artifact panel last opened it, if it ever did.
@@ -76,10 +80,13 @@ pub struct TaskOrigin {
     pub copyable: bool,
 }
 
-/// The Código pillar's repositories and tasks, read once per listing.
+/// What a listing reads once: the Código pillar's repositories and tasks, each chat's project,
+/// and the projects whose plain-text copy is on.
 struct Tasks {
     repos: HashMap<String, crate::chat::code::Repo>,
     tasks: HashMap<String, crate::chat::code::CodeTask>,
+    chats: HashMap<String, String>,
+    copied: Vec<String>,
 }
 
 impl Tasks {
@@ -93,6 +100,8 @@ impl Tasks {
                 .into_iter()
                 .map(|t| (t.id.clone(), t))
                 .collect(),
+            chats: crate::chat::project_folder::chat_projects(config_dir),
+            copied: crate::chat::project_folder::projects_with_folder(config_dir),
         }
     }
 
@@ -242,6 +251,7 @@ fn item(
         .map(|t| t.files().iter().map(|f| f.size).sum())
         .unwrap_or(0);
     let files = tree.as_ref().map_or(0, |t| t.files().len());
+    let project_id = crate::chat::project_folder::project_of(envelope, &tasks.chats);
     GalleryItem {
         id: envelope.id.to_string(),
         artifact_type: envelope.artifact_type,
@@ -249,9 +259,10 @@ fn item(
         chat_id: origin
             .and_then(|o| o.chat_id.as_ref())
             .map(|c| c.to_string()),
-        project_id: origin
-            .and_then(|o| o.project_id.as_ref())
-            .map(|p| p.to_string()),
+        copied: project_id
+            .as_ref()
+            .is_some_and(|p| tasks.copied.contains(p)),
+        project_id,
         created: envelope.created_at.clone(),
         modified: envelope.modified_at.clone(),
         opened: opened.get(&envelope.id.to_string()).cloned(),
@@ -261,6 +272,14 @@ fn item(
         task: tasks.origin(envelope, files),
         imported: imported_from(envelope),
     }
+}
+
+/// The artifacts of project `project_id` (R4.6), as [`list`] gives them.
+pub(crate) fn list_in(config_dir: &Path, project_id: &str) -> Vec<GalleryItem> {
+    list(config_dir)
+        .into_iter()
+        .filter(|i| i.project_id.as_deref() == Some(project_id))
+        .collect()
 }
 
 /// Every artifact a person makes, newest change first.
@@ -396,7 +415,8 @@ fn no_artifact(id: &str) -> ChatError {
 }
 
 /// Deletes artifact `id`, every version and the content no other artifact uses, after the
-/// person confirmed it in the gallery. Internal types are not deleted from here.
+/// person confirmed it in the gallery. Internal types are not deleted from here. A plain-text
+/// copy in its project's folder (R4.6) stays: Cortex does not delete the person's files.
 pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<(), ChatError> {
     let uuid: Uuid7 = id.parse().map_err(|_| no_artifact(id))?;
     let store = ArtifactStore::local(config_dir);

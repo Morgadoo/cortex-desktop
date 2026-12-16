@@ -69,6 +69,7 @@ pub(super) fn seed_profile(dir: &Path) -> Fixture {
             icon: String::new(),
             library_id: None,
             share_mode: store::ShareMode::Cards,
+            sources: Vec::new(),
         }],
     )
     .unwrap();

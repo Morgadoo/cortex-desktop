@@ -182,6 +182,7 @@ pub fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project
         return Err("A project needs a name.".into());
     }
     let dir = config_dir(&app)?;
+    crate::chat::project_sources::check(&dir, &project.sources)?;
     let mut projects = store::load_projects(&dir);
     match projects.iter_mut().find(|p| p.id == project.id) {
         Some(existing) => *existing = project,
@@ -191,7 +192,8 @@ pub fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project
     Ok(projects)
 }
 
-/// Deletes a project; its conversations stay, outside any project.
+/// Deletes a project; its conversations stay, outside any project, and so do the files of its
+/// plain-text copy (R4.6), which is turned off.
 #[tauri::command]
 pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, String> {
     let dir = config_dir(&app)?;
@@ -200,6 +202,7 @@ pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, S
     store::save_projects(&dir, &projects)?;
     // Its notebook belongs to it and goes with it.
     notebook::delete(&ArtifactStore::local(&dir), &id).map_err(String::from)?;
+    crate::chat::project_folder::stop(&dir, &id)?;
     for summary in store::list_conversations(&dir) {
         if summary.project_id.as_deref() == Some(id.as_str()) {
             if let Ok(mut c) = store::load_conversation(&dir, &summary.id) {
@@ -209,6 +212,66 @@ pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, S
         }
     }
     Ok(projects)
+}
+
+/// Where project `project_id` keeps its plain-text copy on this computer, if it does (R4.6).
+#[tauri::command]
+pub fn chat_project_folder(
+    app: AppHandle,
+    project_id: String,
+) -> Result<Option<crate::chat::project_folder::ProjectFolder>, String> {
+    Ok(crate::chat::project_folder::folder(
+        &config_dir(&app)?,
+        &project_id,
+    ))
+}
+
+/// "Save in a folder of my choice": the system picker, then the copy of the project's artifacts
+/// in the folder picked. The window asked the person to confirm first; it never sends a path.
+#[tauri::command]
+pub async fn chat_choose_project_folder(
+    app: AppHandle,
+    project_id: String,
+) -> Result<crate::chat::project_folder::FolderChoice, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(path) = crate::support::dialogs::pick_folder(
+        app.dialog()
+            .file()
+            .set_title("Choose a folder for the plain-text copy"),
+    )
+    .await?
+    else {
+        return Ok(crate::chat::project_folder::FolderChoice::Cancelled);
+    };
+    let folder = path.into_path().map_err(|e| e.to_string())?;
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::project_folder::choose(&dir, &project_id, &folder)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// Turns project `project_id`'s plain-text copy off; the files already there stay.
+#[tauri::command]
+pub fn chat_stop_project_folder(app: AppHandle, project_id: String) -> Result<(), String> {
+    crate::chat::project_folder::stop(&config_dir(&app)?, &project_id).map_err(String::from)
+}
+
+/// A folder for a project's sources, from the system picker; `None` when the person cancels.
+#[tauri::command]
+pub async fn chat_pick_source_folder(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(path) = crate::support::dialogs::pick_folder(
+        app.dialog().file().set_title("Choose a source folder"),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let folder = path.into_path().map_err(|e| e.to_string())?;
+    Ok(Some(folder.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]

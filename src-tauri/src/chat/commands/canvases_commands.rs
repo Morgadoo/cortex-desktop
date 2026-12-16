@@ -362,15 +362,20 @@ pub fn chat_list_canvases(app: AppHandle) -> Result<Vec<CanvasEntry>, String> {
         .collect())
 }
 
-/// Every artifact a person makes, newest change first: the Library's Artifacts gallery.
+/// Every artifact a person makes, newest change first: the Library's Artifacts gallery; with
+/// `project_id`, only that project's, for its Files tab (R4.6).
 #[tauri::command]
 pub async fn chat_gallery(
     app: AppHandle,
+    project_id: Option<String>,
 ) -> Result<Vec<crate::chat::gallery::GalleryItem>, String> {
     let dir = config_dir(&app)?;
-    tokio::task::spawn_blocking(move || crate::chat::gallery::list(&dir))
-        .await
-        .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || match project_id {
+        Some(project) => crate::chat::gallery::list_in(&dir, &project),
+        None => crate::chat::gallery::list(&dir),
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// What the gallery's miniatures of artifacts `ids` are drawn from: the start of each source,
