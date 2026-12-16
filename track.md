@@ -16,12 +16,12 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R3.3 barra lateral por repositório, R3.5 ambiente do worktree, R3.6 pontos de restauro** | branches `feat/<nome>` | Em implementação. |
+| ⏳ | **R3.10 agentes externos por tarefa, R3.11 artefactos da tarefa, R3.12 jornada e2e do pilar Código** | branches `feat/<nome>` | Em implementação. As ferramentas e2e (tauri-driver, WebKitWebDriver, selenium) estão instaladas no toolbox. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ Depois: R3.4 espaço do pilar Código, R3.8 PR/merge/limpeza, R3.9 quadro, R3.10 agentes externos, R3.11 artefactos da tarefa, R3.12 jornada e2e.
+1. ⏭️ Depois da R3: R4. Seguimentos da R3: o selo de modo ainda aparece no Chat (03 n.º 13); botão "enviar saída ao agente" para processos que o utilizador arranca; passos comuns de "parar o trabalho da tarefa" ainda duplicados entre arquivar e limpar; o quadro conta as alterações da última execução (edições à mão só aparecem depois da próxima).
 2. ⏭️ Artefactos de teste dos agentes ainda no armazém do dono ("Export check", "Relatório de teste", "Plano de viagem"…); apagar só com o acordo do dono, agora pela galeria.
 3. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 
@@ -81,6 +81,13 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | Funções públicas em `chat` de volta abaixo de 400 | PR #70 |
 | 2026-12-16 | R3.7 comentários por linha no diff, enviados ao agente | PR #71 |
 | 2026-12-16 | R3.2 repositórios e tarefas de código (worktree na pasta da app, um só comando) | PR #72 |
+| 2026-12-16 | R3.6 pontos de restauro da tarefa | PR #74 |
+| 2026-12-16 | R3.3 barra lateral por repositório, com estados e fila | PR #75 |
+| 2026-12-16 | R3.4 Código como espaço próprio; aprovações presas à sua conversa | PR #76 |
+| 2026-12-16 | R3.5 ambiente por tarefa (portas, `.env` fora do que o modelo lê), com revisão de segurança; correção da R3.6 (índice copiado mantém a hora) | PR #77 |
+| 2026-12-16 | R3.8 PR, CI, merge e limpeza segura a partir da tarefa | PR #78 |
+| 2026-12-16 | R3.9 quadro de tarefas por repositório | PR #79 |
+| 2026-12-16 | Arquivo OpenSpec de R3.3, R3.4, R3.5, R3.6, R3.8 e R3.9 (36 specs válidas) | este PR |
 
 ## Bloqueado ou à espera
 
