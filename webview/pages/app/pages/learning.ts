@@ -31,7 +31,9 @@ export function learningRows(): HTMLElement {
             h(
               'small',
               { class: 'muted' },
-              `Once a week, a background review looks for duplicates, contradictions, stale and sensitive facts, and leaves its proposals in an unread chat. Nothing changes until you answer there.${l.lastReview ? ` Last review: ${new Date(l.lastReview).toLocaleDateString()}.` : ''}`
+              h('span', {}, 'Once a week, a background review looks for duplicates, contradictions, stale and sensitive facts, and leaves its proposals in an unread chat. Nothing changes until you answer there.'),
+              // Its own sentence, so each is translated whole.
+              l.lastReview ? h('span', {}, ` Last review: ${new Date(l.lastReview).toLocaleDateString()}.`) : null
             )
           ),
           switchInput(l.reviewKnowledge, (v) => void change({ reviewKnowledge: v }))
@@ -57,7 +59,8 @@ export function learningRows(): HTMLElement {
             h(
               'small',
               { class: 'muted' },
-              `Once a day, the suites in the evals folder run on your default model, and you are told when a score drops. Each case costs a model call.${l.lastEvals ? ` Last run: ${new Date(l.lastEvals).toLocaleDateString()}.` : ''}`
+              h('span', {}, 'Once a day, the suites in the evals folder run on your default model, and you are told when a score drops. Each case costs a model call.'),
+              l.lastEvals ? h('span', {}, ` Last run: ${new Date(l.lastEvals).toLocaleDateString()}.`) : null
             )
           ),
           switchInput(l.nightlyEvals, (v) => void change({ nightlyEvals: v }))

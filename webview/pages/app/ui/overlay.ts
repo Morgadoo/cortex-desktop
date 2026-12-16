@@ -3,8 +3,12 @@ import { menuRoles } from './a11y';
 import { h } from './h';
 import { menuKey } from './menu-keys';
 
-/** What Tab can reach inside a dialog. */
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** What Tab can reach inside a dialog, as shown. */
+function focusables(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(
+    (el) => el.getClientRects().length > 0
+  );
+}
 
 let dialogIds = 0;
 /** The open popover's close, so the next one to open closes it properly. */
@@ -32,7 +36,7 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
     box.append(build(close));
     const heading = box.querySelector<HTMLElement>('h1, h2, h3');
     if (heading) {
-      heading.id ||= `dialog-title-${++dialogIds}`;
+      heading.id ||= ['dialog-title', ++dialogIds].join('-');
       box.setAttribute('aria-labelledby', heading.id);
     }
     backdrop.append(box);
@@ -41,13 +45,13 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
     });
     document.addEventListener('keydown', onKey);
     document.body.append(backdrop);
-    (box.querySelector<HTMLElement>('input, textarea, [autofocus]') ?? box.querySelector<HTMLElement>(FOCUSABLE))?.focus();
+    (box.querySelector<HTMLElement>('input, textarea, [autofocus]') ?? focusables(box)[0])?.focus();
   });
 }
 
 /** Tab from the last control goes to the first, Shift+Tab from the first to the last. */
 function trapTab(box: HTMLElement, e: KeyboardEvent) {
-  const controls = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+  const controls = focusables(box);
   if (!controls.length) return;
   const first = controls[0]!;
   const last = controls[controls.length - 1]!;

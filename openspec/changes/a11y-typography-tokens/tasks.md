@@ -19,11 +19,11 @@
 
 ## 4. Library fixes
 
-- [ ] 4.1 `pages/builtin-workflows.ts` and its test against `workflows.rs`; `pages/workflows.ts` (`no-translate` for the user's own, `plural()` steps, delete body); `pages/learning.ts` (last review/run sentences); `pages/knowledge.ts` ("Delete all" hidden with no memories) (design D7)
+- [x] 4.1 `pages/builtin-workflows.ts` and its test against `workflows.rs`; `pages/workflows.ts` (`no-translate` for the user's own, `plural()` steps, delete body); `pages/learning.ts` (last review/run sentences); `pages/knowledge.ts` ("Delete all" hidden with no memories) (design D7)
 
 ## 5. Translations
 
-- [ ] 5.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"); `npm run check:i18n` passes
+- [x] 5.1 Run `node scripts/ui-strings.mjs`; add the new strings to `src-tauri/i18n/{pt,es,fr,de,ar}.json` (European Portuguese with "tu"); `npm run check:i18n` passes
 
 ## 6. Verification in the app
 
