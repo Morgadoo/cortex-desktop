@@ -248,10 +248,10 @@ def _():
         assert current() == key, (key, current())
         got.append(f"{key}={q('main h1').text if heading else 'ok'}")
     # The pillar's list stays while Library or Connections is open; the Library's tabs reach each
-    # kind (R2.10), and its search looks across them.
+    # kind (R2.10) and the Artefactos gallery (R2.12), and its search looks across them.
     open_nav("library")
     time.sleep(1)
-    for tab in ["memories", "files", "instructions"]:
+    for tab in ["memories", "files", "instructions", "artifacts"]:
         js_click(f".library-tabs [data-tab='{tab}']", last=False)
         time.sleep(1.5)
         assert current() == "library", (tab, current())

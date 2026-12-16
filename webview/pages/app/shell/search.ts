@@ -95,7 +95,7 @@ export function openSearch() {
       { label: 'File libraries', icon: 'library', run: () => openLibrary('files') },
       { label: 'Workflows', icon: 'workflow', run: () => openLibrary('workflows') },
       { label: 'Scheduled', icon: 'clock', run: () => navigate({ kind: 'page', page: 'scheduled' }) },
-      { label: 'Apps', icon: 'apps', run: () => openLibrary('apps') },
+      { label: 'Artifacts', icon: 'grid', run: () => openLibrary('artifacts') },
       { label: 'Settings', icon: 'settings', keys: 'Ctrl+,', run: () => void openSettings() },
       { label: 'Search everything…', icon: 'search', keys: 'Ctrl+Shift+F', run: () => openSearchMode() },
       { label: 'Providers & models', icon: 'key', run: () => void openSettings('model', 'providers-and-api-keys') },

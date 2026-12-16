@@ -1,20 +1,20 @@
 /**
  * The Library page (Biblioteca, roadmap R2.10): every kind of knowledge outside a project on one
  * page, with counts, a search across kinds, an All tab of cards that say how to add each kind, the
- * Artefactos slot (Resources and Apps until R2.12's gallery) and Sources reserved for the Hub. Which
+ * Artefactos gallery (R2.12, `canvas/gallery.ts`) and Sources reserved for the Hub. Which
  * tabs show and what search finds are decided in `core/library.ts`; each kind's tab mounts that
  * kind's own page.
  */
 import { api } from '../core/api';
 import { invoke } from '../core/call';
-import { ARTIFACT_SECTIONS, countsOf, groupBySection, isReserved, libraryKey, openLibrary, searchLibrary, sectionDef, visibleTabs, type LibraryCounts, type LibraryItem, type LibrarySection, type LibraryTab } from '../core/library';
+import { ARTIFACT_SECTION, countsOf, groupBySection, isReserved, libraryKey, openLibrary, searchLibrary, sectionDef, visibleTabs, type LibraryCounts, type LibraryItem, type LibrarySection, type LibraryTab } from '../core/library';
 import { showAdvanced } from '../core/prefs';
 import { state } from '../core/state';
-import { ResourcesPage, type Output } from '../canvas/outputs';
+import { GalleryPage } from '../canvas/gallery';
+import { kindLabel, type GalleryItem } from '../canvas/gallery-model';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, emptyState, pageHeader } from '../ui/ui';
-import { AppsPage } from './apps';
 import { hasInstructions, instructionsPanel, openInstructions, toneLabel } from './instructions';
 import { KnowledgePage, knowledgeApi, newKnowledgePage } from './knowledge';
 import { createLibrary, LibrariesPage, listLibraries } from './libraries';
@@ -31,7 +31,7 @@ interface Section {
 /** Everything the Library holds, as search and counts see it. A store that fails counts as empty. */
 async function loadItems(): Promise<LibraryItem[]> {
   const safe = <T>(p: Promise<T[]>) => p.catch((): T[] => []);
-  const [memories, pages, libraries, skills, workflows, outputs, apps] = await Promise.all([
+  const [memories, pages, libraries, skills, workflows, artifacts] = await Promise.all([
     api
       .memories()
       .then((m) => m.items)
@@ -40,8 +40,7 @@ async function loadItems(): Promise<LibraryItem[]> {
     safe(listLibraries()),
     safe(api.skills()),
     safe(workflowsApi.list()),
-    safe(invoke<Output[]>('chat_outputs', { conversationId: null })),
-    safe(invoke<{ id: string; title: string }[]>('chat_list_apps')),
+    safe(invoke<GalleryItem[]>('chat_gallery')),
   ]);
   const i = state.instructions;
   const custom = i.custom.trim();
@@ -52,8 +51,7 @@ async function loadItems(): Promise<LibraryItem[]> {
     ...(hasInstructions(i) ? [{ section: 'instructions' as const, id: 'instructions', title: custom.split('\n')[0] || i.name || toneLabel(i.tone), detail: [i.name, toneLabel(i.tone), custom].join(' ') }] : []),
     ...skills.map((s): LibraryItem => ({ section: 'skills', id: s.name, title: s.name, detail: s.description })),
     ...workflows.map((w): LibraryItem => ({ section: 'workflows', id: w.id, title: w.name, detail: [w.description, ...w.steps].join(' ') })),
-    ...outputs.map((o): LibraryItem => ({ section: 'resources', id: `${o.conversationId}/${o.id}`, title: o.title, detail: o.kind })),
-    ...apps.map((a): LibraryItem => ({ section: 'apps', id: a.id, title: a.title, detail: '' })),
+    ...artifacts.map((a): LibraryItem => ({ section: 'artifacts', id: a.id, title: a.title, detail: [kindLabel(a.artifactType), a.excerpt].join(' ') })),
   ];
 }
 
@@ -123,8 +121,8 @@ export class LibraryPage {
         count,
         reserved ? h('span', { class: 'tab-soon' }, 'Coming soon') : null
       );
-      // The Artefactos slot and the reserved Sources start after a thin separator.
-      const first = t === ARTIFACT_SECTIONS.find((s) => tabs.includes(s)) || reserved;
+      // The Artefactos gallery and the reserved Sources start after a thin separator.
+      const first = t === ARTIFACT_SECTION || reserved;
       return first ? [h('span', { class: 'library-tabs-sep', 'aria-hidden': 'true' }), el] : [el];
     });
     clear(this.tabRow, buttons.flat());
@@ -177,10 +175,8 @@ export class LibraryPage {
         return new SkillsPage();
       case 'workflows':
         return new WorkflowsPage();
-      case 'resources':
-        return new ResourcesPage();
-      case 'apps':
-        return new AppsPage();
+      case 'artifacts':
+        return new GalleryPage(() => void this.load());
       case 'sources':
         return { el: this.overview() };
     }

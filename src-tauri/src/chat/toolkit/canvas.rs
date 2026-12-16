@@ -351,7 +351,9 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
     }
 }
 
-/// Every app canvas, newest first.
+/// Every app canvas, newest first. The Library's gallery (`toolkit/gallery.rs`) lists apps now;
+/// this stays for the canvas tests.
+#[cfg(test)]
 pub(in crate::chat) fn list_apps(config_dir: &Path) -> Vec<Canvas> {
     list_all(config_dir)
         .into_iter()

@@ -1,13 +1,13 @@
 /**
  * The Library (Biblioteca, roadmap R2.10, report 04 L3): the one page for knowledge outside a
- * project. Which sections it has, which tabs show in simple and advanced mode, what its search
+ * project, and the Artefactos gallery (R2.12). Which sections it has, which tabs show in simple and advanced mode, what its search
  * finds, and the one function every other module calls to open it. No DOM here, so the rules are
  * unit-tested; `pages/library.ts` draws what this module says.
  */
 import { navigate, type View } from './state';
 
-/** The Library's sections: the kinds of knowledge, the Artefactos slot, and Sources. */
-export type LibrarySection = 'memories' | 'pages' | 'files' | 'instructions' | 'skills' | 'workflows' | 'resources' | 'apps' | 'sources';
+/** The Library's sections: the kinds of knowledge, the Artefactos gallery, and Sources. */
+export type LibrarySection = 'memories' | 'pages' | 'files' | 'instructions' | 'skills' | 'workflows' | 'artifacts' | 'sources';
 
 /** A tab of the Library: All (one card per section) or a section. */
 export type LibraryTab = 'all' | LibrarySection;
@@ -79,22 +79,14 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'content',
     empty: { title: 'No workflows yet', body: 'Describe work you repeat and the assistant turns it into steps you run from the + menu.', action: 'New workflow' },
   },
-  // The Artefactos slot (ARTIFACT_SECTIONS): R2.12 replaces these two with one gallery.
+  // The Artefactos gallery (R2.12, report 09 §9.2), which replaced Resources and Apps.
   {
-    id: 'resources',
-    label: 'Resources',
-    icon: 'files',
-    description: 'Files, documents and images your chats made.',
-    level: 'content',
-    empty: { title: 'Nothing made yet', body: 'What the assistant makes in a chat, a document, an image, a file, is kept here. Ask for one in any chat.', action: null },
-  },
-  {
-    id: 'apps',
-    label: 'Apps',
-    icon: 'apps',
-    description: 'Small apps the assistant built for you.',
-    level: 'content',
-    empty: { title: 'No apps yet', body: 'Ask for one in any chat: “build me a pomodoro timer”.', action: null },
+    id: 'artifacts',
+    label: 'Artifacts',
+    icon: 'grid',
+    description: 'Documents, presentations, sheets, apps and images made in your chats.',
+    level: 'basic',
+    empty: { title: 'No artifacts yet', body: 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.', action: null },
   },
   {
     id: 'sources',
@@ -106,8 +98,8 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
   },
 ];
 
-/** The Artefactos slot: the sections the Artefactos gallery (R2.12) replaces, drawn together. */
-export const ARTIFACT_SECTIONS: readonly LibrarySection[] = ['resources', 'apps'];
+/** The Artefactos gallery's section, drawn after the kinds of knowledge, past a separator. */
+export const ARTIFACT_SECTION: LibrarySection = 'artifacts';
 
 export function sectionDef(id: LibrarySection): SectionDef {
   // Every LibrarySection is in LIBRARY_SECTIONS (tested).

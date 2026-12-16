@@ -407,4 +407,18 @@ mod tests {
         assert_eq!((a.version, a.hash.as_deref()), (1, None));
         assert!(a.provenance.is_none());
     }
+
+    #[test]
+    fn a_deleted_artifact_loses_its_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        track(d, "document", "a");
+        track(d, "document", "b");
+        untrack(d, "document", "a");
+        let ids: Vec<String> = artifacts(d, Some("document"))
+            .into_iter()
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(ids, ["b"]);
+    }
 }

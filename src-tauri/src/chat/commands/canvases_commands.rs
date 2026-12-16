@@ -362,9 +362,25 @@ pub fn chat_list_canvases(app: AppHandle) -> Result<Vec<CanvasEntry>, String> {
         .collect())
 }
 
+/// Every artifact a person makes, newest change first: the Library's Artifacts gallery.
 #[tauri::command]
-pub fn chat_list_apps(app: AppHandle) -> Result<Vec<crate::chat::canvas::Canvas>, String> {
-    Ok(crate::chat::canvas::list_apps(&config_dir(&app)?))
+pub async fn chat_gallery(
+    app: AppHandle,
+) -> Result<Vec<crate::chat::gallery::GalleryItem>, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::gallery::list(&dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Deletes an artifact with every version, after the person confirmed it in the gallery.
+#[tauri::command]
+pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::gallery::delete(&dir, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
 }
 
 /// Opens a local dev server's page in Cortex's browser window (the Terminal panel's preview).

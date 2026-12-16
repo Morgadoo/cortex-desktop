@@ -228,6 +228,7 @@ impl ArtifactStore {
         let folder = under(&self.artifacts_dir(), &rel);
         let manifest = folder.join(MANIFEST);
         let _one_writer = crate::file_lock::hold(&manifest);
+        let _blobs = self.blob_lock();
         self.put_version(&tree, &new.files)?;
         write_view(&folder, &new.files, self.sealed())?;
         settings_file::write_json(&manifest, self.storage(), &envelope)?;
@@ -240,6 +241,7 @@ impl ArtifactStore {
         let folder = self.folder(id).ok_or_else(|| not_found(id))?;
         let manifest = folder.join(MANIFEST);
         let _one_writer = crate::file_lock::hold(&manifest);
+        let _blobs = self.blob_lock();
         let mut envelope = read_manifest(&manifest)?;
         let tree = tree_of(&save.files)?;
         let retitled = match save.title {
@@ -302,6 +304,54 @@ impl ArtifactStore {
         Ok(envelope)
     }
 
+    /// Removes artifact `id`: its folder (manifest, the head's files, exports) and every blob
+    /// of its versions that no other artifact uses, so its content is no longer on the disk.
+    /// Only the person's confirmed action calls it (the gallery's Delete); no model tool does.
+    ///
+    /// Blobs are shared by hash, so the other artifacts' trees are read to keep theirs. When one
+    /// of them cannot be read the blobs stay: a blob kept by mistake costs space, one removed by
+    /// mistake loses another artifact's content.
+    pub fn delete(&self, id: &Uuid7) -> Result<(), StoreError> {
+        let folder = self.folder(id).ok_or_else(|| not_found(id))?;
+        let manifest = folder.join(MANIFEST);
+        let _one_writer = crate::file_lock::hold(&manifest);
+        // Held until the sweep ends, as `create` and `save` hold it from their first blob to
+        // their manifest: no blob written for a manifest not yet on disk is taken for unused.
+        let _blobs = self.blob_lock();
+        let envelope = read_manifest(&manifest)?;
+        let mut unused = std::collections::BTreeSet::new();
+        for version in &envelope.versions {
+            if let Ok(tree) = self.tree(version) {
+                unused.extend(tree.files().iter().map(|f| f.hash.clone()));
+            }
+            unused.insert(version.content_hash.clone());
+        }
+        std::fs::remove_dir_all(&folder).map_err(|e| StoreError::write(&folder, e))?;
+        for other in self.list() {
+            for version in &other.versions {
+                unused.remove(&version.content_hash);
+                match self.tree(version) {
+                    Ok(tree) => tree.files().iter().for_each(|f| {
+                        unused.remove(&f.hash);
+                    }),
+                    Err(e) => {
+                        log::warn!("blobs of a deleted artifact kept: {e}");
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        for hash in &unused {
+            blobs::remove(&self.root, hash);
+        }
+        Ok(())
+    }
+
+    /// The whole store's blobs, for a change that writes or removes them (see [`Self::delete`]).
+    fn blob_lock(&self) -> crate::file_lock::FileLock {
+        crate::file_lock::hold(&self.root.join("blobs"))
+    }
+
     /// The artifact's envelope.
     pub fn load(&self, id: &Uuid7) -> Result<Envelope, StoreError> {
         let folder = self.folder(id).ok_or_else(|| not_found(id))?;
@@ -358,6 +408,17 @@ impl ArtifactStore {
             .iter()
             .map(|f| Ok((f.path.clone(), blobs::read(&self.root, &f.hash)?)))
             .collect()
+    }
+
+    /// One file of `version`, read from its blob and checked against its hash; `None` when the
+    /// version has no file at `path`.
+    pub fn file(&self, version: &Version, path: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        self.tree(version)?
+            .files()
+            .iter()
+            .find(|f| f.path.as_str() == path)
+            .map(|f| blobs::read(&self.root, &f.hash))
+            .transpose()
     }
 
     /// Stores the blobs of a version: each file, then its tree, each only if not there yet.

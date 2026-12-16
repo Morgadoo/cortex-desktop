@@ -20,6 +20,26 @@ export function navConditions(): NavConditions {
   return { advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: codeSessionCount(state.conversations) };
 }
 
+/**
+ * A new chat for making an artifact (the gallery's Create menu): the canvas option, or image
+ * creation, on, and a first sentence in the message box for the user to finish. Set once the
+ * home view has attached the composer, which would otherwise bring back the home draft.
+ */
+export function newChatFor(starter: string, mode: 'canvas' | 'image') {
+  navigate({ kind: 'home' });
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (mode === 'image') composer.setImage(composer.image ?? { shape: 'square', count: 1, template: null });
+      else {
+        composer.useCanvas = true;
+        composer.renderChips();
+      }
+      composer.setText(starter);
+      composer.focus();
+    })
+  );
+}
+
 /** Opens a pillar's page; the sidebar then shows its list (`core/pillars.ts`). */
 export function openPillar(pillar: Pillar) {
   navigate(pillarView(pillar));
