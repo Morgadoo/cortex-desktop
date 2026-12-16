@@ -28,7 +28,7 @@ R2.11 (`artifact-store`) keeps every artifact in one sealed store with its envel
 
 ### Modified Capabilities
 
-- `shell/library` (added by `library-page`, not yet archived): the Library's tabs (Artifacts replaces Resources and Apps), what empty kinds say, which tabs simple mode shows (Artifacts always), and the Artefactos slot requirement, which becomes "Artifacts is one tab of the Library".
+- `shell/library` (R2.10 `library-page`, archived): the Library's tabs (Artifacts replaces Resources and Apps), what empty kinds say, which tabs simple mode shows (Artifacts always), and the Artefactos slot requirement, which becomes "Artifacts is one tab of the Library".
 
 ## Impact
 
