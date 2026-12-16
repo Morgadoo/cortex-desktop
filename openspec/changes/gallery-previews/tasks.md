@@ -2,8 +2,8 @@
 
 ## 1. Store: last opened
 
-- [ ] 1.1 `ArtifactStore::mark_opened` and `opened` in `cortex-store::artifacts`, `<root>/opened.json` written sealed through `blobs::write_atomically`; `delete` removes the entry (design D8)
-- [ ] 1.2 Tests in `artifacts/tests.rs`: `opening_is_recorded_and_forgotten_on_delete`; in `tests/artifact_store_sealed.rs`, the opened file is sealed and names no title
+- [x] 1.1 `ArtifactStore::mark_opened` and `opened` in `cortex-store::artifacts`, `<root>/opened.json` written sealed through `blobs::write_atomically`; `delete` removes the entry (design D8)
+- [x] 1.2 Tests in `artifacts/tests.rs`: `opening_is_recorded_and_forgotten_on_delete`; in `tests/artifact_store_sealed.rs`, the opened file is sealed and names no title
 
 ## 2. Sources, snapshots and commands
 
