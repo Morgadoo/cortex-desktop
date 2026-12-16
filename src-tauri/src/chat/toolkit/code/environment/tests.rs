@@ -159,7 +159,7 @@ fn cortex_json_is_validated() {
     std::fs::write(dir.path().join(CONFIG_FILE), " ".repeat(65 * 1024) + "{}").unwrap();
     assert!(read_config(dir.path()).is_err());
     std::fs::remove_file(dir.path().join(CONFIG_FILE)).unwrap();
-    assert_eq!(read_config(dir.path()), Ok(None));
+    assert!(matches!(read_config(dir.path()), Ok(None)));
     // The hash follows the content, not the spacing.
     let spaced = parse_config(&CONFIG.replace("  ", "      ")).unwrap();
     assert_eq!(config_hash(&config), config_hash(&spaced));

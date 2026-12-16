@@ -67,6 +67,15 @@ pub(in crate::chat::turn) fn scope_for(
     }
 }
 
+/// Where a session's code runs: the workbench when it is on, else the sandbox.
+pub(in crate::chat::turn) fn runtime(workbench: bool) -> Runtime {
+    if workbench {
+        Runtime::Workbench
+    } else {
+        Runtime::Sandbox
+    }
+}
+
 /// The folder a session's commands start in: its Code folder or worktree, when it has one the
 /// shell may use.
 pub(in crate::chat::turn) fn shell_folder(scope: &SessionScope) -> Option<&std::path::Path> {

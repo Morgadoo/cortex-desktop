@@ -457,22 +457,16 @@ fn turn_scope(
         .task_id
         .as_deref()
         .and_then(|id| state.tasks().iter().find(|t| t.id == id).cloned());
-    let runtime = if state.workbench_enabled() {
-        crate::tools::session_scope::Runtime::Workbench
-    } else {
-        crate::tools::session_scope::Runtime::Sandbox
-    };
     let hidden = host
         .config_dir()
-        .map(|dir| crate::chat::code::hidden_files(&dir, conversation))
-        .unwrap_or_default();
+        .map(|d| crate::chat::code::hidden_files(&d, conversation));
     crate::chat::scope::scope_for(
         conversation,
         agent,
         task.as_ref(),
         &state.code_folders(|| host.code_folders()),
-        runtime,
-        hidden,
+        crate::chat::scope::runtime(state.workbench_enabled()),
+        hidden.unwrap_or_default(),
     )
 }
 

@@ -130,11 +130,13 @@ pub struct TaskEnvironmentView {
 }
 
 /// `cortex.json`'s text as a configuration, or why it is refused (design D1).
-pub(super) fn parse_config(text: &str) -> Result<RepoConfig, String> {
-    let config: RepoConfig =
-        serde_json::from_str(text).map_err(|e| format!("it is not valid: {e}"))?;
+pub(super) fn parse_config(text: &str) -> Result<RepoConfig, ChatError> {
+    let config: RepoConfig = serde_json::from_str(text)
+        .map_err(|e| ChatError::Invalid(format!("it is not valid: {e}")))?;
     if config.setup.len() > MAX_SETUP {
-        return Err(format!("it has more than {MAX_SETUP} setup commands"));
+        return Err(ChatError::Invalid(format!(
+            "it has more than {MAX_SETUP} setup commands"
+        )));
     }
     let commands = config
         .setup
@@ -143,19 +145,23 @@ pub(super) fn parse_config(text: &str) -> Result<RepoConfig, String> {
         .chain(config.test.iter());
     for command in commands {
         if command.trim().is_empty() {
-            return Err("a command is empty".into());
+            return Err(ChatError::Invalid("a command is empty".into()));
         }
         if command.chars().count() > COMMAND_CHARS {
-            return Err(format!(
+            return Err(ChatError::Invalid(format!(
                 "a command is longer than {COMMAND_CHARS} characters"
-            ));
+            )));
         }
         if command.chars().any(char::is_control) {
-            return Err("a command holds a line break or another control character".into());
+            return Err(ChatError::Invalid(
+                "a command holds a line break or another control character".into(),
+            ));
         }
     }
     if config.ports.len() > MAX_PORTS {
-        return Err(format!("it asks for more than {MAX_PORTS} ports"));
+        return Err(ChatError::Invalid(format!(
+            "it asks for more than {MAX_PORTS} ports"
+        )));
     }
     let mut seen: Vec<String> = Vec::new();
     for name in &config.ports {
@@ -164,21 +170,27 @@ pub(super) fn parse_config(text: &str) -> Result<RepoConfig, String> {
             && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
             && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
         if !valid {
-            return Err(format!("the port name \"{name}\" is not a plain name"));
+            return Err(ChatError::Invalid(format!(
+                "the port name \"{name}\" is not a plain name"
+            )));
         }
         let upper = name.to_ascii_uppercase();
         if seen.contains(&upper) {
-            return Err(format!("the port name \"{name}\" is there twice"));
+            return Err(ChatError::Invalid(format!(
+                "the port name \"{name}\" is there twice"
+            )));
         }
         seen.push(upper);
     }
     if config.env.len() > MAX_ENV {
-        return Err(format!("it names more than {MAX_ENV} env files"));
+        return Err(ChatError::Invalid(format!(
+            "it names more than {MAX_ENV} env files"
+        )));
     }
     if let Some(bad) = config.env.iter().find(|p| !include::plain_relative(p)) {
-        return Err(format!(
+        return Err(ChatError::Invalid(format!(
             "the env file \"{bad}\" is not a plain path inside the repository"
-        ));
+        )));
     }
     Ok(config)
 }
@@ -195,18 +207,19 @@ pub(super) fn config_hash(config: &RepoConfig) -> String {
 
 /// The main checkout's `cortex.json`: none when absent, else the configuration or why it was
 /// refused.
-fn read_config(repo: &Path) -> Result<Option<RepoConfig>, String> {
+fn read_config(repo: &Path) -> Result<Option<RepoConfig>, ChatError> {
     let path = repo.join(CONFIG_FILE);
     let Ok(meta) = std::fs::symlink_metadata(&path) else {
         return Ok(None);
     };
     if !meta.file_type().is_file() {
-        return Err("it is not a plain file".into());
+        return Err(ChatError::Invalid("it is not a plain file".into()));
     }
     if meta.len() > CONFIG_BYTES {
-        return Err("it is larger than 64 KiB".into());
+        return Err(ChatError::Invalid("it is larger than 64 KiB".into()));
     }
-    let text = std::fs::read_to_string(&path).map_err(|_| "it is not UTF-8 text".to_string())?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|_| ChatError::Invalid("it is not UTF-8 text".into()))?;
     parse_config(&text).map(Some)
 }
 
@@ -227,7 +240,8 @@ pub(super) fn prepare(repo: &Path, worktree: &Path, files: &Path) -> TaskEnviron
     let repo = repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
     let (config, problem) = match read_config(&repo) {
         Ok(config) => (config, None),
-        Err(why) => (None, Some(format!("{CONFIG_FILE} was not used: {why}."))),
+        Err(ChatError::Invalid(why)) => (None, Some(format!("{CONFIG_FILE} was not used: {why}."))),
+        Err(e) => (None, Some(format!("{CONFIG_FILE} was not used: {e}."))),
     };
     let env = config.as_ref().map(|c| c.env.clone()).unwrap_or_default();
     let wanted = include::wanted(&repo, &include::read_rules(&repo), &env);
