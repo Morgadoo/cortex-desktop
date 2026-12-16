@@ -1,0 +1,263 @@
+/**
+ * A project's page (Projetos pillar, roadmap R4.1, report 08 §4.4, report 04 L2): its name, its
+ * instructions in sight and editable, New chat, and the tabs Notebook · Decisions · Files · Chats ·
+ * Memories. The tabs and their order are in `core/project-page.ts`; what each tab shows is a panel
+ * in `PANELS` below, so a later package fills a tab by replacing one entry (design D4 of
+ * `project-page`).
+ */
+import { api, type Project } from '../core/api';
+import { reported } from '../core/call';
+import { DEFAULT_PROJECT_TAB, nextTab, openProject, PROJECT_TABS, type ProjectTab } from '../core/project-page';
+import { changed, navigate, state } from '../core/state';
+import { composer } from '../chat/composer/index';
+import { clear, h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { button, emptyState, iconButton } from '../ui/ui';
+import { projectSettings } from './project-settings';
+import { chatsCount, chatsPanel, decisionsPanel, filesCount, filesPanel, memoriesCount, memoriesPanel, notebookPanel, type PanelContext, type ProjectPanel } from './project-panels';
+
+/** What each tab shows. R4.3 (Notebook), R4.4 (Decisions) and R4.6 (Files) replace their entry. */
+const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
+  notebook: notebookPanel,
+  decisions: decisionsPanel,
+  files: filesPanel,
+  chats: chatsPanel,
+  memories: memoriesPanel,
+};
+
+/** The counts the tab row shows before a tab is opened, read once when the page opens. */
+const COUNTS: Partial<Record<ProjectTab, (ctx: PanelContext) => Promise<number | null> | number | null>> = {
+  chats: chatsCount,
+  memories: memoriesCount,
+  files: filesCount,
+};
+
+export class ProjectHome {
+  readonly el = h('div', { class: 'page project-page' });
+  readonly key: string;
+  private head = h('header', { class: 'project-head' });
+  private tabRow = h('div', { class: 'project-tabs', role: 'tablist', 'aria-label': 'Project sections' });
+  private panelEl = h('div', { class: 'project-panel', role: 'tabpanel', tabindex: '0', id: 'project-panel' });
+  private panel: ProjectPanel | null = null;
+  private tab: ProjectTab | null = null;
+  private counts: Partial<Record<ProjectTab, number>> = {};
+  /** The instructions' text while they are being edited; null when they are not. */
+  private draft: string | null = null;
+  /** What the header and the tab row were drawn from, so a redraw for something else leaves them. */
+  private drawnHead = '';
+  private drawnTabs = '';
+  private readonly ctx: PanelContext;
+
+  constructor(private readonly id: string) {
+    this.key = `project:${id}`;
+    this.ctx = {
+      projectId: id,
+      project: () => this.project(),
+      setCount: (tab, n) => {
+        if (n === null) delete this.counts[tab];
+        else this.counts[tab] = n;
+        this.renderTabs();
+      },
+      newChat: () => this.newChat(),
+    };
+    this.tabRow.addEventListener('keydown', this.onTabKey);
+    this.el.append(this.head, this.tabRow, this.panelEl);
+    this.update();
+    void this.loadCounts();
+  }
+
+  private project(): Project | undefined {
+    return state.projects.find((p) => p.id === this.id);
+  }
+
+  /** The tab in the view, or the default one. */
+  private wantedTab(): ProjectTab {
+    const v = state.view;
+    return (v.kind === 'project' && v.tab) || DEFAULT_PROJECT_TAB;
+  }
+
+  update() {
+    const project = this.project();
+    if (!project) {
+      // Deleted elsewhere (another window, sync): nothing to show but the way back.
+      this.dispose();
+      this.drawnHead = '';
+      clear(
+        this.el,
+        emptyState(
+          'folder',
+          'This project no longer exists',
+          'It was deleted. Its chats are still in your history, outside any project.',
+          button({ variant: 'primary', label: 'Open Projects', onClick: () => navigate({ kind: 'page', page: 'projects' }) })
+        )
+      );
+      return;
+    }
+    if (!this.el.contains(this.head)) clear(this.el, this.head, this.tabRow, this.panelEl);
+    this.renderHead(project);
+    const tab = this.wantedTab();
+    if (tab !== this.tab) {
+      this.panel?.dispose?.();
+      this.tab = tab;
+      this.panel = PANELS[tab](this.ctx);
+      clear(this.panelEl, this.panel.el);
+      this.panelEl.setAttribute('aria-labelledby', tabId(tab));
+    } else this.panel?.update?.();
+    this.renderTabs();
+  }
+
+  dispose() {
+    this.panel?.dispose?.();
+    this.panel = null;
+    this.tab = null;
+  }
+
+  private async loadCounts() {
+    await Promise.all(
+      Object.entries(COUNTS).map(async ([tab, count]) => {
+        const n = await Promise.resolve(count(this.ctx)).catch(() => null);
+        // An open panel reports its own count, which is newer.
+        if (n !== null && tab !== this.tab) this.counts[tab as ProjectTab] = n;
+      })
+    );
+    this.renderTabs();
+  }
+
+  private newChat() {
+    navigate({ kind: 'home', projectId: this.id });
+    composer.setText('');
+    setTimeout(() => composer.focus());
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Header: name, actions, instructions
+
+  private renderHead(project: Project) {
+    const key = JSON.stringify([project.name, project.icon, project.instructions, this.draft !== null]);
+    if (key === this.drawnHead) return;
+    this.drawnHead = key;
+    const title = h(
+      'div',
+      { class: 'project-title' },
+      h('span', { class: 'project-title-icon', 'aria-hidden': 'true' }, project.icon ? project.icon : icon('folder', 22)),
+      h('h1', {}, project.name),
+      h(
+        'div',
+        { class: 'page-actions' },
+        iconButton({ icon: 'settings', title: 'Project settings', onClick: () => void projectSettings(this.id) }),
+        button({ variant: 'primary', icon: 'plus', label: 'New chat', onClick: () => this.newChat() })
+      )
+    );
+    clear(this.head, title, this.instructions(project));
+  }
+
+  private instructions(project: Project): HTMLElement {
+    const heading = h('h2', { class: 'project-instructions-heading', id: 'project-instructions-heading' }, 'Instructions');
+    const section = (...children: (HTMLElement | null)[]) => h('section', { class: 'project-instructions', 'aria-labelledby': 'project-instructions-heading' }, ...children);
+    if (this.draft !== null) {
+      const text = h('textarea', { class: 'input textarea', rows: 6, 'aria-labelledby': 'project-instructions-heading', placeholder: 'Context and rules for every chat in this project' });
+      text.value = this.draft;
+      text.addEventListener('input', () => (this.draft = text.value));
+      const cancel = () => {
+        this.draft = null;
+        this.drawnHead = '';
+        this.update();
+        this.head.querySelector<HTMLElement>('.project-instructions button')?.focus();
+      };
+      const save = async () => {
+        const current = this.project();
+        if (!current) return;
+        try {
+          state.projects = await reported(api.saveProject({ ...current, instructions: text.value }));
+        } catch {
+          return; // Already shown; the draft stays.
+        }
+        this.draft = null;
+        this.drawnHead = '';
+        changed();
+        this.head.querySelector<HTMLElement>('.project-instructions button')?.focus();
+      };
+      text.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          cancel();
+        } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          void save();
+        }
+      });
+      setTimeout(() => text.focus());
+      return section(
+        h('div', { class: 'project-instructions-top' }, heading),
+        text,
+        h('div', { class: 'project-instructions-actions' }, button({ variant: 'secondary', label: 'Cancel', onClick: cancel }), button({ variant: 'primary', label: 'Save', onClick: () => void save() }))
+      );
+    }
+    const edit = (label: string) => button({ variant: 'secondary', icon: 'edit', label, onClick: () => this.startEdit() });
+    if (!project.instructions.trim()) {
+      return section(
+        h('div', { class: 'project-instructions-top' }, heading),
+        h('p', { class: 'muted project-instructions-empty' }, 'No instructions yet. Say what every chat in this project should know: the goal, who it is for, the rules to follow.'),
+        h('div', { class: 'project-instructions-actions start' }, edit('Add instructions'))
+      );
+    }
+    return section(h('div', { class: 'project-instructions-top' }, heading, edit('Edit')), h('p', { class: 'project-instructions-text' }, project.instructions));
+  }
+
+  private startEdit() {
+    this.draft = this.project()?.instructions ?? '';
+    this.update();
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Tabs
+
+  private renderTabs() {
+    const selected = this.tab ?? this.wantedTab();
+    const key = JSON.stringify([selected, this.counts]);
+    if (key === this.drawnTabs) return;
+    this.drawnTabs = key;
+    // The row is drawn anew: the tab the keyboard was on keeps the focus.
+    const focused = this.tabRow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.tab : undefined;
+    clear(
+      this.tabRow,
+      PROJECT_TABS.map((t) => {
+        const active = t.id === selected;
+        const count = this.counts[t.id];
+        return h(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            id: tabId(t.id),
+            class: `tab${active ? ' active' : ''}`,
+            'aria-selected': String(active),
+            'aria-controls': 'project-panel',
+            tabindex: active ? '0' : '-1',
+            'data-tab': t.id,
+            on: { click: () => !active && openProject(this.id, t.id) },
+          },
+          icon(t.icon, 15),
+          h('span', {}, t.label),
+          count !== undefined ? h('span', { class: 'tab-count' }, String(count)) : null
+        );
+      })
+    );
+    if (focused) this.tabRow.querySelector<HTMLElement>(`[data-tab="${focused}"]`)?.focus();
+  }
+
+  /** ←/→ (wrapping), Home and End move the focus along the tabs; Enter or Space opens one. */
+  private onTabKey = (e: KeyboardEvent) => {
+    const tabs = [...this.tabRow.querySelectorAll<HTMLElement>('[role=tab]')];
+    const at = tabs.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    const next = nextTab(e.key, at, tabs.length);
+    if (next === null) return;
+    e.preventDefault();
+    tabs[next]?.focus();
+  };
+}
+
+function tabId(tab: ProjectTab): string {
+  return `project-tab-${tab}`;
+}

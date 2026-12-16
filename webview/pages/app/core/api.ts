@@ -174,7 +174,8 @@ export const api = {
   previewInstructions: (instructions: Instructions, model: string, prompt: string) => call<string>('chat_preview_instructions', { instructions, model, prompt }),
 
   memories: () => call<Memories>('chat_get_memories'),
-  addMemory: (text: string) => call<Memories>('chat_add_memory', { text }),
+  /** A fact the user typed: in project `projectId` only when given (its page's Memories tab). */
+  addMemory: (text: string, projectId: string | null = null) => call<Memories>('chat_add_memory', { text, projectId }),
   updateMemory: (id: string, text: string) => call<Memories>('chat_set_memory', { id, text }),
   deleteMemory: (id: string | null) => call<Memories>('chat_delete_memory', { id }),
   setMemoryEnabled: (enabled: boolean) => call<Memories>('chat_set_memory_enabled', { enabled }),

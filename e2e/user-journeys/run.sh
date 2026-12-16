@@ -14,13 +14,17 @@
 #               their statuses in the sidebar and on the board, approvals, a restore point, review,
 #               PR, merge and cleanup (through a fake `gh`), and archiving
 #   code-offline  the same without a model: the journey writes the tasks' changes itself
+#   projects    the project page (R4.1), no model: creating a project opens it, its tabs by click
+#               and keyboard, Back and Forward over tabs, instructions saved, a project fact, the
+#               Chats tab against a seeded profile
 #
-#   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh [checklist|multitask|adapt|perf|code|code-offline|all]
+#   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh [checklist|multitask|adapt|perf|code|code-offline|projects|all]
 #   e2e/user-journeys/run.sh perf
 #   e2e/user-journeys/run.sh code-offline
+#   e2e/user-journeys/run.sh projects
 #
 # CORTEX_TEST_PROVIDERS is a chat/providers.json naming the model to use (its defaultModel); the
-# key goes in the provider's usual environment variable. `perf` and `code-offline` need neither.
+# key goes in the provider's usual environment variable. `perf`, `code-offline` and `projects` need neither.
 # Each run starts from an empty profile in a temporary folder; screenshots and results go to $OUT
 # (default: e2e/user-journeys/out). CORTEX_DRIVER_PORT (default 4444) is tauri-driver's port; the
 # native driver takes the next one.
@@ -33,7 +37,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 which="${1:-all}"
-if [ "$which" != perf ] && [ "$which" != code-offline ]; then
+if [ "$which" != perf ] && [ "$which" != code-offline ] && [ "$which" != projects ]; then
     : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}"
 fi
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -117,5 +121,11 @@ for variant in code code-offline; do
         stop_driver
     fi
 done
+if [ "$which" = projects ] || [ "$which" = all ]; then
+    profile
+    start_driver
+    python3 "$here/projects.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver
+fi
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi
 exit $status

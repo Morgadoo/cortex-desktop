@@ -112,9 +112,30 @@ pub(crate) fn save(config_dir: &Path, memories: &Memories) -> Result<(), ChatErr
         .map_err(ChatError::Invalid)
 }
 
-/// Adds a memory, or returns the existing one when the same fact is already known.
+/// Adds a memory, or returns the existing one when the same fact is already known. The app adds
+/// through [`add_in_project`] (the user) or [`add_filed`] (the assistant); tests use this short form.
+#[cfg(test)]
 pub fn add(memories: &mut Memories, text: &str, source: &str) -> Result<Memory, ChatError> {
     add_filed(memories, text, source, Filing::default())
+}
+
+/// The scope of a fact that applies only in the chats of project `id`.
+pub fn project_scope(id: &str) -> String {
+    format!("project:{id}")
+}
+
+/// Adds a fact the user typed: in project `project` only (its page's Memories tab), or everywhere
+/// (the Library's Memories) when `None`.
+pub fn add_in_project(
+    memories: &mut Memories,
+    text: &str,
+    project: Option<&str>,
+) -> Result<Memory, ChatError> {
+    let filing = Filing {
+        scope: project.filter(|p| !p.is_empty()).map(project_scope),
+        ..Filing::default()
+    };
+    add_filed(memories, text, "user", filing)
 }
 
 /// Adds a memory with its category, importance and confidence.
@@ -506,6 +527,22 @@ mod tests {
         assert_eq!(resolve(&m, &fact.id[..8]).unwrap().id, fact.id);
         m.enabled = false;
         assert!(prompt_for(&m, "", None, None).is_none());
+    }
+
+    #[test]
+    fn a_fact_added_in_a_project_applies_there_only() {
+        let mut m = Memories::default();
+        let scoped = add_in_project(&mut m, "We travel in May", Some("trip")).unwrap();
+        assert_eq!(scoped.scope.as_deref(), Some("project:trip"));
+        assert_eq!(scoped.source, "user");
+        assert!(applies(&scoped, Some("trip"), None));
+        assert!(!applies(&scoped, Some("work"), None));
+        assert!(!applies(&scoped, None, None));
+        let global = add_in_project(&mut m, "Lives in Porto", None).unwrap();
+        assert_eq!(global.scope, None);
+        let empty = add_in_project(&mut m, "Likes tea", Some("")).unwrap();
+        assert_eq!(empty.scope, None, "an empty project id is no project");
+        assert!(add_in_project(&mut m, "  ", Some("trip")).is_err());
     }
 
     #[test]

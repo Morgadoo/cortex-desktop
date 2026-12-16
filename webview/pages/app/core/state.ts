@@ -5,6 +5,7 @@ import { perfFrame } from './perf';
 import { choice, flag } from './prefs';
 import type { ConnectionGroup } from './connections';
 import type { LibraryTab } from './library';
+import type { ProjectTab } from './project-page';
 import { pillarOf, type Pillar } from './pillars';
 import type { CodeTask, Repo, TaskActivity } from './generated/ipc';
 
@@ -19,6 +20,8 @@ export type View =
   | { kind: 'compare'; prompt: string; columns: { id: string; model: string }[] }
   // A repository's task board (`pages/repo-board.ts`).
   | { kind: 'board'; repoId: string }
+  // A project's page at one of its tabs (`pages/project-home.ts`, `core/project-page.ts`).
+  | { kind: 'project'; id: string; tab?: ProjectTab }
   // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` by the
   // Library only: the tab it opens at.
   | { kind: 'page'; page: Page; group?: ConnectionGroup; tab?: LibraryTab };

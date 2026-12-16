@@ -49,6 +49,7 @@ import type { CodeTaskStatus } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
 import { RepoBoardPage } from '../pages/repo-board';
+import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
 
 interface View {
@@ -77,6 +78,8 @@ function viewKey(): string {
   if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : v.page === 'library' ? libraryKey(v.tab) : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
   if (v.kind === 'board') return `board:${v.repoId}`;
+  // Without the tab: switching tabs updates the page, which keeps its header and an edit in progress.
+  if (v.kind === 'project') return `project:${v.id}`;
   return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${v.code ? 'code' : ''}`;
 }
 
@@ -120,6 +123,8 @@ function renderMain() {
     view = new AgentPage(v.id, (agentId) => navigate({ kind: 'home', agentId }));
   } else if (v.kind === 'board') {
     view = new RepoBoardPage(v.repoId);
+  } else if (v.kind === 'project') {
+    view = new ProjectHome(v.id);
   } else {
     const home = new HomeView(v.projectId ?? null, v.agentId ?? null, v.code ?? false);
     viewCache.home = home;

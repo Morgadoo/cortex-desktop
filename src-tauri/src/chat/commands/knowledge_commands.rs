@@ -260,10 +260,11 @@ pub fn chat_get_memories(app: AppHandle) -> Result<crate::chat::memory::Memories
 pub fn chat_add_memory(
     app: AppHandle,
     text: String,
+    project_id: Option<String>,
 ) -> Result<crate::chat::memory::Memories, String> {
     let dir = config_dir(&app)?;
     let mut memories = crate::chat::memory::load(&dir);
-    crate::chat::memory::add(&mut memories, &text, "user")?;
+    crate::chat::memory::add_in_project(&mut memories, &text, project_id.as_deref())?;
     crate::chat::memory::save(&dir, &memories)?;
     Ok(memories)
 }

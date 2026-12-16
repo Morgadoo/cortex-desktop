@@ -95,6 +95,8 @@ export function pillarOf(view: View, chats: readonly ChatPlace[]): Pillar | null
       return 'agents';
     case 'board':
       return 'code';
+    case 'project':
+      return 'projects';
     case 'compare':
       return 'chat';
     case 'page':

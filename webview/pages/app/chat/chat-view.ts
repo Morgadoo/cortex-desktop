@@ -30,7 +30,8 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { popover, toast } from '../ui/overlay';
-import { changed, navigate, state } from '../core/state';
+import { changed, state } from '../core/state';
+import { openProject } from '../core/project-page';
 import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
 import { showContext } from './chat-settings';
@@ -341,7 +342,7 @@ export class ChatView {
         'div',
         { class: 'crumbs' },
         temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
-        project ? h('button', { class: 'crumb', on: { click: () => navigate({ kind: 'home', projectId: project.id }) } }, icon('folder', 15), project.name) : null,
+        project ? h('button', { class: 'crumb', on: { click: () => openProject(project.id) } }, icon('folder', 15), project.name) : null,
         project ? h('span', { class: 'crumb-sep' }, '/') : null,
         titleBtn
       ),

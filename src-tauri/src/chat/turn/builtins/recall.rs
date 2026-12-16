@@ -23,7 +23,7 @@ pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
     let scope = match str_arg("scope").as_str() {
         "project" => Some(str_arg("_project"))
             .filter(|p| !p.is_empty())
-            .map(|p| format!("project:{p}")),
+            .map(|p| memory::project_scope(&p)),
         "agent" => Some(str_arg("_agent"))
             .filter(|a| !a.is_empty())
             .map(|a| format!("agent:{a}")),

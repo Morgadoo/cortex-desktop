@@ -19,6 +19,7 @@ settings/appearance-settings.css
 ui/t3-code-control.css
 chat/versions-read-aloud.css
 pages/knowledge-pages.css
+pages/project-page.css
 canvas/sheets.css
 settings/audio-settings.css
 shell/search-context-view.css
