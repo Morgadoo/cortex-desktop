@@ -156,7 +156,7 @@ As velocidades locais do relatório são estimativas; não foram medidas neste P
 
 - Um **artefacto** é um produto de trabalho que fica: tem identidade, tipo, versões, origem e um visualizador.
 - São **15 tipos** numa lista fechada, em três vagas. Os quadros brancos e o 3D/CAD estão na segunda.
-- Todos partilham o mesmo envelope (`artefacto.json`). É isso que permite centralizar, partilhar e transformar um tipo noutro sem perder a origem.
+- Todos partilham o mesmo envelope (`artifact.json`). É isso que permite centralizar, partilhar e transformar um tipo noutro sem perder a origem.
 - A fonte é sempre um formato aberto (Markdown, CSV, Marp, Mermaid, OpenSCAD). Word, PowerPoint, Excel, PDF, STL e 3MF servem para importar e exportar.
 - **O mercado em 2026:** a OpenAI e a Anthropic deixaram o canvas genérico e passaram a tipos com editor próprio. Nenhum concorrente visto é local, usa formatos abertos como fonte ou publica o seu esquema.
 
