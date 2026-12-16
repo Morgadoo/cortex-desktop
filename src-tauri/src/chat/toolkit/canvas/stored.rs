@@ -63,7 +63,12 @@ fn author_of(actor: &Actor) -> String {
 
 /// A media type the envelope accepts, from a file name (`mime` without its parameters).
 fn media_type(path: &str) -> MediaType {
-    let essence = mime(path).split(';').next().unwrap_or_default();
+    // `mime` serves Markdown to the app frame as plain text; the manifest names what it is.
+    let essence = if path.ends_with(".md") {
+        "text/markdown"
+    } else {
+        mime(path).split(';').next().unwrap_or_default()
+    };
     MediaType::try_from(essence)
         .or_else(|_| MediaType::try_from("application/octet-stream"))
         .expect("a valid media type")

@@ -21,12 +21,12 @@
 
 ## 4. Translations
 
-- [ ] 4.1 No new user-facing string is added (errors reuse the existing wording); confirm with `node scripts/ui-strings.mjs` and `npm run check:i18n`
+- [x] 4.1 No new user-facing string is added (errors reuse the existing wording); confirm with `node scripts/ui-strings.mjs` and `npm run check:i18n`
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On the test display with a cheap model: create a document in a new chat, ask to change one word (targeted edit), restart the app, open the canvas history and see two versions; look at `chat/artifact-store/` on disk (layout, sealed or not as the owner's setting says); delete the test chat through the UI
+- [x] 5.1 On the test display with a cheap model: create a document in a new chat, ask to change one word (targeted edit), restart the app, open the canvas history and see two versions; look at `chat/artifact-store/` on disk (layout, sealed or not as the owner's setting says); delete the test chat through the UI
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`) and `bash scripts/openspec.sh validate artifact-store --strict`; all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri` `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`) and `bash scripts/openspec.sh validate artifact-store --strict`; all pass

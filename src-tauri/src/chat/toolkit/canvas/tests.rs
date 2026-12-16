@@ -377,6 +377,7 @@ fn an_edit_is_one_version_in_the_store() {
     let before = stored(dir.path(), &c.id);
     assert_eq!(before.artifact_type, ArtifactType::Document);
     assert_eq!(before.source.path.as_str(), "source/document.md");
+    assert_eq!(before.source.media_type.as_str(), "text/markdown");
     assert_eq!(
         before
             .provenance
