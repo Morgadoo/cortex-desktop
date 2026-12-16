@@ -18,7 +18,7 @@
 
 ## 4. Translations
 
-- [ ] 4.1 Run `node scripts/ui-strings.mjs`; translate new strings in `src-tauri/i18n/{pt,es,fr,de,ar}.json`; drop catalog keys no longer used from the translations; `npm run check:i18n` passes
+- [x] 4.1 Run `node scripts/ui-strings.mjs`; translate new strings in `src-tauri/i18n/{pt,es,fr,de,ar}.json`; drop catalog keys no longer used from the translations; `npm run check:i18n` passes
 
 ## 5. Screenshots
 
