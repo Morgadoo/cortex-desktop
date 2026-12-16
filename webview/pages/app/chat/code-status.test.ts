@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activityOf, applyTaskStatus, badge, groupCodeList } from './code-status';
-import type { CodeTask, Repo, TaskActivity } from '../core/generated/ipc';
+import type { CodeTask, Repo, TaskActivity, TaskPr } from '../core/generated/ipc';
 import { state } from '../core/state';
 
 // `changed()` redraws on the next frame; there is no frame here.
@@ -28,6 +28,8 @@ function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTas
     snapshot: null,
     lastRun: null,
     environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none' },
+    pr: null,
+    merged: null,
     createdAt: `2026-12-1${id.length}T00:00:00Z`,
     updatedAt: '2026-12-16T00:00:00Z',
     ...over,
@@ -120,4 +122,35 @@ test('a status event changes the task badge, and an unknown task asks for a relo
   applyTaskStatus({ taskId: 'a', activity: { kind: 'toReview' } });
   assert.equal(label(), 'To review');
   assert.equal(applyTaskStatus({ taskId: 'new', activity: { kind: 'running' } }), true);
+});
+
+test('pull requests, merges and orphans have their badges, from events or the record', () => {
+  const cases: [TaskActivity, string, string][] = [
+    [{ kind: 'prOpen', ci: 'none' }, 'PR open', 'pr'],
+    [{ kind: 'prOpen', ci: 'running' }, 'CI running', 'queued'],
+    [{ kind: 'prOpen', ci: 'failing' }, 'CI failing', 'needs'],
+    [{ kind: 'prOpen', ci: 'passing' }, 'CI passed', 'review'],
+    [{ kind: 'merged' }, 'Merged', 'merged'],
+    [{ kind: 'orphan' }, 'Orphaned', 'needs'],
+  ];
+  for (const [activity, label, tone] of cases) assert.deepEqual([badge(activity).label, badge(activity).tone], [label, tone]);
+  const none = new Map<string, TaskActivity>();
+  const pr: TaskPr = { forge: 'github', number: 4, url: '', title: '', state: 'open', checks: [], ci: 'failing', head: null, checkedAt: '' };
+  const changes = { lastRun: { end: 'changes', at: '' } } as const;
+  // An open PR says more than "to review"; a failed run says more than the PR.
+  assert.deepEqual(activityOf(task('a', 'r', { ...changes, pr }), none), { kind: 'prOpen', ci: 'failing' });
+  assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'failed', at: '' }, pr }), none), { kind: 'needsYou', reason: 'failed' });
+  assert.deepEqual(activityOf(task('a', 'r', { ...changes, pr: { ...pr, state: 'closed' } }), none), { kind: 'toReview' });
+  const merged = { at: '', via: 'local', commit: 'c', into: 'main', result: null } as const;
+  assert.deepEqual(activityOf(task('a', 'r', { pr, merged }), none), { kind: 'merged' });
+  assert.deepEqual(activityOf(task('a', 'r', { state: 'orphan', merged }), none), { kind: 'orphan' });
+  // An orphan is listed with the active tasks: it needs the user.
+  assert.deepEqual(
+    groupCodeList([repo('r')], [task('o', 'r', { state: 'orphan' })], []).groups[0]!.active.map((t) => t.id),
+    ['o']
+  );
+  // Its record changed with these statuses: the caller reloads the tasks.
+  state.codeTasks = [task('a', 'r1')];
+  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'prOpen', ci: 'running' } }), true);
+  assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'running' } }), false);
 });

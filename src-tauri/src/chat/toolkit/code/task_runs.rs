@@ -13,7 +13,7 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::{git, CodeTask, TaskState};
+use super::{git, CiState, CodeTask, PrState, TaskState};
 use crate::chat::events::ChatEvent;
 use crate::support::settings_file::SettingsFile;
 
@@ -47,6 +47,13 @@ pub enum TaskActivity {
     Idle,
     /// "Arquivada".
     Archived,
+    /// Its pull request is open: "PR aberto", or by its CI "CI a correr", "CI a falhar",
+    /// "CI passou".
+    PrOpen { ci: CiState },
+    /// Its branch is merged and the task waits to be cleaned up: "Integrada".
+    Merged,
+    /// Its worktree vanished outside the app: "Órfã".
+    Orphan,
 }
 
 /// A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
@@ -78,17 +85,34 @@ pub struct LastRun {
     pub at: DateTime<Utc>,
 }
 
-/// The status of a task none of whose turns is queued or running.
+/// The status of a task none of whose turns is queued or running: where it is in its life
+/// first, then a failed run (it needs the user), then its open pull request, then how its last
+/// run ended.
 pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
-    if task.state == TaskState::Archived {
-        return TaskActivity::Archived;
+    match task.state {
+        TaskState::Archived => return TaskActivity::Archived,
+        TaskState::Orphan => return TaskActivity::Orphan,
+        TaskState::Active => {}
     }
-    match task.last_run.map(|r| r.end) {
-        Some(RunEnd::Changes) => TaskActivity::ToReview,
-        Some(RunEnd::Failed) => TaskActivity::NeedsYou {
+    if task.merged.is_some() {
+        return TaskActivity::Merged;
+    }
+    let end = task.last_run.map(|r| r.end);
+    if end == Some(RunEnd::Failed) {
+        return TaskActivity::NeedsYou {
             reason: Waiting::Failed,
-        },
-        Some(RunEnd::NoChanges) | None => TaskActivity::Idle,
+        };
+    }
+    if let Some(pr) = task
+        .pr
+        .as_ref()
+        .filter(|pr| matches!(pr.state, PrState::Open | PrState::Draft))
+    {
+        return TaskActivity::PrOpen { ci: pr.ci };
+    }
+    match end {
+        Some(RunEnd::Changes) => TaskActivity::ToReview,
+        _ => TaskActivity::Idle,
     }
 }
 

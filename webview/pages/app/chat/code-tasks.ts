@@ -14,6 +14,7 @@ import { plural } from '../core/plural';
 import { changed, navigate, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { setCodeTasks, taskBadge } from './code-status';
+import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
 
 /** The folder's last name, as a list shows it. */
@@ -118,12 +119,14 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
-  const active = tasks.filter((t) => t.state === 'active');
+  // Orphans are listed with the active tasks: they need the user.
+  const active = tasks.filter((t) => t.state !== 'archived');
+  const working = tasks.filter((t) => t.state === 'active');
   const archived = tasks.filter((t) => t.state === 'archived');
   const remove = async () => {
-    if (active.length) {
+    if (working.length) {
       toast(
-        plural(active.length, {
+        plural(working.length, {
           one: 'This repository has one active task. Archive it first.',
           other: 'This repository has {0} active tasks. Archive them first.',
         }),
@@ -182,33 +185,55 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
     taskBadge(task)
   );
   open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
-  const action =
-    task.state === 'active'
-      ? button({
-          size: 'sm',
-          variant: 'subtle',
-          icon: 'archive',
-          label: 'Archive',
-          onClick: async () => {
-            if (await archiveTask(task)) await refresh();
-          },
-        })
-      : button({
-          size: 'sm',
-          variant: 'subtle',
-          icon: 'undo',
-          label: 'Restore',
-          onClick: async () => {
-            try {
-              await call<CodeTask>('chat_task_restore', { taskId: task.id });
-              toast('Task restored in its worktree.');
-              await refresh();
-            } catch {
-              // Already shown.
-            }
-          },
-        });
-  return h('div', { class: `code-task ${task.state}` }, open, action);
+  const restore = button({
+    size: 'sm',
+    variant: 'subtle',
+    icon: 'undo',
+    label: 'Restore',
+    onClick: async () => {
+      try {
+        await call<CodeTask>('chat_task_restore', { taskId: task.id });
+        toast('Task restored in its worktree.');
+        await refresh();
+      } catch {
+        // Already shown.
+      }
+    },
+  });
+  const archive = button({
+    size: 'sm',
+    variant: 'subtle',
+    icon: 'archive',
+    label: 'Archive',
+    onClick: async () => {
+      if (await archiveTask(task)) await refresh();
+    },
+  });
+  const cleanUp = button({
+    size: 'sm',
+    variant: 'primary',
+    icon: 'archive',
+    label: 'Clean up',
+    title: 'Remove its worktree, and its branch once everything on it is merged',
+    onClick: async () => {
+      if (await cleanupTask(task)) await refresh();
+    },
+  });
+  const forget = button({
+    size: 'sm',
+    variant: 'subtle',
+    icon: 'trash',
+    label: 'Forget',
+    onClick: async () => {
+      const body = `Its worktree is gone. The task leaves the list; the branch ${task.branch} and its chats stay.`;
+      const ok = await confirmDialog('Forget this task?', [body], 'Forget');
+      if (!ok) return;
+      await call('chat_task_forget', { taskId: task.id }).catch(shown);
+      await refresh();
+    },
+  });
+  const actions = task.state === 'orphan' ? [restore, forget] : task.state === 'archived' ? [restore] : task.merged ? [cleanUp, archive] : [archive];
+  return h('div', { class: `code-task ${task.state}` }, open, actions);
 }
 
 /** Adds the repository at `dir`, a folder approved or just picked; the backend checks which. */

@@ -127,6 +127,22 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-code-task-commands"
+description = "Code tasks from their pull request to their cleanup (R3.8) (src/chat/commands/code_task_commands.rs)"
+commands.allow = [
+  "chat_task_ci_failures",
+  "chat_task_cleanup",
+  "chat_task_forget",
+  "chat_task_merge",
+  "chat_task_pr_draft",
+  "chat_task_pr_open",
+  "chat_task_pr_refresh",
+  "chat_task_push",
+  "chat_task_reconcile",
+  "chat_task_unpushed",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-conversations-commands"
 description = "Conversations (src/chat/commands/conversations_commands.rs)"
 commands.allow = [

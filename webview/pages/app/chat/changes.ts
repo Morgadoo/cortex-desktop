@@ -13,6 +13,7 @@ import { sentence } from '../core/i18n';
 import type { ChangesMode, CodeTask } from '../core/generated/ipc';
 import { reviewBar, reviewDiff, reviewStore } from './review-diff';
 import { archiveTask } from './code-tasks';
+import { taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 
 /** Unified or Split, remembered for next time. */
@@ -180,6 +181,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       const changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, task: null }) as Changes);
       task = changes.task;
       modeSwitch.hidden = removeBtn.hidden = !task;
+      showPr();
       title.textContent = !changes.branch ? folder : mode === 'branch' && task ? `${folder} · ${changes.branch} · since ${task.baseCommit.slice(0, 7)}` : `${folder} · ${changes.branch}`;
       if (!changes.git) {
         clear(list);
@@ -310,6 +312,19 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         removeBtn.removeAttribute('disabled');
       }
     };
+    // A task's own PR bar (R3.8): its PR, CI, merge and cleanup. Other Code chats keep the
+    // branch's PR as gh or glab reports it, and the button below.
+    let taskBar: HTMLElement | null = null;
+    const showPr = () => {
+      if (!task) return void loadPr();
+      pullRequest.hidden = true;
+      if (taskBar) return;
+      taskBar = taskPrBar(task, (removed) => {
+        close();
+        if (removed) onRemoved?.();
+      });
+      clear(prBar, taskBar);
+    };
     // Push the session's branch and open a pull request: gh or glab when installed, else the host's page.
     const pullRequest = h('button', { class: 'btn btn-secondary btn-sm' }, icon('share', 14), 'Pull request');
     pullRequest.addEventListener('click', async () => {
@@ -355,9 +370,10 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         )
       );
     };
-    refresh.addEventListener('click', () => void loadPr());
+    refresh.addEventListener('click', () => {
+      if (!task) void loadPr();
+    });
     void load();
-    void loadPr();
     return h(
       'div',
       { class: 'changes-modal' },

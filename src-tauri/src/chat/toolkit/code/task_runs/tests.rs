@@ -61,6 +61,8 @@ fn task(state: TaskState, last_run: Option<RunEnd>) -> CodeTask {
         snapshot: None,
         last_run: last_run.map(|end| LastRun { end, at: now }),
         environment: Default::default(),
+        pr: None,
+        merged: None,
         created_at: now,
         updated_at: now,
     }
@@ -249,6 +251,75 @@ fn statuses_keep_their_wire_shape() {
     value.as_object_mut().unwrap().remove("lastRun");
     let read: CodeTask = serde_json::from_value(value).unwrap();
     assert_eq!(read.last_run, None);
+}
+
+/// A task with a PR in `state` whose CI is `ci`.
+fn with_pr(mut t: CodeTask, state: super::super::PrState, ci: CiState) -> CodeTask {
+    t.pr = Some(super::super::TaskPr {
+        forge: super::super::Forge::Github,
+        number: 3,
+        url: String::new(),
+        title: String::new(),
+        state,
+        checks: Vec::new(),
+        ci,
+        head: None,
+        checked_at: Utc::now(),
+    });
+    t
+}
+
+#[test]
+fn pull_requests_merges_and_orphans_rest_in_order() {
+    use super::super::{MergeVia, Merged, PrState};
+    let open = with_pr(
+        task(TaskState::Active, Some(RunEnd::Changes)),
+        PrState::Open,
+        CiState::Failing,
+    );
+    // An open PR says more than "to review".
+    assert_eq!(
+        resting(&open),
+        TaskActivity::PrOpen {
+            ci: CiState::Failing
+        }
+    );
+    // A failed run needs the user first.
+    let failed = with_pr(
+        task(TaskState::Active, Some(RunEnd::Failed)),
+        PrState::Draft,
+        CiState::Running,
+    );
+    assert!(matches!(resting(&failed), TaskActivity::NeedsYou { .. }));
+    // A closed PR is no longer the task's status.
+    let closed = with_pr(
+        task(TaskState::Active, Some(RunEnd::Changes)),
+        PrState::Closed,
+        CiState::None,
+    );
+    assert_eq!(resting(&closed), TaskActivity::ToReview);
+    let mut merged = open.clone();
+    merged.merged = Some(Merged {
+        at: Utc::now(),
+        via: MergeVia::Forge,
+        commit: "abc".into(),
+        into: "main".into(),
+        result: None,
+    });
+    assert_eq!(resting(&merged), TaskActivity::Merged);
+    merged.state = TaskState::Archived;
+    assert_eq!(resting(&merged), TaskActivity::Archived);
+    assert_eq!(
+        resting(&task(TaskState::Orphan, Some(RunEnd::Changes))),
+        TaskActivity::Orphan
+    );
+    assert_eq!(
+        serde_json::to_value(TaskActivity::PrOpen {
+            ci: CiState::Passing
+        })
+        .unwrap(),
+        serde_json::json!({"kind": "prOpen", "ci": "passing"})
+    );
 }
 
 #[test]

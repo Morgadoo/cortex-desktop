@@ -43,8 +43,8 @@ pub struct Repo {
     pub approved_config: Option<String>,
 }
 
-/// Where a task is in its life. What it is doing (running, waiting, to review) is its status
-/// ([`super::TaskActivity`]); R3.8 adds the states of its pull request and a worktree gone missing.
+/// Where a task is in its life. What it is doing (running, waiting, to review, its pull request)
+/// is its status ([`super::TaskActivity`]).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
@@ -53,6 +53,9 @@ pub enum TaskState {
     Active,
     /// Its worktree was removed; the branch stays, and restoring brings the folder back.
     Archived,
+    /// Its worktree vanished outside the app (deleted by hand, pruned): restoring makes it again
+    /// from the branch, forgetting drops the task (see [`super::reconcile`]).
+    Orphan,
 }
 
 /// A unit of parallel work in a repository: a branch, its worktree and the chats working in it.
@@ -83,6 +86,12 @@ pub struct CodeTask {
     /// Its configuration, ports and the files copied for its processes (R3.5).
     #[serde(default)]
     pub environment: TaskEnvironment,
+    /// The pull (or merge) request opened for it from the app.
+    #[serde(default)]
+    pub pr: Option<super::TaskPr>,
+    /// Set once its branch is merged: through its PR, locally, or outside the app.
+    #[serde(default)]
+    pub merged: Option<super::Merged>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -148,13 +157,19 @@ pub(super) fn save_task(config_dir: &Path, task: &mut CodeTask) -> Result<(), Ch
     Ok(store::write_json(&path, task)?)
 }
 
+/// Deletes a task's record; nothing in its repository changes.
+pub(super) fn delete_task(config_dir: &Path, task: &CodeTask) -> Result<(), ChatError> {
+    let path = task_path(config_dir, &task.repo_id, &task.id)?;
+    std::fs::remove_file(path).map_err(ChatError::internal)
+}
+
 /// The code task a conversation belongs to, if it still exists.
 pub(in crate::chat) fn task_of(config_dir: &Path, conversation: &Conversation) -> Option<CodeTask> {
     load_task(config_dir, conversation.code_task_id.as_deref()?).ok()
 }
 
 /// `url` without a user name or password, which a remote's address can carry.
-fn without_credentials(url: &str) -> String {
+pub(super) fn without_credentials(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_string();
     };
@@ -411,6 +426,8 @@ pub(super) fn create_task_in(
         snapshot: None,
         last_run: None,
         environment,
+        pr: None,
+        merged: None,
         created_at: now,
         updated_at: now,
     };
@@ -468,10 +485,10 @@ pub(in crate::chat) fn archive_task(
     Ok(removal)
 }
 
-/// Restores an archived task: its worktree again, from its branch, with the uncommitted changes
-/// kept when it was archived, its environment prepared again (the configuration read anew,
-/// files copied, ports reserved), and its chats pointed at it. The repository must still be an
-/// approved Code folder and the branch must still exist.
+/// Restores an archived or orphaned task: its worktree again, from its branch, with the
+/// uncommitted changes kept when it was archived, its environment prepared again (the
+/// configuration read anew, files copied, ports reserved), and its chats pointed at it. The
+/// repository must still be an approved Code folder and the branch must still exist.
 pub(in crate::chat) fn restore_task(
     config_dir: &Path,
     worktrees: &Path,
@@ -479,7 +496,7 @@ pub(in crate::chat) fn restore_task(
     task_id: &str,
 ) -> Result<CodeTask, ChatError> {
     let mut task = load_task(config_dir, task_id)?;
-    if task.state != TaskState::Archived {
+    if task.state == TaskState::Active {
         return Err(ChatError::Invalid("This task is not archived.".into()));
     }
     let repo = find_repo(config_dir, &task.repo_id)?;
@@ -600,6 +617,8 @@ pub(in crate::chat) fn join_task(
             ports,
             ..TaskEnvironment::default()
         },
+        pr: None,
+        merged: None,
         created_at: now,
         updated_at: now,
     };

@@ -15,6 +15,7 @@
     "allow-chat-commands-app-commands",
     "allow-chat-commands-canvases-commands",
     "allow-chat-commands-code-commands",
+    "allow-chat-commands-code-task-commands",
     "allow-chat-commands-conversations-commands",
     "allow-chat-commands-exports-commands",
     "allow-chat-commands-knowledge-commands",
