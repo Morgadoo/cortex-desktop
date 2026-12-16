@@ -1,4 +1,4 @@
-//! What answers are grounded in: project chats' cards, project search, memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, link previews, favicons, learning and calendars.
+//! What answers are grounded in: project chats' cards, the project notebook, project search, memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, link previews, favicons, learning and calendars.
 //!
 //! Each module is re-exported from `chat`, so it is also reachable as `crate::chat::<module>`.
 
@@ -11,6 +11,7 @@ pub mod knowledge;
 pub mod libraries;
 pub mod memory;
 pub(super) mod preview;
+pub mod project_notebook;
 pub mod project_search;
 pub mod reader;
 pub mod retrieval;
