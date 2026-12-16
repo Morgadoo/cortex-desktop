@@ -15,10 +15,10 @@
 
 ## 3. Interface and strings
 
-- [ ] 3.1 Regenerate the TypeScript types; map the project settings switch to `shareMode`; new projects start with `shareMode: 'cards'`
-- [ ] 3.2 Add the "Share with the project" switch to the conversation menu for a chat in a project, with its toasts; `api.updateConversation` accepts `shareWithProject`
-- [ ] 3.3 Run `node scripts/ui-strings.mjs` and translate the new strings into pt (tu), es, fr, de and ar; verify `npm run check:i18n`
-- [ ] 3.4 Update `docs/performance.md` where it describes the digest
+- [x] 3.1 Regenerate the TypeScript types; map the project settings switch to `shareMode`; new projects start with `shareMode: 'cards'`
+- [x] 3.2 Add the "Share with the project" switch to the conversation menu for a chat in a project, with its toasts; `api.updateConversation` accepts `shareWithProject`
+- [x] 3.3 Run `node scripts/ui-strings.mjs` and translate the new strings into pt (tu), es, fr, de and ar; verify `npm run check:i18n`
+- [x] 3.4 Update `docs/performance.md` where it describes the digest
 
 ## 4. Checks
 

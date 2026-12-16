@@ -410,7 +410,11 @@ preview: string,
 /**
  * Bookmarked messages: turn index and snippet.
  */
-bookmarks: Array<[number, string]>, };
+bookmarks: Array<[number, string]>, 
+/**
+ * Whether the project's other chats may see this one.
+ */
+shareWithProject: boolean, };
 
 /**
  * What a copy did.
@@ -869,9 +873,9 @@ icon: string,
  */
 libraryId: string | null, 
 /**
- * New conversations see short summaries of the project's other conversations.
+ * Whether the project's chats see the cards of its other chats.
  */
-shareChats: boolean, };
+shareMode: ShareMode, };
 
 /**
  * Who made the artifact, where, and from what (W3C PROV-aligned, design D4.1).
@@ -1093,6 +1097,11 @@ export type SettingsSection = "profile" | "appearance" | "model" | "privacy" | "
  * Where a task's setup commands stand.
  */
 export type SetupState = "none" | "waiting" | "started";
+
+/**
+ * What a project's chats share with each other.
+ */
+export type ShareMode = "off" | "cards";
 
 export type Skill = { name: string, description: string, body: string, 
 /**

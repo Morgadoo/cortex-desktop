@@ -30,7 +30,7 @@ export function projectSettings(id: string) {
         ['reflective', 'Reflective'],
       ].map(([v, l]) => h('option', { value: v, selected: project.tone === v }, l))
     );
-    const share = h('input', { type: 'checkbox', class: 'switch', checked: project.shareChats, 'aria-label': 'Use other chats as context' });
+    const share = h('input', { type: 'checkbox', class: 'switch', checked: project.shareMode !== 'off', 'aria-label': 'Use other chats as context' });
     const save = async () => {
       // The project as it is now: the page may have saved new instructions while this was open.
       const current = state.projects.find((p) => p.id === id) ?? project;
@@ -39,7 +39,7 @@ export function projectSettings(id: string) {
         name: name.value.trim() || current.name,
         icon: projIcon.value.trim(),
         tone: tone.value,
-        shareChats: share.checked,
+        shareMode: share.checked ? 'cards' : 'off',
       });
       close();
       changed();
