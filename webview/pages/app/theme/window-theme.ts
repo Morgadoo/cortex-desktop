@@ -12,15 +12,11 @@ export function windowTheme(theme: Theme): 'light' | 'dark' | null {
   return theme === 'system' ? null : theme;
 }
 
-let sent: 'light' | 'dark' | null | undefined;
-
-/** Gives this window the native theme of `theme`; only when it changed, and quietly. */
+/**
+ * Gives this window the native theme of `theme`, quietly. Sent every time, not only on a change:
+ * when the OS theme changes, the toolkit takes it over the forced one, and this puts it back.
+ */
 export function syncWindowTheme(theme: Theme): void {
-  const value = windowTheme(theme);
-  if (value === sent) return;
-  sent = value;
   // Cosmetic: outside a Tauri webview, or if refused, the page keeps its own colours.
-  invoke('plugin:window|set_theme', { value }).catch(() => {
-    sent = undefined;
-  });
+  invoke('plugin:window|set_theme', { value: windowTheme(theme) }).catch(() => undefined);
 }

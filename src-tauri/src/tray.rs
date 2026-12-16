@@ -22,10 +22,52 @@ fn icon_for_theme(theme: Theme) -> Image<'static> {
     }
 }
 
+/// The desktop's theme, which the panel the icon sits on follows. On Linux the windows' theme is
+/// the one the app forces (Settings → Appearance), so the desktop portal is asked instead.
+#[cfg(target_os = "linux")]
+fn system_theme(_app: &AppHandle) -> Theme {
+    portal_color_scheme().map_or(Theme::Light, theme_of_color_scheme)
+}
+
+#[cfg(not(target_os = "linux"))]
 fn system_theme(app: &AppHandle) -> Theme {
     app.get_webview_window(main_window::LABEL)
         .and_then(|window| window.theme().ok())
         .unwrap_or(Theme::Light)
+}
+
+/// The portal's `org.freedesktop.appearance` `color-scheme`; `None` without a session bus or
+/// portal. Short timeout: it runs on the event loop when the theme changes.
+#[cfg(target_os = "linux")]
+fn portal_color_scheme() -> Option<u32> {
+    use dbus::arg::Variant;
+    use dbus::blocking::Connection;
+    use std::time::Duration;
+
+    let conn = Connection::new_session().ok()?;
+    let proxy = conn.with_proxy(
+        "org.freedesktop.portal.Desktop",
+        "/org/freedesktop/portal/desktop",
+        Duration::from_millis(500),
+    );
+    let (value,): (Variant<Variant<u32>>,) = proxy
+        .method_call(
+            "org.freedesktop.portal.Settings",
+            "Read",
+            ("org.freedesktop.appearance", "color-scheme"),
+        )
+        .ok()?;
+    Some(value.0 .0)
+}
+
+/// 1 is "prefer dark"; 0 (no preference) and 2 (prefer light) show light.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn theme_of_color_scheme(scheme: u32) -> Theme {
+    if scheme == 1 {
+        Theme::Dark
+    } else {
+        Theme::Light
+    }
 }
 
 pub fn sync_icon_for_theme(app: &AppHandle) {
@@ -171,4 +213,16 @@ fn show_about(app: &AppHandle) {
         branded::Layout::Native,
         |_| {},
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_prefer_dark_is_dark() {
+        assert_eq!(theme_of_color_scheme(1), Theme::Dark);
+        assert_eq!(theme_of_color_scheme(0), Theme::Light);
+        assert_eq!(theme_of_color_scheme(2), Theme::Light);
+    }
 }
