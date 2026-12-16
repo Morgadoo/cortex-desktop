@@ -1,5 +1,8 @@
 pub mod commands;
 pub mod window;
+// Read only by its tests and its export to the window for now (see the module).
+#[cfg(test)]
+mod schema;
 
 use super::reporting::config_failure;
 use crate::account::AccountId;

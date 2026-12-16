@@ -1,3 +1,4 @@
+/** The settings dialog: navigation and search from the settings schema (`./schema`), each section drawn by its own module. */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';
@@ -9,81 +10,21 @@ import { renderGeneral } from './general';
 import { renderPermissions } from './permissions';
 import { renderProviders } from './providers';
 import { renderProfile } from './profile';
+import { SECTIONS, searchSettings, sectionDef } from './schema';
+import type { SettingsSection } from '../core/generated/ipc';
 
-export type Section = 'profile' | 'providers' | 'audio' | 'permissions' | 'general' | 'appearance';
+/** A section of the dialog; the schema (`./schema`) lists them, with their labels and icons. */
+export type Section = SettingsSection;
 
-const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
-  { id: 'profile', label: 'Profile', icon: 'user', group: 'General settings' },
-  { id: 'providers', label: 'Providers & models', icon: 'key', group: 'General settings' },
-  { id: 'audio', label: 'Audio', icon: 'mic', group: 'General settings' },
-  { id: 'permissions', label: 'Permissions', icon: 'shield', group: 'App settings' },
-  { id: 'general', label: 'General', icon: 'monitor', group: 'App settings' },
-  { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'App settings' },
-];
-
-/** What the settings search finds: a setting's name, its section, and other words for it. */
-const SETTINGS_INDEX: [string, Section, string][] = [
-  ['Your profile', 'profile', 'name about instructions tone personality'],
-  ['Your data', 'profile', 'export import backup delete history'],
-  ['Uploaded files', 'profile', 'files attachments images uploads remove search full library'],
-  ['Shared links', 'profile', 'share link network url stop sharing public page'],
-  ['Encrypt data', 'profile', 'encryption at rest encrypt security privacy keychain disk'],
-  ['Sync between devices', 'profile', 'sync devices encrypted syncthing dropbox icloud nextcloud onedrive passphrase other computer'],
-  ['Import coding sessions', 'profile', 'claude code codex import sessions coding agents'],
-  ['Storage and backups', 'profile', 'backup restore damaged files recently deleted trash'],
-  ['Backup model', 'providers', 'fallback failover failure credit down'],
-  ['Model profiles', 'providers', 'fast balanced smart private profile tier gateway local model map'],
-  ['Providers and API keys', 'providers', 'key openai anthropic mistral xai ollama llama.cpp lm studio model default base url'],
-  ['Web search', 'providers', 'searxng brave tavily engine internet'],
-  ['Semantic search', 'providers', 'embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in'],
-  ['ACP agents', 'providers', 'acp agent client protocol zed claude code codex gemini goose coding agents'],
-  ['Activity log', 'profile', 'audit log export tool calls approvals history csv'],
-  ['Built-in models', 'providers', 'local offline download qwen llama whisper on device runtime'],
-  ['Document extraction', 'providers', 'tika docling extraction ocr pdf documents parser engine'],
-  ['Images and voice', 'providers', 'image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things'],
-  ['Speech to text', 'audio', 'dictation microphone whisper transcription stt'],
-  ['Text to speech', 'audio', 'read aloud voice tts elevenlabs'],
-  ['Voice conversation', 'audio', 'pause silence turn hands-free call talk'],
-  ['Vault', 'permissions', 'secrets tokens api keys passwords agents environment variables keychain'],
-  ['Wake word', 'audio', 'hey cortex wake word hands-free always listening voice activation'],
-  ['Dictation anywhere', 'audio', 'dictation hotkey shortcut system-wide global type speech any app whisper'],
-  ['Files', 'permissions', 'edit files folders allow'],
-  ['Terminal', 'permissions', 'shell commands run bash'],
-  ['Your tools', 'permissions', 'custom tools python javascript script'],
-  ['Functions', 'permissions', 'functions filters pipes inlet outlet redact block pii model from code'],
-  ['Computer use', 'permissions', 'screen mouse keyboard screenshot click'],
-  ['API tool servers (OpenAPI)', 'permissions', 'openapi swagger rest tools'],
-  ['Privacy filter', 'permissions', 'redact personal data pii'],
-  ['MCP servers', 'permissions', 'mcp connectors model context protocol'],
-  ['Calendars and contacts', 'permissions', 'calendar ics ical contacts vcard vcf google proton outlook icloud schedule agenda'],
-  ['Hooks', 'permissions', 'hooks before after tool call command script block turn end'],
-  ['Quick ask shortcut', 'general', 'global hotkey quick ask bar'],
-  ['Launch at startup', 'general', 'autostart login'],
-  ['Notify when a reply is ready', 'general', 'notification background alert'],
-  ['Suggest follow-ups', 'general', 'follow up questions suggestions'],
-  ['Open links in Cortex’s browser', 'general', 'browser links integrated external open in app web page'],
-  ['Autocomplete as you type', 'general', 'autocomplete suggest complete typing tab continuation'],
-  ['New chats are temporary', 'general', 'temporary incognito history'],
-  ['Update channel', 'general', 'updates stable preview beta pre-release releases upgrade version'],
-  ['Check for updates at start', 'general', 'update upgrade new version startup'],
-  ['Keyboard shortcuts', 'general', 'hotkeys keys rebind'],
-  ['Slack', 'general', 'slack bot socket mode workspace channel message agent'],
-  ['Discord', 'general', 'discord bot server gateway channel direct message agent'],
-  ['Voice orb colour', 'audio', 'voice orb colour color ember accent glow shader'],
-  ['Telegram', 'general', 'telegram phone mobile bot channel message agent away remote'],
-  ['Local API', 'general', 'openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet'],
-  ['Defaults for every chat', 'general', 'temperature top-p top_p max tokens reply length model parameters'],
-  ['Updates and diagnostics', 'general', 'privacy telemetry error reports crash updates diagnostics'],
-  ['Language', 'appearance', 'language translate português español français deutsch interface locale'],
-  ['Vim keys', 'general', 'vim keybindings normal mode editor hjkl modal'],
-  ['Clock', 'general', '12-hour 24-hour time format am pm'],
-  ['Theme', 'appearance', 'dark light system mode'],
-  ['Accent colour', 'appearance', 'color colour highlight'],
-  ['Background and palette', 'appearance', 'background colours palette'],
-  ['Readability', 'appearance', 'text size font zoom scale contrast motion animation accessibility'],
-  ['Material', 'appearance', 'liquid glass apple translucent blur frosted material solid'],
-  ['Emoji', 'appearance', 'emoji style microsoft fluent teams 3d flat system'],
-];
+/** What draws each section; a section added to the schema without one is a type error. */
+const RENDER: Record<Section, (content: HTMLElement) => void | Promise<void>> = {
+  profile: renderProfile,
+  providers: renderProviders,
+  audio: renderAudio,
+  permissions: renderPermissions,
+  general: renderGeneral,
+  appearance: renderAppearance,
+};
 
 export function openSettings(section: Section = 'profile'): Promise<void> {
   let current = section;
@@ -114,11 +55,10 @@ export function openSettings(section: Section = 'profile'): Promise<void> {
     const renderNav = () => {
       clear(list);
       if (query) {
-        const words = query.split(/\s+/);
-        const hits = SETTINGS_INDEX.filter(([label, , keys]) => words.every((w) => `${label} ${keys}`.toLowerCase().includes(w)));
+        const hits = searchSettings(query);
         list.append(h('div', { class: 'nav-heading' }, hits.length ? 'Settings' : 'Nothing found'));
-        for (const [label, section] of hits) {
-          const where = SECTIONS.find((x) => x.id === section)!;
+        for (const { label, section } of hits) {
+          const where = sectionDef(section);
           list.append(
             h(
               'button',
@@ -165,17 +105,12 @@ export function openSettings(section: Section = 'profile'): Promise<void> {
       }
     };
     const renderBody = async () => {
-      const title = SECTIONS.find((s) => s.id === current)!.label;
+      const title = sectionDef(current).label;
       clear(body, modalHeader(title, close));
       const content = h('div', { class: 'settings-content' });
       body.append(content);
       try {
-        if (current === 'profile') renderProfile(content);
-        if (current === 'providers') await renderProviders(content);
-        if (current === 'audio') await renderAudio(content);
-        if (current === 'permissions') await renderPermissions(content);
-        if (current === 'general') await renderGeneral(content);
-        if (current === 'appearance') renderAppearance(content);
+        await RENDER[current](content);
       } catch (e) {
         content.append(h('p', { class: 'error-text' }, String(e)));
       }

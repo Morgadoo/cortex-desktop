@@ -2,7 +2,9 @@
 #
 # Writes TypeScript declarations of the Rust types the window receives, from the types
 # themselves (ts-rs), into webview/pages/app/core/generated/. The interface imports them, so a
-# renamed or retyped field is a type error instead of a surprise at run time.
+# renamed or retyped field is a type error instead of a surprise at run time. The settings schema
+# (src-tauri/src/settings/schema.rs) is data, not a type: its export test writes it as
+# generated/settings.ts.
 #
 #   bash scripts/generate-types.sh           write them
 #   bash scripts/generate-types.sh --check   fail when they are out of date (CI)
@@ -31,13 +33,18 @@ trap 'rm -rf "$tmp"' EXIT
 } >"$tmp/ipc.ts.new"
 
 if [ "${1:-}" = "--check" ]; then
-    if ! cmp -s "$tmp/ipc.ts.new" "$out/ipc.ts"; then
-        echo "generate-types: webview/pages/app/core/generated/ipc.ts is out of date; run bash scripts/generate-types.sh" >&2
-        exit 1
-    fi
+    for file in ipc.ts settings.ts; do
+        new="$tmp/ipc.ts.new"
+        [ "$file" = settings.ts ] && new="$tmp/schema/settings.ts"
+        if ! cmp -s "$new" "$out/$file"; then
+            echo "generate-types: webview/pages/app/core/generated/$file is out of date; run bash scripts/generate-types.sh" >&2
+            exit 1
+        fi
+    done
     echo "generate-types: ok"
     exit 0
 fi
 mkdir -p "$out"
 mv "$tmp/ipc.ts.new" "$out/ipc.ts"
-echo "generate-types: wrote webview/pages/app/core/generated/ipc.ts"
+mv "$tmp/schema/settings.ts" "$out/settings.ts"
+echo "generate-types: wrote webview/pages/app/core/generated/ipc.ts and settings.ts"
