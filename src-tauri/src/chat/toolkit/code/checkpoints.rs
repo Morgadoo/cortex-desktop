@@ -324,6 +324,26 @@ fn prune(dir: &Path, key: &str, keep: u32) -> Result<(), ChatError> {
     Ok(())
 }
 
+/// Deletes every point of the task `key` (it ended); returns how many there were. `dir` is the
+/// repository or any of its worktrees: they share refs.
+pub(super) fn delete_points(dir: &Path, key: &str) -> Result<u32, ChatError> {
+    let names = run(
+        dir,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            &format!("{REFS}/{key}/"),
+        ],
+        &[],
+    )?;
+    let mut deleted = 0;
+    for name in names.lines().filter(|n| !n.trim().is_empty()) {
+        run(dir, &["update-ref", "-d", name.trim()], &[])?;
+        deleted += 1;
+    }
+    Ok(deleted)
+}
+
 // --- Changing files ------------------------------------------------------------------------
 
 /// A path git gave, checked to stay inside the folder before anything is written or removed.

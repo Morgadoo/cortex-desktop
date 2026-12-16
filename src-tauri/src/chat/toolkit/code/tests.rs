@@ -12,24 +12,40 @@ fn pull_request_status_and_checks() {
         (pr.number, pr.state.as_str(), pr.review.as_str()),
         (42, "open", "changes requested")
     );
-    let states: Vec<(&str, &str)> = pr
+    let states: Vec<(&str, CheckState)> = pr
         .checks
         .iter()
-        .map(|c| (c.name.as_str(), c.state.as_str()))
+        .map(|c| (c.name.as_str(), c.state))
         .collect();
     assert_eq!(
         states,
         [
-            ("test", "passed"),
-            ("lint", "failed"),
-            ("build", "running"),
-            ("ci/legacy", "pending")
+            ("test", CheckState::Passed),
+            ("lint", CheckState::Failed),
+            ("build", CheckState::Running),
+            ("ci/legacy", CheckState::Pending)
         ]
+    );
+    let as_json: Vec<String> = pr
+        .checks
+        .iter()
+        .map(|c| {
+            serde_json::to_value(c.state)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(
+        as_json,
+        ["passed", "failed", "running", "pending"],
+        "the strings the panel reads"
     );
     let mr = parse_glab_mr(r#"{"iid":7,"title":"T","web_url":"https://gitlab.com/me/app/-/merge_requests/7","state":"merged","head_pipeline":{"status":"success","web_url":"https://gl/p"}}"#).unwrap();
     assert_eq!(
-        (mr.number, mr.state.as_str(), mr.checks[0].state.as_str()),
-        (7, "merged", "passed")
+        (mr.number, mr.state.as_str(), mr.checks[0].state),
+        (7, "merged", CheckState::Passed)
     );
     #[cfg(unix)]
     {

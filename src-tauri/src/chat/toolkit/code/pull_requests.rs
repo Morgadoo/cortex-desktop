@@ -25,19 +25,34 @@ pub struct PrStatus {
     /// `approved`, `changes requested`, `review required`, or empty.
     pub review: String,
     pub checks: Vec<Check>,
+    /// The PR's head commit, when the host says: what a merge of it contains.
+    #[serde(skip)]
+    pub head: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+/// How one CI check stands.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum CheckState {
+    Passed,
+    Failed,
+    Running,
+    Skipped,
+    Pending,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct Check {
     pub name: String,
-    /// `passed`, `failed`, `running`, `skipped` or `pending`.
-    pub state: String,
+    pub state: CheckState,
     pub url: String,
 }
 
 /// A check's outcome from `gh`'s `statusCheckRollup` entry (a check run or a commit status).
-pub(super) fn check_state(v: &serde_json::Value) -> String {
+pub(super) fn check_state(v: &serde_json::Value) -> CheckState {
     let s = |k: &str| {
         v.get(k)
             .and_then(serde_json::Value::as_str)
@@ -49,15 +64,15 @@ pub(super) fn check_state(v: &serde_json::Value) -> String {
         s("conclusion").as_str(),
         s("state").as_str(),
     ) {
-        (_, "SUCCESS", _) | (_, _, "SUCCESS") => "passed",
+        (_, "SUCCESS", _) | (_, _, "SUCCESS") => CheckState::Passed,
         (_, "FAILURE" | "TIMED_OUT" | "CANCELLED" | "ACTION_REQUIRED" | "STARTUP_FAILURE", _)
-        | (_, _, "FAILURE" | "ERROR") => "failed",
-        (_, "SKIPPED" | "NEUTRAL", _) => "skipped",
-        ("IN_PROGRESS" | "QUEUED" | "WAITING" | "PENDING" | "REQUESTED", _, _) => "running",
-        (_, _, "PENDING" | "EXPECTED") => "pending",
-        _ => "pending",
+        | (_, _, "FAILURE" | "ERROR") => CheckState::Failed,
+        (_, "SKIPPED" | "NEUTRAL", _) => CheckState::Skipped,
+        ("IN_PROGRESS" | "QUEUED" | "WAITING" | "PENDING" | "REQUESTED", _, _) => {
+            CheckState::Running
+        }
+        _ => CheckState::Pending,
     }
-    .into()
 }
 
 /// Reads `gh pr view --json …` output.
@@ -103,6 +118,7 @@ pub(in crate::chat::toolkit) fn parse_gh_pr(json: &str) -> Option<PrStatus> {
         state: state.into(),
         review: review.into(),
         checks,
+        head: v["headRefOid"].as_str().map(str::to_string),
     })
 }
 
@@ -120,16 +136,16 @@ pub(in crate::chat::toolkit) fn parse_glab_mr(json: &str) -> Option<PrStatus> {
     };
     let pipeline = &v["head_pipeline"];
     let checks = if pipeline.is_object() {
-        let st = match pipeline["status"].as_str().unwrap_or_default() {
-            "success" => "passed",
-            "failed" | "canceled" => "failed",
-            "running" => "running",
-            "skipped" => "skipped",
-            _ => "pending",
+        let state = match pipeline["status"].as_str().unwrap_or_default() {
+            "success" => CheckState::Passed,
+            "failed" | "canceled" => CheckState::Failed,
+            "running" => CheckState::Running,
+            "skipped" => CheckState::Skipped,
+            _ => CheckState::Pending,
         };
         vec![Check {
             name: "Pipeline".into(),
-            state: st.into(),
+            state,
             url: pipeline["web_url"].as_str().unwrap_or_default().into(),
         }]
     } else {
@@ -146,6 +162,7 @@ pub(in crate::chat::toolkit) fn parse_glab_mr(json: &str) -> Option<PrStatus> {
             String::new()
         },
         checks,
+        head: v["sha"].as_str().map(str::to_string),
     })
 }
 

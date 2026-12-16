@@ -189,7 +189,9 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
 mod checkpoints;
 mod environment;
 mod folders;
+mod integration;
 mod pull_requests;
+mod task_pr;
 mod task_runs;
 mod tasks;
 mod workspace;
@@ -201,11 +203,15 @@ pub(in crate::chat) use environment::{
 };
 pub use environment::{SetupState, TaskCommand, TaskEnvironmentView};
 pub use folders::*;
+pub use integration::*;
 pub use pull_requests::*;
+pub use task_pr::*;
 pub use task_runs::*;
 pub use tasks::*;
 pub use workspace::*;
 pub use worktrees::*;
 
+#[cfg(test)]
+mod testing;
 #[cfg(test)]
 mod tests;

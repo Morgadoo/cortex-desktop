@@ -1,0 +1,392 @@
+//! Task PRs against temporary repositories, a local bare remote and fake `gh` scripts.
+
+use super::*;
+use crate::chat::code::testing::{out, World};
+use crate::chat::code::{resting, TaskActivity};
+
+fn pr(state: PrState, checks: &[CheckState]) -> TaskPr {
+    let checks: Vec<Check> = checks
+        .iter()
+        .enumerate()
+        .map(|(i, s)| Check {
+            name: format!("c{i}"),
+            state: *s,
+            url: String::new(),
+        })
+        .collect();
+    TaskPr {
+        forge: Forge::Github,
+        number: 1,
+        url: String::new(),
+        title: String::new(),
+        state,
+        ci: ci_of(&checks),
+        checks,
+        head: None,
+        checked_at: Utc::now(),
+    }
+}
+
+const fn secs(n: u64) -> Duration {
+    Duration::from_secs(n)
+}
+
+#[test]
+fn ci_of_takes_the_checks_together() {
+    use CheckState::*;
+    assert_eq!(pr(PrState::Open, &[]).ci, CiState::None);
+    assert_eq!(pr(PrState::Open, &[Passed, Skipped]).ci, CiState::Passing);
+    assert_eq!(pr(PrState::Open, &[Passed, Pending]).ci, CiState::Running);
+    assert_eq!(pr(PrState::Open, &[Running, Failed]).ci, CiState::Failing);
+}
+
+#[test]
+fn polling_backs_off_resets_on_change_and_stops_when_terminal() {
+    use CheckState::*;
+    let running = pr(PrState::Open, &[Running]);
+    // The first read, then the same answer again and again: 10, 20, 40… up to 5 minutes.
+    let mut delay = next_poll(None, None, Some(&running));
+    assert_eq!(delay, Some(POLL_MIN));
+    let mut seen = Vec::new();
+    for _ in 0..7 {
+        delay = next_poll(delay, Some(&running), Some(&running));
+        seen.push(delay.unwrap().as_secs());
+    }
+    assert_eq!(
+        seen,
+        [20, 40, 80, 160, 300, 300, 300],
+        "running checks keep polling at most"
+    );
+    // Something changed: back to the shortest wait.
+    let more = pr(PrState::Open, &[Running, Passed]);
+    assert_eq!(
+        next_poll(Some(secs(160)), Some(&running), Some(&more)),
+        Some(POLL_MIN)
+    );
+    // Terminal: failing, passing, merged, closed.
+    for done in [
+        pr(PrState::Open, &[Failed]),
+        pr(PrState::Open, &[Passed]),
+        pr(PrState::Merged, &[Running]),
+        pr(PrState::Closed, &[]),
+    ] {
+        assert_eq!(next_poll(Some(secs(20)), Some(&running), Some(&done)), None);
+    }
+    // No checks at all: give up once the wait is longest.
+    let bare = pr(PrState::Open, &[]);
+    assert_eq!(
+        next_poll(Some(secs(160)), Some(&bare), Some(&bare)),
+        Some(POLL_MAX)
+    );
+    assert_eq!(next_poll(Some(POLL_MAX), Some(&bare), Some(&bare)), None);
+    // A read that failed backs off, and stops at the longest wait.
+    assert_eq!(
+        next_poll(Some(secs(20)), Some(&running), None),
+        Some(secs(40))
+    );
+    assert_eq!(next_poll(Some(POLL_MAX), Some(&running), None), None);
+}
+
+#[test]
+fn a_drafted_body_lists_the_commits_and_files() {
+    let Some(w) = World::new(false) else {
+        return;
+    };
+    let repo = w.add();
+    let task = w.task(&repo, "Add a login page");
+    let dir = Path::new(&task.worktree);
+    std::fs::write(dir.join("a.txt"), "one\n2\nthree\nfour\n").unwrap();
+    w.commit(dir, "login.html", "<form>\n</form>\n", "Add the login form");
+    w.commit(dir, "login.css", "form{}\n", "Style the login form");
+    std::fs::write(dir.join("notes.txt"), "draft").unwrap();
+    let d = draft(&w.config, &task.id, &w.no_forges()).unwrap();
+    assert_eq!(d.title, "Add a login page");
+    assert_eq!(
+        (d.branch.as_str(), d.base.as_str()),
+        (task.branch.as_str(), "main")
+    );
+    assert_eq!((d.commits, d.uncommitted), (2, 1));
+    assert_eq!(d.route, PrRoute::Local, "no remote: no PR, a local merge");
+    assert!(d.body.starts_with("Add a login page.\n"));
+    let at = |s: &str| {
+        d.body
+            .find(s)
+            .unwrap_or_else(|| panic!("{s} in {}", d.body))
+    };
+    assert!(
+        at("Add the login form") < at("Style the login form"),
+        "oldest first"
+    );
+    assert!(d.body.contains("3 files changed, +5 −1"), "{}", d.body);
+    for line in [
+        "- `a.txt` (+2 −1)",
+        "- `login.html` (+2 −0)",
+        "- `login.css` (+1 −0)",
+    ] {
+        assert!(d.body.contains(line), "{line} in {}", d.body);
+    }
+    assert!(d.body.contains(&format!("`{}`", task.branch)));
+    assert!(
+        !d.body.contains("notes.txt"),
+        "uncommitted files are not in the PR"
+    );
+}
+
+#[test]
+fn routes_follow_the_remote_and_the_installed_clis() {
+    let Some(w) = World::new(true) else {
+        return;
+    };
+    let none = w.no_forges();
+    assert_eq!(route(None, &none), PrRoute::Local);
+    assert_eq!(
+        route(Some("https://github.com/me/app.git"), &none),
+        PrRoute::Browser
+    );
+    #[cfg(unix)]
+    {
+        let gh = w.script("gh", "exit 0");
+        let only_gh = Forges {
+            gh: gh.to_string_lossy().into_owned(),
+            glab: none.glab.clone(),
+        };
+        assert_eq!(
+            route(Some("https://github.com/me/app.git"), &only_gh),
+            PrRoute::Forge
+        );
+        // A GitLab host needs glab.
+        assert_eq!(
+            route(Some("git@gitlab.com:me/app.git"), &only_gh),
+            PrRoute::Browser
+        );
+        // Any other host (self-hosted, a path) tries both.
+        assert_eq!(
+            route(Some(w.remote.to_str().unwrap()), &only_gh),
+            PrRoute::Forge
+        );
+    }
+    let repo = w.add();
+    let task = w.task(&repo, "Fix it");
+    let d = draft(&w.config, &task.id, &none).unwrap();
+    assert_eq!(d.route, PrRoute::Browser);
+    assert_eq!(d.remote.as_deref(), w.remote.to_str());
+}
+
+/// A fake `gh` next to its state: `pr.json` is what `pr view` prints, `merged.json` what it
+/// prints after `pr merge`; every call is logged to `gh.log`.
+#[cfg(unix)]
+fn fake_gh(w: &World) -> Forges {
+    let gh = w.script(
+        "gh",
+        r#"dir=$(dirname "$0")
+printf '%s\n' "$*" >> "$dir/gh.log"
+case "$1 $2" in
+  "--version "*) echo "gh version 9" ;;
+  "pr create") echo "Creating pull request"; echo "https://github.com/me/app/pull/12" ;;
+  "pr view") cat "$dir/pr.json" ;;
+  "pr merge") cp "$dir/merged.json" "$dir/pr.json" ;;
+  "run view") i=1; while [ $i -le 100 ]; do echo "log line $i"; i=$((i+1)); done ;;
+  *) exit 1 ;;
+esac"#,
+    );
+    Forges {
+        gh: gh.to_string_lossy().into_owned(),
+        glab: "/nonexistent/glab".into(),
+    }
+}
+
+#[cfg(unix)]
+fn pr_json(state: &str, checks: &str, head: &str) -> String {
+    format!(
+        r#"{{"number":12,"title":"Add a login page","url":"https://github.com/me/app/pull/12","state":"{state}","isDraft":false,"reviewDecision":"","statusCheckRollup":[{checks}],"headRefOid":"{head}"}}"#
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
+    let Some(w) = World::new(true) else {
+        return;
+    };
+    let tools = fake_gh(&w);
+    let gh_log = || std::fs::read_to_string(w.base.path().join("gh.log")).unwrap();
+    let state = w.base.path().join("pr.json");
+    let running = r#"{"name":"lint","status":"IN_PROGRESS","conclusion":"","detailsUrl":"https://github.com/me/app/actions/runs/5/job/99"}"#;
+    std::fs::write(&state, pr_json("OPEN", running, "")).unwrap();
+    let repo = w.add();
+    let task = w.task(&repo, "Add a login page");
+    let dir = Path::new(&task.worktree);
+    w.commit(dir, "login.html", "<form>", "Add the login form");
+    let tip = out(dir, &["rev-parse", "HEAD"]);
+
+    let opened = open_pr(
+        &w.config,
+        &task.id,
+        "Add a login page",
+        "The body.\n\nMore.",
+        &tools,
+    )
+    .unwrap();
+    // The branch reached the remote, and the PR is the task's.
+    assert_eq!(
+        out(
+            &w.remote,
+            &["rev-parse", &format!("refs/heads/{}", task.branch)]
+        ),
+        tip
+    );
+    let pr = opened.task.pr.clone().expect("recorded");
+    assert_eq!(
+        (pr.number, pr.state, pr.ci),
+        (12, PrState::Open, CiState::Running)
+    );
+    assert_eq!(
+        opened.url.as_deref(),
+        Some("https://github.com/me/app/pull/12")
+    );
+    assert!(gh_log().contains(&format!(
+        "pr create --head {} --base main --title Add a login page --body The body.",
+        task.branch
+    )));
+    assert_eq!(
+        resting(&opened.task),
+        TaskActivity::PrOpen {
+            ci: CiState::Running
+        }
+    );
+    // A second PR for the same task is refused.
+    assert!(open_pr(&w.config, &task.id, "Again", "", &tools).is_err());
+
+    // The check fails: refreshing says so, and "Corrigir CI" carries its log's end.
+    let failed = r#"{"name":"lint","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/me/app/actions/runs/5/job/99"}"#;
+    std::fs::write(&state, pr_json("OPEN", failed, "")).unwrap();
+    let task = refresh_pr(&w.config, &task.id, &tools).unwrap();
+    assert_eq!(
+        resting(&task),
+        TaskActivity::PrOpen {
+            ci: CiState::Failing
+        }
+    );
+    let failures = ci_failures(&w.config, &task.id, &tools).unwrap();
+    assert_eq!((failures.number, failures.checks.len()), (12, 1));
+    let check = &failures.checks[0];
+    assert_eq!(check.name, "lint");
+    let tail = check.log.as_deref().unwrap();
+    assert!(
+        tail.ends_with("log line 100") && tail.starts_with("log line 21\n"),
+        "the last 80 lines"
+    );
+    assert!(gh_log().contains("run view --job 99 --log-failed"));
+
+    // Merged with squash: the PR's head is what the task records as merged.
+    std::fs::write(
+        w.base.path().join("merged.json"),
+        pr_json("MERGED", failed, &tip),
+    )
+    .unwrap();
+    let task = merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools).unwrap();
+    assert!(gh_log().contains("pr merge 12 --squash"));
+    let merged = task.merged.clone().unwrap();
+    assert_eq!(
+        (merged.via, merged.commit.as_str(), merged.into.as_str()),
+        (MergeVia::Forge, tip.as_str(), "main")
+    );
+    assert_eq!(resting(&task), TaskActivity::Merged);
+    assert!(
+        merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools).is_err(),
+        "no open PR left"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
+    let Some(w) = World::new(true) else {
+        return;
+    };
+    let failing = w.script(
+        "gh",
+        r#"[ "$1" = "--version" ] && exit 0; echo "not signed in" >&2; exit 1"#,
+    );
+    let tools = Forges {
+        gh: failing.to_string_lossy().into_owned(),
+        glab: "/nonexistent/glab".into(),
+    };
+    let repo = w.add();
+    let task = w.task(&repo, "Fix it");
+    let dir = Path::new(&task.worktree);
+    w.commit(dir, "f.txt", "f", "Fix");
+    let opened = open_pr(&w.config, &task.id, "Fix it", "", &tools).unwrap();
+    assert!(opened.task.pr.is_none());
+    assert_eq!(opened.note.as_deref(), Some("not signed in"));
+    assert!(!out(
+        &w.remote,
+        &["rev-parse", &format!("refs/heads/{}", task.branch)]
+    )
+    .is_empty());
+    assert_eq!(unpushed_of(&w.config, &task.id), 0);
+    w.commit(dir, "g.txt", "g", "More");
+    assert_eq!(unpushed_of(&w.config, &task.id), 1);
+    push(&w.config, &task.id).unwrap();
+    assert_eq!(unpushed_of(&w.config, &task.id), 0);
+}
+
+#[test]
+fn pr_numbers_job_ids_and_log_tails() {
+    assert_eq!(number_in("https://github.com/me/app/pull/12"), Some(12));
+    assert_eq!(
+        number_in("https://gitlab.com/g/app/-/merge_requests/7/"),
+        Some(7)
+    );
+    assert_eq!(number_in("https://github.com/me/app"), None);
+    assert_eq!(
+        job_id("https://github.com/me/app/actions/runs/5/job/99?pr=1"),
+        Some("99")
+    );
+    assert_eq!(job_id("https://ci.example.com/build/3"), None);
+    let long: String = (0..10).map(|_| "x".repeat(1000) + "\n").collect();
+    assert_eq!(log_tail(&long).chars().count(), LOG_CHARS);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_merge_request_goes_through_glab_when_gh_is_missing() {
+    let Some(w) = World::new(true) else {
+        return;
+    };
+    let glab = w.script(
+        "glab",
+        r#"dir=$(dirname "$0")
+printf '%s\n' "$*" >> "$dir/glab.log"
+case "$1 $2" in
+  "--version "*) echo "glab 1" ;;
+  "mr create") echo "https://gitlab.example.com/g/app/-/merge_requests/7" ;;
+  "mr view") cat "$dir/mr.json" ;;
+  "mr merge") sed 's/"opened"/"merged"/' "$dir/mr.json" > "$dir/mr2.json"; mv "$dir/mr2.json" "$dir/mr.json" ;;
+  *) exit 1 ;;
+esac"#,
+    );
+    let tools = Forges {
+        gh: "/nonexistent/gh".into(),
+        glab: glab.to_string_lossy().into_owned(),
+    };
+    std::fs::write(
+        w.base.path().join("mr.json"),
+        r#"{"iid":7,"title":"Fix it","web_url":"https://gitlab.example.com/g/app/-/merge_requests/7","state":"opened","head_pipeline":{"status":"running","web_url":"https://gl/p"},"sha":"abc"}"#,
+    )
+    .unwrap();
+    let repo = w.add();
+    let task = w.task(&repo, "Fix it");
+    w.commit(Path::new(&task.worktree), "f.txt", "f", "Fix");
+    let opened = open_pr(&w.config, &task.id, "Fix it", "Body", &tools).unwrap();
+    let pr = opened.task.pr.unwrap();
+    assert_eq!(
+        (pr.forge, pr.number, pr.ci),
+        (Forge::Gitlab, 7, CiState::Running)
+    );
+    let task = merge_pr(&w.config, &task.id, MergeMethod::Squash, &tools).unwrap();
+    let log = std::fs::read_to_string(w.base.path().join("glab.log")).unwrap();
+    assert!(log.contains("mr create --source-branch"), "{log}");
+    assert!(log.contains("mr merge 7 --yes --squash"), "{log}");
+    assert_eq!(task.merged.unwrap().commit, "abc");
+}

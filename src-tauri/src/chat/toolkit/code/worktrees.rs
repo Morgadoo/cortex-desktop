@@ -85,7 +85,7 @@ pub(super) fn run_input(
 }
 
 /// The worktrees git lists for `repo`, canonical, the main checkout first.
-fn listed(repo: &Path) -> Result<Vec<PathBuf>, ChatError> {
+pub(super) fn listed(repo: &Path) -> Result<Vec<PathBuf>, ChatError> {
     Ok(run(repo, &["worktree", "list", "--porcelain"], &[])?
         .lines()
         .filter_map(|line| line.strip_prefix("worktree "))
