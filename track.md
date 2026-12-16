@@ -63,6 +63,10 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | **R2.1 esquema das definições** | PR #42 |
 | 2026-12-16 | **R2.13 cabeçalho comum dos artefactos**, Aceitar e Desfazer; diagramas, código e imagens como artefactos | PR #43 |
 | 2026-12-16 | **R2.9 boas-vindas em 4 passos** (chave validada sem gastar tokens) | PR #44 |
+| 2026-12-16 | **R2.15 exportar para Word e PDF** (PDF só com caracteres da Europa ocidental) | PR #47 |
+| 2026-12-16 | Teste instável do registo de assinaturas corrigido | PR #48 |
+| 2026-12-16 | **R2.2 Definições em Básico (4 secções, 15 definições) e Avançado** | PR #49 |
+| 2026-12-16 | **R2.14 editor de documentos** (Tiptap, fonte em Markdown) | PR #50 |
 
 ## Bloqueado ou à espera
 
@@ -137,11 +141,14 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **Seguimentos da R1:** a viagem automática de desempenho precisa de `tauri-driver`, `WebKitWebDriver` e `dbus-launch` (não estão na toolbox). As apps ainda carregam scripts de três CDNs até haver bibliotecas próprias (R2/R8). `npm audit`: 3 avisos baixos do katex dentro do mermaid e do marp (resolve com marp-core 5 ou mermaid 12). Teste sem rede física, exportação SVG/PNG e tema escuro dos diagramas por fazer.
 
 - **R2.11, a saber:** o armazém de artefactos é sempre cifrado (B5), mesmo com o interruptor global desligado; a app cria a chave no porta-chaves do sistema no primeiro arranque (já criou uma neste PC). Desligar o interruptor já não apaga a chave. Os blobs têm o nome do hash simples (não com chave, como dizia D7): quem tiver a pasta consegue confirmar se lá está um ficheiro que já conhece, mas não lê conteúdos.
-- **Teste instável:** `script_tools::tests::an_unreadable_record_takes_no_tool_for_never_signed` falhou uma vez com o PC carregado e passa sozinho. Investigar.
+- **Teste instável (resolvido no #48):** uma escrita atrasada do registo de assinaturas apagava o registo; agora é ignorada.
 - **Dependências do `npm`:** depois de fundir algo que mexe no `package.json`, correr `npm ci --ignore-scripts` no checkout principal antes de copiar `node_modules` para worktrees novas.
 
 - **Artefactos de teste no armazém:** os testes na app deixam documentos no armazém (`chat/artifact-store`), porque apagar um chat não apaga os seus artefactos (relatório 09 §9.1) e ainda não há forma de apagar artefactos. O dono não criou nenhum; limpar a pasta quando houver "apagar artefacto" ou no fim da R2.
 - **Conflitos nas traduções:** os ficheiros `src-tauri/i18n/*.json` entram em conflito em quase todos os rebases; há um script que junta por chave e mantém os valores do `master` (indentação de um espaço). Depois tirar as chaves que já não estão no `catalog.json`.
+
+- **Seguimentos da R2:** PDF com uma fonte incluída para escrever árabe e outros alfabetos (R2.15); confirmar o DOCX no Word/LibreOffice (ordem `<w:rPr/>`/`<w:ind>` do `docx-rs`); editor perde o histórico de desfazer ao recarregar a moldura (R2.14); pesquisa das Definições e do Ctrl+K só em inglês; caminhos SVG dos ícones entram no catálogo de traduções (já acontecia).
+- **Depois de arquivar no OpenSpec:** escrever o `## Purpose` das especificações novas (o arquivo deixa "TBD"); há um script no scratchpad.
 
 ## Perguntas em aberto
 

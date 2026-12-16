@@ -29,11 +29,15 @@ The window SHALL read the schema only from a TypeScript copy generated from the 
 - **THEN** `scripts/generate-types.sh --check` fails
 
 ### Requirement: The settings dialog is built from the schema
-The settings dialog SHALL build its section navigation and its search index from the schema, and SHALL show the same sections, in the same groups and order, and find the same settings in the same order as before the schema existed.
+The settings dialog SHALL build its section navigation, its search index and the order of each section's cards from the schema, and SHALL draw every setting of the schema through one drawing function per setting, so that a setting without one is a type error.
 
 #### Scenario: Opening Settings
-- **WHEN** the user opens Settings
-- **THEN** the navigation lists Profile, Providers & models and Audio under "General settings", and Permissions, General and Appearance under "App settings", as before
+- **WHEN** the user opens Settings with "Show advanced options" off
+- **THEN** the navigation lists Profile, Appearance, Model and Privacy & permissions, without a group heading
+
+#### Scenario: Opening Settings with advanced options
+- **WHEN** the user opens Settings with "Show advanced options" on
+- **THEN** the navigation also lists Tools and access, Search and documents, Agents and automation, Connections, Shortcuts and keyboard, Updates and Developer under "Advanced"
 
 #### Scenario: Searching for a setting
 - **WHEN** the user types a word from a setting's label or keywords in the settings search
@@ -43,9 +47,13 @@ The settings dialog SHALL build its section navigation and its search index from
 - **WHEN** the search is given any setting's label, or any one of its keywords
 - **THEN** the search lists that setting
 
-### Requirement: Levels are declared for the basic and advanced split
-Each setting's level SHALL follow the classification of report 04 (§1.5 and §3.5), so that the basic level holds about fifteen settings, and declaring the levels SHALL NOT change what the dialog shows.
+### Requirement: Levels split the dialog into basic and advanced
+Each setting's level and section SHALL follow the classification of report 04 (§1.5 and §3.5) as applied in this change's design, the basic level SHALL hold exactly the four basic sections and fifteen settings, and the dialog SHALL show advanced settings only with "Show advanced options" on, or when the user asks for one section's advanced settings or opens one from the search.
 
-#### Scenario: Declared but not applied
-- **WHEN** "Mostrar opções avançadas" is off and the user opens a section that holds advanced settings
-- **THEN** the section shows the same cards as before the schema existed
+#### Scenario: Applied by the dialog
+- **WHEN** "Show advanced options" is off and the user opens a basic section that holds advanced settings
+- **THEN** the section shows only its basic settings, followed by "Show advanced options for this section"
+
+#### Scenario: A change to the split
+- **WHEN** a setting's level or section changes in the schema
+- **THEN** the schema's count tests fail until they are updated, so the change is deliberate
