@@ -26,6 +26,7 @@ import { taskAgentLine } from './task-agent';
 import { avatarHue } from './home-view';
 import { api, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
+import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -384,11 +385,12 @@ export class ChatView {
 
   /**
    * The "Using:" line of a project chat: what its next turn takes from the project (instructions,
-   * notebook, other chats), asked again when the chat, the project or its notebook changes.
+   * decisions, notebook, other chats), asked again when the chat, the project, its decisions or
+   * its notebook changes.
    * Choosing it shows the details.
    */
   private usingButton(project: Project, changedAt: string): HTMLElement | null {
-    const key = JSON.stringify([project.id, project.instructions.length, project.shareMode, changedAt, state.notebooks.get(project.id) ?? 0]);
+    const key = JSON.stringify([project.id, project.instructions.length, project.shareMode, changedAt, state.notebooks.get(project.id) ?? 0, state.decisions.get(project.id) ?? 0]);
     if (key !== this.usedKey) {
       this.usedKey = key;
       void api
@@ -439,6 +441,7 @@ export class ChatView {
         { class: 'menu context-in-use-menu' },
         h('div', { class: 'menu-heading' }, 'What this chat uses from its project'),
         used.instructions ? item('book', 'Project instructions', 'Open the project', () => openProject(project.id)) : null,
+        used.decisions ? item('check', plural(used.decisions, { one: '{0} decision in force', other: '{0} decisions in force' }), 'Open the Decisions tab', () => openProject(project.id, 'decisions')) : null,
         used.notebook ? item('book', 'Notebook', `Updated on ${notebookAt}`, () => openProject(project.id, 'notebook')) : null,
         used.chats.length ? h('div', { class: 'menu-note muted' }, 'Summaries of other chats in the project') : null,
         used.chats.map((chat) =>

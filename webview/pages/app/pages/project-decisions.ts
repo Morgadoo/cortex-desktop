@@ -1,0 +1,212 @@
+/**
+ * The project page's Decisions tab (roadmap R4.4, design D7 of `decision-log`): record a decision;
+ * review what Cortex proposed in the "Para rever" box (nothing proposed counts until accepted);
+ * the decisions in force with who decided, when and the chat they came from (a click opens the
+ * message); Replace and Withdraw; the earlier ones; and the lines of the chats' cards that can be
+ * marked as decisions. Decision text is shown as plain text.
+ */
+import { api, type Decision, type DecisionsView } from '../core/api';
+import { reported } from '../core/call';
+import { activeCount, byline, groups, replacement } from '../core/decision-log';
+import { state } from '../core/state';
+import { openChatAt } from '../chat/turn-actions';
+import { clear, h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { confirmDialog, promptText } from '../ui/overlay';
+import { reviewBox } from '../ui/review-box';
+import { button, emptyState } from '../ui/ui';
+import type { PanelContext, ProjectPanel } from './project-panels';
+
+/** A date as the person reads dates. */
+function day(at: string): string {
+  return new Date(at).toLocaleDateString(undefined, { dateStyle: 'medium' });
+}
+
+/** The chat a decision came from, as a button that opens the message. */
+function sourceButton(source: Decision['source']): HTMLElement | null {
+  if (!source?.chat) return null;
+  const known = state.conversations.some((c) => c.id === source.chat);
+  const title = source.title || 'Chat';
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'cite cite-doc cite-chat',
+      title: known ? `Open this message in the chat ${title}` : 'This chat is no longer available.',
+      disabled: known ? undefined : 'true',
+      on: { click: () => openChatAt(source.chat, source.message ?? 0, title) },
+    },
+    icon('chat', 12),
+    title.length > 40 ? `${title.slice(0, 40).trim()}…` : title
+  );
+}
+
+export async function decisionsCount(ctx: PanelContext): Promise<number> {
+  return activeCount((await api.projectDecisions(ctx.projectId)).decisions);
+}
+
+export function decisionsPanel(ctx: PanelContext): ProjectPanel {
+  const el = h('div', { class: 'project-decisions' });
+  let view: DecisionsView | null = null;
+  let seen = state.decisions.get(ctx.projectId) ?? 0;
+
+  const set = (next: DecisionsView) => {
+    view = next;
+    render();
+  };
+  const run = async (work: Promise<DecisionsView>) => {
+    try {
+      set(await reported(work));
+    } catch {
+      /* Already shown. */
+    }
+  };
+  const load = () => run(api.projectDecisions(ctx.projectId));
+
+  const input = h('input', { class: 'input', placeholder: 'Record a decision, e.g. “We stay in Alfama”', 'aria-label': 'A decision for this project' });
+  const add = async () => {
+    if (!input.value.trim()) return;
+    await run(api.addDecision(ctx.projectId, input.value));
+    input.value = '';
+    input.focus();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') void add();
+  });
+  const adder = h('div', { class: 'memory-add' }, input, button({ variant: 'primary', label: 'Add', onClick: () => void add() }));
+
+  const replace = async (d: Decision) => {
+    const text = await promptText('Replace this decision with', d.text);
+    if (text?.trim() && text.trim() !== d.text) await run(api.replaceDecision(ctx.projectId, d.id, text));
+  };
+  const withdraw = async (d: Decision) => {
+    if (!(await confirmDialog('Withdraw this decision?', 'The project’s chats stop using it, and what came from it leaves the notebook and the search.', 'Withdraw'))) return;
+    await run(api.withdrawDecision(ctx.projectId, d.id));
+  };
+
+  const row = (d: Decision, all: readonly Decision[]): HTMLElement => {
+    const newer = d.status === 'superseded' ? replacement(d, all) : undefined;
+    const status = d.status === 'superseded' ? h('span', { class: 'decision-status' }, 'Replaced') : d.status === 'withdrawn' ? h('span', { class: 'decision-status' }, 'Withdrawn') : null;
+    const actions =
+      d.status === 'active'
+        ? h(
+            'div',
+            { class: 'decision-actions' },
+            button({ variant: 'subtle', size: 'sm', icon: 'edit', label: 'Replace…', onClick: () => void replace(d) }),
+            button({ variant: 'subtle', size: 'sm', label: 'Withdraw', onClick: () => void withdraw(d) })
+          )
+        : null;
+    return h(
+      'li',
+      { class: `decision-row decision-${d.status}`, 'data-decision-id': d.id },
+      h('span', { class: 'decision-icon' }, icon(d.status === 'active' ? 'check' : 'close', 16)),
+      h(
+        'div',
+        { class: 'decision-main' },
+        h('div', { class: 'decision-text' }, d.text, status),
+        h('div', { class: 'decision-meta muted' }, `${byline(d)} · ${day(d.decidedAt)}`, sourceButton(d.source)),
+        newer ? h('button', { type: 'button', class: 'link decision-newer', on: { click: () => focus(newer.id) } }, `Replaced by: ${newer.text}`) : null
+      ),
+      actions
+    );
+  };
+
+  /** Scrolls to a decision and flashes it. */
+  const focus = (id: string) => {
+    const target = el.querySelector<HTMLElement>(`[data-decision-id="${CSS.escape(id)}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.remove('flash');
+    void target.offsetWidth;
+    target.classList.add('flash');
+  };
+
+  function render() {
+    if (!view) {
+      clear(el, h('p', { class: 'muted' }, 'Loading…'));
+      return;
+    }
+    const all = view.decisions;
+    const g = groups(all);
+    ctx.setCount('decisions', g.active.length);
+    const review = reviewBox({
+      title: 'To review',
+      intro: 'Cortex suggested these from the project’s chats. They count as decided only once you accept them.',
+      items: g.proposed.map((d) => ({ id: d.id, text: d.text, meta: `${byline(d)} · ${day(d.changedAt)}`, source: sourceButton(d.source) })),
+      onAccept: (item, text) => void run(api.acceptDecision(ctx.projectId, item.id, text ?? null)),
+      onDecline: (item) => void run(api.declineDecision(ctx.projectId, item.id)),
+    });
+    const candidates = view.candidates.length
+      ? h(
+          'section',
+          { class: 'decision-candidates' },
+          h('h3', {}, 'From the chats'),
+          h('p', { class: 'muted' }, 'What the project’s chats settled, from their summaries. Mark what the project must keep to.'),
+          h(
+            'ul',
+            { class: 'decision-list' },
+            view.candidates.map((c) =>
+              h(
+                'li',
+                { class: 'decision-row' },
+                h('div', { class: 'decision-main' }, h('div', { class: 'decision-text' }, c.text), h('div', { class: 'decision-meta muted' }, sourceButton({ chat: c.chat, title: c.title, message: c.message }))),
+                button({ variant: 'secondary', size: 'sm', icon: 'check', label: 'Mark as decision', onClick: () => void run(api.addDecision(ctx.projectId, c.text, { chat: c.chat, message: c.message })) })
+              )
+            )
+          )
+        )
+      : null;
+    const empty = !g.active.length && !g.proposed.length && !g.earlier.length;
+    clear(
+      el,
+      h('p', { class: 'muted project-intro' }, 'What this project decided. Every chat in the project follows the decisions in force.'),
+      adder,
+      review,
+      empty
+        ? emptyState('check', 'No decisions yet', 'Type one above, mark an answer in a chat with “Mark as decision”, or accept what Cortex suggests from the chats.')
+        : g.active.length
+          ? h(
+              'section',
+              { class: 'decision-section' },
+              h('h3', {}, 'In force'),
+              h(
+                'ul',
+                { class: 'decision-list' },
+                g.active.map((d) => row(d, all))
+              )
+            )
+          : null,
+      g.earlier.length
+        ? h(
+            'section',
+            { class: 'decision-section decision-earlier' },
+            h('h3', {}, 'Earlier'),
+            h(
+              'ul',
+              { class: 'decision-list' },
+              g.earlier.map((d) => row(d, all))
+            )
+          )
+        : null,
+      candidates
+    );
+    if (state.focusDecision) {
+      const id = state.focusDecision;
+      state.focusDecision = null;
+      setTimeout(() => focus(id), 50);
+    }
+  }
+
+  render();
+  void load();
+  return {
+    el,
+    update() {
+      const stamp = state.decisions.get(ctx.projectId) ?? 0;
+      if (stamp !== seen) {
+        seen = stamp;
+        void load();
+      } else if (state.focusDecision && view) render();
+    },
+  };
+}

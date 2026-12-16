@@ -65,7 +65,36 @@
 a.project-source-name:hover, .project-source-button:hover { text-decoration: underline; }
 a.project-source-name:focus-visible, .project-source-button:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
 .project-source-target { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+/* The Decisions tab (pages/project-decisions.ts, R4.4) and the "To review" box (ui/review-box.ts). */
+.project-decisions { display: flex; flex-direction: column; gap: 12px; }
+.decision-section h3, .decision-candidates h3 { margin: 4px 0; font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.decision-candidates p { margin: 0 0 4px; font-size: var(--fs-sm); }
+.decision-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.decision-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 8px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); }
+.decision-row.flash { animation: turn-flash 1.6s ease-out; }
+.decision-icon { flex: none; display: inline-flex; padding-top: 2px; color: var(--success); }
+.decision-superseded .decision-icon, .decision-withdrawn .decision-icon { color: var(--text-muted); }
+.decision-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.decision-text { color: var(--text); overflow-wrap: anywhere; }
+.decision-superseded .decision-text, .decision-withdrawn .decision-text { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+.decision-status { margin-inline-start: 8px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-secondary); background: var(--bg-active); border-radius: var(--radius-sm); padding: 1px 6px; text-decoration: none; display: inline-block; }
+.decision-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.decision-meta .cite-chat, .review-meta .cite-chat { border: 0; font-family: inherit; cursor: pointer; }
+.decision-meta .cite-chat:hover, .review-meta .cite-chat:hover { background: var(--accent-soft); color: var(--text); }
+.decision-newer { align-self: flex-start; font-size: var(--fs-sm); }
+.decision-actions { flex: none; display: flex; gap: 4px; }
+.review-box { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--accent-soft); border-radius: var(--radius-md); background: var(--bg-elevated); }
+.review-box p { margin: 0; font-size: var(--fs-sm); }
+.review-head { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.review-head h3 { margin: 0; font-size: var(--fs-md); color: var(--text); }
+.review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.review-item { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.review-text { color: var(--text); overflow-wrap: anywhere; }
+.review-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.review-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.review-edit { width: 100%; }
 @media (max-width: 720px) {
+  .decision-row { flex-wrap: wrap; }
   .project-title .page-actions { width: 100%; }
   .project-panel-head { flex-direction: column; align-items: stretch; }
   .project-note { flex-wrap: wrap; }

@@ -5,6 +5,7 @@ import { inUseItems, inUseText, leftOutNote } from './context-in-use';
 
 const used = (over: Partial<ContextInUse> = {}): ContextInUse => ({
   instructions: true,
+  decisions: 0,
   notebook: '2026-12-16T10:00:00Z',
   chats: [
     { id: 'a', title: 'Viagem' },
@@ -33,6 +34,11 @@ test('only what is used is named, and nothing used shows no line', () => {
   assert.equal(inUseText(used({ chats: [], sharing: 'off' })), 'Using: Instructions + Notebook');
   assert.equal(inUseText(used({ instructions: false, notebook: null, chats: [] })), '');
   assert.deepEqual(inUseItems(null), []);
+});
+
+test('decisions in force are counted after the instructions', () => {
+  assert.equal(inUseText(used({ decisions: 2 })), 'Using: Instructions + 2 decisions + Notebook + 2 chats');
+  assert.equal(inUseText(used({ instructions: false, notebook: null, chats: [], decisions: 1 })), 'Using: 1 decision');
 });
 
 test('chats that did not fit are counted in the details', () => {

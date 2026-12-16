@@ -1,9 +1,8 @@
 /**
  * What the project page's tabs show (R4.1, design D5 of `project-page`): the project's chats, the
- * facts that apply only in it, and the Decisions tab, which says plainly that the project has none
- * yet. Each is a panel `pages/project-home.ts` mounts; the Notebook's is in
- * `pages/project-notebook.ts` (R4.3), the Files tab is `pages/project-files.ts` (R4.6), and R4.4
- * replaces the Decisions panel.
+ * facts that apply only in it. Each is a panel `pages/project-home.ts` mounts; the Notebook's is in
+ * `pages/project-notebook.ts` (R4.3), the Decisions' in `pages/project-decisions.ts` (R4.4) and
+ * the Files tab is `pages/project-files.ts` (R4.6).
  */
 import { api, type Memories, type Memory, type Project } from '../core/api';
 import { reported, shown } from '../core/call';
@@ -33,13 +32,6 @@ export interface PanelContext {
 }
 
 const newChatButton = (ctx: PanelContext) => button({ variant: 'primary', icon: 'plus', label: 'New chat', onClick: () => ctx.newChat() });
-
-// ---------------------------------------------------------------------------------------------
-// Decisions: nothing yet, and nothing promised
-
-export function decisionsPanel(): ProjectPanel {
-  return { el: emptyState('check', 'No decisions recorded', "Cortex does not keep a list of this project's decisions yet. Write the ones every chat must follow in the instructions above.") };
-}
 
 // ---------------------------------------------------------------------------------------------
 // Chats

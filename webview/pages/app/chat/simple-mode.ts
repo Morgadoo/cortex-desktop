@@ -23,7 +23,7 @@ const SIMPLE = {
 const ADVANCED = {
   plus: ['upload', 'recent', 'improve', 'folders', 'skills', 'knowledge', 'connectors', 'projects', 'libraries', 'workflows', 'chats', 'canvas', 'image', 'tools', 'reset'],
   header: ['title', 'code', 'debug', 'usage', 'outline', 'bookmarks', 'outputs', 'pin', 'share'],
-  turn: ['good', 'bad', 'regenerate', 'copy', 'fold', 'bookmark', 'edit', 'branch', 'translate', 'actions', 'read-aloud'],
+  turn: ['good', 'bad', 'regenerate', 'copy', 'fold', 'bookmark', 'decision', 'edit', 'branch', 'translate', 'actions', 'read-aloud'],
   conversation: ['rename', 'pin', 'move', 'branch', 'agent', 'select', 'markdown', 'link', 'beside', 'window', 'pdf', 'image', 'json', 'settings', 'unread', 'tags', 'archive', 'delete'],
 } as const satisfies Record<Surface, readonly string[]>;
 

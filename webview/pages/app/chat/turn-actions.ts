@@ -20,6 +20,7 @@ import { refreshConversations, regenerate } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
 import { citedChats, openCitation, resolveChat, type CitationTarget } from './chat-citations';
+import { decisionButton, linkDecisionCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
@@ -428,6 +429,7 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index) }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
   numberLibraryCitations(el, turn.parts);
   linkChatCitations(el, turn.parts);
+  linkDecisionCitations(el, conversation);
   // Opening a link the answer gave says it pointed somewhere useful: a signal in the run trace.
   el.addEventListener(
     'click',
@@ -553,6 +555,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     copy: () => copy,
     fold: () => foldAnswerButton(turn),
     bookmark: () => bookmarkButton(turn, conversation.id),
+    decision: () => decisionButton(conversation, turn),
     edit: () => editAnswerButton(turn, conversation.id),
     branch: () => (isLast ? null : branchHereButton(turn, conversation.id)),
     translate: () => translateButton(turn),
@@ -598,6 +601,7 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
     const rows: Partial<Record<EntryId<'turn'>, () => HTMLElement | null>> = {
       fold: () => (foldable(turn) ? entry(folded ? 'chevron' : 'chevronUp', folded ? 'Unfold this answer' : 'Fold this answer', () => foldAnswer(more)) : null),
       bookmark: () => entry('bookmark', isBookmarked(turn, conversation.id) ? 'Remove bookmark' : 'Bookmark', () => void toggleBookmark(turn, conversation.id)),
+      decision: () => (conversation.projectId ? entry('check', 'Mark as decision', () => void markDecision(conversation, turn)) : null),
       edit: () => entry('edit', 'Edit answer', () => editAnswer(more, turn, conversation.id)),
       branch: () => (isLast ? null : entry('branch', 'Branch from here…', () => openBranchHere(more, turn, conversation.id))),
       translate: () => entry('globe', 'Translate…', () => openTranslate(more, turn)),

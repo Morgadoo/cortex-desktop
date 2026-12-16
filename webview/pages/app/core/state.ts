@@ -102,6 +102,10 @@ export const state = {
   subagents: new Map<string, SubagentStatus[]>(),
   /** When each project's notebook last changed in the background (`notebook` events), by project id. */
   notebooks: new Map<string, number>(),
+  /** When each project's decision log last changed (`decisions` events), by project id. */
+  decisions: new Map<string, number>(),
+  /** The decision a citation asked the Decisions tab to show, once. */
+  focusDecision: null as string | null,
   /** The latest usage of each conversation, and its model's window. */
   usage: new Map<string, { usage: UsageTotals; window: number }>(),
   sidebarCollapsed: false,
@@ -291,6 +295,10 @@ export function applyEvent(event: ChatEvent): boolean {
     case 'notebook':
       // Not part of a turn: the Notebook tab and the chat's "Using:" line read it again.
       state.notebooks.set(event.projectId, Date.now());
+      return false;
+    case 'decisions':
+      // Not part of a turn: the Decisions tab and the chat's "Using:" line read it again.
+      state.decisions.set(event.projectId, Date.now());
       return false;
     case 'subagent': {
       const list = state.subagents.get(event.callId) ?? [];
