@@ -90,6 +90,7 @@ assembly), not disk.
 | After R1.2, 5, quiet (05:34 UTC) | 2.9–3.1 | **1.74** (1.70–1.77) | **2.30** (2.14–2.49) | 2.30 | 30.3 (28.8–31.8) | **107** | **0** | 75,920 | 31 |
 | After R1.2, 5, busy (05:08 UTC) | 21.5 | 2.14 (2.13–2.42) | 3.03 (2.91–5.93) | 3.03 | 46.0 (43.2–58.6) | 107 | 0 | 75,920 | 31 |
 | After R1.2 on the artifact store, 1, busy (06:13 UTC) | 14.8 | 1.87 | 2.65 | 2.65 | 34.4 | 125 | 0 | 75,920 | 31 |
+| On master 6171cf1 (R1 and most of R2), 5, busy (07:20 UTC) | ≈12 | **1.80** (1.71–1.81) | **2.50** (2.06–2.85) | 2.50 | 29.97 (28.7–34.6) | 125 | **0** | 75,920 | 31 |
 
 These rows predate R1.4: on master the timed span also covers `turn_scope` (the session scope,
 which reads the chat's task and the workbench settings), so a rerun there may read a few more files.
