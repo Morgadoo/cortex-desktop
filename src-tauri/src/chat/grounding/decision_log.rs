@@ -145,7 +145,7 @@ impl Log {
             .iter()
             .filter(|d| d.status == Status::Active)
             .collect();
-        out.sort_by(|a, b| b.decided_at.cmp(&a.decided_at));
+        out.sort_by_key(|d| std::cmp::Reverse(d.decided_at));
         out
     }
 
