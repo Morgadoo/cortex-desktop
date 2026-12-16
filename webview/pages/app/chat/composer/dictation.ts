@@ -36,8 +36,8 @@ const methods = {
   /** Starts a hands-free voice conversation in this chat. */
   startVoice(this: Composer) {
     if (audioSettings?.stt.engine === 'off') {
-      toast('Voice input is off. Choose a speech-to-text engine in Settings → Audio.', 'error');
-      return void openSettings('audio');
+      toast('Voice input is off. Choose a speech-to-text engine in Settings → Model.', 'error');
+      return void openSettings('model', 'speech-to-text');
     }
     startVoiceConversation({
       send: (text) => send(text, this.conversationId),
@@ -60,14 +60,14 @@ const methods = {
     try {
       const engine = audioSettings?.stt.engine ?? 'provider';
       if (engine === 'off') {
-        toast('Voice input is off. Choose a speech-to-text engine in Settings → Audio.', 'error');
-        return void openSettings('audio');
+        toast('Voice input is off. Choose a speech-to-text engine in Settings → Model.', 'error');
+        return void openSettings('model', 'speech-to-text');
       }
       if (engine === 'provider') {
         const media = await invoke<{ speechModel: string | null }>('chat_media_models');
         if (!media.speechModel) {
-          toast('Voice input needs speech-to-text: add OpenAI or Groq, or choose another engine in Settings → Audio.', 'error');
-          return void openSettings('audio');
+          toast('Voice input needs speech-to-text: add OpenAI or Groq, or choose another engine in Settings → Model.', 'error');
+          return void openSettings('model', 'speech-to-text');
         }
       }
       this.recorder = await startRecording();

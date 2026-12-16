@@ -68,7 +68,7 @@ export class ConnectorsPage {
       );
     this.renderTabs = renderTabs;
     const addBtn = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'Add MCP server');
-    addBtn.addEventListener('click', () => void openSettings('permissions'));
+    addBtn.addEventListener('click', () => void openSettings('connections', 'mcp-servers'));
     this.el.append(
       pageHeader('Connectors', 'Give the assistant your tools: files, the terminal, the web and any MCP server.', addBtn),
       h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)),

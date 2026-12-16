@@ -1,8 +1,7 @@
-/** Settings → Providers: each provider's key and models, the model profiles (advanced), and the backup, review and Auto models. */
+/** Settings cards for models: each provider's key and models, the model profiles, and the backup, review and Auto models. */
 import type { Model, Provider } from '../core/api';
 import type { ProfileChoice, ProfileModels, ProfileSettings } from '../core/generated/ipc';
 import { PROFILE_LABEL, PROFILE_PROMISE, PROFILES } from '../core/profiles';
-import { showAdvanced } from '../core/prefs';
 import { clear } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
 import { openWelcome } from '../pages/welcome';
@@ -16,6 +15,7 @@ import { state } from '../core/state';
 import { card } from '../ui/ui';
 import { acpCard, embeddingCard, extractionCard, localModelsCard, mediaCard, searchCard } from './models';
 import { call, invoke, reported, shown } from '../core/call';
+import type { CardContext, Cards, Drawn } from './card';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -155,7 +155,7 @@ export async function profilesCard(providers: Provider[]): Promise<HTMLElement> 
   return card(h('h3', {}, 'Model profiles'), h('p', { class: 'muted' }, 'Which model Fast, Balanced and Smart use. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.'), body);
 }
 
-/** Advanced: the first-run welcome again (pages/welcome.ts), from its first step. */
+/** The first-run welcome again (pages/welcome.ts), from its first step; an advanced card of Profile. */
 function welcomeCard(closeSettings: () => void): HTMLElement {
   return card(
     h('h3', {}, 'Welcome'),
@@ -260,22 +260,26 @@ export function providerCard(provider: Provider): HTMLElement {
   return details;
 }
 
-export async function renderProviders(content: HTMLElement, closeSettings: () => void = () => {}) {
-  const providers = await api.providers();
-  content.append(h('p', { class: 'muted intro' }, 'Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.'));
+/** Every provider, those set up first, after a word on where keys are kept. */
+async function providersCard(ctx: CardContext): Promise<Drawn> {
+  const providers = await ctx.once('providers', () => api.providers());
   const list = h('div', { class: 'provider-list' });
-  content.append(list);
   const sorted = [...providers].sort((a, b) => Number(b.ready) - Number(a.ready));
   for (const provider of sorted) list.append(providerCard(provider));
-  content.append(await backupModelCard());
-  content.append(await reviewModelCard());
-  if (showAdvanced.get()) content.append(await profilesCard(providers));
-  if (showAdvanced.get()) content.append(welcomeCard(closeSettings));
-  content.append(await autoModelCard());
-  content.append(await localModelsCard());
-  content.append(await mediaCard());
-  content.append(await extractionCard());
-  content.append(await acpCard());
-  content.append(await searchCard());
-  content.append(await embeddingCard());
+  return [h('p', { class: 'muted intro' }, 'Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.'), list];
 }
+
+/** The cards of this module and of `models.ts`, by the schema's setting id (see `cards.ts`). */
+export const providerCards = {
+  'providers-and-api-keys': providersCard,
+  'built-in-models': localModelsCard,
+  'model-profiles': async (ctx) => profilesCard(await ctx.once('providers', () => api.providers())),
+  // The models that step in for another: the backup, the reviewer and Auto's pair.
+  'backup-model': async () => [await backupModelCard(), await reviewModelCard(), await autoModelCard()],
+  'images-and-voice': mediaCard,
+  'document-extraction': extractionCard,
+  'acp-agents': acpCard,
+  'web-search': searchCard,
+  'semantic-search': embeddingCard,
+  'set-up-again': (ctx) => welcomeCard(ctx.close),
+} satisfies Cards;

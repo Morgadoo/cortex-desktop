@@ -341,7 +341,7 @@ async function start() {
 
   document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
-    // Rebindable shortcuts (Settings → General → Keyboard shortcuts); a field being recorded wins.
+    // Rebindable shortcuts (Settings → Shortcuts and keyboard); a field being recorded wins.
     if (document.querySelector('.shortcut-recording')) return;
     const found = actionFor(e);
     // These act where they apply (the message box, the conversation), so focus keys still work elsewhere.
@@ -396,7 +396,7 @@ async function start() {
   const resumeAt = welcomeResume.get() || null;
   const providers = welcomeDone.get() ? [] : await api.providers().catch(() => []);
   if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
-  else if (!state.models.length) void openSettings('providers');
+  else if (!state.models.length) void openSettings('model', 'providers-and-api-keys');
 }
 
 void start();

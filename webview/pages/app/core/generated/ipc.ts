@@ -606,7 +606,7 @@ label: string,
  */
 icon: string, 
 /**
- * The heading above a run of sections.
+ * The heading above a run of sections; empty for the basic ones, which have none.
  */
 group: string, level: SettingLevel, };
 
@@ -617,7 +617,12 @@ export type SettingDef = {
 /**
  * Stable and unique across sections, so a setting can be named without its label.
  */
-id: string, section: SettingsSection, level: SettingLevel, 
+id: string, 
+/**
+ * `None` for a control of the dialog itself rather than of a section (the switch at the foot
+ * of the navigation).
+ */
+section: SettingsSection | null, level: SettingLevel, 
 /**
  * The English text of its card heading or row, which is also its key in the translation
  * catalogue; the search opens the section at the heading that starts with it.
@@ -644,9 +649,10 @@ export type SettingValue = { "type": "switch", default: boolean, } | { "type": "
 export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<SettingDef>, };
 
 /**
- * A section of the settings dialog, in the navigation's order.
+ * A section of the settings dialog, in the navigation's order: the four basic ones of the
+ * canonical vision, then the advanced ones.
  */
-export type SettingsSection = "profile" | "providers" | "audio" | "permissions" | "general" | "appearance";
+export type SettingsSection = "profile" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "connections" | "shortcuts" | "updates" | "developer";
 
 export type Skill = { name: string, description: string, body: string, 
 /**

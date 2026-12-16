@@ -120,7 +120,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
         'span',
         { class: 'mode-text' },
         h('strong', {}, 'Private (on this computer)'),
-        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: set one up under Settings → Providers & models.' : 'Nothing leaves this computer.')
+        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: set one up under Settings → Model.' : 'Nothing leaves this computer.')
       ),
       privateSwitch
     );
@@ -224,7 +224,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
           on: {
             click: () => {
               close();
-              void openSettings('providers');
+              void openSettings('model', 'providers-and-api-keys');
             },
           },
         },

@@ -33,7 +33,7 @@ const WHATS_NEW: { title: string; items: string[] }[] = [
   },
   {
     title: 'Safety and data',
-    items: ['Commands that are hard to undo always ask, even in Full auto.', 'Deleted chats stay 30 days in Recently deleted; daily copies protect against damage.', 'Settings → Audio: choose speech-to-text and text-to-speech providers.'],
+    items: ['Commands that are hard to undo always ask, even in Full auto.', 'Deleted chats stay 30 days in Recently deleted; daily copies protect against damage.', 'Settings → Model: choose speech-to-text and text-to-speech providers.'],
   },
 ];
 
@@ -139,7 +139,7 @@ export function renderFooter(): HTMLElement {
             on: {
               click: () => {
                 close();
-                void openSettings('providers');
+                void openSettings('model', 'providers-and-api-keys');
               },
             },
           },
@@ -153,7 +153,7 @@ export function renderFooter(): HTMLElement {
             on: {
               click: () => {
                 close();
-                void openSettings('permissions');
+                void openSettings('privacy');
               },
             },
           },

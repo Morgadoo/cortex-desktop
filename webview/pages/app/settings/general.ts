@@ -1,4 +1,4 @@
-/** Settings → General: chat defaults, diagnostics, keyboard shortcuts and the integrations. */
+/** Settings cards from the old General section: notifications, chat behaviour, shortcuts, updates, messengers and the advanced switch. */
 import { api } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -26,140 +26,191 @@ import { setVimEnabled, vimEnabled } from '../ui/vim';
 import { call, invoke, reported, shown } from '../core/call';
 import { apiServerCard, discordCard, slackCard, telegramCard } from './integrations';
 import { row } from './row';
+import type { CardContext, Cards, Drawn } from './card';
 
-export async function renderGeneral(content: HTMLElement) {
-  const settings = await api.appSettings();
+/** The app settings several rows edit, loaded once per drawing, and how a row saves them. */
+async function appSettings(ctx: CardContext) {
+  const settings = await ctx.once('app-settings', () => api.appSettings());
   const persist = () =>
     void reported(api.saveAppSettings(settings))
       .then(() => toast('Saved.'))
       .catch(shown);
+  return { settings, persist };
+}
+
+/** The quick-ask bar's shortcut, whether it is on, and Ctrl+, for Settings. */
+async function quickAskRows(ctx: CardContext): Promise<Drawn> {
+  const { settings, persist } = await appSettings(ctx);
   const shortcut = h('input', { class: 'input', value: settings.search_shortcut, placeholder: 'Ctrl+Alt+Space' });
   shortcut.addEventListener('change', () => {
     settings.search_shortcut = shortcut.value.trim();
     persist();
   });
-  content.append(
-    card(
-      row('Quick ask shortcut', 'Opens a search bar from anywhere.', shortcut),
-      row(
-        'Enable quick ask',
-        '',
-        switchInput(settings.search_shortcut_enabled, (v) => {
-          settings.search_shortcut_enabled = v;
-          persist();
-        })
-      ),
-      row(
-        'Settings shortcut',
-        'Ctrl+, opens settings.',
-        switchInput(settings.settings_hotkey_enabled, (v) => {
-          settings.settings_hotkey_enabled = v;
-          persist();
-        })
-      ),
-      row(
-        'Launch at startup',
-        'Open the app when you sign in to your computer.',
-        switchInput(settings.launch_at_startup, (v) => {
-          settings.launch_at_startup = v;
-          persist();
-        })
-      )
+  return [
+    row('Quick ask shortcut', 'Opens a search bar from anywhere.', shortcut),
+    row(
+      'Enable quick ask',
+      '',
+      switchInput(settings.search_shortcut_enabled, (v) => {
+        settings.search_shortcut_enabled = v;
+        persist();
+      })
     ),
-    card(
-      row(
-        'Notify when a reply is ready',
-        'A desktop notification when an answer finishes (or fails) while Cortex is in the background. Scheduled tasks always notify.',
-        switchInput(finishNotificationsOn(), (v) => setFinishNotifications(v))
-      ),
-      row(
-        'Play a sound with it',
-        'A short chime with the notification.',
-        switchInput(finishSoundOn(), (v) => setFinishSound(v))
-      ),
-      row(
-        'Follow answers as they stream',
-        'Keep the newest text in view while an answer is written; off leaves the page where you put it.',
-        switchInput(followStreamOn(), (v) => setFollowStream(v))
-      ),
-      row(
-        'Suggest follow-ups',
-        'After each answer, offer three next questions. Each takes one short extra request to the model.',
-        switchInput(followUpsOn(), (v) => setFollowUps(v))
-      ),
-      (() => {
-        // Cortex's own browser for links (Vibe's integrated browser); the choice lives in the app.
-        const sw = switchInput(false, (v) => void call('set_browser_prefs', { prefs: { inApp: v } }).catch(shown));
-        void invoke<{ inApp: boolean }>('browser_prefs')
-          .then((p) => {
-            const box = sw.querySelector('input') ?? (sw as HTMLInputElement);
-            (box as HTMLInputElement).checked = p.inApp;
-          })
-          .catch(() => undefined);
-        return row(
-          'Open links in Cortex’s browser',
-          'Links from answers open in a Cortex window beside the chat; its Page menu goes back, reloads, copies the link or opens it in your usual browser. Off: links ask, then open in your usual browser.',
-          sw
-        );
-      })(),
-      (() => {
-        const stored = clockHour12();
-        const current = stored === undefined ? 'auto' : stored ? '12' : '24';
-        const pick = h(
-          'select',
-          { class: 'input', 'aria-label': 'Clock' },
-          ...[
-            ['auto', 'Like my system'],
-            ['24', '24-hour (14:30)'],
-            ['12', '12-hour (2:30 PM)'],
-          ].map(([v, label]) => h('option', { value: v, selected: v === current }, label))
-        );
-        pick.addEventListener('change', () => {
-          setClock(pick.value as 'auto' | '12' | '24');
-          toast('Saved. Times change as each page is shown again.');
-        });
-        return row('Clock', 'How times are shown on messages, tasks and the calendar.', pick);
-      })(),
-      row(
-        'Vim keys in the message box',
-        'Esc switches to Normal mode (h j k l, w b e, dd, cw, yy p, u…); i, a or o go back to typing. Enter sends in both modes.',
-        switchInput(vimEnabled(), (v) => {
-          setVimEnabled(v);
-          toast(v ? 'Vim keys on: Esc for Normal mode.' : 'Vim keys off.');
-        })
-      ),
-      row(
-        'Autocomplete as you type',
-        'When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. Each pause is one short request to the model.',
-        switchInput(autocompleteOn(), (v) => setAutocomplete(v))
-      ),
-      row(
-        'New chats are temporary',
-        'Chats are not saved to your history unless you turn this off for one (the ghost button on the new-chat page). Takes effect from the next new chat.',
-        switchInput(temporaryByDefault(), (v) => setTemporaryByDefault(v))
-      )
+    row(
+      'Settings shortcut',
+      'Ctrl+, opens settings.',
+      switchInput(settings.settings_hotkey_enabled, (v) => {
+        settings.settings_hotkey_enabled = v;
+        persist();
+      })
     ),
-    await chatDefaultsCard(),
-    await apiServerCard(),
-    await telegramCard(),
-    await slackCard(),
-    await discordCard(),
-    await diagnosticsCard(),
-    shortcutsCard(),
-    resetCard(),
-    card(
-      row(
-        'Show advanced options',
-        'Shows the token counter in a chat’s header and the Debug panel in Code sessions.',
-        switchInput(showAdvanced.get(), (v) => {
-          showAdvanced.set(v);
-          // Open chats draw their header again.
-          changed();
-        })
-      )
-    )
+  ];
+}
+
+async function launchAtStartupRow(ctx: CardContext): Promise<Drawn> {
+  const { settings, persist } = await appSettings(ctx);
+  return row(
+    'Launch at startup',
+    'Open the app when you sign in to your computer.',
+    switchInput(settings.launch_at_startup, (v) => {
+      settings.launch_at_startup = v;
+      persist();
+    })
   );
 }
+
+function notifyRows(): Drawn {
+  return [
+    row(
+      'Notify when a reply is ready',
+      'A desktop notification when an answer finishes (or fails) while Cortex is in the background. Scheduled tasks always notify.',
+      switchInput(finishNotificationsOn(), (v) => setFinishNotifications(v))
+    ),
+    row(
+      'Play a sound with it',
+      'A short chime with the notification.',
+      switchInput(finishSoundOn(), (v) => setFinishSound(v))
+    ),
+  ];
+}
+
+/** How answers behave as they arrive: followed while streaming, and follow-up questions after. */
+function followRows(): Drawn {
+  return [
+    row(
+      'Follow answers as they stream',
+      'Keep the newest text in view while an answer is written; off leaves the page where you put it.',
+      switchInput(followStreamOn(), (v) => setFollowStream(v))
+    ),
+    row(
+      'Suggest follow-ups',
+      'After each answer, offer three next questions. Each takes one short extra request to the model.',
+      switchInput(followUpsOn(), (v) => setFollowUps(v))
+    ),
+  ];
+}
+
+function openLinksRow(): HTMLElement {
+  // Cortex's own browser for links (Vibe's integrated browser); the choice lives in the app.
+  const sw = switchInput(false, (v) => void call('set_browser_prefs', { prefs: { inApp: v } }).catch(shown));
+  void invoke<{ inApp: boolean }>('browser_prefs')
+    .then((p) => {
+      const box = sw.querySelector('input') ?? (sw as HTMLInputElement);
+      (box as HTMLInputElement).checked = p.inApp;
+    })
+    .catch(() => undefined);
+  return row(
+    'Open links in Cortex’s browser',
+    'Links from answers open in a Cortex window beside the chat; its Page menu goes back, reloads, copies the link or opens it in your usual browser. Off: links ask, then open in your usual browser.',
+    sw
+  );
+}
+
+function clockRow(): HTMLElement {
+  const stored = clockHour12();
+  const current = stored === undefined ? 'auto' : stored ? '12' : '24';
+  const pick = h(
+    'select',
+    { class: 'input', 'aria-label': 'Clock' },
+    ...[
+      ['auto', 'Like my system'],
+      ['24', '24-hour (14:30)'],
+      ['12', '12-hour (2:30 PM)'],
+    ].map(([v, label]) => h('option', { value: v, selected: v === current }, label))
+  );
+  pick.addEventListener('change', () => {
+    setClock(pick.value as 'auto' | '12' | '24');
+    toast('Saved. Times change as each page is shown again.');
+  });
+  return row('Clock', 'How times are shown on messages, tasks and the calendar.', pick);
+}
+
+function vimRow(): HTMLElement {
+  return row(
+    'Vim keys in the message box',
+    'Esc switches to Normal mode (h j k l, w b e, dd, cw, yy p, u…); i, a or o go back to typing. Enter sends in both modes.',
+    switchInput(vimEnabled(), (v) => {
+      setVimEnabled(v);
+      toast(v ? 'Vim keys on: Esc for Normal mode.' : 'Vim keys off.');
+    })
+  );
+}
+
+function autocompleteRow(): HTMLElement {
+  return row(
+    'Autocomplete as you type',
+    'When you pause while typing, suggest how the sentence goes on; Tab takes it, Esc dismisses it. Each pause is one short request to the model.',
+    switchInput(autocompleteOn(), (v) => setAutocomplete(v))
+  );
+}
+
+function temporaryRow(): HTMLElement {
+  return row(
+    'New chats are temporary',
+    'Chats are not saved to your history unless you turn this off for one (the ghost button on the new-chat page). Takes effect from the next new chat.',
+    switchInput(temporaryByDefault(), (v) => setTemporaryByDefault(v))
+  );
+}
+
+/**
+ * "Show advanced options", drawn by the dialog at the foot of its navigation (it belongs to no
+ * section). Open chats draw their header again, which shows the token counter only with it on.
+ */
+function showAdvancedRow(ctx: CardContext): HTMLElement {
+  return row(
+    'Show advanced options',
+    '',
+    switchInput(showAdvanced.get(), (v) => {
+      showAdvanced.set(v);
+      changed();
+      ctx.redraw();
+    })
+  );
+}
+
+/** The cards of this module and of `integrations.ts`, by the schema's setting id (see `cards.ts`). */
+export const generalCards = {
+  'notify-when-a-reply-is-ready': notifyRows,
+  'launch-at-startup': launchAtStartupRow,
+  'suggest-follow-ups': followRows,
+  'autocomplete-as-you-type': autocompleteRow,
+  clock: clockRow,
+  'defaults-for-every-chat': chatDefaultsCard,
+  'new-chats-are-temporary': temporaryRow,
+  'open-links-in-app': openLinksRow,
+  telegram: telegramCard,
+  slack: slackCard,
+  discord: discordCard,
+  'quick-ask-shortcut': quickAskRows,
+  'keyboard-shortcuts': shortcutsCard,
+  'vim-keys': vimRow,
+  'updates-and-diagnostics': diagnosticsCard,
+  'update-channel': { within: 'updates-and-diagnostics' },
+  'check-for-updates-at-start': { within: 'updates-and-diagnostics' },
+  reset: resetCard,
+  'local-api': apiServerCard,
+  'show-advanced-options': showAdvancedRow,
+} satisfies Cards;
 
 /**
  * Starting over with tools and connectors (reset.rs): Cortex asks in a dialog of its own, then

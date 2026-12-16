@@ -189,7 +189,7 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
           { class: 'grow' },
           h('strong', {}, 'Not sent'),
           h('div', {}, live.error.slice('Not sent. '.length)),
-          h('p', { class: 'hint' }, 'A filter under Settings → Permissions → Functions stopped this message. Change it and send again.')
+          h('p', { class: 'hint' }, 'A filter under Settings → Developer → Functions stopped this message. Change it and send again.')
         )
       ),
     ];

@@ -234,7 +234,7 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
         )
       )
       .catch(() => clear(libraryList));
-    // Vault secrets it may use (Settings → Permissions → Vault); "everywhere" ones need no pick.
+    // Vault secrets it may use (Settings → Agents and automation → Vault); "everywhere" ones need no pick.
     const pickedSecrets = new Set(base?.secrets ?? []);
     const secretList = h('div', { class: 'tool-grid' }, h('small', { class: 'muted' }, 'Loading the vault…'));
     void invoke<{ name: string; description: string; everywhere: boolean }[]>('chat_vault_list')
@@ -258,7 +258,7 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
                 });
                 return b;
               })
-            : h('small', { class: 'muted' }, 'The vault is empty. Add API tokens under Settings → Permissions → Vault, then pick the ones this agent may use.')
+            : h('small', { class: 'muted' }, 'The vault is empty. Add API tokens under Settings → Agents and automation → Vault, then pick the ones this agent may use.')
         )
       )
       .catch(() => clear(secretList));

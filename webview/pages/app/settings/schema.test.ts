@@ -5,7 +5,8 @@ import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault 
 import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
-import { SECTIONS, SETTINGS, searchSettings, sectionDef } from './schema';
+import { showAdvanced } from '../core/prefs';
+import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
   for (const s of SETTINGS) {
@@ -36,15 +37,66 @@ test('every word must match, hits keep the schema order, and nothing finds nothi
   assert.deepEqual(searchSettings('   '), []);
 });
 
-test('the navigation is today’s: six sections in two groups, each with a definition', () => {
+test('Basic: four sections, and fifteen settings with the switch, as the schema declares', () => {
   assert.deepEqual(
-    SECTIONS.map((s) => `${s.group}/${s.label}`),
-    ['General settings/Profile', 'General settings/Providers & models', 'General settings/Audio', 'App settings/Permissions', 'App settings/General', 'App settings/Appearance']
+    visibleSections(false).map((s) => s.label),
+    ['Profile', 'Appearance', 'Model', 'Privacy & permissions']
   );
+  assert.ok(
+    visibleSections(false).every((s) => s.group === ''),
+    'the basic sections have no heading'
+  );
+  // What the dialog shows with the switch off: each basic section's basic settings, plus the
+  // switch itself at the foot of the navigation.
+  const shown = [...visibleSections(false).flatMap((s) => sectionSettings(s.id, false)), ...SETTINGS.filter((s) => s.section === null)];
+  assert.equal(shown.length, 15);
+  assert.deepEqual(
+    shown.map((s) => s.id).sort(),
+    SETTINGS.filter((s) => s.level === 'basic')
+      .map((s) => s.id)
+      .sort()
+  );
+  assert.deepEqual(
+    SETTINGS.filter((s) => s.section === null).map((s) => s.id),
+    ['show-advanced-options']
+  );
+  // Voice is inside Model (decision B8).
+  assert.deepEqual(
+    sectionSettings('model', false).map((s) => s.id),
+    ['providers-and-api-keys', 'built-in-models', 'speech-to-text', 'text-to-speech']
+  );
+});
+
+test('with the switch on, every setting is in a listed section and drawn there', () => {
+  const listed = visibleSections(true);
+  assert.equal(listed.length, SECTIONS.length);
+  assert.deepEqual([...new Set(listed.map((s) => s.group))], ['', 'Advanced']);
   for (const s of SETTINGS) {
+    if (s.section === null) continue;
+    assert.ok(
+      listed.some((l) => l.id === s.section),
+      `${s.id}'s section is listed`
+    );
+    assert.ok(sectionSettings(s.section, true).includes(s), `${s.id} is drawn`);
     assert.equal(sectionDef(s.section).id, s.section);
-    assert.ok(s.level === 'basic' || s.level === 'advanced');
   }
+  // Without the switch, an advanced setting is drawn nowhere until asked for.
+  for (const s of SETTINGS.filter((x) => x.level === 'advanced')) {
+    assert.ok(!visibleSections(false).some((v) => sectionSettings(v.id, false).includes(s)), `${s.id} hidden in Basic`);
+    assert.ok(s.section && (hasAdvanced(s.section) || sectionDef(s.section).level === 'advanced'), `${s.id} can be shown`);
+  }
+  assert.ok(hasAdvanced('privacy'));
+});
+
+test('the search finds advanced settings in Basic, with their level, and the switch', () => {
+  const vault = searchSettings('vault');
+  assert.deepEqual(
+    vault.map((s) => [s.id, s.level, s.section]),
+    [['vault', 'advanced', 'agents']]
+  );
+  assert.ok(searchSettings('advanced').some((s) => s.id === 'show-advanced-options'));
+  // Every setting, whatever its level, is found by its label.
+  for (const s of SETTINGS) assert.ok(searchSettings(s.label).includes(s), s.id);
 });
 
 test('defaults kept in the window match the preferences with nothing stored', () => {
@@ -62,4 +114,7 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   assert.equal(declared('material'), storedMaterial());
   assert.equal(clockHour12(), undefined);
   assert.equal(declared('clock'), 'auto');
+  // Off on a new install (the canonical vision).
+  assert.equal(declared('show-advanced-options'), showAdvanced.get());
+  assert.equal(showAdvanced.get(), false);
 });

@@ -1,4 +1,4 @@
-/** Settings → General's integrations: the local API server and its widget, and the Telegram, Slack and Discord bots. */
+/** Settings cards for integrations: the local API server and its widget, and the Telegram, Slack and Discord bots. */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';

@@ -72,7 +72,7 @@ export async function openChatSettings(id: string) {
       'div',
       { class: 'dialog-small wide' },
       h('h2', {}, 'Chat settings'),
-      h('p', { class: 'muted' }, 'For this conversation only. Empty fields follow your defaults (Settings → General), then the model.'),
+      h('p', { class: 'muted' }, 'For this conversation only. Empty fields follow your defaults (Settings → Model), then the model.'),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Temperature'), temperature, h('span', { class: 'field-hint' }, '0 is focused and repeatable, 1 is balanced, up to 2 is inventive.')),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Longest reply (tokens)'), maxTokens),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Top-p'), topP, h('span', { class: 'field-hint' }, 'Only the likeliest words adding up to this share are considered; lower is more predictable.')),

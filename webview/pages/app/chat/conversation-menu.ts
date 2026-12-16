@@ -134,7 +134,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         'trash',
         'Delete',
         async () => {
-          if (await confirmDialog('Delete conversation?', `“${title}” moves to Recently deleted, where it stays for 30 days (Settings → Profile).`)) {
+          if (await confirmDialog('Delete conversation?', `“${title}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).`)) {
             await api.deleteConversation(id);
             if (state.view.kind === 'chat' && state.view.id === id) navigate({ kind: 'home' });
             await refreshConversations();

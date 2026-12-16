@@ -32,7 +32,7 @@ export interface Listening {
   pauseMs?: number;
 }
 
-/** How long a pause ends a turn in a voice conversation (Settings → Audio), in milliseconds. */
+/** How long a pause ends a turn in a voice conversation (Settings → Model), in milliseconds. */
 const pauseMs = number('cortex.voicePauseMs', 1300);
 
 export function voicePauseMs(): number {

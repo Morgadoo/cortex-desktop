@@ -2,49 +2,152 @@
 
 import type { SettingsSchema } from './ipc';
 
+/** Every setting's id. */
+export type SettingId =
+  | "your-profile"
+  | "notify-when-a-reply-is-ready"
+  | "launch-at-startup"
+  | "suggest-follow-ups"
+  | "autocomplete-as-you-type"
+  | "sync-between-devices"
+  | "set-up-again"
+  | "language"
+  | "theme"
+  | "readability"
+  | "accent-colour"
+  | "background-and-palette"
+  | "material"
+  | "emoji"
+  | "voice-orb-colour"
+  | "clock"
+  | "providers-and-api-keys"
+  | "built-in-models"
+  | "speech-to-text"
+  | "text-to-speech"
+  | "model-profiles"
+  | "backup-model"
+  | "images-and-voice"
+  | "defaults-for-every-chat"
+  | "voice-conversation"
+  | "wake-word"
+  | "files"
+  | "privacy-filter"
+  | "your-data"
+  | "uploaded-files"
+  | "shared-links"
+  | "encrypt-data"
+  | "storage-and-backups"
+  | "new-chats-are-temporary"
+  | "terminal"
+  | "computer-use"
+  | "always-allowed-tools"
+  | "open-links-in-app"
+  | "semantic-search"
+  | "document-extraction"
+  | "agent-workbench"
+  | "vault"
+  | "web-search"
+  | "mcp-servers"
+  | "openapi-servers"
+  | "calendars-and-contacts"
+  | "telegram"
+  | "slack"
+  | "discord"
+  | "quick-ask-shortcut"
+  | "keyboard-shortcuts"
+  | "vim-keys"
+  | "dictation-anywhere"
+  | "updates-and-diagnostics"
+  | "update-channel"
+  | "check-for-updates-at-start"
+  | "activity-log"
+  | "reset"
+  | "your-tools"
+  | "functions"
+  | "hooks"
+  | "local-api"
+  | "acp-agents"
+  | "import-coding-sessions"
+  | "show-advanced-options";
+
 export const SETTINGS_SCHEMA: SettingsSchema = {
   sections: [
     {
       id: "profile",
       label: "Profile",
       icon: "user",
-      group: "General settings",
-      level: "basic"
-    },
-    {
-      id: "providers",
-      label: "Providers & models",
-      icon: "key",
-      group: "General settings",
-      level: "basic"
-    },
-    {
-      id: "audio",
-      label: "Audio",
-      icon: "mic",
-      group: "General settings",
-      level: "basic"
-    },
-    {
-      id: "permissions",
-      label: "Permissions",
-      icon: "shield",
-      group: "App settings",
-      level: "basic"
-    },
-    {
-      id: "general",
-      label: "General",
-      icon: "monitor",
-      group: "App settings",
+      group: "",
       level: "basic"
     },
     {
       id: "appearance",
       label: "Appearance",
       icon: "palette",
-      group: "App settings",
+      group: "",
       level: "basic"
+    },
+    {
+      id: "model",
+      label: "Model",
+      icon: "sparkle",
+      group: "",
+      level: "basic"
+    },
+    {
+      id: "privacy",
+      label: "Privacy & permissions",
+      icon: "shield",
+      group: "",
+      level: "basic"
+    },
+    {
+      id: "tools",
+      label: "Tools and access",
+      icon: "tool",
+      group: "Advanced",
+      level: "advanced"
+    },
+    {
+      id: "search",
+      label: "Search and documents",
+      icon: "search",
+      group: "Advanced",
+      level: "advanced"
+    },
+    {
+      id: "agents",
+      label: "Agents and automation",
+      icon: "workflow",
+      group: "Advanced",
+      level: "advanced"
+    },
+    {
+      id: "connections",
+      label: "Connections",
+      icon: "plug",
+      group: "Advanced",
+      level: "advanced"
+    },
+    {
+      id: "shortcuts",
+      label: "Shortcuts and keyboard",
+      icon: "bolt",
+      group: "Advanced",
+      level: "advanced"
+    },
+    {
+      id: "updates",
+      label: "Updates",
+      icon: "download",
+      group: "Advanced",
+      level: "advanced"
+    },
+    {
+      id: "developer",
+      label: "Developer",
+      icon: "code",
+      group: "Advanced",
+      level: "advanced"
     }
   ],
   settings: [
@@ -59,43 +162,47 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "your-data",
+      id: "notify-when-a-reply-is-ready",
       section: "profile",
       level: "basic",
-      label: "Your data",
-      keywords: "export import backup delete history",
+      label: "Notify when a reply is ready",
+      keywords: "notification background alert",
       value: {
-        type: "action"
+        type: "switch",
+        default: true
       }
     },
     {
-      id: "uploaded-files",
+      id: "launch-at-startup",
       section: "profile",
-      level: "advanced",
-      label: "Uploaded files",
-      keywords: "files attachments images uploads remove search full library",
+      level: "basic",
+      label: "Launch at startup",
+      keywords: "autostart login",
       value: {
-        type: "group"
+        type: "switch",
+        default: false
       }
     },
     {
-      id: "shared-links",
+      id: "suggest-follow-ups",
       section: "profile",
       level: "advanced",
-      label: "Shared links",
-      keywords: "share link network url stop sharing public page",
+      label: "Suggest follow-ups",
+      keywords: "follow up questions suggestions",
       value: {
-        type: "group"
+        type: "switch",
+        default: true
       }
     },
     {
-      id: "encrypt-data",
+      id: "autocomplete-as-you-type",
       section: "profile",
       level: "advanced",
-      label: "Encrypt data",
-      keywords: "encryption at rest encrypt security privacy keychain disk",
+      label: "Autocomplete as you type",
+      keywords: "autocomplete suggest complete typing tab continuation",
       value: {
-        type: "group"
+        type: "switch",
+        default: false
       }
     },
     {
@@ -109,466 +216,13 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "import-coding-sessions",
+      id: "set-up-again",
       section: "profile",
       level: "advanced",
-      label: "Import coding sessions",
-      keywords: "claude code codex import sessions coding agents",
+      label: "Welcome",
+      keywords: "welcome set up again first run onboarding wizard start over",
       value: {
         type: "action"
-      }
-    },
-    {
-      id: "storage-and-backups",
-      section: "profile",
-      level: "advanced",
-      label: "Storage and backups",
-      keywords: "backup restore damaged files recently deleted trash",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "backup-model",
-      section: "providers",
-      level: "advanced",
-      label: "Backup model",
-      keywords: "fallback failover failure credit down",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "model-profiles",
-      section: "providers",
-      level: "advanced",
-      label: "Model profiles",
-      keywords: "fast balanced smart private profile tier gateway local model map",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "providers-and-api-keys",
-      section: "providers",
-      level: "basic",
-      label: "Providers and API keys",
-      keywords: "key openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "web-search",
-      section: "providers",
-      level: "advanced",
-      label: "Web search",
-      keywords: "searxng brave tavily engine internet",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "semantic-search",
-      section: "providers",
-      level: "advanced",
-      label: "Semantic search",
-      keywords: "embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "acp-agents",
-      section: "providers",
-      level: "advanced",
-      label: "ACP agents",
-      keywords: "acp agent client protocol zed claude code codex gemini goose coding agents",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "activity-log",
-      section: "profile",
-      level: "advanced",
-      label: "Activity log",
-      keywords: "audit log export tool calls approvals history csv",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "built-in-models",
-      section: "providers",
-      level: "basic",
-      label: "Built-in models",
-      keywords: "local offline download qwen llama whisper on device runtime",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "document-extraction",
-      section: "providers",
-      level: "advanced",
-      label: "Document extraction",
-      keywords: "tika docling extraction ocr pdf documents parser engine",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "images-and-voice",
-      section: "providers",
-      level: "advanced",
-      label: "Images and voice",
-      keywords: "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "speech-to-text",
-      section: "audio",
-      level: "basic",
-      label: "Speech to text",
-      keywords: "dictation microphone whisper transcription stt",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "text-to-speech",
-      section: "audio",
-      level: "basic",
-      label: "Text to speech",
-      keywords: "read aloud voice tts elevenlabs",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "voice-conversation",
-      section: "audio",
-      level: "advanced",
-      label: "Voice conversation",
-      keywords: "pause silence turn hands-free call talk",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "vault",
-      section: "permissions",
-      level: "advanced",
-      label: "Vault",
-      keywords: "secrets tokens api keys passwords agents environment variables keychain",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "wake-word",
-      section: "audio",
-      level: "advanced",
-      label: "Wake word",
-      keywords: "hey cortex wake word hands-free always listening voice activation",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "dictation-anywhere",
-      section: "audio",
-      level: "advanced",
-      label: "Dictation anywhere",
-      keywords: "dictation hotkey shortcut system-wide global type speech any app whisper",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "files",
-      section: "permissions",
-      level: "basic",
-      label: "Files",
-      keywords: "edit files folders allow",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "terminal",
-      section: "permissions",
-      level: "advanced",
-      label: "Terminal",
-      keywords: "shell commands run bash",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "your-tools",
-      section: "permissions",
-      level: "advanced",
-      label: "Your tools",
-      keywords: "custom tools python javascript script",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "functions",
-      section: "permissions",
-      level: "advanced",
-      label: "Functions",
-      keywords: "functions filters pipes inlet outlet redact block pii model from code",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "computer-use",
-      section: "permissions",
-      level: "advanced",
-      label: "Computer use",
-      keywords: "screen mouse keyboard screenshot click",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "openapi-servers",
-      section: "permissions",
-      level: "advanced",
-      label: "API tool servers (OpenAPI)",
-      keywords: "openapi swagger rest tools",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "privacy-filter",
-      section: "permissions",
-      level: "basic",
-      label: "Privacy filter",
-      keywords: "redact personal data pii",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "mcp-servers",
-      section: "permissions",
-      level: "advanced",
-      label: "MCP servers",
-      keywords: "mcp connectors model context protocol",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "calendars-and-contacts",
-      section: "permissions",
-      level: "advanced",
-      label: "Calendars and contacts",
-      keywords: "calendar ics ical contacts vcard vcf google proton outlook icloud schedule agenda",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "hooks",
-      section: "permissions",
-      level: "advanced",
-      label: "Hooks",
-      keywords: "hooks before after tool call command script block turn end",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "quick-ask-shortcut",
-      section: "general",
-      level: "advanced",
-      label: "Quick ask shortcut",
-      keywords: "global hotkey quick ask bar",
-      value: {
-        type: "text",
-        default: "Ctrl+Alt+Space"
-      }
-    },
-    {
-      id: "launch-at-startup",
-      section: "general",
-      level: "basic",
-      label: "Launch at startup",
-      keywords: "autostart login",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "notify-when-a-reply-is-ready",
-      section: "general",
-      level: "basic",
-      label: "Notify when a reply is ready",
-      keywords: "notification background alert",
-      value: {
-        type: "switch",
-        default: true
-      }
-    },
-    {
-      id: "suggest-follow-ups",
-      section: "general",
-      level: "advanced",
-      label: "Suggest follow-ups",
-      keywords: "follow up questions suggestions",
-      value: {
-        type: "switch",
-        default: true
-      }
-    },
-    {
-      id: "open-links-in-app",
-      section: "general",
-      level: "advanced",
-      label: "Open links in Cortex’s browser",
-      keywords: "browser links integrated external open in app web page",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "autocomplete-as-you-type",
-      section: "general",
-      level: "advanced",
-      label: "Autocomplete as you type",
-      keywords: "autocomplete suggest complete typing tab continuation",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "new-chats-are-temporary",
-      section: "general",
-      level: "advanced",
-      label: "New chats are temporary",
-      keywords: "temporary incognito history",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "update-channel",
-      section: "general",
-      level: "advanced",
-      label: "Update channel",
-      keywords: "updates stable preview beta pre-release releases upgrade version",
-      value: {
-        type: "choice",
-        options: [
-          "stable",
-          "preview"
-        ],
-        default: null
-      }
-    },
-    {
-      id: "check-for-updates-at-start",
-      section: "general",
-      level: "advanced",
-      label: "Check for updates at start",
-      keywords: "update upgrade new version startup",
-      value: {
-        type: "switch",
-        default: true
-      }
-    },
-    {
-      id: "keyboard-shortcuts",
-      section: "general",
-      level: "advanced",
-      label: "Keyboard shortcuts",
-      keywords: "hotkeys keys rebind",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "slack",
-      section: "general",
-      level: "advanced",
-      label: "Slack",
-      keywords: "slack bot socket mode workspace channel message agent",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "discord",
-      section: "general",
-      level: "advanced",
-      label: "Discord",
-      keywords: "discord bot server gateway channel direct message agent",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "voice-orb-colour",
-      section: "audio",
-      level: "advanced",
-      label: "Voice orb colour",
-      keywords: "voice orb colour color ember accent glow shader",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "telegram",
-      section: "general",
-      level: "advanced",
-      label: "Telegram",
-      keywords: "telegram phone mobile bot channel message agent away remote",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "local-api",
-      section: "general",
-      level: "advanced",
-      label: "Local API",
-      keywords: "openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "defaults-for-every-chat",
-      section: "general",
-      level: "advanced",
-      label: "Defaults for every chat",
-      keywords: "temperature top-p top_p max tokens reply length model parameters",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "updates-and-diagnostics",
-      section: "general",
-      level: "advanced",
-      label: "Updates and diagnostics",
-      keywords: "privacy telemetry error reports crash updates diagnostics",
-      value: {
-        type: "group"
       }
     },
     {
@@ -579,33 +233,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "language translate português español français deutsch interface locale",
       value: {
         type: "group"
-      }
-    },
-    {
-      id: "vim-keys",
-      section: "general",
-      level: "advanced",
-      label: "Vim keys",
-      keywords: "vim keybindings normal mode editor hjkl modal",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "clock",
-      section: "general",
-      level: "advanced",
-      label: "Clock",
-      keywords: "12-hour 24-hour time format am pm",
-      value: {
-        type: "choice",
-        options: [
-          "auto",
-          "24",
-          "12"
-        ],
-        default: "auto"
       }
     },
     {
@@ -625,6 +252,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
+      id: "readability",
+      section: "appearance",
+      level: "basic",
+      label: "Readability",
+      keywords: "text size font zoom scale contrast motion animation accessibility",
+      value: {
+        type: "group"
+      }
+    },
+    {
       id: "accent-colour",
       section: "appearance",
       level: "basic",
@@ -640,16 +277,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Background and palette",
       keywords: "background colours palette",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "readability",
-      section: "appearance",
-      level: "basic",
-      label: "Readability",
-      keywords: "text size font zoom scale contrast motion animation accessibility",
       value: {
         type: "group"
       }
@@ -677,6 +304,533 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "emoji style microsoft fluent teams 3d flat system",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "voice-orb-colour",
+      section: "appearance",
+      level: "advanced",
+      label: "Voice orb colour",
+      keywords: "voice orb colour color ember accent glow shader",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "clock",
+      section: "appearance",
+      level: "advanced",
+      label: "Clock",
+      keywords: "12-hour 24-hour time format am pm",
+      value: {
+        type: "choice",
+        options: [
+          "auto",
+          "24",
+          "12"
+        ],
+        default: "auto"
+      }
+    },
+    {
+      id: "providers-and-api-keys",
+      section: "model",
+      level: "basic",
+      label: "Providers and API keys",
+      keywords: "key openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "built-in-models",
+      section: "model",
+      level: "basic",
+      label: "Built-in models",
+      keywords: "local offline download qwen llama whisper on device runtime",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "speech-to-text",
+      section: "model",
+      level: "basic",
+      label: "Speech to text",
+      keywords: "dictation microphone whisper transcription stt",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "text-to-speech",
+      section: "model",
+      level: "basic",
+      label: "Text to speech",
+      keywords: "read aloud voice tts elevenlabs",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "model-profiles",
+      section: "model",
+      level: "advanced",
+      label: "Model profiles",
+      keywords: "fast balanced smart private profile tier gateway local model map",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "backup-model",
+      section: "model",
+      level: "advanced",
+      label: "Backup model",
+      keywords: "fallback failover failure credit down",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "images-and-voice",
+      section: "model",
+      level: "advanced",
+      label: "Images and voice",
+      keywords: "image generation dall-e text to speech voice model local image server stable diffusion automatic1111 forge draw things",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "defaults-for-every-chat",
+      section: "model",
+      level: "advanced",
+      label: "Defaults for every chat",
+      keywords: "temperature top-p top_p max tokens reply length model parameters",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "voice-conversation",
+      section: "model",
+      level: "advanced",
+      label: "Voice conversation",
+      keywords: "pause silence turn hands-free call talk",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "wake-word",
+      section: "model",
+      level: "advanced",
+      label: "Wake word",
+      keywords: "hey cortex wake word hands-free always listening voice activation",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "files",
+      section: "privacy",
+      level: "basic",
+      label: "Files",
+      keywords: "edit files folders allow",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "privacy-filter",
+      section: "privacy",
+      level: "basic",
+      label: "Privacy filter",
+      keywords: "redact personal data pii",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "your-data",
+      section: "privacy",
+      level: "basic",
+      label: "Your data",
+      keywords: "export import backup delete history",
+      value: {
+        type: "action"
+      }
+    },
+    {
+      id: "uploaded-files",
+      section: "privacy",
+      level: "advanced",
+      label: "Uploaded files",
+      keywords: "files attachments images uploads remove search full library",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "shared-links",
+      section: "privacy",
+      level: "advanced",
+      label: "Shared links",
+      keywords: "share link network url stop sharing public page",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "encrypt-data",
+      section: "privacy",
+      level: "advanced",
+      label: "Encrypt data",
+      keywords: "encryption at rest encrypt security privacy keychain disk",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "storage-and-backups",
+      section: "privacy",
+      level: "advanced",
+      label: "Storage and backups",
+      keywords: "backup restore damaged files recently deleted trash",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "new-chats-are-temporary",
+      section: "privacy",
+      level: "advanced",
+      label: "New chats are temporary",
+      keywords: "temporary incognito history",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "terminal",
+      section: "tools",
+      level: "advanced",
+      label: "Terminal",
+      keywords: "shell commands run bash",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "computer-use",
+      section: "tools",
+      level: "advanced",
+      label: "Computer use",
+      keywords: "screen mouse keyboard screenshot click",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "always-allowed-tools",
+      section: "tools",
+      level: "advanced",
+      label: "Always allowed tools",
+      keywords: "approve allow trust without asking permission tools",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "open-links-in-app",
+      section: "tools",
+      level: "advanced",
+      label: "Open links in Cortex’s browser",
+      keywords: "browser links integrated external open in app web page",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "semantic-search",
+      section: "search",
+      level: "advanced",
+      label: "Semantic search",
+      keywords: "embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "document-extraction",
+      section: "search",
+      level: "advanced",
+      label: "Document extraction",
+      keywords: "tika docling extraction ocr pdf documents parser engine",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "agent-workbench",
+      section: "agents",
+      level: "advanced",
+      label: "Agent workbench",
+      keywords: "workbench container podman sandbox run code python gpu",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "vault",
+      section: "agents",
+      level: "advanced",
+      label: "Vault",
+      keywords: "secrets tokens api keys passwords agents environment variables keychain",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "web-search",
+      section: "connections",
+      level: "advanced",
+      label: "Web search",
+      keywords: "searxng brave tavily engine internet",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "mcp-servers",
+      section: "connections",
+      level: "advanced",
+      label: "MCP servers",
+      keywords: "mcp connectors model context protocol",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "openapi-servers",
+      section: "connections",
+      level: "advanced",
+      label: "API tool servers (OpenAPI)",
+      keywords: "openapi swagger rest tools",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "calendars-and-contacts",
+      section: "connections",
+      level: "advanced",
+      label: "Calendars and contacts",
+      keywords: "calendar ics ical contacts vcard vcf google proton outlook icloud schedule agenda",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "telegram",
+      section: "connections",
+      level: "advanced",
+      label: "Telegram",
+      keywords: "telegram phone mobile bot channel message agent away remote",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "slack",
+      section: "connections",
+      level: "advanced",
+      label: "Slack",
+      keywords: "slack bot socket mode workspace channel message agent",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "discord",
+      section: "connections",
+      level: "advanced",
+      label: "Discord",
+      keywords: "discord bot server gateway channel direct message agent",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "quick-ask-shortcut",
+      section: "shortcuts",
+      level: "advanced",
+      label: "Quick ask shortcut",
+      keywords: "global hotkey quick ask bar",
+      value: {
+        type: "text",
+        default: "Ctrl+Alt+Space"
+      }
+    },
+    {
+      id: "keyboard-shortcuts",
+      section: "shortcuts",
+      level: "advanced",
+      label: "Keyboard shortcuts",
+      keywords: "hotkeys keys rebind",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "vim-keys",
+      section: "shortcuts",
+      level: "advanced",
+      label: "Vim keys",
+      keywords: "vim keybindings normal mode editor hjkl modal",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "dictation-anywhere",
+      section: "shortcuts",
+      level: "advanced",
+      label: "Dictation anywhere",
+      keywords: "dictation hotkey shortcut system-wide global type speech any app whisper",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "updates-and-diagnostics",
+      section: "updates",
+      level: "advanced",
+      label: "Updates and diagnostics",
+      keywords: "privacy telemetry error reports crash updates diagnostics",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "update-channel",
+      section: "updates",
+      level: "advanced",
+      label: "Update channel",
+      keywords: "updates stable preview beta pre-release releases upgrade version",
+      value: {
+        type: "choice",
+        options: [
+          "stable",
+          "preview"
+        ],
+        default: null
+      }
+    },
+    {
+      id: "check-for-updates-at-start",
+      section: "updates",
+      level: "advanced",
+      label: "Check for updates at start",
+      keywords: "update upgrade new version startup",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "activity-log",
+      section: "updates",
+      level: "advanced",
+      label: "Activity log",
+      keywords: "audit log export tool calls approvals history csv",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "reset",
+      section: "updates",
+      level: "advanced",
+      label: "Reset",
+      keywords: "reset start over connectors tools configuration danger",
+      value: {
+        type: "action"
+      }
+    },
+    {
+      id: "your-tools",
+      section: "developer",
+      level: "advanced",
+      label: "Your tools",
+      keywords: "custom tools python javascript script",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "functions",
+      section: "developer",
+      level: "advanced",
+      label: "Functions",
+      keywords: "functions filters pipes inlet outlet redact block pii model from code",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "hooks",
+      section: "developer",
+      level: "advanced",
+      label: "Hooks",
+      keywords: "hooks before after tool call command script block turn end",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "local-api",
+      section: "developer",
+      level: "advanced",
+      label: "Local API",
+      keywords: "openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "acp-agents",
+      section: "developer",
+      level: "advanced",
+      label: "ACP agents",
+      keywords: "acp agent client protocol zed claude code codex gemini goose coding agents",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "import-coding-sessions",
+      section: "developer",
+      level: "advanced",
+      label: "Import coding sessions",
+      keywords: "claude code codex import sessions coding agents",
+      value: {
+        type: "action"
+      }
+    },
+    {
+      id: "show-advanced-options",
+      section: null,
+      level: "basic",
+      label: "Show advanced options",
+      keywords: "advanced expert more options simple basic mode",
+      value: {
+        type: "switch",
+        default: false
       }
     }
   ]
