@@ -229,19 +229,52 @@ def _():
     return "; ".join(opened)
 
 
-@step("7 pages: Agents, Scheduled, Context, Apps")
+@step("7 navigation: pillars, Library and Connections")
 def _():
+    # The sidebar is a fixed navigation by pillars (R2.6): no Work/Code/Agents tabs, no Context submenu.
+    nav = lambda: d.execute_script("return [...document.querySelectorAll('.sidebar [data-nav]')].map(e=>e.dataset.nav)")
+    entries = nav()
+    assert entries[:2] == ["new", "chat"] and "projects" in entries and "agents" in entries, entries
+    assert entries[-3:] == ["library", "connections", "settings"], entries
+    assert not qs(".sidebar .mode-switch, .sidebar .subnav"), "a mode switch or submenu is left"
+    # A fresh profile has no Code entry until advanced options, "I'm a programmer" or a Code session.
+    fresh_code = "code" in entries
     got = []
-    by_text("Agents").click()
-    time.sleep(1.5)
-    got.append(q("main h1, .page h1, h1").text)
-    by_text("Work").click()
-    time.sleep(1)
-    for name in ["Scheduled", "Context", "Apps"]:
-        d.find_element(By.XPATH, f"//*[contains(@class,'sidebar')]//*[normalize-space(.)='{name}']").click()
+    open_nav = lambda key: js_click(f".sidebar [data-nav='{key}']", last=False)
+    current = lambda: d.execute_script("return document.querySelector('.sidebar [aria-current=page]')?.dataset.nav || ''")
+    for key, heading in [("projects", "Projects"), ("agents", "Agents"), ("chat", None), ("library", "Knowledge"), ("connections", None)]:
+        open_nav(key)
         time.sleep(1.5)
-        got.append(q("h1").text)
-    return " | ".join(got)
+        assert current() == key, (key, current())
+        got.append(f"{key}={q('main h1').text if heading else 'ok'}")
+    # The pillar's list stays while Library or Connections is open; Library's tabs reach its pages.
+    open_nav("library")
+    time.sleep(1)
+    for tab in ["Skills", "Apps"]:
+        d.find_element(By.XPATH, f"//*[contains(@class,'library-tabs')]//button[normalize-space(.)='{tab}']").click()
+        time.sleep(1.5)
+        got.append(f"{tab}={q('main h1').text}")
+    # Keyboard: ↓ from Chat moves to the next entry; Ctrl+Shift+4 opens Agents.
+    d.execute_script("document.querySelector(\".sidebar [data-nav='chat']\").focus()")
+    d.switch_to.active_element.send_keys(Keys.ARROW_DOWN)
+    moved = d.execute_script("return document.activeElement.dataset.nav")
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, Keys.SHIFT, "4")
+    time.sleep(1.5)
+    assert current() == "agents", current()
+    # Advanced options show the Code entry (Ctrl+K's switch), and turning them off again hides it.
+    def palette(label):
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
+        time.sleep(1)
+        box = [i for i in qs("input") if i.is_displayed()][0]
+        box.send_keys(label)
+        time.sleep(1)
+        box.send_keys(Keys.RETURN)
+        time.sleep(1.5)
+    palette("Show advanced options")
+    with_advanced = "code" in nav()
+    palette("Hide advanced options")
+    assert with_advanced, nav()
+    return f"fresh Code entry: {fresh_code}; {' | '.join(got)}; ↓ from chat: {moved}; advanced shows Code: {with_advanced}"
 
 
 @step("8 search: Ctrl+K finds a chat and runs a command")

@@ -85,13 +85,11 @@ try:
     saved = wait_for(lambda: [m for m in memories() if re.search(r"vegetarian|porto", m, re.I)], 20) or []
     note("what the user says about themselves is remembered", len(saved) >= 1, f"saved: {saved}; answer: {said[:100]!r}")
 
-    # The user can see and change what is kept: it is listed as Facts on the Knowledge page.
+    # The user can see and change what is kept: it is listed as Facts on Library's Knowledge page.
     def click(text, scope=".sidebar"):
         return js("""const [want, scope]=arguments; const el=[...document.querySelectorAll(scope+' *')].find(e=>e.offsetParent && e.children.length<=2 && e.textContent.trim().replace(/\\s*\\d+$/, '')===want);
                      if(!el) return false; (el.closest('button,a,.nav-item,[role=button],[role=tab],.sidebar-item')||el).click(); return true;""", text, scope)
-    click("Context")
-    time.sleep(1)
-    click("Knowledge")
+    click("Library")
     time.sleep(1.5)
     click("Facts", "main.main")
     # The fact itself, a row of the list (not the chat's title in the sidebar), brought into view.
@@ -123,9 +121,7 @@ try:
     invoke("chat_add_memory", {"text": "Doesn't eat meat or fish."})
     js("location.reload()")
     time.sleep(6)
-    click("Context")
-    time.sleep(1)
-    click("Knowledge")
+    click("Library")
     time.sleep(1.5)
     switched = []
     for title in ["Review my knowledge weekly", "Agents learn skills from their work", "Run my eval suites daily"]:
@@ -142,11 +138,8 @@ try:
     # keep it as a skill, turned off until the user reviews it.
     before = {s["name"] for s in invoke("chat_list_skills") or []}
     # Skills are learnt from an agent's work. The user adds the ready-made Researcher (it searches
-    # the web) under Context → Agents, and chats with it.
-    click("Context")
-    time.sleep(1)
-    js("""const items=[...document.querySelectorAll('.sidebar *')].filter(e=>e.offsetParent && e.children.length<=2 && e.textContent.trim()==='Agents');
-          const sub=items.pop(); if(sub) (sub.closest('button,a,.nav-item,[role=button],.sidebar-item')||sub).click();""")
+    # the web) on the Agents pillar's page, and chats with it.
+    click("Agents")
     time.sleep(1.5)
     js("""const b=[...document.querySelectorAll('main.main button')].find(b=>b.textContent.includes('Researcher') && b.textContent.trim().endsWith('Add')); if(b) b.click();""")
     time.sleep(1.5)

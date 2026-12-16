@@ -25,7 +25,7 @@
 
 ## 5. User journeys
 
-- [ ] 5.1 `e2e/user-journeys/checklist.py`: a navigation step through the pillars and hubs; `adapt.py` reaches Knowledge through Library and Agents through its pillar; README updated (written, not run: tauri-driver is not installed here)
+- [x] 5.1 `e2e/user-journeys/checklist.py`: a navigation step through the pillars and hubs; `adapt.py` reaches Knowledge through Library and Agents through its pillar; README updated (written, not run: tauri-driver is not installed here)
 
 ## 6. Verification in the app
 
