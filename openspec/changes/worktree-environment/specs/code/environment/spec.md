@@ -88,7 +88,7 @@ Commands from `cortex.json` (setup, run and test) SHALL run only after the user 
 
 #### Scenario: First task of a repository
 - **WHEN** the user creates the first task in a repository with setup commands
-- **THEN** nothing runs, and the header offers "Preparar", which shows the commands before running them
+- **THEN** nothing runs, and the header's menu offers "Preparar", which shows the commands before running them
 
 #### Scenario: Approved once
 - **WHEN** the user approved the configuration and creates a second task
@@ -118,7 +118,7 @@ Each active task SHALL reserve its own ports (one per configured name, at least 
 - **THEN** creating a task fails with a message and no worktree or branch is left
 
 ### Requirement: ▶ Executar and Testes in a task's header
-A task's Code header SHALL offer ▶ Executar and Testes when its configuration has a run or test command, which start that command in the task's terminal with its ports and env files' variables, and SHALL show the task's ports in the Terminal panel.
+A task's Code header SHALL offer ▶ Executar and Testes (in its ⋯ menu's run group) when its configuration has a run or test command, which start that command in the task's terminal with its ports and env files' variables, and SHALL show the task's ports in the Terminal panel.
 
 #### Scenario: Running the project
 - **WHEN** the user clicks ▶ Executar in an approved task

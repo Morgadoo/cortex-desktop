@@ -17,7 +17,7 @@ After R3.2 a task is a branch and a worktree, but the worktree is a bare checkou
 - **Project instruction files**: a Code chat reads `AGENTS.md` and the like into its prompt only when it is a regular file of its folder, not a link (a fix for every Code chat, found by the security review).
 - **Setup approval**: setup commands run in the task's terminal only after the user approves the repository's configuration once, in a dialog that shows every command (`setup`, `run`, `test`) as it will run and says the approval covers the commands, not the code they run. A changed `cortex.json` asks again; invisible and bidirectional characters in a command are refused. The model cannot approve, and the configuration is read from the main checkout, not from the worktree the model edits.
 - **Ports per task**: each task reserves its own ports (one per name in `ports`, at least one) from a fixed range, skipping ports something on the computer already listens on. They are saved with the task, released on archive and taken again on restore. The task's terminal processes (the user's, the model's `terminal_start`, ▶ Executar, Testes and setup) get `PORT`, `CORTEX_PORT` and `CORTEX_PORT_<NAME>`, so two tasks never collide.
-- **▶ Executar and Testes**: buttons in a task's Code header that run the configured `run` and `test` commands in the task's terminal, and a "Preparar" button while setup waits for approval. The Terminal panel shows the task's ports.
+- **▶ Executar and Testes**: entries in a task's Code header (its ⋯ menu's run group) that run the configured `run` and `test` commands in the task's terminal, and a "Preparar" entry while setup waits for approval. The Terminal panel shows the task's ports.
 - Strings in five languages; CSS on tokens.
 
 ## Capabilities
@@ -33,7 +33,7 @@ None. `code/tasks` keeps its requirements: creating a task is still one backend 
 ## Impact
 
 - Rust: new `src/chat/toolkit/code/environment.rs` (layer 1, `toolkit/`), with `environment/include.rs` and `environment/dotenv.rs`, and its tests; `toolkit/code.rs` (instruction files); `turn/subagents.rs` (workers carry the task); `toolkit/code/tasks.rs` (the task's environment, prepare on create and restore, release on archive; `Repo.approved_config`); `toolkit/terminal.rs` (environment variables per command); `turn/scope.rs` and `turn/engine.rs` (the deny list in the scope); `turn/engine/runner.rs` (the model's `terminal_start` gets the ports); `crates/cortex-tools/src/session_scope.rs` (`SessionScope.hidden`); `tools/connectors/filesystem.rs` and its operations (the deny list); `commands/code_commands.rs` (`chat_task_environment`, `chat_task_approve`, `chat_task_command`); generated `handlers.rs`, `permissions/commands.toml`, TypeScript bindings.
-- Webview: `chat/chat-view.ts` (header buttons), new `chat/task-environment.ts`, `chat/terminal.ts` (ports), CSS.
+- Webview: `chat/chat-view.ts` (the header menu's run group), new `chat/task-environment.ts`, `chat/terminal.ts` (ports), CSS.
 - Stored format: `CodeTask.environment` and `Repo.approvedConfig` (new fields with defaults; no migration, proposal rule). Copied files live in `<app local data>/task-files/<task id>/`.
 - No network call. Linux, macOS and Windows alike.
 

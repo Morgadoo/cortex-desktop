@@ -36,7 +36,7 @@
 
 ## 5. The interface (design D8)
 
-- [x] 5.1 New `chat/task-environment.ts`: header items, approval dialog (with the note that approval covers the commands, not the code they run); `chat-view.ts` wiring; `terminal.ts` shows the ports; CSS on tokens
+- [x] 5.1 New `chat/task-environment.ts`: the entries of the header's ⋯ menu run group (R3.4's `runItems`), approval dialog (with the note that approval covers the commands, not the code they run); `chat-view.ts` wiring; `terminal.ts` shows the ports; CSS on tokens
 - [x] 5.2 Run `node scripts/ui-strings.mjs`; translate into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
 
 ## 6. Verification in the app
