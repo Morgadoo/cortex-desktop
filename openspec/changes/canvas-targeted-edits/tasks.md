@@ -17,7 +17,7 @@
 
 ## 4. Translations
 
-- [ ] 4.1 Run `npm run i18n:catalog` and `scripts/translate_ui.py ar de es fr pt` for "Editing {0}…", "Edited {0}", "{0} changes", "1 change"; check the Portuguese uses "tu" where it addresses the user; verify `npm run check:i18n` and the Rust all-languages test pass
+- [x] 4.1 Run `npm run i18n:catalog` and `scripts/translate_ui.py ar de es fr pt` for "Editing {0}…", "Edited {0}", "{0} changes", "1 change"; check the Portuguese uses "tu" where it addresses the user; verify `npm run check:i18n` and the Rust all-languages test pass
 
 ## 5. Verification in the app
 
