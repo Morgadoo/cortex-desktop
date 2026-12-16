@@ -35,7 +35,7 @@ fn yes() -> bool {
     true
 }
 
-fn dir(config_dir: &Path) -> PathBuf {
+pub(in crate::chat) fn dir(config_dir: &Path) -> PathBuf {
     chat_dir(config_dir).join("tools")
 }
 

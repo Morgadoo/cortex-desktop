@@ -1,6 +1,9 @@
 //! What the model is told about each built-in tool: its name, description and JSON Schema.
 
 use super::*;
+use crate::chat::turn::state_cache::TurnState;
+#[cfg(test)]
+use crate::chat::turn::state_cache::TurnStateCache;
 
 pub(super) fn tool(name: &str, description: &str, parameters: Value) -> ChatTool {
     ChatTool {
@@ -14,15 +17,24 @@ pub(super) fn tool(name: &str, description: &str, parameters: Value) -> ChatTool
 }
 
 /// The built-in tools on offer: memory only while it is on, `use_skill` only with skills enabled.
+#[cfg(test)]
 pub(in crate::chat::turn) fn definitions(
     bench: &crate::chat::workbench::Bench,
     config_dir: &Path,
 ) -> Vec<ChatTool> {
+    definitions_from(bench, &TurnStateCache::default().at(config_dir))
+}
+
+/// [`definitions`], from the state a turn has read.
+pub(in crate::chat::turn) fn definitions_from(
+    bench: &crate::chat::workbench::Bench,
+    state: &TurnState,
+) -> Vec<ChatTool> {
     let mut out = Vec::new();
     work_tools(&mut out);
-    source_tools(config_dir, &mut out);
-    memory_tools(config_dir, &mut out);
-    other_tools(bench, config_dir, &mut out);
+    source_tools(state, &mut out);
+    memory_tools(state, &mut out);
+    other_tools(bench, state, &mut out);
     review_tools(&mut out);
     out
 }
@@ -179,8 +191,8 @@ fn work_tools(out: &mut Vec<ChatTool>) {
 }
 
 /// The user's own material, offered when there is some: libraries, calendars and contacts.
-fn source_tools(config_dir: &Path, out: &mut Vec<ChatTool>) {
-    let libraries = crate::chat::libraries::list(config_dir);
+fn source_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
+    let libraries = state.libraries();
     if libraries.iter().any(|l| !l.documents.is_empty()) {
         out.push(tool(
             SEARCH_LIBRARY,
@@ -198,7 +210,7 @@ fn source_tools(config_dir: &Path, out: &mut Vec<ChatTool>) {
             }),
         ));
     }
-    let sources = crate::chat::calendar::load(config_dir);
+    let sources = state.calendars();
     if !sources.calendars.is_empty() {
         let names: Vec<&str> = sources.calendars.iter().map(|c| c.name.as_str()).collect();
         out.push(tool(
@@ -251,8 +263,8 @@ fn source_tools(config_dir: &Path, out: &mut Vec<ChatTool>) {
 }
 
 /// Memory and knowledge pages while memory is on, and skills while any is enabled.
-fn memory_tools(config_dir: &Path, out: &mut Vec<ChatTool>) {
-    let memories = memory::load(config_dir);
+fn memory_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
+    let memories = state.memories();
     if memories.enabled {
         // "Save new facts" off: knowledge is used but not changed.
         if memories.update {
@@ -338,7 +350,7 @@ fn memory_tools(config_dir: &Path, out: &mut Vec<ChatTool>) {
         ));
         }
     }
-    if skills::list(config_dir).iter().any(|s| s.enabled) {
+    if state.skills().iter().any(|s| s.enabled) {
         out.push(tool(
             USE_SKILL,
             "Load a skill's instructions by name, then follow them. With `file`, read one of the \
@@ -356,7 +368,7 @@ fn memory_tools(config_dir: &Path, out: &mut Vec<ChatTool>) {
 }
 
 /// Saving skills, notifications, other agents, code, web pages, media and animation.
-fn other_tools(bench: &crate::chat::workbench::Bench, config_dir: &Path, out: &mut Vec<ChatTool>) {
+fn other_tools(bench: &crate::chat::workbench::Bench, state: &TurnState, out: &mut Vec<ChatTool>) {
     out.push(tool(
         SAVE_SKILL,
         "Save a reusable skill the user asked for and approved: instructions you will follow \
@@ -385,7 +397,7 @@ fn other_tools(bench: &crate::chat::workbench::Bench, config_dir: &Path, out: &m
             "required": ["title", "body"]
         }),
     ));
-    if !crate::chat::agents::load(config_dir).is_empty() {
+    if !state.agents().is_empty() {
         out.push(tool(
             crate::chat::agents::MESSAGE_AGENT,
             "Write to one of the user's agents by name and get its reply. It works on the message in a chat \
@@ -403,11 +415,15 @@ fn other_tools(bench: &crate::chat::workbench::Bench, config_dir: &Path, out: &m
             }),
         ));
     }
-    out.extend(crate::chat::sandbox::definition(bench, config_dir));
+    out.extend(crate::chat::sandbox::definition_with(
+        bench,
+        state.workbench_enabled(),
+    ));
     out.extend(crate::chat::webpage::definition());
     out.extend(crate::chat::webpage::act_definition());
-    out.extend(crate::chat::media::definition(config_dir));
-    out.extend(crate::chat::videogen::definition(config_dir));
+    let providers = state.providers();
+    out.extend(crate::chat::media::definition(&providers));
+    out.extend(crate::chat::videogen::definition(&providers));
     out.push(crate::chat::animation::definition());
 }
 

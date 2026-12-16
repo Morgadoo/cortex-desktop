@@ -72,7 +72,7 @@ pub(super) async fn answer_with_pipe(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn add_turn_sections(
     prompt: &mut crate::chat::prompt::Prompt,
-    config_dir: &std::path::Path,
+    state: &TurnState,
     request: &TurnRequest,
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
@@ -84,7 +84,7 @@ pub(super) fn add_turn_sections(
 ) {
     use crate::chat::prompt::{ESSENTIAL, OPTIONAL, USEFUL};
     if let Some(secrets) = crate::chat::vault::prompt(&crate::chat::vault::granted(
-        &crate::chat::vault::list(config_dir),
+        &state.vault(),
         agent.map(|a| a.secrets.as_slice()),
     )) {
         prompt.push("vault", ESSENTIAL, secrets);
@@ -110,18 +110,18 @@ pub(super) fn add_turn_sections(
         prompt.push(
             "notebook",
             ESSENTIAL,
-            agents::notebook_prompt(&agents::notebook(config_dir, &agent.id)),
+            agents::notebook_prompt(&state.notebook(&agent.id)),
         );
         if agent.can_manage_agents {
             prompt.push(
                 "organization",
                 USEFUL,
-                crate::chat::org::prompt(&agents::load(config_dir), agent),
+                crate::chat::org::prompt(&state.agents(), agent),
             );
         }
     }
     if offered.iter().any(|t| t.name == builtins::DELEGATE) {
-        let all = agents::load(config_dir);
+        let all = state.agents();
         // A group hosts its members; any other chat may call on the whole team.
         match agent.and_then(|a| agents::group_prompt(&all, a)) {
             Some(group) => prompt.push("group", USEFUL, group),
@@ -342,24 +342,24 @@ pub(super) async fn read_stream(
 pub(super) fn tools_for_turn(
     registry: &crate::tools::registry::ToolRegistry,
     bench: &crate::chat::workbench::Bench,
-    config_dir: &std::path::Path,
+    state: &TurnState,
     request: &TurnRequest,
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
     scope: &crate::tools::session_scope::SessionScope,
 ) -> (Vec<ChatTool>, bool) {
     let mut offered = tools::available(registry, request.connectors.as_deref(), scope);
-    offered.splice(1..1, builtins::definitions(bench, config_dir));
+    offered.splice(1..1, builtins::definitions_from(bench, state));
     offered.push(read_tool_output_tool());
-    offered.extend(crate::chat::openapi::tools(config_dir));
-    offered.extend(crate::chat::custom_tools::definitions(config_dir));
+    offered.extend(state.openapi_tools().iter().cloned());
+    offered.extend(state.custom_tools().iter().cloned());
     // Tools the assistant wrote and the user approved, and the way to write more.
-    offered.extend(crate::chat::script_tools::definitions(config_dir));
+    offered.extend(state.script_tools().iter().cloned());
     offered.extend(crate::chat::script_tools::builtin_definitions());
     if !conversation.temporary {
         offered.push(crate::chat::proposals::definition());
     }
-    if crate::chat::computer::load(config_dir).enabled {
+    if state.computer().enabled {
         offered.push(crate::chat::computer::definition());
     }
     if let Some(agent) = agent {

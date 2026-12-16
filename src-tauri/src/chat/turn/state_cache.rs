@@ -1,0 +1,196 @@
+//! The user's state as a turn reads it (projects, instructions, memories, knowledge pages, skills,
+//! canvases, libraries, agents, tool definitions and the settings a turn depends on), parsed once
+//! and reused by later turns until one of its files changes on disk (docs/performance.md).
+//!
+//! Each value is checked on every use against the stamps of the files it was made from
+//! ([`cortex_store::file_cache`]), so a change by any writer reaches the next turn: this app, the
+//! terminal mode in another process, sync, a restored version, or the user editing a file by
+//! hand. Values come back shared; a turn that filters one (memories it turned off) clones it,
+//! which is a copy in memory instead of a read, a decryption and a parse.
+//!
+//! The cache lives in the app's [`ChatState`](crate::chat::ChatState) for the life of the app, so
+//! what it holds stays decrypted in memory between turns. Locking the app is not a feature yet;
+//! if it becomes one, it must clear this cache.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use cortex_store::artifacts::ArtifactStore;
+use cortex_store::file_cache::FileCache;
+
+use crate::chat::store::{self, Instructions, Project};
+use crate::chat::tools::ChatTool;
+use crate::chat::{
+    agents, calendar, canvas, computer, custom_tools, knowledge, libraries, memory, openapi,
+    providers, script_tools, skills, tasks, vault, workbench,
+};
+
+/// What the app's turns have read, kept in its `ChatState` (`part::<TurnStateCache>()`).
+#[derive(Default)]
+pub(crate) struct TurnStateCache {
+    files: FileCache,
+}
+
+impl TurnStateCache {
+    /// The state under the settings folder `config_dir`.
+    pub(crate) fn at<'a>(&'a self, config_dir: &'a Path) -> TurnState<'a> {
+        TurnState {
+            cache: self,
+            dir: config_dir,
+        }
+    }
+}
+
+/// One settings folder's state, through the cache.
+#[derive(Clone, Copy)]
+pub(crate) struct TurnState<'a> {
+    cache: &'a TurnStateCache,
+    dir: &'a Path,
+}
+
+impl TurnState<'_> {
+    /// The settings folder.
+    pub(crate) fn dir(&self) -> &Path {
+        self.dir
+    }
+
+    /// The value `load` makes from this folder, reused while every file it read, and every
+    /// folder in `folders` it lists, is unchanged.
+    fn get<T: Send + Sync + 'static>(
+        &self,
+        name: &str,
+        folders: &[PathBuf],
+        load: impl FnOnce(&Path) -> T,
+    ) -> Arc<T> {
+        let key = format!("{name}@{}", self.dir.display());
+        self.cache
+            .files
+            .get_or_load(&key, folders, || load(self.dir))
+    }
+
+    pub(crate) fn projects(&self) -> Arc<Vec<Project>> {
+        self.get("projects", &[], store::load_projects)
+    }
+
+    pub(crate) fn instructions(&self) -> Arc<Instructions> {
+        self.get("instructions", &[], store::load_instructions)
+    }
+
+    pub(crate) fn memories(&self) -> Arc<memory::Memories> {
+        self.get("memories", &[], memory::load)
+    }
+
+    pub(crate) fn pages(&self) -> Arc<Vec<knowledge::Page>> {
+        self.get("pages", &[], knowledge::load)
+    }
+
+    /// The skills: a new or deleted skill folder, or a file added to one, changes the listing.
+    pub(crate) fn skills(&self) -> Arc<Vec<skills::Skill>> {
+        self.get("skills", &[skills::skills_dir(self.dir)], skills::list)
+    }
+
+    pub(crate) fn libraries(&self) -> Arc<Vec<libraries::Library>> {
+        self.get("libraries", &[libraries::root(self.dir)], libraries::list)
+    }
+
+    pub(crate) fn vault(&self) -> Arc<Vec<vault::Secret>> {
+        self.get("vault", &[], vault::list)
+    }
+
+    pub(crate) fn agents(&self) -> Arc<Vec<agents::Agent>> {
+        self.get("agents", &[], agents::load)
+    }
+
+    pub(crate) fn notebook(&self, agent: &str) -> Arc<String> {
+        self.get(&format!("notebook:{agent}"), &[], |dir| {
+            agents::notebook(dir, agent)
+        })
+    }
+
+    pub(crate) fn calendars(&self) -> Arc<calendar::Settings> {
+        self.get("calendars", &[], calendar::load)
+    }
+
+    pub(crate) fn providers(&self) -> Arc<providers::ProvidersFile> {
+        self.get("providers", &[], providers::load)
+    }
+
+    pub(crate) fn computer(&self) -> Arc<computer::ComputerSettings> {
+        self.get("computer", &[], computer::load)
+    }
+
+    pub(crate) fn workbench_enabled(&self) -> bool {
+        *self.get("workbench", &[], workbench::enabled)
+    }
+
+    pub(crate) fn tasks(&self) -> Arc<Vec<tasks::Task>> {
+        self.get("tasks", &[], tasks::load)
+    }
+
+    /// The tools of the user's enabled OpenAPI servers.
+    pub(crate) fn openapi_tools(&self) -> Arc<Vec<ChatTool>> {
+        self.get("openapi tools", &[], openapi::tools)
+    }
+
+    /// The user's own enabled tools.
+    pub(crate) fn custom_tools(&self) -> Arc<Vec<ChatTool>> {
+        self.get(
+            "custom tools",
+            &[custom_tools::dir(self.dir)],
+            custom_tools::definitions,
+        )
+    }
+
+    /// The tools the assistant wrote that may be offered. Whether each is approved and signed
+    /// by this app is checked again whenever any of their files changes, and every save, by
+    /// this app or another, changes one.
+    pub(crate) fn script_tools(&self) -> Arc<Vec<ChatTool>> {
+        self.get(
+            "script tools",
+            &[script_tools::dir(self.dir)],
+            script_tools::definitions,
+        )
+    }
+
+    /// The canvases of `conversation`, oldest first. Each artifact's envelope is read once and
+    /// kept by itself, so a canvas made in another chat costs one read of its manifest alone;
+    /// the canvases of this chat are kept with the manifest and the blobs they were read from.
+    /// Listing the artifact folders reads no file.
+    pub(crate) fn canvases_for(&self, conversation: &str) -> Vec<canvas::Canvas> {
+        let store = ArtifactStore::local(self.dir);
+        let files = &self.cache.files;
+        let canvases = store
+            .manifests()
+            .into_iter()
+            .filter_map(|manifest| {
+                let key = manifest.display().to_string();
+                let envelope = files.get_or_load(&key, &[], || {
+                    store
+                        .envelope_at(&manifest)
+                        .map_err(|e| log::warn!("not listed as an artifact: {e}"))
+                        .ok()
+                });
+                let of_chat = envelope
+                    .as_ref()
+                    .as_ref()
+                    .is_some_and(|e| canvas::of_chat(e, conversation));
+                if !of_chat {
+                    return None;
+                }
+                // The manifest is read again inside the load, so a save (which rewrites it)
+                // makes the canvas stale even though its blobs never change.
+                let canvas = files.get_or_load(&key, &[], || {
+                    store
+                        .envelope_at(&manifest)
+                        .ok()
+                        .and_then(|e| canvas::head_of(&store, &e))
+                });
+                canvas.as_ref().clone()
+            })
+            .collect();
+        canvas::oldest_first(canvases)
+    }
+}
+
+#[cfg(test)]
+mod tests;

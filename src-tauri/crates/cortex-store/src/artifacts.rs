@@ -327,6 +327,25 @@ impl ArtifactStore {
         out
     }
 
+    /// The manifest of every artifact folder, sorted, without reading any: for a caller that
+    /// keeps envelopes between reads and loads each with [`Self::envelope_at`].
+    pub fn manifests(&self) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = self
+            .years()
+            .iter()
+            .flat_map(|year| std::fs::read_dir(year).into_iter().flatten().flatten())
+            .map(|entry| entry.path().join(MANIFEST))
+            .filter(|manifest| manifest.is_file())
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// The envelope a manifest from [`Self::manifests`] holds.
+    pub fn envelope_at(&self, manifest: &Path) -> Result<Envelope, StoreError> {
+        read_manifest(manifest)
+    }
+
     /// The tree of `version`: its files' paths, hashes and sizes, without their content.
     pub fn tree(&self, version: &Version) -> Result<Tree, StoreError> {
         blobs::read_tree(&self.root, &version.content_hash)

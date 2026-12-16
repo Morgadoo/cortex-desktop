@@ -47,8 +47,8 @@ pub(in crate::chat::multimedia) fn vendors(file: &ProvidersFile) -> Vec<String> 
 }
 
 /// The tool, when a provider can make videos.
-pub(crate) fn definition(config_dir: &Path) -> Option<ChatTool> {
-    let model = video_model(&providers::load(config_dir))?;
+pub(crate) fn definition(providers: &providers::ProvidersFile) -> Option<ChatTool> {
+    let model = video_model(providers)?;
     Some(ChatTool {
         name: GENERATE_VIDEO.into(),
         description: format!(

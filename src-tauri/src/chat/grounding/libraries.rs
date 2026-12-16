@@ -65,7 +65,7 @@ const OVERLAP: usize = 200;
 /// The largest document accepted, in extracted characters.
 const MAX_DOC_CHARS: usize = 5_000_000;
 
-fn root(config_dir: &Path) -> PathBuf {
+pub(in crate::chat) fn root(config_dir: &Path) -> PathBuf {
     chat_dir(config_dir).join("libraries")
 }
 

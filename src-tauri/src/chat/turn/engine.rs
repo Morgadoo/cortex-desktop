@@ -23,6 +23,7 @@ use cortex_kernel::agent_loop::{Reply, Steps};
 use crate::chat::host::{Host, TauriHost};
 use crate::chat::store::{self, Conversation, Instructions, Project};
 use crate::chat::tools::{self, ApprovalMode, ChatTool, ASK_USER};
+use crate::chat::turn::state_cache::{TurnState, TurnStateCache};
 use crate::chat::ChatState;
 use crate::chat::{
     agents, builtins, canvas, context, deferred, knowledge, libraries, media, memory, privacy,
@@ -369,19 +370,21 @@ async fn traced_turn(
     // Preparing the turn is synchronous, so counting this thread's reads around it is exact. The
     // line is how a slow first token is told apart from a slow model (docs/performance.md).
     let started = std::time::Instant::now();
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(&config_dir);
     let ((scope, offered, defer, system, window), reads) = cortex_store::io_stats::count(|| {
-        let scope = turn_scope(host, &config_dir, &conversation, agent.as_ref());
+        let scope = turn_scope(host, &state, &conversation, agent.as_ref());
         let (mut offered, defer) = tools_for_turn(
             registry,
             &bench(host),
-            &config_dir,
+            &state,
             request,
             &conversation,
             agent.as_ref(),
             &scope,
         );
         let (system, window) = system_prompt(
-            &config_dir,
+            &state,
             run,
             request,
             &mut conversation,
@@ -446,16 +449,15 @@ async fn traced_turn(
 /// approved Code folders and where its code runs.
 fn turn_scope(
     host: &Arc<dyn Host>,
-    config_dir: &std::path::Path,
+    state: &TurnState,
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
 ) -> crate::tools::session_scope::SessionScope {
-    let task = conversation.task_id.as_deref().and_then(|id| {
-        crate::chat::tasks::load(config_dir)
-            .into_iter()
-            .find(|t| t.id == id)
-    });
-    let runtime = if crate::chat::workbench::enabled(config_dir) {
+    let task = conversation
+        .task_id
+        .as_deref()
+        .and_then(|id| state.tasks().iter().find(|t| t.id == id).cloned());
+    let runtime = if state.workbench_enabled() {
         crate::tools::session_scope::Runtime::Workbench
     } else {
         crate::tools::session_scope::Runtime::Sandbox
@@ -573,7 +575,7 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
 /// A built-in local model gets a short brief and no tools instead. Returns the prompt and the
 /// window it was fitted to.
 fn system_prompt(
-    config_dir: &std::path::Path,
+    state: &TurnState,
     run: &str,
     request: &TurnRequest,
     conversation: &mut Conversation,
@@ -581,24 +583,24 @@ fn system_prompt(
     offered: &mut Vec<ChatTool>,
     defer: bool,
 ) -> (String, u64) {
+    let config_dir = state.dir();
     let id = request.conversation_id.as_str();
-    let project = conversation.project_id.as_ref().and_then(|pid| {
-        store::load_projects(config_dir)
-            .into_iter()
-            .find(|p| &p.id == pid)
-    });
+    let project = conversation
+        .project_id
+        .as_ref()
+        .and_then(|pid| state.projects().iter().find(|p| &p.id == pid).cloned());
     let instructions = if request.instructions_off {
         store::Instructions::default()
     } else {
-        store::load_instructions(config_dir)
+        (*state.instructions()).clone()
     };
-    let mut memories = memory::load(config_dir);
+    let mut memories = (*state.memories()).clone();
     memories
         .items
         .retain(|m| !request.facts_off.contains(&m.id));
-    let mut pages = knowledge::load(config_dir);
+    let mut pages = (*state.pages()).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
-    let mut skill_list = skills::list(config_dir);
+    let mut skill_list = (*state.skills()).clone();
     if let Some(agent) = agent.as_ref().filter(|a| !a.skills.is_empty()) {
         skill_list.retain(|s| agent.skills.contains(&s.name));
     }
@@ -612,7 +614,7 @@ fn system_prompt(
     for name in &listed_skills {
         crate::chat::traces::attribute(config_dir, run, "skill", name, false);
     }
-    let canvases = canvas::list_for(config_dir, id);
+    let canvases = state.canvases_for(id);
     let latest_prompt = store::last_prompt(conversation)
         .and_then(|i| conversation.messages.get(i))
         .map(crate::chat::context::message_text)
@@ -627,7 +629,7 @@ fn system_prompt(
         project.as_ref().map(|p| p.id.as_str()),
         agent.as_ref().map(|a| a.id.as_str()),
     );
-    let library_list = libraries::list(config_dir);
+    let library_list = state.libraries();
     let mut prompt = preamble_prompt(
         &Context {
             instructions: Some(&instructions),
@@ -663,7 +665,7 @@ fn system_prompt(
     }
     add_turn_sections(
         &mut prompt,
-        config_dir,
+        state,
         request,
         conversation,
         agent.as_ref(),
@@ -797,6 +799,8 @@ use turn_parts::*;
 
 #[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod turn_state_tests;
 #[cfg(test)]
 mod turn_tests;
 
