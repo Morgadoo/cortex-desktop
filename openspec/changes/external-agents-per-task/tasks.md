@@ -1,0 +1,39 @@
+# Tasks: external-agents-per-task
+
+## 1. Drivers without a window (design D2, D3, D4, D6)
+
+- [ ] 1.1 `models/acp.rs`: `RunSpec`/`Prompt`; `drive` reads `loadSession`, sends `session/load` for a stored id (replay hidden), falls back to `session/new` with the full prompt (`Unsupported` / `Failed`); reads usage (`session/prompt` result, `token_usage`, `usage_update.cost`); the filtered environment; `run(app, …)` removed
+- [ ] 1.2 `models/agent_cli.rs`: JSON output and resume flags for Claude Code and Codex; parse session id, text and usage; raw-text fallback; one fresh retry when a resume fails with no answer; the filtered environment; `run(app, …)` removed
+
+## 2. The task's sessions and usage (design D3, D4)
+
+- [ ] 2.1 New `toolkit/code/agent_runs.rs`: `AgentSession`, `Resume`, `AgentUsage`, `Cost`, `Reported`; `session_for`, `record` (ACP cumulative cost as a delta, costs per currency, unmeasured runs); `CodeTask.agent_sessions`, `CodeTask.agent_usage` (ts-rs)
+
+## 3. The turn and commands (design D1, D5, D7)
+
+- [ ] 3.1 New `turn/external.rs`: the task's worktree as `cwd`, the stored session, events through the `Host`, ACP permissions through `Host::approve`, record and notices; `engine.rs` dispatch
+- [ ] 3.2 `Host::waiting`; `TauriHost::approve` uses it; `TestHost` records it
+- [ ] 3.3 `chat_task_create` takes `agent` (validated, set as the chat's model); `chat_task_agents`; regenerate commands and types
+
+## 4. Tests (fake ACP and CLI agents)
+
+- [ ] 4.1 `cwd` is the task's worktree (ACP and CLI)
+- [ ] 4.2 The session id is stored and resumed on the next turn (ACP `session/load` with only the new message; Claude Code `--resume`)
+- [ ] 4.3 Fallback: an agent without `loadSession`, and one that refuses the load, start fresh with the summary, say so and store the new id; a CLI resume that fails is run once fresh
+- [ ] 4.4 Usage: reported tokens and cost add up per task (ACP cumulative cost as a delta); runs that report nothing leave "unknown" and count as unmeasured
+- [ ] 4.5 An external agent's permission request goes through the host's approval and marks the task waiting
+- [ ] 4.6 The agent's environment and arguments hold no task variable, port, `CORTEX_*` or copies' folder
+- [ ] 4.7 `chat_task_create`'s agent check (unknown agent refused, nothing created)
+
+## 5. The interface (design D7)
+
+- [ ] 5.1 `chat/code-tasks.ts`: "Run by" in New task when agents exist; the task row's agent, cost and tokens or "cost unknown", unmeasured runs; the notices listed; CSS on tokens
+- [ ] 5.2 Run `node scripts/ui-strings.mjs`; translate into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
+
+## 6. Verification in the app
+
+- [ ] 6.1 On :99 with a fresh test HOME and a throwaway repository, a fake ACP agent: create a task run by it, send a message, see the answer, the approval badge and the cost; restart the app, send another, see the session resumed; screenshots
+
+## 7. Checks
+
+- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate external-agents-per-task --strict`; all pass
