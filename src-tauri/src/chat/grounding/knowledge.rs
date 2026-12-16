@@ -139,23 +139,46 @@ pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<Vec<Page>, ChatError
 
 /// Pages ranked by BM25 against `query`, best first, with their scores; the title counts twice.
 pub(in crate::chat) fn rank<'a>(pages: &'a [Page], query: &str) -> Vec<(&'a Page, f64)> {
-    let corpus = crate::chat::retrieval::Corpus::new(pages.iter().map(|p| {
+    rank_in(pages, &index(pages), query)
+}
+
+/// The search index [`rank`] builds over `pages`: most of a ranking's cost, so a caller that
+/// ranks the same pages for many messages keeps it.
+pub(in crate::chat) fn index(pages: &[Page]) -> crate::chat::retrieval::Corpus {
+    crate::chat::retrieval::Corpus::new(pages.iter().map(|p| {
         let mut words = tokens(&p.title);
         words.extend(tokens(&p.title));
         words.extend(tokens(&p.body));
         words
-    }));
-    corpus
+    }))
+}
+
+/// [`rank`], over an [`index`] of exactly these `pages`.
+fn rank_in<'a>(
+    pages: &'a [Page],
+    index: &crate::chat::retrieval::Corpus,
+    query: &str,
+) -> Vec<(&'a Page, f64)> {
+    index
         .search(query)
         .into_iter()
-        .map(|(i, score)| (&pages[i], score))
+        .filter_map(|(i, score)| Some((pages.get(i)?, score)))
         .collect()
 }
 
 /// The pages that come into the prompt in full for `query`: clear matches only, within reach of
 /// the best score and above a floor.
 pub(in crate::chat) fn recalled<'a>(pages: &'a [Page], query: &str) -> Vec<&'a Page> {
-    let ranked = rank(pages, query);
+    recalled_in(pages, &index(pages), query)
+}
+
+/// [`recalled`], over an [`index`] of exactly these `pages`.
+pub(in crate::chat) fn recalled_in<'a>(
+    pages: &'a [Page],
+    index: &crate::chat::retrieval::Corpus,
+    query: &str,
+) -> Vec<&'a Page> {
+    let ranked = rank_in(pages, index, query);
     let best = ranked.first().map_or(0.0, |r| r.1);
     ranked
         .iter()

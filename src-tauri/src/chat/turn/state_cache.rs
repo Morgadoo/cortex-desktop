@@ -19,6 +19,8 @@ use std::sync::{Arc, Mutex};
 use cortex_store::artifacts::ArtifactStore;
 use cortex_store::file_cache::FileCache;
 
+use crate::chat::retrieval::Corpus;
+
 use crate::chat::store::{self, Instructions, Project};
 use crate::chat::tools::ChatTool;
 use crate::chat::{
@@ -43,6 +45,20 @@ impl TurnStateCache {
             cache: self,
             dir: config_dir,
         }
+    }
+}
+
+/// A search index, with the value it was built from: an index is used only with that same value,
+/// since its entries are positions in it.
+pub(crate) struct Indexed<T> {
+    pub(crate) of: Arc<T>,
+    pub(crate) index: Arc<Corpus>,
+}
+
+impl<T> Indexed<T> {
+    /// The index, when `value` is the one it was built from.
+    pub(crate) fn for_value(&self, value: &Arc<T>) -> Option<Arc<Corpus>> {
+        Arc::ptr_eq(&self.of, value).then(|| self.index.clone())
     }
 }
 
@@ -95,6 +111,30 @@ impl TurnState<'_> {
 
     pub(crate) fn pages(&self) -> Arc<Vec<knowledge::Page>> {
         self.get("pages", &[], knowledge::load)
+    }
+
+    /// The knowledge pages' search index, rebuilt when the pages change.
+    pub(crate) fn page_index(&self) -> Arc<Indexed<Vec<knowledge::Page>>> {
+        self.get("page index", &[], |_| {
+            let of = self.pages();
+            let index = Arc::new(knowledge::index(&of));
+            Indexed { of, index }
+        })
+    }
+
+    /// The search index of the facts that apply to `project` and `agent`, rebuilt when the
+    /// facts change.
+    pub(crate) fn memory_index(
+        &self,
+        project: Option<&str>,
+        agent: Option<&str>,
+    ) -> Arc<Indexed<memory::Memories>> {
+        let key = format!("memory index:{project:?}:{agent:?}");
+        self.get(&key, &[], |_| {
+            let of = self.memories();
+            let index = Arc::new(memory::index(&of, project, agent));
+            Indexed { of, index }
+        })
     }
 
     /// The skills: a new or deleted skill folder, or a file added to one, changes the listing.

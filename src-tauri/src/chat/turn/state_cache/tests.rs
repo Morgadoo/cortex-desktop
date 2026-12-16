@@ -338,3 +338,54 @@ fn two_settings_folders_do_not_share_values() {
     assert_eq!(cache.at(a.path()).instructions().custom, "From A.");
     assert_eq!(cache.at(b.path()).instructions().custom, "");
 }
+
+#[test]
+fn search_indexes_follow_the_pages_and_facts_they_index() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    knowledge::write(d, None, "Acme account", "Renewal in March.", "user", &[]).unwrap();
+    for k in 0..3 {
+        let body = format!("Notes on unrelated topic {k}.");
+        knowledge::write(d, None, &format!("Other {k}"), &body, "user", &[]).unwrap();
+    }
+    let cache = TurnStateCache::default();
+    let state = cache.at(d);
+    let pages = state.pages();
+    let index = state
+        .page_index()
+        .for_value(&pages)
+        .expect("built from these pages");
+    let found = |pages: &[knowledge::Page], index: &Corpus, q: &str| -> Vec<String> {
+        knowledge::recalled_in(pages, index, q)
+            .iter()
+            .map(|p| p.title.clone())
+            .collect()
+    };
+    assert_eq!(found(&pages, &index, "acme renewal"), ["Acme account"]);
+    // Unchanged, the index is reused without a read.
+    let (_, reads) = io_stats::files_read(|| state.page_index());
+    assert!(reads.is_empty(), "read {reads:?}");
+    // A new page: the old index no longer matches the pages, and the new one finds it.
+    knowledge::write(d, None, "Garden", "Tomatoes in April.", "user", &[]).unwrap();
+    let pages_now = state.pages();
+    assert!(state.page_index().for_value(&pages).is_none());
+    let index = state.page_index().for_value(&pages_now).unwrap();
+    assert_eq!(found(&pages_now, &index, "tomatoes"), ["Garden"]);
+
+    let mut m = memory::load(d);
+    for k in 0..50 {
+        memory::add(&mut m, &format!("Fact number {k} about filler"), "user").unwrap();
+    }
+    memory::save(d, &m).unwrap();
+    let porto = |state: &TurnState| {
+        let facts = state.memories();
+        let index = state.memory_index(None, None).for_value(&facts).unwrap();
+        memory::shown_with(&facts, "porto", None, None, || index)
+            .iter()
+            .any(|f| f.text.contains("Porto"))
+    };
+    assert!(!porto(&state));
+    memory::add(&mut m, "The office is in Porto.", "user").unwrap();
+    memory::save(d, &m).unwrap();
+    assert!(porto(&state));
+}

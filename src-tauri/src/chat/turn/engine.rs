@@ -594,11 +594,13 @@ fn system_prompt(
     } else {
         (*state.instructions()).clone()
     };
-    let mut memories = (*state.memories()).clone();
+    let all_memories = state.memories();
+    let mut memories = (*all_memories).clone();
     memories
         .items
         .retain(|m| !request.facts_off.contains(&m.id));
-    let mut pages = (*state.pages()).clone();
+    let all_pages = state.pages();
+    let mut pages = (*all_pages).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
     let mut skill_list = (*state.skills()).clone();
     if let Some(agent) = agent.as_ref().filter(|a| !a.skills.is_empty()) {
@@ -615,17 +617,30 @@ fn system_prompt(
         .and_then(|i| conversation.messages.get(i))
         .map(crate::chat::context::message_text)
         .unwrap_or_default();
-    // The facts and pages that fit this message, chosen once for the prompt and the record.
-    let shown = memory::shown(
-        &memories,
-        &latest_prompt,
+    // The facts and pages that fit this message, chosen once for the prompt and the record,
+    // through the search indexes the cache keeps while nothing was turned off for this turn.
+    let (project_id, agent_id) = (
         project.as_ref().map(|p| p.id.as_str()),
         agent.as_ref().map(|a| a.id.as_str()),
     );
-    let recalled = if memories.enabled {
-        knowledge::recalled(&pages, &latest_prompt)
-    } else {
+    let shown = memory::shown_with(&memories, &latest_prompt, project_id, agent_id, || {
+        state
+            .memory_index(project_id, agent_id)
+            .for_value(&all_memories)
+            .filter(|_| request.facts_off.is_empty())
+            .unwrap_or_else(|| Arc::new(memory::index(&memories, project_id, agent_id)))
+    });
+    let recalled = if !memories.enabled {
         Vec::new()
+    } else {
+        match state
+            .page_index()
+            .for_value(&all_pages)
+            .filter(|_| request.pages_off.is_empty())
+        {
+            Some(index) => knowledge::recalled_in(&pages, &index, &latest_prompt),
+            None => knowledge::recalled(&pages, &latest_prompt),
+        }
     };
     attribute_loaded(config_dir, run, &listed_skills, offered, &shown, &recalled);
     let library_list = state.libraries();
