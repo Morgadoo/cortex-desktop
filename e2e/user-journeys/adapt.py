@@ -85,19 +85,19 @@ try:
     saved = wait_for(lambda: [m for m in memories() if re.search(r"vegetarian|porto", m, re.I)], 20) or []
     note("what the user says about themselves is remembered", len(saved) >= 1, f"saved: {saved}; answer: {said[:100]!r}")
 
-    # The user can see and change what is kept: it is listed as Facts on Library's Knowledge page.
+    # The user can see and change what is kept: it is listed under the Library's Memories tab.
     def click(text, scope=".sidebar"):
         return js("""const [want, scope]=arguments; const el=[...document.querySelectorAll(scope+' *')].find(e=>e.offsetParent && e.children.length<=2 && e.textContent.trim().replace(/\\s*\\d+$/, '')===want);
                      if(!el) return false; (el.closest('button,a,.nav-item,[role=button],[role=tab],.sidebar-item')||el).click(); return true;""", text, scope)
     click("Library")
     time.sleep(1.5)
-    click("Facts", "main.main")
+    click("Memories", "main.main .library-tabs")
     # The fact itself, a row of the list (not the chat's title in the sidebar), brought into view.
     def fact(word):
         return js("""const want=arguments[0]; const el=[...document.querySelectorAll('main.main *')].find(e=>e.offsetParent && e.children.length===0 && e.textContent.toLowerCase().includes(want));
                      if(!el) return ''; el.scrollIntoView({block:'center'}); return el.textContent.trim();""", word)
     shown = wait_for(lambda: fact("porto") and fact("vegetarian"), 15)
-    note("the user can see what was kept about them, as Facts on the Knowledge page", bool(shown), f"rows: {fact('vegetarian')!r}, {fact('porto')!r}")
+    note("the user can see what was kept about them, under the Library's Memories", bool(shown), f"rows: {fact('vegetarian')!r}, {fact('porto')!r}")
 
     # A new chat, which has never been told: the answer follows what was learnt.
     new_chat()
@@ -112,7 +112,7 @@ try:
     note("and knows where the user lives", "porto" in place.lower(), f"{place[:160]!r}")
 
     # It grows with the user: the three learning switches, turned on where the user would, on the
-    # Knowledge page. They are off until then, since each costs model calls.
+    # Library's Memories tab. They are off until then, since each costs model calls.
     def invoke(command, args=None):
         return d.execute_async_script("""const [c, a]=arguments; const done=arguments[arguments.length-1];
             window.__TAURI__.core.invoke(c, a||{}).then(done).catch(e=>done({error: String(e)}));""", command, args or {})
@@ -123,6 +123,8 @@ try:
     time.sleep(6)
     click("Library")
     time.sleep(1.5)
+    click("Memories", "main.main .library-tabs")
+    time.sleep(1.5)
     switched = []
     for title in ["Review my knowledge weekly", "Agents learn skills from their work", "Run my eval suites daily"]:
         ok = js("""const want=arguments[0]; const label=[...document.querySelectorAll('main.main *')].find(e=>e.children.length===0 && e.textContent.trim()===want);
@@ -131,7 +133,7 @@ try:
         switched.append((title, ok))
         time.sleep(0.8)
     learning = invoke("chat_learning")
-    note("the user turns on learning on the Knowledge page", all(ok for _, ok in switched) and learning.get("reviewKnowledge") and learning.get("skillsFromWork") and learning.get("nightlyEvals"),
+    note("the user turns on learning under the Library's Memories", all(ok for _, ok in switched) and learning.get("reviewKnowledge") and learning.get("skillsFromWork") and learning.get("nightlyEvals"),
          f"{switched}; saved: review={learning.get('reviewKnowledge')} skills={learning.get('skillsFromWork')} evals={learning.get('nightlyEvals')}")
 
     # Skills from work: the agent does a procedure of several steps; a reflection after the turn may

@@ -7,6 +7,7 @@ import { icon } from '../ui/icons';
 import { modal } from '../ui/overlay';
 import { openSettings } from '../settings/index';
 import { changed, navigate, state } from '../core/state';
+import { openLibrary } from '../core/library';
 import { openConnections } from '../core/connections';
 import { newChat, openPillar } from './nav';
 import { showAdvanced } from '../core/prefs';
@@ -76,17 +77,19 @@ export function openSearch() {
           changed();
         },
       },
-      { label: 'Skills', icon: 'skill', run: () => navigate({ kind: 'page', page: 'skills' }) },
-      { label: 'Library', icon: 'library', run: () => navigate({ kind: 'page', page: 'knowledge' }) },
-      { label: 'Knowledge', icon: 'book', run: () => navigate({ kind: 'page', page: 'knowledge' }) },
+      // Knowledge is all in the Library; these open it at a tab (`core/library.ts`).
+      { label: 'Library', icon: 'library', run: () => openLibrary() },
+      { label: 'Memories', icon: 'sparkle', run: () => openLibrary('memories') },
+      { label: 'Instructions', icon: 'edit', run: () => openLibrary('instructions') },
+      { label: 'Skills', icon: 'skill', run: () => openLibrary('skills') },
       { label: 'Connections', icon: 'plug', run: () => openConnections() },
       { label: 'Web search engine', icon: 'globe', run: () => openConnections('web-search') },
       { label: 'Messengers (Telegram, Slack, Discord)', icon: 'chat', run: () => openConnections('messengers') },
       { label: 'Add MCP server', icon: 'plus', run: () => openConnections('custom') },
-      { label: 'Libraries', icon: 'library', run: () => navigate({ kind: 'page', page: 'libraries' }) },
-      { label: 'Workflows', icon: 'workflow', run: () => navigate({ kind: 'page', page: 'workflows' }) },
+      { label: 'File libraries', icon: 'library', run: () => openLibrary('files') },
+      { label: 'Workflows', icon: 'workflow', run: () => openLibrary('workflows') },
       { label: 'Scheduled', icon: 'clock', run: () => navigate({ kind: 'page', page: 'scheduled' }) },
-      { label: 'Apps', icon: 'apps', run: () => navigate({ kind: 'page', page: 'apps' }) },
+      { label: 'Apps', icon: 'apps', run: () => openLibrary('apps') },
       { label: 'Settings', icon: 'settings', keys: 'Ctrl+,', run: () => void openSettings() },
       { label: 'Search everything…', icon: 'search', keys: 'Ctrl+Shift+F', run: () => openSearchMode() },
       { label: 'Providers & models', icon: 'key', run: () => void openSettings('model', 'providers-and-api-keys') },

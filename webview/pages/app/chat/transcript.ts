@@ -4,7 +4,8 @@ import { renderPageView } from './coderun';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
-import { navigate, state } from '../core/state';
+import { state } from '../core/state';
+import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
@@ -665,7 +666,7 @@ function knowledgePill(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
   })();
   return h(
     'button',
-    { class: `knowledge-pill${part.isError ? ' error' : ''}${pending ? ' pending' : ''}`, title: 'Open Knowledge', on: { click: () => navigate({ kind: 'page', page: 'knowledge' }) } },
+    { class: `knowledge-pill${part.isError ? ' error' : ''}${pending ? ' pending' : ''}`, title: 'Open Memories', on: { click: () => openLibrary('memories') } },
     icon('book', 13),
     h('span', {}, label.length > 140 ? `${label.slice(0, 140)}…` : label)
   );

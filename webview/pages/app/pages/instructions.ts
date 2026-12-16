@@ -1,11 +1,14 @@
-/** The Instructions dialog: how the assistant should answer, in the user's words, with a preview. */
+/**
+ * Instructions: how the assistant should answer, in the user's words. The Library's Instructions tab
+ * shows them (`instructionsPanel`); the dialog edits them, with a preview.
+ */
 import { api, type Instructions } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { modal, toast } from '../ui/overlay';
 import { state } from '../core/state';
-import { modalHeader } from '../ui/ui';
+import { button, emptyState, modalHeader, pageHeader } from '../ui/ui';
 
 const TONES: { id: string; label: string; description: string }[] = [
   { id: '', label: 'Default', description: 'Natural style, no personalization.' },
@@ -114,4 +117,49 @@ export function openInstructions(): Promise<void> {
       )
     );
   }, true);
+}
+
+/** Whether the user has set any instruction: the Library counts them as one item. */
+export function hasInstructions(i: Instructions): boolean {
+  return Boolean(i.name.trim() || i.tone || i.custom.trim());
+}
+
+/** The tone's label, for showing and searching. */
+export function toneLabel(tone: string): string {
+  return TONES.find((t) => t.id === tone)?.label ?? tone;
+}
+
+/**
+ * The Library's Instructions tab: the instructions as they are, with the button that edits them.
+ * `onSaved` runs after the dialog closes, so the Library can recount.
+ */
+export function instructionsPanel(onSaved: () => void): HTMLElement {
+  const root = h('div', { class: 'page' });
+  const body = h('div', { class: 'instructions-summary' });
+  const edit = () =>
+    void openInstructions().then(() => {
+      render();
+      onSaved();
+    });
+  const render = () => {
+    const i = state.instructions;
+    if (!hasInstructions(i)) {
+      clear(body, emptyState('edit', 'No instructions yet', 'Tell the assistant your name, the tone you prefer and anything it should always do.', button({ variant: 'primary', label: 'Edit instructions', onClick: edit })));
+      return;
+    }
+    const row = (label: string, value: HTMLElement | string) => h('div', { class: 'instructions-row' }, h('span', { class: 'field-label' }, label), value);
+    clear(
+      body,
+      h(
+        'section',
+        { class: 'card' },
+        row('Your name', i.name.trim() ? h('span', { class: 'no-translate' }, i.name) : h('span', { class: 'muted' }, 'Not set')),
+        row('Tone', toneLabel(i.tone)),
+        row('Additional instructions', i.custom.trim() ? h('div', { class: 'no-translate instructions-custom' }, i.custom) : h('span', { class: 'muted' }, 'None'))
+      )
+    );
+  };
+  root.append(pageHeader('Instructions', 'How the assistant should address you and answer, in every chat outside a project.', button({ variant: 'primary', icon: 'edit', label: 'Edit instructions', onClick: edit })), body);
+  render();
+  return root;
 }

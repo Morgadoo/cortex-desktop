@@ -8,13 +8,12 @@ import { api, newId, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
-import { navigate, state, type Page, type View } from '../core/state';
+import { navigate, state, type View } from '../core/state';
 import { showAdvanced } from '../core/prefs';
 import { CONNECTION_GROUPS, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
 import { listen } from '../../../shared/tauri';
 import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, RESERVED_CONNECTIONS, type ConnectorCatalogEntry } from '../../../shared/connector-catalog';
 import { button, card, emptyState, segmented } from '../ui/ui';
-import { openInstructions } from './instructions';
 import { call, reported, shown } from '../core/call';
 import { openEmailSetup } from './email-setup';
 import { calendarCard } from './connections/calendars';
@@ -424,73 +423,4 @@ export class ConnectionsPage {
   dispose() {
     void this.unlisten.then((f) => f());
   }
-}
-
-/** Sections that exist in the navigation but have no local implementation yet. */
-const PLACEHOLDERS: Record<Page, { title: string; subtitle: string; icon: string; empty: string; body: string }> = {
-  connections: { title: 'Connections', subtitle: '', icon: 'plug', empty: '', body: '' },
-  chats: { title: 'Chats', subtitle: '', icon: 'chat', empty: '', body: '' },
-  resources: { title: 'Resources', subtitle: '', icon: 'outputs', empty: '', body: '' },
-  projects: { title: 'Projects', subtitle: '', icon: 'folder', empty: '', body: '' },
-  skills: {
-    title: 'Skills',
-    subtitle: 'Reusable instructions the assistant can follow. Set them up once, use them whenever you need.',
-    icon: 'skill',
-    empty: 'No skills yet',
-    body: 'Local skills are on the roadmap. Until then, put standing guidance in Instructions or in a project.',
-  },
-  scheduled: {
-    title: 'Scheduled tasks',
-    subtitle: 'Run prompts on a schedule.',
-    icon: 'clock',
-    empty: 'Nothing scheduled',
-    body: 'Scheduled prompts are coming to the native app. The scheduling engine is in place; prompts and runs are next.',
-  },
-  workflows: {
-    title: 'Workflows',
-    subtitle: 'Step-by-step recipes for work you repeat.',
-    icon: 'workflow',
-    empty: 'No workflows yet',
-    body: 'Create one from the + menu.',
-  },
-  apps: {
-    title: 'Apps',
-    subtitle: 'Small apps the assistant builds for you.',
-    icon: 'apps',
-    empty: 'No apps yet',
-    body: 'This section is a preview and not available yet.',
-  },
-  agents: {
-    title: 'Agents',
-    subtitle: 'Assistants with their own instructions, tools and model.',
-    icon: 'sparkle',
-    empty: 'No agents yet',
-    body: 'Agents are not available yet. Projects already give a set of conversations shared instructions.',
-  },
-  knowledge: {
-    title: 'Knowledge',
-    subtitle: 'What the assistant remembers about you.',
-    icon: 'book',
-    empty: 'No knowledge yet',
-    body: 'Memory is not available yet. Give the assistant access to a folder instead from the + menu.',
-  },
-  libraries: {
-    title: 'Libraries',
-    subtitle: 'Document collections the assistant can search.',
-    icon: 'library',
-    empty: 'No libraries yet',
-    body: 'Libraries are not available yet. Give the assistant access to a folder of documents from the + menu.',
-  },
-};
-
-export class PlaceholderPage {
-  readonly el = h('div', { class: 'page' });
-  readonly key: string;
-  constructor(page: Page) {
-    this.key = `page:${page}`;
-    const info = PLACEHOLDERS[page];
-    const instructions = h('button', { class: 'btn btn-primary', on: { click: () => void openInstructions() } }, icon('book', 16), 'Instructions');
-    this.el.append(pageHeader(info.title, info.subtitle, page === 'skills' || page === 'knowledge' ? instructions : null), emptyState(info.icon, info.empty, info.body));
-  }
-  update() {}
 }

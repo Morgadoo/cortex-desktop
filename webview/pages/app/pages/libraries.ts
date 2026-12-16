@@ -18,7 +18,7 @@ interface Doc {
   addedAt: string;
 }
 
-interface Library {
+export interface Library {
   id: string;
   name: string;
   description: string;
@@ -117,6 +117,23 @@ export function sortDocs<T extends { id: string; name: string; chars: number; ad
   return [...shown].sort(by);
 }
 
+/** Asks for a name and creates an empty library; its id, or null when cancelled or failed (shown). */
+export async function createLibrary(): Promise<string | null> {
+  const name = await promptText('New library', '', 'e.g. Energy regulation');
+  if (!name) return null;
+  try {
+    return (await reported(api.create(name, ''))).id;
+  } catch {
+    // Already shown.
+    return null;
+  }
+}
+
+/** Every library, for the Library's counts and search. */
+export function listLibraries(): Promise<Library[]> {
+  return api.list();
+}
+
 export class LibrariesPage {
   private docFilter = '';
   readonly el = h('div', { class: 'page' });
@@ -128,15 +145,10 @@ export class LibrariesPage {
   constructor() {
     const create = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'New library');
     create.addEventListener('click', async () => {
-      const name = await promptText('New library', '', 'e.g. Energy regulation');
-      if (!name) return;
-      try {
-        const lib = await reported(api.create(name, ''));
-        this.open = lib.id;
-        await reported(this.load());
-      } catch {
-        // Already shown.
-      }
+      const id = await createLibrary();
+      if (!id) return;
+      this.open = id;
+      await reported(this.load()).catch(() => undefined);
     });
     this.el.append(
       h(

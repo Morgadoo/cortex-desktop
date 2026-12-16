@@ -1,4 +1,7 @@
-/** The Knowledge page: pages the model and the user write and keep, and the memories beside them. */
+/**
+ * The Library's Memories and Pages tabs (`pages/library.ts`): the short facts the assistant keeps,
+ * and the longer pages the model and the user write, each with its editor.
+ */
 import { api, type Memories } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -7,12 +10,12 @@ import { confirmDialog, modal } from '../ui/overlay';
 import { improveButton } from '../chat/improve';
 import { restoreButton } from '../canvas/versions';
 import { navigate, state } from '../core/state';
-import { button, emptyState, iconButton, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
+import { button, emptyState, iconButton, modalHeader, pageHeader, switchInput } from '../ui/ui';
 import { learningRows } from './learning';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 
-interface KnowledgePageData {
+export interface KnowledgePageData {
   id: string;
   title: string;
   body: string;
@@ -21,7 +24,7 @@ interface KnowledgePageData {
   updatedAt: string;
 }
 
-const knowledgeApi = {
+export const knowledgeApi = {
   pages: () => invoke<KnowledgePageData[]>('chat_knowledge_pages'),
   save: (id: string | null, title: string, body: string) => invoke<KnowledgePageData[]>('chat_save_knowledge_page', { id, title, body }),
   remove: (id: string) => invoke<KnowledgePageData[]>('chat_delete_knowledge_page', { id }),
@@ -74,6 +77,14 @@ function editKnowledgePage(page: KnowledgePageData | null, onSaved: (pages: Know
   }, true);
 }
 
+/** Writes a new knowledge page; `onSaved` gets every page once it is saved. */
+export function newKnowledgePage(onSaved: (pages: KnowledgePageData[]) => void) {
+  editKnowledgePage(null, onSaved);
+}
+
+/** What one tab shows: the facts (Memories) or the pages (Pages). */
+export type KnowledgeKind = 'facts' | 'pages';
+
 export class KnowledgePage {
   readonly el = h('div', { class: 'page' });
   readonly key = 'page:knowledge';
@@ -83,10 +94,11 @@ export class KnowledgePage {
   private memoryCategory = '';
   private memoryDays = 0;
   private pages: KnowledgePageData[] = [];
-  private tab: 'pages' | 'facts' = 'pages';
+  private readonly tab: KnowledgeKind;
   private body = h('div', { class: 'knowledge' });
 
-  constructor() {
+  constructor(only: KnowledgeKind) {
+    this.tab = only;
     const clearAll = h('button', { class: 'btn btn-danger' }, 'Delete all');
     clearAll.addEventListener('click', async () => {
       if (await confirmDialog('Delete all knowledge?', 'The assistant will forget everything it saved about you.', 'Delete all')) {
@@ -102,7 +114,12 @@ export class KnowledgePage {
         void knowledgeApi.pages().then((p) => this.setPages(p));
       }
     );
-    this.el.append(pageHeader('Knowledge', 'Pages the assistant recalls when they are relevant, and short facts it always keeps in mind. It writes them as you chat; you can edit both.', newPage, history, clearAll), this.body);
+    this.el.append(
+      only === 'pages'
+        ? pageHeader('Pages', 'Longer notes the assistant recalls when they are relevant. It writes them as you chat; you can edit them.', newPage, history)
+        : pageHeader('Memories', 'Short facts the assistant always keeps in mind. It saves them as you chat; you can add, edit and remove them.', history, clearAll),
+      this.body
+    );
     void api.memories().then((m) => this.set(m));
     void knowledgeApi.pages().then((p) => this.setPages(p));
   }
@@ -331,18 +348,8 @@ export class KnowledgePage {
           })
         )
       : emptyState('book', 'Nothing saved yet', 'The assistant saves lasting facts as you chat, like your role, your projects and how you like answers.');
-    const switcher = tabs(
-      [
-        { value: 'pages', label: 'Pages', count: this.pages.length },
-        { value: 'facts', label: 'Facts', count: m.items.length },
-      ],
-      this.tab,
-      (t) => {
-        this.tab = t;
-        this.render();
-      }
-    );
-    clear(this.body, toggle, switcher, this.tab === 'pages' ? this.renderPages() : h('div', {}, adder, list));
+    // The switches govern both kinds; they sit with the facts, which the assistant changes most.
+    clear(this.body, ...(this.tab === 'pages' ? [this.renderPages()] : [toggle, adder, list]));
   }
 
   update() {}

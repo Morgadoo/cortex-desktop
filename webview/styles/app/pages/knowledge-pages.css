@@ -10,3 +10,42 @@
 .cite-knowledge { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
 .knowledge-meta span { white-space: nowrap; }
 
+
+/* ------------------------------------------------------------------ the Library (pages/library.ts) */
+
+.library-page .page-header { align-items: center; }
+.library-search { flex: 0 0 300px; }
+.library-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.library-tabs-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border-strong); }
+.library-tabs .tab.reserved { color: var(--text-muted); cursor: default; }
+.library-tabs .tab.reserved:hover { background: none; color: var(--text-muted); }
+.tab-soon { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: var(--fs-2xs); font-weight: 600; color: var(--text-muted); background: var(--bg-active); }
+
+/* A kind's page mounted inside the Library: no padding or scroll of its own, a smaller heading. */
+.library-body > .page { padding: 0; overflow: visible; max-width: none; margin: 0; flex: none; }
+.library-body > .page > .page-header h1 { font-size: var(--fs-xl); }
+
+/* All: one card per kind. */
+.library-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
+.library-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; }
+.library-card p { margin: 0; }
+.library-card-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.library-card-head:hover strong { text-decoration: underline; }
+.library-card-head:disabled { cursor: default; }
+.library-card-head:disabled:hover strong { text-decoration: none; }
+.library-card-icon { display: inline-flex; padding: 6px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); }
+.library-card.reserved { opacity: 0.7; }
+.library-card-empty { font-size: var(--fs-sm); color: var(--text-secondary); }
+.library-card .btn { margin-top: 4px; }
+
+/* Search results, by kind. */
+.library-results { display: flex; flex-direction: column; gap: var(--space-4); }
+.library-group .section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.library-result { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 12px; border-radius: var(--radius-sm); background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.library-result:hover, .library-result:focus-visible { background: var(--bg-hover); }
+.library-result .result-title { font-weight: 600; }
+.library-result-detail { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* The Instructions tab. */
+.instructions-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; }
+.instructions-custom { white-space: pre-wrap; }
