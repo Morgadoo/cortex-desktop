@@ -2,9 +2,9 @@
 
 ## 1. Contrast and tokens
 
-- [ ] 1.1 `theme/contrast.ts` (`parseColor`, `over`, `luminance`, `contrast`, `readableOn`, `AA_TEXT`, `AA_UI`) and `theme/contrast.test.ts` (design D4)
-- [ ] 1.2 `tokens.css`: weight, line-height, `--target-min`, `--font-serif`, `--danger-contrast`, `--success-contrast`, presentation tokens; colour fixes of D2; `appearance.ts`: accents of D2, `--accent-contrast` from `readableOn` (design D1, D2)
-- [ ] 1.3 `theme/tokens.test.ts`: every pair of D4 in both themes, every palette and accent preset; `node-test.d.ts` declares text imports (design D4)
+- [x] 1.1 `theme/contrast.ts` (`parseColor`, `over`, `luminance`, `contrast`, `readableOn`, `AA_TEXT`, `AA_UI`) and `theme/contrast.test.ts` (design D4)
+- [x] 1.2 `tokens.css`: weight, line-height, `--target-min`, `--font-serif`, `--danger-contrast`, `--success-contrast`, presentation tokens; colour fixes of D2; `appearance.ts`: accents of D2, `--accent-contrast` from `readableOn` (design D1, D2)
+- [x] 1.3 `theme/tokens.test.ts`: every pair of D4 in both themes, every palette and accent preset (design D4)
 
 ## 2. Stylesheets on tokens
 

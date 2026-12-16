@@ -32,20 +32,22 @@ See proposal.md for why. Current behaviour, `master` at `e5e0bdb`:
 
 Measured with `theme/contrast.ts` (D4):
 
-| Token / preset | Before | After | Worst pair after |
-|---|---|---|---|
-| dark `--text-muted` | `#8f8f97` | `#9d9da5` | ≥ 4.5 on every palette's bubble |
-| light `--success` | `#059669` | `#047857` | ≥ 4.5 on bubble |
-| light `--warning` | `#bb4d00` | `#a34400` | ≥ 4.5 on bubble |
-| `--danger-contrast` (new) | white on dark danger 2.9 | dark `#111111`, light `#ffffff` | ≥ 4.5 |
-| `--success-contrast` (new) | white on success | dark `#111111`, light `#ffffff` | ≥ 4.5 |
-| T3 Code dark accent | `#346bf1` | `#4d7ef5` | ≥ 4.5 on its bg |
-| T3 Chat light accent | `oklch(0.5916 0.218 0.584)` | `oklch(0.56 0.218 0.584)` | ≥ 4.5 |
-| Teal light preset | `#0f9488` | `#0f766e` (the default teal) | ≥ 4.5 |
-| Orange light preset | `#e2570f` | `#c2410c` | ≥ 4.5 |
-| Rose light preset | `#e11d48` | `#be123c` | ≥ 4.5 |
+| Token / preset | Before | After |
+|---|---|---|
+| dark `--text-muted` | `#8f8f97` (4.33 on bubble, 3.56 on a selected menu row) | `#a6a6ae` |
+| dark `--danger` | `#ff6467` (3.95 on a selected menu row) | `#ff7f81` |
+| light `--text-muted` | `#6b675f` (4.27 on a selected sidebar row) | `#625e57` |
+| light `--success` | `#059669` (3.2–3.8) | `#047857` |
+| light `--warning` | `#bb4d00` (4.3 on bubble) | `#9a4300` |
+| `--danger-contrast`, `--success-contrast` (new) | white on the fill (2.9 on dark danger) | dark `#111111`, light `#ffffff` |
+| T3 Code dark accent | `#346bf1` (4.26) | `#5080f5` |
+| T3 Chat light accent | `oklch(0.5916 …)` (4.22 on sidebar) | `oklch(0.55 …)` |
+| Grove, Ocean, Ember light accents | L 0.523 / 0.537 / 0.553 (4.41–4.44 on sidebar) | L 0.505 / 0.52 / 0.535 |
+| Violet dark preset | `#8b6dff` (4.11 on elevated) | `#9a80ff` |
+| Teal light preset | `#0f9488` (3.59) | `#0f766e` (the default teal) |
+| Orange light preset | `#e2570f` (3.59) | `#c2410c` |
 
-Exact values are tuned until the tests pass; the table records the shipped ones. Rules that put `--on-solid` text on `--accent`, `--danger` or `--success` (count badge, agent order badge, recording button, error toast, done check box) use `--accent-contrast`, `--danger-contrast`, `--success-contrast`. `applyAppearance` sets `--accent-contrast` with `readableOn(accent)` (whichever of `#111111` and white reads better), for hex and oklch accents alike. The presentation overlay's two `rgb()` literals become `--presenting-ink` and `--presenting-chip`; `#000` becomes `--media-bg`.
+The values were tuned until the tests passed; the table records the shipped ones. Hovered and selected rows are measured for the text that sits on them (`--text`, `--text-secondary`, `--text-muted`, `--accent-strong`, `--danger`). Rules that put `--on-solid` text on `--accent`, `--danger` or `--success` (count badge, agent order badge, recording button, error toast, done check box) use `--accent-contrast`, `--danger-contrast`, `--success-contrast`. `applyAppearance` sets `--accent-contrast` with `readableOn(accent)` (whichever of `#111111` and white reads better), for hex and oklch accents alike. The presentation overlay's two `rgb()` literals become `--presenting-ink` and `--presenting-chip`; `#000` becomes `--media-bg`.
 
 ### D3. The token check: `scripts/check-tokens.mjs` (tooling, Node, no dependency)
 
@@ -64,7 +66,7 @@ Run as the last step of `npm run lint`, and as `npm run check:tokens` alone. Tes
 
 `parseColor` (hex, `rgb()`/`rgba()` both syntaxes, `oklch()`), `over` (alpha compositing), `luminance`, `contrast`, `readableOn`, `AA_TEXT = 4.5`, `AA_UI = 3`.
 
-`theme/tokens.test.ts` imports `tokens.css` as text (esbuild `with { type: 'text' }`; `node-test.d.ts` declares `*.css` modules) and parses the `:root,:root[data-theme="dark"]` and `:root[data-theme="light"]` blocks. Per theme:
+`theme/tokens.test.ts` reads `tokens.css` with `readFileSync` (as `core/roots-writers.test.ts` reads sources) and parses the `:root,:root[data-theme="dark"]` and `:root[data-theme="light"]` blocks. Per theme:
 
 - Text ≥ 4.5: `--text`, `--text-secondary`, `--text-muted`, `--accent`, `--accent-strong`, `--danger`, `--success`, `--warning` on `--bg`, `--bg-sidebar`, `--bg-elevated`, `--bg-input`, `--bg-bubble`, `--bg-code`, and `--bg-hover`/`--bg-active` laid over `--bg-elevated` (menus) and `--bg-sidebar` (sidebar rows); `--accent-strong` on `--accent-soft` over `--bg` (tags).
 - Fills ≥ 4.5: `--accent-contrast` on `--accent`, `--danger-contrast` on `--danger`, `--success-contrast` on `--success`.
@@ -89,7 +91,7 @@ Run as the last step of `npm run lint`, and as `npm run check:tokens` alone. Tes
 
 ### D7. Library fixes
 
-- `pages/builtin-workflows.ts` (layer: pages): `BUILTIN_WORKFLOW_TEXT`, the English name, description and steps of the five built-in workflows as literals, so `ui-strings.mjs` puts them in the catalog and the i18n layer matches them exactly before any template. A test pins the list against `src-tauri/src/chat/automation/workflows.rs` (imported as text, D4's mechanism), so a change in Rust fails until the list follows.
+- `pages/builtin-workflows.ts` (layer: pages): `BUILTIN_WORKFLOW_TEXT`, the English name, description and steps of the five built-in workflows as literals, so `ui-strings.mjs` puts them in the catalog and the i18n layer matches them exactly before any template. A test pins the list against `src-tauri/src/chat/automation/workflows.rs` (read with `readFileSync`, as in D4), so a change in Rust fails until the list follows.
 - `pages/workflows.ts`: a user's own workflow name, description and steps get `no-translate`; built-in ones stay catalog text; `${n} steps` → `plural()`; the delete confirmation gets its body text.
 - `pages/learning.ts`: "Last review: {0}." and "Last run: {0}." become their own sentences in their own element.
 - `pages/knowledge.ts`: "Delete all" is hidden while there are no memories.

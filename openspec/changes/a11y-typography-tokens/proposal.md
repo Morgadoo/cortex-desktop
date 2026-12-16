@@ -16,7 +16,7 @@ Also fixed here, seen while testing R2 in Portuguese: the Library's Workflows ro
 ## What Changes
 
 - **Tokens for type**: the size scale stays (`--fs-2xs` 11 px is the smallest text); new weight tokens (`--fw-regular` … `--fw-heavy`) and line-height tokens (`--lh-none` … `--lh-relaxed`); every literal font size, weight and unitless line height in the stylesheets becomes a token (relative `em`/`%` sizes stay allowed). Undefined custom properties are replaced by the tokens they meant.
-- **Colours**: the few literal colours left in app stylesheets become tokens; new `--danger-contrast` and `--success-contrast` for text on solid fills; dark `--text-muted`, light `--success` and `--warning`, two palette accents and three accent presets adjusted to reach AA; `--accent-contrast` picked by measured contrast for any accent (`theme/contrast.ts`).
+- **Colours**: the few literal colours left in app stylesheets become tokens; new `--danger-contrast` and `--success-contrast` for text on solid fills; dark `--text-muted` and `--danger`, light `--text-muted`, `--success` and `--warning`, five palette accents and three accent presets adjusted to reach AA; `--accent-contrast` picked by measured contrast for any accent (`theme/contrast.ts`).
 - **Check script** `scripts/check-tokens.mjs`, run by `npm run lint`: fails on a literal font size (px, pt, rem), font weight, unitless line height or colour in a stylesheet outside `tokens.css`, a `var(--x)` that nothing defines, and a `:focus`/`:focus-visible` rule that removes the outline without drawing another indicator.
 - **Contrast tests** (`theme/tokens.test.ts`): every text token on every surface token, hover and selected backgrounds included, in both themes ≥ 4.5:1; text on solid fills ≥ 4.5:1; accent and focus ring ≥ 3:1; the same for every palette and accent preset.
 - **Focus, targets, motion**: menu entries get a visible focus ring; small and tiny icon buttons keep their look but get a 32 px hit area; `prefers-reduced-motion` and the in-app "Reduce motion" both stop smooth scrolling too.
@@ -37,7 +37,7 @@ None.
 
 ## Impact
 
-- Webview only: `webview/static/styles/tokens.css`, every stylesheet under `webview/styles/app/` with a literal, `webview/static/styles/{search,dictate}.css`; `ui/overlay.ts`, `ui/h.ts`, `ui/ui.ts`, new `ui/a11y.ts` (pure helpers) and `theme/contrast.ts`; `theme/appearance.ts` (accents, `--accent-contrast`); `pages/workflows.ts`, `pages/learning.ts`, `pages/knowledge.ts`, new `pages/builtin-workflows.ts`; new `scripts/check-tokens.mjs`; `package.json` (`lint`); `webview/testing/node-test.d.ts` (text import of a stylesheet).
+- Webview only: `webview/static/styles/tokens.css`, every stylesheet under `webview/styles/app/` with a literal, `webview/static/styles/{search,dictate}.css`; `ui/overlay.ts`, `ui/h.ts`, `ui/ui.ts`, new `ui/a11y.ts` (pure helpers) and `theme/contrast.ts`; `theme/appearance.ts` (accents, `--accent-contrast`); `pages/workflows.ts`, `pages/learning.ts`, `pages/knowledge.ts`, new `pages/builtin-workflows.ts`; new `scripts/check-tokens.mjs`; `package.json` (`lint`).
 - `src-tauri/i18n/{catalog,pt,es,fr,de,ar}.json`.
 - No Rust, no stored format, no network call. Linux, macOS and Windows alike (CSS and DOM only; the 32 px target and focus ring do not depend on the platform).
 
