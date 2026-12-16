@@ -9,19 +9,14 @@ import time
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.common.options import ArgOptions
+from common import connect, screenshot
 
 OUT = pathlib.Path(sys.argv[1])
 APP = str(pathlib.Path(__file__).resolve().parents[2] / "src-tauri/target/debug/cortex-desktop")
 log = []
 
-opts = ArgOptions()
-opts.set_capability("browserName", "wry")
-opts.set_capability("tauri:options", {"application": APP})
-d = webdriver.Remote(command_executor="http://127.0.0.1:4444", options=opts)
-d.set_window_size(1280, 840)
+d = connect()
 d.implicitly_wait(3)
-time.sleep(6)
 js = d.execute_script
 qs = lambda css: d.find_elements(By.CSS_SELECTOR, css)
 
@@ -30,7 +25,7 @@ def note(name, ok, detail=""):
     log.append((name, "pass" if ok else "FAIL", detail))
     print(f"{'pass' if ok else 'FAIL':5} {name}: {detail}", flush=True)
     try:
-        d.get_screenshot_as_file(str(OUT / f"adapt-{len(log):02d}.png"))
+        screenshot(d, OUT / f"adapt-{len(log):02d}.png")
     except Exception:
         pass
 

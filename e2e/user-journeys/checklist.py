@@ -4,7 +4,7 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.common.action_chains import ActionChains
-from selenium.webdriver.common.options import ArgOptions
+from common import connect, screenshot
 
 OUT = pathlib.Path(sys.argv[1])
 THEME = sys.argv[2]
@@ -20,23 +20,18 @@ def step(name):
         except Exception as e:  # noqa: BLE001
             results.append((name, "FAIL", f"{type(e).__name__}: {str(e)[:200]}"))
         try:
-            d.get_screenshot_as_file(str(OUT / f"{THEME}-{len(results):02d}.png"))
+            screenshot(d, OUT / f"{THEME}-{len(results):02d}.png")
         except Exception:
             pass
         return fn
     return wrap
 
 
-opts = ArgOptions()
-opts.set_capability("browserName", "wry")
-opts.set_capability("tauri:options", {"application": APP})
-d = webdriver.Remote(command_executor="http://127.0.0.1:4444", options=opts)
-d.set_window_size(1280, 840)
+d = connect()
 d.implicitly_wait(5)
 q = lambda css: d.find_element(By.CSS_SELECTOR, css)
 qs = lambda css: d.find_elements(By.CSS_SELECTOR, css)
 by_text = lambda text, tag="*": d.find_element(By.XPATH, f"//{tag}[normalize-space(.)='{text}']")
-time.sleep(6)
 
 
 def wait_for(cond, timeout=60, every=0.5):
@@ -214,13 +209,14 @@ def _():
     return panel[0].text[:80].replace("\n", " ")
 
 
-@step("6 settings: the six sections")
+@step("6 settings: the four sections")
 def _():
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
     time.sleep(1)
     opened = []
-    for name in ["Profile", "Providers & models", "Audio", "Permissions", "General", "Appearance"]:
+    # The basic sections (settings-basic-advanced); the rest show with "Show advanced options".
+    for name in ["Profile", "Appearance", "Model", "Privacy & permissions"]:
         by_text(name).click()
         time.sleep(1)
         heading = q(".settings-body h2, .settings-body h1, .modal h2").text
