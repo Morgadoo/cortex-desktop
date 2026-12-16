@@ -126,8 +126,16 @@ export function setCodeTasks(repos: Repo[], tasks: CodeTask[], statuses?: CodeTa
 export function applyTaskStatus(status: CodeTaskStatus): boolean {
   state.taskStatus.set(status.taskId, status.activity);
   changed();
-  const recorded: TaskActivity['kind'][] = ['prOpen', 'merged', 'orphan', 'archived'];
-  return !state.codeTasks.some((t) => t.id === status.taskId) || recorded.includes(status.activity.kind);
+  if (!state.codeTasks.some((t) => t.id === status.taskId)) return true;
+  switch (status.activity.kind) {
+    case 'prOpen':
+    case 'merged':
+    case 'orphan':
+    case 'archived':
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** Lists drawn once (the Code home's) keep their rows: their badges for `taskId` change in place. */

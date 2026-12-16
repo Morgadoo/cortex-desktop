@@ -26,7 +26,7 @@
 - [x] 4.2 `chat/code-status.ts`: badges for the new kinds; `chat/code-tasks.ts`: orphan Restore/Forget, merged Clean up; `shell/main.ts`: reconciliation once, reload on PR statuses
 - [x] 4.3 CSS on tokens
 - [x] 4.4 `chat/task-pr.test.ts` and `code-status.test.ts`: CI summary, merge methods per route, cleanup lines and messages, the "Fix CI" message and its fences, the new badges
-- [ ] 4.5 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; counts through `plural()`; `npm run check:i18n` passes
+- [x] 4.5 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; counts through `plural()`; `npm run check:i18n` passes
 
 ## 5. Verification in the app
 
