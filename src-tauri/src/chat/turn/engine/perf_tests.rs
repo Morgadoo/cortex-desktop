@@ -68,7 +68,7 @@ pub(super) fn seed_profile(dir: &Path) -> Fixture {
             tone: String::new(),
             icon: String::new(),
             library_id: None,
-            share_chats: true,
+            share_mode: store::ShareMode::Cards,
         }],
     )
     .unwrap();
@@ -95,6 +95,8 @@ pub(super) fn seed_profile(dir: &Path) -> Fixture {
                 Message::assistant(text)
             });
         }
+        // A card, as a finished turn leaves, so the siblings' section is in the measured prompt.
+        conversation.card = crate::chat::chat_cards::extract(&conversation);
         store::save_conversation(dir, &conversation).unwrap();
         chats.push(id);
     }
@@ -276,7 +278,7 @@ fn perf_fixture_builds_a_full_profile() {
     let projects = store::load_projects(config);
     assert!(projects
         .iter()
-        .any(|p| p.id == fixture.project && p.share_chats));
+        .any(|p| p.id == fixture.project && p.share_mode == store::ShareMode::Cards));
     let chats: Vec<_> = store::list_conversations(config)
         .into_iter()
         .filter(|c| c.project_id.as_deref() == Some(fixture.project.as_str()))

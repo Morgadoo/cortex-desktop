@@ -277,6 +277,15 @@ fn is_local(model: &ModelView) -> bool {
         || providers::info(&model.vendor).is_some_and(|p| p.local)
 }
 
+/// Whether the model `reference` (`vendor/model`) runs on this computer: the built-in runtime or
+/// a local server. What a chat on such a model says can then stay on the computer.
+pub fn runs_here(reference: &str) -> bool {
+    providers::split_reference(reference).is_some_and(|(vendor, _)| {
+        vendor == crate::chat::local_models::VENDOR
+            || providers::info(vendor).is_some_and(|p| p.local)
+    })
+}
+
 /// The models on this computer: local servers' and the downloaded built-in ones.
 async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
     let mut models = providers::local_provider_models(file).await;

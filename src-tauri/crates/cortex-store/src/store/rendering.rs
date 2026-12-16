@@ -154,25 +154,6 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
     out
 }
 
-/// What the project's other conversations were about: titles and how each ended, for a new
-/// conversation that may build on them. From the index, which keeps how each ended when it is
-/// saved, so no conversation file is opened (docs/performance.md).
-pub fn project_digest(config_dir: &Path, project_id: &str, except: &str) -> Option<String> {
-    let lines: Vec<String> = crate::index::project_rows(config_dir, project_id, except)
-        .into_iter()
-        .take(8)
-        .map(|(summary, excerpt)| {
-            format!(
-                "- \"{}\" ({}): {}",
-                summary.title,
-                summary.updated_at.format("%Y-%m-%d"),
-                excerpt
-            )
-        })
-        .collect();
-    (!lines.is_empty()).then(|| lines.join("\n"))
-}
-
 pub fn view(conversation: &Conversation) -> ConversationView {
     ConversationView {
         id: conversation.id.clone(),

@@ -105,8 +105,15 @@ pub(crate) async fn run_turn_on(
     let outcome = turn(&host, &request, cancel).await;
     host.chat_state().finish(&id);
     if matches!(outcome, Ok(false)) {
-        let (host, id) = (host.clone(), id.clone());
-        tauri::async_runtime::spawn(async move { learn_from_turn(host.as_ref(), &id).await });
+        let (learner, learned) = (host.clone(), id.clone());
+        tauri::async_runtime::spawn(
+            async move { learn_from_turn(learner.as_ref(), &learned).await },
+        );
+        // The chat's card, for the project's other chats; it never holds up the next message.
+        let (carder, carded) = (host.clone(), id.clone());
+        tauri::async_runtime::spawn(
+            async move { cards::refresh_card(carder.as_ref(), &carded).await },
+        );
     }
     if let Ok(cancelled) = outcome {
         // The user's turn_end hooks, without holding up the next message.
@@ -644,10 +651,7 @@ fn system_prompt(
             canvases: &canvases,
             agent: agent.as_ref(),
             libraries: &library_list,
-            project_digest: project
-                .as_ref()
-                .filter(|p| p.share_chats)
-                .and_then(|p| store::project_digest(config_dir, &p.id, id)),
+            sibling_cards: sibling_cards(config_dir, project.as_ref(), id),
             query: &latest_prompt,
         },
         offered,
@@ -693,6 +697,18 @@ fn system_prompt(
     }
     conversation.prompt_parts = parts;
     (system, window)
+}
+
+/// The cards of the other chats of `project` that share with it, as the prompt section, when the
+/// project shares its chats. From the conversation index: no sibling's file is opened.
+fn sibling_cards(
+    config_dir: &std::path::Path,
+    project: Option<&Project>,
+    id: &str,
+) -> Option<String> {
+    let project = project.filter(|p| p.share_mode == store::ShareMode::Cards)?;
+    let rows = cortex_store::index::project_cards(config_dir, &project.id, id);
+    crate::chat::chat_cards::prompt_section(&rows, crate::chat::chat_cards::CARDS_BUDGET)
 }
 
 fn cancelled_outcome() -> tools::Outcome {
@@ -762,6 +778,7 @@ fn drop_old_screenshots(messages: &mut [Message]) {
     }
 }
 
+mod cards;
 mod compaction;
 mod handlers;
 mod prompt;
@@ -842,7 +859,7 @@ mod tests {
             tone: String::new(),
             icon: String::new(),
             library_id: None,
-            share_chats: false,
+            share_mode: store::ShareMode::Off,
         };
         let text = preamble(
             &Context {

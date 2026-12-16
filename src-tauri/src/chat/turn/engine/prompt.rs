@@ -61,8 +61,9 @@ pub struct Context<'a> {
     pub canvases: &'a [canvas::Canvas],
     pub agent: Option<&'a agents::Agent>,
     pub libraries: &'a [libraries::Library],
-    /// Summaries of the project's other conversations, when the project shares them.
-    pub project_digest: Option<String>,
+    /// The cards of the project's other chats, as their prompt section, when the project shares
+    /// them ([`crate::chat::chat_cards::prompt_section`]).
+    pub sibling_cards: Option<String>,
     /// The user's latest message, to pick what fits it when there is too much to list.
     pub query: &'a str,
 }
@@ -99,12 +100,8 @@ pub(in crate::chat::turn) fn preamble_prompt(
             ESSENTIAL,
             project_text(project, context.libraries),
         );
-        if let Some(digest) = &context.project_digest {
-            p.push(
-                "project's other chats",
-                OPTIONAL,
-                format!("\nOther conversations in this project, most recent first (build on them when relevant):\n{digest}"),
-            );
+        if let Some(cards) = &context.sibling_cards {
+            p.push("project's other chats", OPTIONAL, cards.clone());
         }
     }
     if let Some(dir) = workdir {

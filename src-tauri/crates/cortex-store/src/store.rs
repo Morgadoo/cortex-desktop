@@ -145,6 +145,17 @@ pub struct Conversation {
     pub summary: Option<cortex_kernel::context::Summary>,
     #[serde(default)]
     pub usage: cortex_kernel::context::UsageTotals,
+    /// What the chat is about, for the project's other chats (see [`ChatCard`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<ChatCard>,
+    /// Whether the project's other chats may see this one. Says nothing about what this chat
+    /// receives from them.
+    #[serde(default = "yes")]
+    pub share_with_project: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Conversation {
@@ -182,6 +193,8 @@ impl Conversation {
             bookmarks: Vec::new(),
             summary: None,
             usage: Default::default(),
+            card: None,
+            share_with_project: true,
         }
     }
 }
@@ -331,6 +344,9 @@ pub struct ConversationSummary {
     /// Bookmarked messages: turn index and snippet.
     #[serde(default)]
     pub bookmarks: Vec<(usize, String)>,
+    /// Whether the project's other chats may see this one.
+    #[serde(default = "yes")]
+    pub share_with_project: bool,
 }
 
 /// The sidebar rows, from the index (see [`super::index`]), so a long history stays fast.
@@ -356,9 +372,59 @@ pub struct Project {
     /// The library holding the project's files.
     #[serde(default)]
     pub library_id: Option<String>,
-    /// New conversations see short summaries of the project's other conversations.
+    /// Whether the project's chats see the cards of its other chats.
     #[serde(default)]
-    pub share_chats: bool,
+    pub share_mode: ShareMode,
+}
+
+/// What a project's chats share with each other.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ShareMode {
+    /// Nothing: each chat stands alone.
+    Off,
+    /// Each chat's card reaches the others' prompts. On by default (decision C2).
+    #[default]
+    Cards,
+}
+
+/// A chat's summary for the project's other chats (report 08 §4.2): what it is about, what was
+/// decided or found, and what is still open. Written after each turn from the messages it does
+/// not cover yet, so it never rereads the whole chat.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatCard {
+    pub topic: String,
+    /// What was decided or found.
+    pub found: Vec<CardItem>,
+    /// Questions still open.
+    pub open: Vec<CardItem>,
+    /// `messages[..covers_upto]` are summarised here.
+    pub covers_upto: usize,
+    pub by: CardSource,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+/// One line of a card, with the messages it came from.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CardItem {
+    pub text: String,
+    /// Indexes in the conversation's messages, the ones the transcript's turns carry, so a
+    /// citation can open the message.
+    pub messages: Vec<usize>,
+}
+
+/// What wrote a card.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardSource {
+    /// A model the user set up.
+    #[default]
+    Model,
+    /// The extract made without a model.
+    Extract,
 }
 
 fn projects_path(config_dir: &Path) -> PathBuf {
