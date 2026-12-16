@@ -32,6 +32,7 @@ fn project(host: &TestHost, id: &str) -> Project {
         icon: String::new(),
         library_id: None,
         share_mode: ShareMode::Cards,
+        sources: Vec::new(),
     };
     projects.push(project.clone());
     store::save_projects(host.dir.path(), &projects).unwrap();
