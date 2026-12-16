@@ -26,4 +26,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate welcome-wizard --strict`; all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate welcome-wizard --strict`; all pass
