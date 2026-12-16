@@ -184,16 +184,16 @@ pub(super) fn on_canvas<'a>(
 
 /// The call's `edits`, if it has any: `None` when absent or empty. Some models send the list as a
 /// JSON string, which is read the same way.
-fn edits_of(arguments: &Value) -> Result<Option<Vec<crate::chat::canvas_edits::Edit>>, String> {
+fn edits_of(arguments: &Value) -> Result<Option<Vec<crate::chat::canvas_edits::Edit>>, ChatError> {
     let value = match arguments.get("edits") {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::String(s)) if s.trim().is_empty() => return Ok(None),
         Some(Value::String(s)) => serde_json::from_str::<Value>(s)
-            .map_err(|e| format!("`edits` is not a JSON list: {e}"))?,
+            .map_err(|e| ChatError::Invalid(format!("`edits` is not a JSON list: {e}")))?,
         Some(v) => v.clone(),
     };
     let edits: Vec<crate::chat::canvas_edits::Edit> = serde_json::from_value(value).map_err(|e| {
-        format!("`edits` could not be read: {e}. Each edit is {{\"op\": \"replace\", \"find\", \"with\"}}, {{\"op\": \"insert\", \"text\", \"before\" or \"after\"}}, {{\"op\": \"delete\", \"find\"}} or {{\"op\": \"set_cells\", \"sheet\", \"range\", \"values\"}}.")
+        ChatError::Invalid(format!("`edits` could not be read: {e}. Each edit is {{\"op\": \"replace\", \"find\", \"with\"}}, {{\"op\": \"insert\", \"text\", \"before\" or \"after\"}}, {{\"op\": \"delete\", \"find\"}} or {{\"op\": \"set_cells\", \"sheet\", \"range\", \"values\"}}."))
     })?;
     Ok(Some(edits).filter(|e| !e.is_empty()))
 }

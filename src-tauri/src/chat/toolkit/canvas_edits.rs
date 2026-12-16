@@ -171,8 +171,11 @@ pub fn apply_text(text: &str, edits: &[Edit]) -> Result<String, EditError> {
     Ok(out)
 }
 
-/// A cell as (row, column), both from 0, from A1 notation (`B3`).
-fn cell(a1: &str) -> Option<(usize, usize)> {
+/// A cell as (row, column), both from 0.
+type Cell = (usize, usize);
+
+/// A cell from A1 notation (`B3`).
+fn cell(a1: &str) -> Option<Cell> {
     let a1 = a1.trim();
     let split = a1.find(|c: char| !c.is_ascii_alphabetic())?;
     let (letters, digits) = a1.split_at(split);
@@ -187,7 +190,7 @@ fn cell(a1: &str) -> Option<(usize, usize)> {
 }
 
 /// A range's top-left cell and, for `B2:D5`, its size in rows and columns.
-fn range(text: &str) -> Option<((usize, usize), Option<(usize, usize)>)> {
+fn range(text: &str) -> Option<(Cell, Option<(usize, usize)>)> {
     match text.split_once(':') {
         None => Some((cell(text)?, None)),
         Some((a, b)) => {
