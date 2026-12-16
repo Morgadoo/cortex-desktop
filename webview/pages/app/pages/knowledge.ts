@@ -10,6 +10,7 @@ import { navigate, state } from '../core/state';
 import { button, emptyState, iconButton, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
 import { learningRows } from './learning';
 import { call, invoke, reported, shown } from '../core/call';
+import { plural } from '../core/plural';
 
 interface KnowledgePageData {
   id: string;
@@ -145,7 +146,7 @@ export class KnowledgePage {
             { class: 'knowledge-meta' },
             h('span', {}, p.author === 'assistant' ? 'Written by the assistant' : 'Written by you'),
             h('span', {}, new Date(p.updatedAt).toLocaleDateString()),
-            p.sources.length ? h('span', {}, `${p.sources.length} source${p.sources.length === 1 ? '' : 's'}`) : null
+            p.sources.length ? h('span', {}, plural(p.sources.length, { one: '{0} source', other: '{0} sources' })) : null
           )
         )
       )

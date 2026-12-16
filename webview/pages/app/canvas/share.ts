@@ -10,6 +10,7 @@ import { button, card, modalHeader } from '../ui/ui';
 import { appFiles } from './app-files';
 import { escapeHtml } from '../core/format';
 import { call, invoke, shown } from '../core/call';
+import { plural } from '../core/plural';
 
 export interface SharedLink {
   token: string;
@@ -108,7 +109,9 @@ function showLink(link: SharedLink) {
       h(
         'p',
         { class: 'muted' },
-        `Anyone on the same network (home or office Wi-Fi) with this link can open “${link.title}” while Cortex is running. It is one page: it ${link.app ? 'runs the app but cannot reach the internet' : 'loads nothing and runs no code'}. Settings → Privacy & permissions lists your shared links.`
+        link.app
+          ? `Anyone on the same network (home or office Wi-Fi) with this link can open “${link.title}” while Cortex is running. It is one page: it runs the app but cannot reach the internet. Settings → Privacy & permissions lists your shared links.`
+          : `Anyone on the same network (home or office Wi-Fi) with this link can open “${link.title}” while Cortex is running. It is one page: it loads nothing and runs no code. Settings → Privacy & permissions lists your shared links.`
       ),
       h(
         'div',
@@ -140,7 +143,7 @@ export function sharedLinksCard(): HTMLElement {
                 { class: 'grow share-row' },
                 h('div', {}, h('strong', { class: 'no-translate' }, l.title)),
                 h('div', { class: 'muted small mono no-translate share-url' }, l.url),
-                h('div', { class: 'muted small' }, `${l.views === 1 ? 'Opened once' : `Opened ${l.views} times`} · ${expiryLabel(l.expiresAt)}`)
+                h('div', { class: 'muted small' }, h('span', {}, plural(l.views, { one: 'Opened once', other: 'Opened {0} times' })), ' · ', h('span', {}, expiryLabel(l.expiresAt)))
               ),
               h('button', { class: 'link-btn', on: { click: () => showLink(l) } }, 'QR code'),
               h('button', { class: 'link-btn', on: { click: () => void navigator.clipboard.writeText(l.url).then(() => toast('Link copied.')) } }, 'Copy'),

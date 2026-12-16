@@ -9,6 +9,9 @@ import { call, invoke, reported, shown } from '../core/call';
 import { reloadModels } from '../core/models';
 import { row } from './row';
 
+/** A document reader's own name, put into sentences as it is. */
+const engineName = (engine: string) => (engine === 'tika' ? 'Tika' : 'Docling');
+
 interface EmbeddingSettings {
   enabled: boolean;
   baseUrl: string;
@@ -310,7 +313,7 @@ export async function extractionCard(): Promise<HTMLElement> {
     label: 'Save',
     onClick: async () => {
       await call('chat_extraction', { change: { engine: engine.value, url: url.value.trim() } }).then(
-        () => toast(engine.value === 'builtin' ? 'Documents are read by the built-in readers.' : `Documents are read by ${engine.value === 'tika' ? 'Tika' : 'Docling'}, with the built-in readers as a fallback.`),
+        () => toast(engine.value === 'builtin' ? 'Documents are read by the built-in readers.' : `Documents are read by ${engineName(engine.value)}, with the built-in readers as a fallback.`),
         shown
       );
     },
@@ -372,7 +375,11 @@ export async function localModelsCard(): Promise<HTMLElement> {
                 await call('chat_download_local_model', { id: m.id }).then(
                   () =>
                     toast(
-                      `${m.name} is ready. ${m.kind === 'chat' ? 'Pick it in the model menu, under Built-in.' : m.kind === 'embedding' ? 'Choose Built-in under Semantic search.' : 'Choose Built-in under Settings → Model → Speech to text.'}`
+                      m.kind === 'chat'
+                        ? `${m.name} is ready. Pick it in the model menu, under Built-in.`
+                        : m.kind === 'embedding'
+                          ? `${m.name} is ready. Choose Built-in under Semantic search.`
+                          : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
                     ),
                   shown
                 );

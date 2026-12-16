@@ -12,6 +12,7 @@ import { changed, state } from '../core/state';
 import { editTask } from './tasks';
 import { button, modalHeader } from '../ui/ui';
 import { call, invoke, reported, shown } from '../core/call';
+import { plural } from '../core/plural';
 
 interface Doc {
   id: string;
@@ -243,14 +244,14 @@ export function agentPanel(agentId: string): HTMLElement {
     clear(
       el,
       row('edit', 'Instructions', agent.instructions.trim() ? `${agent.instructions.trim().split(/\s+/).length} words` : '', agent.instructions.trim() ? 'Edit' : 'Add', () => editInstructions(agent, again)),
-      row('files', 'Context', files ? `${files} ${files === 1 ? 'file' : 'files'}` : '', files ? 'View' : 'Add', () => viewFiles(agent, again)),
+      row('files', 'Context', files ? plural(files, { one: '{0} file', other: '{0} files' }) : '', files ? 'View' : 'Add', () => viewFiles(agent, again)),
       row('brain', 'Memory', notebook.trim() ? `${notebook.trim().split('\n').filter(Boolean).length} notes` : '', 'View', () => viewMemory(agent)),
       row('globe', 'Browser', 'its own logins', 'Sign in', () => void browserSession(agent)),
       row('terminal', 'Environment', agent.codeNetwork ? 'its own files and packages · online' : 'its own files and packages', 'Reset', () => void resetEnv(agent)),
       row(
         'clock',
         'Scheduled',
-        tasks ? `${tasks} ${tasks === 1 ? 'task' : 'tasks'}` : '',
+        tasks ? plural(tasks, { one: '{0} task', other: '{0} tasks' }) : '',
         'Add',
         () =>
           void editTask(

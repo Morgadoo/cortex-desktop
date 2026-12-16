@@ -5,6 +5,7 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { button, iconButton } from '../ui/ui';
 import { call } from '../core/call';
+import { plural } from '../core/plural';
 
 /** CSV with quoted fields, embedded commas, quotes and newlines. */
 export function parseCsv(text: string): string[][] {
@@ -256,7 +257,13 @@ export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boo
         { class: 'canvas-head' },
         icon('apps', 16),
         h('span', { class: 'canvas-title' }, title),
-        h('span', { class: 'muted sheet-size' }, sheets.length > 1 ? `${sheets.length} sheets` : `${Math.max(0, rows.length - 1)} rows × ${width()} columns`),
+        h(
+          'span',
+          { class: 'muted sheet-size' },
+          sheets.length > 1
+            ? plural(sheets.length, { one: '{0} sheet', other: '{0} sheets' })
+            : [h('span', {}, plural(Math.max(0, rows.length - 1), { one: '{0} row', other: '{0} rows' })), ' × ', h('span', {}, plural(width(), { one: '{0} column', other: '{0} columns' }))]
+        ),
         h('span', { class: 'spacer' }),
         addRow,
         addCol,

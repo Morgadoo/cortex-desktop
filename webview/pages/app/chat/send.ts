@@ -140,7 +140,9 @@ export const IMAGE_TEMPLATES: { id: string; label: string; icon: string; brief: 
 /** The message for image mode: use the image tool, with the chosen shape, count and template. */
 export function imageDirective(img: { shape: string; count: number; template: string | null }, text: string): string {
   const t = IMAGE_TEMPLATES.find((x) => x.id === img.template);
+  // i18n-ok: the message to the image model, in English whatever the interface language.
   const what = img.count > 1 ? `${img.count} images (variations)` : 'an image';
+  // i18n-ok: the same message.
   return `Create ${what} with generate_image (shape: ${img.shape}${img.count > 1 ? `, count: ${img.count}` : ''}).${t ? ` ${t.brief}` : ''}\n\n${text || 'Surprise me.'}`;
 }
 

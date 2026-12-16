@@ -5,6 +5,7 @@ import { modal, promptText, toast } from '../ui/overlay';
 import { iconButton, modalHeader } from '../ui/ui';
 import { choice } from '../core/prefs';
 import { call, invoke } from '../core/call';
+import { sentence } from '../core/i18n';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -337,7 +338,7 @@ export function openDebug(conversationId: string) {
             fact('Tokens', `${d.usage.inputTokens.toLocaleString()} in · ${d.usage.outputTokens.toLocaleString()} out · ${d.usage.contextTokens.toLocaleString()} in the last request`),
             fact('Messages', `${d.messages.length} (${(raw.length / 1024).toFixed(0)} KB)`)
           ),
-          d.summary ? h('details', { class: 'debug-msg' }, h('summary', {}, h('strong', {}, 'Summary'), h('span', { class: 'muted' }, ` replaces messages 1–${d.summary.upto}`)), h('pre', { class: 'step-pre' }, d.summary.text)) : null,
+          d.summary ? h('details', { class: 'debug-msg' }, h('summary', {}, sentence('{0} replaces messages 1–{1}', h('strong', {}, 'Summary'), String(d.summary.upto))), h('pre', { class: 'step-pre' }, d.summary.text)) : null,
           h(
             'div',
             { class: 'debug-list' },

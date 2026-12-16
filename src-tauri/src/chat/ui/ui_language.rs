@@ -104,26 +104,39 @@ fn not_offered() -> ChatError {
     ChatError::Invalid("That language is not offered.".into())
 }
 
-/// A translation keeps every `{n}` placeholder of the original, and no others.
-fn placeholders(s: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut rest = s;
-    while let Some(start) = rest.find('{') {
-        let Some(len) = rest[start..].find('}') else {
-            break;
-        };
-        let inner = &rest[start + 1..start + len];
-        if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
-            out.push(rest[start..=start + len].to_string());
+/// The `{n}` placeholders of `s`, a plural expression's `{n, plural, …}` counted as `{n}`.
+fn placeholders(s: &str) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for (start, _) in s.match_indices('{') {
+        let rest = &s[start + 1..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        if digits > 0 && matches!(rest[digits..].chars().next(), Some('}' | ',')) {
+            out.insert(format!("{{{}}}", &rest[..digits]));
         }
-        rest = &rest[start + len + 1..];
     }
-    out.sort();
     out
 }
 
+/// The slot a plural expression (`{0, plural, one {…} other {…}}`) counts with, if it is one.
+fn plural_slot(s: &str) -> Option<String> {
+    let rest = s.trim_start().strip_prefix('{')?;
+    let digits = rest.chars().take_while(char::is_ascii_digit).count();
+    let after = rest[digits..].trim_start().strip_prefix(',')?;
+    (digits > 0 && after.trim_start().starts_with("plural"))
+        .then(|| format!("{{{}}}", &rest[..digits]))
+}
+
+/// A translation keeps every `{n}` placeholder of the original, and no others. A plural
+/// expression may name a count the English sentence leaves out ("Opened once").
 pub(in crate::chat::ui) fn keeps_placeholders(original: &str, translated: &str) -> bool {
-    placeholders(original) == placeholders(translated)
+    let wanted = placeholders(original);
+    let mut got = placeholders(translated);
+    if let Some(slot) = plural_slot(translated) {
+        if !wanted.contains(&slot) {
+            got.remove(&slot);
+        }
+    }
+    wanted == got
 }
 
 /// Reads the model's reply: a JSON object from each original to its translation. Entries that
@@ -201,6 +214,25 @@ mod tests {
             keeps_placeholders("Use {name}", "Usar {nome}"),
             "only numbered placeholders count"
         );
+    }
+
+    #[test]
+    fn plural_expressions_keep_their_count() {
+        let pt = "{0, plural, one {# ferramenta} many {# de ferramentas} other {# ferramentas}}";
+        assert!(keeps_placeholders("{0} tools", pt));
+        assert!(keeps_placeholders("{0} tool", pt));
+        assert!(keeps_placeholders(
+            "Opened once",
+            "{0, plural, one {Aberto uma vez} other {Aberto # vezes}}"
+        ));
+        assert!(keeps_placeholders(
+            "{0} files in {1}",
+            "{0, plural, one {# ficheiro em {1}} other {# ficheiros em {1}}}"
+        ));
+        assert!(!keeps_placeholders(
+            "{0} files in {1}",
+            "{0, plural, one {# ficheiro} other {# ficheiros}}"
+        ));
     }
 
     #[test]

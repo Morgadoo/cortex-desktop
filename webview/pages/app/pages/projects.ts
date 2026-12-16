@@ -3,6 +3,7 @@
  * R4.1 gives each project a page of its own; until then a project opens where its chats start.
  */
 import { api } from '../core/api';
+import { plural } from '../core/plural';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { promptText } from '../ui/overlay';
@@ -49,7 +50,7 @@ export class ProjectsPage {
           { class: 'project-row', on: { click: () => navigate({ kind: 'home', projectId: p.id }) } },
           p.icon ? h('span', { class: 'project-icon' }, p.icon) : icon('folder', 18),
           h('span', { class: 'project-row-name' }, p.name),
-          h('small', { class: 'muted' }, n === 1 ? '1 chat' : `${n} chats`)
+          h('small', { class: 'muted' }, plural(n, { one: '{0} chat', other: '{0} chats' }))
         );
       })
     );

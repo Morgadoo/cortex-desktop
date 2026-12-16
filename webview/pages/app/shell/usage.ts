@@ -4,6 +4,7 @@ import { compactCount } from '../core/format';
 import { clear, h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { modalHeader } from '../ui/ui';
+import { plural } from '../core/plural';
 
 /** This month's usage by model and by agent (LobeHub's stats). */
 export function openUsageBreakdown() {
@@ -25,7 +26,7 @@ export function openUsageBreakdown() {
                 h('span', { class: 'usage-bar' }, h('span', { style: { width: `${Math.max(2, (l.tokens / max) * 100)}%` } })),
                 h('span', { class: 'muted' }, `${compactCount(l.tokens)} tokens`),
                 h('span', { class: 'muted' }, l.cost > 0 ? `$${l.cost.toFixed(2)}` : '-'),
-                h('span', { class: 'muted' }, `${l.chats} ${l.chats === 1 ? 'chat' : 'chats'}`)
+                h('span', { class: 'muted' }, plural(l.chats, { one: '{0} chat', other: '{0} chats' }))
               )
             )
           : h('p', { class: 'muted' }, 'Nothing yet this month.')

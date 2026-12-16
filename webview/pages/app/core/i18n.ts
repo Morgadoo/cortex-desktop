@@ -8,6 +8,7 @@
  * users wrote is never changed, and it stays out of answers, messages, titles and code.
  */
 import { tauriInvoke } from '../../../shared/tauri';
+import { countOf, type PluralValue, parsePlural, pluralBranch } from './plural';
 import { perfCount } from './perf';
 import { textPref } from './prefs';
 
@@ -63,6 +64,8 @@ const ATTRS = ['placeholder', 'title', 'aria-label'] as const;
 interface Template {
   re: RegExp;
   out: string;
+  /** A plural translation: its branches (each in `out`'s form) and the capture with the count. */
+  plural?: { at: number; value: PluralValue };
   /** The longest fixed part, for a quick check before the expression runs. */
   hint: string;
   /** How much fixed text it has: the more, the more specific. */
@@ -70,8 +73,12 @@ interface Template {
 }
 
 let exact = new Map<string, string>();
+/** Every translation as written, templates included, for `sentence()`. */
+let written = new Map<string, string>();
 let templates: Template[] = [];
 let active = false;
+/** The language loaded, for its plural rules. */
+let current = '';
 /** What each node said in English, so a node re-rendered in English is translated again. */
 const shown = new WeakMap<Node, string>();
 
@@ -100,13 +107,17 @@ export function effectiveLanguage(offered: string[]): string {
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Builds the lookups from English → translation; keys with `{n}` become templates. */
-export function load(map: Record<string, string>) {
+/** Builds the lookups for `code` from English → translation; keys with `{n}` become templates. */
+export function load(map: Record<string, string>, code = current) {
+  current = code;
+  written = new Map(Object.entries(map));
   exact = new Map();
   templates = [];
   for (const [en, tr] of Object.entries(map)) {
+    const plural = parsePlural(tr);
     if (!/\{\d+\}/.test(en)) {
-      exact.set(en, tr);
+      // An English "one" sentence with no count ("Opened once") stands for 1.
+      exact.set(en, plural ? pluralBranch(code, 1, plural).replace(/#/g, '1') : tr);
       continue;
     }
     const parts = en.split(/(\{\d+\})/);
@@ -120,10 +131,17 @@ export function load(map: Record<string, string>) {
     const hint = parts.filter((p) => !/^\{\d+\}$/.test(p)).sort((a, b) => b.length - a.length)[0] ?? '';
     // A template that is all slots ("{0}{1}") would match anything.
     if (hint.replace(/[^A-Za-z]/g, '').length < 2) continue;
-    let out = tr;
     // The translation names slots by number; captures come in the English order.
-    out = out.replace(/\{(\d+)\}/g, (_, n: string) => `\u0000${order.indexOf(Number(n))}\u0000`);
-    templates.push({ re: new RegExp(`^${source.join('')}$`, 's'), out, hint, fixed: parts.filter((p) => !/^\{\d+\}$/.test(p)).join('').length });
+    const slots = (text: string) => text.replace(/\{(\d+)\}/g, (_, n: string) => `\u0000${order.indexOf(Number(n))}\u0000`);
+    const at = plural ? order.indexOf(plural.slot) : -1;
+    // A plural sentence without its count ("Added the tool server {1}") is the "one" sentence.
+    const out = plural && at < 0 ? pluralBranch(code, 1, plural).replace(/#/g, '1') : tr;
+    const template: Template = { re: new RegExp(`^${source.join('')}$`, 's'), out: slots(out), hint, fixed: parts.filter((p) => !/^\{\d+\}$/.test(p)).join('').length };
+    if (plural && at >= 0) {
+      const branches = Object.fromEntries(Object.entries(plural.branches).map(([k, v]) => [k, slots(v.replace(/#/g, `{${plural.slot}}`))]));
+      template.plural = { at, value: { slot: at, branches } };
+    }
+    templates.push(template);
   }
   // The most specific template first: "Version {0} of {1}" before "Version {0}", which would
   // also match "Version 2 of 2" and leave "2 of 2" untranslated.
@@ -144,9 +162,27 @@ export function translate(text: string): string | null {
     if (!m) continue;
     // Inserted pieces may be interface text themselves ("Delete {0}" with a translated noun).
     const caps = m.slice(1).map((c) => exact.get(c) ?? c);
-    return lead + t.out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => caps[Number(i)] ?? '') + tail;
+    // A count picks the language's form; text that is not a number takes "other".
+    const out = t.plural ? pluralBranch(current, countOf(m[t.plural.at + 1]!), t.plural.value) : t.out;
+    return lead + out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => caps[Number(i)] ?? '') + tail;
   }
   return null;
+}
+
+/**
+ * A sentence with elements in its slots ("Ready for a session in {0}?" with a button): the
+ * pieces of its translation, or of the English when there is none, with `nodes` in place. The
+ * text pieces are already translated, so the page's walk leaves them as they are.
+ */
+export function sentence(template: string, ...nodes: (Node | string)[]): (Node | string)[] {
+  const text = written.get(template) ?? template;
+  return text
+    .split(/(\{\d+\})/)
+    .filter((p) => p !== '')
+    .map((p) => {
+      const slot = p.match(/^\{(\d+)\}$/);
+      return slot ? (nodes[Number(slot[1])] ?? p) : p;
+    });
 }
 
 function userText(el: Element | null): boolean {
@@ -215,7 +251,7 @@ export function start(code: string, map: Record<string, string>) {
   // Arabic and Hebrew read right to left: the layout mirrors (LibreChat's RTL support).
   document.documentElement.dir = ['ar', 'he', 'fa', 'ur'].includes(code) ? 'rtl' : 'ltr';
   if (!code || !Object.keys(map).length) return;
-  load(map);
+  load(map, code);
   if (active) return walk(document.body);
   active = true;
   walk(document.body);

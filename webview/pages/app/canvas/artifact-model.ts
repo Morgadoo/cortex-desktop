@@ -5,6 +5,7 @@
  * The Export menu is a list per type: later packages add entries with `addExport` (Word and PDF
  * for documents, R2.15; a presentation's, R2.16) without touching the header.
  */
+import { plural } from '../core/plural';
 
 /** The artifact types the panel opens: the canvas kinds the store keeps. */
 export type ArtifactKind = 'document' | 'slides' | 'sheet' | 'app' | 'diagram' | 'code' | 'image';
@@ -165,5 +166,5 @@ export function changeSummary(added: number, removed: number): string {
 
 /** The label of a run of unchanged lines folded away. */
 export function foldLabel(count: number): string {
-  return count === 1 ? '… 1 unchanged line' : `… ${count} unchanged lines`;
+  return plural(count, { one: '… {0} unchanged line', other: '… {0} unchanged lines' });
 }

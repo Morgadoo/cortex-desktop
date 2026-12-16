@@ -307,7 +307,11 @@ function backgroundCard(ctx: CardContext): HTMLElement {
   });
   return card(
     h('h3', {}, 'Background and palette'),
-    h('p', { class: 'muted' }, `The palette for the window, sidebar and cards. Each one has a ${dark ? 'light' : 'dark'} version that follows the theme.`),
+    h(
+      'p',
+      { class: 'muted' },
+      dark ? 'The palette for the window, sidebar and cards. Each one has a light version that follows the theme.' : 'The palette for the window, sidebar and cards. Each one has a dark version that follows the theme.'
+    ),
     h('div', { class: 'bg-tiles' }, tiles),
     h(
       'div',

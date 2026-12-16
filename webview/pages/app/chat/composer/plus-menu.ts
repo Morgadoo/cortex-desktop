@@ -3,6 +3,7 @@
  * message. In simple mode it shows four entries and More… (`simple-mode.ts`).
  */
 import { api } from '../../core/api';
+import { daysAgo } from '../../core/clock';
 import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
 import { editWorkflow, liveWorkflow, workflowsApi } from '../../pages/workflows';
@@ -241,15 +242,11 @@ const methods = {
     const recent = async () => {
       type Recent = { name: string; text: string; image?: { mediaType: string; data: string }; usedAt: string };
       const files = await invoke<Recent[]>('chat_recent_files');
-      const ago = (iso: string) => {
-        const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-        return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
-      };
       return [
         heading('Attach again'),
         ...(files.length
           ? files.map((f) =>
-              entry(f.image ? 'eye' : 'file', f.name, ago(f.usedAt), () => {
+              entry(f.image ? 'eye' : 'file', f.name, daysAgo(f.usedAt), () => {
                 this.attachments.push({ name: f.name, text: f.text, image: f.image, file: true });
                 this.renderChips();
                 this.renderBar();

@@ -13,6 +13,7 @@ import { type AppInfo, appFrame, codeView } from './app-view';
 import { openArtifact, reviewChange, textView } from './artifact-panel';
 import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
+import { plural } from '../core/plural';
 
 interface Canvas {
   id: string;
@@ -124,7 +125,7 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
   }
   const id = idOf(part);
   const done = part.output !== null;
-  const label = (title: string) => h('div', { class: 'canvas-label' }, done ? `Edited ${title}` : `Editing ${title}…`, done ? h('small', { class: 'canvas-edit-count' }, count === 1 ? '1 change' : `${count} changes`) : null);
+  const label = (title: string) => h('div', { class: 'canvas-label' }, done ? `Edited ${title}` : `Editing ${title}…`, done ? h('small', { class: 'canvas-edit-count' }, plural(count, { one: '{0} change', other: '{0} changes' })) : null);
   const named = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : out.title;
   const step = h('div', { class: 'canvas-step' }, label(named ?? 'Canvas'));
   if (!id) return step;
