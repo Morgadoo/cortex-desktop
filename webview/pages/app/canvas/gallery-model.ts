@@ -52,7 +52,7 @@ export function kindLabel(type: ArtifactType): string {
 
 export type KindFilter = 'all' | ArtifactType;
 
-/** The filter chips: All, then each type the user has, in the gallery's order, with counts. */
+/** The type filter: All, then each type the user has, in the gallery's order, with counts. */
 export function kindCounts(items: readonly GalleryItem[]): { kind: KindFilter; label: string; icon: string; count: number }[] {
   const present = GALLERY_KINDS.filter((k) => items.some((i) => i.artifactType === k.type));
   const extra = [...new Set(items.map((i) => i.artifactType))].filter((t) => !GALLERY_KINDS.some((k) => k.type === t)).map(kindDef);

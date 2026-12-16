@@ -3180,5 +3180,6 @@
  "Edited {0} min ago": "{0, plural, one {Vor # Min. bearbeitet} other {Vor # Min. bearbeitet}}",
  "Edited {0} h ago": "{0, plural, one {Vor # Std. bearbeitet} other {Vor # Std. bearbeitet}}",
  "Edited {0} day ago": "{0, plural, one {Vor # Tag bearbeitet} other {Vor # Tagen bearbeitet}}",
- "Edited {0} days ago": "{0, plural, one {Vor # Tag bearbeitet} other {Vor # Tagen bearbeitet}}"
+ "Edited {0} days ago": "{0, plural, one {Vor # Tag bearbeitet} other {Vor # Tagen bearbeitet}}",
+ "All types": "Alle Typen"
 }

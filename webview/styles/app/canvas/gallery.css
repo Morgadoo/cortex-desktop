@@ -32,15 +32,14 @@
 .kind-diagram { --kind: var(--kind-diagram); }
 .kind-code { --kind: var(--kind-code); }
 
-/* One row: the type tabs, then search, Origin, sort and the Grid/List switch, compact. */
-.gallery-controls { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
-.gallery-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; min-width: 0; }
-.gallery-chips .tab { display: inline-flex; align-items: center; gap: 6px; }
-.gallery-tools { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-left: auto; }
-.gallery-search { flex: none; width: 190px; padding: 0 10px; border-radius: var(--radius-md); }
-.gallery-search .input { padding: 6px 0; font-size: var(--fs-sm); }
-.gallery-tools select.input { padding-top: 6px; padding-bottom: 6px; font-size: var(--fs-sm); }
+/* One compact row: type, Origin and sort on the left; search and the Grid/List switch on the right. */
+.gallery-controls { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.gallery-controls .spacer { flex: 1 1 0; }
+.gallery-controls select.input { width: auto; flex: none; height: 32px; padding-top: 0; padding-bottom: 0; font-size: var(--fs-sm); }
+.gallery-search { flex: none; width: 200px; height: 32px; padding: 0 10px; border-radius: var(--radius-md); }
+.gallery-search .input { padding: 0; height: 30px; font-size: var(--fs-sm); }
 .gallery-views .seg { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; }
+.gallery-grid > .empty-state, .gallery-grid > .empty-line { grid-column: 1 / -1; }
 
 /* The grid: cards like a library's (D9). */
 .gallery-grid { --thumb-w: 280; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-5) var(--space-4); }
@@ -63,7 +62,8 @@
 
 /* Stages: each miniature drawn at its natural width and scaled to the frame, so its type is real, only smaller. */
 .thumb-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
-.thumb-page-stage, .thumb-grid-stage { width: 640px; height: 400px; transform: scale(calc(var(--thumb-w) / 640)); }
+.thumb-page-stage { width: 640px; height: 400px; transform: scale(calc(var(--thumb-w) / 640)); }
+.thumb-grid-stage { width: 480px; height: 300px; transform: scale(calc(var(--thumb-w) / 480)); }
 .thumb-slide-stage { width: 1280px; height: 800px; display: flex; align-items: center; justify-content: center; transform: scale(calc(var(--thumb-w) / 1280)); }
 .thumb-app-stage { width: 1280px; height: 800px; transform: scale(calc(var(--thumb-w) / 1280)); background: var(--paper); }
 .thumb-page { box-sizing: border-box; height: 100%; margin: 28px 56px 0; padding: 36px 44px; overflow: hidden; border: 1px solid var(--border); border-bottom: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-elevated); box-shadow: var(--shadow-sm); mask-image: linear-gradient(to bottom, var(--mask-opaque) 70%, transparent); }
@@ -71,7 +71,7 @@
 .thumb-page-date { margin-bottom: 14px; font-size: var(--fs-sm); color: var(--text-muted); }
 .thumb-page-body { font-size: var(--fs-lg); line-height: var(--lh-normal); color: var(--text-secondary); }
 .thumb-page-body > :first-child { margin-top: 0; }
-.thumb-grid { border-collapse: collapse; margin: 28px; font-size: var(--fs-lg); color: var(--text-secondary); background: var(--bg-elevated); }
+.thumb-grid { border-collapse: collapse; margin: 20px; font-size: var(--fs-lg); color: var(--text-secondary); background: var(--bg-elevated); }
 .thumb-grid th, .thumb-grid td { min-width: 70px; max-width: 160px; padding: 8px 12px; border: 1px solid var(--border-strong); text-align: left; white-space: nowrap; overflow: hidden; }
 .thumb-grid th { font-weight: var(--fw-semibold); color: var(--text); background: var(--bg-hover); }
 .thumb-svg { display: block; }

@@ -12,7 +12,7 @@
  */
 import { logInfo } from '../../../shared/logger';
 import { invoke, reportError } from '../core/call';
-import { interfaceLanguage } from '../core/i18n';
+import { interfaceLanguage, translate } from '../core/i18n';
 import { perfOn } from '../core/perf';
 import { showAdvanced } from '../core/prefs';
 import { navigate, state } from '../core/state';
@@ -47,6 +47,9 @@ import { closePanel, openPanelId, setPanelHost } from './side-panel';
 
 let describedBy = 0;
 
+/** A type's name in the interface language, for an option that also holds a count. */
+const typeName = (label: string) => translate(label) ?? label;
+
 /** The "Create something new" row: a tile per type the Create menu offered, then "+" (design D6). */
 function createRow(): HTMLElement {
   const tile = (label: string, ic: string, kind: string, run: () => void) =>
@@ -78,7 +81,8 @@ export class GalleryPage {
   private create = h('div', { class: 'gallery-create-slot' });
   /** By repository or task; drawn only when some artifact came from a code task. */
   private originSelect = h('select', { class: 'input gallery-origin', 'aria-label': 'Origin', hidden: true });
-  private chips = h('div', { class: 'gallery-chips', role: 'group', 'aria-label': 'Filter by type' });
+  /** The type filter: only the types the user has, each with its count. */
+  private typeSelect = h('select', { class: 'input gallery-kind', 'aria-label': 'Filter by type' });
   private grid = h('div', { class: 'gallery-grid' });
   private count = h('span', { class: 'muted small gallery-count' });
   private panel = h('aside', { class: 'gallery-panel' });
@@ -97,6 +101,10 @@ export class GalleryPage {
       this.sort = sort.value === 'oldest' ? 'oldest' : 'newest';
       this.render();
     });
+    this.typeSelect.addEventListener('change', () => {
+      this.kind = this.typeSelect.value as KindFilter;
+      this.render();
+    });
     this.originSelect.addEventListener('change', () => {
       this.origin = this.originSelect.value as OriginFilter;
       this.render();
@@ -112,15 +120,12 @@ export class GalleryPage {
         h(
           'div',
           { class: 'gallery-controls' },
-          this.chips,
-          h(
-            'div',
-            { class: 'gallery-tools' },
-            h('div', { class: 'search-wrap gallery-search' }, icon('search', 15), search),
-            this.originSelect,
-            sort,
-            h('div', { class: 'segmented gallery-views', role: 'group', 'aria-label': 'View' }, this.viewButtons.grid, this.viewButtons.list)
-          )
+          this.typeSelect,
+          this.originSelect,
+          sort,
+          h('span', { class: 'spacer' }),
+          h('div', { class: 'search-wrap gallery-search' }, icon('search', 15), search),
+          h('div', { class: 'segmented gallery-views', role: 'group', 'aria-label': 'View' }, this.viewButtons.grid, this.viewButtons.list)
         ),
         this.count,
         this.grid,
@@ -175,36 +180,19 @@ export class GalleryPage {
     }
     if (!this.items.length) {
       this.originSelect.hidden = true;
-      clear(this.chips);
+      clear(this.typeSelect);
       clear(this.count);
       clear(this.grid, emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.'));
       return;
     }
-    const chips = kindCounts(this.items);
-    if (!chips.some((c) => c.kind === this.kind)) this.kind = 'all';
+    const kinds = kindCounts(this.items);
+    if (!kinds.some((c) => c.kind === this.kind)) this.kind = 'all';
+    // Each type's name as the interface shows it, with its count: "Documentos · 4".
     clear(
-      this.chips,
-      chips.map((c) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: `tab${c.kind === this.kind ? ' active' : ''}`,
-            'aria-pressed': String(c.kind === this.kind),
-            'data-kind': c.kind,
-            on: {
-              click: () => {
-                this.kind = c.kind;
-                this.render();
-              },
-            },
-          },
-          icon(c.icon, 14),
-          c.label,
-          h('span', { class: 'tab-count' }, String(c.count))
-        )
-      )
+      this.typeSelect,
+      kinds.map((c) => h('option', { value: c.kind }, `${typeName(c.kind === 'all' ? 'All types' : c.label)} · ${c.count}`))
     );
+    this.typeSelect.value = this.kind;
     this.renderOrigins();
     const started = performance.now();
     const shown = filterGallery(this.items, { kind: this.kind, query: this.query, sort: this.sort, origin: this.origin, sourceOf: this.sourceOf });

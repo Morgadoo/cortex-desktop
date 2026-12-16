@@ -102,7 +102,7 @@ Each card SHALL say when the artifact was last opened in the artifact panel or l
 - **THEN** its card says "Edited on" and that day's date, without the year
 
 ### Requirement: The gallery has a grid and a list view
-The gallery SHALL show the type tabs and, in the same row, the search, the Origin filter (when shown), the sort and a Grid/List switch. The list view SHALL show one row per artifact with a small type tile, the title, the type, the source, the time line, Export and More. The chosen view SHALL be remembered on this computer.
+The gallery SHALL show, in one compact row, the filter by type (a select with each type's count), the search, the Origin filter (when shown), the sort and a Grid/List switch. The list view SHALL show one row per artifact with a small type tile, the title, the type, the source, the time line, Export and More. The chosen view SHALL be remembered on this computer.
 
 #### Scenario: Switching to the list
 - **WHEN** the user chooses List, leaves the Library and comes back
@@ -110,7 +110,7 @@ The gallery SHALL show the type tabs and, in the same row, the search, the Origi
 
 #### Scenario: Keyboard
 - **WHEN** the user moves through the gallery with Tab
-- **THEN** each Create tile, tab, control, card and card action is reached, and the card actions are visible while their card has focus
+- **THEN** each Create tile, control, card and card action is reached, and the card actions are visible while their card has focus
 
 ### Requirement: Miniatures are drawn only near the screen
 The gallery SHALL draw a card's miniature only when the card comes near the visible area, ask for their content in batches, and keep few live frames, so that a gallery of 100 artifacts opens and scrolls smoothly.
