@@ -2889,7 +2889,6 @@
  "This repository has {0} active tasks. Archive them first.": "{0, plural, one {Dieses Repository hat eine aktive Aufgabe. Archiviere sie zuerst.} other {Dieses Repository hat # aktive Aufgaben. Archiviere sie zuerst.}}",
  "Add {0}": "{0} hinzufügen",
  "Add a repository to start tasks that each work in their own worktree and branch.": "Füge ein Repository hinzu, um Aufgaben zu starten, jede in ihrem eigenen Worktree und Branch.",
- "Add a repository…": "Repository hinzufügen…",
  "Archive anyway": "Trotzdem archivieren",
  "Archive task": "Aufgabe archivieren",
  "Archive this task?": "Diese Aufgabe archivieren?",

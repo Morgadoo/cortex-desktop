@@ -2889,7 +2889,6 @@
  "This repository has {0} active tasks. Archive them first.": "{0, plural, zero {لا توجد مهام نشطة في هذا المستودع.} one {في هذا المستودع مهمة نشطة واحدة. أرشِفها أولًا.} two {في هذا المستودع مهمتان نشطتان. أرشِفهما أولًا.} few {في هذا المستودع # مهام نشطة. أرشِفها أولًا.} many {في هذا المستودع # مهمة نشطة. أرشِفها أولًا.} other {في هذا المستودع # مهمة نشطة. أرشِفها أولًا.}}",
  "Add {0}": "إضافة {0}",
  "Add a repository to start tasks that each work in their own worktree and branch.": "أضِف مستودعًا لبدء مهام تعمل كل منها في شجرة عمل وفرع خاصين بها.",
- "Add a repository…": "إضافة مستودع…",
  "Archive anyway": "أرشِف على أي حال",
  "Archive task": "أرشفة المهمة",
  "Archive this task?": "أرشفة هذه المهمة؟",
