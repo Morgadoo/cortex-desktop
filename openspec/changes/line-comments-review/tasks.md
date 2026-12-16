@@ -32,4 +32,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate line-comments-review --strict`; all pass
+- [x] 6.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate line-comments-review --strict`; all pass (`measure-plan.py --check` reports "MISS Public functions in chat 400", the same as on master at 14e5b8d; this change touches no Rust)
