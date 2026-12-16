@@ -179,6 +179,12 @@ export type Capabilities = { requested: Array<Capability>, granted: Array<Capabi
 export type Capability = "storage" | "model" | `connection:${string}`;
 
 /**
+ * What a task's worktree changed since its base, as a board card shows it: files, and lines
+ * added and removed, committed or not, new files included.
+ */
+export type ChangeCount = { files: number, additions: number, deletions: number, };
+
+/**
  * Which changes the Changes panel shows.
  */
 export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
@@ -209,6 +215,13 @@ topP?: number | null,
  */
 instructions: string, };
 
+export type Check = { name: string, state: CheckState, url: string, };
+
+/**
+ * How one CI check stands.
+ */
+export type CheckState = "passed" | "failed" | "running" | "skipped" | "pending";
+
 /**
  * One restore point of a task.
  */
@@ -236,7 +249,22 @@ export type CheckpointKind = "turn" | "manual" | "undo";
  */
 export type CheckpointSettings = { keep: number, };
 
+/**
+ * The failing checks of a task's PR.
+ */
+export type CiFailures = { number: number, url: string, checks: Array<FailedCheck>, };
+
+/**
+ * A PR's checks taken together.
+ */
+export type CiState = "none" | "running" | "passing" | "failing";
+
 export type Classification = "public" | "internal" | "confidential" | "restricted";
+
+/**
+ * What cleaning up a merged task did, or why it did nothing.
+ */
+export type Cleanup = { "kind": "cleaned", snapshot: string | null, branchDeleted: boolean, remoteBranchDeleted: boolean, pointsDeleted: number, } | { "kind": "unmerged", commits: number, };
 
 /**
  * A unit of parallel work in a repository: a branch, its worktree and the chats working in it.
@@ -276,6 +304,14 @@ lastRun: LastRun | null,
  */
 environment: TaskEnvironment, 
 /**
+ * The pull (or merge) request opened for it from the app.
+ */
+pr: TaskPr | null, 
+/**
+ * Set once its branch is merged: through its PR, locally, or outside the app.
+ */
+merged: Merged | null, 
+/**
  * The external agent that runs the task's turns in place of the composer's model, as a model
  * reference (`acp/claude-code`); `None` for Cortex's own engine (R3.10).
  */
@@ -292,7 +328,12 @@ agentUsage: AgentUsage, createdAt: string, updatedAt: string, };
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
  */
-export type CodeTaskStatus = { taskId: string, activity: TaskActivity, };
+export type CodeTaskStatus = { taskId: string, activity: TaskActivity, 
+/**
+ * The task's last run, so a board shows what it changed without another call. `None` also
+ * when the status says nothing new about it (a queue position): the page keeps what it had.
+ */
+lastRun: LastRun | null, };
 
 export type Comment = { at: string, text: string, };
 
@@ -372,6 +413,11 @@ preview: string,
 bookmarks: Array<[number, string]>, };
 
 /**
+ * What a copy did.
+ */
+export type CopyOutcome = { "kind": "copied", path: string, } | { "kind": "exists", path: string, } | { "kind": "refused", reason: Refusal, };
+
+/**
  * An amount of money an agent reported, in an ISO 4217 currency.
  */
 export type Cost = { amount: number, currency: string, };
@@ -449,6 +495,20 @@ fromVersion: Uuid7, contentHash?: ContentHash, tool?: string, created: Timestamp
  */
 export type ExportPath = string;
 
+/**
+ * A failing check, for "Corrigir CI".
+ */
+export type FailedCheck = { name: string, url: string, 
+/**
+ * The end of its log, when the forge gives it.
+ */
+log: string | null, };
+
+/**
+ * The forge whose CLI opened a task's PR.
+ */
+export type Forge = "github" | "gitlab";
+
 export type Frequency = { "kind": "once", date: string, time: string, } | { "kind": "daily", time: string, } | { "kind": "weekly", days: Array<number>, time: string, } | { "kind": "monthly", day: number, time: string, } | { "kind": "yearly", month: number, day: number, time: string, } | { "kind": "newFiles", folder: string, } | { "kind": "newFeedItems", url: string, } | { "kind": "cron", expression: string, };
 
 /**
@@ -471,7 +531,11 @@ bytes: number,
  * The first characters of a text artifact's current source, as plain text; empty for apps,
  * images and large files.
  */
-excerpt: string, };
+excerpt: string, 
+/**
+ * The code task it was made in, when its origin names one.
+ */
+task: TaskOrigin | null, };
 
 /**
  * Who a permission is granted to: `user:`, `agent:` or `group:`.
@@ -500,7 +564,12 @@ export type LanguageTag = string;
 /**
  * The end of a task's last run, kept in the task so its badge survives a restart.
  */
-export type LastRun = { end: RunEnd, at: string, };
+export type LastRun = { end: RunEnd, at: string, 
+/**
+ * What the worktree changed since the base when the run ended; `None` when git could not
+ * tell (the worktree or the base is gone).
+ */
+changes: ChangeCount | null, };
 
 /**
  * An SPDX license expression (`CC-BY-4.0`, `GPL-3.0-or-later OR MIT`).
@@ -569,6 +638,30 @@ conversation?: string | null,
  */
 scope?: string | null, };
 
+export type MergeMethod = "merge" | "squash" | "rebase";
+
+/**
+ * How a task's branch got merged.
+ */
+export type MergeVia = "forge" | "local" | "outside";
+
+/**
+ * That a task's branch is merged, and what is known merged: cleanup deletes nothing beyond it.
+ */
+export type Merged = { at: string, via: MergeVia, 
+/**
+ * A commit whose history holds all that was merged (a squash merge's is the PR's head).
+ */
+commit: string, 
+/**
+ * The branch it went into.
+ */
+into: string, 
+/**
+ * The commit on `into` that holds the merge, when the app made it on this computer.
+ */
+result: string | null, };
+
 /**
  * A model (`model:sonnet-5.5`).
  */
@@ -584,9 +677,30 @@ export type ModelView = {
 reference: string, vendor: string, providerLabel: string, id: string, name: string, reasoning: boolean, tools: boolean, contextWindow: number | null, };
 
 /**
+ * What opening a PR did.
+ */
+export type Opened = { 
+/**
+ * The task; its `pr` is set when a CLI opened the PR.
+ */
+task: CodeTask, 
+/**
+ * Where to see it, or the host's page to finish it.
+ */
+url: string | null, 
+/**
+ * Why no CLI opened it, when one was tried.
+ */
+note: string | null, };
+
+/**
  * Where the artifact was born; ids are the app's own.
  */
-export type Origin = { chatId?: LocalId, projectId?: LocalId, codeTaskId?: LocalId, agentRunId?: LocalId, };
+export type Origin = { chatId?: LocalId, projectId?: LocalId, codeTaskId?: LocalId, 
+/**
+ * The repository of the code task in `code_task_id`.
+ */
+repoId?: LocalId, agentRunId?: LocalId, };
 
 /**
  * Who owns an artifact: `user:` or `group:`.
@@ -616,6 +730,38 @@ export type PortLease = { name: string | null, port: number, };
  * A port's variable, as the task's processes see it.
  */
 export type PortVariable = { name: string, port: number, };
+
+/**
+ * What "Abrir PR" shows before anything is sent.
+ */
+export type PrDraft = { title: string, body: string, branch: string, 
+/**
+ * The branch the PR goes into.
+ */
+base: string, route: PrRoute, 
+/**
+ * `origin`'s address, without credentials.
+ */
+remote: string | null, 
+/**
+ * Commits on the branch since its base.
+ */
+commits: number, 
+/**
+ * Files with uncommitted changes, which the PR leaves out.
+ */
+uncommitted: number, 
+/**
+ * Commits the remote does not have yet.
+ */
+unpushed: number, };
+
+/**
+ * Which way a task's PR can go.
+ */
+export type PrRoute = "forge" | "browser" | "local";
+
+export type PrState = "open" | "draft" | "merged" | "closed";
 
 /**
  * What the window is told after an export.
@@ -757,6 +903,18 @@ ready: boolean,
  * A pasted key can be checked without spending tokens (the welcome offers only these).
  */
 checksKey: boolean, };
+
+export type Reconciled = { taskId: string, change: Reconciliation, };
+
+/**
+ * What putting the records right changed for a task.
+ */
+export type Reconciliation = "orphaned" | "mergedOutside";
+
+/**
+ * Why a copy was refused; the page says each in the person's language.
+ */
+export type Refusal = "invalid" | "outside" | "link" | "git" | "folder" | "noFile" | "taskGone";
 
 /**
  * How an artifact derives from another.
@@ -1050,7 +1208,7 @@ comments?: Array<Comment>, };
 /**
  * What a task is doing, as its badge shows it.
  */
-export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" };
+export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" } | { "kind": "prOpen", ci: CiState, } | { "kind": "merged" } | { "kind": "orphan" };
 
 /**
  * A command from `cortex.json` the user starts from the task's header.
@@ -1086,15 +1244,49 @@ files: string | null, setup: SetupState, };
 export type TaskEnvironmentView = { taskId: string, environment: TaskEnvironment, approved: boolean, variables: Array<PortVariable>, };
 
 /**
+ * The code task an artifact was made in, as the gallery and the task's deliverables show it.
+ */
+export type TaskOrigin = { id: string, repoId: string | null, 
+/**
+ * `None` when the task no longer exists.
+ */
+title: string | null, 
+/**
+ * `None` when the repository is no longer listed.
+ */
+repoName: string | null, 
+/**
+ * The task's own chat, while the task is active: where its Changes panel opens.
+ */
+chatId: string | null, 
+/**
+ * The task's worktree, while the task is active.
+ */
+worktree: string | null, 
+/**
+ * Whether "Copy to repository" is offered: the task is active and the artifact is one file.
+ */
+copyable: boolean, };
+
+/**
+ * A task's PR as the forge last reported it.
+ */
+export type TaskPr = { forge: Forge, number: number, url: string, title: string, state: PrState, checks: Array<Check>, ci: CiState, 
+/**
+ * The PR's head commit: merging the PR merges this and what is before it.
+ */
+head: string | null, checkedAt: string, };
+
+/**
  * The user's limit on task turns running at once, in `chat/code-tasks.json`.
  */
 export type TaskSettings = { maxRunning: number, };
 
 /**
- * Where a task is in its life. What it is doing (running, waiting, to review) is its status
- * ([`super::TaskActivity`]); R3.8 adds the states of its pull request and a worktree gone missing.
+ * Where a task is in its life. What it is doing (running, waiting, to review, its pull request)
+ * is its status ([`super::TaskActivity`]).
  */
-export type TaskState = "active" | "archived";
+export type TaskState = "active" | "archived" | "orphan";
 
 /**
  * How a task's latest run went, as saved in `tasks.json` and shown on the Tasks page.

@@ -174,6 +174,8 @@ mod tests {
             agent: None,
             agent_sessions: Vec::new(),
             agent_usage: AgentUsage::default(),
+            pr: None,
+            merged: None,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         }
