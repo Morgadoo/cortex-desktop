@@ -1,4 +1,4 @@
-/** The composer's pickers: the model menu, a folder to grant, and the project a chat belongs to. */
+/** The composer's pickers: the model menu (profiles first), a folder to grant, and the project a chat belongs to. */
 import { api } from '../../core/api';
 import { clear } from '../../ui/h';
 import { modal, popover, toast } from '../../ui/overlay';
@@ -9,6 +9,9 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { composer } from './current';
+import { showAdvanced } from '../../core/prefs';
+import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
+import { switchInput } from '../../ui/ui';
 
 /**
  * "Add a folder…": the chat open in the composer may read the folder, and no other chat. A chat
@@ -47,54 +50,128 @@ export async function moveToProject(conversationId: string | null) {
   await done;
 }
 
-export function openModelPicker(anchor: HTMLElement, onPick: () => void) {
-  const search = h('input', { class: 'input small', placeholder: 'Search models' });
-  const list = h('div', { class: 'model-list' });
-  const render = () => {
-    const q = search.value.toLowerCase();
-    const groups = new Map<string, typeof state.models>();
-    for (const m of state.models) {
-      if (q && !`${m.name} ${m.id} ${m.providerLabel}`.toLowerCase().includes(q)) continue;
-      const group = groups.get(m.providerLabel) ?? [];
-      group.push(m);
-      groups.set(m.providerLabel, group);
-    }
-    clear(list);
-    for (const [label, models] of groups) {
-      list.append(h('div', { class: 'menu-heading' }, label));
-      for (const m of models) {
-        list.append(
-          h(
-            'button',
-            {
-              class: `menu-item model-item${m.reference === state.model ? ' selected' : ''}`,
-              on: {
-                click: () => {
-                  state.model = m.reference;
-                  void api.setDefaultModel(m.reference);
-                  close();
-                  onPick();
-                },
-              },
-            },
-            h('span', { class: 'model-name' }, m.name),
-            m.reasoning ? h('span', { class: 'tag' }, 'reasoning') : null,
-            m.reference === state.model ? icon('check', 15) : null
-          )
-        );
-      }
-    }
-    if (!groups.size) list.append(h('div', { class: 'empty-small' }, 'No model matches.'));
+/**
+ * The model menu: the three profiles (Rápido, Equilibrado, Inteligente) with the model each uses
+ * now and the Privado switch; with advanced options on, "See all models" opens the full list,
+ * where a model is pinned by name. Picking either saves it as the default model.
+ */
+export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
+  let view = await api.modelProfiles().catch(() => null);
+  const body = h('div', { class: 'model-body' });
+  const pick = (reference: string) => {
+    state.model = reference;
+    // A profile carries its own thinking level; a leftover one from a pinned model would ride along.
+    if (profileOf(reference)) state.speed = 'fast';
+    void api.setDefaultModel(reference);
+    close();
+    onPick();
   };
-  search.addEventListener('input', render);
-  render();
+  // The menu opens above the composer: keep its bottom edge where it was when its height changes.
+  const reposition = () => {
+    const pop = body.closest<HTMLElement>('.popover');
+    if (pop) pop.style.top = `${Math.max(8, anchor.getBoundingClientRect().top - pop.offsetHeight - 6)}px`;
+  };
+
+  const renderProfiles = () => {
+    const current = profileOf(state.model);
+    const privateOn = view?.settings.private ?? false;
+    const rows = PROFILES.map((p) => {
+      const uses = view ? choiceFor(view, p) : undefined;
+      const missing = Boolean(view) && !uses?.reference;
+      return h(
+        'button',
+        { class: `menu-item rich mode-item profile-item${current === p ? ' selected' : ''}`, disabled: missing, on: { click: () => pick(profileReference(p)) } },
+        h(
+          'span',
+          { class: 'mode-text' },
+          h('strong', {}, PROFILE_LABEL[p], p === 'balanced' ? h('span', { class: 'tag' }, 'Recommended') : null),
+          h('small', {}, PROFILE_PROMISE[p]),
+          missing ? h('small', { class: 'profile-uses' }, 'Not available') : uses?.name ? h('small', { class: 'profile-uses' }, uses.name) : null
+        ),
+        h('span', { class: 'mode-check' }, current === p ? icon('check', 16) : null)
+      );
+    });
+    const privateSwitch = switchInput(
+      privateOn,
+      (on) => {
+        if (!view) return;
+        void reported(api.setModelProfiles({ ...view.settings, private: on }))
+          .then(() => api.modelProfiles())
+          .then((fresh) => {
+            view = fresh;
+            renderProfiles();
+            onPick();
+          });
+      },
+      'Private (on this computer)'
+    );
+    const privateRow = h(
+      'label',
+      { class: 'menu-item rich profile-private' },
+      icon('shield', 17),
+      h(
+        'span',
+        { class: 'mode-text' },
+        h('strong', {}, 'Private (on this computer)'),
+        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: set one up under Settings → Providers & models.' : 'Nothing leaves this computer.')
+      ),
+      privateSwitch
+    );
+    clear(
+      body,
+      ...rows,
+      h('div', { class: 'menu-sep' }),
+      privateRow,
+      showAdvanced.get() ? h('div', { class: 'menu-sep' }) : null,
+      showAdvanced.get() ? h('button', { class: 'menu-item', on: { click: renderAll } }, icon('list', 16), h('span', {}, 'See all models'), icon('chevronRight', 14)) : null
+    );
+    reposition();
+  };
+
+  const renderAll = () => {
+    const search = h('input', { class: 'input small', placeholder: 'Search models' });
+    const list = h('div', { class: 'model-list' });
+    const render = () => {
+      const q = search.value.toLowerCase();
+      const groups = new Map<string, typeof state.models>();
+      // The profiles are the menu's first page, not models of their own here.
+      for (const m of state.models) {
+        if (profileOf(m.reference)) continue;
+        if (q && !`${m.name} ${m.id} ${m.providerLabel}`.toLowerCase().includes(q)) continue;
+        const group = groups.get(m.providerLabel) ?? [];
+        group.push(m);
+        groups.set(m.providerLabel, group);
+      }
+      clear(list);
+      for (const [label, models] of groups) {
+        list.append(h('div', { class: 'menu-heading' }, label));
+        for (const m of models) {
+          list.append(
+            h(
+              'button',
+              { class: `menu-item model-item${m.reference === state.model ? ' selected' : ''}`, on: { click: () => pick(m.reference) } },
+              h('span', { class: 'model-name' }, m.name),
+              m.reasoning ? h('span', { class: 'tag' }, 'reasoning') : null,
+              m.reference === state.model ? icon('check', 15) : null
+            )
+          );
+        }
+      }
+      if (!groups.size) list.append(h('div', { class: 'empty-small' }, 'No model matches.'));
+    };
+    search.addEventListener('input', render);
+    render();
+    clear(body, h('button', { class: 'menu-item', on: { click: renderProfiles } }, icon('back', 16), 'Profiles'), search, list);
+    reposition();
+    setTimeout(() => search.focus());
+  };
+
   const close = popover(
     anchor,
     h(
       'div',
       { class: 'menu model-menu' },
-      search,
-      list,
+      body,
       h('div', { class: 'menu-sep' }),
       state.view.kind === 'home' && state.models.length > 1
         ? h(
@@ -132,5 +209,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void) {
     ),
     'above'
   );
-  setTimeout(() => search.focus());
+  // A pinned model opens on the full list, where it is; a profile on the profiles.
+  if (showAdvanced.get() && state.model && !profileOf(state.model)) renderAll();
+  else renderProfiles();
 }

@@ -1,5 +1,9 @@
-/** Settings → Providers: each provider's key and models, and the backup, review and Auto models. */
-import type { Provider } from '../core/api';
+/** Settings → Providers: each provider's key and models, the model profiles (advanced), and the backup, review and Auto models. */
+import type { Model, Provider } from '../core/api';
+import type { ProfileChoice, ProfileModels, ProfileSettings } from '../core/generated/ipc';
+import { PROFILE_LABEL, PROFILE_PROMISE, PROFILES } from '../core/profiles';
+import { showAdvanced } from '../core/prefs';
+import { clear } from '../ui/h';
 import { switchInput } from '../ui/ui';
 import { reloadModels } from '../core/models';
 import { row } from './row';
@@ -90,6 +94,64 @@ export async function autoModelCard(): Promise<HTMLElement> {
     row('Fast model', 'Quick questions, small talk, short rewrites.', fastSel),
     row('Strong model', 'Code, analysis, planning, long documents.', strongSel)
   );
+}
+
+/**
+ * Advanced: which cloud provider the profiles use, and which model each profile uses with it and
+ * with Privado on. Typed freely, so a gateway's own model ids work; empty leaves the app's choice
+ * (shown as the placeholder).
+ */
+export async function profilesCard(providers: Provider[]): Promise<HTMLElement> {
+  const body = h('div', { class: 'profiles-map' });
+  const labelOf = (vendor: string) => providers.find((p) => p.vendor === vendor)?.label ?? vendor;
+  const render = async () => {
+    const view = await api.modelProfiles();
+    const settings = view.settings;
+    const save = (next: ProfileSettings) =>
+      void call('chat_set_model_profiles', { settings: next })
+        .then(async () => {
+          await reported(reloadModels());
+          toast('Saved.');
+          await render();
+        })
+        .catch(shown);
+    const provider = h(
+      'select',
+      { class: 'input' },
+      h('option', { value: '' }, 'Automatic'),
+      view.providers.map((v) => h('option', { value: v, selected: v === settings.provider }, labelOf(v)))
+    );
+    provider.addEventListener('change', () => save({ ...settings, provider: provider.value || null }));
+    // One input per profile, with the models listed as suggestions.
+    const inputs = (listId: string, models: Model[], chosen: ProfileModels, automatic: ProfileChoice[], prefix: string, onSave: (next: ProfileModels) => void) => {
+      const list = h(
+        'datalist',
+        { id: listId },
+        models.map((m) => h('option', { value: prefix ? m.id : m.reference }))
+      );
+      return [
+        list,
+        ...PROFILES.map((p) => {
+          const auto = automatic.find((c) => c.profile === p)?.reference ?? '';
+          const input = h('input', { class: 'input', list: listId, value: chosen[p] ?? '', placeholder: prefix && auto.startsWith(prefix) ? auto.slice(prefix.length) : auto });
+          input.addEventListener('change', () => onSave({ ...chosen, [p]: input.value.trim() || null }));
+          return row(PROFILE_LABEL[p], PROFILE_PROMISE[p], input);
+        }),
+      ];
+    };
+    const vendor = view.provider;
+    const cloudChosen = (vendor && settings.cloud[vendor]) || { fast: null, balanced: null, smart: null };
+    clear(
+      body,
+      row('Provider', 'The cloud provider the profiles use.', provider),
+      vendor ? h('h4', {}, labelOf(vendor)) : h('p', { class: 'muted' }, 'Set up a provider above first.'),
+      ...(vendor ? inputs('profile-cloud-models', view.cloudModels, cloudChosen, view.cloud, `${vendor}/`, (next) => save({ ...settings, cloud: { ...settings.cloud, [vendor]: next } })) : []),
+      h('h4', {}, 'Private (on this computer)'),
+      ...inputs('profile-local-models', view.localModels, settings.local, view.local, '', (next) => save({ ...settings, local: next }))
+    );
+  };
+  await render().catch(shown);
+  return card(h('h3', {}, 'Model profiles'), h('p', { class: 'muted' }, 'Which model Fast, Balanced and Smart use. Leave a field empty for the automatic choice shown in it; type any model id your provider serves.'), body);
 }
 
 export function providerCard(provider: Provider): HTMLElement {
@@ -186,6 +248,7 @@ export async function renderProviders(content: HTMLElement) {
   for (const provider of sorted) list.append(providerCard(provider));
   content.append(await backupModelCard());
   content.append(await reviewModelCard());
+  if (showAdvanced.get()) content.append(await profilesCard(providers));
   content.append(await autoModelCard());
   content.append(await localModelsCard());
   content.append(await mediaCard());
