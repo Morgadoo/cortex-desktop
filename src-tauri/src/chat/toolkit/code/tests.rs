@@ -38,12 +38,21 @@ fn pull_request_status_and_checks() {
         let fake = dir.path().join("gh");
         std::fs::write(&fake, format!("#!/bin/sh\ncat <<'EOF'\n{gh}\nEOF\n")).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let got = pr_status_with(
-            dir.path().to_str().unwrap(),
-            fake.to_str().unwrap(),
-            "/nonexistent/glab",
-        )
-        .unwrap();
+        // Running a script the test has just written can fail with "Text file busy" while another
+        // test thread is between fork and exec with the write handle inherited; retry briefly.
+        let got = (0..50)
+            .find_map(|_| {
+                pr_status_with(
+                    dir.path().to_str().unwrap(),
+                    fake.to_str().unwrap(),
+                    "/nonexistent/glab",
+                )
+                .or_else(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    None
+                })
+            })
+            .expect("the fake gh runs");
         assert_eq!(got.checks.len(), 4);
         assert!(pr_status_with(
             dir.path().to_str().unwrap(),
