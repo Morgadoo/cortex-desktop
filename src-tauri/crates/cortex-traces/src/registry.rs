@@ -1,4 +1,8 @@
-//! The artifact registry: what the assistant made for itself, its versions, status and whether it is critical.
+//! The artifact registry: what the assistant made for itself, its versions, status and whether it is critical,
+//! and a row of measurements for each artifact in the artifact store.
+//!
+//! For a stored artifact the store's manifest is the record of versions and content hashes; this
+//! database is not sealed at rest, so they are not copied here. Its row only counts use.
 
 use super::*;
 
@@ -26,6 +30,12 @@ pub fn register(
             params![kind, id, hash, provenance, status, now()],
         )
     });
+}
+
+/// Gives an artifact of the artifact store its row (`kind` is its envelope type, `id` its id), so
+/// its use can be measured. Version and hash stay in its manifest.
+pub fn track(config_dir: &Path, kind: &str, id: &str) {
+    with(config_dir, |c| ensure(c, kind, id));
 }
 
 pub fn set_status(config_dir: &Path, kind: &str, id: &str, status: &str) {
