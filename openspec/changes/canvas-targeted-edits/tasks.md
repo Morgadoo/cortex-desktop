@@ -2,9 +2,9 @@
 
 ## 1. Edit operations
 
-- [ ] 1.1 Add `src-tauri/src/chat/toolkit/canvas_edits.rs` with `Edit`, `EditError` and `apply_text`; verify `replace_changes_only_the_unique_match`, `an_anchor_found_twice_fails_with_the_count`, `an_anchor_not_found_fails_and_nothing_changes`, `edits_apply_in_order_on_the_working_copy`, `insert_before_and_after`, `delete_removes_the_text`, `crlf_text_matches_lf_anchors`
-- [ ] 1.2 Add `apply_sheet` using `split_sheets`, `parse_csv` and `to_csv`, with A1 range parsing; verify `set_cells_writes_a_range`, `set_cells_grows_the_table`, `set_cells_on_a_named_sheet_keeps_the_others`, `set_cells_without_a_sheet_name_on_several_sheets_fails`, `quotes_and_commas_survive_set_cells`
-- [ ] 1.3 Verify `python3 scripts/check-layers.py` passes (new module in layer 1)
+- [x] 1.1 Add `src-tauri/src/chat/toolkit/canvas_edits.rs` with `Edit`, `EditError` and `apply_text`; verify `replace_changes_only_the_unique_match`, `an_anchor_found_twice_fails_with_the_count`, `an_anchor_not_found_fails_and_nothing_changes`, `edits_apply_in_order_on_the_working_copy`, `insert_before_and_after`, `delete_removes_the_text`, `crlf_text_matches_lf_anchors`
+- [x] 1.2 Add `apply_sheet` using `split_sheets`, `parse_csv` and `to_csv`, with A1 range parsing; verify `set_cells_writes_a_range`, `set_cells_grows_the_table`, `set_cells_on_a_named_sheet_keeps_the_others`, `set_cells_without_a_sheet_name_on_several_sheets_fails`, `quotes_and_commas_survive_set_cells`
+- [x] 1.3 Verify `python3 scripts/check-layers.py` passes (new module in layer 1)
 
 ## 2. Write path and tool
 
