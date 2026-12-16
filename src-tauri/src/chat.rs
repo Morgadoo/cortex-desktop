@@ -50,8 +50,8 @@ pub mod multimedia;
 pub use multimedia::{animation, audio, hex, media, recorder, video, videogen};
 pub mod automation;
 pub use automation::{
-    agent_market, agents, evals, history, learning, lifecycle, org, plugins, skill_catalog, skills,
-    tasks, workflows,
+    agent_market, agents, evals, history, learning, lifecycle, org, plugins, pr_watch,
+    skill_catalog, skills, tasks, workflows,
 };
 pub mod integrations;
 pub use integrations::{api_server, discord, links, platform, share, slack, telegram};

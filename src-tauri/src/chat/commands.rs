@@ -17,6 +17,8 @@ mod canvases_commands;
 pub use canvases_commands::*;
 mod code_commands;
 pub use code_commands::*;
+mod code_task_commands;
+pub(crate) use code_task_commands::*;
 mod conversations_commands;
 pub use conversations_commands::*;
 mod exports_commands;

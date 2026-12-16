@@ -109,7 +109,7 @@ fn cleanup_keeps_uncommitted_changes_in_a_snapshot_and_the_branch() {
     assert!(has_ref(&w.repo, &snapshot));
     assert!(has_ref(&w.repo, &format!("refs/heads/{}", task.branch)));
     assert!(!dir.exists());
-    let back = restore_task(&w.config, &w.approved, &task.id).unwrap();
+    let back = restore_task(&w.config, &w.worktrees, &w.approved, &task.id).unwrap();
     assert_eq!(
         std::fs::read_to_string(Path::new(&back.worktree).join("notes.txt")).unwrap(),
         "keep me"
@@ -253,7 +253,7 @@ fn a_vanished_worktree_makes_an_orphan_that_restores_or_is_forgotten() {
     assert!(forget_task(&w.config, &kept.id).is_err());
 
     // Restore: the worktree again, from the branch with its commit.
-    let back = restore_task(&w.config, &w.approved, &lost.id).unwrap();
+    let back = restore_task(&w.config, &w.worktrees, &w.approved, &lost.id).unwrap();
     assert_eq!(back.state, TaskState::Active);
     assert!(Path::new(&back.worktree).join("l.txt").exists());
 
