@@ -2731,5 +2731,16 @@
  "Saved as Markdown.": "Enregistré en Markdown.",
  "Show the slides full screen": "Afficher les diapositives en plein écran",
  "Slide {0} of {1}": "Diapositive {0} sur {1}",
- "Some characters could not be written in the PDF.": "Certains caractères n’ont pas pu être écrits dans le PDF."
+ "Some characters could not be written in the PDF.": "Certains caractères n’ont pas pu être écrits dans le PDF.",
+ "{0} chats": "{0} discussions",
+ "1 chat": "1 discussion",
+ "A project keeps the chats of one piece of work together, with the instructions and files they share.": "Un projet regroupe les discussions d’un même travail, avec les instructions et les fichiers qu’elles partagent.",
+ "Chats that share instructions and files. A new chat in a project starts with them.": "Des discussions qui partagent des instructions et des fichiers. Une nouvelle discussion dans un projet commence avec eux.",
+ "Ctrl+Shift+4": "Ctrl+Shift+4",
+ "Mod+Shift+4": "Mod+Shift+4",
+ "Hide advanced options": "Masquer les options avancées",
+ "Main navigation": "Navigation principale",
+ "New session": "Nouvelle session",
+ "No projects yet": "Aucun projet pour l’instant",
+ "Places": "Lieux"
 }

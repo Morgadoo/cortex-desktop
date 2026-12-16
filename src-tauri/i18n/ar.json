@@ -2731,5 +2731,16 @@
  "Saved as Markdown.": "حُفظ بصيغة Markdown.",
  "Show the slides full screen": "اعرض الشرائح بملء الشاشة",
  "Slide {0} of {1}": "الشريحة {0} من {1}",
- "Some characters could not be written in the PDF.": "تعذّرت كتابة بعض الأحرف في ملف PDF."
+ "Some characters could not be written in the PDF.": "تعذّرت كتابة بعض الأحرف في ملف PDF.",
+ "{0} chats": "{0} محادثات",
+ "1 chat": "محادثة واحدة",
+ "A project keeps the chats of one piece of work together, with the instructions and files they share.": "يجمع المشروع محادثات العمل الواحد، مع التعليمات والملفات التي تتشاركها.",
+ "Chats that share instructions and files. A new chat in a project starts with them.": "محادثات تتشارك التعليمات والملفات. تبدأ كل محادثة جديدة في المشروع بها.",
+ "Ctrl+Shift+4": "Ctrl+Shift+4",
+ "Mod+Shift+4": "Mod+Shift+4",
+ "Hide advanced options": "إخفاء الخيارات المتقدمة",
+ "Main navigation": "التنقل الرئيسي",
+ "New session": "جلسة جديدة",
+ "No projects yet": "لا توجد مشاريع بعد",
+ "Places": "الأماكن"
 }
