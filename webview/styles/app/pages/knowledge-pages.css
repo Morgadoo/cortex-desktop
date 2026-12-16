@@ -33,6 +33,9 @@
 .library-scope > :hover { color: var(--text); }
 .library-scope > .active { background: var(--accent-soft); color: var(--text); font-weight: var(--fw-semibold); }
 .library-scope > :focus-visible { position: relative; outline: none; box-shadow: var(--focus-ring); }
+/* A card's button keeps inside the card: a long label ("Add files on the project page", longer
+   in Portuguese) wraps. */
+.library-card > .btn { max-width: 100%; white-space: normal; text-align: left; line-height: var(--lh-tight); padding-block: 4px; }
 /* A kind with no project scope, in a project scope: its card says so in place of a count. */
 .library-card.unscoped { background: transparent; }
 .library-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
