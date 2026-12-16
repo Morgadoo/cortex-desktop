@@ -8,7 +8,7 @@ import { navigate, state } from '../core/state';
 import { openSettings } from '../settings/index';
 import { button } from '../ui/ui';
 import { textPref, workdir } from '../core/prefs';
-import { toast } from '../ui/overlay';
+import { confirmDialog, toast } from '../ui/overlay';
 import { viewCache } from './views';
 import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
@@ -215,7 +215,17 @@ async function pickWorkdir() {
   const dir = repository ?? picked;
   if (repository) toast(`A .git folder holds Git’s own files, so the session will work in ${repository} instead.`);
   const settings = await api.appSettings();
-  if (!settings.filesystem_allowed_roots.includes(dir)) settings.filesystem_allowed_roots.push(dir);
+  if (!settings.filesystem_allowed_roots.includes(dir)) {
+    // The grant outlives the session, so it is asked for once, when the folder is new.
+    const allowed = await confirmDialog(
+      'Give the assistant read and write access to this folder?',
+      `In ${dir} it will be able to read and change files and run commands. You can remove the access in Settings → Permissions.`,
+      'Allow',
+      false
+    );
+    if (!allowed) return;
+    settings.filesystem_allowed_roots.push(dir);
+  }
   settings.filesystem_write_enabled = true;
   settings.bash_enabled = true;
   await api.saveAppSettings(settings);
