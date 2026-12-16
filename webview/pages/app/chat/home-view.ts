@@ -106,7 +106,7 @@ export class HomeView {
               'div',
               { class: 'composer-banner connect' },
               h('span', { class: 'banner-app' }, BANNER_APPS[new Date().getMinutes() % BANNER_APPS.length]),
-              h('span', { class: 'grow' }, 'Work mode is better with your apps connected'),
+              h('span', { class: 'grow' }, 'Chats are better with your apps connected'),
               button({ variant: 'link', label: 'Connect', class: 'strong', onClick: () => openConnections() }),
               dismiss
             )
