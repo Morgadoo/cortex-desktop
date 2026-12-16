@@ -35,4 +35,4 @@
 
 ## 7. Checks
 
-- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate code-pillar-space --strict`; all pass
+- [x] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate code-pillar-space --strict`; all pass
