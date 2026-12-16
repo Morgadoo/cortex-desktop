@@ -13,6 +13,10 @@
  * office-import-templates (R4.7): two more tiles in that row, From a template (a menu of the
  * built-in templates) and Import a file (the file picker), which make the artifact here and
  * open it in the panel.
+ *
+ * project-files-artifacts (R4.6): the same gallery, scoped to one project and embedded in the
+ * project page's Files tab (no page header, no Create row: a project's artifacts are made in its
+ * chats); the delete question says when a plain-text copy of the artifact stays in a folder.
  */
 import { logInfo } from '../../../shared/logger';
 import { call, invoke, reportError } from '../core/call';
@@ -30,7 +34,7 @@ import { exportArtifactMenu, imageUrl, openArtifact } from './artifact-panel';
 import {
   CREATE_OTHER,
   createTypes,
-  deleteQuestion,
+  deleteBody,
   filterGallery,
   type GalleryItem,
   type GallerySort,
@@ -59,6 +63,14 @@ const typeName = (label: string) => translate(label) ?? label;
 
 /** Told when the row made an artifact here (a template, an imported file), to open it. */
 type Created = (id: string, edit: boolean) => void;
+
+/** Where a gallery is shown: the Library's tab (none of these), or a project's Files tab (R4.6). */
+export interface GalleryOptions {
+  /** Inside another page: no page header, no Create row, no footnote. */
+  embedded?: boolean;
+  /** Told the number of artifacts after each load and delete. */
+  onCount?: (n: number) => void;
+}
 
 /** Creates an artifact from a built-in template, in the interface language; in `project` when one is given. */
 async function createFromTemplate(id: TemplateId, created: Created, project: string | null) {
@@ -141,7 +153,7 @@ function createRow(created: Created, project: string | null): HTMLElement {
 }
 
 export class GalleryPage {
-  readonly el = h('div', { class: 'page gallery' });
+  readonly el: HTMLElement;
   readonly key = 'page:gallery';
   private items: GalleryItem[] = [];
   private loaded = false;
@@ -163,12 +175,16 @@ export class GalleryPage {
 
   /**
    * `changed` is told after a delete, so the Library's counts follow. `project`: only the artifacts
-   * of that project and its chats (the Library's project scope, R4.8).
+   * of that project and its chats (the Library's project scope, R4.8; a project's Files tab, R4.6).
    */
   constructor(
     private readonly changed: () => void = () => {},
-    private readonly project: string | null = null
+    private readonly project: string | null = null,
+    private readonly options: GalleryOptions = {}
   ) {
+    this.el = h('div', { class: 'gallery' });
+    // The Library's tab is a page; in a project's Files tab the gallery is one section of it.
+    this.el.classList.add(options.embedded ? 'embedded' : 'page');
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Search artifacts', 'aria-label': 'Search artifacts' });
     search.addEventListener('input', () => {
       this.query = search.value;
@@ -193,8 +209,8 @@ export class GalleryPage {
       h(
         'div',
         { class: 'gallery-main' },
-        pageHeader('Artifacts', 'What you made with the assistant: documents, presentations, sheets, apps and images. Open, export or delete them here.'),
-        this.create,
+        options.embedded ? null : pageHeader('Artifacts', 'What you made with the assistant: documents, presentations, sheets, apps and images. Open, export or delete them here.'),
+        options.embedded ? null : this.create,
         h(
           'div',
           { class: 'gallery-controls' },
@@ -207,7 +223,7 @@ export class GalleryPage {
         ),
         this.count,
         this.grid,
-        h('p', { class: 'muted small gallery-note' }, 'Files your chats saved, such as code results, are in each chat’s Outputs panel.')
+        options.embedded ? null : h('p', { class: 'muted small gallery-note' }, 'Files your chats saved, such as code results, are in each chat’s Outputs panel.')
       ),
       this.panel
     );
@@ -229,6 +245,11 @@ export class GalleryPage {
     });
   };
 
+  /** Reads the artifacts again: after a change made outside the gallery (a plain-text copy turned on). */
+  reload(): Promise<void> {
+    return this.load();
+  }
+
   private async load() {
     try {
       const items = await invoke<GalleryItem[]>('chat_gallery');
@@ -237,6 +258,7 @@ export class GalleryPage {
       reportError(e);
     }
     this.loaded = true;
+    this.options.onCount?.(this.items.length);
     this.render();
   }
 
@@ -427,7 +449,7 @@ export class GalleryPage {
 
   /** Deletes after the person confirms; the chat it came from stays. */
   private async remove(item: GalleryItem) {
-    if (!(await confirmDialog('Delete this artifact?', deleteQuestion(item.title, item.versions, item.chatId !== null)))) return;
+    if (!(await confirmDialog('Delete this artifact?', deleteBody(item)))) return;
     try {
       await invoke('chat_delete_artifact', { id: item.id });
     } catch (e) {
@@ -437,6 +459,7 @@ export class GalleryPage {
     if (openPanelId() === item.id) closePanel();
     this.items = this.items.filter((i) => i.id !== item.id);
     this.render();
+    this.options.onCount?.(this.items.length);
     this.changed();
     toast('Artifact deleted.');
   }

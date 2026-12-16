@@ -11,6 +11,7 @@ import test from 'node:test';
 import {
   codeLines,
   createTypes,
+  deleteBody,
   deleteQuestion,
   filterGallery,
   GALLERY_KINDS,
@@ -39,6 +40,7 @@ function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
     title: id,
     chatId: null,
     projectId: null,
+    copied: false,
     created: '2026-12-01T10:00:00Z',
     modified: '2026-12-01T10:00:00Z',
     opened: null,
@@ -164,6 +166,12 @@ test('the delete question is one whole sentence for one and for several versions
   assert.equal(deleteQuestion('Budget', 3, false), 'Delete “Budget” and its 3 versions? They are removed from this computer.');
   assert.equal(shownCount(1), '1 artifact');
   assert.equal(shownCount(3), '3 artifacts');
+});
+
+test('the delete dialog says a plain-text copy stays (R4.6)', () => {
+  const kept = item('plan', { title: 'Plan', chatId: 'c1', copied: true });
+  assert.deepEqual(deleteBody(kept), [deleteQuestion('Plan', 1), 'Its plain-text copy in the project’s folder stays. Delete it there if you no longer want it.']);
+  assert.deepEqual(deleteBody({ ...kept, copied: false }), [deleteQuestion('Plan', 1)]);
 });
 
 /** A code task's origin, active unless `title` is null (the task is gone). */

@@ -206,6 +206,15 @@ export function deleteQuestion(title: string, versions: number, fromChat = true)
   return plural(versions, forms, title || 'Untitled');
 }
 
+/**
+ * What the delete dialog says: the question and, when the artifact's project keeps a plain-text
+ * copy (R4.6), a second paragraph that the copy stays, since Cortex never deletes files there.
+ */
+export function deleteBody(item: Pick<GalleryItem, 'title' | 'versions' | 'chatId' | 'copied'>): string[] {
+  const question = deleteQuestion(item.title, item.versions, item.chatId !== null);
+  return item.copied ? [question, 'Its plain-text copy in the project’s folder stays. Delete it there if you no longer want it.'] : [question];
+}
+
 /** How many artifacts are shown, as a whole sentence. */
 export function shownCount(n: number): string {
   return plural(n, { one: '{0} artifact', other: '{0} artifacts' });
