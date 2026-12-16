@@ -18,22 +18,36 @@ export function isPillar(name: string): name is Pillar {
 export type BottomEntry = 'library' | 'connections' | 'settings';
 export const BOTTOM_ENTRIES: readonly BottomEntry[] = ['library', 'connections', 'settings'];
 
-/** What decides whether the Code entry shows. */
+/**
+ * What decides whether the Code entry shows: the canonical vision's three ways (R2.7). Read once,
+ * by `shell/nav.ts → navConditions()`, for the sidebar and Ctrl+K alike.
+ */
 export interface NavConditions {
   /** "Show advanced options" is on. */
   advanced: boolean;
-  /** "I'm a programmer" was turned on in the welcome. */
+  /** "I'm a programmer" is on (the welcome's last step, or Settings → Profile). */
   programmer: boolean;
-  /** How many Code sessions (chats with a working folder) exist. */
+  /**
+   * How many Code sessions exist: the canon's "opens a repository", since a folder is opened for
+   * code work only by starting a Code session in it (design D1 of `code-entry-visibility`).
+   */
   codeSessions: number;
 }
 
 /**
- * Whether the Code entry shows: the one place this is decided (R2.7 refines it here). The Code
- * pillar itself always works; only its entry is hidden.
+ * Whether the Code entry shows: the one place this is decided. The Code pillar itself always
+ * works; only its entry is hidden.
  */
 export function codeVisible(c: NavConditions): boolean {
   return c.advanced || c.programmer || c.codeSessions > 0;
+}
+
+/**
+ * The Code sessions among the chats: those with a working folder. Archived ones count, since they
+ * still exist; a Code session in a plain folder counts as much as one in a Git repository.
+ */
+export function codeSessionCount(chats: readonly { workdir?: string | null }[]): number {
+  return chats.filter((c) => c.workdir).length;
 }
 
 /**
@@ -43,6 +57,14 @@ export function codeVisible(c: NavConditions): boolean {
 export function navEntries(c: NavConditions, current: Pillar): { pillars: Pillar[]; bottom: readonly BottomEntry[] } {
   const code = codeVisible(c) || current === 'code';
   return { pillars: PILLARS.filter((p) => p !== 'code' || code), bottom: BOTTOM_ENTRIES };
+}
+
+/**
+ * The pillars Ctrl+K offers: the ones the sidebar shows, so the palette never advertises a
+ * hidden Code entry (the shortcut still opens it).
+ */
+export function palettePillars(c: NavConditions, current: Pillar): Pillar[] {
+  return navEntries(c, current).pillars;
 }
 
 /** What a chat needs to say which pillar it belongs to. */

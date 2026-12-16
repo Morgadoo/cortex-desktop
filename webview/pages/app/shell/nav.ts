@@ -1,10 +1,11 @@
-/** What the shell's parts share: the sidebar element, starting a new chat, opening a pillar, and the sidebar's links and headings. */
+/** What the shell's parts share: the sidebar element, starting a new chat, the Code entry's conditions, opening a pillar, and the sidebar's links and headings. */
 import { composer } from '../chat/composer/index';
 import { conversationMenu } from '../chat/conversation-menu';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { navigate, state } from '../core/state';
-import { pillarView, type Pillar } from '../core/pillars';
+import { codeSessionCount, pillarView, type NavConditions, type Pillar } from '../core/pillars';
+import { programmer, showAdvanced } from '../core/prefs';
 
 export const sidebar = h('aside', { class: 'sidebar' });
 
@@ -12,6 +13,11 @@ export function newChat() {
   navigate({ kind: 'home' });
   composer.setText('');
   setTimeout(() => composer.focus());
+}
+
+/** What decides the Code entry, read once for the sidebar and Ctrl+K so the two always agree. */
+export function navConditions(): NavConditions {
+  return { advanced: showAdvanced.get(), programmer: programmer.get(), codeSessions: codeSessionCount(state.conversations) };
 }
 
 /** Opens a pillar's page; the sidebar then shows its list (`core/pillars.ts`). */

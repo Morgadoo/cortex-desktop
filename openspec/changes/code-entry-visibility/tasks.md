@@ -2,13 +2,13 @@
 
 ## 1. The rule
 
-- [ ] 1.1 `core/pillars.ts`: document the three ways on `NavConditions`/`codeVisible`; add `codeSessionCount(chats)` and `palettePillars(conditions, current)` (design D1, D3)
-- [ ] 1.2 `shell/nav.ts → navConditions()`; `shell/sidebar.ts` uses it (design D2)
-- [ ] 1.3 Tests in `core/pillars.test.ts`: each of the three conditions alone shows Code; none hides it; archived Code sessions count; the palette offers Code exactly when the sidebar shows it, and while Code is in use
+- [x] 1.1 `core/pillars.ts`: document the three ways on `NavConditions`/`codeVisible`; add `codeSessionCount(chats)` and `palettePillars(conditions, current)` (design D1, D3)
+- [x] 1.2 `shell/nav.ts → navConditions()`; `shell/sidebar.ts` uses it (design D2)
+- [x] 1.3 Tests in `core/pillars.test.ts`: each of the three conditions alone shows Code; none hides it; archived Code sessions count; the palette offers Code exactly when the sidebar shows it, and while Code is in use
 
 ## 2. Ctrl+K
 
-- [ ] 2.1 `shell/search.ts`: the pillar actions come from `palettePillars(navConditions(), state.pillar)` (design D3)
+- [x] 2.1 `shell/search.ts`: the pillar actions come from `palettePillars(navConditions(), state.pillar)` (design D3)
 
 ## 3. "I'm a programmer" in Settings
 
