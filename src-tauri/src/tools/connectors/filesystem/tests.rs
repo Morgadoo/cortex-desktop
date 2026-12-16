@@ -797,9 +797,9 @@ async fn a_task_worktree_inside_the_app_data_is_open_to_its_chat() {
     }
 }
 
-/// A task's copied `.env` is a link into the app's `task-files`, beside the open `worktrees`
-/// folder: a chat with no deny list whose shared folder holds the whole data folder still cannot
-/// read it, by the link or directly, and does not find it in a search by content.
+/// A task's copied `.env` lives in the app's `task-files`, beside the open `worktrees` folder:
+/// a chat with no deny list whose shared folder holds the whole data folder still cannot read
+/// it, directly or by a link made in a worktree, and does not find it in a search by content.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_copied_env_stays_in_the_app_data_for_every_chat() {

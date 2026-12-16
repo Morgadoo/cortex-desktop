@@ -684,3 +684,38 @@ fn removal_never_touches_the_main_checkout() {
     let other = tempfile::tempdir().unwrap();
     assert!(remove_worktree(other.path().to_str().unwrap(), &record, true).is_err());
 }
+
+/// A project's instruction file is read only when it is a plain file of the folder: a link to a
+/// file outside it (a key, a task's copied `.env`) or inside it, or one reached through a linked
+/// folder, is skipped, and the next plain one is read instead.
+#[cfg(unix)]
+#[test]
+fn instruction_files_that_are_links_are_not_read() {
+    use std::os::unix::fs::symlink;
+    let base = tempfile::tempdir().unwrap();
+    let outside = base.path().join("outside");
+    std::fs::create_dir_all(outside.join("dot-github")).unwrap();
+    std::fs::write(outside.join("id_ed25519"), "PRIVATE-KEY-sekrit").unwrap();
+    std::fs::write(
+        outside.join("dot-github").join("copilot-instructions.md"),
+        "OUTSIDE-sekrit",
+    )
+    .unwrap();
+    let dir = base.path().join("project");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".env"), "API_KEY=inside-sekrit").unwrap();
+    symlink(outside.join("id_ed25519"), dir.join("AGENTS.md")).unwrap();
+    symlink(dir.join(".env"), dir.join("CLAUDE.md")).unwrap();
+    symlink(outside.join("dot-github"), dir.join(".github")).unwrap();
+    let text = prompt(dir.to_str().unwrap());
+    assert!(!text.contains("sekrit"), "{text}");
+    assert!(!text.contains("<project_instructions>"), "{text}");
+    // A plain file further down the list is still read.
+    std::fs::write(dir.join("VIBE.md"), "Use tabs.").unwrap();
+    let text = prompt(dir.to_str().unwrap());
+    assert!(
+        text.contains("from `VIBE.md`") && text.contains("Use tabs."),
+        "{text}"
+    );
+    assert!(!text.contains("sekrit"), "{text}");
+}

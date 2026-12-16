@@ -390,8 +390,8 @@ pub fn chat_terminal_list(
     state.part::<Terminals>().list(&conversation_id)
 }
 
-/// Starts a background command the user typed in the Terminal panel, with the ports of the
-/// chat's code task.
+/// Starts a background command the user typed in the Terminal panel, with the ports and the
+/// env files' variables of the chat's code task.
 #[tauri::command]
 pub async fn chat_terminal_start(
     app: AppHandle,
@@ -401,7 +401,7 @@ pub async fn chat_terminal_start(
 ) -> Result<String, String> {
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
-    let env = crate::chat::code::process_env(&config, &conversation);
+    let env = crate::chat::code::user_env(&config, &conversation);
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;

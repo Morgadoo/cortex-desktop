@@ -1,7 +1,8 @@
 //! The files a new worktree gets from the main checkout: `.worktreeinclude`'s gitignore-style
 //! globs over what git ignores, and `cortex.json`'s `env` paths over what git does not track.
-//! Copied into the app's own data and linked into the worktree, so the task's processes read
-//! them while the model's file tools, which refuse the app's data, cannot (design D2, D3).
+//! Copied into the app's own data only, never into the worktree: the processes the user starts
+//! get them through their environment, and the model's tools, which refuse the app's data,
+//! cannot reach them (design D2, D3).
 
 use std::path::{Component, Path, PathBuf};
 
@@ -216,8 +217,7 @@ fn walk(repo: &Path, dir: &str, rules: &IncludeRules, out: &mut Vec<String>) {
     }
 }
 
-/// Makes the folders of `rel`'s parent under `root`, refusing any part that is a symbolic link
-/// (a tracked link in the worktree could point outside it).
+/// Makes the folders of `rel`'s parent under `root`, refusing any part that is a symbolic link.
 fn real_parent(root: &Path, rel: &str) -> Option<PathBuf> {
     let mut at = root.to_path_buf();
     let parts: Vec<&str> = rel.split('/').collect();
@@ -232,14 +232,12 @@ fn real_parent(root: &Path, rel: &str) -> Option<PathBuf> {
     Some(at)
 }
 
-/// Copies each of `wanted` from the main checkout `repo` (canonical) into `store` and links it
-/// into `worktree` (a copy there when the system refuses links: Windows without the right).
-/// Only regular files whose real path is inside the repository, within the size limits, and
-/// not already in the worktree. Returns the paths placed. Contents are never read into memory
-/// as text, logged or shown: only names are.
+/// Copies each of `wanted` from the main checkout `repo` (canonical) into `store`, the task's
+/// folder in the app's data. Only regular files whose real path is inside the repository,
+/// within the size limits. Returns the paths copied. Contents are never logged or shown: only
+/// names are.
 pub(super) fn place(
     repo: &Path,
-    worktree: &Path,
     store: &Path,
     wanted: &[String],
 ) -> Result<Vec<String>, ChatError> {
@@ -254,28 +252,20 @@ pub(super) fn place(
             .canonicalize()
             .is_ok_and(|real| real.starts_with(repo));
         let Some(meta) = regular.filter(|_| inside) else {
-            log::info!("not copying {rel} into the worktree: not a file inside the repository");
+            log::info!("not copying {rel} for a task: not a file inside the repository");
             continue;
         };
         if meta.len() > COPY_BYTES || total + meta.len() > TOTAL_BYTES {
-            log::info!("not copying {rel} into the worktree: too large");
+            log::info!("not copying {rel} for a task: too large");
             continue;
         }
-        let target = worktree.join(rel);
-        if std::fs::symlink_metadata(&target).is_ok() {
+        if real_parent(store, rel).is_none() {
+            log::info!("not copying {rel} for a task: a folder on its way is a link");
             continue;
         }
-        let (Some(_), Some(_)) = (real_parent(worktree, rel), real_parent(store, rel)) else {
-            log::info!("not copying {rel} into the worktree: a folder on its way is a link");
-            continue;
-        };
         let copy = store.join(rel);
         std::fs::copy(&source, &copy).map_err(ChatError::internal)?;
         private(&copy);
-        if !link(&copy, &target) {
-            std::fs::copy(&source, &target).map_err(ChatError::internal)?;
-            private(&target);
-        }
         total += meta.len();
         placed.push(rel.clone());
     }
@@ -302,17 +292,4 @@ fn private(file: &Path) {
     }
     #[cfg(not(unix))]
     let _ = file;
-}
-
-/// A symbolic link at `at` to `to`; false when the system refuses one.
-fn link(to: &Path, at: &Path) -> bool {
-    #[cfg(unix)]
-    return std::os::unix::fs::symlink(to, at).is_ok();
-    #[cfg(windows)]
-    return std::os::windows::fs::symlink_file(to, at).is_ok();
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = (to, at);
-        false
-    }
 }

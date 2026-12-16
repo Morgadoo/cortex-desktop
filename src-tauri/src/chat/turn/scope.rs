@@ -16,8 +16,8 @@ use crate::tools::session_scope::{Network, RootOrigin, Runtime, ScopedRoot, Sess
 /// The scope of a turn in `conversation`, run as `agent` for `task`. `code_folders` are the
 /// folders approved for Code chats: the chat's folder is checked against them again here, so a
 /// conversation that got its folder some other way (an import, a file edited by hand) gets no
-/// access from it. `hidden` are files its tools are kept from: those copied into its code task's
-/// worktree for the task's processes.
+/// access from it. `hidden` are files its tools are kept from: its code task's copied env files,
+/// kept in the app's data for the processes the user starts.
 pub(in crate::chat::turn) fn scope_for(
     conversation: &Conversation,
     agent: Option<&Agent>,

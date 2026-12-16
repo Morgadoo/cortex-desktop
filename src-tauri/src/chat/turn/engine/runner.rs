@@ -385,11 +385,7 @@ impl Runner<'_> {
                 };
                 // Smart-approve: a command that is hard to undo, or that names the app's own
                 // data, asks even in Full auto.
-                let risky =
-                    tools::risk_here(Some(self.config_dir), &gate, arguments).or_else(|| {
-                        tools::names_hidden(self.scope, &gate, arguments)
-                            .then_some(cortex_kernel::approval::HIDDEN)
-                    });
+                let risky = tools::risk_here(Some(self.config_dir), &gate, arguments);
                 match agents::mode_for(self.agent, terminal::START, self.request.approval) {
                     ApprovalMode::Plan => return fail("Plan mode: nothing is started yet. Put this command in your plan."),
                     ApprovalMode::Unattended => return fail("This scheduled run may not start commands."),
@@ -406,12 +402,13 @@ impl Runner<'_> {
                         }
                     }
                     _ => {
-                        if self.host.approve(&gate, arguments, risky).await == ApprovalDecision::Deny {
+                        if self.host.approve(&gate, arguments, None).await == ApprovalDecision::Deny {
                             return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
                         }
                     }
                 }
-                // A code task's ports, so its servers do not collide with another task's.
+                // A code task's ports, so its servers do not collide with another task's; never
+                // its env files' variables, which are for the processes the user starts.
                 let env = store::load_conversation(self.config_dir, self.id)
                     .map(|c| crate::chat::code::process_env(self.config_dir, &c))
                     .unwrap_or_default();

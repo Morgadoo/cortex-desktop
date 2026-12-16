@@ -35,7 +35,10 @@ function approve(view: TaskEnvironmentView): Promise<boolean> {
       row('Run', config.run ? [config.run] : []),
       row('Tests', config.test ? [config.test] : []),
       view.variables.length ? h('p', { class: 'muted' }, 'Ports for this task:', ' ', h('code', { class: 'no-translate' }, portsText(view))) : null,
-      view.environment.hidden.length ? h('p', { class: 'muted' }, 'Copied for these commands and kept from the assistant:', ' ', h('code', { class: 'no-translate' }, view.environment.hidden.join(', '))) : null,
+      view.environment.hidden.length
+        ? h('p', { class: 'muted' }, "Given to these commands as variables, kept outside the task's folder and away from the assistant:", ' ', h('code', { class: 'no-translate' }, view.environment.hidden.join(', ')))
+        : null,
+      h('p', { class: 'muted' }, 'Approving covers these commands, not the code they run: the assistant can change files such as package.json or a Makefile in this task before you press Run or Tests.'),
       h('p', { class: 'muted' }, 'If cortex.json changes, you will be asked again.'),
       h(
         'div',

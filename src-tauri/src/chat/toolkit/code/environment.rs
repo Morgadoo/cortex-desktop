@@ -6,8 +6,10 @@
 //! Everything that comes from the repository is untrusted: `cortex.json` is validated and its
 //! commands run only once the user approved that exact text for the repository (a changed file
 //! asks again); it is read from the main checkout, never from the worktree the model edits.
-//! Copies live in the app's own data (`<local data>/task-files/<task>`), linked into the
-//! worktree, and the task's chats carry them as a deny list ([`hidden_files`]). Design D1–D7.
+//! Copies live only in the app's own data (`<local data>/task-files/<task>`), never in the
+//! worktree: the processes the user starts get their variables ([`user_env`]), the model's
+//! tools get neither the variables nor the folder, and the task's chats carry the copies as a
+//! deny list ([`hidden_files`]). Design D1–D7.
 
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
@@ -21,6 +23,7 @@ use crate::chat::error::ChatError;
 use crate::chat::store::{self, Conversation};
 use crate::chat::terminal::Terminals;
 
+mod dotenv;
 mod include;
 
 pub(super) const CONFIG_FILE: &str = "cortex.json";
@@ -152,9 +155,10 @@ pub(super) fn parse_config(text: &str) -> Result<RepoConfig, ChatError> {
                 "a command is longer than {COMMAND_CHARS} characters"
             )));
         }
-        if command.chars().any(char::is_control) {
+        if command.chars().any(hidden_char) {
             return Err(ChatError::Invalid(
-                "a command holds a line break or another control character".into(),
+                "a command holds a line break, a control character or an invisible character"
+                    .into(),
             ));
         }
     }
@@ -193,6 +197,43 @@ pub(super) fn parse_config(text: &str) -> Result<RepoConfig, ChatError> {
         )));
     }
     Ok(config)
+}
+
+/// Whether `c` could make a command read differently from what runs: a control character, a
+/// line or paragraph break, any space but the plain one, a format character (Unicode Cf: the
+/// bidirectional overrides and isolates, zero-width spaces and joiners, the BOM, tags) or an
+/// invisible filler.
+pub(super) fn hidden_char(c: char) -> bool {
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{0600}'..='\u{0605}'
+                | '\u{061C}'
+                | '\u{06DD}'
+                | '\u{070F}'
+                | '\u{0890}'..='\u{0891}'
+                | '\u{08E2}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180B}'..='\u{180F}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0F}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{110BD}'
+                | '\u{110CD}'
+                | '\u{13430}'..='\u{1343F}'
+                | '\u{1BCA0}'..='\u{1BCA3}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0000}'..='\u{E0FFF}'
+        )
 }
 
 /// The hash the user approves: of the configuration re-serialised, so spacing does not count but
@@ -234,9 +275,9 @@ pub(super) fn files_dir(worktrees: &Path, task_id: &str) -> PathBuf {
 }
 
 /// Reads the main checkout's configuration and copies the files it and `.worktreeinclude` name
-/// into `files` (the task's folder for copies), linked into `worktree`. Ports are reserved
-/// separately ([`reserve`]).
-pub(super) fn prepare(repo: &Path, worktree: &Path, files: &Path) -> TaskEnvironment {
+/// into `files` (the task's folder for copies), and only there: nothing is put in the worktree.
+/// Ports are reserved separately ([`reserve`]).
+pub(super) fn prepare(repo: &Path, files: &Path) -> TaskEnvironment {
     let repo = repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
     let (config, problem) = match read_config(&repo) {
         Ok(config) => (config, None),
@@ -249,9 +290,9 @@ pub(super) fn prepare(repo: &Path, worktree: &Path, files: &Path) -> TaskEnviron
         Vec::new()
     } else {
         include::make_store(files)
-            .and_then(|()| include::place(&repo, worktree, files, &wanted))
+            .and_then(|()| include::place(&repo, files, &wanted))
             .unwrap_or_else(|e| {
-                log::warn!("copying files into a task's worktree: {e}");
+                log::warn!("copying a task's files: {e}");
                 Vec::new()
             })
     };
@@ -270,7 +311,7 @@ pub(super) fn prepare(repo: &Path, worktree: &Path, files: &Path) -> TaskEnviron
     }
 }
 
-/// Deletes a task's copies; its worktree's links went with the worktree.
+/// Deletes a task's copies.
 pub(super) fn discard_files(environment: &mut TaskEnvironment) {
     if let Some(dir) = environment.files.take() {
         let _ = std::fs::remove_dir_all(dir);
@@ -340,48 +381,92 @@ pub(super) fn variables(environment: &TaskEnvironment) -> Vec<PortVariable> {
     out
 }
 
-/// The environment variables of a chat's terminal processes: its task's ports, when it is a
-/// chat of an active task.
+/// The ports' variables of a task.
+fn port_env(environment: &TaskEnvironment) -> Vec<(String, String)> {
+    variables(environment)
+        .into_iter()
+        .map(|v| (v.name, v.port.to_string()))
+        .collect()
+}
+
+/// The environment of the commands the model starts in a chat (`terminal_start`): its task's
+/// ports, when it is a chat of an active task. Never the env files' variables nor their folder.
 pub(in crate::chat) fn process_env(
     config_dir: &Path,
     conversation: &Conversation,
 ) -> Vec<(String, String)> {
     task_of(config_dir, conversation)
         .filter(|t| t.state == TaskState::Active)
-        .map(|t| {
-            variables(&t.environment)
-                .into_iter()
-                .map(|v| (v.name, v.port.to_string()))
-                .collect()
-        })
+        .map(|t| port_env(&t.environment))
         .unwrap_or_default()
 }
 
-/// The files a chat's tools must not open or list: those copied into its task's worktree for
-/// the processes. Empty for any other chat.
+/// The environment of the processes the user starts for a task (setup, Run, Tests, the Terminal
+/// panel): the variables of its copied env files, `CORTEX_ENV_DIR` (the folder of the copies)
+/// and its ports, which win over a file's `PORT`.
+fn task_user_env(task: &CodeTask) -> Vec<(String, String)> {
+    let environment = &task.environment;
+    let mut out = Vec::new();
+    if let Some(dir) = environment
+        .files
+        .as_deref()
+        .filter(|_| !environment.hidden.is_empty())
+    {
+        let named = environment
+            .config
+            .as_ref()
+            .map(|c| c.env.clone())
+            .unwrap_or_default();
+        out = dotenv::read(Path::new(dir), &environment.hidden, &named);
+        out.push(("CORTEX_ENV_DIR".into(), dir.to_string()));
+    }
+    let ports = port_env(environment);
+    out.retain(|(k, _)| !ports.iter().any(|(p, _)| p == k));
+    out.extend(ports);
+    out
+}
+
+/// [`task_user_env`] for a chat, when it is a chat of an active task.
+pub(in crate::chat) fn user_env(
+    config_dir: &Path,
+    conversation: &Conversation,
+) -> Vec<(String, String)> {
+    task_of(config_dir, conversation)
+        .filter(|t| t.state == TaskState::Active)
+        .map(|t| task_user_env(&t))
+        .unwrap_or_default()
+}
+
+/// The copies a chat's tools must not open or list, in the app's data: the task's folder of
+/// copies keeps them out of the worktree, and this list keeps them from the tools however they
+/// are reached (a link, a hard link). Empty for any other chat.
 pub(in crate::chat) fn hidden_files(
     config_dir: &Path,
     conversation: &Conversation,
 ) -> Vec<PathBuf> {
     task_of(config_dir, conversation)
         .filter(|t| t.state == TaskState::Active)
-        .map(|t| {
-            let root = PathBuf::from(&t.worktree);
-            t.environment
-                .hidden
-                .iter()
-                .map(|rel| root.join(rel))
-                .collect()
+        .and_then(|t| {
+            let dir = PathBuf::from(t.environment.files.as_ref()?);
+            Some(
+                t.environment
+                    .hidden
+                    .iter()
+                    .map(|rel| dir.join(rel))
+                    .collect(),
+            )
         })
         .unwrap_or_default()
 }
 
-/// Whether the user approved this task's configuration for its repository.
+/// Whether the user approved this task's configuration for its repository: its hash, computed
+/// again from the commands that would run, not the one stored beside them.
 pub(super) fn is_approved(repo: &Repo, task: &CodeTask) -> bool {
     task.environment
-        .config_hash
+        .config
         .as_ref()
-        .is_some_and(|hash| repo.approved_config.as_ref() == Some(hash))
+        .map(config_hash)
+        .is_some_and(|hash| repo.approved_config.as_ref() == Some(&hash))
 }
 
 /// A chat's task environment for its header, when it is a chat of an active task.
@@ -437,8 +522,12 @@ pub(in crate::chat) fn start(
             "Approve the repository's commands first.".into(),
         ));
     }
-    let env = process_env(config_dir, &conversation);
-    let id = terminals.start(conversation_id, &task.worktree, &text, &env)?;
+    let id = terminals.start(
+        conversation_id,
+        &task.worktree,
+        &text,
+        &task_user_env(&task),
+    )?;
     if command == TaskCommand::Setup {
         task.environment.setup = SetupState::Started;
         super::save_task(config_dir, &mut task)?;
@@ -454,7 +543,8 @@ pub(in crate::chat) fn approve(
     config_hash: &str,
 ) -> Result<(), ChatError> {
     let task = load_task(config_dir, task_id)?;
-    if task.environment.config_hash.as_deref() != Some(config_hash) {
+    let current = task.environment.config.as_ref().map(self::config_hash);
+    if current.as_deref() != Some(config_hash) {
         return Err(ChatError::Invalid(
             "The repository's commands changed; look at them again.".into(),
         ));

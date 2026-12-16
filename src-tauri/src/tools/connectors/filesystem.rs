@@ -166,9 +166,9 @@ impl FilesystemCore {
 
         if reach.hidden.covers(&resolved) || reach.hidden.covers(&canonical) {
             return Err(ToolError::AccessDenied(format!(
-                "{} exists, for this task's run and test commands, but it holds local settings \
-                 such as keys, so tools may not open or list it. Do not try another way; ask \
-                 the user for any value you need",
+                "{} is a copy of this task's local settings, such as keys, that the app keeps \
+                 for the commands the user starts; tools may not open or list it. Do not try \
+                 another way; ask the user for any value you need",
                 resolved.file_name().map_or_else(
                     || resolved.display().to_string(),
                     |n| n.to_string_lossy().into_owned()
@@ -259,10 +259,9 @@ struct Reach {
     hidden: Hidden,
 }
 
-/// Files a session's tools are kept from (a code task's copied `.env`), with what identifies
-/// each however it is named: its path, the real file it resolves to (the copy in the app's data
-/// a link in the worktree points at) and, on Unix, its device and inode, so a hard link to it is
-/// known too.
+/// Files a session's tools are kept from (a code task's copied `.env`, in the app's data), with
+/// what identifies each however it is named: its path, the real file it resolves to (so a link
+/// to it is known) and, on Unix, its device and inode, so a hard link to it is known too.
 #[derive(Default)]
 struct Hidden(Vec<HiddenFile>);
 
@@ -302,19 +301,20 @@ impl Hidden {
         })
     }
 
-    /// The files' names relative to the session's folders, for the tools' descriptions.
-    fn names(&self, roots: &[Root]) -> Vec<String> {
-        self.0
+    /// The files' names, without their folder, for the tools' descriptions.
+    fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for name in self
+            .0
             .iter()
-            .map(|hidden| {
-                roots
-                    .iter()
-                    .find_map(|root| hidden.path.strip_prefix(&root.path).ok())
-                    .unwrap_or(&hidden.path)
-                    .display()
-                    .to_string()
-            })
-            .collect()
+            .filter_map(|hidden| hidden.path.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+        {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
     }
 }
 
@@ -524,7 +524,7 @@ impl Connector for FilesystemConnector {
 
     fn tools_in(&self, scope: &SessionScope) -> Vec<ToolDefinition> {
         let reach = self.core.reach(scope);
-        let kept = hidden_note(&reach.hidden.names(&reach.roots));
+        let kept = hidden_note(&reach.hidden.names());
         let reachable = reach.roots;
         let roots: Vec<String> = reachable
             .iter()

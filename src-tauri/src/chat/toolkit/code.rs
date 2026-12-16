@@ -19,6 +19,8 @@ const INSTRUCTION_FILES: &[&str] = &[
 ];
 /// Characters of project instructions put in the prompt.
 const INSTRUCTION_CHARS: usize = 10_000;
+/// Bytes of an instruction file read at most.
+const INSTRUCTION_BYTES: u64 = 1024 * 1024;
 /// Status lines put in the prompt.
 const STATUS_LINES: usize = 30;
 /// Bytes of diff sent to the Changes panel.
@@ -73,18 +75,33 @@ pub(crate) fn prompt(dir: &str) -> String {
         }
         out.push_str("\nDo not commit, push or rewrite history unless the user asks.");
     }
-    for name in INSTRUCTION_FILES {
-        let Ok(text) = crate::chat::at_rest::read_to_string(path.join(name)) else {
-            continue;
-        };
+    if let Some((name, text)) = instructions(path) {
         let text: String = crate::support::text::clip(&text, INSTRUCTION_CHARS);
         out.push_str(&format!(
             "\n\nThe project's instructions for coding agents, from `{name}` (follow them):\n<project_instructions>\n{}\n</project_instructions>",
             text.trim()
         ));
-        break;
     }
     out
+}
+
+/// The first of the project's instruction files in `dir` that is a regular file of the folder
+/// itself: not a link, nor reached through a linked folder, so a repository cannot point
+/// `AGENTS.md` at a secret (a key, a task's copied `.env`) and have it put in the prompt.
+fn instructions(dir: &Path) -> Option<(&'static str, String)> {
+    let root = dir.canonicalize().ok()?;
+    INSTRUCTION_FILES.iter().find_map(|name| {
+        let file = root.join(name);
+        let meta = std::fs::symlink_metadata(&file).ok()?;
+        let plain = meta.file_type().is_file()
+            && meta.len() <= INSTRUCTION_BYTES
+            && file.canonicalize().is_ok_and(|real| real == file);
+        if !plain {
+            return None;
+        }
+        let text = crate::chat::at_rest::read_to_string(&file).ok()?;
+        Some((*name, text))
+    })
 }
 
 fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
@@ -143,7 +160,7 @@ mod worktrees;
 pub use checkpoints::*;
 pub(in crate::chat) use environment::{
     approve as approve_environment, hidden_files, process_env, start as start_task_command,
-    view as environment_view,
+    user_env, view as environment_view,
 };
 pub use environment::{SetupState, TaskCommand, TaskEnvironmentView};
 pub use folders::*;
