@@ -55,7 +55,7 @@ fn base(conversation: &Conversation) -> (usize, Option<&ChatCard>) {
 
 /// The messages with text after `start`, each cut to [`MESSAGE_CHARS`], the oldest left out
 /// when together they pass [`NEW_TEXT_CHARS`]. Tool calls and their results are left out.
-pub fn new_messages(conversation: &Conversation, start: usize) -> Vec<NewMessage> {
+pub(crate) fn new_messages(conversation: &Conversation, start: usize) -> Vec<NewMessage> {
     let mut out: Vec<NewMessage> = conversation
         .messages
         .iter()
@@ -79,7 +79,11 @@ pub fn new_messages(conversation: &Conversation, start: usize) -> Vec<NewMessage
 }
 
 /// The request to the summariser: the current card and the new messages, numbered.
-pub fn update_prompt(title: &str, previous: Option<&ChatCard>, new: &[NewMessage]) -> String {
+pub(crate) fn update_prompt(
+    title: &str,
+    previous: Option<&ChatCard>,
+    new: &[NewMessage],
+) -> String {
     let current = previous.map_or_else(
         || "(none yet)".to_string(),
         |card| {
@@ -153,7 +157,7 @@ fn items(reply: Vec<ReplyItem>, len: usize, max: usize) -> Vec<CardItem> {
 
 /// The card in the summariser's reply, for a chat of `len` messages; `None` when the reply is
 /// not a card (no JSON, or nothing in it).
-pub fn parse(reply: &str, len: usize) -> Option<ChatCard> {
+pub(crate) fn parse(reply: &str, len: usize) -> Option<ChatCard> {
     let (start, end) = (reply.find('{')?, reply.rfind('}')?);
     let parsed: Reply = serde_json::from_str(reply.get(start..=end)?).ok()?;
     let card = ChatCard {
@@ -180,7 +184,7 @@ fn first_sentence(text: &str, max: usize) -> String {
 /// A card made without a model: the topic from the title, each new question with the first
 /// sentence of its answer, and the questions the last answer asked back. Coarser than a model's,
 /// but it still says what each exchange settled and cites its messages.
-pub fn extract(conversation: &Conversation) -> Option<ChatCard> {
+pub(crate) fn extract(conversation: &Conversation) -> Option<ChatCard> {
     let (start, previous) = base(conversation);
     let new = new_messages(conversation, start);
     if new.is_empty() {
@@ -326,7 +330,10 @@ fn render(summary: &ConversationSummary, card: &ChatCard) -> String {
 /// The prompt section with the cards of a chat's siblings, most recent first as `rows` come,
 /// within `budget` tokens: a card that does not fit is left out and counted, and the others are
 /// still tried. `None` when no card fits.
-pub fn prompt_section(rows: &[(ConversationSummary, ChatCard)], budget: u64) -> Option<String> {
+pub(crate) fn prompt_section(
+    rows: &[(ConversationSummary, ChatCard)],
+    budget: u64,
+) -> Option<String> {
     let mut text = String::from(
         "\n\nSummaries of this project's other chats, most recent first. Build on what they \
          decided or found when it is relevant, and when you use one, say which chat it came from \

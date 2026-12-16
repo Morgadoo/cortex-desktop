@@ -651,7 +651,7 @@ fn system_prompt(
             canvases: &canvases,
             agent: agent.as_ref(),
             libraries: &library_list,
-            sibling_cards: sibling_cards(config_dir, project.as_ref(), id),
+            sibling_cards: cards::sibling_cards(config_dir, project.as_ref(), id),
             query: &latest_prompt,
         },
         offered,
@@ -697,18 +697,6 @@ fn system_prompt(
     }
     conversation.prompt_parts = parts;
     (system, window)
-}
-
-/// The cards of the other chats of `project` that share with it, as the prompt section, when the
-/// project shares its chats. From the conversation index: no sibling's file is opened.
-fn sibling_cards(
-    config_dir: &std::path::Path,
-    project: Option<&Project>,
-    id: &str,
-) -> Option<String> {
-    let project = project.filter(|p| p.share_mode == store::ShareMode::Cards)?;
-    let rows = cortex_store::index::project_cards(config_dir, &project.id, id);
-    crate::chat::chat_cards::prompt_section(&rows, crate::chat::chat_cards::CARDS_BUDGET)
 }
 
 fn cancelled_outcome() -> tools::Outcome {

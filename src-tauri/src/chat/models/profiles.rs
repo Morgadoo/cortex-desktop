@@ -279,7 +279,7 @@ fn is_local(model: &ModelView) -> bool {
 
 /// Whether the model `reference` (`vendor/model`) runs on this computer: the built-in runtime or
 /// a local server. What a chat on such a model says can then stay on the computer.
-pub fn runs_here(reference: &str) -> bool {
+pub(crate) fn runs_here(reference: &str) -> bool {
     providers::split_reference(reference).is_some_and(|(vendor, _)| {
         vendor == crate::chat::local_models::VENDOR
             || providers::info(vendor).is_some_and(|p| p.local)

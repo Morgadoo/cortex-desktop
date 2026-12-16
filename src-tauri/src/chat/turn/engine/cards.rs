@@ -109,5 +109,17 @@ pub(super) async fn refresh_with(
     }
 }
 
+/// The cards of the other chats of `project` that share with it, as the prompt section, when the
+/// project shares its chats. From the conversation index: no sibling's file is opened.
+pub(super) fn sibling_cards(
+    config_dir: &std::path::Path,
+    project: Option<&Project>,
+    id: &str,
+) -> Option<String> {
+    let project = project.filter(|p| p.share_mode == store::ShareMode::Cards)?;
+    let rows = cortex_store::index::project_cards(config_dir, &project.id, id);
+    crate::chat::chat_cards::prompt_section(&rows, crate::chat::chat_cards::CARDS_BUDGET)
+}
+
 #[cfg(test)]
 mod tests;
