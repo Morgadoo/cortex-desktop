@@ -1288,6 +1288,7 @@ dependencies = [
  "cortex-tools",
  "cortex-traces",
  "croner",
+ "dbus",
  "dbus-secret-service",
  "docx-rs",
  "flate2",

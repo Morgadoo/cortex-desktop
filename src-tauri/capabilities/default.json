@@ -9,6 +9,7 @@
     "core:default",
     "core:event:default",
     "core:webview:allow-set-webview-zoom",
+    "core:window:allow-set-theme",
     "global-shortcut:allow-is-registered",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
