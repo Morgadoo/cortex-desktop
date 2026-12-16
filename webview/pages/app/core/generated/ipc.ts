@@ -570,6 +570,61 @@ export type SearchHit = { id: string, title: string,
  */
 snippet: string, inTitle: boolean, archived: boolean, tags: Array<string>, updatedAt: string, };
 
+/**
+ * A section's entry in the dialog's navigation.
+ */
+export type SectionDef = { id: SettingsSection, 
+/**
+ * The English text, which is also its key in the translation catalogue.
+ */
+label: string, 
+/**
+ * An icon name from `ui/icons.ts`.
+ */
+icon: string, 
+/**
+ * The heading above a run of sections.
+ */
+group: string, level: SettingLevel, };
+
+/**
+ * One setting, or one card of settings, as the search finds it.
+ */
+export type SettingDef = { 
+/**
+ * Stable and unique across sections, so a setting can be named without its label.
+ */
+id: string, section: SettingsSection, level: SettingLevel, 
+/**
+ * The English text of its card heading or row, which is also its key in the translation
+ * catalogue; the search opens the section at the heading that starts with it.
+ */
+label: string, 
+/**
+ * Other words for it, lower case, separated by spaces.
+ */
+keywords: string, value: SettingValue, };
+
+/**
+ * Who a setting is for: everyone (basic), or only with "Show advanced options" on (advanced).
+ */
+export type SettingLevel = "basic" | "advanced";
+
+/**
+ * What kind of value a setting is, and its value when nothing is stored.
+ */
+export type SettingValue = { "type": "switch", default: boolean, } | { "type": "choice", options: Array<string>, default: string | null, } | { "type": "text", default: string, } | { "type": "group" } | { "type": "action" };
+
+/**
+ * The whole schema: sections in navigation order, settings in the order the search lists them.
+ */
+export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<SettingDef>, };
+
+/**
+ * A section of the settings dialog, in the navigation's order.
+ */
+export type SettingsSection = "profile" | "providers" | "audio" | "permissions" | "general" | "appearance";
+
 export type Skill = { name: string, description: string, body: string, 
 /**
  * `user` or `builtin`.

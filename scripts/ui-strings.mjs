@@ -281,11 +281,12 @@ const SHADERS = new Set(['orbgl.ts', 'backdropgl.ts'])
 const MEASUREMENT = new Set(['perf.ts', 'perf-corpus.ts'])
 
 // Every source file under the page's folder, sub-folders included. Tests are not the interface,
-// and core/generated/ holds only type declarations made from the Rust types.
+// and core/generated/ holds type declarations made from the Rust types, except the settings
+// schema (settings.ts), whose labels and keywords are the settings dialog's text.
 const GENERATED = join(srcDir, 'core', 'generated')
 const sources = readdirSync(srcDir, { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !SHADERS.has(e.name) && !MEASUREMENT.has(e.name))
-  .filter((e) => e.parentPath !== GENERATED)
+  .filter((e) => e.parentPath !== GENERATED || e.name === 'settings.ts')
   .map((e) => relative(srcDir, join(e.parentPath, e.name)))
   .sort()
 // The quick-ask window is a page of its own; it asks for the translations of its few strings.
