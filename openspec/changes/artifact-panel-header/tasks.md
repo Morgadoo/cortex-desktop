@@ -22,7 +22,7 @@
 
 ## 4. Verification in the app
 
-- [ ] 4.1 On :99 with claude-haiku-5-5 or claude-sonnet-5-5: create a document, have the model edit it, see the changes view, Undo, check the history; ask for a Mermaid diagram and see it as an artifact; screenshots in light and dark; delete the test chats
+- [x] 4.1 On :99 with claude-haiku-5-5 or claude-sonnet-5-5: create a document, have the model edit it, see the changes view, Undo, check the history; ask for a Mermaid diagram and see it as an artifact; screenshots in light and dark; delete the test chats
 
 ## 5. Checks
 

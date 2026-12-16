@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat::artifacts::ContentFile;
 use cortex_artifacts::ArtifactType;
 
 #[test]

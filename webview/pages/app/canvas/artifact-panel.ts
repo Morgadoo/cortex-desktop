@@ -282,7 +282,6 @@ function header(s: Shown, redraw: () => void): HTMLElement {
     close,
     h('div', { class: 'artifact-heading' }, h('strong', { class: 'panel-title canvas-title' }, model.title), h('span', { class: 'artifact-type muted' }, model.typeLabel)),
     version,
-    h('span', { class: 'spacer' }),
     views,
     appTools,
     exportMenu(model.exports, s)

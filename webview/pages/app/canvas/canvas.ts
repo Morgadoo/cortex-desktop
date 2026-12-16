@@ -182,7 +182,7 @@ export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: bo
     void navigator.clipboard.writeText(content);
     toast('Canvas copied.');
   });
-  const download = iconButton({ icon: 'download', title: 'Download as Markdown', size: 'sm' });
+  const download = iconButton({ icon: 'download', title: kind === 'document' ? 'Download as Markdown' : 'Download', size: 'sm' });
   download.addEventListener('click', () => {
     const id = idOf(part);
     if (id)
