@@ -111,7 +111,6 @@ commands.allow = [
   "chat_save_file",
   "chat_set_checkpoint_settings",
   "chat_set_code_runs_allowed",
-  "chat_task_agents",
   "chat_task_approve",
   "chat_task_archive",
   "chat_task_command",
@@ -120,7 +119,6 @@ commands.allow = [
   "chat_task_environment",
   "chat_task_list",
   "chat_task_restore",
-  "chat_task_set_agent",
   "chat_task_set_settings",
   "chat_task_settings",
   "chat_task_states",
@@ -135,6 +133,7 @@ commands.allow = [
 identifier = "allow-chat-commands-code-task-commands"
 description = "Code tasks from their pull request to their cleanup (R3.8) (src/chat/commands/code_task_commands.rs)"
 commands.allow = [
+  "chat_task_agents",
   "chat_task_ci_failures",
   "chat_task_cleanup",
   "chat_task_forget",
@@ -144,6 +143,7 @@ commands.allow = [
   "chat_task_pr_refresh",
   "chat_task_push",
   "chat_task_reconcile",
+  "chat_task_set_agent",
   "chat_task_unpushed",
 ]
 
