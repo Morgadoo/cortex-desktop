@@ -1,4 +1,4 @@
-/** Settings → Permissions: what the assistant may reach (files, the computer, secrets, calendars, MCP and OpenAPI servers) and the tools it may run. */
+/** Settings cards on what the assistant may reach (files, the computer, secrets, calendars, MCP and OpenAPI servers) and the tools it may run. */
 import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -8,6 +8,7 @@ import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { customToolsCard, functionsCard, hooksCard } from './tools';
 import { row } from './row';
 import { call, invoke, reported, shown } from '../core/call';
+import type { CardContext, Cards } from './card';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
 /**
@@ -370,8 +371,9 @@ export function mcpCard(): HTMLElement {
   );
 }
 
-export async function renderPermissions(content: HTMLElement) {
-  const settings = await api.appSettings();
+/** The app settings the Files and Terminal cards edit, loaded once per drawing. */
+async function appSettings(ctx: CardContext) {
+  const settings = await ctx.once('app-settings', () => api.appSettings());
   const persist = async (next: AppSettings) => {
     try {
       await reported(api.saveAppSettings(next));
@@ -379,6 +381,11 @@ export async function renderPermissions(content: HTMLElement) {
       // Already shown.
     }
   };
+  return { settings, persist };
+}
+
+async function filesCard(ctx: CardContext): Promise<HTMLElement> {
+  const { settings, persist } = await appSettings(ctx);
   const roots = h('div', { class: 'root-list' });
   const renderRoots = () =>
     clear(
@@ -420,47 +427,55 @@ export async function renderPermissions(content: HTMLElement) {
     }
   });
 
-  content.append(
-    card(
-      h('h3', {}, 'Files'),
-      // The only place the list every chat shares is changed; a chat's own folders are its own.
-      h('p', { class: 'muted' }, 'Folders every chat can read'),
-      h('p', { class: 'muted small' }, 'To give one chat a folder, use + → Add a folder… in that chat.'),
-      roots,
-      h('div', { class: 'card-actions start' }, add),
-      row(
-        'Allow editing files',
-        'Lets the assistant create and change files in these folders. Each change still follows the composer’s approval mode.',
-        switchInput(settings.filesystem_write_enabled, (v) => {
-          settings.filesystem_write_enabled = v;
-          void persist(settings);
-        })
-      )
-    ),
-    privacyCard(),
-    card(
-      h('h3', {}, 'Terminal'),
-      row(
-        'Allow shell commands',
-        'Lets the assistant run commands on this computer. Every command asks first unless you allow it.',
-        switchInput(settings.bash_enabled, (v) => {
-          settings.bash_enabled = v;
-          void persist(settings);
-        })
-      )
-    ),
-    await workbenchCard(),
-    await computerCard(),
-    await customToolsCard(),
-    await functionsCard(),
-    await alwaysAllowedCard(),
-    mcpCard(),
-    await calendarCard(),
-    await hooksCard(),
-    await vaultCard(),
-    await openApiCard()
+  return card(
+    h('h3', {}, 'Files'),
+    // The only place the list every chat shares is changed; a chat's own folders are its own.
+    h('p', { class: 'muted' }, 'Folders every chat can read'),
+    h('p', { class: 'muted small' }, 'To give one chat a folder, use + → Add a folder… in that chat.'),
+    roots,
+    h('div', { class: 'card-actions start' }, add),
+    row(
+      'Allow editing files',
+      'Lets the assistant create and change files in these folders. Each change still follows the composer’s approval mode.',
+      switchInput(settings.filesystem_write_enabled, (v) => {
+        settings.filesystem_write_enabled = v;
+        void persist(settings);
+      })
+    )
   );
 }
+
+async function terminalCard(ctx: CardContext): Promise<HTMLElement> {
+  const { settings, persist } = await appSettings(ctx);
+  return card(
+    h('h3', {}, 'Terminal'),
+    row(
+      'Allow shell commands',
+      'Lets the assistant run commands on this computer. Every command asks first unless you allow it.',
+      switchInput(settings.bash_enabled, (v) => {
+        settings.bash_enabled = v;
+        void persist(settings);
+      })
+    )
+  );
+}
+
+/** The cards of this module and of `tools.ts`, by the schema's setting id (see `cards.ts`). */
+export const permissionCards = {
+  files: filesCard,
+  'privacy-filter': privacyCard,
+  terminal: terminalCard,
+  'computer-use': computerCard,
+  'always-allowed-tools': alwaysAllowedCard,
+  'agent-workbench': workbenchCard,
+  vault: vaultCard,
+  'mcp-servers': mcpCard,
+  'openapi-servers': openApiCard,
+  'calendars-and-contacts': calendarCard,
+  'your-tools': customToolsCard,
+  functions: functionsCard,
+  hooks: hooksCard,
+} satisfies Cards;
 
 interface VaultSecret {
   name: string;

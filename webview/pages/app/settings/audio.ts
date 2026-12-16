@@ -1,4 +1,4 @@
-/** Settings → Audio: speech-to-text and text-to-speech engines, voices, the wake word and dictation. */
+/** Settings cards for voice: speech-to-text and text-to-speech engines, voices, voice conversation, the wake word and dictation. */
 import { clear, h } from '../ui/h';
 import { toast } from '../ui/overlay';
 import { button, card, switchInput } from '../ui/ui';
@@ -9,6 +9,7 @@ import { setOrbColor, storedOrbColor, type OrbColor } from '../theme/orbgl';
 import { row } from './row';
 import type { LocalModel } from './models';
 import { call, invoke, reported } from '../core/call';
+import type { Cards } from './card';
 
 /** The Whisper models downloaded, to choose one for voice input. */
 function builtinSpeechSelect(current: string, onChange: (v: string) => void): HTMLSelectElement {
@@ -73,8 +74,12 @@ const TTS_ENGINES: [string, string][] = [
   ['off', 'Off'],
 ];
 
-/** Settings → Audio: the speech engines, as Open WebUI sets them up. */
-export async function renderAudio(content: HTMLElement) {
+/** Settings → Model: the speech engines, as Open WebUI sets them up. */
+/**
+ * Speech to text and text to speech: one form, saved together by the buttons under text to speech,
+ * so both cards come from here (once per drawing, through the card context).
+ */
+async function audioForm() {
   let view: AudioView = await audioApi.get();
   const s = structuredClone(view.settings);
   const select = (options: [string, string][], value: string, onChange: (v: string) => void) => {
@@ -287,12 +292,12 @@ export async function renderAudio(content: HTMLElement) {
       }
     },
   });
-  content.append(
-    h('p', { class: 'muted intro' }, 'Choose how voice input is transcribed and how answers are read aloud, with any compatible service or one running on your own machine. Keys stay in the OS keychain.'),
-    card(h('h3', {}, 'Speech to text'), h('p', { class: 'muted' }, 'Used by the microphone in the composer.'), sttBody),
-    card(h('h3', {}, 'Text to speech'), h('p', { class: 'muted' }, 'Used by the speaker under each answer.'), ttsBody),
-    h('div', { class: 'card-actions' }, test, save),
-    card(
+  return {
+    intro: h('p', { class: 'muted intro' }, 'Choose how voice input is transcribed and how answers are read aloud, with any compatible service or one running on your own machine. Keys stay in the OS keychain.'),
+    stt: card(h('h3', {}, 'Speech to text'), h('p', { class: 'muted' }, 'Used by the microphone in the composer.'), sttBody),
+    tts: card(h('h3', {}, 'Text to speech'), h('p', { class: 'muted' }, 'Used by the speaker under each answer.'), ttsBody),
+    actions: h('div', { class: 'card-actions' }, test, save),
+    conversation: card(
       h('h3', {}, 'Voice conversation'),
       row(
         'Pause before your turn ends',
@@ -313,10 +318,24 @@ export async function renderAudio(content: HTMLElement) {
         )
       )
     ),
-    wakeWordCard(),
-    await dictationCard()
-  );
+  };
 }
+
+/** The cards of this module, by the schema's setting id (see `cards.ts`). */
+export const audioCards = {
+  'speech-to-text': async (ctx) => {
+    const form = await ctx.once('audio', audioForm);
+    return [form.intro, form.stt];
+  },
+  'text-to-speech': async (ctx) => {
+    const form = await ctx.once('audio', audioForm);
+    return [form.tts, form.actions];
+  },
+  'voice-conversation': async (ctx) => (await ctx.once('audio', audioForm)).conversation,
+  'wake-word': wakeWordCard,
+  'voice-orb-colour': orbColourRow,
+  'dictation-anywhere': dictationCard,
+} satisfies Cards;
 
 /** The wake word (Osaurus): "Hey Cortex" from anywhere, while Cortex runs. */
 function wakeWordCard(): HTMLElement {
@@ -349,22 +368,20 @@ function wakeWordCard(): HTMLElement {
         toast(v ? `Listening for “${prefs.phrase}”.` : 'Wake word off.');
       })
     ),
-    row('Wake phrase', 'A greeting and a name work best; “Hi” or “OK” in place of “Hey” is understood too.', phrase),
-    row(
-      'Voice orb colour',
-      'The glowing glass orb of a voice conversation: your accent colour, or the warm ember.',
-      (() => {
-        const sel = h(
-          'select',
-          { class: 'input', 'aria-label': 'Voice orb colour' },
-          h('option', { value: 'accent', selected: storedOrbColor() === 'accent' }, 'Accent colour'),
-          h('option', { value: 'ember', selected: storedOrbColor() === 'ember' }, 'Ember')
-        );
-        sel.addEventListener('change', () => setOrbColor(sel.value as OrbColor));
-        return sel;
-      })()
-    )
+    row('Wake phrase', 'A greeting and a name work best; “Hi” or “OK” in place of “Hey” is understood too.', phrase)
   );
+}
+
+/** The colour of the voice orb: a look, so it sits with the other advanced appearance settings. */
+function orbColourRow(): HTMLElement {
+  const sel = h(
+    'select',
+    { class: 'input', 'aria-label': 'Voice orb colour' },
+    h('option', { value: 'accent', selected: storedOrbColor() === 'accent' }, 'Accent colour'),
+    h('option', { value: 'ember', selected: storedOrbColor() === 'ember' }, 'Ember')
+  );
+  sel.addEventListener('change', () => setOrbColor(sel.value as OrbColor));
+  return row('Voice orb colour', 'The glowing glass orb of a voice conversation: your accent colour, or the warm ember.', sel);
 }
 
 /** Dictation anywhere: a global shortcut that types what you say into any app. */

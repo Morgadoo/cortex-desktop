@@ -1,4 +1,4 @@
-/** Settings → Profile: the user's name and picture, sync, encryption, imports and the activity log. */
+/** Settings cards about the user and their data: profile, data, storage, sync, encryption, imports and the activity log. */
 import { row } from './row';
 import { switchInput } from '../ui/ui';
 import { call, invoke, reported, shown } from '../core/call';
@@ -12,6 +12,7 @@ import { changed, state } from '../core/state';
 import { button, card, modalHeader } from '../ui/ui';
 import { uploadsCard } from '../chat/uploads';
 import { sharedLinksCard } from '../canvas/share';
+import type { Cards } from './card';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
@@ -169,9 +170,9 @@ export function activityLogCard(): HTMLElement {
   );
 }
 
-export function renderProfile(content: HTMLElement) {
+/** Storage, backups, anything damaged, and the conversations deleted in the last 30 days. */
+function storageCard(): HTMLElement {
   const dataCard = card();
-  /** Storage, backups, anything damaged, and the conversations deleted in the last 30 days. */
   const renderData = async () => {
     const [health, trash] = await Promise.all([api.storageHealth(), api.trash()]);
     const size = fileSize(Math.max(1000, health.bytes));
@@ -273,6 +274,11 @@ export function renderProfile(content: HTMLElement) {
         : h('p', { class: 'muted' }, `Nothing. Deleted conversations wait here for ${health.keepDays} days.`)
     );
   };
+  void renderData();
+  return dataCard;
+}
+
+function yourProfileCard(): HTMLElement {
   const name = h('input', { class: 'input', value: state.instructions.name, placeholder: 'Your name' });
   const save = h('button', { class: 'btn btn-primary' }, 'Save');
   save.addEventListener('click', async () => {
@@ -281,73 +287,88 @@ export function renderProfile(content: HTMLElement) {
     toast('Profile saved.');
     changed();
   });
-  content.append(
-    card(
-      h('h3', {}, 'Your profile'),
-      h('p', { class: 'muted' }, 'Everything stays on this device. Conversations are saved as files in the app’s config folder; API keys are stored in the OS keychain.'),
-      h('label', { class: 'field-label' }, 'Name'),
-      name,
-      h('p', { class: 'hint' }, 'Used in the greeting and shared with the model so it can address you.'),
-      h('div', { class: 'card-actions' }, save)
-    ),
-    uploadsCard(),
-    card(
-      h('h3', {}, 'Your data'),
-      h('p', { class: 'muted' }, 'Export every conversation as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.'),
+  return card(
+    h('h3', {}, 'Your profile'),
+    h('p', { class: 'muted' }, 'Everything stays on this device. Conversations are saved as files in the app’s config folder; API keys are stored in the OS keychain.'),
+    h('label', { class: 'field-label' }, 'Name'),
+    name,
+    h('p', { class: 'hint' }, 'Used in the greeting and shared with the model so it can address you.'),
+    h('div', { class: 'card-actions' }, save)
+  );
+}
+
+function yourDataCard(): HTMLElement {
+  return card(
+    h('h3', {}, 'Your data'),
+    h('p', { class: 'muted' }, 'Export every conversation as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.'),
+    h(
+      'div',
+      { class: 'card-actions start' },
       h(
-        'div',
-        { class: 'card-actions start' },
-        h(
-          'button',
-          {
-            class: 'btn btn-secondary',
-            on: {
-              click: async () => {
-                try {
-                  const done = await call<string | null>('chat_export_all');
-                  if (done) toast(done);
-                } catch {
-                  // Already shown.
-                }
-              },
+        'button',
+        {
+          class: 'btn btn-secondary',
+          on: {
+            click: async () => {
+              try {
+                const done = await call<string | null>('chat_export_all');
+                if (done) toast(done);
+              } catch {
+                // Already shown.
+              }
             },
           },
-          icon('download', 15),
-          'Export all data'
-        ),
-        button({
-          variant: 'secondary',
-          icon: 'upload',
-          label: 'Import from ChatGPT or Claude',
-          title: 'Choose the data export zip, or its conversations.json',
-          onClick: async () => {
-            try {
-              const report = await call<{ imported: number; skipped: number; source: string } | null>('chat_import_conversations');
-              if (!report) return;
-              toast(`Imported ${report.imported} ${report.source} conversation${report.imported === 1 ? '' : 's'}${report.skipped ? ` (${report.skipped} empty skipped)` : ''}.`);
-              window.dispatchEvent(new Event('chat:conversations-changed'));
-            } catch {
-              // Already shown.
-            }
-          },
-        }),
-        button({ variant: 'secondary', icon: 'code', label: 'Import coding sessions', title: 'Claude Code and Codex sessions on this computer become Code chats', onClick: () => importCodingSessions() })
-      )
-    ),
-    dataCard,
-    encryptionCard(),
-    syncCard(() => void renderData()),
-    sharedLinksCard(),
-    activityLogCard()
+        },
+        icon('download', 15),
+        'Export all data'
+      ),
+      button({
+        variant: 'secondary',
+        icon: 'upload',
+        label: 'Import from ChatGPT or Claude',
+        title: 'Choose the data export zip, or its conversations.json',
+        onClick: async () => {
+          try {
+            const report = await call<{ imported: number; skipped: number; source: string } | null>('chat_import_conversations');
+            if (!report) return;
+            toast(`Imported ${report.imported} ${report.source} conversation${report.imported === 1 ? '' : 's'}${report.skipped ? ` (${report.skipped} empty skipped)` : ''}.`);
+            window.dispatchEvent(new Event('chat:conversations-changed'));
+          } catch {
+            // Already shown.
+          }
+        },
+      })
+    )
   );
-  void renderData();
 }
+
+/** Claude Code and Codex sessions as Code chats: for developers, so out of "Your data". */
+function importSessionsCard(): HTMLElement {
+  return card(
+    h('h3', {}, 'Import coding sessions'),
+    h('p', { class: 'muted' }, 'Claude Code and Codex sessions on this computer become Code chats'),
+    h('div', { class: 'card-actions start' }, button({ variant: 'secondary', icon: 'code', label: 'Import coding sessions', onClick: () => importCodingSessions() }))
+  );
+}
+
+/** The cards of this module, by the schema's setting id (see `cards.ts`). */
+export const profileCards = {
+  'your-profile': yourProfileCard,
+  'your-data': yourDataCard,
+  'uploaded-files': uploadsCard,
+  'storage-and-backups': storageCard,
+  'encrypt-data': encryptionCard,
+  'sync-between-devices': syncCard,
+  'shared-links': sharedLinksCard,
+  'activity-log': activityLogCard,
+  'import-coding-sessions': importSessionsCard,
+} satisfies Cards;
 
 /**
  * Sync between devices (Osaurus): conversations, agents, knowledge, memories, projects, canvases
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
-function syncCard(onSynced: () => void): HTMLElement {
+function syncCard(): HTMLElement {
   type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; hasPassphrase: boolean };
   let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', hasPassphrase: false };
   const box = card();
@@ -402,7 +423,6 @@ function syncCard(onSynced: () => void): HTMLElement {
         const summary = await call<string>('chat_sync_now');
         toast(summary);
         window.dispatchEvent(new Event('chat:conversations-changed'));
-        onSynced();
       } catch {
         // Already shown.
       }

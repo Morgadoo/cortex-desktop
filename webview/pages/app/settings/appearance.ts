@@ -1,4 +1,4 @@
-/** Settings → Appearance: theme, accent, background, readability and the interface language. */
+/** Settings cards for the look: theme, accent, background, readability and the interface language. */
 import { invoke } from '../core/call';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -31,6 +31,7 @@ import {
 import { effectiveLanguage, setStoredLanguage, storedLanguage } from '../core/i18n';
 import { type Theme, setTheme, storedTheme } from '../theme/theme';
 import { row } from './row';
+import type { CardContext, Cards } from './card';
 
 /**
  * The interface language (LibreChat's multilingual UI). Portuguese, Spanish, French and German
@@ -84,7 +85,7 @@ function languageCard(): HTMLElement {
   return box;
 }
 
-export function renderAppearance(content: HTMLElement) {
+function themeCard(ctx: CardContext): HTMLElement {
   const current = storedTheme();
   const option = (theme: Theme, label: string, ic: string) =>
     h(
@@ -94,17 +95,17 @@ export function renderAppearance(content: HTMLElement) {
         on: {
           click: () => {
             setTheme(theme);
-            content.replaceChildren();
-            renderAppearance(content);
+            ctx.redraw();
           },
         },
       },
       icon(ic, 22),
       label
     );
-  content.append(languageCard());
-  content.append(card(h('h3', {}, 'Theme'), h('div', { class: 'theme-options' }, option('light', 'Light', 'sun'), option('dark', 'Dark', 'moon'), option('system', 'System', 'monitor'))));
+  return card(h('h3', {}, 'Theme'), h('div', { class: 'theme-options' }, option('light', 'Light', 'sun'), option('dark', 'Dark', 'moon'), option('system', 'System', 'monitor')));
+}
 
+function readabilityCard(): HTMLElement {
   // Readability: chat text size, the zoom of the whole interface, contrast and motion.
   const r = readability();
   const sizeSelect = h(
@@ -119,24 +120,24 @@ export function renderAppearance(content: HTMLElement) {
     ZOOMS.map((z) => h('option', { value: String(z), selected: Math.abs(z - r.zoom) < 0.001 }, `${Math.round(z * 100)}%`))
   );
   zoomSelect.addEventListener('change', () => setReadability({ zoom: Number(zoomSelect.value) }));
-  content.append(
-    card(
-      h('h3', {}, 'Readability'),
-      row('Chat text size', 'Messages and answers; the rest of the interface keeps its size.', sizeSelect),
-      row('Interface zoom', 'Everything, larger or smaller. Ctrl+= and Ctrl+- step it, Ctrl+0 resets.', zoomSelect),
-      row(
-        'High contrast',
-        'Stronger text, borders and focus rings, and underlined links.',
-        switchInput(r.highContrast, (v) => setReadability({ highContrast: v }))
-      ),
-      row(
-        'Reduce motion',
-        'Turns off animations and smooth scrolling, also when the system does not ask for it.',
-        switchInput(r.reduceMotion, (v) => setReadability({ reduceMotion: v }))
-      )
+  return card(
+    h('h3', {}, 'Readability'),
+    row('Chat text size', 'Messages and answers; the rest of the interface keeps its size.', sizeSelect),
+    row('Interface zoom', 'Everything, larger or smaller. Ctrl+= and Ctrl+- step it, Ctrl+0 resets.', zoomSelect),
+    row(
+      'High contrast',
+      'Stronger text, borders and focus rings, and underlined links.',
+      switchInput(r.highContrast, (v) => setReadability({ highContrast: v }))
+    ),
+    row(
+      'Reduce motion',
+      'Turns off animations and smooth scrolling, also when the system does not ask for it.',
+      switchInput(r.reduceMotion, (v) => setReadability({ reduceMotion: v }))
     )
   );
+}
 
+function materialCard(ctx: CardContext): HTMLElement {
   // Material: solid surfaces, or Liquid Glass (Apple's 2025 design language).
   const materials: [Material, string, string][] = [
     ['glass', 'Liquid Glass', 'Translucent, lightly lit glass'],
@@ -154,7 +155,7 @@ export function renderAppearance(content: HTMLElement) {
           on: {
             click: () => {
               setMaterial(id);
-              rerender();
+              ctx.redraw();
             },
           },
         },
@@ -163,14 +164,14 @@ export function renderAppearance(content: HTMLElement) {
       )
     )
   );
-  content.append(
-    card(
-      h('h3', {}, 'Material'),
-      h('p', { class: 'muted' }, 'Liquid Glass gives the message box, menus, dialogs and question cards a light glass finish: what is behind them shows through, blurred, under a thin bright rim. Solid keeps them opaque.'),
-      materialRow
-    )
+  return card(
+    h('h3', {}, 'Material'),
+    h('p', { class: 'muted' }, 'Liquid Glass gives the message box, menus, dialogs and question cards a light glass finish: what is behind them shows through, blurred, under a thin bright rim. Solid keeps them opaque.'),
+    materialRow
   );
+}
 
+function emojiCard(): HTMLElement {
   // Emoji: Microsoft's Fluent set (as in Teams), downloaded once, or the system's.
   const emojiSelect = h(
     'select',
@@ -206,12 +207,10 @@ export function renderAppearance(content: HTMLElement) {
       obs.disconnect();
     }
   }).observe(document.body, { childList: true, subtree: true });
-  content.append(emojiCard);
+  return emojiCard;
+}
 
-  const rerender = () => {
-    content.replaceChildren();
-    renderAppearance(content);
-  };
+function accentCard(ctx: CardContext): HTMLElement {
   const dark = document.documentElement.dataset.theme !== 'light';
 
   // Accent: a row of swatches, then a custom colour.
@@ -229,7 +228,7 @@ export function renderAppearance(content: HTMLElement) {
       on: {
         click: () => {
           setAccent('theme');
-          rerender();
+          ctx.redraw();
         },
       },
     },
@@ -248,7 +247,7 @@ export function renderAppearance(content: HTMLElement) {
         on: {
           click: () => {
             setAccent(a.id);
-            rerender();
+            ctx.redraw();
           },
         },
       },
@@ -257,7 +256,7 @@ export function renderAppearance(content: HTMLElement) {
   );
   const picker = h('input', { type: 'color', class: 'color-input', value: custom ? accent : accentHex(false), title: 'Custom colour', 'aria-label': 'Custom accent colour' });
   picker.addEventListener('input', () => setAccent(picker.value));
-  picker.addEventListener('change', rerender);
+  picker.addEventListener('change', () => ctx.redraw());
   const customSwatch = h('label', { class: `swatch custom${custom ? ' active' : ''}`, title: 'Custom colour', style: custom ? { '--swatch': accentHex(dark) } : {} }, custom ? icon('check', 14) : icon('palette', 15), picker);
   const preview = h(
     'div',
@@ -268,15 +267,17 @@ export function renderAppearance(content: HTMLElement) {
     h('a', { href: '#', on: { click: (e: Event) => e.preventDefault() } }, 'A link'),
     switchInput(true, () => {}, 'Example switch')
   );
-  content.append(
-    card(
-      h('h3', {}, 'Accent colour'),
-      h('p', { class: 'muted' }, 'The first swatch follows the background palette. Used for primary buttons, links, selections, focus rings and highlights.'),
-      h('div', { class: 'swatches' }, themeSwatch, swatches, customSwatch),
-      preview
-    )
+  return card(
+    h('h3', {}, 'Accent colour'),
+    h('p', { class: 'muted' }, 'The first swatch follows the background palette. Used for primary buttons, links, selections, focus rings and highlights.'),
+    h('div', { class: 'swatches' }, themeSwatch, swatches, customSwatch),
+    preview
   );
+}
 
+function backgroundCard(ctx: CardContext): HTMLElement {
+  const dark = document.documentElement.dataset.theme !== 'light';
+  const accent = storedAccent();
   // Background: tiles that preview the palette in the current theme.
   const background = storedBackground();
   const tiles = BACKGROUNDS.map((b) => {
@@ -290,7 +291,7 @@ export function renderAppearance(content: HTMLElement) {
         on: {
           click: () => {
             setBackground(b.id);
-            rerender();
+            ctx.redraw();
           },
         },
       },
@@ -304,30 +305,31 @@ export function renderAppearance(content: HTMLElement) {
       h('span', { class: 'bg-label' }, b.label, background === b.id ? icon('check', 14) : null)
     );
   });
-  content.append(
-    card(
-      h('h3', {}, 'Background and palette'),
-      h('p', { class: 'muted' }, `The palette for the window, sidebar and cards. Each one has a ${dark ? 'light' : 'dark'} version that follows the theme.`),
-      h('div', { class: 'bg-tiles' }, tiles),
-      h(
-        'div',
-        { class: 'card-actions start' },
-        button({
-          variant: 'subtle',
-          size: 'sm',
-          icon: 'reset',
-          label: 'Reset appearance',
-          onClick: () => {
-            setAccent('theme');
-            setBackground('default');
-            setBackdrop('none');
-            rerender();
-          },
-        })
-      )
+  return card(
+    h('h3', {}, 'Background and palette'),
+    h('p', { class: 'muted' }, `The palette for the window, sidebar and cards. Each one has a ${dark ? 'light' : 'dark'} version that follows the theme.`),
+    h('div', { class: 'bg-tiles' }, tiles),
+    h(
+      'div',
+      { class: 'card-actions start' },
+      button({
+        variant: 'subtle',
+        size: 'sm',
+        icon: 'reset',
+        label: 'Reset appearance',
+        onClick: () => {
+          setAccent('theme');
+          setBackground('default');
+          setBackdrop('none');
+          ctx.redraw();
+        },
+      })
     )
   );
+}
 
+/** A picture behind the conversation: with the background, its advanced companion. */
+function backdropCard(ctx: CardContext): HTMLElement {
   // Backdrop: a picture behind the conversation.
   const backdrop = storedBackdrop();
   const pick = () => {
@@ -338,7 +340,7 @@ export function renderAppearance(content: HTMLElement) {
       input.remove();
       if (file)
         void setBackdropImage(file)
-          .then(rerender)
+          .then(() => ctx.redraw())
           .catch((e) => toast(String(e instanceof Error ? e.message : e), 'error'));
     });
     input.click();
@@ -357,7 +359,7 @@ export function renderAppearance(content: HTMLElement) {
             if (b.id === 'custom') pick();
             else {
               setBackdrop(b.id);
-              rerender();
+              ctx.redraw();
             }
           },
         },
@@ -382,12 +384,21 @@ export function renderAppearance(content: HTMLElement) {
   });
   const veil = h('input', { type: 'range', min: '0', max: '0.95', step: '0.05', value: String(backdropVeil()) });
   veil.addEventListener('input', () => setBackdropVeil(Number(veil.value)));
-  content.append(
-    card(
-      h('h3', {}, 'Backdrop'),
-      h('p', { class: 'muted' }, 'A picture behind your conversations. Your own picture stays on this device; the veil keeps the text readable on it.'),
-      h('div', { class: 'bg-tiles' }, backdropTiles),
-      backdrop === 'custom' ? row('Veil', 'How much the page colour covers your picture.', veil) : null
-    )
+  return card(
+    h('h3', {}, 'Backdrop'),
+    h('p', { class: 'muted' }, 'A picture behind your conversations. Your own picture stays on this device; the veil keeps the text readable on it.'),
+    h('div', { class: 'bg-tiles' }, backdropTiles),
+    backdrop === 'custom' ? row('Veil', 'How much the page colour covers your picture.', veil) : null
   );
 }
+
+/** The cards of this module, by the schema's setting id (see `cards.ts`). */
+export const appearanceCards = {
+  language: languageCard,
+  theme: themeCard,
+  readability: readabilityCard,
+  'accent-colour': accentCard,
+  'background-and-palette': (ctx) => [backgroundCard(ctx), backdropCard(ctx)],
+  material: materialCard,
+  emoji: emojiCard,
+} satisfies Cards;

@@ -1,4 +1,4 @@
-/** Settings → Providers' models: web search, embeddings, document extraction, built-in models, media models and coding agents. */
+/** Settings cards for models and services: web search, embeddings, document extraction, built-in models, media models and coding agents. */
 import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -428,7 +428,7 @@ export async function localModelsCard(): Promise<HTMLElement> {
                 await call('chat_download_local_model', { id: m.id }).then(
                   () =>
                     toast(
-                      `${m.name} is ready. ${m.kind === 'chat' ? 'Pick it in the model menu, under Built-in.' : m.kind === 'embedding' ? 'Choose Built-in under Semantic search.' : 'Choose Built-in under Settings → Audio → Speech-to-text.'}`
+                      `${m.name} is ready. ${m.kind === 'chat' ? 'Pick it in the model menu, under Built-in.' : m.kind === 'embedding' ? 'Choose Built-in under Semantic search.' : 'Choose Built-in under Settings → Model → Speech to text.'}`
                     ),
                   shown
                 );
@@ -477,7 +477,7 @@ export async function localModelsCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models appear in the model menu under Built-in; Whisper models transcribe the microphone and dictation when Settings → Audio uses Built-in.'
+      'Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models appear in the model menu under Built-in; Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.'
     ),
     body
   );
