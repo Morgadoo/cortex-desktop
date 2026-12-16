@@ -16,10 +16,6 @@ pub const LEGACY_KEYCHAIN_SERVICE: &str = crate::rename_migration::LEGACY_ID;
 /// The quick-ask shortcut of a new install. Not Ctrl+L, the default before: browsers and GTK file
 /// dialogs use that for "go to the address", and a global shortcut takes it from them.
 pub const DEFAULT_SEARCH_SHORTCUT: &str = "Ctrl+Alt+Space";
-const OLD_DEFAULT_SEARCH_SHORTCUT: &str = "Ctrl+L";
-/// The format of `settings.json` this build writes; a file with none is format 0.
-/// 1: the quick-ask default moved off Ctrl+L.
-const DEVICE_SETTINGS_FORMAT: u32 = 1;
 
 /// The IPC shape the settings page reads and writes. Persisted as [`DeviceSettings`] plus
 /// [`AccountSettings`] in separate files.
@@ -49,9 +45,6 @@ pub struct DeviceSettings {
     pub launch_at_startup: bool,
     #[serde(default = "default_true")]
     pub settings_hotkey_enabled: bool,
-    /// See [`DEVICE_SETTINGS_FORMAT`]; absent from files written before it existed.
-    #[serde(default)]
-    pub format: u32,
 }
 
 /// Capability grants, stored per account. A grant made under one account must not apply under
@@ -77,26 +70,7 @@ impl Default for DeviceSettings {
             search_shortcut_enabled: true,
             launch_at_startup: false,
             settings_hotkey_enabled: true,
-            format: DEVICE_SETTINGS_FORMAT,
         }
-    }
-}
-
-impl DeviceSettings {
-    /// Brings settings read from an older file up to date; `None` when they already are.
-    ///
-    /// A file from before format 1 always held the shortcut, so one that says Ctrl+L may be the
-    /// old default or the user's choice; both move to the new default, once. Any other shortcut
-    /// was chosen and stays, and Ctrl+L chosen after this migration stays too.
-    fn migrated(mut self) -> Option<Self> {
-        if self.format >= DEVICE_SETTINGS_FORMAT {
-            return None;
-        }
-        if self.search_shortcut == OLD_DEFAULT_SEARCH_SHORTCUT {
-            self.search_shortcut = DEFAULT_SEARCH_SHORTCUT.to_string();
-        }
-        self.format = DEVICE_SETTINGS_FORMAT;
-        Some(self)
     }
 }
 
@@ -120,7 +94,6 @@ impl AppSettings {
                 search_shortcut_enabled: self.search_shortcut_enabled,
                 launch_at_startup: self.launch_at_startup,
                 settings_hotkey_enabled: self.settings_hotkey_enabled,
-                format: DEVICE_SETTINGS_FORMAT,
             },
             AccountSettings {
                 filesystem_allowed_roots: self.filesystem_allowed_roots.clone(),
@@ -154,16 +127,7 @@ fn account_settings_path(app_handle: &AppHandle, account: &AccountId) -> Result<
 }
 
 pub fn load_device_settings(app_handle: &AppHandle) -> Result<DeviceSettings, String> {
-    let path = get_settings_path(app_handle)?;
-    let stored: DeviceSettings = read_json(path.clone())?;
-    match stored.clone().migrated() {
-        Some(settings) => {
-            // Left for the next load when the file cannot be written now.
-            let _ = write_json(path, &settings);
-            Ok(settings)
-        }
-        None => Ok(stored),
-    }
+    read_json(get_settings_path(app_handle)?)
 }
 
 pub fn save_device_settings(
@@ -205,10 +169,6 @@ mod tests {
     use super::{AccountSettings, AppSettings, DeviceSettings, DEFAULT_SEARCH_SHORTCUT};
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
-    fn stored(json: &str) -> DeviceSettings {
-        serde_json::from_str(json).unwrap()
-    }
-
     #[test]
     fn the_default_shortcut_is_one_the_hotkey_parser_reads() {
         assert_eq!(
@@ -219,28 +179,6 @@ mod tests {
             DeviceSettings::default().search_shortcut,
             DEFAULT_SEARCH_SHORTCUT
         );
-        assert!(DeviceSettings::default().migrated().is_none());
-    }
-
-    #[test]
-    fn a_file_still_on_the_old_default_moves_to_the_new_one() {
-        let old = stored(r#"{"search_shortcut":"Ctrl+L","launch_at_startup":true}"#);
-        let now = old.migrated().unwrap();
-        assert_eq!(now.search_shortcut, DEFAULT_SEARCH_SHORTCUT);
-        assert!(now.launch_at_startup && now.search_shortcut_enabled);
-        assert!(now.migrated().is_none(), "the migration runs once");
-    }
-
-    #[test]
-    fn a_chosen_shortcut_is_kept() {
-        let old = stored(r#"{"search_shortcut":"Alt+Shift+K","launch_at_startup":false}"#);
-        assert_eq!(old.migrated().unwrap().search_shortcut, "Alt+Shift+K");
-        // Ctrl+L chosen again after the migration is the user's choice.
-        let chosen = stored(r#"{"search_shortcut":"Ctrl+L","launch_at_startup":false,"format":1}"#);
-        assert!(chosen.clone().migrated().is_none());
-        let (device, _) = AppSettings::merge(chosen, AccountSettings::default()).split();
-        assert_eq!(device.search_shortcut, "Ctrl+L");
-        assert!(device.migrated().is_none());
     }
 
     /// A field dropped by either direction would silently reset a capability grant.
@@ -252,7 +190,6 @@ mod tests {
                 search_shortcut_enabled: false,
                 launch_at_startup: true,
                 settings_hotkey_enabled: false,
-                format: 0,
             },
             AccountSettings {
                 filesystem_allowed_roots: vec!["/tmp/work".to_string()],
