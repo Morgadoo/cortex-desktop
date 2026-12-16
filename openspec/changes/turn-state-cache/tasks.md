@@ -1,0 +1,30 @@
+# Tasks: turn-state-cache
+
+## 1. File stamps and cache in cortex-store
+
+- [ ] 1.1 Add `crates/cortex-store/src/file_cache.rs` with `Stamp` (length, modification time in ns, inode on Unix), `stamp(path)` and `FileCache` (`get_or_load`, `dir_or_load`); verify unit tests `same_stamp_returns_the_cached_value`, `a_rewrite_is_seen_even_at_the_same_size`, `a_deleted_file_reads_as_absent`, `a_new_child_in_a_folder_is_loaded` pass on Linux, and run them on the Windows and macOS CI runners
+- [ ] 1.2 Document the module in `docs/architecture.md` (cortex-store row)
+
+## 2. Turn state cache
+
+- [ ] 2.1 Add `src-tauri/src/chat/turn/state_cache.rs` (`TurnStateCache`, a `ChatState` part) with typed getters wrapping the existing loaders; verify `python3 scripts/check-layers.py` passes
+- [ ] 2.2 Pass the cache into `system_prompt`, `add_turn_sections` and `tools_for_turn` and replace their direct loader calls; verify all existing `turn_tests.rs` tests pass unchanged
+- [ ] 2.3 Route `canvas::list_for` through the cache by folder; verify `a_new_canvas_in_another_chat_is_not_read_for_this_chat`
+- [ ] 2.4 Use `Runner::workdir` for `terminal__start` instead of reloading the conversation (`engine/runner.rs:356`); verify the existing terminal tests pass
+- [ ] 2.5 Add `a_second_turn_reads_no_state_files`, `an_edited_instruction_is_in_the_next_turn`, `a_memory_written_by_another_process_is_seen`, `a_deleted_skill_disappears_from_the_next_turn` using R1.1's fixture and read counter; verify they pass
+
+## 3. Project digest from the index
+
+- [ ] 3.1 Add `answer_excerpt` to `ConversationSummary`, fill it in `index::summarize`, bump `INDEX_VERSION`; verify `the_index_keeps_the_last_answer_excerpt`
+- [ ] 3.2 Rewrite `project_digest` to read only the index, keeping its output format; verify `project_digest_reads_no_conversation_file` and that the existing digest test (if any) still passes with the same text
+- [ ] 3.3 Regenerate the TypeScript types (`scripts/generate-types.sh`) if `ConversationSummary` is exported; verify `npm run typecheck`
+
+## 4. Numbers
+
+- [ ] 4.1 Rerun `perf_baseline_turn` (release build) and add the row to `docs/performance.md`; verify later turns read 0 state files and preparation time meets the budget, or explain the gap in the PR
+- [ ] 4.2 In the running app with debug logging, send two messages in a project chat, edit the instructions between them, and check the log lines and that the answer follows the new instructions
+- [ ] 4.3 Confirm no user-facing string was added (`npm run check:i18n` shows no catalog change)
+
+## 5. Checks
+
+- [ ] 5.1 Run the checks in CONTRIBUTING.md "Before you push" (`npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils` in `src-tauri`; `python3 scripts/check-layers.py`, `check-statics.py`, `measure-plan.py --check`, `generate-commands.py --check`); all pass
