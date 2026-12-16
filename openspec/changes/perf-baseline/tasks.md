@@ -20,7 +20,8 @@
 
 ## 4. Linux journey
 
-- [ ] 4.1 Add `e2e/user-journeys/perf.py` and a `perf` case in `run.sh` that needs no provider file; write the median of three replays to `$OUT/perf.json`; verify `e2e/user-journeys/run.sh perf` produces the file (written and syntax-checked; not run: the development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and `selenium`)
+- [ ] 4.1 Add `e2e/user-journeys/perf.py` and a `perf` case in `run.sh` that needs no provider file; write the median of three replays to `$OUT/perf.json`; verify `e2e/user-journeys/run.sh perf` produces the file
+  - Follow-up: the journey needs `tauri-driver`, `WebKitWebDriver` and `dbus-launch`, which are not in the toolbox; the script is written but has not run.
 - [x] 4.2 Add the `perf` row to the journey table in `e2e/user-journeys/README.md`
 
 ## 5. Baseline and budget

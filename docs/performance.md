@@ -88,6 +88,8 @@ assembly), not disk.
 | 5, quiet (03:00 UTC) | 2.1–2.7 | **9.9** (9.6–10.7) | **12.6** (12.2–14.6) | 12.6 | 30.2 (29.0–31.8) | **144** | **135** | 75,877 | 31 |
 | 7, busy (02:45 UTC) | 5.2–11.0 | 17.7 (9.8–28.6) | 21.3 (13.5–67.7) | 21.3 | 55.9 | 144 | 135 | 75,877 | 31 |
 
+These rows predate R1.4: on master the timed span also covers `turn_scope` (the session scope,
+which reads the chat's task and the workbench settings), so a rerun there may read a few more files.
 Reads do not change between turns of an unchanged chat (135 every time): nothing is kept
 between turns. For scale, a debug build with the owner's small real profile logged
 `turn prepared in 326.69 ms (17 reads, 4402 prompt chars, 39 tools)` for a new chat on :99.
