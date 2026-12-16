@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Files a project keeps its instructions for coding agents in, read in this order.
 const INSTRUCTION_FILES: &[&str] = &[
@@ -135,9 +135,11 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
 mod folders;
 mod pull_requests;
 mod workspace;
+mod worktrees;
 pub use folders::*;
 pub use pull_requests::*;
 pub use workspace::*;
+pub use worktrees::*;
 
 #[cfg(test)]
 mod tests;

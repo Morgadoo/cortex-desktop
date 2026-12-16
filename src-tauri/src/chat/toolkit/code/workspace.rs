@@ -1,4 +1,5 @@
-//! A coding session's folder: its files, the uncommitted changes, commits and new worktrees.
+//! A coding session's folder: its files, the uncommitted changes and the branch's, commits, new
+//! worktrees and what a chat records about the worktree it works in.
 
 use super::*;
 use crate::chat::error::ChatError;
@@ -19,12 +20,25 @@ pub struct Changes {
     pub git: bool,
     pub branch: Option<String>,
     pub files: Vec<ChangedFile>,
-    /// The unified diff against HEAD, cut to a size the page can show.
+    /// The unified diff, cut to a size the page can show.
     pub diff: String,
     pub truncated: bool,
+    /// The chat's worktree, when it has one; filled in by the command, which knows the chat.
+    pub worktree: Option<crate::chat::store::Worktree>,
 }
 
-/// The working tree's changes against HEAD, untracked files included.
+/// Which changes the Changes panel shows.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ChangesMode {
+    /// The working tree against HEAD, untracked files included.
+    #[default]
+    Uncommitted,
+    /// What the worktree's branch committed since its base: `<base>...HEAD`.
+    Branch,
+}
+
 /// Files listed at most, and bytes of one file shown.
 pub(super) const MAX_FILES: usize = 5_000;
 pub(super) const MAX_FILE_BYTES: u64 = 512 * 1024;
@@ -103,7 +117,25 @@ pub(in crate::chat) fn read_file(dir: &str, path: &str) -> Result<String, ChatEr
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// The working tree's changes against HEAD, untracked files included.
 pub fn changes(dir: &str) -> Changes {
+    let path = Path::new(dir);
+    // A repository without commits has no HEAD to compare with; diff the index instead.
+    let head = git(path, &["rev-parse", "--verify", "-q", "HEAD"]).is_some();
+    diff_against(dir, if head { Some("HEAD") } else { None }, true)
+}
+
+/// What the branch committed since `base`: the diff of `<base>...HEAD`, which starts from where
+/// the branch and `base` meet, so a branch moved onto a newer base still shows only its own work.
+/// Uncommitted changes are not part of it; [`changes`] shows those.
+pub fn branch_changes(dir: &str, base: &str) -> Changes {
+    let range = format!("{base}...HEAD");
+    diff_against(dir, Some(&range), false)
+}
+
+/// The files and unified diff of `git diff <range>` in `dir` (the index when `range` is `None`),
+/// with the untracked files when asked.
+fn diff_against(dir: &str, range: Option<&str>, untracked: bool) -> Changes {
     let path = Path::new(dir);
     let Some(branch) = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]) else {
         return Changes {
@@ -112,31 +144,33 @@ pub fn changes(dir: &str) -> Changes {
             files: Vec::new(),
             diff: String::new(),
             truncated: false,
+            worktree: None,
         };
     };
-    // A repository without commits has no HEAD to compare with; diff the index instead.
-    let base: &[&str] = if git(path, &["rev-parse", "--verify", "-q", "HEAD"]).is_some() {
-        &["HEAD"]
-    } else {
-        &[]
+    let with_range = |args: &[&str]| -> Vec<String> {
+        args.iter()
+            .copied()
+            .chain(range)
+            .map(str::to_string)
+            .collect()
     };
-    let with_base =
-        |args: &[&str]| -> Vec<String> { args.iter().chain(base).map(|s| s.to_string()).collect() };
     let run = |args: Vec<String>| {
         git(path, &args.iter().map(String::as_str).collect::<Vec<_>>()).unwrap_or_default()
     };
 
-    let numstat = run(with_base(&["diff", "--numstat", "-M"]));
-    let names = run(with_base(&["diff", "--name-status", "-M"]));
+    let numstat = run(with_range(&["diff", "--numstat", "-M"]));
+    let names = run(with_range(&["diff", "--name-status", "-M"]));
     let mut files = parse(&numstat, &names);
-    for untracked in run(vec![
-        "ls-files".into(),
-        "--others".into(),
-        "--exclude-standard".into(),
-    ])
-    .lines()
-    .filter(|l| !l.is_empty())
-    {
+    let new_files = if untracked {
+        run(vec![
+            "ls-files".into(),
+            "--others".into(),
+            "--exclude-standard".into(),
+        ])
+    } else {
+        String::new()
+    };
+    for untracked in new_files.lines().filter(|l| !l.is_empty()) {
         let additions = crate::chat::at_rest::read_to_string(path.join(untracked))
             .map(|t| t.lines().count() as u32)
             .unwrap_or(0);
@@ -147,7 +181,7 @@ pub fn changes(dir: &str) -> Changes {
             deletions: 0,
         });
     }
-    let mut diff = run(with_base(&["diff", "-M", "--no-color", "--no-ext-diff"]));
+    let mut diff = run(with_range(&["diff", "-M", "--no-color", "--no-ext-diff"]));
     let truncated = diff.len() > DIFF_BYTES;
     if truncated {
         let mut cut = DIFF_BYTES;
@@ -162,7 +196,44 @@ pub fn changes(dir: &str) -> Changes {
         files,
         diff,
         truncated,
+        worktree: None,
     }
+}
+
+/// What a chat records about its folder when that folder is a linked git worktree: the main
+/// checkout, the branch, and the commit the branch started from (where it meets the main
+/// checkout's HEAD; for a worktree just made from that HEAD, the HEAD itself). `None` for a
+/// main checkout or a folder outside git.
+pub(in crate::chat) fn worktree_record(dir: &str) -> Option<crate::chat::store::Worktree> {
+    let path = Path::new(dir);
+    let resolve = |which: &str| {
+        // Relative to `dir` when git prints it relative.
+        let out = git(path, &["rev-parse", which])?;
+        path.join(out.trim()).canonicalize().ok()
+    };
+    // A linked worktree has a git folder of its own inside the shared one.
+    if resolve("--git-dir")? == resolve("--git-common-dir")? {
+        return None;
+    }
+    // Git lists the main worktree first.
+    let repo = git(path, &["worktree", "list", "--porcelain"])?
+        .lines()
+        .find_map(|line| line.strip_prefix("worktree "))?
+        .to_string();
+    let branch = git(path, &["rev-parse", "--abbrev-ref", "HEAD"])?
+        .trim()
+        .to_string();
+    let head = git(path, &["rev-parse", "HEAD"])?.trim().to_string();
+    let repo_head = git(Path::new(&repo), &["rev-parse", "HEAD"]);
+    let base_commit = repo_head
+        .and_then(|other| git(path, &["merge-base", "HEAD", other.trim()]))
+        .map_or(head, |base| base.trim().to_string());
+    Some(crate::chat::store::Worktree {
+        repo,
+        branch,
+        base_commit,
+        removed: false,
+    })
 }
 
 /// Commits every change in `dir` (untracked files included) with `message`; returns the commit

@@ -459,3 +459,215 @@ fn creating_a_worktree_leaves_global_roots_unchanged() {
     .unwrap();
     assert_eq!(std::fs::read_to_string(&settings).unwrap(), before);
 }
+
+/// The output of git in `dir`, trimmed.
+fn out(dir: &Path, args: &[&str]) -> String {
+    let o = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&o.stdout).trim().to_string()
+}
+
+/// Commits `text` to `file` in `dir`.
+fn commit_file(dir: &Path, file: &str, text: &str, message: &str) {
+    crate::chat::at_rest::write(dir.join(file), text).unwrap();
+    sh(dir, &["add", "."]);
+    sh(dir, &["commit", "-qm", message]);
+}
+
+/// A repository with one commit and a worktree made from it, with that worktree's record.
+fn repository_with_worktree() -> Option<(
+    tempfile::TempDir,
+    std::path::PathBuf,
+    std::path::PathBuf,
+    crate::chat::store::Worktree,
+)> {
+    let (base, repo) = repository()?;
+    let (tree, _) = create_worktree(repo.to_str().unwrap(), "a task").unwrap();
+    let record = worktree_record(&tree).unwrap();
+    Some((base, repo, std::path::PathBuf::from(tree), record))
+}
+
+#[test]
+fn a_worktree_chat_records_its_repository_branch_and_base() {
+    let Some((_base, repo, tree, record)) = repository_with_worktree() else {
+        return;
+    };
+    assert_eq!(
+        Path::new(&record.repo).canonicalize().unwrap(),
+        repo.canonicalize().unwrap()
+    );
+    assert_eq!(record.branch, "cortex/a-task");
+    assert_eq!(record.base_commit, out(&repo, &["rev-parse", "HEAD"]));
+    assert!(!record.removed);
+    // The main checkout is not a worktree of anything.
+    assert!(worktree_record(repo.to_str().unwrap()).is_none());
+    // An existing worktree that has moved on: its base is where it left the main branch, even
+    // after the main branch moved on too.
+    let start = out(&repo, &["rev-parse", "HEAD"]);
+    commit_file(&tree, "b.txt", "b", "on the branch");
+    commit_file(&repo, "c.txt", "c", "on main");
+    let used = worktree_record(tree.to_str().unwrap()).unwrap();
+    assert_eq!(used.base_commit, start);
+    // A new conversation in the worktree gets the record from the engine's own rule.
+    let mut chat = crate::chat::store::Conversation::new("c".into(), None, None);
+    chat.workdir = Some(tree.to_string_lossy().into_owned());
+    chat.worktree = chat.workdir.as_deref().and_then(worktree_record);
+    assert_eq!(chat.worktree, Some(used));
+}
+
+#[test]
+fn branch_mode_shows_the_committed_work_and_not_the_uncommitted() {
+    let Some((_base, _repo, tree, record)) = repository_with_worktree() else {
+        return;
+    };
+    let dir = tree.to_str().unwrap();
+    assert!(branch_changes(dir, &record.base_commit).files.is_empty());
+    commit_file(&tree, "feature.txt", "one\ntwo\n", "add the feature");
+    crate::chat::at_rest::write(tree.join("draft.txt"), "draft").unwrap();
+    let branch = branch_changes(dir, &record.base_commit);
+    assert!(branch.git);
+    let paths: Vec<&str> = branch.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["feature.txt"]);
+    assert_eq!(
+        (branch.files[0].status.as_str(), branch.files[0].additions),
+        ("added", 2)
+    );
+    assert!(branch.diff.contains("+one"));
+    // The uncommitted view shows the reverse.
+    let uncommitted = changes(dir);
+    let paths: Vec<&str> = uncommitted.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["draft.txt"]);
+}
+
+#[test]
+fn removal_is_refused_with_work_that_exists_nowhere_else() {
+    let Some((_base, _repo, tree, record)) = repository_with_worktree() else {
+        return;
+    };
+    let dir = tree.to_str().unwrap();
+    // Uncommitted changes, one edited and one new file.
+    crate::chat::at_rest::write(tree.join("a.txt"), "edited").unwrap();
+    crate::chat::at_rest::write(tree.join("new.txt"), "new").unwrap();
+    assert_eq!(
+        remove_worktree(dir, &record, false).unwrap(),
+        Removal::AtRisk {
+            uncommitted: 2,
+            unpushed: 0
+        }
+    );
+    assert!(tree.join("new.txt").exists());
+    // A commit no remote has.
+    sh(&tree, &["add", "."]);
+    sh(&tree, &["commit", "-qm", "work"]);
+    assert_eq!(
+        remove_worktree(dir, &record, false).unwrap(),
+        Removal::AtRisk {
+            uncommitted: 0,
+            unpushed: 1
+        }
+    );
+    assert!(tree.join("new.txt").exists());
+    // Pushed, it is safe: the worktree goes without asking.
+    let remote = _base.path().join("remote.git");
+    sh(
+        _base.path(),
+        &["init", "-q", "--bare", remote.to_str().unwrap()],
+    );
+    sh(
+        &tree,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    sh(&tree, &["push", "-q", "origin", "cortex/a-task"]);
+    assert_eq!(
+        remove_worktree(dir, &record, false).unwrap(),
+        Removal::Removed { snapshot: None }
+    );
+    assert!(!tree.exists());
+}
+
+#[test]
+fn removal_after_confirmation_keeps_the_branch_and_a_snapshot() {
+    let Some((_base, repo, tree, record)) = repository_with_worktree() else {
+        return;
+    };
+    let dir = tree.to_str().unwrap();
+    commit_file(&tree, "feature.txt", "done", "the feature");
+    let tip = out(&tree, &["rev-parse", "HEAD"]);
+    crate::chat::at_rest::write(tree.join("draft.txt"), "half done").unwrap();
+    let Removal::Removed {
+        snapshot: Some(snapshot),
+    } = remove_worktree(dir, &record, true).unwrap()
+    else {
+        panic!("removed with a snapshot");
+    };
+    assert_eq!(snapshot, "refs/cortex/archive/cortex/a-task");
+    assert!(!tree.exists());
+    let listed = out(&repo, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains("app-a-task"), "{listed}");
+    // The branch keeps its commits, and the snapshot holds the uncommitted file on top of them.
+    assert_eq!(out(&repo, &["rev-parse", "refs/heads/cortex/a-task"]), tip);
+    assert_eq!(
+        out(&repo, &["show", &format!("{snapshot}:draft.txt")]),
+        "half done"
+    );
+    assert_eq!(out(&repo, &["rev-parse", &format!("{snapshot}^")]), tip);
+    // A second removal of a worktree on the same branch name gets its own snapshot.
+    let again = repo.parent().unwrap().join("again");
+    sh(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            again.to_str().unwrap(),
+            "cortex/a-task",
+        ],
+    );
+    crate::chat::at_rest::write(again.join("draft.txt"), "more").unwrap();
+    let removal = remove_worktree(again.to_str().unwrap(), &record, true).unwrap();
+    assert_eq!(
+        removal,
+        Removal::Removed {
+            snapshot: Some("refs/cortex/archive/cortex/a-task-2".into())
+        }
+    );
+}
+
+#[test]
+fn removal_never_touches_the_main_checkout() {
+    let Some((_base, repo, tree, record)) = repository_with_worktree() else {
+        return;
+    };
+    // The main checkout has its own uncommitted work.
+    crate::chat::at_rest::write(repo.join("a.txt"), "main edit").unwrap();
+    crate::chat::at_rest::write(repo.join("main-only.txt"), "mine").unwrap();
+    crate::chat::at_rest::write(tree.join("draft.txt"), "x").unwrap();
+    assert!(matches!(
+        remove_worktree(tree.to_str().unwrap(), &record, true).unwrap(),
+        Removal::Removed { .. }
+    ));
+    assert_eq!(
+        std::fs::read_to_string(repo.join("a.txt")).unwrap(),
+        "main edit"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.join("main-only.txt")).unwrap(),
+        "mine"
+    );
+    assert_eq!(out(&repo, &["status", "--porcelain"]).lines().count(), 2);
+    // A removal that names the main checkout, directly or as the record's own repository, is
+    // refused and leaves it as it was.
+    let main = repo.to_str().unwrap();
+    assert!(remove_worktree(main, &record, true).is_err());
+    let mut forged = record.clone();
+    forged.repo = tree.parent().unwrap().to_string_lossy().into_owned();
+    assert!(remove_worktree(main, &forged, true).is_err());
+    assert!(repo.join("main-only.txt").exists());
+    // A folder that is no worktree at all is refused too.
+    let other = tempfile::tempdir().unwrap();
+    assert!(remove_worktree(other.path().to_str().unwrap(), &record, true).is_err());
+}

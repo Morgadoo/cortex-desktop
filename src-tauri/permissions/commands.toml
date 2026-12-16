@@ -97,6 +97,7 @@ commands.allow = [
   "chat_open_workspace_file",
   "chat_recent_files",
   "chat_remember_files",
+  "chat_remove_worktree",
   "chat_run_snippet",
   "chat_save_file",
   "chat_set_code_runs_allowed",

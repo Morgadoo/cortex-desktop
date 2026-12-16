@@ -14,19 +14,79 @@ pub fn chat_set_code_runs_allowed(app: AppHandle, allowed: bool) -> Result<(), S
     crate::chat::sandbox::set_always_allowed(&config_dir(&app)?, allowed).map_err(String::from)
 }
 
-/// The working tree's changes in a coding session's folder.
+/// A coding session's changes for the Changes panel: the working tree's, or what its worktree's
+/// branch committed since its base. Carries the chat's worktree record, so the panel knows which
+/// modes and actions to offer.
 #[tauri::command]
 pub async fn chat_code_changes(
     app: AppHandle,
     conversation_id: String,
+    mode: Option<crate::chat::code::ChangesMode>,
 ) -> Result<crate::chat::code::Changes, String> {
+    use crate::chat::code::ChangesMode;
     let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
-    tokio::task::spawn_blocking(move || crate::chat::code::changes(&dir))
-        .await
-        .map_err(|e| e.to_string())
+    let worktree = conversation.worktree.filter(|w| !w.removed);
+    let base = match mode.unwrap_or_default() {
+        ChangesMode::Uncommitted => None,
+        ChangesMode::Branch => Some(
+            worktree
+                .as_ref()
+                .ok_or("This conversation has no worktree.")?
+                .base_commit
+                .clone(),
+        ),
+    };
+    let mut changes = tokio::task::spawn_blocking(move || match base {
+        Some(base) => crate::chat::code::branch_changes(&dir, &base),
+        None => crate::chat::code::changes(&dir),
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    changes.worktree = worktree;
+    Ok(changes)
+}
+
+/// Removes a Code chat's worktree and prunes it from git, keeping its branch. With work that
+/// exists nowhere else it removes nothing and says how much, until called with `confirmed`.
+#[tauri::command]
+pub async fn chat_remove_worktree(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    confirmed: bool,
+) -> Result<crate::chat::code::Removal, String> {
+    let config = config_dir(&app)?;
+    let mut conversation = store::load_conversation(&config, &conversation_id)?;
+    let (Some(dir), Some(record)) = (
+        conversation.workdir.clone(),
+        conversation.worktree.clone().filter(|w| !w.removed),
+    ) else {
+        return Err("This conversation has no worktree.".into());
+    };
+    // The model could be writing in the folder.
+    if state.is_running(&conversation_id) {
+        return Err("Wait for the answer to finish, or stop it, first.".into());
+    }
+    // Commands still running there hold the folder open.
+    let terminals = state.part::<Terminals>();
+    for command in terminals.list(&conversation_id) {
+        let _ = terminals.stop(&command.id);
+    }
+    let removal = tokio::task::spawn_blocking(move || {
+        crate::chat::code::remove_worktree(&dir, &record, confirmed)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if matches!(removal, crate::chat::code::Removal::Removed { .. }) {
+        if let Some(record) = conversation.worktree.as_mut() {
+            record.removed = true;
+        }
+        store::save_conversation(&config, &conversation)?;
+    }
+    Ok(removal)
 }
 
 #[tauri::command]
