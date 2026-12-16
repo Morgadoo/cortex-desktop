@@ -67,6 +67,29 @@ These keep the code base easy to change; reviews hold changes to them.
 10. **Comments say why**, not what. Every file opens with a `//!` (Rust) or `/** */` (TypeScript)
     comment saying what it is for.
 
+## Planning a change with OpenSpec
+
+Larger changes are planned with [OpenSpec](https://openspec.dev/) before any code is written.
+A change is a folder under `openspec/changes/<name>/` holding a proposal, a design, a task list
+and the requirements it adds or alters; `openspec/specs/` holds the requirements of what is
+already built, and grows as changes are archived. Small fixes do not need one.
+
+- `openspec/config.yaml` carries the project rules every change follows.
+- `.agents/skills/` holds the OpenSpec skills for coding agents (`.claude/skills/` links to
+  them): `/openspec-explore`, `/openspec-propose`, `/openspec-apply-change`,
+  `/openspec-update-change`, `/openspec-sync-specs` and `/openspec-archive-change`.
+- `scripts/openspec.sh` runs the CLI at the pinned version with its usage statistics and update
+  check turned off. The skills call a plain `openspec` command, so put a wrapper on your `PATH`
+  that runs this script, or install the CLI yourself and set `OPENSPEC_TELEMETRY=0`.
+
+```sh
+scripts/openspec.sh list                    # changes in progress
+scripts/openspec.sh validate --all --strict # check every change and spec
+```
+
+Propose, get the proposal reviewed, implement on a branch, and archive the change once its pull
+request has merged.
+
 ## Commits and pull requests
 
 - One kind of change per commit: a move has no edits beyond paths, a reformat has nothing else.

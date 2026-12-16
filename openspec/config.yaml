@@ -1,0 +1,46 @@
+schema: spec-driven
+skillsScope: project
+
+# Constraints that an agent cannot infer by reading the code.
+context: |
+  Write every OpenSpec artifact (proposals, designs, tasks, specs) in English.
+  The interface is translated into five languages; any new or changed user-facing
+  string needs all five, and the European Portuguese text addresses the user as "tu".
+
+  Cortex Desktop ships on Linux, macOS and Windows. Designs and tasks cover all three,
+  or state which one they leave out and why.
+
+  The app is local-first and has no telemetry. A change must not add a network call
+  to anything the user did not set up, and must not move user data off the computer
+  without an explicit action by the user.
+
+  Product terms and decisions are fixed in docs/reports/VISAO-CANONICA.md (in
+  Portuguese): the four pillars are Chat, Projetos, Código and Agentes; connectors
+  are "Ligações"; knowledge outside a project lives in "Biblioteca"; model profiles
+  are Rápido, Equilibrado and Inteligente with a "Privado (no computador)" switch;
+  the roadmap phases are R0 to R12. Use these names, and say which roadmap phase a
+  change belongs to. Accepted product decisions are in docs/reports/DECISOES.md.
+
+  Simple by default: a new option is hidden behind "Mostrar opções avançadas" unless
+  the proposal argues why every user needs to see it.
+
+rules:
+  proposal:
+    - Name the roadmap phase (R0 to R12) and the report section the change comes from.
+    - State what is out of scope.
+    - List behaviour changes for people who already use the app, and how their data and settings migrate.
+  design:
+    - Respect the layer rules in docs/architecture.md (checked by scripts/check-layers.py); name the layer of each new module.
+    - State how the change is approved and sandboxed if it runs commands, reads files, or lets a model act.
+  tasks:
+    - Include tests for the change, and the translation of new strings.
+    - End with a task that runs the checks listed in CONTRIBUTING.md under "Before you push".
+
+operations:
+  apply:
+    guidance:
+      - Work on a branch; one commit per task group. Do not push or open a pull request unless asked.
+      - Do not weaken or delete an existing test to make a change pass.
+  archive:
+    guidance:
+      - Archive only after the pull request for the change has merged.
