@@ -49,7 +49,7 @@ pub struct TaskOrigin {
 
 ### D4. Deliverables: one command, drawn in the Alterações panel
 
-`code_commands.rs → chat_task_deliverables(conversation_id) -> Vec<GalleryItem>`: the gallery list kept to items whose `task.id` is the conversation's `code_task_id` (an empty list for a chat without one). In `chat/changes.ts`, when the panel knows the chat's task, the header gains a "Deliverables" button with the count; it opens a popover (`chat/deliverables.ts`) with one row per artifact (type icon, title, Open, "Copy to repository" when `copyable`). Open closes the panel and opens the artifact in the chat's side panel (`openArtifact`), as the panel is a modal over the chat.
+`code_commands.rs → chat_task_deliverables(conversation_id) -> Vec<GalleryItem>`: the gallery list kept to items whose `task.id` is the conversation's `code_task_id` (an empty list for a chat without one). In `chat/changes.ts`, when the panel knows the chat's task, a "Deliverables" button with the count shows on the line under the header, beside the pull request bar (in the header itself it crowded the panel's title out at 1440 px); it opens a popover (`chat/deliverables.ts`) with one row per artifact (type icon, title, Open, "Copy to repository" when `copyable`). Open closes the panel and opens the artifact in the chat's side panel (`openArtifact`), as the panel is a modal over the chat.
 
 ### D5. The exportable file, shared with Export
 

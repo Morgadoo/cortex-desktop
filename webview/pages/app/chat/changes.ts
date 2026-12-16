@@ -405,8 +405,9 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     return h(
       'div',
       { class: 'changes-modal' },
-      modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, deliverables.el, pullRequest, removeBtn, refresh] }),
-      prBar,
+      modalHeader(h('div', { class: 'modal-title' }, h('h2', {}, 'Changes'), title), close, { actions: [modeSwitch, layoutSwitch, pullRequest, removeBtn, refresh] }),
+      // The task's deliverables, then its pull request, on one line under the header.
+      h('div', { class: 'changes-bar' }, deliverables.el, prBar),
       bar.el,
       h('div', { class: 'changes-body' }, list, view)
     );

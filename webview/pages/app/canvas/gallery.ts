@@ -129,6 +129,7 @@ export class GalleryPage {
       return;
     }
     if (!this.items.length) {
+      this.originSelect.hidden = true;
       clear(this.chips);
       clear(this.count);
       clear(this.grid, emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.', createButton('primary')));

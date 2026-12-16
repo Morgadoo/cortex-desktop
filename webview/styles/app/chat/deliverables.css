@@ -1,6 +1,9 @@
-/* A code task's deliverables in the Changes panel's header (R3.11), and the copy dialog. */
+/* A code task's deliverables in the Changes panel, under its header (R3.11), and the copy dialog. */
+.changes-bar { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; }
+.changes-bar > .pr-bar { flex: 1 1 auto; min-width: 0; }
+.changes-bar > .deliverables-btn { margin: var(--space-2) 0 var(--space-2) 18px; }
 .deliverables-btn .tab-count { margin-left: 2px; }
-.deliverables-menu { width: min(420px, 90vw); max-height: 60vh; overflow-y: auto; padding: var(--space-1); }
+.menu.deliverables-menu { width: min(460px, 90vw); max-width: none; max-height: 60vh; overflow-y: auto; padding: var(--space-1); }
 .deliverables-head { padding: var(--space-1) var(--space-2); font-size: var(--fs-xs); }
 .deliverable-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .deliverable-open { flex: 1 1 auto; min-width: 0; }

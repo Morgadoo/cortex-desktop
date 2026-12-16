@@ -30,12 +30,12 @@
 ## 5. Strings and documents
 
 - [x] 5.1 Run `node scripts/ui-strings.mjs`; translate the new strings into pt (European, "tu"), es, fr, de, ar; `npm run check:i18n` passes
-- [ ] 5.2 Mark R3.11 in `docs/plano-de-implementacao.md` when done
+- [x] 5.2 Mark R3.11 in `docs/plano-de-implementacao.md` when done
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test HOME and a throwaway repository: in a task chat ask claude-haiku-5-5 for a Mermaid diagram; see it in the gallery with "Task X · repo" and the Origin filter; copy it into the repository; see it in Alterações; delete the artifacts made through the gallery; screenshots
+- [x] 6.1 On :99 with a fresh test HOME and a throwaway repository: in a task chat ask claude-haiku-5-5 for a Mermaid diagram; see it in the gallery with "Task X · repo" and the Origin filter; copy it into the repository; see it in Alterações; delete the artifacts made through the gallery; screenshots (done on Linux in Portuguese, with an in-memory Secret Service on a private session bus because the artifact store needs a keychain: the card read "Tarefa Login refactor · shop-api", the Origin filter listed shop-api and the task, `../outside.mmd` and `.git/hooks/pre-commit` were refused, `docs/login-architecture.mmd` was copied and the gallery opened Alterações on it as untracked, a second copy asked before replacing, the main checkout stayed clean. The screenshots showed the Deliverables button crowding the panel title, a narrow deliverables menu and the Origin filter left on an empty gallery: all fixed)
 
 ## 7. Checks
 
-- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate task-artifacts --strict`; all pass
+- [x] 7.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate task-artifacts --strict`; all pass
