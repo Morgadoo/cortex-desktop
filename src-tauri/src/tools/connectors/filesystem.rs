@@ -77,6 +77,14 @@ impl FilesystemCore {
         roots
     }
 
+    /// What a call in `scope` may reach: its roots, less the files it is kept from.
+    fn reach(&self, scope: &SessionScope) -> Reach {
+        Reach {
+            roots: self.roots_for(scope),
+            hidden: Hidden::new(&scope.hidden),
+        }
+    }
+
     fn readiness(&self, scope: &SessionScope) -> Readiness {
         if self.roots_for(scope).is_empty() {
             Readiness::blocked("Add a folder to grant access")
@@ -105,19 +113,21 @@ impl FilesystemCore {
             && !protected.open.iter().any(|dir| canonical.starts_with(dir))
     }
 
-    fn resolve_allowed_path(&self, path: &str, roots: &[Root]) -> Result<PathBuf, ToolError> {
-        self.resolve_within_roots(path, false, roots, Access::Read)
+    fn resolve_allowed_path(&self, path: &str, reach: &Reach) -> Result<PathBuf, ToolError> {
+        self.resolve_within_roots(path, false, reach, Access::Read)
     }
 
     /// `access` says whether the call writes: then only a root that allows writing will do, and
-    /// a path under a read-only one is refused as read-only rather than as outside.
+    /// a path under a read-only one is refused as read-only rather than as outside. A file the
+    /// session is kept from is refused whichever way it is named.
     fn resolve_within_roots(
         &self,
         path: &str,
         allow_missing_leaf: bool,
-        roots: &[Root],
+        reach: &Reach,
         access: Access,
     ) -> Result<PathBuf, ToolError> {
+        let roots = &reach.roots;
         let candidate = sanitize_user_path(path)?;
         let Some(first) = roots.first() else {
             return Err(ToolError::AccessDenied(
@@ -154,6 +164,18 @@ impl FilesystemCore {
                 .map_err(|e| ToolError::AccessDenied(format!("invalid path: {e}")))?
         };
 
+        if reach.hidden.covers(&resolved) || reach.hidden.covers(&canonical) {
+            return Err(ToolError::AccessDenied(format!(
+                "{} is a copy of this task's local settings, such as keys, that the app keeps \
+                 for the commands the user starts; tools may not open or list it. Do not try \
+                 another way; ask the user for any value you need",
+                resolved.file_name().map_or_else(
+                    || resolved.display().to_string(),
+                    |n| n.to_string_lossy().into_owned()
+                )
+            )));
+        }
+
         let mut read_only = false;
         for root in roots {
             let canonical_root = root
@@ -186,7 +208,8 @@ impl FilesystemCore {
         )))
     }
 
-    fn search_roots(&self, root: Option<&str>, roots: &[Root]) -> Result<Vec<PathBuf>, ToolError> {
+    fn search_roots(&self, root: Option<&str>, reach: &Reach) -> Result<Vec<PathBuf>, ToolError> {
+        let roots = &reach.roots;
         if roots.is_empty() {
             return Err(ToolError::AccessDenied(
                 "no allowed directories configured".into(),
@@ -194,7 +217,7 @@ impl FilesystemCore {
         }
 
         if let Some(sub) = root {
-            let resolved = self.resolve_allowed_path(sub, roots)?;
+            let resolved = self.resolve_allowed_path(sub, reach)?;
             if !resolved.is_dir() {
                 return Err(ToolError::InvalidInput(format!(
                     "search root is not a directory: {}",
@@ -228,6 +251,85 @@ struct Protected {
 struct Root {
     path: PathBuf,
     write: bool,
+}
+
+/// What one call may reach: its folders, and the files in them it is kept from.
+struct Reach {
+    roots: Vec<Root>,
+    hidden: Hidden,
+}
+
+/// Files a session's tools are kept from (a code task's copied `.env`, in the app's data), with
+/// what identifies each however it is named: its path, the real file it resolves to (so a link
+/// to it is known) and, on Unix, its device and inode, so a hard link to it is known too.
+#[derive(Default)]
+struct Hidden(Vec<HiddenFile>);
+
+struct HiddenFile {
+    path: PathBuf,
+    real: Option<PathBuf>,
+    id: Option<(u64, u64)>,
+}
+
+impl Hidden {
+    fn new(paths: &[PathBuf]) -> Self {
+        Self(
+            paths
+                .iter()
+                .map(|path| HiddenFile {
+                    path: path.clone(),
+                    real: path.canonicalize().ok(),
+                    id: file_id(path),
+                })
+                .collect(),
+        )
+    }
+
+    /// Whether `path` is one of the files, or leads to one.
+    fn covers(&self, path: &Path) -> bool {
+        if self.0.is_empty() {
+            return false;
+        }
+        let real = path.canonicalize().ok();
+        let id = file_id(path);
+        self.0.iter().any(|hidden| {
+            hidden.path == path
+                || real
+                    .as_ref()
+                    .is_some_and(|r| *r == hidden.path || hidden.real.as_ref() == Some(r))
+                || (id.is_some() && id == hidden.id)
+        })
+    }
+
+    /// The files' names, without their folder, for the tools' descriptions.
+    fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for name in self
+            .0
+            .iter()
+            .filter_map(|hidden| hidden.path.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+        {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+}
+
+/// A file's device and inode, following links; `None` where the platform has no stable id.
+fn file_id(path: &Path) -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        None
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -421,7 +523,9 @@ impl Connector for FilesystemConnector {
     }
 
     fn tools_in(&self, scope: &SessionScope) -> Vec<ToolDefinition> {
-        let reachable = self.core.roots_for(scope);
+        let reach = self.core.reach(scope);
+        let kept = hidden_note(&reach.hidden.names());
+        let reachable = reach.roots;
         let roots: Vec<String> = reachable
             .iter()
             .map(|root| display_root_path(&root.path))
@@ -432,7 +536,7 @@ impl Connector for FilesystemConnector {
                 name: "fs_search".into(),
                 read_only: Some(true),
                 title: Some("Search Files".into()),
-                description: fs_search_description(&roots),
+                description: fs_search_description(&roots) + &kept,
                 input_schema: json!({
                     "type": "object",
                     "properties": {
@@ -452,7 +556,7 @@ impl Connector for FilesystemConnector {
                 name: "fs_read".into(),
                 read_only: Some(true),
                 title: Some("Read File".into()),
-                description: fs_read_description(&roots),
+                description: fs_read_description(&roots) + &kept,
                 input_schema: json!({
                     "type": "object",
                     "properties": {
@@ -545,12 +649,12 @@ impl Connector for FilesystemConnector {
         input: Value,
         scope: &SessionScope,
     ) -> Result<Value, ToolError> {
-        let roots = self.core.roots_for(scope);
+        let reach = self.core.reach(scope);
         match tool_name {
-            "fs_search" => self.core.fs_search(input, &roots).await,
-            "fs_read" => self.core.fs_read(input, &roots).await,
-            "fs_write" => self.core.fs_write(input, &roots).await,
-            "fs_edit" => self.core.fs_edit(input, &roots).await,
+            "fs_search" => self.core.fs_search(input, &reach).await,
+            "fs_read" => self.core.fs_read(input, &reach).await,
+            "fs_write" => self.core.fs_write(input, &reach).await,
+            "fs_edit" => self.core.fs_edit(input, &reach).await,
             _ => Err(ToolError::UnknownTool(tool_name.into())),
         }
     }

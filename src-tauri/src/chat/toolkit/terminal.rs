@@ -63,6 +63,9 @@ pub struct CommandView {
     pub status: CommandStatus,
     pub exit_code: Option<i32>,
     pub output: String,
+    /// Started by the user with a code task's local settings (setup, Run, Tests, the Terminal
+    /// panel of a task's chat): its output is the user's, never given to the model.
+    pub private: bool,
 }
 
 struct Running {
@@ -127,12 +130,16 @@ pub(crate) fn definitions() -> Vec<ChatTool> {
 }
 
 impl Terminals {
-    /// Starts `command` in `dir` for `conversation_id`; returns its id.
+    /// Starts `command` in `dir` for `conversation_id`, with `env` added to its environment (a
+    /// code task's ports, and for the user's processes its env files' variables); returns its
+    /// id. A `private` command's output is kept from the model ([`Terminals::for_model`]).
     pub fn start(
         self: &Arc<Self>,
         conversation_id: &str,
         dir: &str,
         command: &str,
+        env: &[(String, String)],
+        private: bool,
     ) -> Result<String, ChatError> {
         let command = command.trim();
         if command.is_empty() {
@@ -159,6 +166,7 @@ impl Terminals {
         child.args(["-c", command]);
         let child = child
             .current_dir(dir)
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .env("FORCE_COLOR", "0")
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
@@ -185,6 +193,7 @@ impl Terminals {
                     status: CommandStatus::Running,
                     exit_code: None,
                     output: String::new(),
+                    private,
                 },
                 kill: Some(kill_tx),
                 pid,
@@ -276,6 +285,30 @@ impl Terminals {
         self.lock().get(id).map(|r| r.view.clone())
     }
 
+    /// A command of `conversation_id` the model may read or stop: any but one the user started
+    /// with a task's local settings, whose output (a test that prints the environment, say)
+    /// could hold its keys. The user sees it in the Terminal panel and shares what they choose.
+    pub(crate) fn for_model(
+        &self,
+        id: &str,
+        conversation_id: &str,
+    ) -> Result<CommandView, ChatError> {
+        match self.get(id) {
+            Some(view) if view.conversation_id == conversation_id && view.private => {
+                Err(ChatError::Invalid(
+                    "The user started that command with this task's local settings, such as \
+                     keys, so its output is theirs: you may not read or stop it. Ask the user \
+                     for what you need from it."
+                        .into(),
+                ))
+            }
+            Some(view) if view.conversation_id == conversation_id => Ok(view),
+            _ => Err(ChatError::Invalid(
+                "There is no background command with that id here.".into(),
+            )),
+        }
+    }
+
     /// Forgets finished commands of a conversation.
     pub(in crate::chat) fn clear_finished(&self, conversation_id: &str) {
         self.lock().retain(|_, r| {
@@ -338,6 +371,8 @@ mod tests {
                 "conv-t",
                 dir.path().to_str().unwrap(),
                 "echo hello; echo oops >&2; exit 3",
+                &[],
+                false,
             )
             .unwrap();
         let slow = terminals
@@ -345,6 +380,8 @@ mod tests {
                 "conv-t",
                 dir.path().to_str().unwrap(),
                 "sleep 98765 & while true; do echo tick; sleep 0.1; done",
+                &[],
+                false,
             )
             .unwrap();
         for _ in 0..50 {
@@ -386,7 +423,48 @@ mod tests {
         terminals.clear_finished("conv-t");
         assert!(terminals.list("conv-t").is_empty());
         assert!(terminals
-            .start("conv-t", dir.path().to_str().unwrap(), "  ")
+            .start("conv-t", dir.path().to_str().unwrap(), "  ", &[], false)
             .is_err());
+    }
+
+    /// The model reads and stops its own commands, not one the user started with a task's
+    /// local settings, nor another conversation's.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_users_private_commands_are_kept_from_the_model() {
+        if cfg!(windows) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path().to_str().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        let env = [("API_KEY".to_string(), "sekrit".to_string())];
+        let users = terminals
+            .start("conv-p", dir, "printenv API_KEY; sleep 30", &env, true)
+            .unwrap();
+        let models = terminals
+            .start("conv-p", dir, "echo mine", &[], false)
+            .unwrap();
+        for _ in 0..50 {
+            if terminals
+                .get(&users)
+                .is_some_and(|v| v.output.contains("sekrit"))
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        // The user's panel shows it all.
+        assert!(terminals.get(&users).unwrap().output.contains("sekrit"));
+        assert!(terminals.list("conv-p").iter().any(|v| v.private));
+        let refused = terminals
+            .for_model(&users, "conv-p")
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("local settings"), "{refused}");
+        assert!(!refused.contains("sekrit"));
+        assert!(terminals.for_model(&models, "conv-p").is_ok());
+        assert!(terminals.for_model(&models, "other").is_err());
+        assert!(terminals.for_model("nope", "conv-p").is_err());
+        terminals.stop(&users).unwrap();
     }
 }

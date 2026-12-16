@@ -82,3 +82,17 @@ pub(super) fn fs_edit_description(roots: &[String]) -> String {
         format_allowed_roots_block(roots)
     )
 }
+
+/// What the read and search tools say about the files a session is kept from: that they exist
+/// outside its folders, so the model neither looks for them nor keeps trying.
+pub(super) fn hidden_note(names: &[String]) -> String {
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(
+        " This task's local settings files ({}) are not in its folder: the app keeps them for the \
+         commands the user starts, and they are kept from these tools. Ask the user for any value \
+         you need from them.",
+        names.join(", ")
+    )
+}

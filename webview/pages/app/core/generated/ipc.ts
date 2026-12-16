@@ -219,7 +219,11 @@ snapshot: string | null,
 /**
  * How its last run ended, for its status between runs ([`super::resting`]).
  */
-lastRun: LastRun | null, createdAt: string, updatedAt: string, };
+lastRun: LastRun | null, 
+/**
+ * Its configuration, ports and the files copied for its processes (R3.5).
+ */
+environment: TaskEnvironment, createdAt: string, updatedAt: string, };
 
 /**
  * A task's status, as `chat_task_states` lists it and the `chat://code-task` event carries it.
@@ -535,6 +539,16 @@ ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind
 export type Permission = { who: GranteeId, can: Access, };
 
 /**
+ * A port a task holds, and the name `cortex.json` gave it.
+ */
+export type PortLease = { name: string | null, port: number, };
+
+/**
+ * A port's variable, as the task's processes see it.
+ */
+export type PortVariable = { name: string, port: number, };
+
+/**
  * What the window is told after an export.
  */
 export type PresentationExport = { 
@@ -714,7 +728,37 @@ defaultBranch: string | null,
 /**
  * `origin`'s address (else the first remote's), without any user name or password in it.
  */
-remote: string | null, addedAt: string, };
+remote: string | null, addedAt: string, 
+/**
+ * The hash of the `cortex.json` whose commands the user approved for this repository
+ * (R3.5); a changed file has another hash and asks again.
+ */
+approvedConfig: string | null, };
+
+/**
+ * A repository's `cortex.json`: how to set up, run and test it in a new worktree.
+ */
+export type RepoConfig = { 
+/**
+ * Commands run once in a new worktree, in order (`npm ci`).
+ */
+setup: Array<string>, 
+/**
+ * The ▶ Executar command (a dev server).
+ */
+run: string | null, 
+/**
+ * The Testes command.
+ */
+test: string | null, 
+/**
+ * Names of the ports the project needs: each becomes `CORTEX_PORT_<NAME>`.
+ */
+ports: Array<string>, 
+/**
+ * Env files to copy from the main checkout, relative to its root.
+ */
+env: Array<string>, };
 
 /**
  * How long to keep an artifact. There is no version cap (decision C3): retention is a policy.
@@ -812,6 +856,11 @@ export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<Sett
  * canonical vision, then the advanced ones.
  */
 export type SettingsSection = "profile" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
+
+/**
+ * Where a task's setup commands stand.
+ */
+export type SetupState = "none" | "waiting" | "started";
 
 export type Skill = { name: string, description: string, body: string, 
 /**
@@ -928,6 +977,39 @@ comments?: Array<Comment>, };
  * What a task is doing, as its badge shows it.
  */
 export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" };
+
+/**
+ * A command from `cortex.json` the user starts from the task's header.
+ */
+export type TaskCommand = "setup" | "run" | "test";
+
+/**
+ * What a task's worktree was given: its configuration as read when the worktree was made, the
+ * ports it holds and the files copied for its processes.
+ */
+export type TaskEnvironment = { config: RepoConfig | null, 
+/**
+ * What the user approves: the configuration's hash.
+ */
+configHash: string | null, 
+/**
+ * Why `cortex.json` was not used.
+ */
+problem: string | null, ports: Array<PortLease>, 
+/**
+ * Files copied for the processes and kept from the model's tools, relative to the worktree.
+ */
+hidden: Array<string>, 
+/**
+ * The app's folder holding those copies (`<local data>/task-files/<task>`).
+ */
+files: string | null, setup: SetupState, };
+
+/**
+ * A task's environment for its header: what is configured, whether the user approved it, and
+ * the variables its processes get.
+ */
+export type TaskEnvironmentView = { taskId: string, environment: TaskEnvironment, approved: boolean, variables: Array<PortVariable>, };
 
 /**
  * The user's limit on task turns running at once, in `chat/code-tasks.json`.

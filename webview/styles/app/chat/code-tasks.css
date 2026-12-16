@@ -53,3 +53,7 @@
 .code-home-quick,.code-home-agents{display:flex;flex-direction:column;gap:12px}
 .code-home-quick .greeting{font-size:var(--fs-lg);letter-spacing:0}
 .code-home-quick .folder-pick svg{width:18px;height:18px}
+/* A code task's environment: the approval dialog (chat/task-environment.ts). */
+.task-env-dialog .task-env-row{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+.task-env-commands{margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-code);font-family:var(--font-mono);font-size:var(--fs-sm);white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto}
+.term-ports{font-size:var(--fs-sm)}

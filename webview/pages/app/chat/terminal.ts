@@ -5,6 +5,7 @@ import { modal } from '../ui/overlay';
 import { button, emptyState, iconButton, modalHeader } from '../ui/ui';
 import { localSite } from './devsite';
 import { call, invoke, reported, shown } from '../core/call';
+import { loadEnvironment, portsText } from './task-environment';
 
 interface CommandView {
   id: string;
@@ -115,6 +116,11 @@ export function openTerminal(conversationId: string, folder: string) {
     });
     timer = window.setInterval(() => void render(), 1000);
     void render();
+    // A code task's ports, which its commands get as PORT and CORTEX_PORT_<NAME>.
+    const ports = h('code', { class: 'muted term-ports no-translate' });
+    void loadEnvironment(conversationId).then((v) => {
+      if (v?.variables.length) ports.textContent = portsText(v);
+    });
     const clearDone = button({
       variant: 'subtle',
       size: 'sm',
@@ -128,7 +134,7 @@ export function openTerminal(conversationId: string, folder: string) {
       'div',
       { class: 'term-modal' },
       modalHeader(
-        h('div', { class: 'modal-title' }, h('h2', {}, 'Terminal'), h('span', { class: 'muted' }, folder)),
+        h('div', { class: 'modal-title' }, h('h2', {}, 'Terminal'), h('span', { class: 'muted' }, folder), ports),
         () => {
           clearInterval(timer);
           close();

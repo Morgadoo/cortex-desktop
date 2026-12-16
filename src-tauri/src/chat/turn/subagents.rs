@@ -365,10 +365,10 @@ async fn run_one(
     c.title = task.title.clone();
     c.agent_id = agent.map(|a| a.id.clone());
     // A worker works on its parent chat's folders, and no others: its scope is worked out from
-    // them as the parent's is.
+    // them as the parent's is, with its code task's rules (the files its tools are kept from).
     if let Ok(parent) = store::load_conversation(config_dir, conversation_id) {
-        c.workdir = parent.workdir;
-        c.folders = parent.folders;
+        (c.workdir, c.folders, c.code_task_id) =
+            (parent.workdir, parent.folders, parent.code_task_id);
     }
     if let Err(e) = store::save_conversation(config_dir, &c) {
         return finish(Report {

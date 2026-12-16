@@ -7,6 +7,8 @@ import { closePanel, setPanelHost } from '../canvas/side-panel';
 import { escapeHtml } from '../core/format';
 import { loadChanges, openChanges, openFiles, openDebug } from './changes';
 import { openTerminal } from './terminal';
+import { environmentItems, loadEnvironment } from './task-environment';
+import type { TaskEnvironmentView } from '../core/generated/ipc';
 import { call, invoke, shown } from '../core/call';
 import { followUpRow } from './turn-end';
 import { conversationMenu } from './conversation-menu';
@@ -51,10 +53,12 @@ export class ChatView {
   private stickyTarget: HTMLElement | null = null;
   private planPanel = h('aside', { class: 'plan-panel' });
   private sidePanel = h('aside', { class: 'side-panel' });
-  /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu; none yet. */
+  /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu. */
   private runItems: HTMLElement[] = [];
   /** Files changed in the session's folder: undefined until asked, null while asking, -1 without git. */
   private changeCount: number | null | undefined = undefined;
+  /** The chat's code task environment (R3.5): undefined until asked, null when it is no task's. */
+  private environment: TaskEnvironmentView | null | undefined = undefined;
   private stickToBottom = true;
   /** The streaming reply's view, kept across frames so only what changed is redrawn. */
   private liveView: LiveTurnView | null = null;
@@ -167,6 +171,7 @@ export class ChatView {
 
   renderTranscript() {
     this.changeCount = undefined;
+    this.environment = undefined;
     const c = this.conversation;
     if (!c) return;
     // A message just sent counts as answered: its turn is about to start.
@@ -392,6 +397,13 @@ export class ChatView {
         .catch(() => (this.changeCount = -1))
         .then(() => this.renderHeader());
     }
+    if (this.environment === undefined) {
+      this.environment = null;
+      void loadEnvironment(this.id).then((v) => {
+        this.environment = v;
+        if (v) this.renderHeader();
+      });
+    }
     const { bar, menu } = codeHeader(showAdvanced.get(), this.changeCount !== -1);
     const more = h('button', { class: 'icon-btn', title: 'More', 'aria-haspopup': 'menu' }, icon('more', 18));
     const item = (ic: string, label: string, run: () => void) =>
@@ -410,6 +422,14 @@ export class ChatView {
         h('span', {}, label)
       );
     let close = () => {};
+    this.runItems = this.environment
+      ? environmentItems(this.id, this.environment, item, () => {
+          // Started: follow it in the Terminal panel, and show what changed (Preparar goes).
+          this.environment = undefined;
+          this.renderHeader();
+          openTerminal(this.id, labels.folder);
+        })
+      : [];
     more.addEventListener('click', () => {
       const entries = menu.flatMap((id): HTMLElement[] => {
         switch (id) {

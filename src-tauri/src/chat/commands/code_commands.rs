@@ -98,25 +98,88 @@ pub(crate) fn chat_repo_remove(app: AppHandle, repo_id: String) -> Result<(), St
     crate::chat::code::remove_repo(&config_dir(&app)?, &repo_id).map_err(String::from)
 }
 
-/// Creates a code task: its branch, its worktree in the app's own folder, and its conversation,
-/// which gets the worktree as its Code folder. The page names only the repository and a title.
+/// Creates a code task: its branch, its worktree in the app's own folder with its environment
+/// (`cortex.json`, copied files, ports), and its conversation, which gets the worktree as its
+/// Code folder. The page names only the repository and a title. When the user already approved
+/// the repository's commands, the setup starts in the task's terminal.
 #[tauri::command]
 pub(crate) async fn chat_task_create(
     app: AppHandle,
+    state: State<'_, ChatState>,
     repo_id: String,
     title: String,
 ) -> Result<crate::chat::code::CodeTask, String> {
     let config = config_dir(&app)?;
     let worktrees = crate::settings::worktrees_dir(&app)?;
     let code_folders = crate::settings::code_folders(&app);
+    let made = config.clone();
     let task = tokio::task::spawn_blocking(move || {
-        crate::chat::code::create_task(&config, &worktrees, &code_folders, &repo_id, &title)
+        crate::chat::code::create_task(&made, &worktrees, &code_folders, &repo_id, &title)
     })
     .await
     .map_err(|e| e.to_string())?
     .map_err(String::from)?;
     crate::chat::task_slots::announce(&app, &task);
-    Ok(task)
+    let chat = &task.conversations[0];
+    let ready =
+        crate::chat::code::environment_view(&config, &store::load_conversation(&config, chat)?)
+            .is_some_and(|v| {
+                v.approved && v.environment.setup == crate::chat::code::SetupState::Waiting
+            });
+    if ready {
+        let started = crate::chat::code::start_task_command(
+            &config,
+            &state.part::<Terminals>(),
+            chat,
+            crate::chat::code::TaskCommand::Setup,
+        );
+        if let Err(e) = started {
+            log::warn!("starting a new task's setup: {e}");
+        }
+    }
+    Ok(crate::chat::code::load_task(&config, &task.id).unwrap_or(task))
+}
+
+/// A code task chat's environment for its header: configuration, approval, ports and the files
+/// kept from the model. `None` for any other chat.
+#[tauri::command]
+pub(crate) fn chat_task_environment(
+    app: AppHandle,
+    conversation_id: String,
+) -> Result<Option<crate::chat::code::TaskEnvironmentView>, String> {
+    let config = config_dir(&app)?;
+    let conversation = store::load_conversation(&config, &conversation_id)?;
+    Ok(crate::chat::code::environment_view(&config, &conversation))
+}
+
+/// Approves the repository's `cortex.json` commands, as the user was shown them (by their hash).
+#[tauri::command]
+pub(crate) fn chat_task_approve(
+    app: AppHandle,
+    task_id: String,
+    config_hash: String,
+) -> Result<(), String> {
+    crate::chat::code::approve_environment(&config_dir(&app)?, &task_id, &config_hash)
+        .map_err(String::from)
+}
+
+/// Starts a task's setup, run or test command in its terminal, with its ports; returns the
+/// terminal command's id. Refused until the user approved the repository's commands. Async so
+/// it runs on the runtime, which spawning the process needs.
+#[tauri::command]
+pub(crate) async fn chat_task_command(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    command: crate::chat::code::TaskCommand,
+) -> Result<String, String> {
+    crate::chat::code::start_task_command(
+        &config_dir(&app)?,
+        &state.part::<Terminals>(),
+        &conversation_id,
+        command,
+    )
+    .map_err(String::from)
 }
 
 /// The code tasks of one repository, or of all, newest first.
@@ -173,9 +236,10 @@ pub(crate) async fn chat_task_restore(
     task_id: String,
 ) -> Result<crate::chat::code::CodeTask, String> {
     let config = config_dir(&app)?;
+    let worktrees = crate::settings::worktrees_dir(&app)?;
     let code_folders = crate::settings::code_folders(&app);
     let task = tokio::task::spawn_blocking(move || {
-        crate::chat::code::restore_task(&config, &code_folders, &task_id)
+        crate::chat::code::restore_task(&config, &worktrees, &code_folders, &task_id)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -326,7 +390,9 @@ pub fn chat_terminal_list(
     state.part::<Terminals>().list(&conversation_id)
 }
 
-/// Starts a background command the user typed in the Terminal panel.
+/// Starts a background command the user typed in the Terminal panel, with the ports and the
+/// env files' variables of the chat's code task; in a task's chat its output is kept from the
+/// model, since it may hold them.
 #[tauri::command]
 pub async fn chat_terminal_start(
     app: AppHandle,
@@ -334,13 +400,15 @@ pub async fn chat_terminal_start(
     conversation_id: String,
     command: String,
 ) -> Result<String, String> {
-    let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
+    let config = config_dir(&app)?;
+    let conversation = store::load_conversation(&config, &conversation_id)?;
+    let env = crate::chat::code::user_env(&config, &conversation);
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
     state
         .part::<Terminals>()
-        .start(&conversation_id, &dir, &command)
+        .start(&conversation_id, &dir, &command, &env, !env.is_empty())
         .map_err(String::from)
 }
 

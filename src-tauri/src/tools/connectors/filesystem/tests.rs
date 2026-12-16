@@ -475,9 +475,9 @@ async fn writing_is_denied_when_write_access_is_disabled() {
 }
 
 impl FilesystemCore {
-    /// The roots a call outside any session reaches.
-    fn global(&self) -> Vec<Root> {
-        self.roots_for(&SessionScope::global())
+    /// What a call outside any session reaches.
+    fn global(&self) -> Reach {
+        self.reach(&SessionScope::global())
     }
 }
 
@@ -795,4 +795,41 @@ async fn a_task_worktree_inside_the_app_data_is_open_to_its_chat() {
             "{through:?}"
         );
     }
+}
+
+/// A task's copied `.env` lives in the app's `task-files`, beside the open `worktrees` folder:
+/// a chat with no deny list whose shared folder holds the whole data folder still cannot read
+/// it, directly or by a link made in a worktree, and does not find it in a search by content.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_copied_env_stays_in_the_app_data_for_every_chat() {
+    let dir = tempdir().unwrap();
+    let data = dir.path().canonicalize().unwrap().join("cortex-data");
+    let tree = data.join("worktrees").join("app-1234abcd").join("fix-it");
+    let copies = data.join("task-files").join("task-1");
+    std::fs::create_dir_all(&tree).unwrap();
+    std::fs::create_dir_all(&copies).unwrap();
+    std::fs::write(copies.join(".env"), "KEY=sekrit").unwrap();
+    std::os::unix::fs::symlink(copies.join(".env"), tree.join(".env")).unwrap();
+    let connector = FilesystemConnector::with_protected(
+        vec![data.clone()],
+        vec![data.clone()],
+        vec![data.join("worktrees")],
+        false,
+    );
+    for path in [tree.join(".env"), copies.join(".env")] {
+        let read = connector
+            .invoke_in("fs_read", json!({ "path": path }), &SessionScope::global())
+            .await;
+        assert!(matches!(read, Err(ToolError::AccessDenied(_))), "{read:?}");
+    }
+    let found = connector
+        .invoke_in(
+            "fs_search",
+            json!({ "query": "sekrit", "mode": "content" }),
+            &SessionScope::global(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(found["count"], 0, "{found}");
 }

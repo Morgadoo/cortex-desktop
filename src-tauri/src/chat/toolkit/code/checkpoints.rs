@@ -179,6 +179,17 @@ pub(super) fn capture(dir: &Path) -> Result<String, ChatError> {
     let real = git_dir(dir)?.join("index");
     if real.is_file() {
         std::fs::copy(&real, &index.0).map_err(ChatError::internal)?;
+        // Keep the index's own time: git rehashes an entry written in the same second as the
+        // index ("racily clean"), and a copy stamped now would let a same-size edit made in
+        // that second pass as unchanged.
+        let written = std::fs::metadata(&real)
+            .and_then(|m| m.modified())
+            .map_err(ChatError::internal)?;
+        std::fs::File::options()
+            .write(true)
+            .open(&index.0)
+            .and_then(|f| f.set_modified(written))
+            .map_err(ChatError::internal)?;
     } else if head(dir).is_some() {
         run(dir, &["read-tree", "HEAD"], &env)?;
     }
