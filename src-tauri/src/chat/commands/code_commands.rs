@@ -109,12 +109,14 @@ pub(crate) async fn chat_task_create(
     let config = config_dir(&app)?;
     let worktrees = crate::settings::worktrees_dir(&app)?;
     let code_folders = crate::settings::code_folders(&app);
-    tokio::task::spawn_blocking(move || {
+    let task = tokio::task::spawn_blocking(move || {
         crate::chat::code::create_task(&config, &worktrees, &code_folders, &repo_id, &title)
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(String::from)
+    .map_err(String::from)?;
+    crate::chat::task_slots::announce(&app, &task);
+    Ok(task)
 }
 
 /// The code tasks of one repository, or of all, newest first.
@@ -151,12 +153,16 @@ pub(crate) async fn chat_task_archive(
             let _ = terminals.stop(&command.id);
         }
     }
-    tokio::task::spawn_blocking(move || {
+    let removal = tokio::task::spawn_blocking(move || {
         crate::chat::code::archive_task(&config, &task_id, confirmed)
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(String::from)
+    .map_err(String::from)?;
+    if let Ok(task) = crate::chat::code::load_task(&config_dir(&app)?, &task.id) {
+        crate::chat::task_slots::announce(&app, &task);
+    }
+    Ok(removal)
 }
 
 /// Restores an archived code task: its worktree again from its branch, with the uncommitted
@@ -168,12 +174,40 @@ pub(crate) async fn chat_task_restore(
 ) -> Result<crate::chat::code::CodeTask, String> {
     let config = config_dir(&app)?;
     let code_folders = crate::settings::code_folders(&app);
-    tokio::task::spawn_blocking(move || {
+    let task = tokio::task::spawn_blocking(move || {
         crate::chat::code::restore_task(&config, &code_folders, &task_id)
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(String::from)
+    .map_err(String::from)?;
+    crate::chat::task_slots::announce(&app, &task);
+    Ok(task)
+}
+
+/// Every code task's status (queued, working, needs you, to review, inactive, archived), for a
+/// window that opens; changes arrive on `chat://code-task`.
+#[tauri::command]
+pub(crate) fn chat_task_states(app: AppHandle) -> Vec<crate::chat::code::CodeTaskStatus> {
+    crate::chat::task_slots::statuses(&app)
+}
+
+/// The limit on code tasks running at once.
+#[tauri::command]
+pub(crate) fn chat_task_settings(
+    app: AppHandle,
+) -> Result<crate::chat::code::TaskSettings, String> {
+    Ok(crate::chat::code::load_settings(&config_dir(&app)?))
+}
+
+/// Saves the limit on code tasks running at once; a higher limit starts queued turns at once.
+#[tauri::command]
+pub(crate) fn chat_task_set_settings(
+    app: AppHandle,
+    settings: crate::chat::code::TaskSettings,
+) -> Result<crate::chat::code::TaskSettings, String> {
+    let saved = crate::chat::code::save_settings(&config_dir(&app)?, settings)?;
+    crate::chat::task_slots::pump(&app);
+    Ok(saved)
 }
 
 /// The restore points of a chat's code task, newest first.

@@ -60,11 +60,22 @@ pub trait Host: Send + Sync {
 /// The desktop app.
 pub struct TauriHost {
     app: AppHandle,
+    /// The conversation whose turn this host runs, when it runs one: its approvals and events
+    /// move its code task's status (`task_slots`).
+    turn: Option<String>,
 }
 
 impl TauriHost {
     pub fn new(app: AppHandle) -> Self {
-        Self { app }
+        Self { app, turn: None }
+    }
+
+    /// The host of the turn of `conversation`.
+    pub fn for_turn(app: AppHandle, conversation: &str) -> Self {
+        Self {
+            app,
+            turn: Some(conversation.to_string()),
+        }
     }
 }
 
@@ -75,6 +86,7 @@ impl Host for TauriHost {
     }
 
     fn emit(&self, event: ChatEvent) {
+        crate::chat::task_slots::observe(&self.app, &event);
         crate::chat::engine::emit(&self.app, event);
     }
 
@@ -100,7 +112,17 @@ impl Host for TauriHost {
         input: &Value,
         reason: Option<&str>,
     ) -> ApprovalDecision {
-        crate::chat::tools::request_approval_because(&self.app, tool, input, reason).await
+        // The card names no chat, so the task waiting is told here.
+        let waiting = |why| {
+            if let Some(id) = &self.turn {
+                crate::chat::task_slots::waiting(&self.app, id, why);
+            }
+        };
+        waiting(Some(crate::chat::code::Waiting::Approval));
+        let decision =
+            crate::chat::tools::request_approval_because(&self.app, tool, input, reason).await;
+        waiting(None);
+        decision
     }
 
     fn notify(&self, title: &str, body: &str) {

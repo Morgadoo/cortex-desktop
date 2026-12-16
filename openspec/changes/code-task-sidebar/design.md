@@ -31,12 +31,12 @@ pub enum TaskActivity {
     Idle,                       // Inativa
     Archived,                   // Arquivada
 }
-pub struct TaskStatus { pub task_id: String, pub activity: TaskActivity }
+pub struct CodeTaskStatus { pub task_id: String, pub activity: TaskActivity }
 pub enum RunEnd { Changes, NoChanges, Failed }
 pub struct LastRun { pub end: RunEnd, pub at: DateTime<Utc> }
 ```
 
-All exported with ts-rs. `CodeTask` gains `last_run: Option<LastRun>` (`lastRun`), written when a task's turn ends.
+All exported with ts-rs (`CodeTaskStatus`, because `TaskStatus` is already the scheduled tasks' type in `ipc.ts`). `CodeTask` gains `last_run: Option<LastRun>` (`lastRun`), written when a task's turn ends.
 
 A task's status is its **live** state while one of its turns is queued or running, else its **resting** state:
 
@@ -86,7 +86,7 @@ The `Runs<Pending>` (with `Pending = (TurnRequest, cancel receiver)`) lives in `
 
 The queue is in memory: like a running turn, a queued one does not outlive the app (the message was not saved yet; the page keeps it as typed text only until it reloads). The limit is read at each admission and end, so a lower limit lets running turns finish and starts nothing until there is room; a higher one starts queued turns at once (`chat_task_set_settings` pumps).
 
-Events: `chat://code-task` with a `TaskStatus`, emitted on every change of a task's status: admitted (running or queued), a position moving, a signal that changes the status, the turn's end with its resting status, a queued turn withdrawn, and archive, restore and create (`task_slots::announce`).
+Events: `chat://code-task` with a `CodeTaskStatus`, emitted on every change of a task's status: admitted (running or queued), a position moving, a signal that changes the status, the turn's end with its resting status, a queued turn withdrawn, and archive, restore and create (`task_slots::announce`).
 
 ### D5. The setting
 
@@ -96,14 +96,14 @@ Schema: `code-tasks-at-once`, section Tools and access, **advanced**, label "Cod
 
 ### D6. Commands
 
-New, in `commands/code_commands.rs`, thin, `pub(crate)`: `chat_task_states() -> Vec<TaskStatus>` (every task's status, for a window that opens or reloads), `chat_task_settings()`, `chat_task_set_settings(settings)`. Changed: `chat_send` and `chat_cancel` (D4); `chat_task_create`, `chat_task_archive`, `chat_task_restore` announce the new status. Run `python3 scripts/generate-commands.py` (they join the code commands' permission, main window only) and `LC_ALL=C bash scripts/generate-types.sh`.
+New, in `commands/code_commands.rs`, thin, `pub(crate)`: `chat_task_states() -> Vec<CodeTaskStatus>` (every task's status, for a window that opens or reloads), `chat_task_settings()`, `chat_task_set_settings(settings)`. Changed: `chat_send` and `chat_cancel` (D4); `chat_task_create`, `chat_task_archive`, `chat_task_restore` announce the new status. Run `python3 scripts/generate-commands.py` (they join the code commands' permission, main window only) and `LC_ALL=C bash scripts/generate-types.sh`.
 
 Sandboxing: nothing here runs a command for the model or grants access. The only git calls are the two read-only ones of D1, with fixed arguments, in the task's worktree (a folder from the task's record).
 
 ### D7. The page
 
 - `core/state.ts`: `repos`, `codeTasks` and `taskStatus` (task id → `TaskActivity`).
-- New `shell/code-list.ts` (shell layer of the page):
+- New `chat/code-status.ts` (what the sidebar and the Code home share, and what is tested without a window; `chat/` cannot import `shell/`) and new `shell/code-list.ts` (the drawing):
   - `loadCodeTasks()`: `chat_repo_list`, `chat_task_list`, `chat_task_states` into the state; called at start, after the conversations change, and by the Code home's list after each action.
   - pure `groupCodeList(repos, tasks, conversations)`: one group per repository, in the order added, with its active tasks (newest first) and its archived ones; and the loose Code chats (working folder, not archived, no project or agent, and no known task), as the list had them.
   - pure `activityOf(task, statuses)` (the status received, else the task's own resting state) and `badge(activity)` (label, tooltip, CSS class).

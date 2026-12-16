@@ -1,0 +1,312 @@
+//! Task statuses from turn events, the queue and its limit, and the resting status.
+
+use super::*;
+use std::process::Command;
+
+fn started(id: &str) -> ChatEvent {
+    ChatEvent::Started {
+        conversation_id: id.into(),
+    }
+}
+
+fn question(id: &str) -> ChatEvent {
+    ChatEvent::Question {
+        conversation_id: id.into(),
+        call_id: "q".into(),
+        question: "Which?".into(),
+        options: vec![],
+    }
+}
+
+fn tool_end(id: &str) -> ChatEvent {
+    ChatEvent::ToolEnd {
+        conversation_id: id.into(),
+        call_id: "q".into(),
+        output: "A".into(),
+        is_error: false,
+    }
+}
+
+fn error(id: &str) -> ChatEvent {
+    ChatEvent::Error {
+        conversation_id: id.into(),
+        message: "boom".into(),
+    }
+}
+
+fn text(id: &str) -> ChatEvent {
+    ChatEvent::Text {
+        conversation_id: id.into(),
+        text: "hi".into(),
+    }
+}
+
+/// Feeds `event` to the runs as the turn layer does; returns the task whose status changed.
+fn feed(runs: &mut Runs<()>, event: &ChatEvent) -> Option<String> {
+    signal(event).and_then(|(conversation, s)| runs.observe(conversation, s))
+}
+
+fn task(state: TaskState, last_run: Option<RunEnd>) -> CodeTask {
+    let now = Utc::now();
+    CodeTask {
+        id: "t".into(),
+        repo_id: "r".into(),
+        title: "T".into(),
+        branch: "cortex/t".into(),
+        base_branch: None,
+        base_commit: "abc".into(),
+        worktree: "/nowhere".into(),
+        state,
+        conversations: vec!["c".into()],
+        snapshot: None,
+        last_run: last_run.map(|end| LastRun { end, at: now }),
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+#[test]
+fn a_turns_events_make_its_status() {
+    let mut runs: Runs<()> = Runs::default();
+    assert_eq!(runs.admit("c", "t", 3, ()), Some(()));
+    assert_eq!(runs.live("t"), Some(TaskActivity::Running));
+    // Streaming text changes nothing, and costs no lookup.
+    assert_eq!(signal(&text("c")), None);
+    assert_eq!(feed(&mut runs, &started("c")), None);
+    // A question makes it need the user; its answer (the tool's end) makes it run again.
+    assert_eq!(feed(&mut runs, &question("c")), Some("t".into()));
+    assert_eq!(
+        runs.live("t"),
+        Some(TaskActivity::NeedsYou {
+            reason: Waiting::Question
+        })
+    );
+    assert_eq!(feed(&mut runs, &tool_end("c")), Some("t".into()));
+    assert_eq!(runs.live("t"), Some(TaskActivity::Running));
+    // An approval, reported by the turn's host.
+    assert_eq!(
+        runs.observe("c", Signal::Waiting(Waiting::Approval)),
+        Some("t".into())
+    );
+    assert_eq!(
+        runs.live("t"),
+        Some(TaskActivity::NeedsYou {
+            reason: Waiting::Approval
+        })
+    );
+    assert_eq!(runs.observe("c", Signal::Resumed), Some("t".into()));
+    // A tool ending while nothing waits is no change.
+    assert_eq!(feed(&mut runs, &tool_end("c")), None);
+    // An error shows when the turn ends.
+    assert_eq!(feed(&mut runs, &error("c")), None);
+    let (ended, next) = runs.end("c", 3);
+    assert_eq!(
+        ended,
+        Some(Ended {
+            task: "t".into(),
+            failed: true
+        })
+    );
+    assert!(next.is_empty());
+    assert_eq!(runs.live("t"), None);
+    // Events of a chat that is not a task turn are ignored.
+    assert_eq!(feed(&mut runs, &question("other")), None);
+}
+
+#[test]
+fn the_limit_is_kept_and_the_queue_is_first_in_first_out() {
+    let mut runs: Runs<&str> = Runs::default();
+    assert_eq!(runs.admit("a", "ta", 1, "a"), Some("a"));
+    assert_eq!(runs.admit("b", "tb", 1, "b"), None);
+    assert_eq!(runs.admit("c", "tc", 1, "c"), None);
+    assert_eq!(runs.live("tb"), Some(TaskActivity::Queued { position: 1 }));
+    assert_eq!(runs.live("tc"), Some(TaskActivity::Queued { position: 2 }));
+    assert_eq!(runs.queued(), ["tb", "tc"]);
+
+    // The running one finishes: the first queued starts, the other moves up.
+    let (ended, next) = runs.end("a", 1);
+    assert_eq!(ended.map(|e| e.task), Some("ta".into()));
+    assert_eq!(next.len(), 1);
+    assert_eq!((next[0].task.as_str(), next[0].item), ("tb", "b"));
+    assert_eq!(runs.live("tb"), Some(TaskActivity::Running));
+    assert_eq!(runs.live("tc"), Some(TaskActivity::Queued { position: 1 }));
+
+    // While one is queued, a new turn goes behind it even if a slot looks free.
+    let (_, next) = runs.end("b", 1);
+    assert_eq!(next[0].item, "c");
+    assert_eq!(runs.admit("d", "td", 2, "d"), Some("d"));
+    assert_eq!(runs.admit("e", "te", 2, "e"), None);
+    assert_eq!(runs.admit("f", "tf", 2, "f"), None);
+    assert_eq!(runs.live("te"), Some(TaskActivity::Queued { position: 1 }));
+}
+
+#[test]
+fn a_slot_frees_on_fail_and_cancel_and_a_queued_turn_can_leave() {
+    let mut runs: Runs<u8> = Runs::default();
+    runs.admit("a", "ta", 1, 1);
+    runs.admit("b", "tb", 1, 2);
+    runs.admit("c", "tc", 1, 3);
+    runs.admit("d", "td", 1, 4);
+    // A queued turn cancelled leaves the queue; those behind it move up.
+    assert_eq!(runs.withdraw("b"), Some(("tb".into(), 2)));
+    assert_eq!(runs.withdraw("b"), None);
+    assert_eq!(runs.live("tb"), None);
+    assert_eq!(runs.live("tc"), Some(TaskActivity::Queued { position: 1 }));
+    assert_eq!(runs.live("td"), Some(TaskActivity::Queued { position: 2 }));
+    // A failed turn frees its slot like any other end.
+    runs.observe("a", Signal::Failed);
+    let (ended, next) = runs.end("a", 1);
+    assert!(ended.unwrap().failed);
+    assert_eq!(next[0].item, 3);
+    // So does a cancelled one (its turn returns too).
+    let (_, next) = runs.end("c", 1);
+    assert_eq!(next[0].item, 4);
+    // Ending a turn that is not there changes nothing.
+    assert_eq!(runs.end("zz", 1).0, None);
+}
+
+#[test]
+fn raising_the_limit_starts_queued_turns_and_lowering_it_starts_none() {
+    let mut runs: Runs<u8> = Runs::default();
+    runs.admit("a", "ta", 1, 1);
+    runs.admit("b", "tb", 1, 2);
+    runs.admit("c", "tc", 1, 3);
+    let started = runs.pump(2);
+    assert_eq!(started.iter().map(|s| s.item).collect::<Vec<_>>(), [2]);
+    assert!(runs.pump(2).is_empty());
+    // Lowered to one with two running: the first to end frees nothing for the queue.
+    let (_, next) = runs.end("a", 1);
+    assert!(next.is_empty());
+    let (_, next) = runs.end("b", 1);
+    assert_eq!(next[0].item, 3);
+}
+
+#[test]
+fn a_task_with_two_busy_chats_shows_the_most_urgent() {
+    let mut runs: Runs<()> = Runs::default();
+    runs.admit("c1", "t", 3, ());
+    runs.admit("c2", "t", 3, ());
+    runs.observe("c2", Signal::Waiting(Waiting::Approval));
+    assert_eq!(
+        runs.live("t"),
+        Some(TaskActivity::NeedsYou {
+            reason: Waiting::Approval
+        })
+    );
+    runs.end("c2", 3);
+    assert_eq!(runs.live("t"), Some(TaskActivity::Running));
+}
+
+#[test]
+fn the_resting_status_follows_the_last_run() {
+    assert_eq!(resting(&task(TaskState::Active, None)), TaskActivity::Idle);
+    assert_eq!(
+        resting(&task(TaskState::Active, Some(RunEnd::Changes))),
+        TaskActivity::ToReview
+    );
+    assert_eq!(
+        resting(&task(TaskState::Active, Some(RunEnd::NoChanges))),
+        TaskActivity::Idle
+    );
+    assert_eq!(
+        resting(&task(TaskState::Active, Some(RunEnd::Failed))),
+        TaskActivity::NeedsYou {
+            reason: Waiting::Failed
+        }
+    );
+    assert_eq!(
+        resting(&task(TaskState::Archived, Some(RunEnd::Changes))),
+        TaskActivity::Archived
+    );
+    // A live turn wins over the resting status.
+    let mut runs: Runs<()> = Runs::default();
+    let t = task(TaskState::Active, Some(RunEnd::Changes));
+    assert_eq!(status_of(&runs, &t).activity, TaskActivity::ToReview);
+    runs.admit("c", "t", 1, ());
+    assert_eq!(status_of(&runs, &t).activity, TaskActivity::Running);
+}
+
+#[test]
+fn statuses_keep_their_wire_shape() {
+    let status = CodeTaskStatus {
+        task_id: "t".into(),
+        activity: TaskActivity::Queued { position: 2 },
+    };
+    assert_eq!(
+        serde_json::to_value(&status).unwrap(),
+        serde_json::json!({"taskId": "t", "activity": {"kind": "queued", "position": 2}})
+    );
+    assert_eq!(
+        serde_json::to_value(TaskActivity::NeedsYou {
+            reason: Waiting::Approval
+        })
+        .unwrap(),
+        serde_json::json!({"kind": "needsYou", "reason": "approval"})
+    );
+    // A task saved before `lastRun` existed still reads.
+    let mut value = serde_json::to_value(task(TaskState::Active, None)).unwrap();
+    value.as_object_mut().unwrap().remove("lastRun");
+    let read: CodeTask = serde_json::from_value(value).unwrap();
+    assert_eq!(read.last_run, None);
+}
+
+#[test]
+fn the_limit_is_kept_in_its_range() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(load_settings(dir.path()).max_running, 3);
+    assert_eq!(
+        save_settings(dir.path(), TaskSettings { max_running: 0 })
+            .unwrap()
+            .max_running,
+        1
+    );
+    assert_eq!(
+        save_settings(dir.path(), TaskSettings { max_running: 50 })
+            .unwrap()
+            .max_running,
+        10
+    );
+    assert_eq!(load_settings(dir.path()).max_running, 10);
+}
+
+#[test]
+fn work_to_review_is_uncommitted_changes_or_commits_since_the_base() {
+    if Command::new("git").arg("--version").output().is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let git_ok = |args: &[&str]| {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    git_ok(&["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join("a.txt"), "a").unwrap();
+    git_ok(&["add", "."]);
+    git_ok(&["commit", "-qm", "one"]);
+    let base = git(repo, &["rev-parse", "HEAD"])
+        .unwrap()
+        .trim()
+        .to_string();
+    let mut t = task(TaskState::Active, None);
+    t.worktree = repo.to_string_lossy().into_owned();
+    t.base_commit = base.clone();
+    assert!(!has_work(repo, &base));
+    assert_eq!(run_end(false, &t), RunEnd::NoChanges);
+    std::fs::write(repo.join("b.txt"), "new").unwrap();
+    assert!(has_work(repo, &base), "an untracked file");
+    assert_eq!(run_end(false, &t), RunEnd::Changes);
+    assert_eq!(run_end(true, &t), RunEnd::Failed);
+    git_ok(&["add", "."]);
+    git_ok(&["commit", "-qm", "two"]);
+    assert!(has_work(repo, &base), "a commit since the base");
+}
