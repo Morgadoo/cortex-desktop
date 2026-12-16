@@ -12,10 +12,10 @@
 
 ## 3. "I'm a programmer" in Settings
 
-- [ ] 3.1 `src-tauri/src/settings/schema.rs`: setting `i-m-a-programmer` in Profile, advanced, switch off by default; regenerate `core/generated/settings.ts` (`LC_ALL=C bash scripts/generate-types.sh`)
-- [ ] 3.2 `settings/profile.ts`: its card, bound to `programmer`, calling `changed()`; `core/prefs.ts` comment updated (design D4)
-- [ ] 3.3 `settings/schema.test.ts`: the declared default matches `programmer.get()` with nothing stored; the Rust schema tests still pass with fifteen basic settings
-- [ ] 3.4 Run `node scripts/ui-strings.mjs` and `npm run check:i18n` (no new strings expected; translate any that appear in five languages)
+- [x] 3.1 `src-tauri/src/settings/schema.rs`: setting `i-m-a-programmer` in Profile, advanced, switch off by default; regenerate `core/generated/settings.ts` (`LC_ALL=C bash scripts/generate-types.sh`)
+- [x] 3.2 `settings/profile.ts`: its card, bound to `programmer`, calling `changed()`; `core/prefs.ts` comment updated (design D4)
+- [x] 3.3 `settings/schema.test.ts`: the declared default matches `programmer.get()` with nothing stored; the Rust schema tests still pass with fifteen basic settings
+- [x] 3.4 Run `node scripts/ui-strings.mjs` and `npm run check:i18n` (no new strings expected; translate any that appear in five languages)
 
 ## 4. Verification in the app
 

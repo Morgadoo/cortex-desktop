@@ -9,6 +9,7 @@ import { confirmDialog, modal, toast } from '../ui/overlay';
 import { clockHour12 } from '../core/clock';
 import { fileSize } from '../core/format';
 import { changed, state } from '../core/state';
+import { programmer } from '../core/prefs';
 import { button, card, modalHeader } from '../ui/ui';
 import { uploadsCard } from '../chat/uploads';
 import { sharedLinksCard } from '../canvas/share';
@@ -375,7 +376,23 @@ export const profileCards = {
   'shared-links': sharedLinksCard,
   'activity-log': activityLogCard,
   'import-coding-sessions': importSessionsCard,
+  'i-m-a-programmer': programmerRow,
 } satisfies Cards;
+
+/**
+ * "I'm a programmer" again after the welcome (R2.7): the same stored preference. The sidebar and
+ * Ctrl+K show Code at once (`changed()` redraws them).
+ */
+function programmerRow(): HTMLElement {
+  return row(
+    'I’m a programmer',
+    'Shows Code in the sidebar, for repositories and coding tasks.',
+    switchInput(programmer.get(), (v) => {
+      programmer.set(v);
+      changed();
+    })
+  );
+}
 
 /**
  * Sync between devices (Osaurus): conversations, agents, knowledge, memories, projects, canvases

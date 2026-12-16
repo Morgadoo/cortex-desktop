@@ -5,7 +5,7 @@ import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault 
 import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
-import { showAdvanced } from '../core/prefs';
+import { programmer, showAdvanced } from '../core/prefs';
 import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
@@ -122,4 +122,7 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   // Off on a new install (the canonical vision).
   assert.equal(declared('show-advanced-options'), showAdvanced.get());
   assert.equal(showAdvanced.get(), false);
+  // The welcome's switch, offered again in Profile (R2.7): off until the user says so.
+  assert.equal(declared('i-m-a-programmer'), programmer.get());
+  assert.equal(programmer.get(), false);
 });

@@ -2807,5 +2807,6 @@
  "Tell the assistant your name, the tone you prefer and anything it should always do.": "أخبر المساعد باسمك، والنبرة التي تفضلها، وما يجب أن يفعله دائمًا.",
  "The assistant saves lasting facts as you chat, like your role and how you like answers. You can also add one yourself.": "يحفظ المساعد حقائق دائمة أثناء محادثتك، مثل دورك وكيف تحب الإجابات. ويمكنك أيضًا إضافة واحدة بنفسك.",
  "What the assistant makes in a chat, a document, an image, a file, is kept here. Ask for one in any chat.": "ما ينشئه المساعد في محادثة، من مستند أو صورة أو ملف، يُحفظ هنا. اطلب واحدًا في أي محادثة.",
- "Where your knowledge comes from, with how far to trust it.": "من أين تأتي معرفتك، وإلى أي حد تثق بها."
+ "Where your knowledge comes from, with how far to trust it.": "من أين تأتي معرفتك، وإلى أي حد تثق بها.",
+ "programmer developer coding code repository git sidebar": "مبرمج مطور برمجة كود مستودع git الشريط الجانبي"
 }

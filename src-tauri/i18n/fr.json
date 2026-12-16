@@ -2807,5 +2807,6 @@
  "Tell the assistant your name, the tone you prefer and anything it should always do.": "Dites à l’assistant votre nom, le ton que vous préférez et ce qu’il doit toujours faire.",
  "The assistant saves lasting facts as you chat, like your role and how you like answers. You can also add one yourself.": "L’assistant enregistre des faits durables pendant que vous discutez, comme votre rôle et la façon dont vous aimez les réponses. Vous pouvez aussi en ajouter un vous-même.",
  "What the assistant makes in a chat, a document, an image, a file, is kept here. Ask for one in any chat.": "Ce que l’assistant crée dans un chat, un document, une image, un fichier, est gardé ici. Demandez-en un dans n’importe quel chat.",
- "Where your knowledge comes from, with how far to trust it.": "D’où viennent vos connaissances, et à quel point vous y fier."
+ "Where your knowledge comes from, with how far to trust it.": "D’où viennent vos connaissances, et à quel point vous y fier.",
+ "programmer developer coding code repository git sidebar": "programmeur développeur programmation code dépôt git barre latérale"
 }

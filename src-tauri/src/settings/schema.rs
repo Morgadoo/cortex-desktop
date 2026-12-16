@@ -218,6 +218,16 @@ const SETTINGS: &[SettingDef] = &[
         "autocomplete suggest complete typing tab continuation",
         Switch { default: false },
     ),
+    // Shows the Code entry (R2.7). Advanced to keep the basic level small; the search and
+    // Profile's "Show advanced options for this section" reach it, and the welcome asks it.
+    setting(
+        "i-m-a-programmer",
+        Some(Profile),
+        Advanced,
+        "I’m a programmer",
+        "programmer developer coding code repository git sidebar",
+        Switch { default: false },
+    ),
     setting(
         "sync-between-devices",
         Some(Profile),
