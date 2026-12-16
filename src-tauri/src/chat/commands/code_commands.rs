@@ -164,9 +164,10 @@ pub(crate) fn chat_task_approve(
 }
 
 /// Starts a task's setup, run or test command in its terminal, with its ports; returns the
-/// terminal command's id. Refused until the user approved the repository's commands.
+/// terminal command's id. Refused until the user approved the repository's commands. Async so
+/// it runs on the runtime, which spawning the process needs.
 #[tauri::command]
-pub(crate) fn chat_task_command(
+pub(crate) async fn chat_task_command(
     app: AppHandle,
     state: State<'_, ChatState>,
     conversation_id: String,

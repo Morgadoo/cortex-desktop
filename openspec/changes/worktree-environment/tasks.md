@@ -34,8 +34,8 @@
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test HOME and a throwaway repository with `cortex.json` and a small server on `$PORT`: approve, create two tasks, run both, see different ports; ask the model to read `.env` and see it refused; screenshots
+- [x] 6.1 On :99 with a fresh test HOME and a throwaway repository with `cortex.json` and a small server on `$PORT`: approve, create two tasks, run both, see different ports; ask the model to read `.env` and see it refused; screenshots (done on Linux in Portuguese with claude-haiku-5-5: the approval dialog listed setup, run, test, the ports and `.env`; setup printed in the terminal; the two tasks' `python3 -m http.server $PORT` listened on 24000 and 24001, both answering; Testes printed "tests ok on port 24001"; `fs_read .env` was refused with the "exists … kept from tools" message and the model said it could not read it. Two fixes came from it: `chat_task_command` is async, since spawning a process needs the runtime (the sync command crashed the app), and the header's crumbs clip instead of overlapping the new buttons)
 
 ## 7. Checks
 
-- [ ] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate worktree-environment --strict`; all pass
+- [x] 7.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate worktree-environment --strict`; all pass
