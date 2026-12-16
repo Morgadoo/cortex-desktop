@@ -16,26 +16,18 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **Interface portuguesa com "tu"** (319 frases) e 3 frases que nunca eram traduzidas | branch `i18n/pt-tu`, sobre a R0 | Commit feito; falta o teste Rust das línguas (depois das medições) e o PR, depois de fundir o #17. |
-| ⏳ | **R0, correções rápidas** | PR #17 | Revisto por mim e testado na app; à espera do CI. |
-| ⏳ | **PR de `goal.md`, `track.md` e do plano** | branch `docs/goal-and-plan` | Plano escrito: 13 fases, cerca de 150 pacotes. Abro o PR depois de fundir o #15. |
-| ⏳ | **Envelope de artefactos v1**, especificação | PR #18 | Válida no OpenSpec; exemplos validados contra o esquema. A seguir: o crate `cortex-artifacts`. |
-| ⏳ | **Propostas OpenSpec da fase R1** (7 alterações) | PR #19 | Válidas; à espera do CI. |
 | ⏳ | **R1.6 crate `cortex-artifacts`** | branch `feat/artifact-envelope-v1` | Em implementação. |
 | ⏳ | **R1.1 medições de desempenho** | branch `feat/perf-baseline` | Em implementação; medições depois das 02:20. |
 | ⏳ | **R1.4 permissões por sessão** | branch `feat/session-scope-permissions` | Em implementação; com revisão de segurança. |
-| ⏳ | **Medições dos modelos neste PC** | `docs/reports/05-modelos-locais.md` | Troca as velocidades estimadas por medidas; depois atualizar a síntese, a visão canónica e o relatório principal. |
-| ⏳ | **PR #15, relatórios da análise** | branch `docs/analise-2026-12` | À espera do job de Rust no CI; fundir quando passar. |
-| ⏳ | **PR #16, OpenSpec** | branch `chore/openspec` | À espera do CI; fundir depois do #15. |
-
-| ⏳ | **CI só corre o que a alteração afeta** (pedido do dono) | PR #20 | Um job novo num runner do GitHub decide o que corre; documentação não usa o runner próprio. O próprio PR corre tudo, porque muda o `ci.yml`. |
+| ⏳ | **Medições dos modelos neste PC** | `docs/reports/05-modelos-locais.md` | Relatório por volta das 02:30; depois atualizar a síntese, a visão canónica e o relatório principal. |
+| ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 
-1. ⏭️ Fundir os PRs #15 e #16; abrir e fundir o PR de `goal.md`, `track.md` e do plano.
-2. ⏭️ Fundir os PRs #17 (R0) e #18 (envelope) quando o CI passar.
-3. ⏭️ Commit das medições dos modelos (novo branch, porque o #15 já terá sido fundido).
-4. ⏭️ **R1, base:** primeira alteração feita com OpenSpec do princípio ao fim (medir o desempenho do turno e do streaming; permissões por sessão).
+1. ⏭️ Rever e fundir R1.6, R1.1 e R1.4 à medida que terminam (rebase sobre o `master`).
+2. ⏭️ Lançar R1.2 e R1.3 (dependem dos números de R1.1), R1.5, R1.7 e R1.8.
+3. ⏭️ Atualizar a visão canónica e B3 com `artifact.json` e os 30 tipos do envelope.
+4. ⏭️ Commit das medições dos modelos (novo branch).
 
 ## Feito
 
@@ -47,7 +39,14 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | Dados pessoais retirados das capturas e dos textos | PR #15 |
 | 2026-12-16 | Dados de teste apagados da app (agente, projeto e conversas da auditoria) | — |
 | 2026-12-16 | OpenSpec 2.4.1 configurado, com as regras do projeto e a telemetria desligada | PR #16 |
-| 2026-12-16 | `goal.md`, `track.md` e plano de implementação escritos | branch `docs/goal-and-plan` |
+| 2026-12-16 | `goal.md`, `track.md` e plano de implementação | PR #21 |
+| 2026-12-16 | Relatórios da análise fundidos | PR #15 |
+| 2026-12-16 | OpenSpec configurado | PR #16 |
+| 2026-12-16 | **R0 completa** (12 correções; testada na app) | PR #17 |
+| 2026-12-16 | Especificação do envelope de artefactos v1 | PR #18 |
+| 2026-12-16 | Propostas OpenSpec da fase R1 (7 alterações) | PR #19 |
+| 2026-12-16 | CI só corre o que a alteração afeta | PR #20 |
+| 2026-12-16 | Interface portuguesa com "tu" (319 frases) | PR #22 |
 
 ## Bloqueado ou à espera
 
@@ -67,7 +66,7 @@ Decisões pequenas que não estavam em `DECISOES.md`. As de produto vão para l�
 |---|---|---|
 | 2026-12-16 | **Sem migrações** até à primeira versão pública | O dono confirmou que ninguém usa a app ainda. |
 | 2026-12-16 | O OpenSpec **não** é dependência do projeto; corre por `scripts/openspec.sh` com `npx` | Como dependência trazia uma versão do `tar` com três avisos de segurança graves. |
-| 2026-12-16 | Os PRs são fundidos por mim quando o CI passa | O dono entregou a implementação até ao fim; pode mudar a regra quando quiser. |
+| 2026-12-16 | Os PRs são fundidos por mim logo depois das verificações locais, sem esperar pelo CI | Pedido explícito do dono para acelerar. |
 | 2026-12-16 | Quadro branco e 3D ficam em R8 como pacotes opcionais (decisão B4) | Assumido até indicação em contrário. |
 | 2026-12-16 | A persona programadora dos relatórios chama-se "Tiago" | Tinha o primeiro nome do dono; o repositório é público. |
 
@@ -89,7 +88,7 @@ Coisas que surgiram durante o trabalho e que convém não perder.
 
 Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 
-1. Fundo eu cada PR no `master` quando o CI passa.
+1. Fundo eu cada PR no `master`. **Desde 16/12, por ordem do dono, sem esperar pelo CI** ("temos de acelerar"): basta passarem as verificações locais; o CI do `master` é a rede de segurança.
 2. Quando um passo depende do dono (testes com pessoas, voz com microfone, parecer jurídico), avanço com a recomendação de `DECISOES.md` e anoto aqui. Exceção: R11 (servidor do Hub) não avança sem a equipa-piloto.
 3. Gateway `ai.novo3d.pt`: **só Sonnet, Haiku ou modelos mais baratos** (nunca Opus nem Fable). Tem também um modelo local, Qwen 3.8, mais lento, que se pode usar. Uso moderado: sem testes de carga.
 4. Descargas de modelos só em pastas temporárias ou de cache do projeto, com o espaço registado aqui.
