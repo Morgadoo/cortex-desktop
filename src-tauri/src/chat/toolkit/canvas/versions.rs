@@ -1,5 +1,6 @@
 //! Versions of a canvas as files: restoring one as a new version (the panel's Undo and Restore),
-//! saving a generated image as an image artifact, and reading a version's entry file to export or
+//! saving a generated image as an image artifact, creating one the person made without the
+//! assistant (an imported file, a template), and reading a version's entry file to export or
 //! serve it. Each works on the files in the store, so binary content round-trips unchanged.
 
 use std::path::Path;
@@ -7,7 +8,7 @@ use std::path::Path;
 use cortex_artifacts::AiGenerated;
 
 use super::{actor, canvas_of, envelope, no_canvas, stored, Canvas, Depth};
-use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Save};
+use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Original, Save};
 use crate::chat::error::ChatError;
 
 /// Makes version `number` (1 for the first) current again by saving its files as a new version
@@ -103,6 +104,69 @@ pub(in crate::chat) fn create_image(
     crate::chat::traces::track(config_dir, "image", &envelope.id.to_string());
     let id = envelope.id.to_string();
     canvas_of(&store, &envelope, Depth::Head).ok_or_else(|| no_canvas(&id))?
+}
+
+/// Creates a document, presentation or sheet the person made without the assistant: an
+/// imported file, kept as `original`, or a template. It belongs to chat `chat` when one is given
+/// (it then rides in that chat's prompt), else to none; either way the person can edit it.
+pub(in crate::chat) fn create_by_person(
+    config_dir: &Path,
+    chat: Option<&str>,
+    kind: &str,
+    title: &str,
+    content: &str,
+    original: Option<Original>,
+) -> Result<Canvas, ChatError> {
+    if !matches!(kind, "document" | "slides" | "sheet") {
+        return Err(ChatError::Invalid(format!(
+            "`{kind}` is not made from a file or a template."
+        )));
+    }
+    let artifact_type = stored::type_of(kind);
+    let (source, files) = stored::content_files(kind, content, None)?;
+    let origin = chat.map(|c| super::origin_of(config_dir, c)).transpose()?;
+    let title = crate::support::text::clip(title.trim(), 120);
+    let new = Create {
+        artifact_type,
+        title: if title.is_empty() {
+            "Untitled".into()
+        } else {
+            title
+        },
+        source,
+        files,
+        author: actor("user"),
+        ai_generated: AiGenerated::None,
+        origin,
+    };
+    let store = ArtifactStore::local(config_dir);
+    let envelope = match original {
+        Some(original) => store.create_with_original(new, original)?,
+        None => store.create(new)?,
+    };
+    crate::chat::traces::track(config_dir, kind, &envelope.id.to_string());
+    let id = envelope.id.to_string();
+    canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(&id))?
+}
+
+/// A document or presentation made from a built-in template (R4.7): the window writes the
+/// template in the person's language; no chat, no model.
+pub(in crate::chat) fn create_from_template(
+    config_dir: &Path,
+    artifact_type: cortex_artifacts::ArtifactType,
+    title: &str,
+    content: &str,
+) -> Result<Canvas, ChatError> {
+    match artifact_type {
+        cortex_artifacts::ArtifactType::Document | cortex_artifacts::ArtifactType::Slides => {
+            let kind = super::kind_of(artifact_type).unwrap_or("document");
+            create_by_person(config_dir, None, kind, title, content, None)
+        }
+        other => Err(ChatError::Invalid(format!(
+            "There are no templates for `{}`.",
+            other.as_str()
+        ))),
+    }
 }
 
 /// The entry file of version `number` (the current one when `None`): its name and bytes. For

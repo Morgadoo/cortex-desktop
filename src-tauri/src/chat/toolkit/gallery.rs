@@ -4,7 +4,8 @@
 //! A summary is read from the manifest, the head's tree (its size) and, for text types, the
 //! head's source file (a short excerpt for the card and the search). An artifact made in a code
 //! task's chat carries the task and its repository (R3.11), named from the Código pillar's own
-//! files, so the card can say "Task X · repo" and the gallery can filter by them. Internal types (skills,
+//! files, so the card can say "Task X · repo" and the gallery can filter by them; one imported
+//! from a file (R4.7) carries the file's name. Internal types (skills,
 //! memories…) belong to their own Library tabs and are not listed. Only the gallery's Delete,
 //! after the person confirms it, reaches [`delete`]; no tool of the model does.
 //!
@@ -52,6 +53,8 @@ pub struct GalleryItem {
     pub excerpt: String,
     /// The code task it was made in, when its origin names one.
     pub task: Option<TaskOrigin>,
+    /// The name of the file it was imported from (R4.7), when it was imported.
+    pub imported: Option<String>,
 }
 
 /// The code task an artifact was made in, as the gallery and the task's deliverables show it.
@@ -212,6 +215,18 @@ fn excerpt(store: &ArtifactStore, envelope: &Envelope) -> String {
     }
 }
 
+/// The file an artifact was imported from, by the name its provenance keeps (`upload:<name>`).
+fn imported_from(envelope: &Envelope) -> Option<String> {
+    envelope
+        .provenance
+        .sources
+        .iter()
+        .flatten()
+        .filter(|s| s.kind == cortex_artifacts::SourceKind::File)
+        .find_map(|s| s.reference.strip_prefix("upload:"))
+        .map(String::from)
+}
+
 fn item(
     store: &ArtifactStore,
     tasks: &Tasks,
@@ -244,6 +259,7 @@ fn item(
         bytes,
         excerpt: excerpt(store, envelope),
         task: tasks.origin(envelope, files),
+        imported: imported_from(envelope),
     }
 }
 

@@ -1307,6 +1307,7 @@ dependencies = [
  "parking_lot",
  "pulldown-cmark",
  "qrcode",
+ "quick-xml 0.42.0",
  "rand 0.9.5",
  "regex",
  "reqwest",

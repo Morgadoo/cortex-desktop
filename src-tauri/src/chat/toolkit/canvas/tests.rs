@@ -895,3 +895,12 @@ fn an_app_snapshot_is_served_without_scripts_or_network() {
     );
     assert_eq!(serve(d, "/snapshot/../x").status(), 404);
 }
+
+#[test]
+fn embedded_images_are_shortened_in_the_prompt() {
+    let text = "# Plan\n\n![Map](data:image/png;base64,AAAABBBBCCCC) and ![b](data:image/gif;base64,R0lG)\n\n[site](https://x.pt)";
+    assert_eq!(
+        without_data_urls(text),
+        "# Plan\n\n![Map](data:…) and ![b](data:…)\n\n[site](https://x.pt)"
+    );
+}

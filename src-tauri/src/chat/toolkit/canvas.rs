@@ -32,7 +32,9 @@ use frames::{DIAGRAM_CSP, DIAGRAM_HTML, EDITOR_CSP, EDITOR_HTML, LIBRARIES};
 pub(in crate::chat) use snapshot::worth_snapshot;
 pub(in crate::chat) use stored::kind_of;
 use stored::{actor, canvas_of, content_files, language_of, type_of, Depth};
-pub(in crate::chat) use versions::{create_image, restore, version_file};
+pub(in crate::chat) use versions::{
+    create_by_person, create_from_template, create_image, restore, version_file,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -544,7 +546,12 @@ pub(in crate::chat) fn write_code(
                 .origin
                 .as_ref()
                 .and_then(|o| o.chat_id.as_ref());
-            if chat.is_none_or(|c| c.as_str() != conversation_id) {
+            // An artifact of no chat (an imported file, a template) is the person's to edit
+            // from the gallery, which names no conversation; no chat's model may change it.
+            let same = chat.map_or(conversation_id.is_empty(), |c| {
+                c.as_str() == conversation_id
+            });
+            if !same {
                 return Err(ChatError::Invalid(
                     "That canvas belongs to another conversation.".into(),
                 ));
@@ -715,6 +722,23 @@ pub(in crate::chat) fn edit(
     )
 }
 
+/// `text` with each `data:` URL (an image embedded in a document, often from an imported file)
+/// shortened to `data:…`: its bytes say nothing to the model and would fill the canvas's share
+/// of the prompt. The model's targeted edits name the text around images, never their bytes.
+fn without_data_urls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len().min(PROMPT_CHARS * 2));
+    let mut rest = text;
+    while let Some(at) = rest.find("](data:") {
+        out.push_str(&rest[..at + 7]);
+        let after = &rest[at + 7..];
+        let end = after.find([')', ' ', '\n']).unwrap_or(after.len());
+        out.push('…');
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The system-prompt section listing a conversation's canvases with their current text.
 pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
     if canvases.is_empty() {
@@ -729,7 +753,7 @@ pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
         let content: String = if c.kind == "image" {
             "(image)".into()
         } else {
-            crate::support::text::clip(c.content(), PROMPT_CHARS)
+            crate::support::text::clip(&without_data_urls(c.content()), PROMPT_CHARS)
         };
         out.push_str(&format!(
             "\n\n<canvas id=\"{}\" kind=\"{}\" title=\"{}\">\n{}\n</canvas>",
