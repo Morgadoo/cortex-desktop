@@ -31,7 +31,7 @@
 
 ## 6. Verification in the app
 
-- [ ] 6.1 On :99 with a fresh test HOME and a throwaway repository: screenshots of the Código home and of a task header with a long title; two tasks running at once with claude-haiku-5-5 in "Asks before editing": task A's approval is not drawn in task B, B shows the "Needs you" pointer, and the sidebar marks A
+- [x] 6.1 On :99 with a fresh test HOME and a throwaway repository: screenshots of the Código home and of a task header with a long title; two tasks running at once with claude-haiku-5-5 in "Asks before editing": task A's approval is not drawn in task B, B shows the "Needs you" pointer, and the sidebar marks A (done on Linux in Portuguese: the Código home with one repository and two tasks; task A titled with 88 characters in a 57-character folder: both crumbs end in "…", the title's tooltip shows it whole, the bar holds Alterações, Terminal and ⋯; with both tasks waiting, B drew only its own README.md card plus "… precisa de ti" with Abrir, and Abrir showed A's NOTA.md card; Settings → "ACP" → Abrir Código opened the Code home at the external agents. Found and fixed on the way: the task list repeated "Add a repository…" under the home's own action)
 
 ## 7. Checks
 

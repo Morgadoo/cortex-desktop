@@ -94,8 +94,8 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
       h(
         'div',
         { class: 'code-tasks-add' },
-        approved.map((dir) => button({ size: 'sm', icon: 'plus', label: `Add ${lastName(dir)}`, title: dir, onClick: () => void addRepository(dir, refresh) })),
-        button({ size: 'sm', variant: 'subtle', icon: 'folder', label: 'Add a repository…', onClick: () => void pickRepository(refresh) })
+        // Folders already approved for Code, one click each; the picker is the home's "Add a repository".
+        approved.map((dir) => button({ size: 'sm', icon: 'plus', label: `Add ${lastName(dir)}`, title: dir, onClick: () => void addRepository(dir, refresh) }))
       )
     );
     onLoaded();
