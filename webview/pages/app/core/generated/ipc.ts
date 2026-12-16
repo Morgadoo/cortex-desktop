@@ -427,6 +427,20 @@ ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind
 export type Permission = { who: GranteeId, can: Access, };
 
 /**
+ * What the window is told after an export.
+ */
+export type PresentationExport = { 
+/**
+ * Characters the PDF's fonts could not show, written as `?`; always 0 for Markdown.
+ */
+replaced: number, };
+
+/**
+ * The formats a presentation exports to.
+ */
+export type PresentationFormat = "pdf" | "markdown";
+
+/**
  * One of the three model profiles.
  */
 export type Profile = "fast" | "balanced" | "smart";

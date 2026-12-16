@@ -535,16 +535,7 @@ pub(in crate::chat) fn write_code(
             let artifact_type = type_of(kind.unwrap_or("document"));
             let kind = kind_of(artifact_type).unwrap_or("document");
             let (source, files) = content_files(kind, content, language)?;
-            let title = title.unwrap_or_else(|| {
-                content
-                    .lines()
-                    .map(|l| l.trim_start_matches('#').trim())
-                    .find(|l| !l.is_empty())
-                    .unwrap_or("Untitled")
-                    .chars()
-                    .take(80)
-                    .collect()
-            });
+            let title = title.unwrap_or_else(|| default_title(content));
             let chat_id = LocalId::try_from(conversation_id).map_err(|_| {
                 ChatError::Invalid(format!("invalid conversation id `{conversation_id}`"))
             })?;
@@ -574,6 +565,27 @@ pub(in crate::chat) fn write_code(
     };
     let id = envelope.id.to_string();
     canvas_of(&store, &envelope, Depth::All).ok_or_else(|| no_canvas(&id))?
+}
+
+/// A new canvas's title when none is given: its first line of text, past a front matter block
+/// (a Marp deck starts with one) and the rules between slides.
+fn default_title(content: &str) -> String {
+    let mut lines = content.lines().peekable();
+    if lines.peek().is_some_and(|l| l.trim() == "---") {
+        lines.next();
+        for line in lines.by_ref() {
+            if line.trim() == "---" {
+                break;
+            }
+        }
+    }
+    lines
+        .map(|l| l.trim_start_matches('#').trim())
+        .find(|l| !l.is_empty() && l.chars().any(char::is_alphanumeric))
+        .unwrap_or("Untitled")
+        .chars()
+        .take(80)
+        .collect()
 }
 
 /// Applies the model's targeted edits to a canvas's latest version and saves the result as one

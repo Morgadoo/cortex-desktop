@@ -2721,5 +2721,15 @@
  "Set up in Connections": "الإعداد في الاتصالات",
  "Share sources, recipes and topics with your team through a shared folder or a Hub server.": "شارك المصادر والوصفات والمواضيع مع فريقك عبر مجلد مشترك أو خادم المركز.",
  "Web search engine": "محرك البحث في الويب",
- "What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.": "ما يمكن للمساعد الوصول إليه خارج هذا الحاسوب: تطبيقاتك والويب وتطبيقات المراسلة وخوادمك الخاصة."
+ "What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.": "ما يمكن للمساعد الوصول إليه خارج هذا الحاسوب: تطبيقاتك والويب وتطبيقات المراسلة وخوادمك الخاصة.",
+ "Next slide": "الشريحة التالية",
+ "Present": "اعرض",
+ "Presentation": "عرض تقديمي",
+ "Presentations": "العروض التقديمية",
+ "Press Escape to leave.": "اضغط Escape للخروج.",
+ "Previous slide": "الشريحة السابقة",
+ "Saved as Markdown.": "حُفظ بصيغة Markdown.",
+ "Show the slides full screen": "اعرض الشرائح بملء الشاشة",
+ "Slide {0} of {1}": "الشريحة {0} من {1}",
+ "Some characters could not be written in the PDF.": "تعذّرت كتابة بعض الأحرف في ملف PDF."
 }

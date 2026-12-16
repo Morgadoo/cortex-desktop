@@ -1,9 +1,10 @@
 //! A canvas as an artifact: which envelope type and files each kind of canvas is stored as, and
 //! how an artifact's versions are read back into the canvas the window and the model see.
 //!
-//! Besides documents, sheets and apps, diagrams (Mermaid), code files and generated images are
-//! canvases too, so every artifact the side panel opens has the same shape. An image's content is
-//! its file name, never its bytes: the window loads the bytes from the app protocol.
+//! Besides documents, sheets and apps, diagrams (Mermaid), presentations (Marp Markdown), code
+//! files and generated images are canvases too, so every artifact the side panel opens has the
+//! same shape. An image's content is its file name, never its bytes: the window loads the bytes
+//! from the app protocol.
 
 use cortex_artifacts::{
     Actor, ArtifactType, AuthorId, ContentPath, Encoding, Envelope, MediaType, PrincipalKind, Slug,
@@ -29,6 +30,7 @@ pub(in crate::chat) fn kind_of(artifact_type: ArtifactType) -> Option<&'static s
         ArtifactType::Sheet => Some("sheet"),
         ArtifactType::App => Some("app"),
         ArtifactType::Diagram => Some("diagram"),
+        ArtifactType::Slides => Some("slides"),
         ArtifactType::Code => Some("code"),
         ArtifactType::Image => Some("image"),
         _ => None,
@@ -40,6 +42,7 @@ pub(super) fn type_of(kind: &str) -> ArtifactType {
         "app" => ArtifactType::App,
         "sheet" => ArtifactType::Sheet,
         "diagram" => ArtifactType::Diagram,
+        "slides" => ArtifactType::Slides,
         "code" => ArtifactType::Code,
         "image" => ArtifactType::Image,
         _ => ArtifactType::Document,
@@ -166,10 +169,10 @@ fn text_source(path: &str, format: &str) -> Result<Source, ChatError> {
 }
 
 /// A canvas's content as the files of an artifact version: a document is `source/document.md`,
-/// a sheet `source/sheet.csv`, a diagram `source/diagram.mmd`, a code file
-/// `source/code.<extension of its language>`, a one-file app `source/index.html`, and a
-/// multi-file app each of its files under `source/`, with its entry page as the source. Images
-/// are not text and are saved by [`super::create_image`].
+/// a sheet `source/sheet.csv`, a diagram `source/diagram.mmd`, a presentation (Marp Markdown)
+/// `source/slides.md`, a code file `source/code.<extension of its language>`, a one-file app
+/// `source/index.html`, and a multi-file app each of its files under `source/`, with its entry
+/// page as the source. Images are not text and are saved by [`super::create_image`].
 pub(super) fn content_files(
     kind: &str,
     content: &str,
@@ -196,6 +199,7 @@ pub(super) fn content_files(
     match (kind, app_files(content)) {
         ("sheet", _) => one("source/sheet.csv", "csv"),
         ("diagram", _) => one("source/diagram.mmd", "mermaid"),
+        ("slides", _) => one("source/slides.md", "marp"),
         ("code", _) => {
             let format = code_format(language);
             let path = format!("source/code.{}", code_extension(&format));

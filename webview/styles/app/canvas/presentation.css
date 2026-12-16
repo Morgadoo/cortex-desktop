@@ -1,0 +1,23 @@
+/* ------------------------------------------------------------------ presentations: one slide at a time, and full screen */
+
+/* The panel's view: the slide, scaled by its frame to fit, on a stage in the app theme's colour,
+   the navigation under it. */
+.slides-view { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.slides-stage, .slides-stage-probe { background: var(--bg-code); }
+.slides-stage { flex: 1; min-height: 0; display: flex; padding: 14px; }
+.slides-box { flex: 1; min-width: 0; }
+.slides-frame { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.slides-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--bg-elevated); }
+.slides-label { font-size: var(--fs-sm); color: var(--text-secondary); min-width: 10ch; text-align: center; }
+.slides-stage-probe { position: absolute; visibility: hidden; width: 0; height: 0; }
+
+/* Present: the slide alone on black, over everything; the hint fades and the counter dims when idle. */
+.presenting { position: fixed; inset: 0; z-index: 200; background: #000; cursor: pointer; outline: none; }
+.presenting-stage { position: absolute; inset: 0; }
+.presenting .slides-frame { position: absolute; inset: 0; }
+.presenting-counter, .presenting-hint { position: absolute; bottom: 14px; font-size: var(--fs-sm); color: rgb(255 255 255 / 0.75); background: rgb(0 0 0 / 0.45); padding: 3px 10px; border-radius: var(--radius-md); transition: opacity 0.4s; pointer-events: none; }
+.presenting-counter { right: 16px; font-variant-numeric: tabular-nums; }
+.presenting-hint { left: 16px; }
+.presenting.idle { cursor: none; }
+.presenting.idle .presenting-hint { opacity: 0; }
+.presenting.idle .presenting-counter { opacity: 0.5; }

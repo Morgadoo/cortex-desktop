@@ -2721,5 +2721,15 @@
  "Set up in Connections": "Configurar en Conexiones",
  "Share sources, recipes and topics with your team through a shared folder or a Hub server.": "Comparte fuentes, recetas y temas con tu equipo mediante una carpeta compartida o un servidor del Hub.",
  "Web search engine": "Motor de búsqueda web",
- "What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.": "Lo que el asistente puede alcanzar más allá de este ordenador: tus aplicaciones, la web, la mensajería y tus propios servidores."
+ "What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.": "Lo que el asistente puede alcanzar más allá de este ordenador: tus aplicaciones, la web, la mensajería y tus propios servidores.",
+ "Next slide": "Diapositiva siguiente",
+ "Present": "Presentar",
+ "Presentation": "Presentación",
+ "Presentations": "Presentaciones",
+ "Press Escape to leave.": "Pulsa Escape para salir.",
+ "Previous slide": "Diapositiva anterior",
+ "Saved as Markdown.": "Guardado como Markdown.",
+ "Show the slides full screen": "Mostrar las diapositivas a pantalla completa",
+ "Slide {0} of {1}": "Diapositiva {0} de {1}",
+ "Some characters could not be written in the PDF.": "Algunos caracteres no se pudieron escribir en el PDF."
 }

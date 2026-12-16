@@ -1,5 +1,5 @@
 /**
- * The artifact panel: any artifact (document, sheet, app, diagram, code, image) in the side
+ * The artifact panel: any artifact (document, presentation, sheet, app, diagram, code, image) in the side
  * panel with one header for all of them (title, type, "Version N of M", View/Source, Export),
  * its history, and the review of a change the model just made, with Accept and Undo.
  *
@@ -28,6 +28,8 @@ import { diffView } from './changes';
 // Adds Word and PDF to the document Export menu.
 import './document-export';
 import { diagramFrame, exportDiagram, isMarp } from './diagrams';
+// A presentation's slide view; adds PDF and Markdown to its Export menu.
+import { presentationView } from './presentation';
 import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
 import { closePanel, hasPanel, openSidePanel } from './side-panel';
@@ -59,6 +61,7 @@ function codeBlock(content: string, language = ''): Node {
 /** How a text artifact reads in a card: a diagram drawn, code highlighted, a document rendered. */
 export function textView(kind: string, content: string, language = ''): Node {
   if (kind === 'diagram') return diagramFrame(content, 'mermaid');
+  if (kind === 'slides') return diagramFrame(content, 'marp');
   if (kind === 'code') return codeBlock(content, language);
   return documentView(content);
 }
@@ -128,11 +131,12 @@ function body(s: Shown): HTMLElement {
   if (kind === 'image') inner = h('img', { class: 'artifact-image', src: imageUrl(artifact.id, s.at + 1), alt: artifact.title });
   else if (s.view === 'source') inner = kind === 'app' ? codeView(content) : h('pre', { class: 'step-pre canvas-source' }, content);
   else if (kind === 'app') inner = appFrame(artifact.id, s.at + 1);
+  else if (kind === 'slides') inner = presentationView(artifact.id, content);
   else if (kind === 'sheet') inner = sheetView(content);
   else if (kind === 'diagram') inner = s.frame = diagramFrame(content, 'mermaid');
   else if (kind === 'code') inner = codeBlock(content, artifact.language ?? '');
   else inner = documentView(content);
-  const scroll = kind !== 'app' || s.view === 'source';
+  const scroll = s.view === 'source' || (kind !== 'app' && kind !== 'slides');
   return h('div', { class: `panel-body artifact-body kind-${kind}` }, scroll ? h('div', { class: 'artifact-scroll markdown' }, inner) : inner);
 }
 

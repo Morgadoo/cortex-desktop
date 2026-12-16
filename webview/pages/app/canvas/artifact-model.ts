@@ -3,11 +3,11 @@
  * plain data (no page needed, so it is unit-tested). The panel (`artifact-panel.ts`) draws it.
  *
  * The Export menu is a list per type: later packages add entries with `addExport` (Word and PDF
- * for documents, R2.15) without touching the header.
+ * for documents, R2.15; a presentation's, R2.16) without touching the header.
  */
 
 /** The artifact types the panel opens: the canvas kinds the store keeps. */
-export type ArtifactKind = 'document' | 'sheet' | 'app' | 'diagram' | 'code' | 'image';
+export type ArtifactKind = 'document' | 'slides' | 'sheet' | 'app' | 'diagram' | 'code' | 'image';
 
 /** A version of an artifact, as `chat_get_canvas` returns it. */
 export interface ArtifactVersion {
@@ -48,7 +48,7 @@ export interface ExportEntry {
   run?: (ctx: ExportContext) => unknown;
 }
 
-const KINDS: ArtifactKind[] = ['document', 'sheet', 'app', 'diagram', 'code', 'image'];
+const KINDS: ArtifactKind[] = ['document', 'slides', 'sheet', 'app', 'diagram', 'code', 'image'];
 
 /** The type an artifact is shown as; an unknown kind is a document, as the store reads it. */
 export function kindOf(kind: string): ArtifactKind {
@@ -57,6 +57,7 @@ export function kindOf(kind: string): ArtifactKind {
 
 const TYPE_LABELS: Record<ArtifactKind, string> = {
   document: 'Document',
+  slides: 'Presentation',
   sheet: 'Sheet',
   app: 'App',
   diagram: 'Diagram',
@@ -65,13 +66,15 @@ const TYPE_LABELS: Record<ArtifactKind, string> = {
 };
 
 /** Types with a rendered view and a source view; code and images have one view. */
-const TWO_VIEWS: ArtifactKind[] = ['document', 'sheet', 'app', 'diagram'];
+const TWO_VIEWS: ArtifactKind[] = ['document', 'slides', 'sheet', 'app', 'diagram'];
 
 const EXPORTS: Record<ArtifactKind, ExportEntry[]> = {
   document: [
     { id: 'markdown', label: 'Markdown (.md)', action: 'save' },
     { id: 'copy', label: 'Copy text', action: 'copy' },
   ],
+  // PDF, Markdown and Copy text, added by `presentation.ts` (R2.16).
+  slides: [],
   sheet: [
     { id: 'workbook', label: 'Excel or CSV', action: 'save' },
     { id: 'copy', label: 'Copy as CSV', action: 'copy' },
