@@ -118,7 +118,7 @@ pub(in crate::chat) fn list_tasks(config_dir: &Path, repo_id: Option<&str>) -> V
         .flat_map(|entries| entries.filter_map(Result::ok))
         .filter_map(|entry| store::read_json::<CodeTask>(&entry.path()))
         .collect();
-    tasks.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    tasks.sort_by_key(|t| std::cmp::Reverse(t.created_at));
     tasks
 }
 

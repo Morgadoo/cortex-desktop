@@ -133,7 +133,13 @@ fn only_approved_or_picked_main_checkouts_are_added() {
     // Approved but no repository.
     let plain = w.base.path().join("plain");
     std::fs::create_dir_all(&plain).unwrap();
-    assert!(add_repo(&w.config, &[plain.clone()], &none, plain.to_str().unwrap()).is_err());
+    assert!(add_repo(
+        &w.config,
+        std::slice::from_ref(&plain),
+        &none,
+        plain.to_str().unwrap()
+    )
+    .is_err());
     // A linked worktree is not a repository of its own, even inside an approved folder.
     let tree = w.base.path().join("by-hand");
     sh(&w.repo, &["worktree", "add", "-q", tree.to_str().unwrap()]);

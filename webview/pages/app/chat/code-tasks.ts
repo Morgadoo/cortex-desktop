@@ -11,9 +11,12 @@ import { confirmDialog, promptText, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
-import { navigate, state } from '../core/state';
+import { changed, navigate, state } from '../core/state';
 import type { CodeTask, Removal, Repo } from '../core/generated/ipc';
 import { repositoryOf } from './workdir';
+
+/** The folder's last name, as a list shows it. */
+const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /**
  * Archives a task after asking; work that exists nowhere else gets a second, explicit warning.
@@ -22,7 +25,7 @@ import { repositoryOf } from './workdir';
 export async function archiveTask(task: CodeTask): Promise<boolean> {
   const ok = await confirmDialog(
     'Archive this task?',
-    [`The folder ${task.worktree} is deleted and removed from git's list of worktrees.`, `The branch ${task.branch} and its commits stay in the repository; restoring the task brings the folder back.`],
+    [`The folder ${lastName(task.worktree)} is deleted and removed from git's list of worktrees.`, `The branch ${task.branch} and its commits stay in the repository; restoring the task brings the folder back.`],
     'Archive'
   );
   if (!ok) return false;
@@ -58,9 +61,6 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
   }
 }
 
-/** The folder's last name, as a list shows it. */
-const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-
 /** The list, filled in once the repositories and tasks have loaded. */
 export function codeTasks(): HTMLElement {
   const el = h('section', { class: 'code-tasks' });
@@ -69,6 +69,7 @@ export function codeTasks(): HTMLElement {
     if (!repos || !tasks) return;
     // A new task's chat belongs in the conversation list too.
     state.conversations = await api.conversations().catch(() => state.conversations);
+    changed();
     const known = new Set(repos.map((r) => r.path));
     const approved = (settings?.code_folders ?? []).filter((dir) => !known.has(dir));
     clear(
@@ -131,8 +132,8 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       'div',
       { class: 'code-repo-head' },
       icon('folder', 16),
-      h('strong', {}, repo.name),
-      h('span', { class: 'muted code-repo-path', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
+      h('strong', { class: 'no-translate' }, repo.name),
+      h('span', { class: 'muted code-repo-path no-translate', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
       h('span', { class: 'grow' }),
       button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask() }),
       iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
@@ -161,7 +162,13 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
 
 function taskRow(task: CodeTask, refresh: () => Promise<void>): HTMLElement {
   const chat = task.conversations[0];
-  const open = h('button', { class: 'code-task-open', title: task.worktree, disabled: !chat }, icon('branch', 14), h('span', { class: 'code-task-name' }, task.title), h('span', { class: 'muted code-task-branch' }, task.branch));
+  const open = h(
+    'button',
+    { class: 'code-task-open', title: task.worktree, disabled: !chat },
+    icon('branch', 14),
+    h('span', { class: 'code-task-name no-translate' }, task.title),
+    h('span', { class: 'muted code-task-branch no-translate' }, task.branch)
+  );
   open.addEventListener('click', () => chat && navigate({ kind: 'chat', id: chat }));
   const action =
     task.state === 'active'
