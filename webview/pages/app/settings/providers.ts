@@ -13,7 +13,7 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { card } from '../ui/ui';
-import { acpCard, embeddingCard, extractionCard, localModelsCard, mediaCard, searchCard } from './models';
+import { acpCard, embeddingCard, extractionCard, localModelsCard, mediaCard } from './models';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
 
@@ -279,7 +279,6 @@ export const providerCards = {
   'images-and-voice': mediaCard,
   'document-extraction': extractionCard,
   'acp-agents': acpCard,
-  'web-search': searchCard,
   'semantic-search': embeddingCard,
   'set-up-again': (ctx) => welcomeCard(ctx.close),
 } satisfies Cards;

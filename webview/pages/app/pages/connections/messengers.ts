@@ -1,0 +1,309 @@
+/**
+ * Ligações → Messengers: talk to your assistant or an agent from Telegram, Slack or Discord,
+ * through a bot of your own. Moved from Settings (R2.8).
+ */
+import { clear, h } from '../../ui/h';
+import { icon } from '../../ui/icons';
+import { toast } from '../../ui/overlay';
+import { state } from '../../core/state';
+import { button, card, switchInput } from '../../ui/ui';
+import { call, invoke } from '../../core/call';
+
+interface TelegramSettings {
+  enabled: boolean;
+  agentId: string | null;
+  paired: number[];
+  pairedNames: string[];
+  pairingCode: string | null;
+  allowChanges: boolean;
+  botName?: string | null;
+  hasToken: boolean;
+}
+
+/** Talk to your assistant or an agent from Telegram on your phone, through a bot of your own. */
+export async function telegramCard(): Promise<HTMLElement> {
+  const body = h('div', {});
+  let s = await invoke<TelegramSettings>('chat_telegram');
+  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: number }>) => {
+    try {
+      s = await call<TelegramSettings>('chat_save_telegram', {
+        enabled: patch.enabled ?? s.enabled,
+        agentId: patch.agentId !== undefined ? patch.agentId : s.agentId,
+        allowChanges: patch.allowChanges ?? s.allowChanges,
+        openPairing: patch.openPairing ?? false,
+        unpair: patch.unpair ?? null,
+      });
+      draw();
+    } catch {
+      // Already shown.
+    }
+  };
+  const draw = () => {
+    const token = h('input', { class: 'input mono', type: 'password', placeholder: s.hasToken ? 'Saved in the keychain; paste a new one to change' : '123456789:AA… from @BotFather', autocomplete: 'off' });
+    const saveToken = button({
+      variant: 'secondary',
+      label: s.hasToken ? 'Replace' : 'Connect',
+      onClick: async () => {
+        try {
+          s = await call<TelegramSettings>('chat_set_telegram_token', { token: token.value });
+          toast(s.botName ? `Connected to @${s.botName}.` : 'Token removed.');
+          draw();
+        } catch {
+          // Already shown.
+        }
+      },
+    });
+    const agent = h(
+      'select',
+      { class: 'input', 'aria-label': 'Who answers' },
+      h('option', { value: '' }, 'The assistant'),
+      state.agents.map((a) => h('option', { value: a.id, selected: a.id === s.agentId }, a.name))
+    );
+    agent.addEventListener('change', () => void update({ agentId: agent.value || null }));
+    clear(
+      body,
+      h('label', { class: 'field-label' }, 'Bot token'),
+      h('div', { class: 'row-inline' }, h('div', { class: 'grow' }, token), saveToken),
+      h('small', { class: 'muted' }, s.botName ? `Bot: @${s.botName}` : 'In Telegram, message @BotFather, send /newbot, and paste the token it gives you.'),
+      s.hasToken
+        ? [
+            h(
+              'div',
+              { class: 'setting-row' },
+              h('div', {}, h('strong', {}, 'Answer messages'), h('small', { class: 'muted' }, 'While Cortex runs, messages to your bot are answered here and the answer sent back.')),
+              switchInput(s.enabled, (v) => void update({ enabled: v }))
+            ),
+            h('label', { class: 'field-label' }, 'Who answers'),
+            agent,
+            h(
+              'div',
+              { class: 'setting-row' },
+              h(
+                'div',
+                {},
+                h('strong', {}, 'Allow changes'),
+                h('small', { class: 'muted' }, 'Off: it reads and searches, but anything that would change something (send, write, delete) is refused, since you cannot approve it from Telegram.')
+              ),
+              switchInput(s.allowChanges, (v) => void update({ allowChanges: v }))
+            ),
+            h('label', { class: 'field-label' }, 'Paired accounts'),
+            s.paired.length
+              ? h(
+                  'div',
+                  { class: 'hook-list' },
+                  s.paired.map((id, i) =>
+                    h('div', { class: 'hook-row' }, icon('user', 15), h('span', { class: 'grow' }, s.pairedNames[i] ?? String(id)), h('button', { class: 'link-btn', on: { click: () => void update({ unpair: id }) } }, 'Unpair'))
+                  )
+                )
+              : h('p', { class: 'muted small' }, 'Nobody yet. Only paired accounts are answered.'),
+            s.pairingCode
+              ? h('p', {}, 'Send this to your bot from your phone: ', h('code', { class: 'pair-code' }, `/pair ${s.pairingCode}`))
+              : button({ variant: 'secondary', icon: 'plus', label: 'Pair my phone', onClick: () => void update({ openPairing: true }) }),
+          ]
+        : null
+    );
+  };
+  draw();
+  return card(
+    h('h3', {}, 'Telegram'),
+    h('p', { class: 'muted' }, 'Ask your assistant or one of your agents from your phone. Cortex fetches the messages from Telegram itself, so nothing reaches this computer from outside; each Telegram chat becomes a chat here.'),
+    body
+  );
+}
+
+interface SlackSettings {
+  enabled: boolean;
+  agentId: string | null;
+  paired: string[];
+  pairingCode: string | null;
+  allowChanges: boolean;
+  team?: string | null;
+  hasTokens: boolean;
+}
+
+/** Talk to your assistant or an agent from Slack, through an app of your own in Socket Mode. */
+export async function slackCard(): Promise<HTMLElement> {
+  const body = h('div', {});
+  let s = await invoke<SlackSettings>('chat_slack');
+  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: string }>) => {
+    try {
+      s = await call<SlackSettings>('chat_save_slack', {
+        enabled: patch.enabled ?? s.enabled,
+        agentId: patch.agentId !== undefined ? patch.agentId : s.agentId,
+        allowChanges: patch.allowChanges ?? s.allowChanges,
+        openPairing: patch.openPairing ?? false,
+        unpair: patch.unpair ?? null,
+      });
+      draw();
+    } catch {
+      // Already shown.
+    }
+  };
+  const draw = () => {
+    const appToken = h('input', { class: 'input mono', type: 'password', placeholder: s.hasTokens ? 'Saved; paste to change' : 'xapp-… (App-Level Token, connections:write)', autocomplete: 'off' });
+    const botToken = h('input', { class: 'input mono', type: 'password', placeholder: s.hasTokens ? 'Saved; paste to change' : 'xoxb-… (Bot User OAuth Token)', autocomplete: 'off' });
+    const connect = button({
+      variant: 'secondary',
+      label: s.hasTokens ? 'Replace' : 'Connect',
+      onClick: async () => {
+        try {
+          s = await call<SlackSettings>('chat_set_slack_tokens', { appToken: appToken.value, botToken: botToken.value });
+          toast(s.team ? `Connected to ${s.team}.` : 'Tokens removed.');
+          draw();
+        } catch {
+          // Already shown.
+        }
+      },
+    });
+    const agent = h(
+      'select',
+      { class: 'input', 'aria-label': 'Who answers' },
+      h('option', { value: '' }, 'The assistant'),
+      state.agents.map((a) => h('option', { value: a.id, selected: a.id === s.agentId }, a.name))
+    );
+    agent.addEventListener('change', () => void update({ agentId: agent.value || null }));
+    clear(
+      body,
+      h('label', { class: 'field-label' }, 'App-level token'),
+      appToken,
+      h('label', { class: 'field-label' }, 'Bot token'),
+      h('div', { class: 'row-inline' }, h('div', { class: 'grow' }, botToken), connect),
+      h(
+        'small',
+        { class: 'muted' },
+        s.team
+          ? `Workspace: ${s.team}`
+          : 'At api.slack.com/apps: create an app, turn on Socket Mode, add the bot scopes chat:write, im:history and app_mentions:read, subscribe to message.im and app_mention, install it, then paste both tokens.'
+      ),
+      s.hasTokens
+        ? [
+            h(
+              'div',
+              { class: 'setting-row' },
+              h('div', {}, h('strong', {}, 'Answer messages'), h('small', { class: 'muted' }, 'Direct messages to the app, and mentions of it in channels (answered in a thread), while Cortex runs.')),
+              switchInput(s.enabled, (v) => void update({ enabled: v }))
+            ),
+            h('label', { class: 'field-label' }, 'Who answers'),
+            agent,
+            h(
+              'div',
+              { class: 'setting-row' },
+              h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Off: it reads and searches; anything that would change something is refused.')),
+              switchInput(s.allowChanges, (v) => void update({ allowChanges: v }))
+            ),
+            h('label', { class: 'field-label' }, 'Paired members'),
+            s.paired.length
+              ? h(
+                  'div',
+                  { class: 'hook-list' },
+                  s.paired.map((id) => h('div', { class: 'hook-row' }, icon('user', 15), h('span', { class: 'grow mono' }, id), h('button', { class: 'link-btn', on: { click: () => void update({ unpair: id }) } }, 'Unpair')))
+                )
+              : h('p', { class: 'muted small' }, 'Nobody yet. Only paired members are answered.'),
+            s.pairingCode
+              ? h('p', {}, 'Send this to the app in Slack: ', h('code', { class: 'pair-code' }, `pair ${s.pairingCode}`))
+              : button({ variant: 'secondary', icon: 'plus', label: 'Pair my Slack account', onClick: () => void update({ openPairing: true }) }),
+          ]
+        : null
+    );
+  };
+  draw();
+  return card(
+    h('h3', {}, 'Slack'),
+    h('p', { class: 'muted' }, 'Ask your assistant or an agent from Slack. The app connects with Socket Mode, so Slack needs no address for this computer; each Slack conversation becomes a chat here.'),
+    body
+  );
+}
+
+interface DiscordSettings {
+  enabled: boolean;
+  agentId: string | null;
+  paired: string[];
+  pairingCode: string | null;
+  allowChanges: boolean;
+  botName?: string | null;
+  hasToken: boolean;
+}
+
+/** Talk to your assistant or an agent from Discord, through a bot of your own. */
+export async function discordCard(): Promise<HTMLElement> {
+  const body = h('div', {});
+  let s = await invoke<DiscordSettings>('chat_discord');
+  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: string }>) => {
+    try {
+      s = await call<DiscordSettings>('chat_save_discord', {
+        enabled: patch.enabled ?? s.enabled,
+        agentId: patch.agentId !== undefined ? patch.agentId : s.agentId,
+        allowChanges: patch.allowChanges ?? s.allowChanges,
+        openPairing: patch.openPairing ?? false,
+        unpair: patch.unpair ?? null,
+      });
+      draw();
+    } catch {
+      // Already shown.
+    }
+  };
+  const draw = () => {
+    const token = h('input', { class: 'input mono', type: 'password', placeholder: s.hasToken ? 'Saved; paste to change' : 'Bot token (Developer Portal → Bot → Reset Token)', autocomplete: 'off' });
+    const connect = button({
+      variant: 'secondary',
+      label: s.hasToken ? 'Replace' : 'Connect',
+      onClick: async () => {
+        try {
+          s = await call<DiscordSettings>('chat_set_discord_token', { token: token.value });
+          toast(s.botName ? `Connected as ${s.botName}.` : 'Token removed.');
+          draw();
+        } catch {
+          // Already shown.
+        }
+      },
+    });
+    const agent = h(
+      'select',
+      { class: 'input', 'aria-label': 'Who answers' },
+      h('option', { value: '' }, 'The assistant'),
+      state.agents.map((a) => h('option', { value: a.id, selected: a.id === s.agentId }, a.name))
+    );
+    agent.addEventListener('change', () => void update({ agentId: agent.value || null }));
+    clear(
+      body,
+      h('label', { class: 'field-label' }, 'Bot token'),
+      h('div', { class: 'row-inline' }, h('div', { class: 'grow' }, token), connect),
+      h('small', { class: 'muted' }, s.botName ? `Bot: ${s.botName}` : 'At discord.com/developers: create an application, add a bot and copy its token; invite it to your server with the bot scope and the Send Messages permission.'),
+      s.hasToken
+        ? [
+            h(
+              'div',
+              { class: 'setting-row' },
+              h('div', {}, h('strong', {}, 'Answer messages'), h('small', { class: 'muted' }, 'Direct messages to the bot, and messages that mention it in a server, while Cortex runs.')),
+              switchInput(s.enabled, (v) => void update({ enabled: v }))
+            ),
+            h('label', { class: 'field-label' }, 'Who answers'),
+            agent,
+            h(
+              'div',
+              { class: 'setting-row' },
+              h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Off: it reads and searches; anything that would change something is refused.')),
+              switchInput(s.allowChanges, (v) => void update({ allowChanges: v }))
+            ),
+            h('label', { class: 'field-label' }, 'Paired users'),
+            s.paired.length
+              ? h(
+                  'div',
+                  { class: 'hook-list' },
+                  s.paired.map((id) => h('div', { class: 'hook-row' }, icon('user', 15), h('span', { class: 'grow mono' }, id), h('button', { class: 'link-btn', on: { click: () => void update({ unpair: id }) } }, 'Unpair')))
+                )
+              : h('p', { class: 'muted small' }, 'Nobody yet. Only paired users are answered.'),
+            s.pairingCode
+              ? h('p', {}, 'Send this to the bot in Discord: ', h('code', { class: 'pair-code' }, `pair ${s.pairingCode}`))
+              : button({ variant: 'secondary', icon: 'plus', label: 'Pair my Discord account', onClick: () => void update({ openPairing: true }) }),
+          ]
+        : null
+    );
+  };
+  draw();
+  return card(
+    h('h3', {}, 'Discord'),
+    h('p', { class: 'muted' }, 'Ask your assistant or an agent from Discord. The bot connects out to Discord, so this computer needs no public address; each Discord channel or direct message becomes a chat here.'),
+    body
+  );
+}

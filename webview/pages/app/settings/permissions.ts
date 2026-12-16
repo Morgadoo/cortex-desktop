@@ -1,4 +1,4 @@
-/** Settings cards on what the assistant may reach (files, the computer, secrets, calendars, MCP and OpenAPI servers) and the tools it may run. */
+/** Settings cards on what the assistant may reach (files, the computer, secrets) and the tools it may run. */
 import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -128,16 +128,6 @@ export async function computerCard(): Promise<HTMLElement> {
   );
 }
 
-interface OpenApiServer {
-  id: string;
-  name: string;
-  specUrl: string;
-  baseUrl: string;
-  enabled: boolean;
-  hasKey: boolean;
-  operations: number;
-}
-
 /**
  * Tools that run without asking even after a conversation, or a scheduled run, has read outside
  * content (`always_allow_tool`). Everything else asks again at that point, so each one here is a
@@ -230,86 +220,6 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
   );
 }
 
-/** OpenAPI tool servers: each operation of a service's spec becomes a tool (Open WebUI). */
-export async function openApiCard(): Promise<HTMLElement> {
-  const list = h('div', { class: 'openapi-list' });
-  const render = (servers: OpenApiServer[]) =>
-    clear(
-      list,
-      servers.length
-        ? servers.map((s) =>
-            h(
-              'div',
-              { class: 'setting-row' },
-              h('div', {}, h('strong', {}, s.name), h('small', { class: 'muted' }, `${s.operations} tools · ${s.baseUrl}${s.hasKey ? ' · key saved' : ''}`)),
-              h(
-                'div',
-                { class: 'row-actions' },
-                h(
-                  'button',
-                  {
-                    class: 'link-btn',
-                    title: 'Fetch the spec again',
-                    on: {
-                      click: () =>
-                        void call<OpenApiServer[]>('chat_refresh_openapi_server', { id: s.id })
-                          .then((v) => {
-                            render(v);
-                            toast('Refreshed.');
-                          })
-                          .catch(shown),
-                    },
-                  },
-                  'Refresh'
-                ),
-                h(
-                  'button',
-                  {
-                    class: 'link-btn',
-                    on: {
-                      click: () => void call<OpenApiServer[]>('chat_delete_openapi_server', { id: s.id }).then(render).catch(shown),
-                    },
-                  },
-                  'Remove'
-                ),
-                switchInput(s.enabled, (v) => void invoke<OpenApiServer[]>('chat_toggle_openapi_server', { id: s.id, enabled: v }).then(render))
-              )
-            )
-          )
-        : h('p', { class: 'muted' }, 'No API servers yet.')
-    );
-  render(await invoke<OpenApiServer[]>('chat_openapi_servers'));
-  const name = h('input', { class: 'input', placeholder: 'Name (optional; the spec’s title otherwise)' });
-  const url = h('input', { class: 'input', placeholder: 'https://api.example.com/openapi.json' });
-  const key = h('input', { class: 'input', type: 'password', placeholder: 'Bearer token, if the API needs one' });
-  const add = h('button', { class: 'btn btn-primary' }, 'Add API');
-  add.addEventListener('click', async () => {
-    if (!url.value.trim()) return void toast('Give the address of the OpenAPI spec (JSON).', 'error');
-    add.setAttribute('disabled', '');
-    try {
-      render(await call<OpenApiServer[]>('chat_add_openapi_server', { name: name.value, specUrl: url.value, key: key.value.trim() || null }));
-      name.value = url.value = key.value = '';
-      toast('Added. Its operations are now tools; reads run freely, changes follow your mode.');
-    } catch {
-      // Already shown.
-    } finally {
-      add.removeAttribute('disabled');
-    }
-  });
-  return card(
-    h('h3', {}, 'API tool servers (OpenAPI)'),
-    h('p', { class: 'muted' }, 'Point to any service’s OpenAPI spec: each operation becomes a tool. GET operations run as reads; anything that changes data follows the approval mode.'),
-    list,
-    h('label', { class: 'field-label' }, 'Spec address'),
-    url,
-    h('label', { class: 'field-label' }, 'Name'),
-    name,
-    h('label', { class: 'field-label' }, 'API key'),
-    key,
-    h('div', { class: 'card-actions' }, add)
-  );
-}
-
 export function privacyCard(): HTMLElement {
   const toggle = switchInput(false, (v) => void invoke('chat_set_privacy', { settings: { enabled: v } }).then(() => toast(v ? 'Privacy filter on.' : 'Privacy filter off.')));
   void invoke<{ enabled: boolean }>('chat_get_privacy').then((s) => (toggle.checked = s.enabled));
@@ -320,54 +230,6 @@ export function privacyCard(): HTMLElement {
       'Emails, phone numbers, IBANs and card numbers you type are replaced with placeholders before a request leaves this device, and put back in the reply. Local models (Ollama, llama.cpp) are never filtered.',
       toggle
     )
-  );
-}
-
-export function mcpCard(): HTMLElement {
-  const name = h('input', { class: 'input', placeholder: 'Name, e.g. GitHub' });
-  const kind = h('select', { class: 'input' }, h('option', { value: 'http' }, 'Remote server (URL)'), h('option', { value: 'stdio' }, 'Local command'));
-  const target = h('input', { class: 'input', placeholder: 'https://example.com/mcp' });
-  const auth = h('select', { class: 'input' }, h('option', { value: 'none' }, 'No authentication'), h('option', { value: 'oauth' }, 'OAuth sign-in'));
-  const authRow = h('div', {}, h('label', { class: 'field-label' }, 'Authentication'), auth);
-  kind.addEventListener('change', () => {
-    target.placeholder = kind.value === 'http' ? 'https://example.com/mcp' : 'npx -y @modelcontextprotocol/server-everything';
-    authRow.hidden = kind.value !== 'http';
-  });
-  const add = h('button', { class: 'btn btn-primary' }, 'Add server');
-  add.addEventListener('click', async () => {
-    const display = name.value.trim();
-    const value = target.value.trim();
-    if (!display || !value) return void toast('Give the server a name and an address.', 'error');
-    const id =
-      display
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') || 'server';
-    const [command = '', ...args] = value.split(/\s+/);
-    const server =
-      kind.value === 'http'
-        ? { id, display_name: display, transport: 'http', url: value, auth: auth.value === 'oauth' ? { type: 'oauth', scopes: [] } : { type: 'none' }, request_headers: {} }
-        : { id, display_name: display, transport: 'stdio', command, args, env: {}, secret_env: [] };
-    try {
-      await call('save_mcp_server', { server });
-      toast(`${display} added. Enable it in Connectors.`);
-      name.value = '';
-      target.value = '';
-    } catch {
-      // Already shown.
-    }
-  });
-  return card(
-    h('h3', {}, 'MCP servers'),
-    h('p', { class: 'muted' }, 'Connect any Model Context Protocol server. Its tools appear in Connectors.'),
-    h('label', { class: 'field-label' }, 'Name'),
-    name,
-    h('label', { class: 'field-label' }, 'Type'),
-    kind,
-    h('label', { class: 'field-label' }, 'Address or command'),
-    target,
-    authRow,
-    h('div', { class: 'card-actions' }, add)
   );
 }
 
@@ -469,9 +331,6 @@ export const permissionCards = {
   'always-allowed-tools': alwaysAllowedCard,
   'agent-workbench': workbenchCard,
   vault: vaultCard,
-  'mcp-servers': mcpCard,
-  'openapi-servers': openApiCard,
-  'calendars-and-contacts': calendarCard,
   'your-tools': customToolsCard,
   functions: functionsCard,
   hooks: hooksCard,
@@ -586,97 +445,5 @@ async function vaultCard(): Promise<HTMLElement> {
     ),
     list,
     h('div', { class: 'card-actions start' }, button({ variant: 'secondary', icon: 'plus', label: 'Add a secret', onClick: () => edit() }))
-  );
-}
-
-interface CalendarSource {
-  name: string;
-  location: string;
-}
-
-/**
- * Calendars and contacts (Osaurus): private ICS links or .ics files, and .vcf contact files,
- * that the assistant reads with calendar_events and find_contact.
- */
-async function calendarCard(): Promise<HTMLElement> {
-  let settings = await invoke<{ calendars: CalendarSource[]; contacts: CalendarSource[] }>('chat_calendar_sources').catch(() => ({ calendars: [], contacts: [] }));
-  const list = h('div', { class: 'hook-list' });
-  const save = async (next: typeof settings) => {
-    try {
-      const report = await call<string[]>('chat_set_calendar_sources', { settings: next });
-      settings = next;
-      render();
-      if (report.length) toast(`Read ${report.join(', ')}.`);
-    } catch {
-      // Already shown.
-    }
-  };
-  const render = () => {
-    const rows = [...settings.calendars.map((c, i) => ({ c, kind: 'calendar' as const, i })), ...settings.contacts.map((c, i) => ({ c, kind: 'contacts' as const, i }))];
-    clear(
-      list,
-      rows.length
-        ? rows.map(({ c, kind, i }) =>
-            h(
-              'div',
-              { class: 'hook-row' },
-              icon(kind === 'calendar' ? 'calendar' : 'user', 16),
-              h('div', { class: 'hook-text' }, h('strong', {}, c.name), h('code', {}, c.location.replace(/(https?:\/\/[^/]+\/).{12,}/, '$1…'))),
-              h(
-                'button',
-                {
-                  class: 'icon-btn small',
-                  title: 'Remove',
-                  on: { click: () => void save(kind === 'calendar' ? { ...settings, calendars: settings.calendars.filter((_, j) => j !== i) } : { ...settings, contacts: settings.contacts.filter((_, j) => j !== i) }) },
-                },
-                icon('trash', 15)
-              )
-            )
-          )
-        : h('p', { class: 'muted small' }, 'None yet.')
-    );
-  };
-  const kind = h('select', { class: 'input select-sm' }, h('option', { value: 'calendar' }, 'Calendar'), h('option', { value: 'contacts' }, 'Contacts'));
-  const name = h('input', { class: 'input', placeholder: 'Name, e.g. Work' });
-  const location = h('input', { class: 'input', placeholder: 'Private ICS link (https:// or webcal://) or a file' });
-  const browse = button({
-    variant: 'subtle',
-    size: 'sm',
-    label: 'File…',
-    onClick: async () => {
-      const path = await invoke<string | null>('chat_pick_calendar_file', { contacts: kind.value === 'contacts' }).catch(() => null);
-      if (path) {
-        location.value = path;
-        if (!name.value)
-          name.value = path
-            .split(/[\\/]/)
-            .pop()!
-            .replace(/\.[^.]+$/, '');
-      }
-    },
-  });
-  const add = button({
-    variant: 'secondary',
-    icon: 'plus',
-    label: 'Add',
-    onClick: () => {
-      const entry = { name: name.value.trim() || (kind.value === 'calendar' ? 'Calendar' : 'Contacts'), location: location.value.trim() };
-      if (!entry.location) return toast('Paste a link or choose a file.', 'error');
-      void save(kind.value === 'calendar' ? { ...settings, calendars: [...settings.calendars, entry] } : { ...settings, contacts: [...settings.contacts, entry] }).then(() => {
-        name.value = '';
-        location.value = '';
-      });
-    },
-  });
-  render();
-  return card(
-    h('h3', {}, 'Calendars and contacts'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Let the assistant read your schedule and look people up. Add a calendar’s private ICS link (Google, Proton, Outlook and iCloud all offer one) or an .ics file, and a .vcf contacts export. It only reads them; links are fetched when it asks.'
-    ),
-    list,
-    h('div', { class: 'calendar-add' }, kind, name, location, browse, add)
   );
 }

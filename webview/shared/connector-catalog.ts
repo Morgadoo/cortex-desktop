@@ -6,13 +6,20 @@ import EXPERIMENTAL_CONNECTOR_PRESETS from './experimental-connector-presets.jso
  * this device or are open source and can be self-hosted, so no entry depends on a proprietary
  * service.
  *
- * Shared by the settings page and the connector bridge, so the web app sees the same
- * categories the settings page groups by. Holds display data only: anything needed to
- * authorize a connector (scopes, client ids, secrets, headers) stays in the settings page and
- * must never be added here, because the bridge hands this catalog to the Lumo web app.
+ * Shared by the Ligações page and the connector bridge, so the web app sees the same
+ * categories the Ligações page groups by. Holds display data only: anything needed to
+ * authorize a connector (scopes, client ids, secrets, headers) must never be added here,
+ * because the bridge hands this catalog to the Lumo web app.
  */
 
-export type ConnectorCategoryId = 'device' | 'communication' | 'observability' | 'developer' | 'research' | 'custom';
+export type ConnectorCategoryId = 'device' | 'communication' | 'observability' | 'developer' | 'research' | 'custom' | 'hub';
+
+/**
+ * A kind of connection reserved before it exists, so it arrives as one more entry. Only the Hub
+ * for now (report 10 §6.2: Ligações reserves the Hub type in R2; it is built in R10). Built-in
+ * connectors and MCP servers need no type: the `builtin` and `featured` lists say what they are.
+ */
+export type ReservedConnectionType = 'hub';
 
 export interface ConnectorCategory {
   id: ConnectorCategoryId;
@@ -36,6 +43,10 @@ export interface ConnectorCatalogEntry {
   /** Program and arguments of a local (stdio) MCP server. */
   command?: string;
   args?: string[];
+  /** Set on reserved entries only. */
+  type?: ReservedConnectionType;
+  /** `soon`: shown, marked "Coming soon", and cannot be added. */
+  availability?: 'soon';
 }
 
 export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
@@ -45,6 +56,7 @@ export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
   { id: 'developer', label: 'Developer tools' },
   { id: 'research', label: 'Research' },
   { id: 'custom', label: 'Custom' },
+  { id: 'hub', label: 'Hub' },
 ];
 
 /**
@@ -54,6 +66,9 @@ export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
 export const BUILTIN_CONNECTORS = CATALOG.builtin as ConnectorCatalogEntry[];
 
 export const FEATURED_MCP_SERVERS = CATALOG.featured as ConnectorCatalogEntry[];
+
+/** Connection types shown in the catalogue before they can be added (the Hub). */
+export const RESERVED_CONNECTIONS = CATALOG.reserved as ConnectorCatalogEntry[];
 
 const CATALOG_BY_ID = new Map([...BUILTIN_CONNECTORS, ...FEATURED_MCP_SERVERS].map((entry) => [entry.id, entry]));
 

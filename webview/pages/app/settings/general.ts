@@ -24,7 +24,7 @@ import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
 import { call, invoke, reported, shown } from '../core/call';
-import { apiServerCard, discordCard, slackCard, telegramCard } from './integrations';
+import { apiServerCard } from './integrations';
 import { row } from './row';
 import type { CardContext, Cards, Drawn } from './card';
 
@@ -198,9 +198,6 @@ export const generalCards = {
   'defaults-for-every-chat': chatDefaultsCard,
   'new-chats-are-temporary': temporaryRow,
   'open-links-in-app': openLinksRow,
-  telegram: telegramCard,
-  slack: slackCard,
-  discord: discordCard,
   'quick-ask-shortcut': quickAskRows,
   'keyboard-shortcuts': shortcutsCard,
   'vim-keys': vimRow,

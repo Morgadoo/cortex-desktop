@@ -1,16 +1,26 @@
-/** The Connectors page, and placeholder pages for what is not built yet. */
+/**
+ * Ligações (Connections), the one place where connections are set up (R2.8): your connectors,
+ * the catalogue, calendars and contacts, the web search engine, messengers and your own MCP and
+ * OpenAPI servers. Settings sets up none of them. Also the placeholder pages for what is not
+ * built yet.
+ */
 import { api, newId, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
-import type { Page } from '../core/state';
-import { openSettings } from '../settings/index';
+import { navigate, state, type Page, type View } from '../core/state';
+import { showAdvanced } from '../core/prefs';
+import { CONNECTION_GROUPS, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
 import { listen } from '../../../shared/tauri';
-import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, type ConnectorCatalogEntry } from '../../../shared/connector-catalog';
-import { emptyState } from '../ui/ui';
+import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, RESERVED_CONNECTIONS, type ConnectorCatalogEntry } from '../../../shared/connector-catalog';
+import { button, card, emptyState, segmented } from '../ui/ui';
 import { openInstructions } from './instructions';
 import { call, reported, shown } from '../core/call';
 import { openEmailSetup } from './email-setup';
+import { calendarCard } from './connections/calendars';
+import { searchCard } from './connections/web-search';
+import { discordCard, slackCard, telegramCard } from './connections/messengers';
+import { mcpCard, openApiCard } from './connections/custom';
 
 // ---------------------------------------------------------------------------------------------
 
@@ -30,56 +40,105 @@ const EMAIL_CONNECTOR = 'proton_mail';
 /** Connectors the user has expanded, kept while the list re-renders. */
 const openConnectors = new Set<string>();
 
-export class ConnectorsPage {
-  readonly el = h('div', { class: 'page' });
-  readonly key = 'page:connectors';
+/** Draws cards that load on their own; one that fails says so in its place, the others still draw. */
+async function cards(...load: (() => Promise<HTMLElement> | HTMLElement)[]): Promise<HTMLElement[]> {
+  return Promise.all(
+    load.map(async (draw) => {
+      try {
+        return await draw();
+      } catch (e) {
+        return card(h('p', { class: 'error-text' }, String(e)));
+      }
+    })
+  );
+}
+
+export class ConnectionsPage {
+  readonly el = h('div', { class: 'page connections-page' });
+  readonly key = 'page:connections';
+  /** The view this page last followed: a new one (a link, back, a tab) may name another group. */
+  private view: View = state.view;
+  private group: ConnectionGroup = groupOf(state.view);
+  /** Whether Custom is listed: "Show advanced options" as last drawn. */
+  private advanced = showAdvanced.get();
+  private groupBar = h('div', { class: 'connections-groups' });
+  private body = h('div', { class: 'connections-body' });
+  /** Each group's content, drawn the first time it is shown and kept while the page is open. */
+  private drawn = new Map<ConnectionGroup, HTMLElement>();
   private connectors: ConnectorManifest[] = [];
   private filter = '';
   private tab: 'enabled' | 'all' | 'catalog' = 'all';
   private list = h('div', { class: 'connector-list' });
+  private tabs = h('div', { class: 'tabs' });
   private unlisten: Promise<() => void>;
 
   constructor() {
-    const search = h('input', { class: 'input search-input', placeholder: 'Search connectors…' });
-    search.addEventListener('input', () => {
-      this.filter = search.value.toLowerCase();
-      this.render();
-    });
-    const tabs = h('div', { class: 'tabs' });
-    const renderTabs = () =>
-      clear(
-        tabs,
-        (['all', 'enabled', 'catalog'] as const).map((t) =>
-          h(
-            'button',
-            {
-              class: `tab${this.tab === t ? ' active' : ''}`,
-              on: {
-                click: () => {
-                  this.tab = t;
-                  renderTabs();
-                  this.render();
-                },
-              },
-            },
-            t === 'all' ? `Yours ${this.connectors.length}` : t === 'enabled' ? `Enabled ${this.connectors.filter((c) => c.enabled).length}` : `Catalog ${FEATURED_MCP_SERVERS.length}`
-          )
-        )
-      );
-    this.renderTabs = renderTabs;
-    const addBtn = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'Add MCP server');
-    addBtn.addEventListener('click', () => void openSettings('connections', 'mcp-servers'));
-    this.el.append(
-      pageHeader('Connectors', 'Give the assistant your tools: files, the terminal, the web and any MCP server.', addBtn),
-      h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
-      tabs,
-      this.list
-    );
+    // Everyone could add an MCP server from here before; it stays one click away, in Custom.
+    const add = button({ variant: 'primary', icon: 'plus', label: 'Add MCP server', onClick: () => openConnections('custom') });
+    this.el.append(pageHeader('Connections', 'What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.', add), this.groupBar, this.body);
     this.unlisten = listen('connectors:changed', () => void this.load());
+    this.showGroup();
     void this.load();
   }
 
-  private renderTabs = () => {};
+  /** The groups as tabs; Custom is advanced, so it shows with the switch on or when asked for. */
+  private showGroup() {
+    const shownGroups = CONNECTION_GROUPS.filter((g) => g.id !== 'custom' || showAdvanced.get() || this.group === 'custom');
+    clear(
+      this.groupBar,
+      // Kept in the view without a history entry, so back leaves the page rather than the tab.
+      segmented(
+        shownGroups.map((g) => ({ value: g.id, label: g.label })),
+        this.group,
+        (g) => navigate(connectionsView(g), false)
+      )
+    );
+    let content = this.drawn.get(this.group);
+    if (!content) {
+      content = h('div', { class: 'connections-group' });
+      this.drawn.set(this.group, content);
+      void this.drawGroup(this.group, content);
+    }
+    clear(this.body, content);
+  }
+
+  private async drawGroup(group: ConnectionGroup, into: HTMLElement) {
+    if (group === 'apps') {
+      const search = h('input', { class: 'input search-input', placeholder: 'Search connectors…' });
+      search.addEventListener('input', () => {
+        this.filter = search.value.toLowerCase();
+        this.render();
+      });
+      const calendars = h('div', {});
+      into.append(h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)), this.tabs, this.list, calendars);
+      clear(calendars, await cards(calendarCard));
+      return;
+    }
+    const drawn = group === 'web-search' ? await cards(searchCard) : group === 'messengers' ? await cards(telegramCard, slackCard, discordCard) : await cards(() => mcpCard(() => void this.load()), openApiCard);
+    into.append(...drawn);
+  }
+
+  private renderTabs() {
+    clear(
+      this.tabs,
+      (['all', 'enabled', 'catalog'] as const).map((t) =>
+        h(
+          'button',
+          {
+            class: `tab${this.tab === t ? ' active' : ''}`,
+            on: {
+              click: () => {
+                this.tab = t;
+                this.renderTabs();
+                this.render();
+              },
+            },
+          },
+          t === 'all' ? `Yours ${this.connectors.length}` : t === 'enabled' ? `Enabled ${this.connectors.filter((c) => c.enabled).length}` : `Catalog ${FEATURED_MCP_SERVERS.length}`
+        )
+      )
+    );
+  }
 
   async load() {
     try {
@@ -108,10 +167,14 @@ export class ConnectorsPage {
     );
   }
 
-  /** Ready-made MCP servers that run locally or can be self-hosted, grouped by category. */
+  /**
+   * Ready-made MCP servers that run locally or can be self-hosted, grouped by category, then the
+   * reserved connection types (the Hub), shown but not yet possible to add.
+   */
   private renderCatalog() {
     const installed = new Set(this.connectors.map((c) => c.id));
-    const entries = FEATURED_MCP_SERVERS.filter((e) => !this.filter || `${e.name} ${e.description}`.toLowerCase().includes(this.filter));
+    const matches = (e: ConnectorCatalogEntry) => !this.filter || `${e.name} ${e.description}`.toLowerCase().includes(this.filter);
+    const entries = [...FEATURED_MCP_SERVERS, ...RESERVED_CONNECTIONS].filter(matches);
     const groups = CONNECTOR_CATEGORIES.map((cat) => ({ cat, items: entries.filter((e) => e.category === cat.id) })).filter((g) => g.items.length);
     clear(
       this.list,
@@ -121,9 +184,20 @@ export class ConnectorsPage {
         h(
           'div',
           { class: 'catalog-grid' },
-          g.items.map((entry) => this.catalogCard(entry, installed.has(entry.id)))
+          g.items.map((entry) => (entry.availability === 'soon' ? this.reservedCard(entry) : this.catalogCard(entry, installed.has(entry.id))))
         ),
       ])
+    );
+  }
+
+  /** A connection type that is reserved but not built (the Hub): marked, and nothing to press. */
+  private reservedCard(entry: ConnectorCatalogEntry): HTMLElement {
+    return h(
+      'div',
+      { class: 'catalog-card reserved', 'data-type': entry.type ?? '' },
+      h('img', { class: 'connector-icon', src: entry.iconSrc, alt: '' }),
+      h('div', { class: 'catalog-text' }, h('strong', {}, entry.name), h('small', { class: 'muted' }, entry.description)),
+      h('button', { class: 'btn btn-secondary btn-sm', disabled: true, title: 'Not available yet' }, 'Coming soon')
     );
   }
 
@@ -335,7 +409,14 @@ export class ConnectorsPage {
     return button;
   }
 
-  update() {}
+  /** Follows the view: a link, back or forward, or a group's tab may name another group. */
+  update() {
+    if (state.view === this.view && showAdvanced.get() === this.advanced) return;
+    this.view = state.view;
+    this.advanced = showAdvanced.get();
+    this.group = groupOf(state.view);
+    this.showGroup();
+  }
 
   dispose() {
     void this.unlisten.then((f) => f());
@@ -344,7 +425,7 @@ export class ConnectorsPage {
 
 /** Sections that exist in the navigation but have no local implementation yet. */
 const PLACEHOLDERS: Record<Page, { title: string; subtitle: string; icon: string; empty: string; body: string }> = {
-  connectors: { title: 'Connectors', subtitle: '', icon: 'plug', empty: '', body: '' },
+  connections: { title: 'Connections', subtitle: '', icon: 'plug', empty: '', body: '' },
   chats: { title: 'Chats', subtitle: '', icon: 'chat', empty: '', body: '' },
   resources: { title: 'Resources', subtitle: '', icon: 'outputs', empty: '', body: '' },
   skills: {
