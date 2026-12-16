@@ -13,17 +13,18 @@ pub async fn connect_model(
     reference: &str,
 ) -> Result<DynModel<Completion>, ChatError> {
     // The app's own errands on Auto use its fast model.
-    let routed;
-    let reference = if reference == crate::chat::router::AUTO {
-        routed = crate::chat::router::models(&providers::load(config_dir))
+    let routed = if reference == crate::chat::router::AUTO {
+        crate::chat::router::models(&providers::load(config_dir))
             .map(|(fast, _)| fast)
             .ok_or_else(|| {
                 ChatError::Invalid("Choose Auto's fast and strong models first.".into())
-            })?;
-        routed.as_str()
+            })?
     } else {
-        reference
+        reference.to_string()
     };
+    // A profile (Rápido, Equilibrado, Inteligente) stands for the model it maps to now.
+    let resolved = crate::chat::profiles::resolve_reference(config_dir, &routed).await?;
+    let reference = resolved.as_str();
     if reference.starts_with("local/") {
         return crate::chat::local_models::connect(reference).await;
     }

@@ -174,6 +174,9 @@ pub struct ProvidersFile {
     /// Draw Things), used as the image model `sdwebui/<checkpoint or default>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_server: Option<String>,
+    /// Which model each profile (Rápido, Equilibrado, Inteligente) uses, and the Privado switch.
+    #[serde(default)]
+    pub profiles: crate::chat::profiles::ProfileSettings,
 }
 
 pub(in crate::chat::models) fn file_path(config_dir: &Path) -> PathBuf {
@@ -398,8 +401,90 @@ async fn openai_compatible_models(base_url: &str) -> Vec<String> {
     }
 }
 
-/// Every model of every ready provider. A local server's own listing replaces the catalog's,
-/// which names models the user may not have pulled.
+/// The models one ready provider offers. A local server's own listing replaces the catalog's,
+/// which names models the user may not have pulled; the ids the user typed are added.
+async fn provider_models(provider: &ProviderInfo, settings: &ProviderSettings) -> Vec<ModelView> {
+    let base = || {
+        settings
+            .base_url
+            .clone()
+            .or_else(|| default_base_url(provider.vendor))
+            .unwrap_or_default()
+    };
+    let mut models: Vec<ModelView> = if provider.vendor == "ollama" {
+        ollama_models(&base())
+            .await
+            .iter()
+            .map(|id| custom_model(provider.vendor, id))
+            .collect()
+    } else if provider.local {
+        openai_compatible_models(&base())
+            .await
+            .iter()
+            .map(|id| custom_model(provider.vendor, id))
+            .collect()
+    } else {
+        catalog_models(provider.vendor)
+    };
+    for id in &settings.custom_models {
+        if !models.iter().any(|m| &m.id == id) {
+            models.push(custom_model(provider.vendor, id));
+        }
+    }
+    models
+}
+
+/// The ready providers that run on this computer (`local`) or in the cloud (`!local`).
+fn ready(
+    file: &ProvidersFile,
+    local: bool,
+) -> impl Iterator<Item = (&'static ProviderInfo, &ProviderSettings)> {
+    PROVIDERS
+        .iter()
+        .filter(move |p| p.local == local)
+        .filter_map(|p| {
+            file.providers
+                .get(p.vendor)
+                .filter(|s| is_ready(p.vendor, s))
+                .map(|s| (p, s))
+        })
+}
+
+/// The vendors of the ready cloud providers, in [`PROVIDERS`] order.
+pub(in crate::chat::models) fn ready_cloud_vendors(file: &ProvidersFile) -> Vec<&'static str> {
+    ready(file, false).map(|(p, _)| p.vendor).collect()
+}
+
+/// The models of the ready providers on this computer (Ollama, llama.cpp-compatible servers).
+pub(in crate::chat::models) async fn local_provider_models(file: &ProvidersFile) -> Vec<ModelView> {
+    let mut out = Vec::new();
+    for (provider, settings) in ready(file, true) {
+        out.extend(provider_models(provider, settings).await);
+    }
+    out
+}
+
+/// The models of one cloud provider, without asking the network: its catalogue and the ids the
+/// user typed.
+pub(in crate::chat::models) fn cloud_provider_models(
+    file: &ProvidersFile,
+    vendor: &str,
+) -> Vec<ModelView> {
+    let mut models = catalog_models(vendor);
+    for id in file
+        .providers
+        .get(vendor)
+        .map(|s| s.custom_models.as_slice())
+        .unwrap_or_default()
+    {
+        if !models.iter().any(|m| &m.id == id) {
+            models.push(custom_model(vendor, id));
+        }
+    }
+    models
+}
+
+/// Every model of every ready provider.
 pub(in crate::chat) async fn models(file: &ProvidersFile) -> Vec<ModelView> {
     let mut out = Vec::new();
     for provider in PROVIDERS {
@@ -409,37 +494,7 @@ pub(in crate::chat) async fn models(file: &ProvidersFile) -> Vec<ModelView> {
         if !is_ready(provider.vendor, settings) {
             continue;
         }
-        let mut models = if provider.vendor == "ollama" {
-            let base = settings
-                .base_url
-                .clone()
-                .or_else(|| default_base_url(provider.vendor))
-                .unwrap_or_default();
-            ollama_models(&base)
-                .await
-                .iter()
-                .map(|id| custom_model(provider.vendor, id))
-                .collect()
-        } else if provider.local {
-            let base = settings
-                .base_url
-                .clone()
-                .or_else(|| default_base_url(provider.vendor))
-                .unwrap_or_default();
-            openai_compatible_models(&base)
-                .await
-                .iter()
-                .map(|id| custom_model(provider.vendor, id))
-                .collect()
-        } else {
-            catalog_models(provider.vendor)
-        };
-        for id in &settings.custom_models {
-            if !models.iter().any(|m| &m.id == id) {
-                models.push(custom_model(provider.vendor, id));
-            }
-        }
-        out.extend(models);
+        out.extend(provider_models(provider, settings).await);
     }
     // Coding agent programs installed on this computer.
     out.extend(crate::chat::agent_cli::installed());

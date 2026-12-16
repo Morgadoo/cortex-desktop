@@ -240,3 +240,27 @@ pub(super) fn auto_route(
     request.route_note = Some(format!("Auto chose {name}: {}.", route.reason));
     Ok(request)
 }
+
+/// A model profile (Rápido, Equilibrado, Inteligente): the turn runs on the model the profile maps
+/// to now, and thinks at least as much as the profile implies. Runs after Auto, which may route
+/// to a profile.
+pub(super) async fn profile_route(
+    host: &dyn Host,
+    mut request: TurnRequest,
+) -> Result<TurnRequest, ChatError> {
+    let Some(profile) = crate::chat::profiles::Profile::parse(&request.model) else {
+        return Ok(request);
+    };
+    request.model = crate::chat::profiles::resolve(&host.config_dir()?, profile).await?;
+    request.speed = request.speed.max(profile_speed(profile));
+    Ok(request)
+}
+
+/// The thinking a profile implies; the engine asks for it only from models that can reason.
+fn profile_speed(profile: crate::chat::profiles::Profile) -> Speed {
+    match profile {
+        crate::chat::profiles::Profile::Fast => Speed::Fast,
+        crate::chat::profiles::Profile::Balanced => Speed::Low,
+        crate::chat::profiles::Profile::Smart => Speed::Think,
+    }
+}

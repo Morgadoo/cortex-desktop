@@ -63,10 +63,25 @@ pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
         models.extend(crate::chat::local_models::models(&root));
     }
     models.extend(crate::chat::functions::models(&dir));
+    // The profiles, once there is a model for them to use.
+    let profiles = crate::chat::profiles::model_views();
+    if models.iter().any(|m| {
+        m.vendor == crate::chat::local_models::VENDOR || providers::info(&m.vendor).is_some()
+    }) {
+        models.extend(profiles);
+    }
+    // A new installation starts on Equilibrado.
+    let balanced = crate::chat::profiles::Profile::Balanced.reference();
     let default_model = file
         .default_model
         .clone()
         .filter(|d| models.iter().any(|m| &m.reference == d))
+        .or_else(|| {
+            models
+                .iter()
+                .any(|m| m.reference == balanced)
+                .then_some(balanced)
+        })
         .or_else(|| models.first().map(|m| m.reference.clone()));
     Ok(ModelList {
         models,
@@ -78,7 +93,33 @@ pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
 pub fn chat_set_default_model(app: AppHandle, reference: String) -> Result<(), String> {
     let dir = config_dir(&app)?;
     let mut file = providers::load(&dir);
+    // Moving to a profile from a provider's model keeps the profiles on that provider.
+    if crate::chat::profiles::Profile::parse(&reference).is_some()
+        && file.profiles.provider.is_none()
+    {
+        file.profiles.provider = crate::chat::profiles::cloud_provider(&file);
+    }
     file.default_model = Some(reference);
+    providers::save(&dir, &file).map_err(String::from)
+}
+
+/// The model profiles: their settings and the model each uses, in the cloud and with Privado.
+#[tauri::command]
+pub async fn chat_model_profiles(
+    app: AppHandle,
+) -> Result<crate::chat::profiles::ProfilesView, String> {
+    Ok(crate::chat::profiles::view(&config_dir(&app)?).await)
+}
+
+/// Saves the profiles' settings: the Privado switch, their provider and the user's choices.
+#[tauri::command]
+pub fn chat_set_model_profiles(
+    app: AppHandle,
+    settings: crate::chat::profiles::ProfileSettings,
+) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    let mut file = providers::load(&dir);
+    file.profiles = settings.cleaned();
     providers::save(&dir, &file).map_err(String::from)
 }
 

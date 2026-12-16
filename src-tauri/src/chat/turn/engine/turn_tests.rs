@@ -1939,3 +1939,75 @@ fn a_viewed_page_becomes_a_page_read() {
     );
     assert!(tools::page_read(crate::chat::page_reads::Via::BrowserView, &json!({})).is_none());
 }
+
+/// A gateway set up as the OpenAI provider with two of its own model ids, each served by a mock
+/// that says its name.
+fn gateway_host() -> Arc<TestHost> {
+    let host = Arc::new(TestHost::new());
+    for id in ["claude-haiku-5-5", "claude-sonnet-5-5"] {
+        host.model(
+            &format!("openai/{id}"),
+            MockCompletionModel::from_stream_turns(vec![says(id)]).erase(),
+        );
+    }
+    let mut file = providers::ProvidersFile::default();
+    file.providers.insert(
+        "openai".into(),
+        providers::ProviderSettings {
+            enabled: true,
+            has_key: true,
+            custom_models: vec!["claude-haiku-5-5".into(), "claude-sonnet-5-5".into()],
+            ..Default::default()
+        },
+    );
+    providers::save(host.dir.path(), &file).unwrap();
+    host
+}
+
+#[tokio::test]
+async fn a_profile_turn_runs_on_the_mapped_model() {
+    let host = gateway_host();
+    let mut fast = request("Hi", ApprovalMode::Ask);
+    fast.model = "profile/fast".into();
+    let fast = profile_route(host.as_ref(), fast).await.unwrap();
+    assert_eq!(run(&host, &fast).await, Ok(false));
+    assert_eq!(host.streamed_text(), "claude-haiku-5-5");
+    assert_eq!(
+        saved(&host).model.as_deref(),
+        Some("openai/claude-haiku-5-5")
+    );
+
+    // Changing the profile changes the model the next turn runs on.
+    let mut balanced = request("And now?", ApprovalMode::Ask);
+    balanced.model = "profile/balanced".into();
+    let balanced = profile_route(host.as_ref(), balanced).await.unwrap();
+    assert_eq!(run(&host, &balanced).await, Ok(false));
+    assert!(host.streamed_text().ends_with("claude-sonnet-5-5"));
+    assert_eq!(
+        saved(&host).model.as_deref(),
+        Some("openai/claude-sonnet-5-5")
+    );
+}
+
+#[tokio::test]
+async fn the_profile_sets_a_thinking_floor() {
+    let host = gateway_host();
+    let mut smart = request("Hi", ApprovalMode::Ask);
+    smart.model = "profile/smart".into();
+    assert_eq!(
+        profile_route(host.as_ref(), smart).await.unwrap().speed,
+        Speed::Think
+    );
+    // A request that already thinks more keeps its level; Rápido adds none.
+    let mut fast = request("Hi", ApprovalMode::Ask);
+    fast.model = "profile/fast".into();
+    fast.speed = Speed::Think;
+    assert_eq!(
+        profile_route(host.as_ref(), fast).await.unwrap().speed,
+        Speed::Think
+    );
+    // A model that is not a profile is left alone.
+    let plain = request("Hi", ApprovalMode::Ask);
+    let routed = profile_route(host.as_ref(), plain).await.unwrap();
+    assert_eq!((routed.model.as_str(), routed.speed), (MODEL, Speed::Fast));
+}
