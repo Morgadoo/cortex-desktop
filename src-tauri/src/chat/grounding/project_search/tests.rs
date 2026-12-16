@@ -208,9 +208,15 @@ fn embedding_servers_on_this_computer_count_as_local() {
 
 #[test]
 fn excerpts_start_near_the_match() {
-    let long = format!("{} the Alfama apartment {}", "x ".repeat(300), "y ".repeat(300));
+    let long = format!("{}the Alfama apartment {}", "xy ".repeat(200), "y ".repeat(300));
     let e = excerpt(&long, "alfama");
     assert!(e.starts_with('…') && e.contains("Alfama apartment"), "{e}");
     assert!(e.chars().count() <= EXCERPT_CHARS + 2);
+    // It starts on a whole word.
+    let body = e.trim_start_matches('…');
+    assert!(body.starts_with("xy ") || body.starts_with("the "), "{e}");
     assert_eq!(excerpt("short text", "missing"), "short text");
+    // A match near the start shows the text from its beginning.
+    let near = format!("Decidimos ficar num apartamento em Alfama, por noite. {}", "z ".repeat(300));
+    assert!(excerpt(&near, "noite").starts_with("Decidimos"));
 }

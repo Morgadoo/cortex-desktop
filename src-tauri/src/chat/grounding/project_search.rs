@@ -181,9 +181,19 @@ fn excerpt(text: &str, query: &str) -> String {
         .min()
         .filter(|_| lower.len() == text.len())
         .unwrap_or(0);
-    let mut from = start.saturating_sub(80);
+    // From the start when the match fits; otherwise from a word a little before it.
+    let mut from = if start + 60 <= EXCERPT_CHARS {
+        0
+    } else {
+        start - 80
+    };
     while !text.is_char_boundary(from) {
         from -= 1;
+    }
+    if from > 0 {
+        if let Some(space) = text[from..start].find(char::is_whitespace) {
+            from += space + 1;
+        }
     }
     let body = clip(&text[from..], EXCERPT_CHARS);
     if from > 0 {

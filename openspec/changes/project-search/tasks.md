@@ -22,5 +22,5 @@
 
 ## 4. Checks
 
-- [ ] 4.1 In the running app (fresh profile, claude-haiku-5-5): a project with 2–3 chats, a question in a new chat that needs `search_project`, the answer's citation opens the cited message; screenshots
+- [x] 4.1 In the running app (fresh profile, claude-haiku-5-5): a project with 2–3 chats, a question in a new chat that needs `search_project`, the answer's citation opens the cited message; screenshots — project "Lisboa" with chats A (two decisions), B (flight) and C; C asked where the first dinner is, haiku called `search_project` and cited `[chat:…#2]`, shown as a pill named after A; clicking it opened A with message 2 highlighted. Found and fixed during the check: the step label, its plural and icon (`tool-labels.ts`, `transcript.ts`), result rows showing the snippet and chat name instead of the title four times, excerpts starting mid-word, and raw cite tags in the sidebar preview (now stripped in `index.rs`). Light and dark themes checked
 - [ ] 4.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate project-search --strict`; all pass

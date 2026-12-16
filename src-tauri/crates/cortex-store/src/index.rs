@@ -101,8 +101,8 @@ fn preview(c: &Conversation) -> String {
         .map(cortex_kernel::context::message_text)
         .find(|t| !t.trim().is_empty() && !t.starts_with('{'))
         .unwrap_or_default();
-    // Markdown marks read as noise in a tooltip.
-    let plain: String = text
+    // Markdown marks read as noise in a tooltip, and so do project citations ([chat:…#4]).
+    let plain: String = without_chat_cites(&text)
         .chars()
         .filter(|c| !matches!(c, '*' | '#' | '`' | '>' | '_'))
         .collect();
@@ -112,6 +112,31 @@ fn preview(c: &Conversation) -> String {
     } else {
         flat
     }
+}
+
+/// `text` without the `[chat:<id>#<n>]` tags answers cite project chats by.
+fn without_chat_cites(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("[chat:") {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        match tail.find(']') {
+            Some(end) if end < 50 && tail[..end].contains('#') => {
+                rest = &tail[end + 1..];
+                // The space before the tag goes with it.
+                while out.ends_with(' ') {
+                    out.pop();
+                }
+            }
+            _ => {
+                out.push_str("[chat:");
+                rest = &tail[6..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// What search reads: the title, then exactly one line per message, so line `k + 1` is message
@@ -743,6 +768,14 @@ mod tests {
         assert_eq!(
             hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
             vec!["mine"]
+        );
+    }
+
+    #[test]
+    fn previews_leave_out_project_citations() {
+        assert_eq!(
+            without_chat_cites("In Alfama [chat:1a2b3c4d#4]. And [chat:x] stays."),
+            "In Alfama. And [chat:x] stays."
         );
     }
 }
