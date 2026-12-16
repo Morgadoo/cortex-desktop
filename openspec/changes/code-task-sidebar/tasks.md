@@ -24,8 +24,8 @@
 
 ## 4. Verification in the app
 
-- [ ] 4.1 On :99 with a fresh test HOME and a throwaway repository: two or three tasks, two run with a cheap model; screenshots of the badges changing and of the queue with a limit of 1
+- [x] 4.1 On :99 with a fresh test HOME and a throwaway repository: two or three tasks, two run with a cheap model; screenshots of the badges changing and of the queue with a limit of 1 (done on Linux in Portuguese with claude-haiku-5-5 in Ask mode: three tasks, limit 1; the first went Inativa → Precisa de ti on its write approval, the second and third showed Na fila · 1 and · 2 with the chat's queue line; cancelling the third took it out; approving the first made it Para rever and started the second, which went Precisa de ti and then Para rever. Found and fixed on the way: badges inside sidebar rows were not translated (rows are user text to the translator), now marked `app-text`)
 
 ## 5. Checks
 
-- [ ] 5.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate code-task-sidebar --strict`; all pass
+- [x] 5.1 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate code-task-sidebar --strict`; all pass
