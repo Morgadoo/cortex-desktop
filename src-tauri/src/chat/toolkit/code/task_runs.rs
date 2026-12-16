@@ -63,6 +63,9 @@ pub enum TaskActivity {
 pub struct CodeTaskStatus {
     pub task_id: String,
     pub activity: TaskActivity,
+    /// The task's last run, so a board shows what it changed without another call. `None` also
+    /// when the status says nothing new about it (a queue position): the page keeps what it had.
+    pub last_run: Option<LastRun>,
 }
 
 /// How a task's run ended.
@@ -76,6 +79,17 @@ pub enum RunEnd {
     Failed,
 }
 
+/// What a task's worktree changed since its base, as a board card shows it: files, and lines
+/// added and removed, committed or not, new files included.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct ChangeCount {
+    pub files: u32,
+    pub additions: u32,
+    pub deletions: u32,
+}
+
 /// The end of a task's last run, kept in the task so its badge survives a restart.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +97,10 @@ pub enum RunEnd {
 pub struct LastRun {
     pub end: RunEnd,
     pub at: DateTime<Utc>,
+    /// What the worktree changed since the base when the run ended; `None` when git could not
+    /// tell (the worktree or the base is gone).
+    #[serde(default)]
+    pub changes: Option<ChangeCount>,
 }
 
 /// The status of a task none of whose turns is queued or running: where it is in its life
@@ -135,6 +153,42 @@ pub(crate) fn run_end(failed: bool, task: &CodeTask) -> RunEnd {
     } else {
         RunEnd::NoChanges
     }
+}
+
+/// What the worktree at `dir` changed since `base`: `git diff --numstat <base>` (the base
+/// against the working tree, so a change that was then committed counts once) and the untracked
+/// files, each one file with its lines as additions. Binary files count with no lines.
+pub(crate) fn change_count(dir: &Path, base: &str) -> Option<ChangeCount> {
+    let numstat = git(dir, &["diff", "--numstat", "-M", base, "--"])?;
+    let mut count = ChangeCount::default();
+    for line in numstat.lines().filter(|l| !l.is_empty()) {
+        let mut fields = line.splitn(3, '\t');
+        let number = |f: Option<&str>| f.and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+        count.files += 1;
+        count.additions += number(fields.next());
+        count.deletions += number(fields.next());
+    }
+    let untracked = git(dir, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+    for name in untracked.split('\0').filter(|n| !n.is_empty()) {
+        count.files += 1;
+        count.additions += text_lines(&dir.join(name));
+    }
+    Some(count)
+}
+
+/// The lines of a new file, as `git diff` would count them; 0 for a binary or large one.
+fn text_lines(path: &Path) -> u32 {
+    let small =
+        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= super::MAX_FILE_BYTES);
+    let Some(bytes) = small.then(|| std::fs::read(path).ok()).flatten() else {
+        return 0;
+    };
+    if bytes.contains(&0) {
+        return 0;
+    }
+    let newlines = bytes.iter().filter(|&&b| b == b'\n').count();
+    let unterminated = usize::from(bytes.last().is_some_and(|&b| b != b'\n'));
+    u32::try_from(newlines + unterminated).unwrap_or(u32::MAX)
 }
 
 /// The user's limit on task turns running at once, in `chat/code-tasks.json`.
@@ -380,6 +434,7 @@ pub(crate) fn status_of<T>(runs: &Runs<T>, task: &CodeTask) -> CodeTaskStatus {
     CodeTaskStatus {
         task_id: task.id.clone(),
         activity: runs.live(&task.id).unwrap_or_else(|| resting(task)),
+        last_run: task.last_run,
     }
 }
 

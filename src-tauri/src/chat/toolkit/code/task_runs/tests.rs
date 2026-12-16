@@ -59,7 +59,11 @@ fn task(state: TaskState, last_run: Option<RunEnd>) -> CodeTask {
         state,
         conversations: vec!["c".into()],
         snapshot: None,
-        last_run: last_run.map(|end| LastRun { end, at: now }),
+        last_run: last_run.map(|end| LastRun {
+            end,
+            at: now,
+            changes: None,
+        }),
         environment: Default::default(),
         pr: None,
         merged: None,
@@ -234,11 +238,17 @@ fn statuses_keep_their_wire_shape() {
     let status = CodeTaskStatus {
         task_id: "t".into(),
         activity: TaskActivity::Queued { position: 2 },
+        last_run: None,
     };
     assert_eq!(
         serde_json::to_value(&status).unwrap(),
-        serde_json::json!({"taskId": "t", "activity": {"kind": "queued", "position": 2}})
+        serde_json::json!({"taskId": "t", "activity": {"kind": "queued", "position": 2}, "lastRun": null})
     );
+    // A run kept before `changes` existed still reads.
+    let run: LastRun =
+        serde_json::from_value(serde_json::json!({"end": "changes", "at": "2026-12-16T10:00:00Z"}))
+            .unwrap();
+    assert_eq!(run.changes, None);
     assert_eq!(
         serde_json::to_value(TaskActivity::NeedsYou {
             reason: Waiting::Approval
@@ -341,6 +351,33 @@ fn the_limit_is_kept_in_its_range() {
     assert_eq!(load_settings(dir.path()).max_running, 10);
 }
 
+/// Runs git in `repo` with a fixed identity, asserting it succeeds.
+fn git_ok(repo: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+/// A repository with one commit holding `a.txt` (two lines); returns that commit, the base.
+fn repo_with_base(repo: &Path) -> String {
+    git_ok(repo, &["init", "-q", "-b", "main"]);
+    std::fs::write(repo.join("a.txt"), "a\nb\n").unwrap();
+    git_ok(repo, &["add", "."]);
+    git_ok(repo, &["commit", "-qm", "one"]);
+    git(repo, &["rev-parse", "HEAD"])
+        .unwrap()
+        .trim()
+        .to_string()
+}
+
 #[test]
 fn work_to_review_is_uncommitted_changes_or_commits_since_the_base() {
     if Command::new("git").arg("--version").output().is_err() {
@@ -348,27 +385,8 @@ fn work_to_review_is_uncommitted_changes_or_commits_since_the_base() {
     }
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    let git_ok = |args: &[&str]| {
-        let status = Command::new("git")
-            .arg("-C")
-            .arg(repo)
-            .args(args)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .status()
-            .unwrap();
-        assert!(status.success(), "git {args:?}");
-    };
-    git_ok(&["init", "-q", "-b", "main"]);
-    std::fs::write(repo.join("a.txt"), "a").unwrap();
-    git_ok(&["add", "."]);
-    git_ok(&["commit", "-qm", "one"]);
-    let base = git(repo, &["rev-parse", "HEAD"])
-        .unwrap()
-        .trim()
-        .to_string();
+    let git_ok = |args: &[&str]| git_ok(repo, args);
+    let base = repo_with_base(repo);
     let mut t = task(TaskState::Active, None);
     t.worktree = repo.to_string_lossy().into_owned();
     t.base_commit = base.clone();
@@ -381,4 +399,56 @@ fn work_to_review_is_uncommitted_changes_or_commits_since_the_base() {
     git_ok(&["add", "."]);
     git_ok(&["commit", "-qm", "two"]);
     assert!(has_work(repo, &base), "a commit since the base");
+}
+
+#[test]
+fn the_change_count_sums_commits_uncommitted_and_new_files() {
+    if Command::new("git").arg("--version").output().is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let base = repo_with_base(repo);
+    let none = ChangeCount::default();
+    assert_eq!(change_count(repo, &base), Some(none));
+    // A committed change: one line replaced, one added.
+    std::fs::write(repo.join("a.txt"), "a\nB\nc\n").unwrap();
+    git_ok(repo, &["commit", "-qam", "two"]);
+    // The same file changed again, uncommitted: still one file.
+    std::fs::write(repo.join("a.txt"), "a\nB\nc\nd\n").unwrap();
+    // A new file of three lines, the last unterminated, and a binary one.
+    std::fs::write(repo.join("new file.txt"), "x\ny\nz").unwrap();
+    std::fs::write(repo.join("blob.bin"), [0u8, 1, 2, 0]).unwrap();
+    assert_eq!(
+        change_count(repo, &base),
+        Some(ChangeCount {
+            files: 3,
+            additions: 3 + 3,
+            deletions: 1,
+        })
+    );
+    // Nothing to count when the worktree or the base is gone.
+    assert_eq!(change_count(&repo.join("missing"), &base), None);
+    assert_eq!(
+        change_count(repo, "0123456789abcdef0123456789abcdef01234567"),
+        None
+    );
+}
+
+#[test]
+fn a_status_carries_the_last_run() {
+    let runs: Runs<()> = Runs::default();
+    let mut t = task(TaskState::Active, Some(RunEnd::Changes));
+    let changes = ChangeCount {
+        files: 2,
+        additions: 12,
+        deletions: 3,
+    };
+    t.last_run.as_mut().unwrap().changes = Some(changes);
+    let status = status_of(&runs, &t);
+    assert_eq!(status.last_run.and_then(|r| r.changes), Some(changes));
+    assert_eq!(
+        serde_json::to_value(changes).unwrap(),
+        serde_json::json!({"files": 2, "additions": 12, "deletions": 3})
+    );
 }

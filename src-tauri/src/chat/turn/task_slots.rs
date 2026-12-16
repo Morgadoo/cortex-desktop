@@ -81,6 +81,7 @@ fn announce_queue(app: &AppHandle) {
                 runs.live(&task).map(|activity| CodeTaskStatus {
                     task_id: task,
                     activity,
+                    last_run: None,
                 })
             })
             .collect()
