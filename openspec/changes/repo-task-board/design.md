@@ -9,7 +9,7 @@ On `master` at `99b515f` (R3.1–R3.7 merged; R3.3's and R3.5's changes not yet 
 - The sidebar (`shell/code-list.ts`) draws each repository as a header button that folds, and its tasks; the Código home (`chat/code-tasks.ts`) lists each repository in a section with "New task" and remove, and its tasks with Archive or Restore (`archiveTask`, with R3.1's warnings).
 - The Changes panel is a dialog, `chat/changes.ts → openChanges(conversationId, folder, onRemoved)`.
 - Views are a union in `core/state.ts` (`home`, `agent`, `chat`, `compare`, `page`); `shell/main.ts → viewKey`, `renderMain` pick the view object; `core/pillars.ts → pillarOf` says which pillar a view belongs to.
-- R3.8 (`task-pr-merge-cleanup`, merging in parallel) adds `TaskActivity::PrOpen { ci: CiState }`, `Merged`, `Orphan` and `TaskState::Orphan`, and changes `resting`.
+- R3.8 (`task-pr-merge-cleanup`, merged at `c15ce88` while this change was being built; this branch is rebased on it) adds `TaskActivity::PrOpen { ci: CiState }`, `Merged`, `Orphan`, `TaskState::Orphan`, `CodeTask.pr` and `merged`, the Code home's Restore/Forget (orphan) and Clean up (merged) actions, and `task-pr.ts → ciSummary`.
 
 ## Goals / Non-Goals
 
@@ -53,7 +53,7 @@ function columnOf(activity: TaskActivity): Column
 
 An inactive task (never run, or its last run changed nothing) sits in **Na fila**: nothing is running and nothing waits for review, so the next step is the user's message; its badge ("Inativa") tells it apart from a queued turn ("Na fila · 2").
 
-**R3.8's statuses.** `columnOf` is an exhaustive `switch` over `activity.kind` ending in an `assertNever`, so whichever of R3.8 and R3.9 merges second gets a type error until each new kind has a column. Their columns:
+**R3.8's statuses.** `columnOf` is an exhaustive `switch` over `activity.kind` (its `default` takes a `never`), so a status kind added later is a type error until it has a column. R3.8's columns:
 
 | Activity (R3.8) | Column | Why |
 |---|---|---|
@@ -62,7 +62,7 @@ An inactive task (never run, or its last run changed nothing) sits in **Na fila*
 | `merged` ("Integrada") | Concluídas | Done; always shown, not behind the archived switch |
 | `orphan` ("Órfã") | Precisa de ti | The user restores or forgets it |
 
-The column header reads "Concluídas" so that it holds archived tasks now and merged ones after R3.8 without a rename (report 08 §5.4's *Integrado* column folds into it; its *PR aberto* column folds into Para rever, since a board of six columns does not fit beside the sidebar at 1280 px).
+The column header reads "Concluídas/Integradas" so that it holds archived tasks now and merged ones after R3.8 without a rename (report 08 §5.4's *Integrado* column folds into it; its *PR aberto* column folds into Para rever, since a board of six columns does not fit beside the sidebar at 1280 px).
 
 **No drag and drop.** A column is a status the backend works out from what the task's turns do (and, after R3.8, from the forge); there is no state the user could set by dropping a card, and a dropped card would jump back at the next event. Moving a task is doing the thing: answering it, reviewing it, archiving it.
 
@@ -86,9 +86,9 @@ The newest of the time the page last received a status for the task (`state.task
 ### D5. The page (`pages/repo-board.ts`)
 
 - View `{ kind: 'board'; repoId: string }` in `core/state.ts`; `viewKey` `board:<repoId>`; `pillarOf` → `code`; `renderMain` builds a `RepoBoardPage`. A repository removed while its board is open shows an empty state with a way back to the Código home.
-- Header (`pageHeader`): the repository's name (`no-translate`), its path and default branch, actions "New task" (`code-tasks.ts → newTask`) and the switch "Show archived (n)" (`aria-pressed`, in memory per board).
+- Header (`pageHeader`): the repository's name (`no-translate`), its path and default branch, actions "New task" (`code-tasks.ts → newTask`) and the switch "Show the n archived tasks" (`aria-pressed`, in memory per board; "No archived tasks", disabled, when there are none).
 - Five columns in a grid (`role="list"` per column with `aria-label` "Na fila, 2 tarefas"; headers with the count). An empty column shows a short muted line.
-- Card (`role="listitem"`, `tabindex`, `aria-label` "<title>, <badge label>"): title (`no-translate`), branch (monospace, `no-translate`), badge (`taskBadge`), last activity, the change count ("3 ficheiros · +40 −7", through `plural()`; nothing when there is no count), and actions: open the chat (icon button), "Changes" (`openChanges(chat, task.title, refresh)`), "Archive" (`archiveTask`) or "Restore" for an archived card.
+- Card (`role="listitem"`, `tabindex`, `aria-label` "<title>. Status: <badge label>"): title (`no-translate`), branch (monospace, `no-translate`), when the task has a pull request a line with its number and `ciSummary` (the CI sub-badge: "2 checks running", "1 check failing"…), then the badge (`taskBadge`), last activity and the change count ("3 ficheiros +40 −7", through `plural()`; nothing when there is no count or it is zero), and actions: open the chat (icon button), "Changes" (`openChanges(chat, task.title, refresh)`, active tasks only) and the task's own actions from the Code home, shared as `code-tasks.ts → taskActions`: Archive; Clean up and Archive once merged; Restore when archived; Restore and Forget for an orphan.
 - `update()` (called on every `changed()`) redraws only when what the board shows changed: a signature of the repository's tasks, their statuses and last runs, the switch. `chat://code-task` → `applyTaskStatus` → `changed()` → the board moves the card. No timer, no polling.
 - Opened from: the repository header in the sidebar (`shell/code-list.ts`: a small board icon button beside the count; the header keeps folding; the header shows as current while its board is open) and the Código home's repository section (`chat/code-tasks.ts`: "Board" button).
 - CSS in new `styles/app/pages/repo-board.css` (added to `order.txt`), colours and radii from tokens; the focus ring is the app's `:focus-visible` outline. Columns scroll horizontally below about 1100 px.
