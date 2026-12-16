@@ -15,7 +15,7 @@
 //! in any folder below it, changes that folder's own stamp.
 
 use std::any::{Any, TypeId};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
@@ -103,35 +103,6 @@ impl FileCache {
             },
         );
         value
-    }
-
-    /// Each file directly in `dir`, by name, as `load` makes it from its path (`None` for one it
-    /// cannot use, which is cached too). Only new or changed files are loaded; files that are gone
-    /// are forgotten.
-    pub fn dir_or_load<T: Send + Sync + 'static>(
-        &self,
-        dir: &Path,
-        load: impl Fn(&Path) -> Option<T>,
-    ) -> Vec<Arc<Option<T>>> {
-        let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| p.is_file())
-            .collect();
-        paths.sort();
-        let out = paths
-            .iter()
-            .map(|path| self.get_or_load(&path.to_string_lossy(), &[], || load(path)))
-            .collect();
-        let kind = TypeId::of::<Option<T>>();
-        let present: HashSet<&Path> = paths.iter().map(PathBuf::as_path).collect();
-        self.lock().retain(|(t, key), _| {
-            let key = Path::new(key);
-            *t != kind || key.parent() != Some(dir) || present.contains(key)
-        });
-        out
     }
 
     /// The cached value for `id` when none of its files changed.
@@ -239,27 +210,6 @@ mod tests {
             cache.get_or_load("a", &[], reader(&file, &runs)).as_deref(),
             Some("back")
         );
-    }
-
-    #[test]
-    fn a_new_child_in_a_folder_is_loaded() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("1.txt"), "one").unwrap();
-        std::fs::write(dir.path().join("2.txt"), "two").unwrap();
-        let cache = FileCache::default();
-        let load = |p: &Path| crate::at_rest::read_to_string(p).ok();
-        let texts = |v: Vec<Arc<Option<String>>>| -> Vec<String> {
-            v.iter().filter_map(|t| (**t).clone()).collect()
-        };
-        assert_eq!(texts(cache.dir_or_load(dir.path(), load)), ["one", "two"]);
-        std::fs::write(dir.path().join("3.txt"), "three").unwrap();
-        // Only the new file is read.
-        let (all, reads) = crate::io_stats::files_read(|| cache.dir_or_load(dir.path(), load));
-        assert_eq!(texts(all), ["one", "two", "three"]);
-        assert_eq!(reads, [dir.path().join("3.txt")]);
-        std::fs::remove_file(dir.path().join("1.txt")).unwrap();
-        assert_eq!(texts(cache.dir_or_load(dir.path(), load)), ["two", "three"]);
-        assert_eq!(cache.lock().len(), 2, "a file that is gone is forgotten");
     }
 
     #[test]

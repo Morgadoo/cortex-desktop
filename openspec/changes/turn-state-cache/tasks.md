@@ -9,7 +9,7 @@
 
 - [x] 2.1 Add `src-tauri/src/chat/turn/state_cache.rs` (`TurnStateCache`, a `ChatState` part) with typed getters wrapping the existing loaders; verify `python3 scripts/check-layers.py` passes
 - [x] 2.2 Pass the cache into `system_prompt`, `add_turn_sections` and `tools_for_turn` and replace their direct loader calls; verify all existing `turn_tests.rs` tests pass unchanged
-- [x] 2.3 Route `canvas::list_for` through the cache by folder; verify `a_new_canvas_in_another_chat_is_not_read_for_this_chat`
+- [x] 2.3 Route `canvas::list_for` through the cache by folder (after the rebase onto the artifact store: by artifact manifest); verify `a_new_canvas_in_another_chat_is_not_read_for_this_chat`
 - [x] 2.4 Use `Runner::workdir` for `terminal__start` instead of reloading the conversation (`engine/runner.rs:356`); verify the existing terminal tests pass (already done by R1.4, which takes the folder from the session scope; see design D4)
 - [x] 2.5 Add `a_second_turn_reads_no_state_files`, `an_edited_instruction_is_in_the_next_turn`, `a_memory_written_by_another_process_is_seen`, `a_deleted_skill_disappears_from_the_next_turn` using R1.1's fixture and read counter; verify they pass
 
