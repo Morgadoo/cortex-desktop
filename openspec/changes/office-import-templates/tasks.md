@@ -2,8 +2,8 @@
 
 ## 1. Keeping the original in the store
 
-- [ ] 1.1 `ArtifactStore::create_with_original`, `Original` and `original` in `cortex-store::artifacts` (design D2): the original as a sealed blob named in `provenance.sources`; `delete` sweeps source blobs no other artifact names
-- [ ] 1.2 Tests in `artifacts/tests.rs`: the original reads back byte for byte and is named `upload:<name>` with its hash; a save keeps it; deleting removes its blob; a shared original stays while another artifact names it
+- [x] 1.1 `ArtifactStore::create_with_original`, `Original` and `original` in `cortex-store::artifacts` (design D2): the original as a sealed blob named in `provenance.sources`; `delete` sweeps source blobs no other artifact names
+- [x] 1.2 Tests in `artifacts/tests.rs`: the original reads back byte for byte and is named `upload:<name>` with its hash; a save keeps it; deleting removes its blob; a shared original stays while another artifact names it
 
 ## 2. Reading packages safely (`toolkit/office_import`)
 

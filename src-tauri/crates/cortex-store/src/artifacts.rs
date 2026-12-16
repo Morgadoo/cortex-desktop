@@ -5,7 +5,8 @@
 //! ```text
 //! <root>/artifacts/<year>/<id>/artifact.json      the envelope; the one record of versions
 //! <root>/artifacts/<year>/<id>/source/…           the head's files, as plain files of the type
-//! <root>/blobs/sha256/<2 hex>/<64 hex>            every file and version tree, gzip-compressed
+//! <root>/blobs/sha256/<2 hex>/<64 hex>            every file and version tree, gzip-compressed,
+//!                                                 and each file an artifact was imported from
 //! ```
 //!
 //! Versions only grow and have no cap (decision C3): a save whose files equal the head's adds
@@ -25,8 +26,8 @@ use std::path::{Path, PathBuf};
 
 use cortex_artifacts::{
     Actor, AiGenerated, ArtifactType, Asset, Change, ContentHash, ContentPath, Envelope, Export,
-    ExportPath, MediaType, NewArtifact, Origin, OwnerId, Saved, Slug, Source, StoreKind, Timestamp,
-    Tree, Uuid7, Version,
+    ExportPath, MediaType, NewArtifact, Origin, OwnerId, Saved, Slug, Source, SourceKind,
+    SourceRef, StoreKind, Timestamp, Tree, Uuid7, Version,
 };
 
 use crate::error::StoreError;
@@ -69,6 +70,14 @@ pub struct Save {
     pub message: Option<String>,
     /// A new title; a title change alone updates the manifest without adding a version.
     pub title: Option<String>,
+}
+
+/// A file an artifact was imported from (a DOCX, a PPTX…), kept unchanged beside its versions.
+#[derive(Clone, Debug)]
+pub struct Original {
+    /// The file's name as the person had it; kept in the sealed manifest only.
+    pub name: String,
+    pub bytes: Vec<u8>,
 }
 
 /// A file made from one version (a DOCX, a PDF) to record in the envelope's `exports`.
@@ -211,6 +220,32 @@ impl ArtifactStore {
 
     /// Creates an artifact with one version.
     pub fn create(&self, new: Create) -> Result<Envelope, StoreError> {
+        self.create_from(new, None)
+    }
+
+    /// Creates an artifact with one version from an imported file, keeping the file unchanged.
+    ///
+    /// The original is no file of a version: a save writes the version's files from the edited
+    /// content. It is a blob of its own, named in `provenance.sources` (`file`,
+    /// `upload:<name>`, its hash), which a save keeps and [`Self::delete`] sweeps.
+    pub fn create_with_original(
+        &self,
+        new: Create,
+        original: Original,
+    ) -> Result<Envelope, StoreError> {
+        self.create_from(new, Some(original))
+    }
+
+    /// The original file `envelope` was imported from, read from its blob and checked against
+    /// its hash; `None` when it was not imported.
+    pub fn original(&self, envelope: &Envelope) -> Result<Option<Vec<u8>>, StoreError> {
+        kept_sources(envelope)
+            .next()
+            .map(|hash| blobs::read(&self.root, hash))
+            .transpose()
+    }
+
+    fn create_from(&self, new: Create, original: Option<Original>) -> Result<Envelope, StoreError> {
         let tree = tree_of(&new.files)?;
         let mut envelope = Envelope::new(NewArtifact {
             artifact_type: new.artifact_type,
@@ -223,6 +258,17 @@ impl ArtifactStore {
         });
         envelope.assets = assets_of(&envelope.source, &new.files);
         envelope.provenance.origin = new.origin;
+        let original = original.map(|o| {
+            let hash = ContentHash::of(&o.bytes);
+            envelope.provenance.sources = Some(vec![SourceRef {
+                kind: SourceKind::File,
+                reference: format!("upload:{}", o.name),
+                hash: Some(hash.clone()),
+                retrieved_at: Some(Timestamp::now()),
+                source_id: None,
+            }]);
+            (hash, o.bytes)
+        });
         envelope.validate().map_err(invalid)?;
         let rel = cortex_artifacts::folder_path(
             self.kind,
@@ -235,6 +281,9 @@ impl ArtifactStore {
         let _one_writer = crate::file_lock::hold(&manifest);
         let _blobs = self.blob_lock();
         self.put_version(&tree, &new.files)?;
+        if let Some((hash, bytes)) = &original {
+            blobs::put(&self.root, hash, bytes, self.sealed())?;
+        }
         write_view(&folder, &new.files, self.sealed())?;
         settings_file::write_json(&manifest, self.storage(), &envelope)?;
         Ok(envelope)
@@ -331,8 +380,12 @@ impl ArtifactStore {
             }
             unused.insert(version.content_hash.clone());
         }
+        unused.extend(kept_sources(&envelope).cloned());
         std::fs::remove_dir_all(&folder).map_err(|e| StoreError::write(&folder, e))?;
         for other in self.list() {
+            for hash in kept_sources(&other) {
+                unused.remove(hash);
+            }
             for version in &other.versions {
                 unused.remove(&version.content_hash);
                 match self.tree(version) {
@@ -498,6 +551,17 @@ impl ArtifactStore {
             self.sealed(),
         )
     }
+}
+
+/// The blobs an envelope keeps besides its versions: the files it was imported from.
+fn kept_sources(envelope: &Envelope) -> impl Iterator<Item = &ContentHash> {
+    envelope
+        .provenance
+        .sources
+        .iter()
+        .flatten()
+        .filter(|s| s.kind == SourceKind::File)
+        .filter_map(|s| s.hash.as_ref())
 }
 
 /// Reads and checks a manifest.
