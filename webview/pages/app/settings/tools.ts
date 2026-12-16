@@ -111,7 +111,7 @@ export async function hooksCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Your own commands at points of a reply: to check or log tool calls, format code after edits, or notify you when a reply is done. They get the event as JSON on their input and run in the chat\u2019s folder. A before-call hook that exits with code 2 blocks the call, and what it printed tells the assistant why; what an after-call hook prints is added to the result.'
+      'Your own commands at points of a reply: to check or log tool calls, format code after edits, or notify you when a reply is done. They get the event as JSON on their input and run in the chat’s folder. A before-call hook that exits with code 2 blocks the call, and what it printed tells the assistant why; what an after-call hook prints is added to the result.'
     ),
     list,
     h('div', { class: 'hook-add' }, event, matcher, command, add)

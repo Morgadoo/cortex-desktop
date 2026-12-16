@@ -60,7 +60,7 @@ const SETTINGS_INDEX: [string, Section, string][] = [
   ['Launch at startup', 'general', 'autostart login'],
   ['Notify when a reply is ready', 'general', 'notification background alert'],
   ['Suggest follow-ups', 'general', 'follow up questions suggestions'],
-  ['Open links in Cortex\u2019s browser', 'general', 'browser links integrated external open in app web page'],
+  ['Open links in Cortex’s browser', 'general', 'browser links integrated external open in app web page'],
   ['Autocomplete as you type', 'general', 'autocomplete suggest complete typing tab continuation'],
   ['New chats are temporary', 'general', 'temporary incognito history'],
   ['Update channel', 'general', 'updates stable preview beta pre-release releases upgrade version'],
