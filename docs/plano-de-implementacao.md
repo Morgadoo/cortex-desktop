@@ -1,0 +1,600 @@
+# Plano de implementação — Cortex Desktop (R0 a R12)
+
+**Criado a:** 16 de dezembro de 2026 · **Serve:** [`goal.md`](../goal.md) · **Fases fixadas por:** [`docs/reports/VISAO-CANONICA.md`](reports/VISAO-CANONICA.md) §6 · **Decisões:** [`docs/reports/DECISOES.md`](reports/DECISOES.md)
+
+## Como ler e atualizar este plano
+
+- Cada fase R0–R12 está partida em **pacotes de trabalho**. Um pacote é **um branch, um pull request** e, a partir de R1, **uma alteração OpenSpec** com o mesmo nome (`openspec/changes/<nome>`). O nome em kebab-case serve para os três.
+- Trabalha uma fase de cada vez e, dentro dela, um pacote de cada vez, pela ordem das tabelas. A app tem de funcionar depois de cada fusão.
+- Quando começas um pacote, muda o estado para `[~]`. Quando o PR está fundido **e** verificado na app real, muda para `[x]` e acrescenta uma linha no [Registo de progresso](#registo-de-progresso). Se não verificaste, escreve-o.
+- Um pacote maior do que L parte-se em dois na proposta OpenSpec; atualiza a tabela e a soma da fase.
+- "A decidir na proposta" quer dizer que os relatórios deixaram o ponto em aberto: decide-se na proposta OpenSpec, não aqui. Se for decisão de produto, pergunta ao dono.
+- Se este plano discordar da visão canónica, vale a visão canónica. Se ela estiver errada, corrige-a primeiro.
+
+**Estados:** `[ ]` por fazer · `[~]` em curso · `[x]` feito (fundido e verificado) · `[!]` bloqueado
+
+**Tamanhos:** S ≤ 2 dias · M ≤ 1 semana · L ≤ 2 semanas. Nas somas uso S = 1–2 dias, M = 3–5, L = 6–10, e semanas de 5 dias, com uma pessoa a tempo inteiro.
+
+**Colunas:** *Origem* é a secção do relatório (por exemplo, `08 §7 f3` é a fase 3 do relatório 08). *Dep.* são os pacotes que têm de estar fundidos antes.
+
+## Resumo das fases
+
+| Fase | Objetivo numa linha | Depende de | Pacotes | Estado |
+|---|---|---|---|---|
+| Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[~]` |
+| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[~]` |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[ ]` |
+| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 19 | `[ ]` |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 12 | `[ ]` |
+| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 8 | `[ ]` |
+| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 10 | `[ ]` |
+| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 10 | `[ ]` |
+| R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 10 | `[ ]` |
+| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 29 | `[ ]` |
+| R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.9, R4, R5 | 10 | `[ ]` |
+| R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` |
+| R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 8 | `[!]` |
+| R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` |
+
+## Caminho crítico
+
+```mermaid
+flowchart LR
+    P["Preparação"] --> R0["R0 Correções rápidas"]
+    R0 --> R1["R1 Base"]
+    R1 --> ENV["R1.6 Envelope v1 e tipos"]
+    ENV --> R2["R2 Simples e avançado"]
+    R2 --> R3["R3 Código"]
+    R2 --> R4["R4 Projetos"]
+    R2 --> R5["R5 Modelos"]
+    R1 -- "permissões por sessão (R1.4)" --> R6["R6 Agentes"]
+    R2 --> R6
+    R5 -- "Decisor (R5.7)" --> R7["R7 Voz"]
+    R2 -. "contínuo" .-> R8["R8 Emagrecer"]
+    R2 -- "armazém de artefactos (R2.9)" --> R9["R9 Hub pessoal"]
+    R4 --> R9
+    R5 --> R9
+    R9 --> R10["R10 Hub de equipa"]
+    R9 --> R12["R12 Estrutura"]
+    R10 --> PIL{{"Ensaio-piloto de 4 semanas"}}
+    PIL --> R11["R11 Servidor do Hub"]
+```
+
+R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por defeito, com uma pessoa, é R3 → R4 → R5 → R6 → R7 (decisão A1), com pacotes de R8 nos intervalos.
+
+---
+
+## Preparação
+
+| ID | O quê | Onde | Estado |
+|---|---|---|---|
+| P1 | Relatórios de análise 00–10, visão canónica e decisões | PR #15, branch `docs/analise-2026-12` | `[~]` à espera de fusão |
+| P2 | Configuração do OpenSpec | PR #16, branch `chore/openspec` | `[~]` à espera de fusão |
+| P3 | Medições dos modelos locais no PC do dono (decisão A8) | [05 §9, ponto 6](reports/05-modelos-locais.md) | `[~]` em curso |
+
+---
+
+## R0 — Correções rápidas
+
+**Objetivo:** resolver o que se vê mal e se corrige depressa, sem mudar a estrutura. **Um só PR**, no branch `fix/r0-correcoes-rapidas`; sem OpenSpec.
+
+**Feito quando:**
+- Menus, diálogos e Ctrl+K leem-se nos temas claro e escuro, sem o fundo a atravessar.
+- No tema claro, o texto secundário cumpre contraste AA.
+- Ctrl+L deixou de ser atalho global; a pergunta rápida usa Ctrl+Alt+Espaço.
+- Com a interface em português, não aparece "Accept edits", "New chat in…" nem "Ask me confidentially…"; `npm run check:i18n` passa.
+- Escolher uma pasta no modo Código pede confirmação antes do acesso permanente, mostra o nome sem `%20` e recusa `.git`.
+- Numa instalação nova, tokens e Depuração não aparecem até ligares "Mostrar opções avançadas".
+
+| ID · nome | Entrega | Módulos principais | Origem | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|
+| R0.1 `opaque-menus` | Menus, diálogos e painéis com opacidade ≥ 96 % | `webview/styles/app/ui/frosted-panels-see.css` | 03 §7.1; 04 Q1 | S | Capturas dos menus nos dois temas | `[~]` |
+| R0.2 `light-theme-contrast` | Texto atenuado do tema claro em `#6b675f` | `webview/static/styles/tokens.css` | 04 Q6 | S | Captura no tema claro; contraste AA | `[~]` |
+| R0.3 `quick-ask-shortcut` | Atalho por defeito Ctrl+Alt+Espaço; sem migração do valor antigo | `src-tauri/src/quick_ask/` | 03 §5 n.º 3 | S | Ctrl+L livre noutra app; o novo atalho abre a janela | `[~]` |
+| R0.4 `quick-ask-placeholder` | Texto da janela de pergunta rápida traduzido, sem vestígio do Lumo | `src-tauri/src/quick_ask/`, `src-tauri/i18n/*.json` | 00 §11 n.º 10 | S | Abrir a janela em pt-PT | `[~]` |
+| R0.5 `untranslated-strings` | As frases que ficavam em inglês passam pelo tradutor; "tu" em toda a interface | `scripts/ui-strings.mjs`, `src-tauri/i18n/*.json`, `webview/pages/app/chat/composer/` | 03 §5 n.º 4; 04 Q3–Q5 | S | `npm run check:i18n`; teste Rust das 5 línguas | `[~]` |
+| R0.6 `decode-folder-names` | Descodificar nome e caminho da pasta; recusar `.git` | `webview/pages/app/chat/home-view.ts`, `webview/pages/app/chat/send.ts` | 03 §5 n.º 5 | S | Pasta com espaços mostra o nome certo; `.git` é recusada | `[~]` |
+| R0.7 `confirm-folder-access` | Confirmação antes de uma pasta ganhar acesso permanente | `webview/pages/app/chat/home-view.ts` | 03 §5 n.º 5; 00 §4.3 | S | O diálogo aparece; cancelar não grava nada | `[~]` |
+| R0.8 `hide-think-and-approval-pill` | "Pensar" só quando o modelo suporta; pílula de aprovação fora do Chat | `webview/pages/app/chat/composer/composer.ts`, `pickers.ts` | 03 §5 n.º 12–13; 04 Q2 | S | Modelo sem raciocínio não mostra "Pensar"; o Chat não mostra a pílula | `[~]` |
+| R0.9 `projects-share-chats-default` | Projetos novos partilham chats por defeito | `webview/pages/app/shell/projects.ts`, `src-tauri/crates/cortex-store/` | 00 §11 n.º 6; C2 | S | Criar projeto: partilha ligada | `[~]` |
+| R0.10 `advanced-options-pref` | Preferência "Mostrar opções avançadas", desligada para todos; esconde tokens e Depuração | `webview/pages/app/core/prefs.ts`, `webview/pages/app/chat/chat-view.ts` | 03 §6; 00 §11 n.º 3 | S | Desligada: sem tokens nem Depuração; ligada: voltam | `[~]` |
+| R0.11 `default-tts-model` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) | `src-tauri/src/chat/multimedia/audio.rs` | 06 §9.1 f0; A2 | S | Teste do valor por defeito; "ler em voz alta" funciona | `[~]` |
+| R0.12 `neutral-email-default` | Ligação de Email sem Proton Mail Bridge por defeito | `webview/pages/app/pages/email-setup.ts` | 03 §5 n.º 16 | S | Abrir a configuração de Email: valor neutro | `[~]` |
+
+**Soma:** 12 itens de até 1 dia, portanto até 12 dias (2,4 semanas) no pior caso, contra 1 semana do cânone. A 16/12 o branch já tem commits para R0.1 a R0.5.
+
+---
+
+## R1 — Base
+
+**Objetivo:** medir e corrigir o desempenho do turno e do streaming, passar as permissões para a sessão e fixar o envelope v1 dos artefactos.
+
+**Feito quando:**
+- Há medições de base registadas: tempo de montagem do prompt por turno e tempo de render por frame.
+- Um turno não relê do disco o que não mudou (teste com contador de leituras).
+- Numa resposta de 20 000 caracteres a barra lateral não é reconstruída durante o streaming e o render mantém-se estável.
+- Dois chats com pastas diferentes não veem as pastas um do outro; criar um worktree não altera `filesystem_allowed_roots` global.
+- O esquema do envelope v1 e a lista fechada de tipos estão no repositório, com testes.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R1.1 `perf-baseline` | Medição do turno e do render, com números de base escritos; fixa o orçamento de desempenho | `src-tauri/src/chat/turn/engine.rs`, `webview/pages/app/shell/main.ts`, `docs/` | 02 §5.4 f0, §1.7 | — | S | Números reproduzíveis com um comando documentado | `[ ]` |
+| R1.2 `turn-state-cache` | Cache de estado em `ChatState` com invalidação por escrita; resumo de projeto guardado no fim do turno | `src-tauri/src/chat/turn/engine.rs`, `src-tauri/crates/cortex-store/` | 02 §5.4 f1 | R1.1 | M | Teste: segundo turno sem leituras repetidas; editar instruções reflete-se no turno seguinte | `[ ]` |
+| R1.3 `incremental-streaming-render` | Só o último bloco de Markdown é redesenhado; barra lateral parada; tradução só em nós novos | `webview/pages/app/chat/chat-view.ts`, `webview/pages/app/shell/main.ts`, `webview/pages/app/core/i18n.ts` | 02 §5.4 f1, §1.7 | R1.1 | M | Teste `.test.ts` do render incremental; resposta longa na app | `[ ]` |
+| R1.4 `session-scope-permissions` | `Scope { roots, network, runtime }` por sessão no registo de ferramentas; raiz de ficheiros por conversa | `src-tauri/crates/cortex-tools/`, `src-tauri/src/tools/connectors/`, `webview/pages/app/chat/send.ts` | 02 §5.1 n.º 3, §5.2; 08 §7 f0 | — | M | Teste: sessão A não lê a raiz da sessão B; revisão de segurança | `[ ]` |
+| R1.5 `canvas-targeted-edits` | A ferramenta `canvas` ganha operações (`replace`, `insert`, `delete` por âncora; `set_cells`) | `src-tauri/src/chat/toolkit/canvas.rs`, `sheets.rs` | 09 §14 R1, §9.3 | — | M | Testes das operações; mudar uma frase num documento longo sem o reescrever | `[ ]` |
+| R1.6 `artifact-envelope-v1` | **Envelope v1** (`artefacto.json`, chaves em inglês) e **lista fechada de tipos**: 15, mais os internos e os 4 do Hub. Esquema JSON publicado e tipos Rust; sem interface | novo módulo `artifacts` em `src-tauri/crates/cortex-store/`, `docs/` | 09 §6.1, §5.2, §15 n.º 1–3; 10 §6.2 R2; B2, B3 | — | M | Testes de ida e volta e de validação contra o esquema; dono revê os nomes dos campos | `[ ]` |
+| R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[ ]` |
+| R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[ ]` |
+
+**Soma:** 3 S + 5 M = 18–31 dias (3,6–6,2 semanas) contra 2 semanas. O núcleo do cânone (R1.1–R1.4) dá 10–17 dias; o resto vem dos relatórios 09 e 10. `R1.6` é obrigatório antes de R2. Em `R1.7`, se as aplicações precisarem de rede, a permissão é a decidir na proposta.
+
+---
+
+## R2 — Simples e avançado
+
+**Objetivo:** reorganizar a app à volta dos quatro pilares, com Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas e perfis de modelo, e criar o armazém único de artefactos.
+
+**Feito quando:**
+- Numa instalação nova, a barra lateral mostra Chat, Projetos e Agentes, com Ligações e Definições no fundo; Código aparece com "sou programador", ao abrir um repositório ou com as opções avançadas.
+- As Definições básicas têm 4 secções e cerca de 15 definições.
+- O seletor de modelo mostra Rápido · Equilibrado · Inteligente e o interruptor "Privado (no computador)"; "Ver todos os modelos" só no avançado.
+- Não há conectores fora de Ligações, nem conhecimento fora da Biblioteca ou de um projeto.
+- As boas-vindas levam um perfil vazio até ao primeiro chat em 4 passos, todos saltáveis.
+- Um documento criado no chat aparece na galeria Artefactos, com versões e origem.
+
+Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de `R2.6`.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R2.1 `settings-schema` | Definições declaradas num esquema (Rust → TypeScript), de onde saem o diálogo e o índice de pesquisa | `src-tauri/src/settings/`, `webview/pages/app/settings/index.ts` | 02 §5.4 f2, §5.2 | — | M | Teste: cada definição tem nível e secção; o diálogo abre igual | `[ ]` |
+| R2.2 `settings-basic-advanced` | Básico com Perfil, Aparência, Modelo, Privacidade e permissões; o resto em Avançado; voz dentro de "Modelo" (B8) | `webview/pages/app/settings/*.ts`, `webview/pages/app/core/prefs.ts` | 04 M2, §3.5; 03 §6; 02 §3.2 | R2.1 | M | Teste da contagem do Básico; capturas dos dois níveis | `[ ]` |
+| R2.3 `simple-mode-chat` | Modo simples no menu `+` (4 entradas e "Mais…"), no cabeçalho, nas ações por resposta e no menu ⋯; ferramentas recolhidas numa linha | `webview/pages/app/chat/composer/plus-menu.ts`, `chat-view.ts`, `turn-actions.ts`, `conversation-menu.ts` | 04 M3; 03 §5 n.º 6, 14 | R2.2 | M | Testes das listas por modo; Escape fecha o menu | `[ ]` |
+| R2.4 `model-profiles-picker` | Seletor por perfis de modelo, com o interruptor Privado e o mapa perfil → modelo da cloud | `webview/pages/app/chat/composer/pickers.ts`, `webview/pages/app/core/models.ts`, `src-tauri/src/chat/models/` | 04 M1, §4; 05 §7.1 | — | M | Teste do mapa; trocar de perfil muda o modelo usado | `[ ]` |
+| R2.5 `all-models-list` | "Ver todos os modelos": sem duplicados, versões datadas recolhidas, nome legível, ativo no topo | `webview/pages/app/chat/composer/pickers.ts` | 04 Q8; 03 §5 n.º 11 | R2.4 | S | Teste de deduplicação; captura da lista | `[ ]` |
+| R2.6 `pillar-sidebar` | Barra lateral por pilares; acaba o `state.mode` como modo de barra e o submenu Contexto | `webview/pages/app/shell/sidebar.ts`, `nav.ts`, `chat-list.ts`, `footer.ts`, `webview/pages/app/core/state.ts` | 04 L1, §3.2 | R2.2, R2.3 | L | Testes de navegação; passo novo em `e2e/user-journeys`; capturas | `[ ]` |
+| R2.7 `code-entry-visibility` | A entrada Código aparece pelas três vias do cânone; as ações "Mudar para…" do Ctrl+K seguem os pilares | `webview/pages/app/shell/search.ts`, `sidebar.ts` | Cânone §1; 04 L1 | R2.6 | S | Teste das três condições | `[ ]` |
+| R2.8 `connections-center` | Centro Ligações: conectores, calendários, pesquisa web, mensageiros e personalizadas (MCP, OpenAPI) saem das Definições; tipo "Hub" reservado | `webview/pages/app/pages/connectors.ts`, `webview/shared/connector-catalog.json`, `webview/pages/app/settings/permissions.ts`, `integrations.ts` | 04 M5, §3.4; 10 §6.2 R2 | R2.2 | L | Ligar um servidor MCP só a partir de Ligações; não há outro sítio | `[ ]` |
+| R2.9 `welcome-wizard` | Boas-vindas em 4 passos: onde trabalha, ligar um serviço (chave validada), perfil, "quase pronto" com "Sou programador" | novo `webview/pages/app/pages/welcome.ts`, `webview/pages/app/shell/main.ts`, `settings/providers.ts` | 04 M4, §3.8 | R2.4 | M | Perfil vazio (`HOME` de teste): percorrer e saltar; teste dos passos | `[ ]` |
+| R2.10 `library-page` | Biblioteca numa página: memórias, páginas, bibliotecas de ficheiros, instruções, competências, fluxos; separador "Fontes" reservado | `webview/pages/app/pages/knowledge.ts`, `libraries.ts`, `instructions.ts` | 04 L3; 03 §5 n.º 15; 10 §6.2 R2 | R2.6 | L | Todos os itens se encontram a partir da Biblioteca | `[ ]` |
+| R2.11 `artifact-store` | Armazém único com o envelope v1: `ArtifactStore`, blobs por hash, versões sem limite (C3), cifrado por defeito (B5). Substitui o armazenamento dos canvases | `src-tauri/crates/cortex-store/` (módulo `artifacts`), `src-tauri/src/chat/toolkit/canvas.rs`, `outputs.rs`, `src-tauri/crates/cortex-traces/src/registry.rs` | 09 §6.3, §5.4, §14 R2 | R1.6 | M | Testes de versões, deduplicação e cifra; criar e reabrir um documento | `[ ]` |
+| R2.12 `artifact-gallery` | Galeria Artefactos na Biblioteca (substitui "Resources" e "Apps"); menu "Criar" simples e avançado | `webview/pages/app/canvas/outputs.ts`, `webview/pages/app/pages/` | 09 §9.2, §9.5 | R2.10, R2.11 | M | Artefacto criado aparece na galeria com tipo e origem | `[ ]` |
+| R2.13 `artifact-panel-header` | Cabeçalho comum no painel (título, tipo, versão, Ver/Fonte, Exportar); alterações do modelo com "Aceitar" e "Desfazer"; Imagem, Diagrama e Código como artefactos | `webview/pages/app/canvas/` | 09 §9.3 | R2.11, R1.5 | M | Edição do modelo abre a vista de alterações; desfazer repõe a versão | `[ ]` |
+| R2.14 `document-editor` | Editor com formatação (Tiptap, Markdown como fonte, B9), dentro do `iframe`; textos dos painéis traduzidos | `webview/pages/app/canvas/` | 09 §15 n.º 5, §2.4 n.º 11 | R2.13 | M | Negrito e títulos sem escrever Markdown; a fonte fica em Markdown | `[ ]` |
+| R2.15 `document-export` | Exportar para Word com `docx-rs` (B10) e para PDF | `src-tauri/src/chat/toolkit/outputs.rs` | 09 §12, §15 n.º 10 | R2.11 | M | Teste do DOCX gerado; abrir no LibreOffice | `[ ]` |
+| R2.16 `presentation-artifact` | Apresentação como tipo (Marp), com modo de apresentar e PDF | `webview/pages/app/canvas/`, `src-tauri/src/chat/toolkit/` | 09 §14 R2, §2.4 n.º 8 | R2.13 | M | Criar, apresentar em ecrã inteiro, exportar | `[ ]` |
+| R2.17 `home-and-footer-polish` | Rodapé com nome e gasto; ecrã sem modelos com botão; 4 sugestões; títulos na língua da interface; "Aplicações" fora da navegação; capturas de `docs/screenshots/` refeitas | `webview/pages/app/chat/home-view.ts`, `shell/footer.ts`, `scripts/screenshot-pages.mjs` | 04 Q7, Q9–Q12, Q14 | R2.6 | S | Capturas novas | `[ ]` |
+| R2.18 `i18n-whole-sentences` | Frases inteiras com `{0}` em vez de concatenação; plurais com `Intl.PluralRules`; regra no verificador | `webview/pages/app/core/clock.ts`, `scripts/check-i18n.mjs` | 04 M7; 03 §5 n.º 22 | — | M | `npm run check:i18n` falha com concatenação; "1 ferramenta" certo | `[ ]` |
+| R2.19 `a11y-typography-tokens` | Tamanhos de letra por tokens; alvos ≥ 32 px; `role="menu"` e `aria-label` nos ícones | `webview/styles/app/**/*.css`, `webview/pages/app/ui/overlay.ts`, `ui.ts` | 04 M8 | — | M | Lint sem `font-size` em px; navegar os menus com teclado | `[ ]` |
+
+**Soma:** 3 S + 13 M + 3 L = 60–101 dias (12–20 semanas) contra 3–4. O cânone diz que os tipos essenciais entram "em R2 a R4", por isso `R2.14` a `R2.16` podem deslizar até R4, e `R2.18` e `R2.19` para R8; sem esses cinco ficam 45–76 dias (9–15 semanas). Antes de começar R2, pede ao dono para corrigir a duração no cânone ou escolher o que desliza.
+
+---
+
+## R3 — Código
+
+**Objetivo:** um repositório com várias tarefas de código em paralelo, cada uma com worktree, branch e PR, do pedido ao merge e à limpeza.
+
+**Feito quando:**
+- Três tarefas correm em paralelo no mesmo repositório sem cruzarem ficheiros (jornada e2e).
+- O quadro mostra as tarefas em "A trabalhar", "Precisa de ti" e "Para rever".
+- Um comentário numa linha do diff volta ao agente e gera uma alteração.
+- De uma tarefa abre-se o PR, vê-se o CI e faz-se o merge; a limpeza nunca apaga trabalho por guardar (teste).
+- Criar uma tarefa é um só comando de backend; a interface não mexe em permissões.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R3.1 `worktree-hygiene` | Guardar `base_commit`, repositório e ramo na conversa; botão "Remover worktree"; modo "Ramo" nas Alterações (`diff base...HEAD`) | `src-tauri/src/chat/toolkit/code/workspace.rs`, `commands/code_commands.rs`, `webview/pages/app/chat/changes.ts` | 08 §7 f0 | R1.4 | S | Testes em `toolkit/code/tests.rs`; remover um worktree na app | `[ ]` |
+| R3.2 `code-task-entity` | Entidades Repositório e Tarefa (`code_task_id`); comandos `chat_repo_*` e `chat_task_create/list/archive/restore`; worktrees numa pasta da app; lista mínima | novo `src-tauri/src/chat/toolkit/code/tasks.rs`, `workspace.rs`, `commands/code_commands.rs`, `permissions/commands.toml` | 08 §5.2, §7 f3; 02 §5.1 n.º 2 | R3.1 | M | Testes com repositórios temporários; criar duas tarefas | `[ ]` |
+| R3.3 `code-task-sidebar` | Barra lateral agrupada por repositório, com selos de estado, eventos de estado, fila e limite de concorrência | `webview/pages/app/shell/chat-list.ts`, `sidebar.ts`, `core/state.ts` | 08 §7 f3, §5.4 | R3.2, R2.6 | M | Teste do agrupamento; estados mudam ao vivo | `[ ]` |
+| R3.4 `code-pillar-space` | Código como espaço próprio: início do pilar, rótulos humanos dos modos, cabeçalho só com "Alterações (n)" e "Terminal", ACP e importação de sessões aqui | `webview/pages/app/chat/home-view.ts`, `chat-view.ts`, `settings/models.ts`, `settings/profile.ts` | 04 L4; 03 §5 n.º 13, 17 | R3.2 | M | Capturas; título e pasta não ficam cortados | `[ ]` |
+| R3.5 `worktree-environment` | `cortex.json` e `.worktreeinclude`; portas reservadas por tarefa; ▶ Executar e Testes; `.env` copiado fora do que o modelo lê | novo `toolkit/code/environment.rs`, `toolkit/terminal.rs`, `webview/pages/app/chat/terminal.ts` | 08 §7 f4, §5.5 | R3.2 | M | Testes de portas e da lista de negação; duas tarefas correm sem colisão; revisão de segurança | `[ ]` |
+| R3.6 `task-checkpoints` | Pontos de restauro em `refs/cortex/…`, "Voltar aqui", reverter ficheiro ou bloco | novo `toolkit/code/checkpoints.rs`, `webview/pages/app/chat/changes.ts` | 08 §7 f5 | R3.2 | M | Teste de criar e restaurar; voltar atrás na app | `[ ]` |
+| R3.7 `line-comments-review` | Comentários por linha no diff do branch, enviados ao agente | `webview/pages/app/chat/changes.ts` | 08 §7 f5 | R3.1 | M | Comentar uma linha e ver o agente responder | `[ ]` |
+| R3.8 `task-pr-merge-cleanup` | PR com corpo gerado, sondagem do CI, "Corrigir CI", merge (`gh`, `glab` ou local), limpeza segura, reconciliação ao arrancar | `toolkit/code/pull_requests.rs`, `tasks.rs` | 08 §7 f5, §8 | R3.2 | L | Testes da limpeza com alterações por guardar e do estado "órfã"; PR real num repositório de teste | `[ ]` |
+| R3.9 `repo-task-board` | Quadro de tarefas do repositório | nova `webview/pages/app/pages/repo-board.ts` | 08 §5.4, §7 f5 | R3.3 | M | Teste das colunas; captura com 3 tarefas | `[ ]` |
+| R3.10 `external-agents-per-task` | ACP com retoma e `cwd` no worktree da tarefa; agente por tarefa; custos reportados | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs` | 08 §7 f6 | R3.2 | M | Tarefa com agente externo retoma após reiniciar | `[ ]` |
+| R3.11 `task-artifacts` | Entregáveis da tarefa como artefactos (`origin.codeTaskId`); "Copiar para o repositório" | módulo `artifacts`, `toolkit/code/` | 09 §14 R3 | R2.11, R3.2 | S | Um diagrama da tarefa aparece na galeria com a origem | `[ ]` |
+| R3.12 `code-pillar-e2e` | Jornada e2e do pilar: três tarefas em paralelo | `e2e/user-journeys/` | 02 §5.4 f3 | R3.8 | S | A jornada passa | `[ ]` |
+
+**Soma:** 3 S + 8 M + 1 L = 33–56 dias (6,6–11,2 semanas) contra 4–5. As "N variantes" de `R3.10` usam `models/arena.rs`, que a decisão A3 apaga: a decidir na proposta. O `bash` em contentor (C1) está em `R6.9`; até lá, a tarefa fica limitada pelas raízes de `R1.4`.
+
+---
+
+## R4 — Projetos
+
+**Objetivo:** projetos que partilham conhecimento: caderno do projeto, registo de decisões, pesquisa no projeto e página do projeto.
+
+**Feito quando:**
+- Um chat novo responde certo sobre uma decisão tomada noutro chat do mesmo projeto (o caso "ficar em Alfama").
+- A página do projeto tem as abas Caderno · Decisões · Ficheiros · Chats · Memórias e abre logo ao criar o projeto.
+- Uma decisão nasce como proposta, aceita-se com um clique e pode ser substituída, sempre com a origem citada.
+- O topo do chat diz o que está a usar ("A usar: instruções + 2 chats").
+- A pesquisa no projeto devolve resultados com citação clicável.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R4.1 `project-page` | Página do projeto no lugar do diálogo: Chats, Ficheiros, Memórias e instruções à vista | nova `webview/pages/app/pages/project-home.ts`, `webview/pages/app/shell/projects.ts`, `main.ts` | 08 §4.4; 04 L2; 03 §5 n.º 9, 29 | R2.6 | M | Criar projeto abre a página; teste das abas | `[ ]` |
+| R4.2 `chat-cards` | Cartão-resumo incremental por chat, no lugar de `project_digest`; `Project.share_mode`; `share_with_project` por chat | `src-tauri/crates/cortex-store/src/store.rs`, `src-tauri/src/chat/turn/engine.rs` | 08 §4.2, §7 f1 | R1.2 | M | Teste do cartão incremental; excluir um chat da partilha | `[ ]` |
+| R4.3 `project-notebook` | Caderno do projeto (`notebook.md`) com histórico, consolidado em segundo plano; aba Caderno; vista de contexto; nasce no envelope | novo `src-tauri/src/chat/grounding/project_notebook.rs`, `turn/engine/prompt.rs`, `project-home.ts` | 08 §4.3, §7 f1; 09 §14 R4 | R4.1, R4.2, R2.11 | M | Teste do orçamento do prompt; o caderno atualiza depois de um chat | `[ ]` |
+| R4.4 `decision-log` | Registo de decisões com origem e estados; aba Decisões; caixa "Para rever" reutilizável pelo Hub | `src-tauri/src/chat/grounding/`, `project-home.ts` | 08 §7 f2; 10 §6.2 R4 | R4.3 | M | Teste dos estados; repetir o caso de Alfama | `[ ]` |
+| R4.5 `project-search` | Ferramenta `search_project` (cartões, mensagens, caderno, biblioteca; BM25 e embeddings); citações clicáveis; `search_chats` filtrado pelo projeto | `src-tauri/src/chat/turn/builtins/recall.rs`, `schemas.rs`, `base/tool_names.rs`, `grounding/retrieval.rs`, `src-tauri/crates/cortex-store/src/index.rs` | 08 §7 f0, f2 | R4.2 | M | Testes de ordenação e de âmbito; a citação abre a mensagem | `[ ]` |
+| R4.6 `project-files-artifacts` | Aba Ficheiros com os artefactos do projeto; "Guardar numa pasta à minha escolha" (em claro, serve para git); campo `fontes` no projeto | `project-home.ts`, módulo `artifacts` | 09 §14 R4, §6.3; 10 §6.2 R4 | R4.1, R2.11 | M | A pasta escolhida lê-se fora do Cortex; teste do modo em claro | `[ ]` |
+| R4.7 `office-import-templates` | Importar DOCX, PPTX e XLSX como artefactos; modelos de documento e de apresentação | `src-tauri/src/chat/toolkit/`, módulo `artifacts` | 09 §14 R4, §12 | R2.11 | M | Testes com ficheiros de exemplo; importar e editar | `[ ]` |
+| R4.8 `library-project-scope` | Âmbito "tudo / este projeto" na Biblioteca | `webview/pages/app/pages/knowledge.ts`, `libraries.ts` | 04 L3 | R2.10, R4.1 | S | O filtro mostra só o que é do projeto | `[ ]` |
+
+**Soma:** 1 S + 7 M = 22–37 dias (4,4–7,4 semanas) contra 3–4. O relatório 08 só contava dois blocos M; a diferença vem da página do projeto e dos itens de artefactos do relatório 09.
+
+---
+
+## R5 — Modelos
+
+**Objetivo:** `llama-server` incluído na app, deteção do dispositivo com teste inicial, perfis automáticos por hardware e o Decisor.
+
+**Feito quando:**
+- Numa instalação nova, "Privado (no computador)" funciona sem instalar o Ollama: a app descarrega e corre o modelo do perfil.
+- O ecrã "Este computador consegue correr" mostra o resultado do teste inicial; "Automático" escolhe o dispositivo.
+- Num computador sem placa gráfica, o perfil Inteligente usa a cloud ou diz "Não disponível neste computador".
+- O Decisor encaminha um pedido e mostra o porquê; as decisões ficam registadas.
+- Uma ação destrutiva pede sempre aprovação, diga o Decisor o que disser (teste).
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R5.1 `local-model-defaults` | Fixar os modelos por defeito com as medições (P3) e o teste cego de PT-PT (C4) | `docs/`, `src-tauri/src/chat/models/local_models.rs` | 05 §9 ponto 6 | P3, dono | S | Tabela de medições no repositório | `[ ]` |
+| R5.2 `llama-server-sidecar` | `llama-server` (Vulkan) como processo gerido pela app; ferramentas e visão; contexto ≥ 32K; empacotamento | `src-tauri/src/chat/models/local_models/server.rs`, `downloads.rs`, `flatpak/` | 05 §9 f1, §6.1; B6 | — | L | Teste do ciclo de vida; chat local com ferramenta | `[ ]` |
+| R5.3 `device-detection-startup-test` | Deteção de RAM, VRAM e placa; cadeia de recurso; teste curto; ecrã "Este computador consegue correr"; escolha manual no avançado | `src-tauri/src/chat/models/local_models/`, `webview/pages/app/settings/models.ts`, `welcome.ts` | 05 §6.2, §9 f2b | R5.2 | M | Testes da cadeia com hardware simulado; correr o teste na app | `[ ]` |
+| R5.4 `hardware-profile-catalog` | Perfis por hardware no lugar de `CATALOG`; `mmproj` com o Equilibrado; níveis de 4 e 8 GB | `src-tauri/src/chat/models/local_models.rs`, `webview/pages/app/core/models.ts` | 05 §7.2, §3.7, §9 f2 | R5.1, R5.3, R2.4 | M | Teste da tabela hardware → modelos; trocar para Privado | `[ ]` |
+| R5.5 `gpu-memory-manager` | Gestor de memória da placa: um dono de cada vez, descarrega antes de carregar | `src-tauri/src/chat/models/local_models/` | 05 §6.4 | R5.2 | M | Teste da regra; trocar de perfil sem ficar sem memória | `[ ]` |
+| R5.6 `embeddings-harrier-reranker` | Embeddings harrier-oss-v1-0.6b (dimensão guardada no índice, índice refeito) e Qwen3-Reranker-0.6B | `src-tauri/src/chat/grounding/embeddings.rs`, `retrieval.rs` | 05 §9 f3 | R5.2 | M | Teste da dimensão; pesquisa semântica em português | `[ ]` |
+| R5.7 `decisor-core` | O Decisor: `decide(state, questions) -> {option: prob}` em três níveis (heurísticas, Laya local, Haiku 5.5); interface de "pergunta de escolha"; registo das decisões | `src-tauri/src/chat/models/router.rs`, novo módulo do Decisor | 05 §4.5, §9 f4; 10 §6.2 R5 | R5.2 | M | Testes dos limiares e do recurso sem `/v1/systemone` | `[ ]` |
+| R5.8 `decisor-routing` | Decisor ligado ao encaminhamento: modo, responder ou escalar, bloqueio de escalada com dados sensíveis; o porquê na interface | `src-tauri/src/chat/models/router.rs`, `webview/pages/app/chat/` | 05 §4.5, §8.1 | R5.7 | M | Texto com dados pessoais não vai para a cloud (teste) | `[ ]` |
+| R5.9 `decisor-approval-risk` | Pontuação de risco nas aprovações: só pode tornar o pedido mais frequente | `src-tauri/crates/cortex-kernel/src/approval.rs` | 05 §4.5 | R5.7 | M | Teste: destrutivo pede sempre; revisão de segurança | `[ ]` |
+| R5.10 `artifact-classification-policy` | `classification` decide que perfis leem um artefacto; capacidade `model` das aplicações, com o perfil Rápido | módulo `artifacts`, `webview/pages/app/canvas/` | 09 §14 R5, §11.2 | R2.11, R5.8, R1.7 | M | Artefacto confidencial não chega a um modelo na cloud (teste) | `[ ]` |
+
+**Soma:** 1 S + 8 M + 1 L = 31–52 dias (6,2–10,4 semanas) contra 3–4. `R5.5` e `R5.7` são pré-requisitos de R7.
+
+---
+
+## R6 — Agentes
+
+**Objetivo:** Ligação Podman/Docker, primeira versão de uma máquina por agente e ecrã ao vivo com "Assumir controlo".
+
+**Feito quando:**
+- Ligações mostra "Podman … pronto" com um clique.
+- Um agente abre o Chromium na sua máquina, pesquisa e preenche um formulário; nada toca no ecrã do teu computador.
+- Vês o ecrã do agente ao vivo e "Assumir controlo" pausa o agente; Esc duas vezes para tudo.
+- Não correm mais de 2 máquinas ativas ao mesmo tempo (C11).
+- Criar um agente "que lê os emails todas as manhãs" oferece "Ligar Email" e o agendamento antes de guardar.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R6.1 `containers-connection` | Crate `cortex-machines` com a deteção tirada de `workbench.rs`; trait `Screen` em `computer.rs` sem mudar comportamento; Ligação "Podman / Docker" só de estado | novo `src-tauri/crates/cortex-machines/`, `src-tauri/src/chat/toolkit/workbench.rs`, `computer.rs`, novo `src-tauri/src/tools/connectors/containers.rs`, `webview/shared/connector-catalog.json` | 07 §7 F0, §6.9 | R2.8 | M | Testes atuais verdes; a Ligação mostra versão e estado | `[ ]` |
+| R6.2 `agent-machine-image` | Imagem da máquina (Xvnc, openbox, Chromium, xdotool), construída com etiqueta = hash | novo `src-tauri/assets/desktop/Containerfile`, `toolkit/machines/image.rs` | 07 §5.1, §7 F1; C7 | R6.1 | M | A imagem constrói e arranca; teste da etiqueta | `[ ]` |
+| R6.3 `agent-machine-lifecycle` | Uma máquina por agente: criar, iniciar, parar, destruir; `Agent.machine`; limite de 2; rede ligada/desligada; estado na página do agente | novo `toolkit/machines/` (`mod.rs`, `lifecycle.rs`), `src-tauri/src/chat/automation/agents.rs`, `commands/agents_commands.rs` | 07 §6.2, §7 F1; C11 | R6.2, R1.4 | M | Testes do gestor e do limite; criar e destruir na app | `[ ]` |
+| R6.4 `machine-computer-use` | `MachineScreen`; despacho de `computer` pelo alvo do agente; `Effects::InsideMachine`; o ecrã da máquina conta como fonte não confiável | `toolkit/computer.rs`, `src-tauri/src/chat/turn/tools.rs`, `src-tauri/crates/cortex-kernel/src/approval.rs`, `src-tauri/crates/cortex-tools/src/exposure.rs` | 07 §6.6, §7 F1, §8 | R6.3 | M | O agente clica só dentro da máquina; teste de exposição; revisão de segurança | `[ ]` |
+| R6.5 `machine-live-screen` | Painel "Ecrã do agente" (noVNC, só ver), por WebSocket local com token por sessão | `toolkit/machines/stream.rs`, `cortex-machines/src/rfb.rs`, `webview/pages/app/pages/agentpanel.ts` | 07 §6.5, §8 | R6.4 | M | Ver o ecrã ao vivo; teste: sem token não há ligação; nada fora de `127.0.0.1` | `[ ]` |
+| R6.6 `machine-take-control` | "Assumir controlo", "Devolver", "Pausar"; o teu rato tem prioridade; Esc duas vezes; pausa de 3–5 s antes de ações irreversíveis; marcar onde vai clicar | `agentpanel.ts`, `cortex-machines/src/policy.rs` | Cânone §5; 07 §6.5 | R6.5 | M | Testes da política; assumir e devolver na app | `[ ]` |
+| R6.7 `agent-create-wizard` | Criar agente em 3 passos (o que faz, a que precisa de aceder com botões "Ligar", quando); formulário completo em "Avançado"; correções do detalhe; modelos traduzidos | `webview/pages/app/pages/agents.ts`, `src-tauri/src/chat/automation/agents/templates.rs` | 03 §5 n.º 2, 18, 19; 04 M6 | R2.8 | M | Refazer o caso `ux-47`; teste da deteção de ligações em falta | `[ ]` |
+| R6.8 `agent-run-artifacts` | Resultados de uma execução como artefactos com versões (`origin.agentRun`), com relatório | `src-tauri/src/chat/automation/`, módulo `artifacts` | 09 §14 R6 | R2.11, R6.3 | M | O resultado aparece na galeria com a origem | `[ ]` |
+| R6.9 `task-bash-container` | O `bash` das tarefas de código corre em contentor Podman (C1): escrita só no worktree e caches, sem `$HOME`; bubblewrap como recurso | `src-tauri/src/tools/connectors/bash.rs`, `toolkit/sandbox.rs`, `cortex-machines` | 08 §5.5, §7 f6; 02 §5.4 f3 | R6.1, R3.2 | M | Teste: escrever fora do worktree falha; revisão de segurança | `[ ]` |
+| R6.10 `mcp-apps-bridge` | Protocolo MCP Apps no anfitrião (B12); capacidade `connections` das aplicações; `model` e `connections` juntos só no avançado (B13) | `webview/pages/app/canvas/`, `src-tauri/src/chat/toolkit/` | 09 §11.2, §14 R6 | R1.7, R5.10 | L | Testes das permissões da ponte; painel com dados vivos; revisão de segurança | `[ ]` |
+
+**Soma:** 9 M + 1 L = 33–55 dias (6,6–11 semanas) contra 3–4. Só o relatório 02 já dava 4–6 semanas à máquina.
+
+**Fora de R6, sem fase no cânone (a decidir com o dono):** F2 do relatório 07 (Docker completo, pausa por inatividade, snapshots, replay, orçamento em horas) e F3 (proxy com lista de domínios, intermediário de credenciais). A decisão C8 depende de F3: em R6 a máquina nasce **sem rede**. Em `R6.6`, a pausa e a marcação vêm de F2: a decidir na proposta se entram já. A "gravação da máquina" (09 R6) depende do replay e fica de fora.
+
+---
+
+## R7 — Voz
+
+**Objetivo:** voz em cinco camadas, com fala e escuta em contínuo e interrupção por voz; menos de 800 ms até à primeira palavra.
+
+**Feito quando:**
+- A página de diagnóstico mostra p50 e p95 por etapa, e o p50 do fim da fala ao primeiro áudio fica abaixo de 800 ms no PC do dono.
+- Começas a falar e o Cortex cala-se.
+- Uma pergunta que precisa de ferramenta tem resposta falada imediata e o resultado chega depois.
+- Sem microfone, a app diz "Não encontrámos um microfone" e não finge ouvir.
+- Ao entrar no modo de voz, o perfil Rápido passa para o processador (C5).
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R7.1 `voice-sentence-streaming` | Falar frase a frase; estado "a agir"; pausa de 1300 para ~700 ms; verificar o microfone | `src-tauri/src/chat/multimedia/audio.rs`, `media.rs`, `webview/pages/app/voice/voice.ts` | 06 §9.1 f0; 03 §5 n.º 20 | — | M | Teste do `speakable()` incremental; primeiro áudio mais cedo | `[ ]` |
+| R7.2 `voice-latency-metrics` | Tempos por turno e página de diagnóstico com p50 e p95 | `src-tauri/src/chat/commands/voice_commands.rs`, `webview/pages/app/settings/audio.ts` | 06 §9.3 | R7.1 | S | A página mostra valores reais | `[ ]` |
+| R7.3 `voice-session-backend` | Sessão de voz em Rust: AudioWorklet → PCM → Rust; Silero VAD e Smart Turn (`ort`); comandos `voice_session_*`; `voice.ts` passa a cliente | novo `src-tauri/src/voice/` (`mod.rs`, `session.rs`, `vad.rs`, `turn.rs`), `voice_commands.rs`, `webview/pages/app/voice/dictation.ts`, `voice.ts` | 06 §9.1 f1, §9.2 | R7.2 | L | Testes do VAD e do turno com áudio gravado; conversa por voz como antes | `[ ]` |
+| R7.4 `streaming-stt` | Fala para texto em contínuo: Nemotron 3.5 local e um motor na cloud | `multimedia/audio.rs` (`transcribe_stream`), `models/local_models.rs` | 06 §9.1 f1, §4.3 | R7.3 | M | Legenda parcial enquanto falas; teste com frases pt-PT | `[ ]` |
+| R7.5 `streaming-tts` | Texto para fala em contínuo: Kokoro pt-PT local e cloud; reprodução com corte imediato | `multimedia/audio.rs` (`speak_stream`), `webview/pages/app/voice/audio.ts` | 06 §9.1 f1, §5.2 | R7.3 | M | Teste da fila de reprodução; voz pt-PT local | `[ ]` |
+| R7.6 `voice-fast-layer` | Conversa rápida (Qwen3.5-2B sempre quente) e decisão pelo Decisor; confirmações curtas; a placa muda de dono | novo `src-tauri/src/voice/fast.rs`, `router.rs` | 06 §9.1 f2, §8 | R7.4, R7.5, R5.2, R5.5, R5.7 | M | Testes dos limiares; medir menos de 800 ms | `[ ]` |
+| R7.7 `voice-async-reasoning` | Raciocínio e ação em fundo pelo motor de turno; "resumo falável"; cartões de ação | `src-tauri/src/chat/turn/engine/runner.rs`, `subagents.rs`, `deferred.rs`, `voice.ts` | 06 §9.1 f3, §8.3 | R7.6 | M | Pergunta com ferramenta: resposta imediata e resultado depois | `[ ]` |
+| R7.8 `voice-barge-in` | Interrupção por voz com cancelamento de eco (PipeWire), limiar adaptativo, cancelamento coordenado, Esc duas vezes | `src-tauri/src/voice/session.rs`, `voice.ts` | 06 §9.1 f3, §9.4 | R7.7 | M | Com altifalantes, a voz do Cortex não se interrompe a si própria; dono testa com microfone | `[ ]` |
+| R7.9 `voice-settings-presets` | Predefinições Local, Híbrido, Nuvem e Mínimo; voz pt-PT; sensibilidade da interrupção | `webview/pages/app/settings/audio.ts` | 06 §8.5–8.6, §9.2; B8 | R7.6 | S | Trocar de predefinição muda os motores | `[ ]` |
+| R7.10 `audio-artifact` | Tipo Áudio: resumo falado de um artefacto, com guião editável e Kokoro pt-PT | módulo `artifacts`, `webview/pages/app/canvas/` | 09 §14 R7 | R7.5, R2.11 | M | Gerar e reouvir; o guião edita-se | `[ ]` |
+
+**Soma:** 2 S + 7 M + 1 L = 29–49 dias (5,8–9,8 semanas) contra 4–5. A NPU e as predefinições de voz num só modelo na cloud ficam para depois de R7 (C6; 06 §9.1 f4).
+
+---
+
+## R8 — Emagrecer (contínuo)
+
+**Objetivo:** apagar cerca de 6 500 linhas, pôr cerca de 13 000 em funcionalidades opcionais, acrescentar ligações de base e os pacotes opcionais de artefactos. Os pacotes não têm ordem entre blocos: encaixam nos intervalos das outras fases, depois de R2.
+
+**Feito quando:**
+- O código listado em 02 §4.3 como "a apagar" já não existe, e `check-layers.py` e os testes passam.
+- O build simples compila sem `self-improvement`, `chat-platforms`, `local-models` e `media-extra`.
+- Não há ficheiros a mencionar "lumo" fora da documentação histórica.
+- Cada ligação nova liga-se a partir de Ligações e pede aprovação para escrever.
+- Um desenhador opcional só é carregado quando abres um artefacto desse tipo.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R8.1 `remove-visual-extras` | Apagar orbe e fundo WebGL, emoji Fluent, `PlaceholderPage` e os interruptores redundantes | `webview/pages/app/theme/orbgl.ts`, `backdropgl.ts`, `src-tauri/src/chat/ui/`, `pages/connectors.ts` | 02 §4.3, §5.3; A3 | — | S | Testes verdes; capturas sem regressão | `[ ]` |
+| R8.2 `remove-markets-arena` | Apagar mercado de agentes, catálogo de competências, importação de plugins, arena, widget web e Hex | `webview/pages/app/pages/agent-market.ts`, `src-tauri/src/chat/models/arena.rs`, `multimedia/hex.rs`, `integrations/api_server/` | 02 §4.3; A3 | R3.10 decidido | M | Testes verdes; nenhuma entrada órfã | `[ ]` |
+| R8.3 `merge-functions-into-hooks` | Functions juntam-se a Hooks; ferramentas próprias juntam-se a script tools ou MCP | `src-tauri/src/chat/toolkit/custom_tools.rs`, `turn/` | 02 §4.3 | — | S | Um hook faz o que uma Function fazia (teste) | `[ ]` |
+| R8.4 `lumo-leftovers` | `proton_mail` passa a `email`; sai o alias `proton-lumo://` e as restantes menções | `src-tauri/src/chat/integrations/links.rs`, `src-tauri/src/tools/connectors/` | 02 §5.1 n.º 4, §5.3; 00 §11 n.º 10 | — | S | `grep -ri lumo` só encontra documentação | `[ ]` |
+| R8.5 `feature-self-improvement` | Auto-melhoria atrás da feature `self-improvement`, desligada | `src-tauri/src/chat/automation/`, `src-tauri/Cargo.toml` | 02 §5.4 f7; A4 | — | M | CI compila com e sem a feature | `[ ]` |
+| R8.6 `feature-chat-platforms` | Slack, Discord e Telegram atrás de `chat-platforms` | `src-tauri/src/chat/integrations/` | 02 §5.4 f7; A4 | R2.8 | M | CI com e sem; Ligações esconde-as sem a feature | `[ ]` |
+| R8.7 `feature-local-models` | Motor embutido (candle) atrás de `local-models`; fica só para o Whisper | `src-tauri/src/chat/models/local_models/` | 02 §5.4 f7; cânone §3 | R5.4 | M | CI com e sem; ditado local funciona | `[ ]` |
+| R8.8 `feature-media-extra` | Geração de vídeo e animações atrás de `media-extra` | `src-tauri/src/chat/multimedia/videogen.rs`, `animation.rs` | 02 §4.3, §5.4 f7 | — | S | CI com e sem | `[ ]` |
+| R8.9 `single-version-mechanism` | Um só mecanismo de versões (o do armazém) | `src-tauri/crates/cortex-store/`, `src-tauri/src/chat/automation/` | 09 §14 R8 | R2.11 | M | Testes de versões; restaurar uma versão antiga | `[ ]` |
+| R8.10 `unify-tool-mechanisms` | Juntar os 4 mecanismos de ferramentas numa só base (Ligações); quais ficam: a decidir na proposta | `src-tauri/src/chat/toolkit/`, `src-tauri/src/tools/` | 10 §6.2 R8; 02 §4.4 | R8.3 | L | Testes do registo; **necessário antes de `R9.7`** | `[ ]` |
+| R8.11 `email-presets` | Botões Gmail, Outlook, iCloud e Outro, com servidores preenchidos | `webview/pages/app/pages/email-setup.ts` | 03 §5 n.º 16 | R2.8 | S | Escolher um botão preenche os campos | `[ ]` |
+| R8.12 `catalog-homeassistant-gitea` | Entradas de catálogo para Home Assistant, Gitea e Forgejo; confirmar os endereços antes | `webview/shared/connector-catalog.json` | 07 §9 | R2.8 | S | Ligar a um servidor real ou de teste | `[ ]` |
+| R8.13 `rss-feeds-tool` | Ferramenta `feeds_read` e subscrições OPML | `src-tauri/src/chat/automation/tasks/feeds.rs` | 07 §9 | — | S | Teste do parser; ler um feed no chat | `[ ]` |
+| R8.14 `caldav-carddav-write` | CalDAV e CardDAV com leitura e escrita; escrever pede aprovação | `src-tauri/src/chat/grounding/calendar.rs`, `src-tauri/src/tools/connectors/` | 07 §9 | R2.8 | L | Testes contra Radicale; criar um evento com aprovação | `[ ]` |
+| R8.15 `ssh-connection` | Ligação SSH com anfitriões permitidos e comandos com aprovação; a chave nunca é lida pelo Cortex | `src-tauri/src/tools/connectors/` | 07 §9 | R1.4 | L | Teste da lista de anfitriões; revisão de segurança | `[ ]` |
+| R8.16 `database-connection` | SQLite e Postgres, só leitura por defeito; escrita com aprovação | `src-tauri/src/tools/connectors/` | 07 §9 | R2.8 | L | Teste: `DELETE` recusado no modo seguro; revisão de segurança | `[ ]` |
+| R8.17 `nextcloud-connection` | Ficheiros WebDAV, com calendário e contactos reaproveitados | `src-tauri/src/tools/connectors/` | 07 §9 | R8.14 | L | Listar e ler ficheiros de um Nextcloud de teste | `[ ]` |
+| R8.18 `notes-vault-connection` | "Cofre de notas" (pasta Markdown): wikilinks, backlinks, etiquetas | `src-tauri/src/chat/grounding/`, `src-tauri/crates/cortex-retrieval/` | 07 §9 | — | M | Teste dos backlinks; pesquisar numa pasta de notas | `[ ]` |
+| R8.19 `matrix-connection` | Matrix como canal e como ferramenta; se passar de L, partir na proposta | `src-tauri/src/chat/integrations/` | 07 §9 | R8.6 | L | Falar com um agente a partir de uma sala de teste | `[ ]` |
+| R8.20 `whiteboard-artifact` | Quadro branco (Excalidraw, C14), pacote opcional | `webview/pages/app/canvas/` | 09 §7, §14 R8; B4 | R2.13 | L | Só carrega ao abrir; o modelo edita por id | `[ ]` |
+| R8.21 `cad-3d-artifact` | 3D e CAD (OpenSCAD em WebAssembly, C12): parâmetros, verificação da malha, "Abrir no fatiador" | `webview/pages/app/canvas/` | 09 §8, §14 R8; B4 | R2.13, licença E3 | L | Gerar uma peça, mudar um parâmetro, exportar STL | `[ ]` |
+| R8.22 `data-charts-artifact` | Dados e gráficos | `webview/pages/app/canvas/` | 09 §14 R8; 10 §6.2 R8 | R2.13 | L | Gráfico a partir de um CSV; a especificação é a fonte | `[ ]` |
+| R8.23 `page-artifact` | Tipo Página | `webview/pages/app/canvas/` | 09 §14 R8 | R2.13 | M | Criar e exportar uma página | `[ ]` |
+| R8.24 `sheet-formulas` | Folha com fórmulas (IronCalc), pacote opcional (B11) | `src-tauri/src/chat/toolkit/sheets.rs`, `webview/pages/app/canvas/` | 09 §14 R8 | R2.13 | L | Fórmulas recalculam; exportar XLSX mantém-nas | `[ ]` |
+| R8.25 `skills-manifest` | Competências com manifesto no envelope | `src-tauri/src/chat/automation/` | 09 §14 R8, §6.7 | R2.11 | S | Uma competência aparece no armazém com origem | `[ ]` |
+| R8.26 `ro-crate-export` | Exportar tudo como RO-Crate | módulo `artifacts` | 09 §14 R8, §6.2 | R2.11 | M | Teste do pacote; abrir fora do Cortex | `[ ]` |
+| R8.27 `domains-reorg` | Reorganizar `chat/` em `domains/` por pilar. **Série:** um PR por pasta (`domains-reorg-<pasta>`), cada um só com movimentos | `src-tauri/src/chat/`, `scripts/check-layers.py` | 02 §5.2, §5.4 f7 | R3, R4, R6 | L | `check-layers.py` adaptado passa | `[ ]` |
+| R8.28 `split-knowledge-commands` | Partir `knowledge_commands.rs` por domínio | `src-tauri/src/chat/commands/` | 02 §5.1 n.º 5 | — | M | `generate-commands.py --check` passa | `[ ]` |
+| R8.29 `design-system-doc` | Sistema de design documentado: tokens, componentes, tom pt-PT e glossário das 5 línguas | `webview/static/styles/tokens.css`, `scripts/translate_ui.py`, novo `docs/design-system.md` | 04 L5 | R2.19 | M | O documento existe e o glossário é usado pelo tradutor | `[ ]` |
+
+**Soma:** 8 S + 10 M + 11 L = 104–176 dias (21–35 semanas), espalhados; o cânone diz "contínuo". Notebook, Formulário e Vídeo estão na vaga "mais tarde" do relatório 09 e não têm pacote.
+
+---
+
+## R9 — Hub pessoal
+
+**Objetivo:** registo de fontes, cópias do conteúdo por hash, validar e contestar, receitas de dados e tópicos; tudo local.
+
+**Feito quando:**
+- Cada página lida num chat aparece em Biblioteca → Fontes, com endereço, data e cópia do conteúdo.
+- Uma citação abre a cópia guardada, não só o endereço.
+- "Validar" e "Contestar" ficam com nome e data; uma fonte cujo conteúdo mudou pede revalidação.
+- Uma receita `http-json` corre, passa o seu teste e produz um conjunto de dados, sem credenciais no ficheiro.
+- O modelo usa `hub_search` antes da web e não consegue validar nem publicar (teste).
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R9.1 `hub-prototype-checks` | Dois ensaios: o Decisor a classificar tópicos em português, e o custo de reconstruir o estado com dezenas de milhares de eventos | `docs/` | 10 §8.1 n.º 18–19 | R5.7 | S | Resultados escritos; se falharem, rever R9 com o dono | `[ ]` |
+| R9.2 `hub-crate-sources` | Crate `cortex-hub` sobre o `ArtifactStore` (tipos, diário de eventos, estado em SQLite); Fonte criada em cada leitura, com original e texto por hash | novo `src-tauri/crates/cortex-hub/`, `src-tauri/src/chat/grounding/reader.rs`, novo `grounding/hub/` | 10 §6.3, §6.4, §4.3–4.4 | R2.11, R1.8, R9.1 | L | Testes do diário e do estado; ler uma página cria a Fonte | `[ ]` |
+| R9.3 `library-sources-tab` | Biblioteca → Fontes: níveis de confiança, "Validar" e "Contestar" com nome e data, caducidade | `webview/pages/app/pages/libraries.ts`, novo `hub.ts`, novo `commands/hub_commands.rs` | 10 §4.5, §6.3 | R9.2, R2.10 | M | Teste dos níveis; validar e contestar na app | `[ ]` |
+| R9.4 `citations-to-sources` | Citações com hash, endereço e data; bibliotecas e páginas de conhecimento passam a referir Fontes; a cache de pré-visualizações lê do armazém | `grounding/libraries.rs`, `knowledge.rs`, `preview.rs` | 10 §6.4, §6.5 | R9.2 | M | A citação abre a cópia; teste do hash comum | `[ ]` |
+| R9.5 `hub-search-tools` | `hub_search` e `hub_get_source`; a pesquisa procura no Hub antes da web; instrução no prompt e marca de "texto de terceiros" | `grounding/search.rs`, `search_all.rs`, `embeddings.rs`, novo `turn/builtins/hub.rs`, `schemas.rs`, `base/tool_names.rs`, `turn/engine/prompt.rs` | 10 §4.10, §6.4, §5.5 | R9.2, R5.6 | M | Teste: o resultado traz o nível de confiança; revisão de segurança (injeção) | `[ ]` |
+| R9.6 `hub-topics` | Tópicos propostos pelo Decisor e confirmados com um clique, na caixa "Para rever" | `grounding/hub/`, `hub.ts` | 10 §4.6, §6.3 | R9.3, R5.7, R4.4 | M | Proposta aparece e confirma-se; nada confirmado sem pessoa (teste) | `[ ]` |
+| R9.7 `data-recipes-http` | Receita de dados `http-json` com teste; `hub_run_recipe` com âmbito limitado; nunca traz credenciais | `cortex-hub`, `grounding/hub/`, `turn/builtins/hub.rs` | 10 §4.7, §6.6 | R9.2, R1.4, R8.10 | M | Teste da receita e do âmbito; revisão de segurança | `[ ]` |
+| R9.8 `data-recipes-more` | Receitas `http-csv`, `sparql` e `ckan`; `hub_propose` | `cortex-hub`, `turn/builtins/hub.rs` | 10 §6.3 | R9.7 | M | Um teste por tipo | `[ ]` |
+| R9.9 `recipe-schedule` | Agenda das receitas e frescura dos dados | `src-tauri/src/chat/automation/tasks.rs` | 10 §4.7, §6.4 | R9.7 | S | Uma receita agendada atualiza o conjunto de dados | `[ ]` |
+| R9.10 `example-recipes` | Receitas de exemplo (DGEG, legislação da UE, dados.gov.pt), só depois de confirmadas as condições de uso (C21, E1) | `src-tauri/assets/` (a decidir na proposta) | 10 §4.13, §8.1 n.º 6, 11–12 | R9.8, dono | S | Cada exemplo passa o seu teste | `[!]` |
+
+**Soma:** 3 S + 6 M + 1 L = 27–46 dias (5,4–9,2 semanas) contra 3–4. O nome "Receita de dados" precisa do teste com pessoas (B7).
+
+---
+
+## R10 — Hub de equipa
+
+**Objetivo:** pasta partilhada cifrada, publicação explícita e aviso de descoberta.
+
+**Feito quando:**
+- Dois computadores com a mesma pasta de equipa veem as mesmas fontes publicadas, e a pasta não se lê sem a chave.
+- Nada sai do computador sem "Publicar no Hub", que mostra antes o que vai sair.
+- No primeiro turno de um chat aparece o aviso de descoberta, com "Usar neste chat"; mostra quem publicou, nunca quem pesquisou.
+- Um evento com assinatura inválida é rejeitado (teste).
+- O registo de atividade mostra os eventos do Hub.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R10.1 `team-folder-sync` | Modo "pasta de equipa" cifrada, com diário de eventos por dispositivo e descarga a pedido; antes, testar Syncthing e Nextcloud com muitos ficheiros pequenos | `src-tauri/src/chat/storage/sync.rs`, `cortex-hub` | 10 §4.11, §6.3, §8.1 n.º 20 | R9 | L | Testes de fusão de diários e de conflitos; dois perfis na mesma pasta | `[ ]` |
+| R10.2 `hub-identity-signing` | Identidade por chaves e eventos assinados | `cortex-hub`, `src-tauri/src/chat/storage/` | 10 §6.3, §6.4 | R10.1 | M | Teste: assinatura inválida rejeitada; revisão de segurança | `[ ]` |
+| R10.3 `publish-to-hub` | "Publicar no Hub" com pré-visualização; política por projeto, por adesão (C15); filtro de privacidade; eventos no registo de atividade | `src-tauri/crates/cortex-kernel/src/privacy.rs`, `storage/audit.rs`, `hub_commands.rs`, `hub.ts` | 10 §4.9, §5.2, §6.3 | R10.2, R5.8 | L | Teste: sem ação da pessoa nada é publicado; revisão de segurança; parecer E2 antes de partilhar cópias | `[ ]` |
+| R10.4 `discovery-notice` | Aviso de descoberta no primeiro turno e "Usar neste chat" | `grounding/hub/`, `webview/pages/app/chat/` | 10 §4.8 | R10.3 | M | Teste: o aviso nunca revela quem pesquisou | `[ ]` |
+| R10.5 `library-shared-tab` | Biblioteca → Partilhado e caixa "Para rever" partilhada | `webview/pages/app/pages/libraries.ts`, `hub.ts` | 10 §6.3 | R10.3 | M | Uma proposta de um colega aparece para rever | `[ ]` |
+| R10.6 `topic-page` | Página de tópico: fontes, conjuntos de dados, receitas e artefactos | `hub.ts` | 10 §4.8, §6.3 | R10.4 | M | Captura da página com conteúdo de duas pessoas | `[ ]` |
+| R10.7 `hub-local-api` | Ferramentas e recursos do Hub na API local | `src-tauri/src/chat/integrations/api_server/mcp.rs`, `mod.rs` | 10 §4.12, §6.4 | R9.5 | M | Um cliente MCP externo pesquisa no Hub | `[ ]` |
+| R10.8 `zotero-connection` | Ligação Zotero: ler bibliotecas de grupo (C22) | `src-tauri/src/tools/connectors/`, `webview/shared/connector-catalog.json` | 10 §6.3, §8.1 n.º 10 | R2.8, R9.2 | M | Importar uma biblioteca de grupo como Fontes | `[ ]` |
+
+**Soma:** 6 M + 2 L = 30–50 dias (6–10 semanas) contra 4–5. O ensaio-piloto começa quando `R10.4` estiver fundido. Se menos de um em cada cinco chats de pesquisa reutilizar uma fonte de outra pessoa, pára e revê antes do resto de R10 (10 §6.6).
+
+---
+
+## R11 — Servidor do Hub `[!]`
+
+**Bloqueada** até haver ensaio-piloto com resultado positivo (C16) e a licença do servidor decidida (C17).
+
+**Objetivo:** o mesmo crate em modo servidor, com PostgreSQL + pgvector, permissões e REST + MCP.
+
+**Feito quando:**
+- Um servidor de teste arranca com PostgreSQL e pgvector e recebe o que uma app publica.
+- Uma pessoa sem permissão não lê um registo privado de outra (teste da API).
+- Validar para a organização exige duas pessoas (C19).
+- Um cliente MCP externo pesquisa no servidor.
+- Apagar um registo é verificável e a exportação DCAT valida.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R11.1 `hub-server-mode` | `cortex-hub` em modo servidor, com PostgreSQL (C18), pgvector e armazenamento de objetos | `src-tauri/crates/cortex-hub/`, `src-tauri/src/chat/cli/headless.rs` | 10 §6.3, §6.4 | R10, ensaio, C17 | L | Testes de integração com PostgreSQL em contentor | `[!]` |
+| R11.2 `hub-server-auth-roles` | Início de sessão da organização, papéis e permissões por pessoa; validação por duas pessoas | `cortex-hub` | 10 §5.1, §6.3 | R11.1 | L | Testes de permissões; revisão de segurança | `[!]` |
+| R11.3 `hub-rest-api` | API REST | `cortex-hub` | 10 §4.12 | R11.2 | L | Testes de contrato | `[!]` |
+| R11.4 `hub-mcp-server` | Servidor MCP do Hub | `cortex-hub` | 10 §4.12 | R11.2 | M | Cliente MCP externo pesquisa e lê | `[!]` |
+| R11.5 `hub-recipe-scheduler` | Agendador central de receitas | `cortex-hub` | 10 §6.3 | R11.1 | M | Uma receita corre no servidor à hora marcada | `[!]` |
+| R11.6 `hub-verifiable-deletion` | Apagamento verificável | `cortex-hub` | 10 §5.2, §6.3 | R11.2 | M | Teste: depois de apagar, o conteúdo não se recupera | `[!]` |
+| R11.7 `hub-dcat-export` | Exportação DCAT | `cortex-hub` | 10 §2.6, §6.3 | R11.3 | M | O ficheiro passa num validador DCAT | `[!]` |
+| R11.8 `hub-server-connection` | Ligações → Hub: a app liga-se ao servidor (modo 4 do armazém) | `webview/pages/app/pages/connectors.ts`, módulo `artifacts` | 09 §6.4; 10 §0 | R11.3 | M | Publicar da app para o servidor de teste | `[!]` |
+
+**Soma:** 5 M + 3 L = 33–55 dias (6,6–11 semanas) contra 6–8; cabe no cânone pelo lado baixo. Multi-organização e alojamento pelo projeto ficam de fora.
+
+---
+
+## R12 — Estrutura
+
+**Objetivo:** entidades e relações propostas pela IA e confirmadas por pessoas.
+
+**Feito quando:**
+- O Hub propõe entidades e só passam a confirmadas com um clique de uma pessoa.
+- Dois registos da mesma entidade fundem-se, e a fusão desfaz-se.
+- Cada relação mostra a evidência (a fonte e a passagem).
+- A pesquisa encontra um resultado ligado por um salto.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R12.1 `hub-entities` | Tipo `entity` com identificadores externos, proposto → confirmado | `cortex-hub`, `grounding/hub/`, `hub.ts` | 10 §6.3, §4.3 | R9 | M | Teste: nada confirmado sem pessoa | `[ ]` |
+| R12.2 `entity-merge` | Fusão de duplicados, reversível | `cortex-hub` | 10 §6.3, §4.6 | R12.1 | M | Teste de fundir e desfazer | `[ ]` |
+| R12.3 `hub-relations` | Relações com evidência; um facto com fonte pode ser promovido a relação proposta | `cortex-hub`, `grounding/memory.rs` | 10 §6.3, §6.5 | R12.1 | M | A relação mostra a passagem | `[ ]` |
+| R12.4 `one-hop-search` | A pesquisa expande-se por um salto | `grounding/hub/`, `grounding/search.rs` | 10 §6.3 | R12.3 | M | Teste de ordenação com e sem expansão | `[ ]` |
+| R12.5 `eurovoc-topics` | Correspondência de tópicos com o EuroVoc | `cortex-hub` | 10 §6.3 | R9.6 | M | Um tópico mostra o termo EuroVoc | `[ ]` |
+
+**Soma:** 5 M = 15–25 dias (3–5 semanas) contra 3–4.
+
+---
+
+## Trilhos transversais
+
+Verifica cada trilho em todos os PR.
+
+**Sem migrações, por agora.** A app não tem utilizadores: até à primeira versão pública, os formatos em disco e as definições podem mudar livremente e os pacotes substituem em vez de migrar. Esta regra tem de ser revista antes de publicar uma versão.
+
+### T1 — Envelope v1 e lista de tipos
+- [ ] `R1.6` fundido antes do primeiro pacote de R2.
+- [ ] O dono reviu os nomes dos campos (B3) e a lista de 15 tipos, mais os internos e os 4 do Hub (B2).
+- [ ] Qualquer coisa nova que a app guarde (caderno, decisão, competência, fonte) nasce no envelope.
+- [ ] Um tipo novo é um `subtype`, não um valor novo de `type`; mudar a lista é mudar primeiro o cânone.
+- [ ] Onde ficam os campos próprios do Hub (`extensions` com prefixo `hub:`): a decidir na proposta de `R9.2`.
+
+### T2 — Traduções nas 5 línguas
+- [ ] Nenhuma frase nova fora do catálogo: `npm run i18n:catalog`, depois `scripts/translate_ui.py`.
+- [ ] `npm run check:i18n` e o teste Rust de todas as línguas passam.
+- [ ] Português europeu, "tu", termos do cânone §2.
+- [ ] Frases inteiras com `{0}`, sem concatenação (regra automática a partir de `R2.18`).
+- [ ] Modelos de agentes e fluxos incluídos têm tradução humana.
+
+### T3 — Orçamento de desempenho
+- [ ] `R1.1` fixa os números de base e os limites; ficam escritos em `docs/`.
+- [ ] Um turno não faz leituras repetidas do disco.
+- [ ] O streaming não reconstrói a barra lateral nem o Markdown inteiro.
+- [ ] Voz: menos de 800 ms do fim da fala ao primeiro áudio (medido por `R7.2`).
+- [ ] Um desenhador pesado só é carregado quando o artefacto é aberto.
+- [ ] Um pacote que piore um número de base explica porquê no PR.
+
+### T4 — Revisão de segurança
+Obrigatória em tudo o que corre comandos, abre rede ou deixa um modelo agir (marcado "revisão de segurança" nas tabelas).
+- [ ] O que age passa pela porta única de aprovação; ações irreversíveis pedem confirmação.
+- [ ] Permissões calculadas por sessão ou agente, nunca das definições globais.
+- [ ] O que vem de fora (páginas, ecrã da máquina, texto de fontes) conta como não confiável.
+- [ ] Chaves e segredos ficam no cofre: nunca em prompts, registos, receitas ou dentro de uma máquina.
+- [ ] O Decisor só pode tornar uma aprovação mais frequente.
+- [ ] Nenhuma chamada de rede a algo que não configuraste; sem telemetria.
+- [ ] Correr `/security-review` no branch e pôr o resultado no PR.
+
+### T5 — Testes
+A interface tem 57 testes para cerca de 26 000 linhas. Regra a partir de R1:
+- [ ] Lógica nova na interface (listas por modo, mapas, filtros, estados) traz um `.test.ts`.
+- [ ] Um fluxo novo num pilar traz um passo em `e2e/user-journeys/`.
+- [ ] Rust novo traz testes ao lado; o código de tarefas usa repositórios temporários (`toolkit/code/tests.rs`).
+- [ ] Os comandos ficam finos; a lógica testa-se na camada de baixo.
+- [ ] Nunca enfraqueças um teste para o fazer passar.
+- [ ] Antes de marcar `[x]`: verificações de `CONTRIBUTING.md`, e a app real aberta nos temas claro e escuro, com capturas no PR.
+
+### T6 — Documentação
+- [ ] `docs/architecture.md` atualizado quando nasce um crate, uma pasta ou um formato em disco.
+- [ ] Alteração OpenSpec arquivada depois da fusão.
+- [ ] Estado e registo de progresso deste plano atualizados no mesmo dia.
+- [ ] Uma decisão nova do dono entra em `DECISOES.md`; um termo novo entra primeiro no cânone.
+
+### T7 — Notas de versão
+- [ ] Cada PR com efeito visível acrescenta uma linha em `changelog.md`.
+- [ ] No fim de cada fase, revê a secção e diz o que mudou de sítio.
+- [ ] Publicar uma versão é decisão do dono; antes, revê a regra "sem migrações".
+
+---
+
+## Dimensionamento honesto
+
+Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsões.
+
+| Fase | Pacotes (S/M/L) | Soma (dias) | Soma (semanas) | Cânone | Diferença |
+|---|---|---|---|---|---|
+| R0 | 12 S (≤ 1 dia cada) | até 12 | até 2,4 | 1 | pode passar |
+| R1 | 3 / 5 / 0 | 18–31 | 3,6–6,2 | 2 | **maior** |
+| R2 | 3 / 13 / 3 | 60–101 | 12–20 | 3–4 | **muito maior** |
+| R3 | 3 / 8 / 1 | 33–56 | 6,6–11,2 | 4–5 | **maior** |
+| R4 | 1 / 7 / 0 | 22–37 | 4,4–7,4 | 3–4 | maior |
+| R5 | 1 / 8 / 1 | 31–52 | 6,2–10,4 | 3–4 | **maior** |
+| R6 | 0 / 9 / 1 | 33–55 | 6,6–11 | 3–4 | **maior** |
+| R7 | 2 / 7 / 1 | 29–49 | 5,8–9,8 | 4–5 | maior |
+| R8 | 8 / 10 / 11 | 104–176 | 21–35 | contínuo | — |
+| R9 | 3 / 6 / 1 | 27–46 | 5,4–9,2 | 3–4 | **maior** |
+| R10 | 0 / 6 / 2 | 30–50 | 6–10 | 4–5 | maior |
+| R11 | 0 / 5 / 3 | 33–55 | 6,6–11 | 6–8 | dentro, pelo lado baixo |
+| R12 | 0 / 5 / 0 | 15–25 | 3–5 | 3–4 | dentro |
+
+- **R1–R7 e R9–R12 somam 331–557 dias (66–111 semanas), contra 41–49 no cânone.** Com R8 são mais 21–35 semanas.
+- **Porquê:** as durações do cânone são anteriores à nota "Artefactos no roteiro" e às tabelas de correspondência, que acrescentaram trabalho a R1, R2, R4, R5 e R6. Em R2, o relatório 04 já dava cerca de 71 dias úteis só à navegação.
+- **O que não fiz:** não encolhi tamanhos para caber. Os tamanhos são classes, e a classe M (3–5 dias) pesa muito por haver muitos pacotes M.
+- **O que fazer:** depois de R1, compara o tempo real com os tamanhos e corrige esta tabela. Se a razão se mantiver, corrige as durações no cânone antes de continuar.
+
+---
+
+## Riscos do plano
+
+| # | Risco | O que fazer |
+|---|---|---|
+| 1 | O plano é 1,4 a 2,3 vezes maior do que o cânone | Medir depois de R1; corrigir o cânone; o dono escolhe o que desliza em R2 |
+| 2 | R2 mexe em toda a navegação e a interface tem poucos testes | Ordem fixa (`R2.2`, `R2.3`, depois `R2.6`); regra T5; capturas em cada PR |
+| 3 | O envelope v1 fica mal e custa a mudar | `R1.6` sem interface, revisto pelo dono; rever os campos outra vez antes da primeira versão pública |
+| 4 | "Sem migrações" cria dívida no dia da primeira versão pública | Regra escrita nos trilhos; revisão obrigatória em T7 |
+| 5 | Dependências nativas (`llama-server`, `ort`, `parakeet-rs`) complicam o Flatpak e os instaladores | Testar o empacotamento dentro de `R5.2` e `R7.3`, não no fim |
+| 6 | Máquinas e tarefas correm comandos: fuga do contentor, injeção a partir de páginas, exfiltração | Trilho T4; máquina sem rede até haver o proxy; ecrã como fonte não confiável (`R6.4`) |
+| 7 | A placa de 4 GB não chega para chat e voz, e as medições (P3) podem contrariar os modelos do cânone | `R5.1` antes de fixar defeitos; `R5.5` antes de R7; recurso automático ao processador |
+| 8 | O Hub (R9–R12) pode não provar valor, e tem pendências legais | `R9.1` antes de construir; ensaio com critério de paragem; R11 bloqueada; E1 e E2 antes de `R9.10` e `R10.3` |
+
+---
+
+## O que depende do dono
+
+> **Dono ausente (16/12/2026), com tudo autorizado.** Enquanto não voltar, cada linha abaixo segue a recomendação de [`DECISOES.md`](reports/DECISOES.md) ou o valor por defeito escrito na última coluna, e a escolha fica registada em [`track.md`](../track.md). As exceções são R11, que não avança sem a equipa-piloto, e o que `goal.md` manda sempre perguntar (publicar uma versão, apagar dados do dono, reescrever histórico, custos novos).
+
+| O quê | Bloqueia | Estado ou valor por defeito |
+|---|---|---|
+| Fundir o PR #15 (relatórios) e o PR #16 (OpenSpec) | R1 | `[~]` |
+| Acabar as medições dos modelos locais (A8) | `R5.1` | `[~]` |
+| Rever os nomes dos campos do envelope v1 | `R1.6`, logo R2 | Enquanto o dono não responde: revejo eu numa alteração OpenSpec à parte e sigo |
+| Testar "Artefactos" e "Receita de dados" com três pessoas não técnicas (B7) | `R2.12`; `R9.7` | Enquanto o dono não responde: ficam os nomes recomendados; mudar é só tradução |
+| Decidir a duração de R2 ou o que desliza para R3/R4 | R2 | Enquanto o dono não responde: R2 completa, sem cortes; não há data marcada |
+| Decidir o que fazer com "N variantes", dado que a arena é apagada (A3) | `R3.10`, `R8.2` | Enquanto o dono não responde: "N variantes" passa a N tarefas de código em paralelo, sem a arena |
+| Teste cego de português europeu dos modelos (C4) | `R5.1`, `R5.4` | Enquanto o dono não responde: preparo o conjunto e avalio com um modelo juiz (Sonnet); o dono confirma depois |
+| Dar fase a F2 e F3 do relatório 07 (snapshots C10, lista de domínios C8, Docker completo) | Depois de R6 | Enquanto o dono não responde: ficam fora de R0–R12; registadas como trabalho futuro |
+| Testar a voz com microfone e altifalantes | `R7.8`, fecho de R7 | Enquanto o dono não responde: testes com ficheiros de áudio; R7 fecha com "falta teste com microfone" |
+| B4: confirmar que Quadro branco e 3D ficam em R8, ou subi-los | Ordem de `R8.20` e `R8.21` | assumido R8 |
+| Confirmar a licença do OpenSCAD (E3; pode ser feito por quem implementa) | `R8.21` | Faço eu ao chegar a `R8.21` |
+| Confirmar as condições de uso da DGEG e das outras fontes públicas (E1, C21) | `R9.10` | Enquanto o dono não responde: as receitas de exemplo usam fontes com licença aberta explícita |
+| Parecer jurídico sobre partilhar cópias de páginas de terceiros (E2) | `R10.3` | Enquanto o dono não responde: a equipa partilha só a referência e o hash, não a cópia |
+| Arranjar a equipa-piloto de 3 a 5 pessoas, por quatro semanas | R11 | `[ ]` |
+| Decidir a licença do servidor: GPL-3.0 ou AGPL-3.0 (C17) | R11 | `[ ]` |
+| Revogar a chave antiga da Google e fechar os alertas de segredos (D1) | Nenhuma fase; fazer já | `[ ]` |
+| Autorizar custos novos (modelos na cloud para testes, serviços pagos) | Quando surgir | — |
+| Publicar uma versão da app | Quando surgir; rever antes "sem migrações" | — |
+
+---
+
+## Registo de progresso
+
+| Data | Pacote | O que mudou | PR |
+|---|---|---|---|
+| | | | |

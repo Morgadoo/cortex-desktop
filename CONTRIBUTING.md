@@ -61,9 +61,10 @@ These keep the code base easy to change; reviews hold changes to them.
    is logic without tests.
 8. **Model output reaches the page only through `ui/markdown.ts`**, which sanitises it; `h()`
    inserts strings as text. `npm run lint` rejects `innerHTML` anywhere else.
-9. **Data formats are a promise.** File names under the config folder, JSON field names,
-   keychain names and stored preference keys are what users already have on disk: change them
-   only with a migration.
+9. **Data formats will be a promise.** File names under the config folder, JSON field names,
+   keychain names and stored preference keys are what users will have on disk. Until the first
+   public release the app has no users, so these may change without a migration; from that
+   release on, change them only with one.
 10. **Comments say why**, not what. Every file opens with a `//!` (Rust) or `/** */` (TypeScript)
     comment saying what it is for.
 
