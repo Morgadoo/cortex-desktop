@@ -14,8 +14,8 @@
 
 ## 3. Roles and names
 
-- [ ] 3.1 `ui/a11y.ts`: `menuRoleFor`, `menuRoles`, `iconOnlyLabel`; tests `ui/a11y.test.ts` (design D6)
-- [ ] 3.2 `ui/overlay.ts`: menu roles and `aria-expanded` in `popover()`; `aria-modal`, name, focus trap and focus return in `modal()`; `ui/h.ts` names icon-only buttons (design D6)
+- [x] 3.1 `ui/a11y.ts`: `menuRoleFor`, `menuRoles`, `iconOnlyLabel`; tests `ui/a11y.test.ts` (design D6)
+- [x] 3.2 `ui/overlay.ts`: menu roles and `aria-expanded` in `popover()`; `aria-modal`, name, focus trap and focus return in `modal()`; `ui/h.ts` names icon-only buttons (design D6)
 
 ## 4. Library fixes
 

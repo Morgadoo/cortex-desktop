@@ -86,7 +86,7 @@ Run as the last step of `npm run lint`, and as `npm run check:tokens` alone. Eve
 ### D6. Roles and names: `ui/a11y.ts` (layer: ui, pure helpers) and `ui/overlay.ts`, `ui/h.ts`
 
 - `menuRoles(root)`: if `root` holds a `.menu`, sets `role="menu"` on each `.menu`/`.flyout` list, `role="menuitem"` on `.menu-item` buttons, `role="menuitemcheckbox"` with `aria-checked` on entries holding a switch, `role="separator"` on `.menu-sep`, `role="presentation"` on headings. Pure over the DOM interface; its decision function `menuRoleFor(classes, hasSwitch)` is tested in Node.
-- `popover()`: calls `menuRoles(pop)` on open and again from a `MutationObserver` (flyouts fill in later), disconnected on close; sets `aria-haspopup="menu"` (if not set) and `aria-expanded="true"` on the anchor, `"false"` on close.
+- `popover()`: closes the popover it replaces through its `close` (before, it was only removed, so its trigger and listeners were left as they were); calls `menuRoles(pop)` on open and again from a `MutationObserver` (flyouts fill in later), disconnected on close; sets `aria-haspopup="menu"` (if not set) and `aria-expanded="true"` on the anchor, `"false"` on close.
 - `modal()`: `aria-modal="true"`, `aria-labelledby` the first heading (given an id) or `aria-label` from the `modalHeader` title; Tab and Shift+Tab cycle inside the dialog; with no field to focus it focuses the first control; on close the focus returns to the element that had it.
 - `h()`: `iconOnlyLabel(tag, attrs, children)` → when a `button` has a `title`, no `aria-label`, and no text child, sets `aria-label` to the title. The i18n layer already translates `aria-label`. Pure decision tested in Node.
 
