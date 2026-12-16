@@ -1,16 +1,17 @@
-/** The home screen: greeting, suggestions, the connect banner and the folder for a Code session. */
+/** The home screen: greeting, four suggestions, the connect banner, set-up when no model exists, and the folder for a Code session. */
 import { api } from '../core/api';
 import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { greeting } from '../core/clock';
-import { sentence } from '../core/i18n';
+import { sentence, translate } from '../core/i18n';
 import { state } from '../core/state';
 import { openConnections } from '../core/connections';
 import { openSettings } from '../settings/index';
 import { button } from '../ui/ui';
 import { textPref, workdir } from '../core/prefs';
-import { PLACE_SUGGESTION, workPlace } from '../core/welcome';
+import { homeSuggestions, workPlace } from '../core/welcome';
+import { openWelcome } from '../pages/welcome';
 import { confirmDialog, toast } from '../ui/overlay';
 import { viewCache } from './views';
 import { reported, shown } from '../core/call';
@@ -18,29 +19,30 @@ import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
 import { composer } from './composer/current';
 
-const SUGGESTIONS: { icon: string; text: string; page?: boolean; more?: boolean; image?: boolean }[] = [
-  { icon: 'image', text: 'Create an image', image: true },
-  { icon: 'skill', text: 'Set up and discover what this assistant can do' },
-  { icon: 'globe', text: 'What is the current state of the AI industry?' },
-  { icon: 'plug', text: 'Connect your apps for better answers', page: true },
-  { icon: 'sparkle', text: 'Explain a concept like I am new to it', more: true },
-  { icon: 'file', text: 'Look through my documents folder and tell me what is there', more: true },
-  { icon: 'terminal', text: 'Analyze a CSV file and chart what matters', more: true },
-  { icon: 'apps', text: 'Build me a small app: a pomodoro timer', more: true },
-  { icon: 'clock', text: 'Every weekday at 9:00, brief me on AI news', more: true },
-];
-
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
 const connectBanner = textPref('connectBannerDismissed');
 let bannerDismissed = connectBanner.get() === '1';
-let showMoreSuggestions = false;
 
-/** The suggestions shown, led by one for where the person works (the welcome's first step). */
-function homeSuggestions(): typeof SUGGESTIONS {
-  const place = workPlace.get();
-  const lead = place ? [{ icon: 'sparkle', text: PLACE_SUGGESTION[place] }] : [];
-  return [...lead, ...SUGGESTIONS.filter((s) => showMoreSuggestions || !s.more)];
+/**
+ * With no model nothing could answer, so the home screen offers set-up in place of the message
+ * box (report 04 Q9): the welcome's service step checks a key before saving it and offers models
+ * on this computer; Settings → Model covers local servers and the other services.
+ */
+function setUpPanel(): HTMLElement {
+  return h(
+    'div',
+    { class: 'home-setup' },
+    icon('key', 22),
+    h('h2', {}, 'Choose a service to start'),
+    h('p', { class: 'muted' }, 'Cortex needs a model to answer: a service you have a key for, or one that runs on this computer.'),
+    h(
+      'div',
+      { class: 'home-setup-actions' },
+      button({ variant: 'primary', label: 'Set up a model', onClick: () => openWelcome('service') }),
+      button({ variant: 'link', label: 'Open Settings → Model', onClick: () => void openSettings('model', 'providers-and-api-keys') })
+    )
+  );
 }
 
 export class HomeView {
@@ -58,6 +60,8 @@ export class HomeView {
 
   build() {
     this.noModels = state.models.length === 0;
+    // Nothing could answer: set-up takes the message box's place (an agent's panel stays).
+    const noModels = this.noModels;
     const project = state.projects.find((p) => p.id === this.projectId);
     const agent = state.agents.find((a) => a.id === this.agentId);
     const code = this.code && !agent;
@@ -92,24 +96,16 @@ export class HomeView {
       this.build();
     });
     const banner =
-      state.models.length === 0
+      !code && !agent && !bannerDismissed
         ? h(
             'div',
-            { class: 'composer-banner' },
-            icon('key', 16),
-            h('span', {}, 'Add an API key or a local server to start chatting'),
-            button({ variant: 'link', label: 'Add provider', onClick: () => void openSettings('model', 'providers-and-api-keys') })
+            { class: 'composer-banner connect' },
+            h('span', { class: 'banner-app' }, BANNER_APPS[new Date().getMinutes() % BANNER_APPS.length]),
+            h('span', { class: 'grow' }, 'Chats are better with your apps connected'),
+            button({ variant: 'link', label: 'Connect', class: 'strong', onClick: () => openConnections() }),
+            dismiss
           )
-        : !code && !agent && !bannerDismissed
-          ? h(
-              'div',
-              { class: 'composer-banner connect' },
-              h('span', { class: 'banner-app' }, BANNER_APPS[new Date().getMinutes() % BANNER_APPS.length]),
-              h('span', { class: 'grow' }, 'Chats are better with your apps connected'),
-              button({ variant: 'link', label: 'Connect', class: 'strong', onClick: () => openConnections() }),
-              dismiss
-            )
-          : null;
+        : null;
     // An agent's own conversation starters: one click asks it.
     const starters = agent?.starters?.length
       ? h(
@@ -139,35 +135,23 @@ export class HomeView {
         : h(
             'div',
             { class: 'suggestions' },
-            homeSuggestions().map((s) =>
+            homeSuggestions(workPlace.get()).map((s) =>
               h(
                 'button',
                 {
                   class: 'suggestion',
                   on: {
-                    click: () => (s.page ? openConnections() : s.image ? (composer.setImage({ shape: 'square', count: 1, template: null }), composer.focus()) : (composer.setText(s.text), composer.focus())),
+                    click: () => {
+                      // The message in the interface language, as the button reads.
+                      composer.setText(translate(s.text) ?? s.text);
+                      composer.focus();
+                    },
                   },
                 },
                 icon(s.icon, 17),
-                s.text.replace(/: $/, '')
+                s.text
               )
-            ),
-            showMoreSuggestions
-              ? null
-              : h(
-                  'button',
-                  {
-                    class: 'suggestion',
-                    on: {
-                      click: () => {
-                        showMoreSuggestions = true;
-                        this.build();
-                      },
-                    },
-                  },
-                  icon('more', 17),
-                  'Discover more'
-                )
+            )
           );
     const ghost = h(
       'button',
@@ -187,9 +171,9 @@ export class HomeView {
         { class: 'home-inner' },
         agent ? h('span', { class: 'agent-avatar large' }, agent.avatar || agent.name.charAt(0)) : h('div', { class: 'brand-mark' }),
         title,
-        h('div', { class: 'composer-wrap' }, banner, composer.el),
-        worktreeToggle,
-        suggestions,
+        noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, banner, composer.el),
+        noModels ? null : worktreeToggle,
+        noModels ? null : suggestions,
         agent ? agentPanel(agent.id) : null
       )
     );

@@ -13,8 +13,9 @@ pub(super) fn name_unless(
     if !named {
         let host = host.clone();
         let reference = request.model.clone();
+        let language = request.ui_language.clone();
         tauri::async_runtime::spawn(async move {
-            name_conversation(host, reference, conversation).await
+            name_conversation(host, reference, language, conversation).await
         });
     }
 }

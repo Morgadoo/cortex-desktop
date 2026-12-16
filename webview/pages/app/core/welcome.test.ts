@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { KeyCheck, ProviderView } from './generated/ipc';
-import { connectService, finishWelcome, nextStep, previousStep, shouldShowWelcome, STEPS, welcomeDone, welcomeResume, workPlace, type Step } from './welcome';
+import { connectService, finishWelcome, homeSuggestions, nextStep, PLACE_SUGGESTION, PLACES, previousStep, shouldShowWelcome, STEPS, welcomeDone, welcomeResume, workPlace, type Step } from './welcome';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -94,4 +94,16 @@ test('a key is checked, and saved only when the provider accepts it', async () =
   assert.deepEqual(await connectService(p.deps, 'openai', '  sk-good\n'), { ok: true });
   assert.deepEqual(p.saved, ['openai:sk-good'], 'saved once, trimmed');
   assert.equal(p.asked[p.asked.length - 1], 'openai:sk-good');
+});
+
+test('the home screen suggests exactly four everyday tasks, the place first (R2.17)', () => {
+  const none = homeSuggestions('');
+  assert.equal(none.length, 4);
+  assert.equal(new Set(none.map((s) => s.text)).size, 4);
+  for (const place of PLACES) {
+    const shown = homeSuggestions(place);
+    assert.equal(shown.length, 4, place);
+    assert.equal(shown[0]!.text, PLACE_SUGGESTION[place], place);
+    assert.deepEqual(new Set(shown.map((s) => s.text)), new Set(none.map((s) => s.text)), place);
+  }
 });

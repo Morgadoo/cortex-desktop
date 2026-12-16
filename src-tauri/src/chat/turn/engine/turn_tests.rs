@@ -39,6 +39,7 @@ fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         facts_off: Vec::new(),
         pages_off: Vec::new(),
         instructions_off: false,
+        ui_language: None,
     }
 }
 

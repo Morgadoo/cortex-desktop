@@ -4,6 +4,7 @@
  * the Rust types themselves are in `generated/ipc.ts`.
  */
 import { tauriInvoke } from '../../../shared/tauri';
+import { interfaceLanguage } from './i18n';
 
 // Generated from the Rust types (scripts/generate-types.sh), so the two cannot drift.
 import type {
@@ -140,7 +141,8 @@ export const api = {
     toolsOff?: string[];
     /** A new chat's folders added from the composer, readable in that chat only. */
     folders?: string[];
-  }) => call<void>('chat_send', { request }),
+    // The interface language goes with every message, for the chat's title (R2.17).
+  }) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() } }),
   cancel: (conversationId: string) => call<boolean>('chat_cancel', { conversationId }),
   answer: (callId: string, answer: string) => call<boolean>('chat_answer', { callId, answer }),
   updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [number, number]; archived?: boolean; tags?: string[] }) =>

@@ -78,10 +78,48 @@ pub(in crate::chat) fn fallback_title(conversation: &Conversation) -> String {
     }
 }
 
+/// The English name of an interface language, for the title prompt; `None` for a code Cortex
+/// has no name for. Portuguese is the European variety, as the interface's translation is.
+pub(in crate::chat::turn) fn title_language(code: &str) -> Option<&'static str> {
+    let base = code.split(['-', '_']).next().unwrap_or_default();
+    Some(match base.to_ascii_lowercase().as_str() {
+        "en" => "English",
+        "pt" => "European Portuguese",
+        "es" => "Spanish",
+        "fr" => "French",
+        "de" => "German",
+        "it" => "Italian",
+        "nl" => "Dutch",
+        "pl" => "Polish",
+        "ja" => "Japanese",
+        "zh" => "Chinese",
+        "ar" => "Arabic",
+        "he" => "Hebrew",
+        _ => return None,
+    })
+}
+
+/// The request for a title: in the interface language when it is known (report 04 Q11, so the
+/// sidebar reads in one language), else in the message's.
+pub(in crate::chat::turn) fn title_prompt(
+    message: &str,
+    answer: &str,
+    ui_language: Option<&str>,
+) -> String {
+    let language = ui_language
+        .and_then(title_language)
+        .unwrap_or("the message's language");
+    format!(
+        "Write a title of at most 6 words for this conversation, about its subject, in \
+         {language}. Reply with the title only, no quotes.\n\nMessage:\n{message}\n\nStart of the answer:\n{answer}"
+    )
+}
+
 /// Asks the same model for a short title, falling back to the first message.
 pub(super) async fn name_conversation(
     host: Arc<dyn Host>,
     reference: String,
+    ui_language: Option<String>,
     mut conversation: Conversation,
 ) {
     let Ok(config_dir) = host.config_dir() else {
@@ -93,10 +131,7 @@ pub(super) async fn name_conversation(
     let message =
         crate::support::text::clip(strip_directives(&first_message(&conversation)).trim(), 600);
     let answer = crate::support::text::clip(first_answer(&conversation).trim(), 300);
-    let prompt = format!(
-        "Write a title of at most 6 words for this conversation, about its subject, in the \
-         message's language. Reply with the title only, no quotes.\n\nMessage:\n{message}\n\nStart of the answer:\n{answer}"
-    );
+    let prompt = title_prompt(&message, &answer, ui_language.as_deref());
     // Room for models that think before they answer; the title itself is a few words.
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(600u64);
     if let Ok(text) = ask_text(&config_dir, &reference, request, 20).await {

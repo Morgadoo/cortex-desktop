@@ -949,6 +949,28 @@ mod tests {
         assert_eq!(fallback_title(&c).chars().count(), 48);
     }
 
+    /// Report 04 Q11: titles in the interface language, the message's when it is unknown.
+    #[test]
+    fn titles_are_asked_in_the_interface_language() {
+        assert_eq!(title_language("pt"), Some("European Portuguese"));
+        assert_eq!(title_language("pt-PT"), Some("European Portuguese"));
+        assert_eq!(title_language("EN"), Some("English"));
+        assert_eq!(title_language("ar"), Some("Arabic"));
+        assert_eq!(title_language("xx"), None);
+        assert_eq!(title_language(""), None);
+        // Every language the interface offers has a name.
+        for (code, _) in crate::chat::ui_language::LANGUAGES {
+            assert!(title_language(code).is_some(), "{code}");
+        }
+        let pt = title_prompt("How do I boil an egg?", "", Some("pt"));
+        assert!(pt.contains("in European Portuguese."), "{pt}");
+        assert!(!pt.contains("message's language"));
+        for none in [None, Some("xx")] {
+            let p = title_prompt("How do I boil an egg?", "", none);
+            assert!(p.contains("in the message's language."), "{p}");
+        }
+    }
+
     #[test]
     fn events_serialize_for_the_page() {
         let event = ChatEvent::ToolEnd {

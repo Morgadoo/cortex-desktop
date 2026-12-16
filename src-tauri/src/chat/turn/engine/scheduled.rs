@@ -92,6 +92,7 @@ pub(in crate::chat) async fn run_task(app: AppHandle, task: tasks::Task) {
         facts_off: Vec::new(),
         pages_off: Vec::new(),
         instructions_off: false,
+        ui_language: None,
     };
     run_turn(app.clone(), request, cancel).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
