@@ -68,7 +68,8 @@ mod tests {
 
     #[test]
     fn the_frame_is_closed_and_loads_marp_from_the_app() {
-        let response = crate::chat::canvas::serve(std::path::Path::new("/nonexistent"), "/_slides/");
+        let response =
+            crate::chat::canvas::serve(std::path::Path::new("/nonexistent"), "/_slides/");
         assert_eq!(response.status(), 200);
         let csp = response.headers()["Content-Security-Policy"]
             .to_str()

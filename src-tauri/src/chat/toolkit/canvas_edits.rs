@@ -126,7 +126,7 @@ fn unique(text: &str, anchor: &str, field: &str, index: usize) -> Result<usize, 
 }
 
 /// Applies text edits in order to a working copy of a document's or an app file's text.
-pub fn apply_text(text: &str, edits: &[Edit]) -> Result<String, EditError> {
+pub(in crate::chat) fn apply_text(text: &str, edits: &[Edit]) -> Result<String, EditError> {
     let mut out = lf(text);
     for (i, edit) in edits.iter().enumerate() {
         match edit {
@@ -209,7 +209,7 @@ fn named_sheets(content: &str) -> bool {
 }
 
 /// Applies `set_cells` edits in order to a sheet canvas's CSV, keeping its other sheets.
-pub fn apply_sheet(content: &str, edits: &[Edit]) -> Result<String, EditError> {
+pub(in crate::chat) fn apply_sheet(content: &str, edits: &[Edit]) -> Result<String, EditError> {
     let named = named_sheets(content);
     let mut sheets: Vec<(String, Vec<Vec<String>>)> = split_sheets(content, "Sheet1")
         .into_iter()

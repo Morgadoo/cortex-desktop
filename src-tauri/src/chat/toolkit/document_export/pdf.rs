@@ -8,6 +8,8 @@
 
 mod fonts;
 mod metrics;
+mod sheet;
+mod slides;
 
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
@@ -15,12 +17,9 @@ use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFo
 use super::blocks::{picture, Block, Inline, Picture, Style};
 use crate::chat::error::ChatError;
 use fonts::{invisible, winansi, Face, FACES};
+use sheet::{Sheet, A4};
+pub(super) use slides::{render_slides, Slide};
 
-/// A4, in points.
-const PAGE_W: f32 = 595.28;
-const PAGE_H: f32 = 841.89;
-/// 2 cm.
-const MARGIN: f32 = 56.69;
 const BODY: f32 = 11.0;
 const LEADING: f32 = 1.4;
 const HEADING_SIZES: [f32; 6] = [20.0, 16.0, 13.5, 12.0, 11.0, 11.0];
@@ -31,56 +30,6 @@ const LIST_INDENT: f32 = 18.0;
 const QUOTE_INDENT: f32 = 14.0;
 const CELL_PAD: f32 = 4.0;
 const LINK_RGB: [f32; 3] = [0.02, 0.39, 0.76];
-const BLACK: [f32; 3] = [0.0, 0.0, 0.0];
-const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
-
-/// The page the layout writes on and its look: A4 for a document, a 16:9 slide for a
-/// presentation (design D4 of `presentation-artifact`).
-#[derive(Clone, Copy, Debug)]
-struct Sheet {
-    w: f32,
-    h: f32,
-    margin_x: f32,
-    margin_y: f32,
-    /// Every size (type, indents, gaps) is multiplied by this.
-    scale: f32,
-    paper: [f32; 3],
-    ink: [f32; 3],
-    /// Whether text past the bottom goes on to a new page (a document) or is cut (a slide).
-    flows: bool,
-}
-
-const A4: Sheet = Sheet {
-    w: PAGE_W,
-    h: PAGE_H,
-    margin_x: MARGIN,
-    margin_y: MARGIN,
-    scale: 1.0,
-    paper: WHITE,
-    ink: BLACK,
-    flows: true,
-};
-
-impl Sheet {
-    fn text_w(&self) -> f32 {
-        self.w - 2.0 * self.margin_x
-    }
-
-    fn content_h(&self) -> f32 {
-        self.h - 2.0 * self.margin_y
-    }
-
-    /// The band behind code and table headers: a little ink on the paper, so it reads on a dark
-    /// slide as on a white page (on white it is the 0.93 grey documents always had).
-    fn shade(&self) -> [f32; 3] {
-        mix(self.paper, self.ink, 0.07)
-    }
-}
-
-/// `a` moved towards `b` by `t`.
-fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t)
-}
 
 /// What the PDF export made: the file, and how many characters it could not write.
 pub(super) struct Rendered {
@@ -98,121 +47,6 @@ pub(super) fn render(title: &str, blocks: &[Block]) -> Result<Rendered, ChatErro
     let bytes = assemble(title, A4, layout.pages, &layout.pictures)
         .map_err(|e| ChatError::Invalid(format!("The PDF could not be written: {e}")))?;
     Ok(Rendered { bytes, replaced })
-}
-
-/// One slide of a presentation to write: its blocks and its look.
-pub(super) struct Slide {
-    pub blocks: Vec<Block>,
-    pub paper: [f32; 3],
-    pub ink: [f32; 3],
-    /// The number written at the bottom right (Marp's `paginate`), if any.
-    pub number: Option<usize>,
-}
-
-/// Marp's 1280 × 720 px slide at 0.75 pt a pixel; type at twice a document's size (body 22 pt,
-/// a title 40 pt), close to Marp's default theme.
-const SLIDE: Sheet = Sheet {
-    w: 960.0,
-    h: 540.0,
-    margin_x: 64.0,
-    margin_y: 54.0,
-    scale: 2.0,
-    paper: WHITE,
-    ink: BLACK,
-    flows: false,
-};
-
-/// The scales a slide is laid out at, largest first, until its content fits the page; at the
-/// last one what still passes the bottom is cut.
-const SLIDE_SCALES: [f32; 6] = [2.0, 1.7, 1.45, 1.25, 1.05, 0.9];
-
-/// A presentation as a PDF: one 16:9 page per slide, never more (design D4 of
-/// `presentation-artifact`).
-pub(super) fn render_slides(title: &str, slides: &[Slide]) -> Result<Rendered, ChatError> {
-    let mut pages = Vec::new();
-    let mut pictures = Vec::new();
-    let mut replaced = 0;
-    for slide in slides {
-        let first = pictures.len();
-        let lay = |scale: f32| {
-            let sheet = Sheet {
-                scale,
-                paper: slide.paper,
-                ink: slide.ink,
-                ..SLIDE
-            };
-            let mut layout = Layout::new(sheet, first);
-            for block in &slide.blocks {
-                layout.block(block, Ctx::default());
-            }
-            layout
-        };
-        let mut layout = lay(SLIDE_SCALES[0]);
-        for scale in &SLIDE_SCALES[1..] {
-            if layout.y <= layout.sheet.content_h() {
-                break;
-            }
-            layout = lay(*scale);
-        }
-        let mut page = layout.pages.pop().unwrap_or_default();
-        frame_slide(&mut page, &layout.sheet, layout.y, slide.number);
-        replaced += layout.replaced;
-        pictures.extend(layout.pictures);
-        pages.push(page);
-    }
-    if pages.is_empty() {
-        let mut page = Page::default();
-        frame_slide(&mut page, &SLIDE, 0.0, None);
-        pages.push(page);
-    }
-    let bytes = assemble(title, SLIDE, pages, &pictures)
-        .map_err(|e| ChatError::Invalid(format!("The PDF could not be written: {e}")))?;
-    Ok(Rendered { bytes, replaced })
-}
-
-/// Paints a slide's paper, centres its content vertically (as Marp's default theme does), cuts
-/// what runs past the page and writes its number.
-fn frame_slide(page: &mut Page, sheet: &Sheet, used: f32, number: Option<usize>) {
-    let dy = ((sheet.content_h() - used) / 2.0).max(0.0);
-    let mut ops = vec![
-        op("q", vec![]),
-        op("rg", reals(sheet.paper)),
-        op("re", reals([0.0, 0.0, sheet.w, sheet.h])),
-        op("f", vec![]),
-        op("Q", vec![]),
-        op("q", vec![]),
-        op(
-            "re",
-            reals([0.0, sheet.margin_y / 2.0, sheet.w, sheet.h - sheet.margin_y]),
-        ),
-        op("W", vec![]),
-        op("n", vec![]),
-        op("cm", reals([1.0, 0.0, 0.0, 1.0, 0.0, -dy])),
-    ];
-    ops.append(&mut page.ops);
-    ops.push(op("Q", vec![]));
-    for (rect, _) in &mut page.links {
-        rect[1] -= dy;
-        rect[3] -= dy;
-    }
-    if let Some(n) = number {
-        let text = n.to_string().into_bytes();
-        let size = 14.0;
-        let width = Face::Regular.width(&text, size);
-        ops.push(op("rg", reals(mix(sheet.paper, sheet.ink, 0.6))));
-        ops.push(op("BT", vec![]));
-        ops.push(op(
-            "Tf",
-            vec![Object::Name(b"F1".to_vec()), Object::Real(size)],
-        ));
-        ops.push(op(
-            "Td",
-            reals([sheet.w - sheet.margin_x / 2.0 - width, sheet.margin_y / 2.5]),
-        ));
-        ops.push(op("Tj", vec![Object::String(text, StringFormat::Literal)]));
-        ops.push(op("ET", vec![]));
-    }
-    page.ops = ops;
 }
 
 /// A run of text in one face, placed on a line.
@@ -861,7 +695,7 @@ fn footers(pages: &mut [Page]) {
             "Tf",
             vec![Object::Name(b"F1".to_vec()), Object::Real(9.0)],
         ));
-        ops.push(op("Td", reals([(PAGE_W - width) / 2.0, MARGIN / 2.0])));
+        ops.push(op("Td", reals([(A4.w - width) / 2.0, A4.margin_y / 2.0])));
         ops.push(op("Tj", vec![Object::String(text, StringFormat::Literal)]));
         ops.push(op("ET", vec![]));
     }
@@ -963,6 +797,7 @@ fn assemble(
 #[cfg(test)]
 mod tests {
     use super::super::blocks::{parse, tiny_png, RICH};
+    use super::sheet::{BLACK, WHITE};
     use super::*;
     use base64::Engine as _;
 
