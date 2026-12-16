@@ -94,7 +94,9 @@ With `private` on, a profile resolves only among local models: Ollama and llama.
 3. Only with `showAdvanced` on: "See all models ›", which swaps the menu body for the existing search and grouped list (profiles left out, they are above) with a "‹ Profiles" back button. A model picked there is pinned as before and the bar shows its name.
 4. The footer stays: "Compare models…" and "Manage providers".
 
-The bar's model button shows the profile's label (plus " · Private" when on) when a profile is chosen.
+The bar's model button shows the profile's label when a profile is chosen. With advanced options on and a model pinned, the menu opens on the full list, where that model is.
+
+*Changed while implementing:* the bar does not add " · Private": the window would have to ask for the profiles' settings on every model reload to know it; the picker shows the switch. The window's profile helpers live in a new pure module `core/profiles.ts` (unit-tested without the backend) rather than in `core/models.ts`.
 
 ### D8. Commands
 
