@@ -110,6 +110,7 @@ mod tests {
             _tool_name: &str,
             _input: &Value,
             _reason: Option<&crate::exposure::ApprovalReason>,
+            _conversation: Option<&str>,
         ) -> ApprovalDecision {
             self.calls.fetch_add(1, Ordering::SeqCst);
             if self.answer {

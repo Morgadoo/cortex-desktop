@@ -251,7 +251,13 @@ impl ToolRegistry {
         };
         if needs_approval {
             match self
-                .request_approval(connector_id, tool_name, input, reason.as_ref())
+                .request_approval(
+                    connector_id,
+                    tool_name,
+                    input,
+                    reason.as_ref(),
+                    context.conversation,
+                )
                 .await
             {
                 ApprovalDecision::Deny => return Err(ToolError::ApprovalDenied),
@@ -448,6 +454,7 @@ impl ToolRegistry {
         tool_name: &str,
         input: &Value,
         reason: Option<&ApprovalReason>,
+        conversation: Option<&str>,
     ) -> ApprovalDecision {
         let gate = self
             .approval_gate
@@ -455,7 +462,10 @@ impl ToolRegistry {
             .expect("approval gate lock poisoned")
             .clone();
         match gate {
-            Some(gate) => gate.request(connector_id, tool_name, input, reason).await,
+            Some(gate) => {
+                gate.request(connector_id, tool_name, input, reason, conversation)
+                    .await
+            }
             None => {
                 (self
                     .on_failure

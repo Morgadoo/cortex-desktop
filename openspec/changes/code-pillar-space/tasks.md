@@ -2,11 +2,11 @@
 
 ## 1. Approvals belong to their conversation (backend)
 
-- [ ] 1.1 `tools/approvals.rs`: `PendingApprovals` keeps each request's conversation; `register(conversation)`, `respond(request_id, conversation, decision) -> Answer`; the gate sends `conversation_id` (design D1)
-- [ ] 1.2 `cortex-tools`: `ApprovalGate::request` takes the call's conversation; `dispatch.rs → admit` passes `context.conversation`; test gates updated
-- [ ] 1.3 `chat/base/approval.rs`: `request_approval*` take the conversation, send it and record it in the audit; `TauriHost::approve` and ACP pass theirs
-- [ ] 1.4 `respond_tool_approval` takes `conversation_id` and fails on a mismatch; run `python3 scripts/generate-commands.py`
-- [ ] 1.5 Tests: an answer naming another conversation is refused and the waiter still waits, then the right one is delivered; no conversation answers only a request with none
+- [x] 1.1 `tools/approvals.rs`: `PendingApprovals` keeps each request's conversation; `register(conversation)`, `respond(request_id, conversation, decision) -> Answer`; the gate sends `conversation_id` (design D1)
+- [x] 1.2 `cortex-tools`: `ApprovalGate::request` takes the call's conversation; `dispatch.rs → admit` passes `context.conversation`; test gates updated
+- [x] 1.3 `chat/base/approval.rs`: `request_approval*` take the conversation, send it and record it in the audit; `TauriHost::approve` and ACP pass theirs
+- [x] 1.4 `respond_tool_approval` takes `conversation_id` and fails on a mismatch; run `python3 scripts/generate-commands.py`
+- [x] 1.5 Tests: an answer naming another conversation is refused and the waiter still waits, then the right one is delivered; no conversation answers only a request with none
 
 ## 2. Approvals in the page
 

@@ -15,13 +15,15 @@ use crate::tools::registry::ApprovalDecision;
 const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 
 /// Asks the page to approve a call, with the payload the registry's own gate uses, so one
-/// approval card serves both.
+/// approval card serves both. `conversation` is the conversation whose turn asks: the card is
+/// drawn in that chat only, and only its view may answer (`PendingApprovals::respond`).
 pub(crate) async fn request_approval(
     app: &AppHandle,
     tool: &ChatTool,
     input: &Value,
+    conversation: Option<&str>,
 ) -> ApprovalDecision {
-    request_approval_because(app, tool, input, None).await
+    request_approval_because(app, tool, input, None, conversation).await
 }
 
 /// Asks with a reason Auto mode gave, shown on the card.
@@ -30,16 +32,18 @@ pub(crate) async fn request_approval_because(
     tool: &ChatTool,
     input: &Value,
     auto_reason: Option<&str>,
+    conversation: Option<&str>,
 ) -> ApprovalDecision {
     let reason = cortex_kernel::approval::risk(tool, input)
         .map(|why| json!({ "kind": "risky", "sources": [], "detail": why }))
         .or_else(|| auto_reason.map(|why| json!({ "kind": "auto", "sources": [], "detail": why })));
     let approvals = tauri::Manager::state::<approvals::PendingApprovals>(app);
-    let (request_id, rx) = approvals.register();
+    let (request_id, rx) = approvals.register(conversation);
     let _ = app.emit(
         "tool:approval_request",
         json!({
             "request_id": request_id,
+            "conversation_id": conversation,
             "connector_id": tool.connector_id,
             "tool_name": tool.tool_name,
             "input": input,
@@ -63,7 +67,7 @@ pub(crate) async fn request_approval_because(
             crate::chat::audit::Entry {
                 at: chrono::Utc::now(),
                 kind: "approval".into(),
-                conversation: String::new(),
+                conversation: conversation.unwrap_or_default().to_string(),
                 agent: None,
                 tool: tool.name.clone(),
                 arguments: crate::chat::audit::short(&input.to_string()),

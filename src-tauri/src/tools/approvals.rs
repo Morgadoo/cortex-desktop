@@ -18,35 +18,76 @@ const APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
 /// switching accounts denies everything pending.
 #[derive(Default)]
 pub struct PendingApprovals {
-    waiting: Mutex<HashMap<String, oneshot::Sender<ApprovalDecision>>>,
+    waiting: Mutex<HashMap<String, Waiter>>,
     sequence: AtomicU64,
 }
 
+/// A request waiting: where its answer goes, and the conversation whose turn asked (none for a
+/// call outside any conversation). Only that conversation's view may answer it.
+struct Waiter {
+    tx: oneshot::Sender<ApprovalDecision>,
+    conversation: Option<String>,
+}
+
+/// What became of an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// The waiting call has it.
+    Delivered,
+    /// Nothing waits for that id any more (answered, timed out, or never asked).
+    Unknown,
+    /// The answer came from another conversation's view: refused, and the request still waits.
+    WrongConversation,
+}
+
 impl PendingApprovals {
-    fn waiting(
-        &self,
-    ) -> std::sync::MutexGuard<'_, HashMap<String, oneshot::Sender<ApprovalDecision>>> {
+    fn waiting(&self) -> std::sync::MutexGuard<'_, HashMap<String, Waiter>> {
         self.waiting
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// A new request's id, and where its answer arrives.
-    pub fn register(&self) -> (String, oneshot::Receiver<ApprovalDecision>) {
+    /// A new request's id, and where its answer arrives. `conversation` is the conversation whose
+    /// turn asks, if any.
+    pub fn register(
+        &self,
+        conversation: Option<&str>,
+    ) -> (String, oneshot::Receiver<ApprovalDecision>) {
         let id = format!(
             "approval-{}",
             self.sequence.fetch_add(1, Ordering::SeqCst) + 1
         );
         let (tx, rx) = oneshot::channel();
-        self.waiting().insert(id.clone(), tx);
+        self.waiting().insert(
+            id.clone(),
+            Waiter {
+                tx,
+                conversation: conversation.map(str::to_string),
+            },
+        );
         (id, rx)
     }
 
-    /// The user's answer to request `request_id`; ignored when nothing waits for it.
-    pub fn respond(&self, request_id: &str, decision: ApprovalDecision) {
-        if let Some(tx) = self.waiting().remove(request_id) {
-            let _ = tx.send(decision);
+    /// The user's answer to request `request_id`, given in the view of `conversation`. It reaches
+    /// the call only when that is the request's own conversation: a card drawn in the wrong chat
+    /// must not decide for another one, so a mismatch leaves the request waiting.
+    pub fn respond(
+        &self,
+        request_id: &str,
+        conversation: Option<&str>,
+        decision: ApprovalDecision,
+    ) -> Answer {
+        let mut waiting = self.waiting();
+        let Some(waiter) = waiting.get(request_id) else {
+            return Answer::Unknown;
+        };
+        if waiter.conversation.as_deref() != conversation {
+            return Answer::WrongConversation;
         }
+        if let Some(waiter) = waiting.remove(request_id) {
+            let _ = waiter.tx.send(decision);
+        }
+        Answer::Delivered
     }
 
     /// Stops waiting for `request_id`: the waiter sees a denial.
@@ -83,15 +124,17 @@ impl ApprovalGate for InteractiveApprovalGate {
         tool_name: &str,
         input: &Value,
         reason: Option<&ApprovalReason>,
+        conversation: Option<&str>,
     ) -> ApprovalDecision {
         let approvals = self.app_handle.state::<PendingApprovals>();
-        let (request_id, rx) = approvals.register();
+        let (request_id, rx) = approvals.register(conversation);
         if self
             .app_handle
             .emit(
                 "tool:approval_request",
                 serde_json::json!({
                     "request_id": request_id,
+                    "conversation_id": conversation,
                     "connector_id": connector_id,
                     "tool_name": tool_name,
                     "input": super::hidden_text::reveal(input),
@@ -130,16 +173,19 @@ mod tests {
     #[test]
     fn respond_wakes_the_registered_waiter() {
         let approvals = PendingApprovals::default();
-        let (request_id, rx) = approvals.register();
-        approvals.respond(&request_id, ApprovalDecision::Always);
+        let (request_id, rx) = approvals.register(Some("c1"));
+        assert_eq!(
+            approvals.respond(&request_id, Some("c1"), ApprovalDecision::Always),
+            Answer::Delivered
+        );
         assert_eq!(rx.blocking_recv(), Ok(ApprovalDecision::Always));
     }
 
     #[test]
     fn cancelling_all_denies_every_waiter() {
         let approvals = PendingApprovals::default();
-        let (_, first_rx) = approvals.register();
-        let (_, second_rx) = approvals.register();
+        let (_, first_rx) = approvals.register(Some("c1"));
+        let (_, second_rx) = approvals.register(None);
         approvals.cancel_all();
         assert!(first_rx.blocking_recv().is_err());
         assert!(second_rx.blocking_recv().is_err());
@@ -149,15 +195,60 @@ mod tests {
     #[test]
     fn cancel_drops_the_registered_waiter() {
         let approvals = PendingApprovals::default();
-        let (request_id, rx) = approvals.register();
+        let (request_id, rx) = approvals.register(None);
         approvals.cancel(&request_id);
         assert!(rx.blocking_recv().is_err());
-        approvals.respond(&request_id, ApprovalDecision::Once);
+        assert_eq!(
+            approvals.respond(&request_id, None, ApprovalDecision::Once),
+            Answer::Unknown
+        );
     }
 
     #[test]
     fn request_ids_are_unique() {
         let approvals = PendingApprovals::default();
-        assert_ne!(approvals.register().0, approvals.register().0);
+        assert_ne!(approvals.register(None).0, approvals.register(None).0);
+    }
+
+    #[test]
+    fn an_answer_from_another_conversation_is_refused_and_the_request_still_waits() {
+        let approvals = PendingApprovals::default();
+        let (request_id, mut rx) = approvals.register(Some("task-a"));
+        // Task B's view answers task A's request: refused, nothing reaches task A's call.
+        assert_eq!(
+            approvals.respond(&request_id, Some("task-b"), ApprovalDecision::Once),
+            Answer::WrongConversation
+        );
+        assert_eq!(
+            rx.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty),
+            "the mismatched answer must not decide"
+        );
+        // A view of no conversation cannot answer it either.
+        assert_eq!(
+            approvals.respond(&request_id, None, ApprovalDecision::Always),
+            Answer::WrongConversation
+        );
+        // Task A's own view still can.
+        assert_eq!(
+            approvals.respond(&request_id, Some("task-a"), ApprovalDecision::Deny),
+            Answer::Delivered
+        );
+        assert_eq!(rx.blocking_recv(), Ok(ApprovalDecision::Deny));
+    }
+
+    #[test]
+    fn a_request_of_no_conversation_is_answered_only_without_one() {
+        let approvals = PendingApprovals::default();
+        let (request_id, rx) = approvals.register(None);
+        assert_eq!(
+            approvals.respond(&request_id, Some("c1"), ApprovalDecision::Once),
+            Answer::WrongConversation
+        );
+        assert_eq!(
+            approvals.respond(&request_id, None, ApprovalDecision::Once),
+            Answer::Delivered
+        );
+        assert_eq!(rx.blocking_recv(), Ok(ApprovalDecision::Once));
     }
 }
