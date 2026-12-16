@@ -12,7 +12,8 @@ import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
 import type { Speed, Workflow } from '../../core/api';
 import { trigger } from '../../ui/ui';
-import { callQuiet, invoke } from '../../core/call';
+import { callQuiet, invoke, reported } from '../../core/call';
+import { PROFILE_LABEL, profileOf } from '../../core/profiles';
 import { draftAttachments, drafts, saveDraft } from '../drafts';
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
@@ -435,7 +436,9 @@ export class Composer {
     const SPEED_NAMES: Record<Speed, string> = { fast: 'Fast', low: 'Think a little', think: 'Think', deep: 'Think harder' };
     // The thinking level is offered only where it does something: not for a model that does not
     // reason (the catalogue's `reasoning`). With no model chosen yet it stays, as before.
-    const canThink = !model || model.reasoning;
+    // A profile carries its own level (the backend applies it), so the control is for pinned models.
+    const profile = profileOf(state.model);
+    const canThink = !profile && (!model || model.reasoning);
     const speed = trigger({ label: SPEED_NAMES[state.speed] ?? 'Fast', title: 'Thinking level' });
     speed.addEventListener('click', () => {
       const option = (value: Speed, name: string, desc: string, ic: string) =>
@@ -468,8 +471,8 @@ export class Composer {
       );
     });
 
-    const modelBtn = trigger({ label: model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' });
-    modelBtn.addEventListener('click', () => (state.models.length ? openModelPicker(modelBtn, () => this.renderBar()) : void openSettings('providers')));
+    const modelBtn = trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' });
+    modelBtn.addEventListener('click', () => void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('providers')));
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);
     const action =

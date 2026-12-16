@@ -32,6 +32,7 @@ const SETTINGS_INDEX: [string, Section, string][] = [
   ['Import coding sessions', 'profile', 'claude code codex import sessions coding agents'],
   ['Storage and backups', 'profile', 'backup restore damaged files recently deleted trash'],
   ['Backup model', 'providers', 'fallback failover failure credit down'],
+  ['Model profiles', 'providers', 'fast balanced smart private profile tier gateway local model map'],
   ['Providers and API keys', 'providers', 'key openai anthropic mistral xai ollama llama.cpp lm studio model default base url'],
   ['Web search', 'providers', 'searxng brave tavily engine internet'],
   ['Semantic search', 'providers', 'embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in'],

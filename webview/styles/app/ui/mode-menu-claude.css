@@ -13,3 +13,15 @@
 
 .notice-line { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 10%, transparent); color: var(--warning); font-size: var(--fs-sm); }
 
+
+/* ------------------------------------------------------------------ model profiles (Rápido, Equilibrado, Inteligente) */
+
+.profile-item { grid-template-columns: 1fr 22px; }
+.menu-item.rich .profile-head { flex-direction: row; align-items: center; gap: 6px; min-width: 0; }
+.profile-head .tag { flex: none; }
+.profile-head .profile-uses { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-family: var(--font-mono); color: var(--text-secondary); }
+.profile-item:disabled { opacity: 0.55; cursor: default; }
+.profile-item:disabled:hover { background: none; }
+.profile-private { display: grid; grid-template-columns: 17px 1fr auto; align-items: center; gap: 10px; cursor: pointer; }
+.profile-private .mode-text { gap: 2px; }
+.profiles-map h4 { margin: 14px 0 4px; }

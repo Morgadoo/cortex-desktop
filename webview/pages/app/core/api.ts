@@ -20,6 +20,8 @@ import type {
   Memory,
   ModelView,
   Part,
+  ProfileSettings,
+  ProfilesView,
   Project,
   ProviderSettings,
   ProviderView,
@@ -110,6 +112,8 @@ export const api = {
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),
   setDefaultModel: (reference: string) => call<void>('chat_set_default_model', { reference }),
   testModel: (reference: string) => call<string>('chat_test_model', { reference }),
+  modelProfiles: () => call<ProfilesView>('chat_model_profiles'),
+  setModelProfiles: (settings: ProfileSettings) => call<void>('chat_set_model_profiles', { settings }),
 
   conversations: () => call<ConversationSummary[]>('chat_list_conversations'),
   conversation: (id: string) => call<Conversation>('chat_get_conversation', { id }),

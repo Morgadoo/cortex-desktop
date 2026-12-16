@@ -407,6 +407,80 @@ ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind
  */
 export type Permission = { who: GranteeId, can: Access, };
 
+/**
+ * One of the three model profiles.
+ */
+export type Profile = "fast" | "balanced" | "smart";
+
+/**
+ * What one profile uses in one mode.
+ */
+export type ProfileChoice = { profile: Profile, 
+/**
+ * `vendor/model`; `None` when nothing is available.
+ */
+reference: string | null, 
+/**
+ * The model's name when a listing knows it, else its id.
+ */
+name: string | null, };
+
+/**
+ * A model for each profile; `None` leaves the choice to the app.
+ */
+export type ProfileModels = { fast: string | null, balanced: string | null, smart: string | null, };
+
+/**
+ * The profiles' settings, kept in `chat/providers.json`.
+ */
+export type ProfileSettings = { 
+/**
+ * "Privado (no computador)": the profiles use models on this computer only.
+ */
+private: boolean, 
+/**
+ * The cloud provider the profiles use; when unset, the default model's, else the first
+ * one set up.
+ */
+provider: string | null, 
+/**
+ * Per cloud vendor, the model id the user chose for each profile.
+ */
+cloud: { [key in string]: ProfileModels }, 
+/**
+ * With Privado on, the model reference (`ollama/…`, `llamacpp/…`, `local/…`) for each profile.
+ */
+local: ProfileModels, };
+
+/**
+ * What the picker and the settings card show.
+ */
+export type ProfilesView = { settings: ProfileSettings, 
+/**
+ * The cloud provider the profiles use now.
+ */
+provider: string | null, 
+/**
+ * The ready cloud providers the profiles can use.
+ */
+providers: Array<string>, 
+/**
+ * What each profile uses in the cloud, with [`ProfilesView::provider`].
+ */
+cloud: Array<ProfileChoice>, 
+/**
+ * What each profile uses with Privado on.
+ */
+local: Array<ProfileChoice>, 
+/**
+ * The models the provider in use offers, for the settings card's suggestions.
+ */
+cloudModels: Array<ModelView>, 
+/**
+ * The models on this computer, for the settings card's suggestions.
+ */
+localModels: Array<ModelView>, };
+
 export type Project = { id: string, name: string, 
 /**
  * Instructions added to every conversation in the project.
@@ -550,7 +624,8 @@ hash?: ContentHash, retrievedAt?: Timestamp,
 sourceId?: Uuid7, };
 
 /**
- * The composer's speed setting: how much the model reasons (Vibe's thinking levels).
+ * The composer's speed setting: how much the model reasons (Vibe's thinking levels). Ordered
+ * from the least reasoning to the most.
  */
 export type Speed = "fast" | "low" | "think" | "deep";
 

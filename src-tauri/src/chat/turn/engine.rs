@@ -89,6 +89,17 @@ pub(crate) async fn run_turn_on(
             return;
         }
     };
+    let request = match profile_route(host.as_ref(), request).await {
+        Ok(r) => r,
+        Err(message) => {
+            host.chat_state().finish(&id);
+            host.emit(ChatEvent::Error {
+                conversation_id: id,
+                message: message.to_string(),
+            });
+            return;
+        }
+    };
     let request = route_to_agent(host.as_ref(), request).await;
     let outcome = turn(&host, &request, cancel).await;
     host.chat_state().finish(&id);

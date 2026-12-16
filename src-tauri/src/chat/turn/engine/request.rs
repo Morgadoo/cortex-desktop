@@ -52,8 +52,9 @@ pub(in crate::chat) fn user_message(
     Ok(Message::User { content })
 }
 
-/// The composer's speed setting: how much the model reasons (Vibe's thinking levels).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// The composer's speed setting: how much the model reasons (Vibe's thinking levels). Ordered
+/// from the least reasoning to the most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum Speed {
