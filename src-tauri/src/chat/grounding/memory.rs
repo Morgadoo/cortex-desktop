@@ -112,7 +112,9 @@ pub(crate) fn save(config_dir: &Path, memories: &Memories) -> Result<(), ChatErr
         .map_err(ChatError::Invalid)
 }
 
-/// Adds a memory, or returns the existing one when the same fact is already known.
+/// Adds a memory, or returns the existing one when the same fact is already known. The app adds
+/// through [`add_in_project`] (the user) or [`add_filed`] (the assistant); tests use this short form.
+#[cfg(test)]
 pub fn add(memories: &mut Memories, text: &str, source: &str) -> Result<Memory, ChatError> {
     add_filed(memories, text, source, Filing::default())
 }
