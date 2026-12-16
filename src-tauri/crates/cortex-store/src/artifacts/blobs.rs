@@ -56,6 +56,16 @@ pub(super) fn put(
         .and_then(|compressed| write_atomically(&path, &compressed, sealed))
 }
 
+/// Removes blob `hash`, if it is there; a blob that cannot be removed is logged and left.
+pub(super) fn remove(root: &Path, hash: &ContentHash) {
+    let path = path(root, hash);
+    match std::fs::remove_file(&path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => log::warn!("{}: not removed: {e}", path.display()),
+    }
+}
+
 /// The content of blob `hash`, refused when it does not hash to its name.
 pub(super) fn read(root: &Path, hash: &ContentHash) -> Result<Vec<u8>, StoreError> {
     let path = path(root, hash);

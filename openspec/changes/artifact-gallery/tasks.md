@@ -2,9 +2,9 @@
 
 ## 1. Store: delete
 
-- [ ] 1.1 `ArtifactStore::delete` in `cortex-store::artifacts` with the store-wide blob lock, also taken by `create` and `save` (design D1)
-- [ ] 1.2 Tests in `artifacts/tests.rs`: `deleting_removes_the_folder_and_unshared_blobs`, `deleting_an_unknown_id_is_not_found`, `a_deleted_artifact_is_not_listed`
-- [ ] 1.3 `cortex-traces::registry::untrack`
+- [x] 1.1 `ArtifactStore::delete` in `cortex-store::artifacts` with the store-wide blob lock, also taken by `create` and `save` (design D1)
+- [x] 1.2 Tests in `artifacts/tests.rs`: `deleting_removes_the_folder_and_unshared_blobs`, `deleting_an_unknown_id_is_not_found`, `a_deleted_artifact_is_not_listed`
+- [x] 1.3 `cortex-traces::registry::untrack`
 
 ## 2. Listing and commands
 

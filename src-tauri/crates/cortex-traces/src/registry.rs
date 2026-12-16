@@ -38,6 +38,16 @@ pub fn track(config_dir: &Path, kind: &str, id: &str) {
     with(config_dir, |c| ensure(c, kind, id));
 }
 
+/// Drops the row of an artifact deleted from the artifact store, so nothing gone is listed.
+pub fn untrack(config_dir: &Path, kind: &str, id: &str) {
+    with(config_dir, |c| {
+        c.execute(
+            "DELETE FROM artifacts WHERE kind = ?1 AND id = ?2",
+            params![kind, id],
+        )
+    });
+}
+
 pub fn set_status(config_dir: &Path, kind: &str, id: &str, status: &str) {
     with(config_dir, |c| {
         ensure(c, kind, id)?;

@@ -392,3 +392,61 @@ fn an_export_from_an_unknown_version_is_refused() {
         .is_err());
     assert!(store.load(&first.id).unwrap().exports.is_none());
 }
+
+#[test]
+fn deleting_removes_the_folder_and_unshared_blobs() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    // "shared" is a file of both artifacts; "letter v2" only of the one deleted.
+    let keep = create(&store, "Kept", "shared");
+    let gone = create(&store, "Draft letter", "shared");
+    save(&store, &gone.id, "letter v2");
+    store
+        .record_export(
+            &gone.id,
+            docx_export(store.load(&gone.id).unwrap().head, b"docx"),
+        )
+        .unwrap();
+    let folder = store.folder(&gone.id).unwrap();
+    assert_eq!(blob_files(&store).len(), 4, "two files and two trees");
+
+    store.delete(&gone.id).unwrap();
+
+    assert!(!folder.exists(), "the folder, its view and exports are gone");
+    assert!(matches!(
+        store.load(&gone.id),
+        Err(StoreError::NotFound { .. })
+    ));
+    // The shared file and its tree stay; the deleted artifact's own file and tree do not.
+    assert_eq!(blob_files(&store).len(), 2);
+    let kept = store.load(&keep.id).unwrap();
+    assert_eq!(text_of(&store, kept.head_version().unwrap()), "shared");
+}
+
+#[test]
+fn deleting_an_unknown_id_is_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    create(&store, "Plan", "text");
+    let unknown = Uuid7::new();
+    assert!(matches!(
+        store.delete(&unknown),
+        Err(StoreError::NotFound { .. })
+    ));
+    assert_eq!(store.list().len(), 1);
+}
+
+#[test]
+fn a_deleted_artifact_is_not_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    for kind in [StoreKind::Sealed, StoreKind::Plain] {
+        let store = ArtifactStore::open(dir.path().join(format!("{kind:?}")), kind);
+        let a = create(&store, "One", "first");
+        let b = create(&store, "Two", "second");
+        store.delete(&a.id).unwrap();
+        let listed: Vec<Uuid7> = store.list().into_iter().map(|e| e.id).collect();
+        assert_eq!(listed, vec![b.id], "{kind:?}");
+        // Nothing of "first" is left on disk.
+        assert_eq!(blob_files(&store).len(), 2, "{kind:?}");
+    }
+}
