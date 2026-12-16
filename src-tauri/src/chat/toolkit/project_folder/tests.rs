@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::chat::store::{save_conversation, save_projects, Conversation, Project, ShareMode};
+use std::path::PathBuf;
 
 /// A data folder with projects `p1` and `p2`, chat `c1` in `p1`, `c2` in `p2` and `c3` in none.
 fn data() -> tempfile::TempDir {

@@ -165,8 +165,10 @@ test('knowledge is reached only through the Library', () => {
     // The pages the Library replaced are gone as destinations.
     assert.ok(!/page:\s*'(knowledge|skills|libraries|workflows|resources|apps)'/.test(text), `${file} opens a page the Library replaced`);
     // The kinds' pages are mounted only inside the Library.
+    // The one exception: a project's Files tab embeds the gallery, scoped to that project (R4.6).
     if (file !== 'pages/library.ts') {
       for (const page of ['KnowledgePage', 'SkillsPage', 'LibrariesPage', 'WorkflowsPage', 'GalleryPage']) {
+        if (page === 'GalleryPage' && file === 'pages/project-files.ts') continue;
         assert.ok(!new RegExp(`new ${page}\\(`).test(text), `${file} builds ${page} outside the Library`);
       }
     }

@@ -12,10 +12,27 @@ pub const MAX_SOURCES: usize = 100;
 /// Characters of a target or a name at most.
 const MAX_CHARS: usize = 2_000;
 
+/// Why a project's sources were refused: one sentence for the window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BadSources(String);
+
+impl std::fmt::Display for BadSources {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<BadSources> for String {
+    fn from(bad: BadSources) -> Self {
+        bad.0
+    }
+}
+
 /// Checks `sources` before a project is saved; the sentence says what is wrong.
-pub(crate) fn check(config_dir: &Path, sources: &[ProjectSource]) -> Result<(), String> {
+pub(crate) fn check(config_dir: &Path, sources: &[ProjectSource]) -> Result<(), BadSources> {
+    let bad = |sentence: &str| Err(BadSources(sentence.to_string()));
     if sources.len() > MAX_SOURCES {
-        return Err(format!("A project keeps at most {MAX_SOURCES} sources."));
+        return Err(BadSources(format!("A project keeps at most {MAX_SOURCES} sources.")));
     }
     let mut seen = std::collections::HashSet::new();
     for source in sources {
@@ -24,24 +41,24 @@ pub(crate) fn check(config_dir: &Path, sources: &[ProjectSource]) -> Result<(), 
             || target.chars().count() > MAX_CHARS
             || source.name.chars().count() > MAX_CHARS
         {
-            return Err("A source needs a target of at most 2000 characters.".into());
+            return bad("A source needs a target of at most 2000 characters.");
         }
         match source.kind {
             ProjectSourceKind::Link if !web_address(target) => {
-                return Err("A source link must be an http or https address.".into())
+                return bad("A source link must be an http or https address.")
             }
             ProjectSourceKind::Folder if !Path::new(target).is_absolute() => {
-                return Err("A source folder must be a full path.".into())
+                return bad("A source folder must be a full path.")
             }
             ProjectSourceKind::Library
                 if crate::chat::libraries::load(config_dir, target).is_err() =>
             {
-                return Err("That library does not exist.".into())
+                return bad("That library does not exist.")
             }
             _ => {}
         }
         if !seen.insert((source.kind, target.to_string())) {
-            return Err("That source is already in the project.".into());
+            return bad("That source is already in the project.");
         }
     }
     Ok(())
