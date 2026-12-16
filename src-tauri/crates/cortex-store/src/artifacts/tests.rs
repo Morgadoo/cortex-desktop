@@ -412,7 +412,10 @@ fn deleting_removes_the_folder_and_unshared_blobs() {
 
     store.delete(&gone.id).unwrap();
 
-    assert!(!folder.exists(), "the folder, its view and exports are gone");
+    assert!(
+        !folder.exists(),
+        "the folder, its view and exports are gone"
+    );
     assert!(matches!(
         store.load(&gone.id),
         Err(StoreError::NotFound { .. })

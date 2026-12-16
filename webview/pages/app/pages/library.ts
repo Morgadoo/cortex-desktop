@@ -176,7 +176,7 @@ export class LibraryPage {
       case 'workflows':
         return new WorkflowsPage();
       case 'artifacts':
-        return new GalleryPage();
+        return new GalleryPage(() => void this.load());
       case 'sources':
         return { el: this.overview() };
     }

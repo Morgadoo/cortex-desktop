@@ -25,7 +25,7 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On :99: open Library → Artifacts, filter by a type, search, sort, open one in the panel, export menu shown; create one artifact in a new short chat (cheap model), see it in the gallery with type and source, delete it there with the confirmation, delete the test chat; no owner's artifact changed; screenshots light and dark
+- [x] 5.1 On :99: open Library → Artifacts, filter by a type, search, sort, open one in the panel, export menu shown; create one artifact in a new short chat (cheap model), see it in the gallery with type and source, delete it there with the confirmation, delete the test chat; no owner's artifact changed; screenshots light and dark (one document created and deleted through the gallery; the test chat deleted through the UI; theme restored to System)
 
 ## 6. Checks
 

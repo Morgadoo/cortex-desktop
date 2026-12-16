@@ -69,7 +69,7 @@ fn excerpt_of(text: &str) -> String {
         .strip_prefix("---\n")
         .and_then(|rest| rest.split_once("\n---").map(|(_, after)| after))
         .unwrap_or(text);
-    let plain: String = body
+    let plain: String = without_markup(body)
         .chars()
         .map(|c| if "#*_`>|".contains(c) { ' ' } else { c })
         .collect();
@@ -79,6 +79,27 @@ fn excerpt_of(text: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ");
     folded.chars().take(EXCERPT_CHARS).collect()
+}
+
+/// `text` without HTML comments (a deck's speaker notes) and with links and images as their text:
+/// `[label](url)` reads "label".
+fn without_markup(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix("<!--") {
+            rest = after.split_once("-->").map_or("", |(_, tail)| tail);
+        } else if let Some(after) = rest.strip_prefix("](") {
+            rest = after.split_once(')').map_or("", |(_, tail)| tail);
+        } else if rest.starts_with("![") || rest.starts_with('[') {
+            rest = &rest[if rest.starts_with('!') { 2 } else { 1 }..];
+        } else {
+            let c = rest.chars().next().unwrap_or_default();
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    out
 }
 
 fn excerpt(store: &ArtifactStore, envelope: &Envelope) -> String {
@@ -118,7 +139,9 @@ fn item(store: &ArtifactStore, envelope: &Envelope) -> GalleryItem {
         id: envelope.id.to_string(),
         artifact_type: envelope.artifact_type,
         title: envelope.title.clone(),
-        chat_id: origin.and_then(|o| o.chat_id.as_ref()).map(|c| c.to_string()),
+        chat_id: origin
+            .and_then(|o| o.chat_id.as_ref())
+            .map(|c| c.to_string()),
         project_id: origin
             .and_then(|o| o.project_id.as_ref())
             .map(|p| p.to_string()),
@@ -208,7 +231,14 @@ mod tests {
             "Title one two Next"
         );
         assert_eq!(excerpt_of("a,b\n1,2"), "a,b 1,2");
-        assert_eq!(excerpt_of(&"word ".repeat(200)).chars().count(), EXCERPT_CHARS);
+        assert_eq!(
+            excerpt_of("Bring [sandwiches](https://x.pt/a) <!-- note -->and ![a map](m.png)."),
+            "Bring sandwiches and a map."
+        );
+        assert_eq!(
+            excerpt_of(&"word ".repeat(200)).chars().count(),
+            EXCERPT_CHARS
+        );
     }
 
     #[test]
@@ -221,7 +251,7 @@ mod tests {
             crate::chat::canvas::write(d, "c1", None, Some("Draft"), "draft", "assistant").unwrap();
         delete(d, &gone.id).unwrap();
         let ids: Vec<String> = list(d).into_iter().map(|i| i.id).collect();
-        assert_eq!(ids, [keep.id.clone()]);
+        assert_eq!(ids, std::slice::from_ref(&keep.id));
         assert!(crate::chat::canvas::load(d, &gone.id).is_err());
         assert!(crate::chat::canvas::load(d, &keep.id).is_ok());
         assert!(delete(d, &gone.id).is_err(), "deleted twice");

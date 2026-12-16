@@ -13,8 +13,13 @@
 
 /* ------------------------------------------------------------------ the Library (pages/library.ts) */
 
-.library-page .page-header { align-items: center; }
-.library-search { flex: 0 0 300px; }
+.library-page { overflow-x: hidden; }
+/* The title and the search share the row while they fit and wrap when they do not, so the search
+   box is never cut off at the window's edge. */
+.library-page .page-header { align-items: center; flex-wrap: wrap; row-gap: var(--space-3); }
+.library-page .page-header > div:first-child { flex: 1 1 320px; min-width: 0; }
+.library-page > .page-header > .page-actions { flex: 0 1 300px; min-width: 0; }
+.library-search { flex: 1 1 auto; min-width: 0; width: 100%; }
 .library-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .library-tabs-sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border-strong); }
 .library-tabs .tab.reserved { color: var(--text-muted); cursor: default; }

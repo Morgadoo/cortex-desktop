@@ -67,7 +67,8 @@ export class GalleryPage {
   private count = h('span', { class: 'muted small gallery-count' });
   private panel = h('aside', { class: 'gallery-panel' });
 
-  constructor() {
+  /** `changed` is told after a delete, so the Library's counts follow. */
+  constructor(private readonly changed: () => void = () => {}) {
     const search = h('input', { class: 'input', type: 'search', placeholder: 'Search artifacts', 'aria-label': 'Search artifacts' });
     search.addEventListener('input', () => {
       this.query = search.value;
@@ -173,7 +174,7 @@ export class GalleryPage {
       h(
         'div',
         { class: 'gallery-meta' },
-        h('button', { type: 'button', class: 'gallery-title no-translate', on: { click: open } }, item.title || 'Untitled'),
+        h('button', { type: 'button', class: 'gallery-title no-translate', on: { click: open } }, h('strong', {}, item.title || 'Untitled')),
         h('small', { class: 'muted gallery-line' }, h('span', { class: 'gallery-type' }, icon(def.icon, 12), def.label), h('span', {}, daysAgo(item.modified))),
         source ? h('small', { class: 'muted gallery-source' }, source) : null
       ),
@@ -227,6 +228,7 @@ export class GalleryPage {
     if (openPanelId() === item.id) closePanel();
     this.items = this.items.filter((i) => i.id !== item.id);
     this.render();
+    this.changed();
     toast('Artifact deleted.');
   }
 
