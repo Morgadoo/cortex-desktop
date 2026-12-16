@@ -7,10 +7,10 @@
 
 ## 2. Sources, snapshots and commands
 
-- [ ] 2.1 `toolkit/gallery.rs`: `opened` on `GalleryItem`; `PreviewSource` (ts-rs) and `preview_sources` with the per-type caps (design D1, D3); tests per type, the caps, a read-only check (no file written), and the 100-artifact timing (D11)
-- [ ] 2.2 `toolkit/canvas/snapshot.rs`: `SNAPSHOT_CSP`, `static_html`, `worth_snapshot`, and the `snapshot/<id>/` route in `canvas.rs → serve` (design D4); tests: policy, no script served, a `.js` file refused, worth or not
-- [ ] 2.3 `toolkit/canvas/frames.rs`: the diagram frame returns a standalone first-slide SVG for Marp (`standalone`) and skips the polyfill with `snapshot=1` (design D5)
-- [ ] 2.4 `chat_gallery_previews` and `chat_artifact_opened` in `commands/canvases_commands.rs`; regenerate `handlers.rs`, `commands.ts`, `ipc.ts`
+- [x] 2.1 `toolkit/gallery.rs`: `opened` on `GalleryItem`; `PreviewSource` (ts-rs) and `preview_sources` with the per-type caps (design D1, D3); tests per type, the caps, a read-only check (no file written), and the 100-artifact timing (D11)
+- [x] 2.2 `toolkit/canvas/snapshot.rs`: `SNAPSHOT_CSP`, `static_html`, `worth_snapshot`, and the `snapshot/<id>/` route in `canvas.rs → serve` (design D4); tests: policy, no script served, a `.js` file refused, worth or not
+- [x] 2.3 `toolkit/canvas/frames.rs`: the diagram frame returns a standalone first-slide SVG for Marp (`standalone`) and skips the polyfill with `snapshot=1` (design D5)
+- [x] 2.4 `chat_gallery_previews` and `chat_artifact_opened` in `commands/canvases_commands.rs`; regenerate `handlers.rs`, `commands.ts`, `ipc.ts`
 
 ## 3. Window
 

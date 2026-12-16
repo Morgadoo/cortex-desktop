@@ -86,6 +86,10 @@ const library = (file, global) => new Promise((resolve, reject) => {
   document.head.append(script);
 });
 const report = () => parent.postMessage({ diagramKey: key, height: Math.ceil(document.documentElement.scrollHeight) }, '*');
+// A gallery miniature (`snapshot=1`) is asked for its SVG once drawn; it keeps the deck's CSS to
+// put inside that SVG.
+const snapshot = params.get('snapshot') === '1';
+let marpCss = '';
 try {
   if (params.get('kind') === 'marp') {
     // A Marp deck: every slide, scaled to the card's width, one under the other.
@@ -94,10 +98,12 @@ try {
     const style = document.createElement('style');
     style.textContent = css + ' .marpit{width:100%} .marpit > svg{display:block;width:100%;height:auto;margin:0 0 10px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.35)}';
     document.head.append(style);
+    marpCss = css;
     out.style.display = 'block';
     out.innerHTML = html;
-    // Marp's polyfill: WebKit does not scale a slide's foreignObject with its SVG on its own.
-    browser(out);
+    // Marp's polyfill: WebKit does not scale a slide's foreignObject with its SVG on its own. Not
+    // for a miniature, whose SVG is shown at its own size: the frame's scale would stay in it.
+    if (!snapshot) browser(out);
   } else {
     const { mermaid } = await library('mermaid.js', 'cortexMermaid');
     mermaid.initialize({ startOnLoad: false, theme: params.get('theme') === 'light' ? 'default' : 'dark', securityLevel: 'strict' });
@@ -116,7 +122,18 @@ new ResizeObserver(report).observe(document.body);
 window.addEventListener('message', (e) => {
   if (!e.data || e.data.exportKey !== key) return;
   const svg = out.querySelector('svg');
-  parent.postMessage({ diagramKey: key, svg: svg ? new XMLSerializer().serializeToString(svg) : null }, '*');
+  let text = svg ? new XMLSerializer().serializeToString(svg) : null;
+  // `standalone`: a Marp deck's first slide alone, its theme inside, inside the container its
+  // selectors expect, so an <img> of it (which runs nothing and loads nothing) draws it.
+  if (text && marpCss && e.data.standalone) {
+    const box = (svg.getAttribute('viewBox') || '0 0 1280 720').split(/\s+/);
+    const w = Number(box[2]) || 1280, h = Number(box[3]) || 720;
+    const css = marpCss.split(']]>').join(']]]]><![CDATA[>');
+    // The namespaces from the DOM itself (they are names, never fetched).
+    const svgNs = svg.namespaceURI, htmlNs = document.documentElement.namespaceURI;
+    text = '<svg xmlns="' + svgNs + '" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><foreignObject width="' + w + '" height="' + h + '"><div xmlns="' + htmlNs + '" class="marpit"><style><![CDATA[' + css + ']]></style>' + text + '</div></foreignObject></svg>';
+  }
+  parent.postMessage({ diagramKey: key, svg: text }, '*');
 });
 </script></body></html>"#;
 

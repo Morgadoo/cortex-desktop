@@ -526,7 +526,11 @@ chatId: string | null,
 /**
  * The project it belongs to, when its origin names one.
  */
-projectId: string | null, created: Timestamp, modified: Timestamp, versions: number, 
+projectId: string | null, created: Timestamp, modified: Timestamp, 
+/**
+ * When the artifact panel last opened it, if it ever did.
+ */
+opened: Timestamp | null, versions: number, 
 /**
  * The current version's size, all files together.
  */
@@ -780,6 +784,21 @@ replaced: number, };
  * The formats a presentation exports to.
  */
 export type PresentationFormat = "pdf" | "markdown";
+
+/**
+ * What a card's miniature is drawn from (design D3 of `gallery-previews`).
+ */
+export type PreviewSource = { id: string, 
+/**
+ * The start of the head's source, for the text types; `None` for apps, images, other types
+ * and a source that could not be read.
+ */
+text: string | null, 
+/**
+ * An app whose page shows something without scripts, so its static snapshot is worth
+ * showing; `false` for every other type.
+ */
+snapshot: boolean, };
 
 /**
  * One of the three model profiles.

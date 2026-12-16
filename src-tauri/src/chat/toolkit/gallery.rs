@@ -7,8 +7,12 @@
 //! files, so the card can say "Task X · repo" and the gallery can filter by them. Internal types (skills,
 //! memories…) belong to their own Library tabs and are not listed. Only the gallery's Delete,
 //! after the person confirms it, reaches [`delete`]; no tool of the model does.
+//!
+//! The cards' miniatures (`gallery-previews`) are drawn by the window from [`preview_sources`]:
+//! the start of each head's source, read and decrypted here, in memory, for the cards on screen.
+//! Nothing is written: a miniature is never kept on disk, sealed or not (design D2).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use cortex_artifacts::{ArtifactType, Envelope, Timestamp, TypeGroup, Uuid7};
@@ -37,6 +41,8 @@ pub struct GalleryItem {
     pub project_id: Option<String>,
     pub created: Timestamp,
     pub modified: Timestamp,
+    /// When the artifact panel last opened it, if it ever did.
+    pub opened: Option<Timestamp>,
     pub versions: usize,
     /// The current version's size, all files together.
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
@@ -206,7 +212,12 @@ fn excerpt(store: &ArtifactStore, envelope: &Envelope) -> String {
     }
 }
 
-fn item(store: &ArtifactStore, tasks: &Tasks, envelope: &Envelope) -> GalleryItem {
+fn item(
+    store: &ArtifactStore,
+    tasks: &Tasks,
+    opened: &BTreeMap<String, Timestamp>,
+    envelope: &Envelope,
+) -> GalleryItem {
     let origin = envelope.provenance.origin.as_ref();
     let tree = envelope
         .head_version()
@@ -228,6 +239,7 @@ fn item(store: &ArtifactStore, tasks: &Tasks, envelope: &Envelope) -> GalleryIte
             .map(|p| p.to_string()),
         created: envelope.created_at.clone(),
         modified: envelope.modified_at.clone(),
+        opened: opened.get(&envelope.id.to_string()).cloned(),
         versions: envelope.versions.len(),
         bytes,
         excerpt: excerpt(store, envelope),
@@ -239,11 +251,12 @@ fn item(store: &ArtifactStore, tasks: &Tasks, envelope: &Envelope) -> GalleryIte
 pub(crate) fn list(config_dir: &Path) -> Vec<GalleryItem> {
     let store = ArtifactStore::local(config_dir);
     let tasks = Tasks::read(config_dir);
+    let opened = store.opened();
     let mut out: Vec<GalleryItem> = store
         .list()
         .iter()
         .filter(|e| listed(e.artifact_type))
-        .map(|e| item(&store, &tasks, e))
+        .map(|e| item(&store, &tasks, &opened, e))
         .collect();
     out.sort_by(|a, b| {
         b.modified
@@ -252,6 +265,114 @@ pub(crate) fn list(config_dir: &Path) -> Vec<GalleryItem> {
             .then_with(|| a.title.cmp(&b.title))
     });
     out
+}
+
+/// What a card's miniature is drawn from (design D3 of `gallery-previews`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct PreviewSource {
+    pub id: String,
+    /// The start of the head's source, for the text types; `None` for apps, images, other types
+    /// and a source that could not be read.
+    pub text: Option<String>,
+    /// An app whose page shows something without scripts, so its static snapshot is worth
+    /// showing; `false` for every other type.
+    pub snapshot: bool,
+}
+
+/// Ids answered by one call at most: about two screens of cards.
+pub(crate) const PREVIEWS_PER_CALL: usize = 48;
+/// A source larger than this gives no miniature text (its card shows the type's icon).
+const PREVIEW_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// How much of a type's source its miniature needs: a page's start, a sheet's first rows, a few
+/// lines of code; a whole deck or diagram, which their renderers need to draw anything.
+fn preview_cap(artifact_type: ArtifactType) -> Option<usize> {
+    match artifact_type {
+        ArtifactType::Document => Some(8 * 1024),
+        ArtifactType::Slides | ArtifactType::Diagram => Some(64 * 1024),
+        ArtifactType::Sheet => Some(16 * 1024),
+        ArtifactType::Code => Some(4 * 1024),
+        // An app's page is read whole to decide on a snapshot, then not sent.
+        ArtifactType::App => Some(PREVIEW_FILE_BYTES as usize),
+        _ => None,
+    }
+}
+
+/// `text` cut to at most `cap` bytes, at the last line end before it when there is one, and
+/// always at a character boundary.
+fn cut_at_line(text: &str, cap: usize) -> &str {
+    if text.len() <= cap {
+        return text;
+    }
+    let mut end = cap;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let head = &text[..end];
+    head.rfind('\n').map_or(head, |nl| &head[..nl])
+}
+
+fn preview_source(store: &ArtifactStore, envelope: &Envelope) -> PreviewSource {
+    let id = envelope.id.to_string();
+    let empty = PreviewSource {
+        id: id.clone(),
+        text: None,
+        snapshot: false,
+    };
+    let (Some(cap), Some(head)) = (preview_cap(envelope.artifact_type), envelope.head_version())
+    else {
+        return empty;
+    };
+    let source = envelope.source.path.as_str();
+    let small = store.tree(head).is_ok_and(|t| {
+        t.files()
+            .iter()
+            .any(|f| f.path.as_str() == source && f.size <= PREVIEW_FILE_BYTES)
+    });
+    let text = match store.file(head, source) {
+        Ok(Some(bytes)) if small => String::from_utf8_lossy(&bytes).into_owned(),
+        Ok(_) => return empty,
+        Err(e) => {
+            log::warn!("no miniature for an artifact: {e}");
+            return empty;
+        }
+    };
+    if envelope.artifact_type == ArtifactType::App {
+        let page = crate::chat::canvas::app_html(&text);
+        return PreviewSource {
+            snapshot: crate::chat::canvas::worth_snapshot(&page),
+            ..empty
+        };
+    }
+    PreviewSource {
+        text: Some(cut_at_line(&text, cap).to_string()),
+        ..empty
+    }
+}
+
+/// What the miniatures of artifacts `ids` are drawn from, in the order asked, at most
+/// [`PREVIEWS_PER_CALL`]; an id that names no listed artifact is left out. Reads only.
+pub(crate) fn preview_sources(config_dir: &Path, ids: &[String]) -> Vec<PreviewSource> {
+    let store = ArtifactStore::local(config_dir);
+    ids.iter()
+        .take(PREVIEWS_PER_CALL)
+        .filter_map(|id| {
+            let uuid: Uuid7 = id.parse().ok()?;
+            let envelope = store.load(&uuid).ok().filter(|e| listed(e.artifact_type))?;
+            Some(preview_source(&store, &envelope))
+        })
+        .collect()
+}
+
+/// Records that the artifact panel opened artifact `id` now, for the gallery's time line.
+pub(crate) fn mark_opened(config_dir: &Path, id: &str) -> Result<(), ChatError> {
+    let uuid: Uuid7 = id.parse().map_err(|_| no_artifact(id))?;
+    match ArtifactStore::local(config_dir).mark_opened(&uuid) {
+        Err(StoreError::NotFound { .. }) => Err(no_artifact(id)),
+        other => Ok(other?),
+    }
 }
 
 fn no_artifact(id: &str) -> ChatError {
@@ -339,5 +460,180 @@ mod tests {
         assert!(crate::chat::canvas::load(d, &keep.id).is_ok());
         assert!(delete(d, &gone.id).is_err(), "deleted twice");
         assert!(delete(d, "not-an-id").is_err());
+    }
+
+    fn make(d: &Path, kind: &str, title: &str, content: &str) -> String {
+        crate::chat::canvas::write_kind(
+            d,
+            "c1",
+            None,
+            Some(title),
+            content,
+            "assistant",
+            Some(kind),
+        )
+        .unwrap()
+        .id
+    }
+
+    /// Every file under `d` with its size and modification time.
+    fn files_on_disk(d: &Path) -> Vec<(std::path::PathBuf, u64, std::time::SystemTime)> {
+        let mut out: Vec<_> = walkdir::WalkDir::new(d)
+            .into_iter()
+            .flatten()
+            .filter(|e| e.file_type().is_file())
+            .map(|e| {
+                let m = e.metadata().unwrap();
+                (e.into_path(), m.len(), m.modified().unwrap())
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn each_type_gives_what_its_miniature_needs() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let doc = make(d, "document", "Plan", "# Plan\n\nThe **first** steps.");
+        let deck = make(
+            d,
+            "slides",
+            "Deck",
+            "---\nmarp: true\n---\n\n# Q3 plan\n\n---\n\n# Next",
+        );
+        let diagram = make(d, "diagram", "Flow", "flowchart LR\n  A[Plan] --> B[Go]");
+        let sheet = make(d, "sheet", "Budget", "item,cost\nrent,800");
+        let code = make(d, "code", "Hello", "print('hi')");
+        let app = make(
+            d,
+            "app",
+            "Timer",
+            "<h1>Kitchen timer</h1><script>start()</script>",
+        );
+        let built = make(
+            d,
+            "app",
+            "Built",
+            "<div id=app></div><script>render()</script>",
+        );
+        let image = crate::chat::canvas::create_image(d, "c2", "Fox", "png", b"png".to_vec())
+            .unwrap()
+            .id;
+        let ids = [&doc, &deck, &diagram, &sheet, &code, &app, &built, &image]
+            .map(|s| s.to_string())
+            .to_vec();
+        let mut asked = ids.clone();
+        asked.push("not-an-id".into());
+        asked.push(Uuid7::new().to_string());
+        let sources = preview_sources(d, &asked);
+        assert_eq!(
+            sources.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ids.iter().map(String::as_str).collect::<Vec<_>>(),
+            "in the order asked, unknown ids left out"
+        );
+        let text = |i: usize| sources[i].text.as_deref();
+        assert_eq!(text(0), Some("# Plan\n\nThe **first** steps."));
+        assert!(text(1).unwrap().contains("# Q3 plan"), "the deck, whole");
+        assert!(text(2).unwrap().starts_with("flowchart LR"));
+        assert_eq!(text(3), Some("item,cost\nrent,800"));
+        assert_eq!(text(4), Some("print('hi')"));
+        assert_eq!(
+            (text(5), sources[5].snapshot),
+            (None, true),
+            "an app with a page"
+        );
+        assert_eq!(
+            (text(6), sources[6].snapshot),
+            (None, false),
+            "an app its script builds"
+        );
+        assert_eq!(
+            (text(7), sources[7].snapshot),
+            (None, false),
+            "an image is served as itself"
+        );
+        assert!(sources[..5].iter().all(|s| !s.snapshot));
+    }
+
+    #[test]
+    fn miniature_sources_are_cut_at_a_line() {
+        assert_eq!(cut_at_line("short", 100), "short");
+        assert_eq!(cut_at_line("one\ntwo\nthree", 9), "one\ntwo");
+        assert_eq!(cut_at_line("ãããã", 3), "ã", "at a character boundary");
+        let dir = tempfile::tempdir().unwrap();
+        let long = "a line of the document\n".repeat(2000);
+        let id = make(dir.path(), "document", "Long", &long);
+        let text = preview_sources(dir.path(), &[id]).remove(0).text.unwrap();
+        assert!(
+            text.len() <= 8 * 1024 && text.ends_with("document"),
+            "{}",
+            text.len()
+        );
+        let many: Vec<String> = (0..60).map(|_| Uuid7::new().to_string()).collect();
+        assert!(preview_sources(dir.path(), &many).is_empty());
+    }
+
+    #[test]
+    fn miniatures_and_listing_write_nothing_to_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let id = make(
+            d,
+            "document",
+            "Merger plan",
+            "# Merger plan\n\nThe merger closes on Friday.",
+        );
+        let before = files_on_disk(d);
+        let sources = preview_sources(d, std::slice::from_ref(&id));
+        assert!(sources[0]
+            .text
+            .as_deref()
+            .unwrap()
+            .contains("merger closes"));
+        list(d);
+        assert_eq!(
+            files_on_disk(d),
+            before,
+            "reading miniatures writes no file"
+        );
+        // Opening writes one file, of ids and times only.
+        mark_opened(d, &id).unwrap();
+        let opened = std::fs::read_to_string(ArtifactStore::local(d).root().join("opened.json"))
+            .unwrap_or_default();
+        assert!(!opened.contains("merger") && !opened.contains("Merger"));
+        assert!(list(d)[0].opened.is_some());
+        assert!(mark_opened(d, &Uuid7::new().to_string()).is_err());
+        assert!(mark_opened(d, "nope").is_err());
+    }
+
+    /// Design D11: a gallery of 100 artifacts lists, and a screen of miniatures reads, quickly.
+    #[test]
+    fn previews_for_a_hundred_artifacts_are_quick() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let kinds = ["document", "slides", "diagram", "sheet", "code", "app"];
+        let ids: Vec<String> = (0..100)
+            .map(|i| {
+                let kind = kinds[i % kinds.len()];
+                let body = match kind {
+                    "sheet" => "a,b\n1,2\n".repeat(50),
+                    "diagram" => "flowchart LR\n  A --> B\n".into(),
+                    "app" => "<h1>An app page</h1><p>with text</p>".into(),
+                    _ => format!("# Title {i}\n\n{}", "Some text of the body. ".repeat(200)),
+                };
+                make(d, kind, &format!("Artifact {i}"), &body)
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let items = list(d);
+        let listed = started.elapsed();
+        let started = std::time::Instant::now();
+        let sources = preview_sources(d, &ids[..12]);
+        let screen = started.elapsed();
+        assert_eq!((items.len(), sources.len()), (100, 12));
+        eprintln!("100 artifacts listed in {listed:?}; 12 miniature sources in {screen:?}");
+        // Generous bounds for a loaded CI machine; on a desktop both are a few milliseconds.
+        assert!(listed.as_millis() < 3000 && screen.as_millis() < 1000);
     }
 }

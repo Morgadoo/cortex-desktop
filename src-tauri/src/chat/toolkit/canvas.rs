@@ -22,12 +22,14 @@ use crate::chat::toolkit::canvas_edits::{self, Edit};
 use crate::support::error::StoreError;
 
 mod frames;
+mod snapshot;
 mod stored;
 mod versions;
 pub(crate) use frames::serve_library;
 pub use frames::LIB_PREFIX;
 #[cfg(test)]
 use frames::{DIAGRAM_CSP, DIAGRAM_HTML, EDITOR_CSP, EDITOR_HTML, LIBRARIES};
+pub(in crate::chat) use snapshot::worth_snapshot;
 pub(in crate::chat) use stored::kind_of;
 use stored::{actor, canvas_of, content_files, language_of, type_of, Depth};
 pub(in crate::chat) use versions::{create_image, restore, version_file};
@@ -278,6 +280,10 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
                 .body(b"No such app".to_vec())
                 .unwrap_or_default(),
         };
+    }
+    // An app's static snapshot, for its gallery card: no script, no network.
+    if let Some(rest) = path.trim_start_matches('/').strip_prefix("snapshot/") {
+        return snapshot::serve(config_dir, rest);
     }
     let id = path
         .trim_start_matches('/')

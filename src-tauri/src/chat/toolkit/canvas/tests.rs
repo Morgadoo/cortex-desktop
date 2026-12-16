@@ -824,3 +824,74 @@ fn restoring_an_image_is_byte_identical() {
         PNG.len() + 1
     );
 }
+
+#[test]
+fn an_app_snapshot_is_served_without_scripts_or_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let one = write_kind(
+        d,
+        "c",
+        None,
+        Some("Timer"),
+        "<!doctype html><html><head><link rel=stylesheet href=https://cdn.jsdelivr.net/x.css></head><body><h1>Timer</h1><script>start()</script></body></html>",
+        "assistant",
+        Some("app"),
+    )
+    .unwrap();
+    let page = serve(d, &format!("/snapshot/{}/?v=0", one.id));
+    assert_eq!(page.status(), 200);
+    assert_eq!(
+        page.headers()["Content-Security-Policy"],
+        snapshot::SNAPSHOT_CSP
+    );
+    assert_eq!(page.headers()["Cache-Control"], "no-store");
+    let html = String::from_utf8_lossy(page.body()).to_string();
+    assert!(
+        html.contains("<h1>Timer</h1>") && !html.contains("<script"),
+        "{html}"
+    );
+
+    let files = bundle(&[
+        AppFile {
+            path: "index.html".into(),
+            content: "<link rel=stylesheet href=style.css><p>Board</p><script src=app.js></script>"
+                .into(),
+        },
+        AppFile {
+            path: "style.css".into(),
+            content: "p{color:teal}".into(),
+        },
+        AppFile {
+            path: "app.js".into(),
+            content: "alert(1)".into(),
+        },
+    ])
+    .unwrap();
+    let many = write_kind(
+        d,
+        "c",
+        None,
+        Some("Board"),
+        &files,
+        "assistant",
+        Some("app"),
+    )
+    .unwrap();
+    let base = format!("/snapshot/{}", many.id);
+    assert!(!String::from_utf8_lossy(serve(d, &format!("{base}/")).body()).contains("<script"));
+    assert_eq!(serve(d, &format!("{base}/style.css")).status(), 200);
+    assert_eq!(
+        serve(d, &format!("{base}/app.js")).status(),
+        404,
+        "no script file"
+    );
+    assert_eq!(serve(d, &format!("{base}/missing.css")).status(), 404);
+    let doc = write(d, "c", None, None, "# Notes", "assistant").unwrap();
+    assert_eq!(
+        serve(d, &format!("/snapshot/{}/", doc.id)).status(),
+        404,
+        "only apps"
+    );
+    assert_eq!(serve(d, "/snapshot/../x").status(), 404);
+}
