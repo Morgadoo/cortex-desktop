@@ -1,4 +1,4 @@
-/** The sidebar's footer: the account menu, what is new, and the way to usage and settings. */
+/** The sidebar's footer: the user's name and the month's spend, the account menu, what is new, and the way to usage and settings. */
 import { api } from '../core/api';
 import { compactCount } from '../core/format';
 import { clear, h } from '../ui/h';
@@ -9,6 +9,7 @@ import { setTheme, storedTheme } from '../theme/theme';
 import { state } from '../core/state';
 import { modalHeader } from '../ui/ui';
 import { openUsageBreakdown } from './usage';
+import { monthCost, spendLine } from '../core/spend';
 
 /** What changed in this version, as Vibe's /release-notes. */
 const WHATS_NEW: { title: string; items: string[] }[] = [
@@ -68,8 +69,10 @@ export function renderFooter(): HTMLElement {
       .slice(0, 2)
       .map((w) => w[0]!.toUpperCase())
       .join('') || 'U';
-  const model = state.models.find((m) => m.reference === state.model);
-  const user = h('button', { class: 'user-btn' }, h('span', { class: 'avatar' }, initials), h('span', { class: 'user-text' }, h('strong', {}, name), h('small', {}, model ? model.providerLabel : 'No provider yet')));
+  // The month's spend under the name (report 04 Q7), not the provider: a model group's name
+  // ("Agent programs", "Profiles") told the user nothing.
+  const spend = spendLine(monthCost(state.conversations));
+  const user = h('button', { class: 'user-btn' }, h('span', { class: 'avatar' }, initials), h('span', { class: 'user-text' }, h('strong', {}, name), spend ? h('small', {}, spend) : null));
   user.addEventListener('click', () => {
     const theme = storedTheme();
     // This month's usage across every conversation, as Vibe's footer gauge.

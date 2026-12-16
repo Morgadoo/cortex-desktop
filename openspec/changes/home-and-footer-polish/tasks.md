@@ -2,14 +2,14 @@
 
 ## 1. Footer
 
-- [ ] 1.1 New `core/spend.ts` (`monthCost`, `spendLine`) with `core/spend.test.ts`: month boundaries, archived chats count, zero gives no line (design D1)
-- [ ] 1.2 `shell/footer.ts`: name and spend line, no provider label; footer styles if needed
+- [x] 1.1 New `core/spend.ts` (`monthCost`, `spendLine`) with `core/spend.test.ts`: month boundaries, archived chats count, zero gives no line (design D1)
+- [x] 1.2 `shell/footer.ts`: name and spend line, no provider label; footer styles if needed
 
 ## 2. Home
 
 - [ ] 2.1 `chat/home-view.ts`: the set-up panel with no models (design D2); styles in `webview/styles/app/`
 - [ ] 2.2 `core/welcome.ts → homeSuggestions(place)`: exactly four; `home-view.ts` draws them, no "Discover more" (design D3); tests in `core/welcome.test.ts`
-- [ ] 2.3 Test that the sidebar has no Apps entry (Q12, done by R2.6)
+- [x] 2.3 Test that the sidebar has no Apps entry (Q12, done by R2.6; `core/pillars.test.ts` already asserts it, so no new test)
 
 ## 3. Titles in the interface language
 
