@@ -5,7 +5,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { navigate, state } from '../core/state';
-import { renderCanvasCard } from '../canvas/canvas';
+import { editCount, renderCanvasCard } from '../canvas/canvas';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
 import { diffLines } from './changes';
@@ -521,7 +521,8 @@ export function renderParts(parts: Part[], live: boolean, key: string, durations
     group = null;
   };
   parts.forEach((part, i) => {
-    if (part.kind === 'tool' && part.name === 'canvas') {
+    // A failed edit saved nothing: it stays in the activity list with its error, not as a card.
+    if (part.kind === 'tool' && part.name === 'canvas' && !(part.isError && editCount(part.arguments))) {
       flush();
       out.push(renderCanvasCard(part, live));
       return;
