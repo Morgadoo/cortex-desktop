@@ -2096,3 +2096,64 @@ async fn a_turn_that_edits_a_task_s_files_makes_a_restore_point_first() {
         1
     );
 }
+
+#[tokio::test]
+async fn a_project_chat_searches_its_project_and_only_it() {
+    let (host, model) = host_with(vec![
+        calls(builtins::SEARCH_PROJECT, json!({ "query": "Alfama" })),
+        says("You are staying in Alfama [chat:aaaaaaaa#1]."),
+    ]);
+    let d = host.dir.path();
+    store::save_projects(
+        d,
+        &[store::Project {
+            id: "p".into(),
+            name: "Lisboa".into(),
+            instructions: String::new(),
+            tone: String::new(),
+            icon: String::new(),
+            library_id: None,
+            share_mode: store::ShareMode::Cards,
+        }],
+    )
+    .unwrap();
+    let mut sibling = Conversation::new("aaaaaaaa-1".into(), Some("p".into()), None);
+    sibling.title = "Alojamento".into();
+    sibling.messages = vec![
+        rig_core::completion::Message::user("Where?"),
+        rig_core::completion::Message::assistant("We stay in Alfama."),
+    ];
+    store::save_conversation(d, &sibling).unwrap();
+    // The model cannot point the search at another project.
+    let mut elsewhere = Conversation::new("bbbbbbbb-2".into(), Some("q".into()), None);
+    elsewhere.messages = vec![rig_core::completion::Message::user("Alfama elsewhere.")];
+    store::save_conversation(d, &elsewhere).unwrap();
+    let mut asked = request("Where do we stay?", ApprovalMode::Ask);
+    asked.project_id = Some("p".into());
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert!(model.requests()[0]
+        .tools
+        .iter()
+        .any(|t| t.name == builtins::SEARCH_PROJECT));
+    let (output, is_error) = tool_ends(&host).remove(0);
+    assert!(!is_error, "{output}");
+    assert!(output.contains("[chat:aaaaaaaa#1]") && output.contains("Alojamento"), "{output}");
+    assert!(!output.contains("bbbbbbbb"), "{output}");
+    // The prompt tells the model how to cite.
+    assert!(serde_json::to_string(&model.requests()[0])
+        .unwrap()
+        .contains("search_project"));
+}
+
+#[tokio::test]
+async fn a_chat_outside_a_project_is_not_offered_project_search() {
+    let (host, model) = host_with(vec![says("Hi.")]);
+    assert_eq!(
+        run(&host, &request("Hi", ApprovalMode::Ask)).await,
+        Ok(false)
+    );
+    assert!(!model.requests()[0]
+        .tools
+        .iter()
+        .any(|t| t.name == builtins::SEARCH_PROJECT));
+}

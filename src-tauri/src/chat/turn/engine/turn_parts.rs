@@ -363,6 +363,9 @@ pub(super) fn tools_for_turn(
     if state.computer().enabled {
         offered.push(crate::chat::computer::definition());
     }
+    if conversation.project_id.is_some() {
+        offered.push(builtins::project_tool());
+    }
     if let Some(agent) = agent {
         offered.retain(|t| t.name == ASK_USER || agents::allows(agent, &t.name));
     }

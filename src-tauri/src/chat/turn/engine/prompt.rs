@@ -244,6 +244,14 @@ fn tool_guidance(tools: &[ChatTool]) -> String {
              The user may decline a call; respect that.",
         );
     }
+    if tools.iter().any(|t| t.name == builtins::SEARCH_PROJECT) {
+        guidance.push_str(
+            "\n\nFor anything decided, found or discussed in this project's other chats or files \
+             that is not in front of you, search with `search_project`. Cite each result you use \
+             with its cite tag, as given (like [chat:1a2b3c4d#4]), right after the claim: the \
+             user can click it to open that message.",
+        );
+    }
     if tools.iter().any(|t| t.name == builtins::DELEGATE) {
         guidance.push_str(
             "\n\nFor work with several steps, show a plan with `update_plan` first and keep it \

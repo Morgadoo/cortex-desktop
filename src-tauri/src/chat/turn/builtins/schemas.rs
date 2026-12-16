@@ -306,7 +306,10 @@ fn memory_tools(state: &TurnState, out: &mut Vec<ChatTool>) {
              in full with read_chat.",
             json!({
                 "type": "object",
-                "properties": { "query": { "type": "string", "description": "A few distinctive words." } },
+                "properties": {
+                    "query": { "type": "string", "description": "A few distinctive words." },
+                    "everywhere": { "type": "boolean", "description": "In a project chat only the project's conversations are searched; true searches all of them." }
+                },
                 "required": ["query"]
             }),
         ));
@@ -477,4 +480,21 @@ fn review_tools(out: &mut Vec<ChatTool>) {
         "What failed in your recent runs, most often first: tools that returned errors and models          that failed. Use it to find out why things went wrong before proposing a fix.",
         days,
     ));
+}
+
+/// `search_project`, offered by the engine only in a chat that belongs to a project.
+pub(in crate::chat::turn) fn project_tool() -> ChatTool {
+    tool(
+        SEARCH_PROJECT,
+        "Search this project: the summary cards and messages of its other chats, and its files. \
+         Use it when the user refers to something decided, found or discussed elsewhere in the \
+         project, or asks where it was said. Results come with a cite tag (like \
+         [chat:1a2b3c4d#4] or [contract.pdf]); cite each result you use by writing its tag right \
+         after the claim, so the user can open the message.",
+        json!({
+            "type": "object",
+            "properties": { "query": { "type": "string", "description": "A few distinctive words, or a question." } },
+            "required": ["query"]
+        }),
+    )
 }

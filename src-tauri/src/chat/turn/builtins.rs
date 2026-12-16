@@ -64,6 +64,7 @@ pub async fn run(config_dir: &Path, name: &str, args: &Value) -> Outcome {
         KNOWLEDGE_SEARCH => knowledge_search(config_dir, args).await,
         READ_DOCUMENT => read_document(config_dir, args).await,
         SEARCH_CHATS => search_chats(config_dir, args).await,
+        SEARCH_PROJECT => search_project(config_dir, args).await,
         MEMORY_SEARCH => memory_search(config_dir, args).await,
         QUERY_TRACES => query_traces(config_dir, args).await,
         GET_RUN => get_run(config_dir, args).await,

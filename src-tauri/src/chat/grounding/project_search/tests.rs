@@ -1,0 +1,216 @@
+//! Tests of project search: ranking, scope, citations and the keyword-only path.
+
+use super::*;
+use crate::chat::store::{save_conversation, CardItem, ChatCard, Conversation};
+use rig_core::completion::Message;
+
+const A: &str = "aaaaaaaa-1111-4111-8111-111111111111";
+const B: &str = "bbbbbbbb-2222-4222-8222-222222222222";
+const ME: &str = "cccccccc-3333-4333-8333-333333333333";
+
+fn project(id: &str) -> Project {
+    Project {
+        id: id.into(),
+        name: "Lisboa".into(),
+        instructions: String::new(),
+        tone: String::new(),
+        icon: String::new(),
+        library_id: None,
+        share_mode: ShareMode::Cards,
+    }
+}
+
+fn chat(id: &str, project: &str, title: &str, said: &[&str]) -> Conversation {
+    let mut c = Conversation::new(id.into(), Some(project.into()), None);
+    c.title = title.into();
+    for (i, text) in said.iter().enumerate() {
+        c.messages.push(if i % 2 == 0 {
+            Message::user(*text)
+        } else {
+            Message::assistant(*text)
+        });
+    }
+    c
+}
+
+fn card(topic: &str, found: &str, message: usize) -> ChatCard {
+    ChatCard {
+        topic: topic.into(),
+        found: vec![CardItem {
+            text: found.into(),
+            messages: vec![message],
+        }],
+        ..ChatCard::default()
+    }
+}
+
+/// A project "p" with two chats that share, and the asking chat.
+fn setup(dir: &Path) {
+    let mut a = chat(
+        A,
+        "p",
+        "Alojamento",
+        &[
+            "Where should we stay?",
+            "Alfama has the best apartment for us.",
+            "Book it.",
+            "Booked the Alfama apartment for May.",
+        ],
+    );
+    a.card = Some(card("Where to stay", "Staying in Alfama", 3));
+    save_conversation(dir, &a).unwrap();
+    save_conversation(
+        dir,
+        &chat(
+            B,
+            "p",
+            "Orçamento",
+            &["The apartment budget?", "Up to 900 euros a month."],
+        ),
+    )
+    .unwrap();
+    save_conversation(dir, &chat(ME, "p", "New", &["Alfama apartment again?"])).unwrap();
+}
+
+async fn found(dir: &Path, project: &Project, query: &str) -> Vec<Found> {
+    let (found, note) = search(dir, project, ME, query).await;
+    // No embedding model is set up: keyword search answers alone and says nothing about it.
+    assert_eq!(note, None);
+    found
+}
+
+#[tokio::test]
+async fn ranks_the_message_with_every_word_first() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let results = found(dir.path(), &project("p"), "Alfama apartment").await;
+    let cites: Vec<String> = results.iter().map(Found::cite).collect();
+    // The two messages of A with both words come first; B's has only "apartment".
+    let mut top: Vec<&str> = cites[..2].iter().map(String::as_str).collect();
+    top.sort();
+    assert_eq!(top, vec!["[chat:aaaaaaaa#1]", "[chat:aaaaaaaa#3]"], "{cites:?}");
+    assert!(cites.iter().any(|c| c.starts_with("[chat:bbbbbbbb")));
+    assert!(results
+        .iter()
+        .any(|f| matches!(f.origin, Origin::Card { .. })));
+    // The same search gives the same order.
+    let again: Vec<String> = found(dir.path(), &project("p"), "Alfama apartment")
+        .await
+        .iter()
+        .map(Found::cite)
+        .collect();
+    assert_eq!(again, cites);
+}
+
+#[tokio::test]
+async fn results_cite_the_chat_and_message() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let results = found(dir.path(), &project("p"), "900 euros").await;
+    assert_eq!(results.len(), 1);
+    let value = results[0].to_json();
+    assert_eq!(value["cite"], "[chat:bbbbbbbb#1]");
+    assert_eq!(value["chat"], B);
+    assert_eq!(value["title"], "Orçamento");
+    assert_eq!(value["message"], 1);
+    assert_eq!(value["kind"], "message");
+    assert!(value["text"].as_str().unwrap().contains("900 euros"));
+    // A card item cites the first message it came from.
+    let item = found(dir.path(), &project("p"), "staying")
+        .await
+        .into_iter()
+        .find(|f| matches!(f.origin, Origin::Card { .. }))
+        .unwrap();
+    assert_eq!(item.cite(), "[chat:aaaaaaaa#3]");
+}
+
+#[tokio::test]
+async fn keeps_to_the_project_and_its_sharing() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    // Another project, a chat that does not share, and a temporary chat all mention Alfama.
+    save_conversation(
+        dir.path(),
+        &chat("dddddddd-4444", "q", "Other trip", &["Alfama in another project."]),
+    )
+    .unwrap();
+    let mut private = chat("eeeeeeee-5555", "p", "Private", &["Alfama, privately."]);
+    private.share_with_project = false;
+    save_conversation(dir.path(), &private).unwrap();
+    let mut temporary = chat("ffffffff-6666", "p", "Temp", &["Alfama, for a moment."]);
+    temporary.temporary = true;
+    save_conversation(dir.path(), &temporary).unwrap();
+    let chats: Vec<String> = found(dir.path(), &project("p"), "Alfama")
+        .await
+        .into_iter()
+        .filter_map(|f| match f.origin {
+            Origin::Card { chat, .. } | Origin::Message { chat, .. } => Some(chat),
+            Origin::Library { .. } => None,
+        })
+        .collect();
+    assert!(!chats.is_empty());
+    // Only A: not the asking chat (which says "Alfama" too), nor the others.
+    assert!(chats.iter().all(|c| c == A), "{chats:?}");
+}
+
+#[tokio::test]
+async fn a_project_that_does_not_share_searches_only_its_library() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let library = crate::chat::libraries::create(dir.path(), "Lisboa files", "").unwrap();
+    crate::chat::libraries::add_text(
+        dir.path(),
+        &library.id,
+        "contrato.md",
+        "The Alfama apartment contract: rent is paid on the first day of the month.",
+    )
+    .unwrap();
+    let mut p = project("p");
+    p.library_id = Some(library.id.clone());
+    let both = found(dir.path(), &p, "Alfama apartment").await;
+    assert!(both.iter().any(|f| f.cite() == "[contrato.md]"));
+    assert!(both
+        .iter()
+        .any(|f| matches!(f.origin, Origin::Message { .. })));
+    // Chats and library alternate: the library's best passage is among the first two.
+    assert!(both[..2].iter().any(|f| f.cite() == "[contrato.md]"));
+    p.share_mode = ShareMode::Off;
+    let only = found(dir.path(), &p, "Alfama apartment").await;
+    assert!(!only.is_empty());
+    assert!(only
+        .iter()
+        .all(|f| matches!(f.origin, Origin::Library { .. })));
+    assert_eq!(only[0].to_json()["kind"], "library");
+}
+
+#[test]
+fn semantic_ranking_orders_by_closeness_and_skips_what_has_no_vector() {
+    let vectors = vec![
+        Some(vec![0.0, 1.0]),
+        None,
+        Some(vec![1.0, 0.1]),
+        Some(vec![0.7, 0.7]),
+    ];
+    assert_eq!(semantic_rank(&[1.0, 0.0], &vectors), vec![2, 3, 0]);
+}
+
+#[test]
+fn embedding_servers_on_this_computer_count_as_local() {
+    let at = |url: &str| EmbeddingSettings {
+        base_url: url.into(),
+        ..EmbeddingSettings::default()
+    };
+    assert!(embeds_here(&at(embeddings::BUILTIN)));
+    assert!(embeds_here(&at("http://localhost:11434/v1")));
+    assert!(embeds_here(&at("http://127.0.0.1:8080/v1")));
+    assert!(!embeds_here(&at("https://api.openai.com/v1")));
+}
+
+#[test]
+fn excerpts_start_near_the_match() {
+    let long = format!("{} the Alfama apartment {}", "x ".repeat(300), "y ".repeat(300));
+    let e = excerpt(&long, "alfama");
+    assert!(e.starts_with('…') && e.contains("Alfama apartment"), "{e}");
+    assert!(e.chars().count() <= EXCERPT_CHARS + 2);
+    assert_eq!(excerpt("short text", "missing"), "short text");
+}

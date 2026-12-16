@@ -217,8 +217,14 @@ fn on_builtin<'a>(
                 map.insert("conversation".into(), Value::String(r.id.to_string()));
             }
         }
-        // Scoped memory: the chat's project and agent, which the model never chooses.
-        if name == builtins::REMEMBER || name == builtins::MEMORY_SEARCH {
+        // Scoped memory and search: the chat's project and agent, which the model never chooses.
+        if matches!(
+            name,
+            builtins::REMEMBER
+                | builtins::MEMORY_SEARCH
+                | builtins::SEARCH_CHATS
+                | builtins::SEARCH_PROJECT
+        ) {
             let project = store::load_conversation(r.config_dir, r.id)
                 .ok()
                 .and_then(|c| c.project_id);
@@ -231,6 +237,8 @@ fn on_builtin<'a>(
                 if let Some(agent) = r.agent {
                     map.insert("_agent".into(), Value::String(agent.id.clone()));
                 }
+                // Project search leaves the asking chat out: it is already in the context.
+                map.insert("_conversation".into(), Value::String(r.id.to_string()));
             }
         }
         let mut outcome = builtins::run(r.config_dir, name, &arguments).await;

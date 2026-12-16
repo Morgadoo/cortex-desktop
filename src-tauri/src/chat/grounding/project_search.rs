@@ -1,0 +1,371 @@
+//! Searching one project (report 08 §4.3 item 5, R4.5): the cards and messages of its chats that
+//! share, and its library, each result citing where it came from so the answer can link to the
+//! message.
+//!
+//! Every source is ranked on its own and the sources are merged by reciprocal rank fusion, each
+//! with the same weight: the chats by keywords (BM25) and, with an embedding model set up, by
+//! meaning too; the library by its own hybrid search. The project notebook (R4.3) joins as one
+//! more source: an [`Origin`] variant and one more ranked list in [`search`].
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Utc};
+use cortex_retrieval::{fuse_ranks, tokens, Corpus};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::chat::embeddings::{self, EmbeddingSettings};
+use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
+use crate::support::text::clip;
+
+/// Results a search returns.
+const RESULTS: usize = 8;
+/// Library passages taken into the fusion.
+const LIBRARY_RESULTS: usize = 6;
+/// Characters of a message ranked, and embedded: a long answer's first part says what it is about.
+const DOC_CHARS: usize = 4_000;
+/// Characters of a result's text, around the first word that matched.
+const EXCERPT_CHARS: usize = 400;
+/// Messages embedded in one search at most: the first search of a large project stays quick,
+/// and later searches embed the rest.
+const EMBED_PER_SEARCH: usize = 256;
+/// Chat documents the semantic ranking keeps, best first.
+const SEMANTIC_RESULTS: usize = 20;
+
+/// Where a document came from: what its citation points at.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Origin {
+    /// An item of a chat's card, citing the first message it came from (none when it cites none).
+    Card {
+        chat: String,
+        title: String,
+        message: Option<usize>,
+    },
+    /// One message of a chat.
+    Message {
+        chat: String,
+        title: String,
+        message: usize,
+    },
+    /// A passage of the project's library.
+    Library { library: String, document: String },
+}
+
+/// A searchable piece of the project.
+#[derive(Debug, Clone)]
+pub struct Doc {
+    pub origin: Origin,
+    pub text: String,
+    pub date: DateTime<Utc>,
+}
+
+/// What [`search`] found, as the tool hands it to the model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Found {
+    pub origin: Origin,
+    pub date: DateTime<Utc>,
+    /// The text around the first matching word.
+    pub text: String,
+}
+
+impl Found {
+    /// The tag the answer cites this by: `[chat:<id prefix>#<message>]`, or `[document]` as
+    /// library citations already are.
+    pub fn cite(&self) -> String {
+        match &self.origin {
+            Origin::Card { chat, message, .. } => {
+                format!("[chat:{}#{}]", short(chat), message.unwrap_or(0))
+            }
+            Origin::Message { chat, message, .. } => format!("[chat:{}#{message}]", short(chat)),
+            Origin::Library { document, .. } => format!("[{document}]"),
+        }
+    }
+
+    pub fn to_json(&self) -> Value {
+        let cite = self.cite();
+        match &self.origin {
+            Origin::Card {
+                chat,
+                title,
+                message,
+            } => json!({ "cite": cite, "kind": "card", "chat": chat, "title": title, "message": message.unwrap_or(0), "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text }),
+            Origin::Message {
+                chat,
+                title,
+                message,
+            } => json!({ "cite": cite, "kind": "message", "chat": chat, "title": title, "message": message, "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text }),
+            Origin::Library { library, document } => json!({ "cite": cite, "kind": "library", "library": library, "document": document, "text": self.text }),
+        }
+    }
+}
+
+/// The first eight characters of a chat id: enough to tell a project's chats apart, short
+/// enough for the model to copy without a slip.
+fn short(id: &str) -> &str {
+    id.get(..8).unwrap_or(id)
+}
+
+/// The cards and messages of the project's chats that share with it, other than `except`.
+/// None when the project's sharing is off.
+pub fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc> {
+    if project.share_mode == ShareMode::Off {
+        return Vec::new();
+    }
+    let mut docs = Vec::new();
+    for (summary, card) in crate::chat::index::project_chats(config_dir, &project.id, except) {
+        let (chat, title, date) = (summary.id.clone(), summary.title.clone(), summary.updated_at);
+        if let Some(card) = card {
+            for item in card.found.iter().chain(&card.open) {
+                docs.push(Doc {
+                    origin: Origin::Card {
+                        chat: chat.clone(),
+                        title: title.clone(),
+                        message: item.messages.first().copied(),
+                    },
+                    text: format!("{}: {}", card.topic, item.text),
+                    date,
+                });
+            }
+        }
+        for (message, text) in crate::chat::index::chat_messages(config_dir, &chat) {
+            docs.push(Doc {
+                origin: Origin::Message {
+                    chat: chat.clone(),
+                    title: title.clone(),
+                    message,
+                },
+                text: clip(&text, DOC_CHARS),
+                date,
+            });
+        }
+    }
+    docs
+}
+
+/// The chat documents ranked by keywords, best first; the chat's title counts as part of each.
+pub fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
+    let corpus = Corpus::new(docs.iter().map(|d| {
+        let mut words = tokens(&d.text);
+        if let Origin::Card { title, .. } | Origin::Message { title, .. } = &d.origin {
+            words.extend(tokens(title));
+        }
+        words
+    }))
+    .with_prefixes();
+    corpus.search(query).into_iter().map(|(i, _)| i).collect()
+}
+
+/// The documents ranked by closeness to `question`, best first; a document without a vector is
+/// left out.
+pub fn semantic_rank(question: &[f32], vectors: &[Option<Vec<f32>>]) -> Vec<usize> {
+    let mut scored: Vec<(usize, f32)> = vectors
+        .iter()
+        .enumerate()
+        .filter_map(|(i, v)| Some((i, embeddings::cosine(question, v.as_ref()?))))
+        .collect();
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    scored
+        .into_iter()
+        .take(SEMANTIC_RESULTS)
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The text around the first word of `query` found in `text`, at most [`EXCERPT_CHARS`].
+fn excerpt(text: &str, query: &str) -> String {
+    let lower = text.to_lowercase();
+    let start = tokens(query)
+        .iter()
+        .filter_map(|w| lower.find(w.as_str()))
+        .min()
+        .filter(|_| lower.len() == text.len())
+        .unwrap_or(0);
+    let mut from = start.saturating_sub(80);
+    while !text.is_char_boundary(from) {
+        from -= 1;
+    }
+    let body = clip(&text[from..], EXCERPT_CHARS);
+    if from > 0 {
+        format!("…{body}")
+    } else {
+        body
+    }
+}
+
+/// Whether the embedding model runs on this computer: the built-in one, or a server on this
+/// machine.
+fn embeds_here(settings: &EmbeddingSettings) -> bool {
+    settings.base_url == embeddings::BUILTIN
+        || url::Url::parse(&settings.base_url).is_ok_and(|u| {
+            matches!(
+                u.host_str(),
+                Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
+            )
+        })
+}
+
+/// The vectors of a project's chat documents, by a hash of their text, for one model.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct VectorCache {
+    model: String,
+    vectors: HashMap<String, Vec<f32>>,
+}
+
+fn cache_path(config_dir: &Path, project_id: &str) -> PathBuf {
+    let name: String = project_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .collect();
+    chat_dir(config_dir)
+        .join("index")
+        .join("project-vectors")
+        .join(format!("{name}.json"))
+}
+
+fn text_hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes())[..16]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Vectors for `docs` (`None` for those not embedded), from the cache and, for at most
+/// [`EMBED_PER_SEARCH`] new ones, the model. `allowed` says which documents may be sent to it.
+/// The cache keeps only the current documents' vectors.
+async fn doc_vectors(
+    config_dir: &Path,
+    settings: &EmbeddingSettings,
+    project_id: &str,
+    docs: &[Doc],
+    allowed: &[bool],
+) -> Result<Vec<Option<Vec<f32>>>, String> {
+    let path = cache_path(config_dir, project_id);
+    let mut cache: VectorCache = read_json(&path)
+        .filter(|c: &VectorCache| c.model == settings.model)
+        .unwrap_or_default();
+    cache.model = settings.model.clone();
+    let hashes: Vec<String> = docs.iter().map(|d| text_hash(&d.text)).collect();
+    let missing: Vec<usize> = (0..docs.len())
+        .filter(|&i| allowed[i] && !cache.vectors.contains_key(&hashes[i]))
+        .take(EMBED_PER_SEARCH)
+        .collect();
+    let before = cache.vectors.len();
+    if !missing.is_empty() {
+        let texts = missing.iter().map(|&i| docs[i].text.clone()).collect();
+        let vectors = embeddings::embed(settings, texts)
+            .await
+            .map_err(|e| e.to_string())?;
+        for (i, v) in missing.iter().zip(vectors) {
+            cache.vectors.insert(hashes[*i].clone(), v);
+        }
+    }
+    cache.vectors.retain(|h, _| hashes.contains(h));
+    if !missing.is_empty() || cache.vectors.len() != before {
+        if let Err(e) = write_json(&path, &cache) {
+            log::warn!("could not keep the project's search vectors: {e}");
+        }
+    }
+    Ok(hashes
+        .iter()
+        .zip(allowed)
+        .map(|(h, ok)| ok.then(|| cache.vectors.get(h).cloned()).flatten())
+        .collect())
+}
+
+/// The chat documents ranked by meaning, or the reason that could not be done.
+async fn chat_semantic(
+    config_dir: &Path,
+    settings: &EmbeddingSettings,
+    project: &Project,
+    docs: &[Doc],
+    query: &str,
+) -> Result<Vec<usize>, String> {
+    // A chat kept on this computer is not sent to an embedding server elsewhere (as its card
+    // is not sent to a cloud summariser).
+    let here = embeds_here(settings);
+    let local_chats: Vec<String> = crate::chat::index::list(config_dir)
+        .into_iter()
+        .filter(|s| s.project_id.as_deref() == Some(&project.id))
+        .filter(|s| s.model.as_deref().is_some_and(crate::chat::profiles::runs_here))
+        .map(|s| s.id)
+        .collect();
+    let allowed: Vec<bool> = docs
+        .iter()
+        .map(|d| match &d.origin {
+            Origin::Card { chat, .. } | Origin::Message { chat, .. } => {
+                here || !local_chats.contains(chat)
+            }
+            Origin::Library { .. } => false,
+        })
+        .collect();
+    let vectors = doc_vectors(config_dir, settings, &project.id, docs, &allowed).await?;
+    let question = embeddings::embed(settings, vec![query.to_string()])
+        .await
+        .map_err(|e| e.to_string())?
+        .pop()
+        .unwrap_or_default();
+    Ok(semantic_rank(&question, &vectors))
+}
+
+/// Searches the project the chat `except` belongs to; returns the best results and, when
+/// semantic search was wanted but could not run, a note saying so.
+pub async fn search(
+    config_dir: &Path,
+    project: &Project,
+    except: &str,
+    query: &str,
+) -> (Vec<Found>, Option<String>) {
+    let mut docs = chat_docs(config_dir, project, except);
+    let mut note = None;
+    let keyword = keyword_rank(&docs, query);
+    let settings = embeddings::load(config_dir);
+    let chats = if embeddings::ready(&settings) && !docs.is_empty() {
+        match chat_semantic(config_dir, &settings, project, &docs, query).await {
+            // Meaning first, as in the libraries: it settles ties of common words.
+            Ok(meaning) => fuse_ranks(&[meaning, keyword]),
+            Err(e) => {
+                log::warn!("project semantic search failed, keyword search only: {e}");
+                note = Some(format!(
+                    "Semantic search could not run ({e}); the chats' results are keyword matches."
+                ));
+                keyword
+            }
+        }
+    } else {
+        keyword
+    };
+    let mut library = Vec::new();
+    if let Some(id) = &project.library_id {
+        let (passages, library_note) =
+            embeddings::search(config_dir, std::slice::from_ref(id), query, LIBRARY_RESULTS)
+                .await;
+        note = note.or(library_note);
+        for p in passages {
+            library.push(docs.len());
+            docs.push(Doc {
+                origin: Origin::Library {
+                    library: p.library,
+                    document: p.document,
+                },
+                text: p.text,
+                date: Utc::now(),
+            });
+        }
+    }
+    // One list per source, so each weighs the same. R4.3's notebook adds its list here.
+    let found = fuse_ranks(&[chats, library])
+        .into_iter()
+        .take(RESULTS)
+        .map(|i| Found {
+            origin: docs[i].origin.clone(),
+            date: docs[i].date,
+            text: excerpt(&docs[i].text, query),
+        })
+        .collect();
+    (found, note)
+}
+
+#[cfg(test)]
+mod tests;

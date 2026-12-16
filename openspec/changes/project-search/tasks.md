@@ -7,11 +7,11 @@
 
 ## 2. Ranking and the tool
 
-- [ ] 2.1 New `grounding/project_search.rs` (layer 1): `Origin`, `Doc`, `Found`, chat docs from cards and messages, BM25 with prefixes, the library list, fusion per source; the notebook slot
-- [ ] 2.2 Semantic ranking when an embedding model is set up: the per-project vector cache keyed by text hash, at most 256 new vectors a search, local chats only to a local embedding model; BM25 alone otherwise or on failure, with a note
-- [ ] 2.3 `SEARCH_PROJECT` built-in: name, schema, `run` arm, offered only in project chats (`tools_for_turn`), `_project` and `_conversation` injected by the engine, the prompt's citation sentence, headless read-only list
-- [ ] 2.4 `search_chats` in a project chat searches only the project's chats unless `everywhere` is true
-- [ ] 2.5 Tests: ranking (the message with the asked words first, the card item next, fused order stable); scope (other projects, sharing-off chats, the asking chat and a project with sharing off excluded); the BM25-only path with no embedding model; the cite tags and message indexes; `search_chats` scoped and `everywhere`; the tool is offered only in a project chat
+- [x] 2.1 New `grounding/project_search.rs` (layer 1): `Origin`, `Doc`, `Found`, chat docs from cards and messages, BM25 with prefixes, the library list, fusion per source; the notebook slot
+- [x] 2.2 Semantic ranking when an embedding model is set up: the per-project vector cache keyed by text hash, at most 256 new vectors a search, local chats only to a local embedding model; BM25 alone otherwise or on failure, with a note
+- [x] 2.3 `SEARCH_PROJECT` built-in: name, schema, `run` arm, offered only in project chats (`tools_for_turn`), `_project` and `_conversation` injected by the engine, the prompt's citation sentence, headless read-only list
+- [x] 2.4 `search_chats` in a project chat searches only the project's chats unless `everywhere` is true
+- [x] 2.5 Tests: ranking (the message with the asked words first, the card item next, fused order stable); scope (other projects, sharing-off chats, the asking chat and a project with sharing off excluded); the BM25-only path with no embedding model; the cite tags and message indexes; `search_chats` scoped and `everywhere`; the tool is offered only in a project chat
 
 ## 3. Citations in the interface
 
