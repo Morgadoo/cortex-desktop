@@ -27,7 +27,7 @@
 
 ## 5. Verification in the app
 
-- [ ] 5.1 On :99 in Portuguese: an answer with one tool and one with several shows correct singular and plural in its activity line; Settings → Arabic shows a plural form, then back to Portuguese; screenshots
+- [x] 5.1 On :99 in Portuguese: an answer with one tool and one with several shows correct singular and plural in its activity line; Settings → Arabic shows a plural form, then back to Portuguese; screenshots (done on Linux with claude-sonnet-5-5: "1 pesquisa · 1 página", "3 pesquisas", "Pesquisou na Web · 3 consultas"; in Arabic "عملية بحث واحدة · صفحة واحدة" and "3 عمليات بحث"; language put back to Automático, test chat deleted. Found and fixed: a search's "6 results" inside the expanded step stayed in English, now marked `app-text`)
 
 ## 6. Checks
 

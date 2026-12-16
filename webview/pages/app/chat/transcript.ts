@@ -113,7 +113,7 @@ function renderResults(results: { heading: string; rows: ResultRow[] }): HTMLEle
   return h(
     'div',
     { class: 'results-card' },
-    results.heading ? h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted' }, plural(results.rows.length, RESULTS))) : null,
+    results.heading ? h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))) : null,
     shown.map((row) =>
       h(
         row.href ? 'a' : 'div',
@@ -148,7 +148,7 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
   const status = running ? h('span', { class: 'step-icon spin inline' }, icon('wait', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'failed') : null;
   if (results?.heading) {
     return [
-      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted' }, plural(results.rows.length, RESULTS))),
+      h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
       ...results.rows
         .slice(0, 3)
         .map((row) =>

@@ -62,6 +62,8 @@ const CODE_PROPS = new Set([
   'draggable',
   'spellcheck',
   'wrap',
+  // An instruction sent to a model, in English whatever the interface language.
+  'instruction',
 ]);
 // Calls whose string arguments are never shown as text.
 const CODE_CALLS = new Set([
