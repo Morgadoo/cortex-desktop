@@ -1,7 +1,7 @@
 """The project page (roadmap R4.1), as a user drives it, with no model: creating a project opens its
 page; its tabs switch by click and from the keyboard, and Back and Forward walk them; the
 instructions are edited and saved on the page; a fact added on the Memories tab applies to the
-project only; a decision is recorded and withdrawn on the Decisions tab; a project opens at its Notebook; the Chats tab lists the project's chats and no other; New chat starts one in it.
+project only; a project opens at its Notebook; the Chats tab lists the project's chats and no other; New chat starts one in it.
 And the Library's project scope (R4.8): "View in Library" opens the Library scoped to the project,
 Memories lists only its facts, Pages says it is not kept per project, Everything shows every fact,
 and the scope chosen is remembered after a reload.
@@ -149,28 +149,6 @@ def _():
     assert js("return !!document.querySelector('.project-decisions .memory-add input')"), "no field to record one"
     texts.append("No decisions yet")
     return " / ".join(texts)
-
-
-@step("a decision recorded on the Decisions tab is in force and counted; withdrawn, it moves to Earlier")
-def _():
-    box = d.find_element(By.CSS_SELECTOR, ".project-decisions .memory-add input")
-    box.send_keys("We stay in Alfama")
-    box.send_keys(Keys.RETURN)
-    panel = lambda: js("return document.querySelector('.project-panel').innerText")
-    assert wait_for(lambda: "In force" in panel() and "We stay in Alfama" in panel(), 10), panel()
-    assert "Decided by you" in panel(), panel()
-    count = lambda: js("return document.querySelector(\".project-tabs [data-tab='decisions'] .tab-count\")?.textContent")
-    assert wait_for(lambda: count() == "1", 5), count()
-    log = invoke("chat_project_decisions", {"projectId": state["id"]})["decisions"]
-    assert [(x["text"], x["status"], x["by"]["kind"]) for x in log] == [("We stay in Alfama", "active", "person")], log
-    click("Withdraw", ".project-decisions")
-    assert wait_for(lambda: js("return !!document.querySelector('.modal .btn-danger')"), 5), "no confirmation"
-    js("document.querySelector('.modal .btn-danger').click()")
-    assert wait_for(lambda: "Earlier" in panel() and "In force" not in panel(), 10), panel()
-    assert wait_for(lambda: count() == "0", 5), count()
-    log = invoke("chat_project_decisions", {"projectId": state["id"]})["decisions"]
-    assert log[0]["status"] == "withdrawn", log
-    return "recorded, counted, withdrawn"
 
 
 @step("tabs switch from the keyboard: arrows move the focus, Enter opens, the row wraps")

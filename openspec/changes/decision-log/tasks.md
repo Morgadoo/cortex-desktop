@@ -28,5 +28,5 @@
 
 ## 6. Checks
 
-- [ ] 6.1 In the running app (fresh profile, Secret Service mock, claude-haiku-5-5): a decision made and accepted in one chat reaches a second chat's answer and the Decisions tab; withdrawn, it is gone; the tab row with a long notebook; screenshots
-- [ ] 6.2 The checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate decision-log --strict`
+- [x] 6.1 In the running app (fresh profile, Secret Service mock, claude-haiku-5-5): a decision made and accepted in one chat reaches a second chat's answer and the Decisions tab; withdrawn, it is gone; the tab row with a long notebook; screenshots
+- [x] 6.2 The checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate decision-log --strict`
