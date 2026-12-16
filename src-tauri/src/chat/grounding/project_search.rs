@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::chat::embeddings::{self, EmbeddingSettings};
+use crate::chat::error::ChatError;
 use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
 use crate::support::text::clip;
 
@@ -72,7 +73,7 @@ pub struct Found {
 impl Found {
     /// The tag the answer cites this by: `[chat:<id prefix>#<message>]`, or `[document]` as
     /// library citations already are.
-    pub fn cite(&self) -> String {
+    pub(crate) fn cite(&self) -> String {
         match &self.origin {
             Origin::Card { chat, message, .. } => {
                 format!("[chat:{}#{}]", short(chat), message.unwrap_or(0))
@@ -82,20 +83,26 @@ impl Found {
         }
     }
 
-    pub fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         let cite = self.cite();
         match &self.origin {
             Origin::Card {
                 chat,
                 title,
                 message,
-            } => json!({ "cite": cite, "kind": "card", "chat": chat, "title": title, "message": message.unwrap_or(0), "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text }),
+            } => {
+                json!({ "cite": cite, "kind": "card", "chat": chat, "title": title, "message": message.unwrap_or(0), "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text })
+            }
             Origin::Message {
                 chat,
                 title,
                 message,
-            } => json!({ "cite": cite, "kind": "message", "chat": chat, "title": title, "message": message, "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text }),
-            Origin::Library { library, document } => json!({ "cite": cite, "kind": "library", "library": library, "document": document, "text": self.text }),
+            } => {
+                json!({ "cite": cite, "kind": "message", "chat": chat, "title": title, "message": message, "date": self.date.format("%Y-%m-%d").to_string(), "text": self.text })
+            }
+            Origin::Library { library, document } => {
+                json!({ "cite": cite, "kind": "library", "library": library, "document": document, "text": self.text })
+            }
         }
     }
 }
@@ -108,13 +115,17 @@ fn short(id: &str) -> &str {
 
 /// The cards and messages of the project's chats that share with it, other than `except`.
 /// None when the project's sharing is off.
-pub fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc> {
+fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc> {
     if project.share_mode == ShareMode::Off {
         return Vec::new();
     }
     let mut docs = Vec::new();
     for (summary, card) in crate::chat::index::project_chats(config_dir, &project.id, except) {
-        let (chat, title, date) = (summary.id.clone(), summary.title.clone(), summary.updated_at);
+        let (chat, title, date) = (
+            summary.id.clone(),
+            summary.title.clone(),
+            summary.updated_at,
+        );
         if let Some(card) = card {
             for item in card.found.iter().chain(&card.open) {
                 docs.push(Doc {
@@ -144,7 +155,7 @@ pub fn chat_docs(config_dir: &Path, project: &Project, except: &str) -> Vec<Doc>
 }
 
 /// The chat documents ranked by keywords, best first; the chat's title counts as part of each.
-pub fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
+fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
     let corpus = Corpus::new(docs.iter().map(|d| {
         let mut words = tokens(&d.text);
         if let Origin::Card { title, .. } | Origin::Message { title, .. } = &d.origin {
@@ -158,7 +169,7 @@ pub fn keyword_rank(docs: &[Doc], query: &str) -> Vec<usize> {
 
 /// The documents ranked by closeness to `question`, best first; a document without a vector is
 /// left out.
-pub fn semantic_rank(question: &[f32], vectors: &[Option<Vec<f32>>]) -> Vec<usize> {
+fn semantic_rank(question: &[f32], vectors: &[Option<Vec<f32>>]) -> Vec<usize> {
     let mut scored: Vec<(usize, f32)> = vectors
         .iter()
         .enumerate()
@@ -225,7 +236,13 @@ struct VectorCache {
 fn cache_path(config_dir: &Path, project_id: &str) -> PathBuf {
     let name: String = project_id
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     chat_dir(config_dir)
         .join("index")
@@ -250,7 +267,7 @@ async fn doc_vectors(
     project_id: &str,
     docs: &[Doc],
     allowed: &[bool],
-) -> Result<Vec<Option<Vec<f32>>>, String> {
+) -> Result<Vec<Option<Vec<f32>>>, ChatError> {
     let path = cache_path(config_dir, project_id);
     let mut cache: VectorCache = read_json(&path)
         .filter(|c: &VectorCache| c.model == settings.model)
@@ -264,9 +281,7 @@ async fn doc_vectors(
     let before = cache.vectors.len();
     if !missing.is_empty() {
         let texts = missing.iter().map(|&i| docs[i].text.clone()).collect();
-        let vectors = embeddings::embed(settings, texts)
-            .await
-            .map_err(|e| e.to_string())?;
+        let vectors = embeddings::embed(settings, texts).await?;
         for (i, v) in missing.iter().zip(vectors) {
             cache.vectors.insert(hashes[*i].clone(), v);
         }
@@ -291,14 +306,18 @@ async fn chat_semantic(
     project: &Project,
     docs: &[Doc],
     query: &str,
-) -> Result<Vec<usize>, String> {
+) -> Result<Vec<usize>, ChatError> {
     // A chat kept on this computer is not sent to an embedding server elsewhere (as its card
     // is not sent to a cloud summariser).
     let here = embeds_here(settings);
     let local_chats: Vec<String> = crate::chat::index::list(config_dir)
         .into_iter()
         .filter(|s| s.project_id.as_deref() == Some(&project.id))
-        .filter(|s| s.model.as_deref().is_some_and(crate::chat::profiles::runs_here))
+        .filter(|s| {
+            s.model
+                .as_deref()
+                .is_some_and(crate::chat::profiles::runs_here)
+        })
         .map(|s| s.id)
         .collect();
     let allowed: Vec<bool> = docs
@@ -312,8 +331,7 @@ async fn chat_semantic(
         .collect();
     let vectors = doc_vectors(config_dir, settings, &project.id, docs, &allowed).await?;
     let question = embeddings::embed(settings, vec![query.to_string()])
-        .await
-        .map_err(|e| e.to_string())?
+        .await?
         .pop()
         .unwrap_or_default();
     Ok(semantic_rank(&question, &vectors))
@@ -321,7 +339,7 @@ async fn chat_semantic(
 
 /// Searches the project the chat `except` belongs to; returns the best results and, when
 /// semantic search was wanted but could not run, a note saying so.
-pub async fn search(
+pub(crate) async fn search(
     config_dir: &Path,
     project: &Project,
     except: &str,
@@ -349,8 +367,7 @@ pub async fn search(
     let mut library = Vec::new();
     if let Some(id) = &project.library_id {
         let (passages, library_note) =
-            embeddings::search(config_dir, std::slice::from_ref(id), query, LIBRARY_RESULTS)
-                .await;
+            embeddings::search(config_dir, std::slice::from_ref(id), query, LIBRARY_RESULTS).await;
         note = note.or(library_note);
         for p in passages {
             library.push(docs.len());

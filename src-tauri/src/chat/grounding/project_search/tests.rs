@@ -88,7 +88,11 @@ async fn ranks_the_message_with_every_word_first() {
     // The two messages of A with both words come first; B's has only "apartment".
     let mut top: Vec<&str> = cites[..2].iter().map(String::as_str).collect();
     top.sort();
-    assert_eq!(top, vec!["[chat:aaaaaaaa#1]", "[chat:aaaaaaaa#3]"], "{cites:?}");
+    assert_eq!(
+        top,
+        vec!["[chat:aaaaaaaa#1]", "[chat:aaaaaaaa#3]"],
+        "{cites:?}"
+    );
     assert!(cites.iter().any(|c| c.starts_with("[chat:bbbbbbbb")));
     assert!(results
         .iter()
@@ -131,7 +135,12 @@ async fn keeps_to_the_project_and_its_sharing() {
     // Another project, a chat that does not share, and a temporary chat all mention Alfama.
     save_conversation(
         dir.path(),
-        &chat("dddddddd-4444", "q", "Other trip", &["Alfama in another project."]),
+        &chat(
+            "dddddddd-4444",
+            "q",
+            "Other trip",
+            &["Alfama in another project."],
+        ),
     )
     .unwrap();
     let mut private = chat("eeeeeeee-5555", "p", "Private", &["Alfama, privately."]);
@@ -208,7 +217,11 @@ fn embedding_servers_on_this_computer_count_as_local() {
 
 #[test]
 fn excerpts_start_near_the_match() {
-    let long = format!("{}the Alfama apartment {}", "xy ".repeat(200), "y ".repeat(300));
+    let long = format!(
+        "{}the Alfama apartment {}",
+        "xy ".repeat(200),
+        "y ".repeat(300)
+    );
     let e = excerpt(&long, "alfama");
     assert!(e.starts_with('…') && e.contains("Alfama apartment"), "{e}");
     assert!(e.chars().count() <= EXCERPT_CHARS + 2);
@@ -217,6 +230,9 @@ fn excerpts_start_near_the_match() {
     assert!(body.starts_with("xy ") || body.starts_with("the "), "{e}");
     assert_eq!(excerpt("short text", "missing"), "short text");
     // A match near the start shows the text from its beginning.
-    let near = format!("Decidimos ficar num apartamento em Alfama, por noite. {}", "z ".repeat(300));
+    let near = format!(
+        "Decidimos ficar num apartamento em Alfama, por noite. {}",
+        "z ".repeat(300)
+    );
     assert!(excerpt(&near, "noite").starts_with("Decidimos"));
 }

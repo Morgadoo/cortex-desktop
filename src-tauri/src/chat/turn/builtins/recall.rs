@@ -201,9 +201,13 @@ pub(super) async fn search_project(config_dir: &Path, args: &Value) -> Outcome {
     else {
         return err("This chat is not in a project; use search_chats instead.");
     };
-    let (found, note) =
-        crate::chat::project_search::search(config_dir, &project, &str_arg("_conversation"), &query)
-            .await;
+    let (found, note) = crate::chat::project_search::search(
+        config_dir,
+        &project,
+        &str_arg("_conversation"),
+        &query,
+    )
+    .await;
     let results: Vec<Value> = found.iter().map(|f| f.to_json()).collect();
     let note = match (results.is_empty(), note) {
         (true, note) => note.unwrap_or_else(|| "Nothing in this project matched; try other words.".into()),

@@ -2137,7 +2137,10 @@ async fn a_project_chat_searches_its_project_and_only_it() {
         .any(|t| t.name == builtins::SEARCH_PROJECT));
     let (output, is_error) = tool_ends(&host).remove(0);
     assert!(!is_error, "{output}");
-    assert!(output.contains("[chat:aaaaaaaa#1]") && output.contains("Alojamento"), "{output}");
+    assert!(
+        output.contains("[chat:aaaaaaaa#1]") && output.contains("Alojamento"),
+        "{output}"
+    );
     assert!(!output.contains("bbbbbbbb"), "{output}");
     // The prompt tells the model how to cite.
     assert!(serde_json::to_string(&model.requests()[0])
