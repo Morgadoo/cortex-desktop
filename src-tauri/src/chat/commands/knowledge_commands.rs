@@ -1,6 +1,8 @@
 //! What the assistant knows and how it works: memories, knowledge pages, instructions, projects, skills, plugins, learning, and the artifact registry.
 
 use super::*;
+use crate::chat::artifacts::ArtifactStore;
+use crate::chat::project_notebook::stored as notebook;
 
 /// What the assistant made for itself and how it is used: the artifact registry.
 #[tauri::command]
@@ -196,6 +198,8 @@ pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, S
     let mut projects = store::load_projects(&dir);
     projects.retain(|p| p.id != id);
     store::save_projects(&dir, &projects)?;
+    // Its notebook belongs to it and goes with it.
+    notebook::delete(&ArtifactStore::local(&dir), &id).map_err(String::from)?;
     for summary in store::list_conversations(&dir) {
         if summary.project_id.as_deref() == Some(id.as_str()) {
             if let Ok(mut c) = store::load_conversation(&dir, &summary.id) {
@@ -205,6 +209,112 @@ pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, S
         }
     }
     Ok(projects)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The project notebook (R4.3)
+
+/// The project `id`, or an error the window shows.
+fn project_named(dir: &std::path::Path, id: &str) -> Result<Project, String> {
+    store::load_projects(dir)
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| "There is no such project.".to_string())
+}
+
+/// The project's notebook as its tab shows it; `None` when it has none yet.
+#[tauri::command]
+pub fn chat_project_notebook(
+    app: AppHandle,
+    project_id: String,
+) -> Result<Option<notebook::View>, String> {
+    let dir = config_dir(&app)?;
+    project_named(&dir, &project_id)?;
+    Ok(notebook::load(&ArtifactStore::local(&dir), &project_id)?
+        .as_ref()
+        .map(notebook::view))
+}
+
+/// The text of version `number` (1 for the first) of the project's notebook.
+#[tauri::command]
+pub fn chat_project_notebook_version(
+    app: AppHandle,
+    project_id: String,
+    number: usize,
+) -> Result<String, String> {
+    let dir = config_dir(&app)?;
+    let artifacts = ArtifactStore::local(&dir);
+    let envelope = notebook::find(&artifacts, &project_id)
+        .ok_or_else(|| "This project has no notebook.".to_string())?;
+    Ok(notebook::version_text(&artifacts, &envelope, number)?)
+}
+
+/// Saves the person's edit of the notebook (creating it on the first save): one version, none
+/// when the text is unchanged.
+#[tauri::command]
+pub fn chat_save_project_notebook(
+    app: AppHandle,
+    project_id: String,
+    markdown: String,
+) -> Result<Option<notebook::View>, String> {
+    let dir = config_dir(&app)?;
+    let project = project_named(&dir, &project_id)?;
+    let artifacts = ArtifactStore::local(&dir);
+    notebook::save_by_person(&artifacts, &project, &markdown)?;
+    Ok(notebook::load(&artifacts, &project_id)?
+        .as_ref()
+        .map(notebook::view))
+}
+
+/// Makes version `number` of the notebook current again, as a new version.
+#[tauri::command]
+pub fn chat_restore_project_notebook(
+    app: AppHandle,
+    project_id: String,
+    number: usize,
+) -> Result<Option<notebook::View>, String> {
+    let dir = config_dir(&app)?;
+    let project = project_named(&dir, &project_id)?;
+    let artifacts = ArtifactStore::local(&dir);
+    notebook::restore(&artifacts, &project, number)?;
+    Ok(notebook::load(&artifacts, &project_id)?
+        .as_ref()
+        .map(notebook::view))
+}
+
+/// "Update now": consolidates the notebook from every chat that shares with the project, at
+/// once, and returns it.
+#[tauri::command]
+pub async fn chat_refresh_project_notebook(
+    app: AppHandle,
+    project_id: String,
+) -> Result<Option<notebook::View>, String> {
+    let host = crate::chat::host::TauriHost::new(app);
+    let head = engine::notebook::run(&host, &project_id, engine::notebook::Mode::All, None).await?;
+    Ok(head.as_ref().map(notebook::view))
+}
+
+/// What the chat `conversation_id` of the project uses from it now, as its next turn will: the
+/// chat's "Using:" line. A new chat (no id yet) uses what any chat of the project would.
+#[tauri::command]
+pub fn chat_project_context(
+    app: AppHandle,
+    project_id: String,
+    conversation_id: Option<String>,
+) -> Result<crate::chat::project_notebook::ContextInUse, String> {
+    let dir = config_dir(&app)?;
+    let project = project_named(&dir, &project_id)?;
+    let id = conversation_id.unwrap_or_default();
+    let model = store::list_conversations(&dir)
+        .into_iter()
+        .find(|c| c.id == id)
+        .and_then(|c| c.model)
+        .unwrap_or_default();
+    let cache = app
+        .state::<ChatState>()
+        .part::<crate::chat::turn::state_cache::TurnStateCache>();
+    let state = cache.at(&dir);
+    Ok(engine::project_context(&state, &project, &id, &model).used)
 }
 
 #[tauri::command]

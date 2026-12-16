@@ -192,7 +192,7 @@ export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
 
 /**
  * Model settings for one conversation; unset ones follow the model's defaults.
@@ -364,6 +364,27 @@ slices: Array<Slice>,
  * Messages replaced by the summary, and tool results shortened to save room.
  */
 summarizedMessages: number, clearedResults: number, };
+
+/**
+ * What a project chat's prompt takes from its project: the chat's "Using:" line.
+ */
+export type ContextInUse = { 
+/**
+ * The project's instructions.
+ */
+instructions: boolean, 
+/**
+ * When the notebook in the prompt was last saved; `None` when there is none in it.
+ */
+notebook: string | null, 
+/**
+ * The other chats whose cards are in the prompt, most recent first.
+ */
+chats: Array<UsedChat>, 
+/**
+ * Shared chats with a card that did not fit.
+ */
+chatsLeftOut: number, sharing: ShareMode, };
 
 export type Conversation = { running: boolean, 
 /**
@@ -716,6 +737,28 @@ export type ModelView = {
  * `vendor/model`.
  */
 reference: string, vendor: string, providerLabel: string, id: string, name: string, reasoning: boolean, tools: boolean, contextWindow: number | null, };
+
+/**
+ * One version, as the notebook's history shows it.
+ */
+export type NotebookVersion = { 
+/**
+ * 1 for the first.
+ */
+number: number, byCortex: boolean, at: string, message: string | null, };
+
+/**
+ * A notebook as the Caderno tab shows it.
+ */
+export type NotebookView = { markdown: string, 
+/**
+ * Newest last, as the store keeps them.
+ */
+versions: Array<NotebookVersion>, 
+/**
+ * The headings of the sections that are the person's.
+ */
+yours: Array<string>, updatedAt: string, };
 
 /**
  * What opening a PR did.
@@ -1386,6 +1429,11 @@ cost: number,
  * What the latest request carried, which the next one sends again.
  */
 contextTokens: number, };
+
+/**
+ * A chat whose card another chat uses.
+ */
+export type UsedChat = { id: string, title: string, };
 
 /**
  * A person (`user:local`).
