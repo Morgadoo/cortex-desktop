@@ -279,6 +279,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_sync_now,
         crate::chat::commands::chat_sync_settings,
         crate::chat::commands::chat_take_link,
+        crate::chat::commands::chat_task_agents,
         crate::chat::commands::chat_task_approve,
         crate::chat::commands::chat_task_archive,
         crate::chat::commands::chat_task_calendar,

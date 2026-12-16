@@ -59,7 +59,7 @@ pub enum TaskState {
 }
 
 /// A unit of parallel work in a repository: a branch, its worktree and the chats working in it.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct CodeTask {
@@ -92,6 +92,12 @@ pub struct CodeTask {
     /// Set once its branch is merged: through its PR, locally, or outside the app.
     #[serde(default)]
     pub merged: Option<super::Merged>,
+    /// The sessions its chats have with external agents, to resume them (R3.10).
+    #[serde(default)]
+    pub agent_sessions: Vec<super::AgentSession>,
+    /// What those agents reported they spent.
+    #[serde(default)]
+    pub agent_usage: super::AgentUsage,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -370,6 +376,35 @@ pub(in crate::chat) fn create_task(
     )
 }
 
+/// [`create_task`] run by the external agent `agent` (a model reference, R3.10): it becomes the
+/// task chat's model. An agent that cannot run now is refused before anything is made.
+pub(in crate::chat) fn create_task_run_by(
+    config_dir: &Path,
+    worktrees: &Path,
+    code_folders: &[PathBuf],
+    repo_id: &str,
+    title: &str,
+    agent: &str,
+) -> Result<CodeTask, ChatError> {
+    if !crate::chat::agent_process::available(config_dir)
+        .iter()
+        .any(|m| m.reference == agent)
+    {
+        return Err(ChatError::Invalid(
+            "That agent is not available on this computer.".into(),
+        ));
+    }
+    create_task_with(
+        config_dir,
+        worktrees,
+        code_folders,
+        repo_id,
+        title,
+        PORT_RANGE,
+        Some(agent.to_string()),
+    )
+}
+
 /// [`create_task`] with its ports from `ports`.
 pub(super) fn create_task_in(
     config_dir: &Path,
@@ -378,6 +413,27 @@ pub(super) fn create_task_in(
     repo_id: &str,
     title: &str,
     ports: std::ops::RangeInclusive<u16>,
+) -> Result<CodeTask, ChatError> {
+    create_task_with(
+        config_dir,
+        worktrees,
+        code_folders,
+        repo_id,
+        title,
+        ports,
+        None,
+    )
+}
+
+/// [`create_task_in`], the chat's model set to `model` when given.
+fn create_task_with(
+    config_dir: &Path,
+    worktrees: &Path,
+    code_folders: &[PathBuf],
+    repo_id: &str,
+    title: &str,
+    ports: std::ops::RangeInclusive<u16>,
+    model: Option<String>,
 ) -> Result<CodeTask, ChatError> {
     let title = crate::support::text::clip(title.trim(), 120);
     if title.is_empty() {
@@ -428,6 +484,8 @@ pub(super) fn create_task_in(
         environment,
         pr: None,
         merged: None,
+        agent_sessions: Vec::new(),
+        agent_usage: super::AgentUsage::default(),
         created_at: now,
         updated_at: now,
     };
@@ -435,6 +493,7 @@ pub(super) fn create_task_in(
     chat.title = title;
     chat.workdir = Some(task.worktree.clone());
     chat.code_task_id = Some(task.id.clone());
+    chat.model = model;
     let saved = match store::save_conversation(config_dir, &chat) {
         Err(e) => Err(ChatError::from(e)),
         Ok(()) => save_task(config_dir, &mut task).inspect_err(|_| {
@@ -620,6 +679,8 @@ pub(in crate::chat) fn join_task(
         },
         pr: None,
         merged: None,
+        agent_sessions: Vec::new(),
+        agent_usage: super::AgentUsage::default(),
         created_at: now,
         updated_at: now,
     };

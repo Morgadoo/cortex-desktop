@@ -101,20 +101,30 @@ pub(crate) fn chat_repo_remove(app: AppHandle, repo_id: String) -> Result<(), St
 /// Creates a code task: its branch, its worktree in the app's own folder with its environment
 /// (`cortex.json`, copied files, ports), and its conversation, which gets the worktree as its
 /// Code folder. The page names only the repository and a title. When the user already approved
-/// the repository's commands, the setup starts in the task's terminal.
+/// the repository's commands, the setup starts in the task's terminal. `agent`, when given, is
+/// the external agent that runs the task (a model reference from `chat_task_agents`).
 #[tauri::command]
 pub(crate) async fn chat_task_create(
     app: AppHandle,
     state: State<'_, ChatState>,
     repo_id: String,
     title: String,
+    agent: Option<String>,
 ) -> Result<crate::chat::code::CodeTask, String> {
     let config = config_dir(&app)?;
     let worktrees = crate::settings::worktrees_dir(&app)?;
     let code_folders = crate::settings::code_folders(&app);
     let made = config.clone();
-    let task = tokio::task::spawn_blocking(move || {
-        crate::chat::code::create_task(&made, &worktrees, &code_folders, &repo_id, &title)
+    let task = tokio::task::spawn_blocking(move || match agent.as_deref() {
+        Some(agent) => crate::chat::code::create_task_run_by(
+            &made,
+            &worktrees,
+            &code_folders,
+            &repo_id,
+            &title,
+            agent,
+        ),
+        None => crate::chat::code::create_task(&made, &worktrees, &code_folders, &repo_id, &title),
     })
     .await
     .map_err(|e| e.to_string())?
@@ -138,6 +148,14 @@ pub(crate) async fn chat_task_create(
         }
     }
     Ok(crate::chat::code::load_task(&config, &task.id).unwrap_or(task))
+}
+
+/// The external agents a new task can be run by now: ACP agents, then agent programs on `PATH`.
+#[tauri::command]
+pub(crate) fn chat_task_agents(
+    app: AppHandle,
+) -> Result<Vec<crate::chat::providers::ModelView>, String> {
+    Ok(crate::chat::agent_process::available(&config_dir(&app)?))
 }
 
 /// A code task chat's environment for its header: configuration, approval, ports and the files

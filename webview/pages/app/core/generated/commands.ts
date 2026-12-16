@@ -281,6 +281,7 @@ export type Command =
   | 'chat_sync_now'
   | 'chat_sync_settings'
   | 'chat_take_link'
+  | 'chat_task_agents'
   | 'chat_task_approve'
   | 'chat_task_archive'
   | 'chat_task_calendar'

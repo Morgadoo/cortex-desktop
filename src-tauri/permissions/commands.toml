@@ -111,6 +111,7 @@ commands.allow = [
   "chat_save_file",
   "chat_set_checkpoint_settings",
   "chat_set_code_runs_allowed",
+  "chat_task_agents",
   "chat_task_approve",
   "chat_task_archive",
   "chat_task_command",
