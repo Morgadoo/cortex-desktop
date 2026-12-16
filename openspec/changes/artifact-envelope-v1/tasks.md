@@ -37,7 +37,7 @@
 
 ## 6. Checks
 
-- [ ] 6.1 Run the checks in CONTRIBUTING.md under "Before you push" and verify all pass: `npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri`: `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; then `python3 scripts/check-layers.py`, `python3 scripts/check-statics.py`, `python3 scripts/measure-plan.py --check`, `python3 scripts/generate-commands.py --check`; and `scripts/openspec.sh validate artifact-envelope-v1 --strict`
+- [x] 6.1 Run the checks in CONTRIBUTING.md under "Before you push" and verify all pass: `npm run typecheck && npm run lint && npm run build:webview && npm run check:i18n && npm test`; in `src-tauri`: `cargo fmt --all --check`, `cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings`, `cargo test --workspace --features cortex/test-utils`; then `python3 scripts/check-layers.py`, `python3 scripts/check-statics.py`, `python3 scripts/measure-plan.py --check`, `python3 scripts/generate-commands.py --check`; and `scripts/openspec.sh validate artifact-envelope-v1 --strict`
 
 ## Workflow follow-up
 
