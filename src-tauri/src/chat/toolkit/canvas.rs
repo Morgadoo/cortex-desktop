@@ -753,7 +753,7 @@ pub(crate) fn prompt(canvases: &[Canvas]) -> Option<String> {
         let content: String = if c.kind == "image" {
             "(image)".into()
         } else {
-            crate::support::text::clip(&without_data_urls(c.content()), PROMPT_CHARS)
+            crate::support::text::clip(without_data_urls(c.content()), PROMPT_CHARS)
         };
         out.push_str(&format!(
             "\n\n<canvas id=\"{}\" kind=\"{}\" title=\"{}\">\n{}\n</canvas>",
