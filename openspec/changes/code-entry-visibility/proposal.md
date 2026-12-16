@@ -15,6 +15,7 @@ R2.6 (`pillar-sidebar`) put the rule for the Código entry in one function, `cor
 - **One reading of the conditions.** A single helper builds the conditions from the stored preferences and the chat list, used by the sidebar and by Ctrl+K, so the two cannot disagree.
 - **Ctrl+K follows the pillars.** The palette's pillar actions are the pillars the sidebar shows: with Código hidden, Ctrl+K offers no Code action. The Code shortcut (Ctrl+Shift+3) still opens the pillar, as R2.6 specified.
 - **"I'm a programmer" in Settings.** A switch in Settings → Profile, at the advanced level, bound to the same stored preference as the welcome's switch; turning it on or off redraws the sidebar at once.
+- **Settings search in the interface language.** The settings search also matches the translated label and keywords, so "programador" finds "Sou programador".
 - No new strings: the switch reuses the welcome's label and description, already in five languages.
 
 ## Capabilities
@@ -26,10 +27,11 @@ None.
 ### Modified Capabilities
 
 - `shell/navigation`: the Code entry's condition names the three ways and where "I'm a programmer" is set; the command palette offers only the pillars the sidebar shows.
+- `settings/levels`: the search matches the interface language too.
 
 ## Impact
 
-- Webview: `core/pillars.ts` (and its test), `core/prefs.ts` (comment), `shell/nav.ts`, `shell/sidebar.ts`, `shell/search.ts`, `settings/profile.ts`.
+- Webview: `core/pillars.ts` (and its test), `core/prefs.ts` (comment), `shell/nav.ts`, `shell/sidebar.ts`, `shell/search.ts`, `settings/profile.ts`, `settings/schema.ts`.
 - Rust: one setting added to `src-tauri/src/settings/schema.rs`, and the generated `core/generated/settings.ts`.
 - No stored format, no migration, no network call. Linux, macOS and Windows alike.
 - The delta modifies `shell/navigation`, which `pillar-sidebar` adds: archive that change first.

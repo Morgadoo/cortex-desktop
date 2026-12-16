@@ -16,6 +16,7 @@
 - [x] 3.2 `settings/profile.ts`: its card, bound to `programmer`, calling `changed()`; `core/prefs.ts` comment updated (design D4)
 - [x] 3.3 `settings/schema.test.ts`: the declared default matches `programmer.get()` with nothing stored; the Rust schema tests still pass with fifteen basic settings
 - [x] 3.4 Run `node scripts/ui-strings.mjs` and `npm run check:i18n` (no new strings expected; translate any that appear in five languages)
+- [x] 3.5 `settings/schema.ts → searchSettings` also matches the translated label and keywords, with a test (design D4; added during the app check)
 
 ## 4. Verification in the app
 

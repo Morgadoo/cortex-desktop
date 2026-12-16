@@ -41,6 +41,8 @@ Archived sessions count (they still exist and are listed in Archived); deleting 
 
 A new setting `i-m-a-programmer` (label "I’m a programmer", keywords "programmer developer coding code repository git sidebar", a switch, default off) in Profile, after "Autocomplete as you type". Its card is a row with the welcome's description, bound to `programmer` in `core/prefs.ts`; changing it calls `changed()` so the sidebar redraws.
 
+The settings search matched only the English label and keywords, so a Portuguese user searching "programador" found nothing (found during the app check). `settings/schema.ts → searchSettings` now also matches the label and keywords as translated into the interface language (`core/i18n.ts → translate`, which the keyword translations in `src-tauri/i18n/*.json` already feed); the translator is a parameter so the test passes a fixed map. This modifies `settings/levels` ("The search finds settings at every level").
+
 Why advanced, although the canon names "sou programador" as a way for everyone: config.yaml's "simple by default" asks a new option to be advanced unless every user needs it, and most users never will. It stays reachable without the advanced switch: the settings search finds it at every level, and Profile's "Show advanced options for this section" shows it for the visit (settings/levels). The welcome already asks the question to every new user. Keeping it advanced also keeps the basic level at fifteen settings, so `settings/levels` and `settings/schema` need no change.
 
 The window keeps the preference in local storage (per device), as the welcome does; Rust declares only its schema entry. The TypeScript schema test checks the declared default against `programmer.get()` with nothing stored.

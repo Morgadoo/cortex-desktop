@@ -6,6 +6,7 @@
  */
 import type { SectionDef, SettingDef, SettingsSection } from '../core/generated/ipc';
 import { SETTINGS_SCHEMA, type SettingId } from '../core/generated/settings';
+import { translate } from '../core/i18n';
 
 export type { SettingId };
 
@@ -43,14 +44,15 @@ export function hasAdvanced(section: SettingsSection): boolean {
 }
 
 /**
- * The settings whose label and keywords hold every word typed, in schema order, at every level;
- * none for an empty query. The dialog marks the advanced ones while the switch is off.
+ * The settings whose label and keywords, in English or in the interface language, hold every
+ * word typed, in schema order, at every level; none for an empty query. The dialog marks the
+ * advanced ones while the switch is off.
  */
-export function searchSettings(query: string): Setting[] {
+export function searchSettings(query: string, translated: (text: string) => string | null = translate): Setting[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return SETTINGS.filter((s) => {
-    const text = `${s.label} ${s.keywords}`.toLowerCase();
+    const text = [s.label, s.keywords, translated(s.label), translated(s.keywords)].filter(Boolean).join(' ').toLowerCase();
     return words.every((w) => text.includes(w));
   });
 }
