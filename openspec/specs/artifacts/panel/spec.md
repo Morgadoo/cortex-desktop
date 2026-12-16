@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change artifact-panel-header. Update Purpose after archive.
+Defines the side panel every artifact opens in: one header for all types (title, type, version, View/Source, Export), and how the model's changes to an artifact are reviewed with Accept and Undo without losing history.
 
 ## Requirements
 
