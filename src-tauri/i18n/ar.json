@@ -3439,5 +3439,17 @@
  "Where it runs:": "أين يعمل:",
  "Where the built-in models run. Automatic takes a graphics card when there is one, integrated graphics only when the short test shows they are faster, and the processor otherwise.": "أين تعمل النماذج المدمجة. يختار «تلقائي» بطاقة الرسومات إن وُجدت، والرسومات المدمجة فقط عندما يُظهر الاختبار القصير أنها أسرع، والمعالج في غير ذلك.",
  "{0} threads": "{0, plural, zero {# خيط} one {خيط واحد} two {خيطان} few {# خيوط} many {# خيطًا} other {# خيط}}",
- "(chosen automatically)": "(اختير تلقائيًا)"
+ "(chosen automatically)": "(اختير تلقائيًا)",
+ "Added {0} feeds.": "{0, plural, zero {لم تُضف أي خلاصة.} one {أُضيفت خلاصة واحدة.} two {أُضيفت خلاصتان.} few {أُضيفت # خلاصات.} many {أُضيفت # خلاصة.} other {أُضيفت # خلاصة.}}",
+ "Added 1 feed.": "أُضيفت خلاصة واحدة.",
+ "Export OPML…": "تصدير OPML…",
+ "Feed address, e.g. https://github.com/owner/project/releases.atom": "عنوان الخلاصة، مثل https://github.com/owner/project/releases.atom",
+ "Feeds": "الخلاصات",
+ "Import OPML…": "استيراد OPML…",
+ "Mark items read once the assistant has read them": "وضع علامة «مقروء» على العناصر بعد أن يقرأها المساعد",
+ "Off: items are marked read only when you ask the assistant to.": "عند الإيقاف: لا توضع علامة «مقروء» على العناصر إلا عندما تطلب ذلك من المساعد.",
+ "Paste a feed address.": "الصق عنوان خلاصة.",
+ "Read feeds": "قرأ الخلاصات",
+ "Read the RSS and Atom feeds you subscribed to": "قراءة خلاصات RSS وAtom التي اشتركت فيها",
+ "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "خلاصات RSS وAtom التي يستطيع المساعد قراءتها وتلخيصها لك، في محادثة أو مهمة مجدولة. لا تُجلب الخلاصة إلا عند إضافتها وعندما يقرؤها المساعد."
 }

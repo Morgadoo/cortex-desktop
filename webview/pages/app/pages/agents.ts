@@ -34,6 +34,7 @@ const TOOL_CHOICES: { id: string; label: string }[] = [
   { id: 'browser_view', label: 'Real browser' },
   { id: 'browser_act', label: 'Use web pages' },
   { id: 'message_agent', label: 'Message agents' },
+  { id: 'feeds_read', label: 'Feeds' },
 ];
 
 /** Every agent under `id`, at every level. */

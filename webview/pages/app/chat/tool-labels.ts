@@ -46,6 +46,7 @@ const ACTIONS: Record<string, string> = {
   schedule_task: 'Scheduled a task',
   search_library: 'Searched your libraries',
   search_project: 'Searched the project',
+  feeds_read: 'Read feeds',
 };
 
 const BUILTIN_ICONS: Record<string, string> = {
@@ -74,6 +75,7 @@ const BUILTIN_ICONS: Record<string, string> = {
   make_animation: 'video',
   browser_view: 'globe',
   browser_act: 'globe',
+  feeds_read: 'globe',
 };
 
 /** What an approval card asks to allow. */
