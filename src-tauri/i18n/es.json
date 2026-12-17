@@ -3369,5 +3369,9 @@
  "Withdraw this decision?": "¿Retirar esta decisión?",
  "Withdrawn": "Retirada",
  "Another chat is still answering with a different model on this computer. Try again when it finishes.": "Otro chat sigue respondiendo con un modelo distinto en este ordenador. Vuelve a intentarlo cuando termine.",
- "The graphics card has no room for this model now, so it runs on the processor and answers more slowly.": "La tarjeta gráfica no tiene espacio para este modelo ahora, así que se ejecuta en el procesador y responde más despacio."
+ "The graphics card has no room for this model now, so it runs on the processor and answers more slowly.": "La tarjeta gráfica no tiene espacio para este modelo ahora, así que se ejecuta en el procesador y responde más despacio.",
+ "{0} is ready. Library and project searches now put the best passages first.": "{0} está listo. Las búsquedas en bibliotecas y proyectos ahora muestran primero los mejores pasajes.",
+ "Built-in (Harrier, multilingual)": "Integrado (Harrier, multilingüe)",
+ "Built-in (Qwen3 Reranker)": "Integrado (Qwen3 Reranker)",
+ "Reranking (search order)": "Reordenación (orden de búsqueda)"
 }
