@@ -3603,7 +3603,6 @@
  "container podman image fedora sandbox isolation code tasks commands shell": "container podman image fedora sandbox isolierung code-aufgaben befehle shell",
  "Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.": "Leer lassen, um das Image der Agenten-Werkbank zu verwenden, sobald es gebaut ist, sonst ein kleines Fedora-Image ohne Build-Werkzeuge. Gib ein anderes an, um Compiler oder andere Werkzeuge zu haben; es wird bei der ersten Verwendung heruntergeladen.",
  "{0}’s machine and everything in its home folder will be removed. The agent stays.": "Die Maschine von {0} und alles in ihrem Home-Ordner werden entfernt. Der Agent bleibt.",
- "A computer of its own: a desktop with a browser, in a container on this computer. The first one downloads about 1.4 GB.": "Ein eigener Computer: ein Desktop mit Browser, in einem Container auf diesem Computer. Die erste lädt etwa 1,4 GB herunter.",
  "Building": "Wird vorbereitet",
  "Create machine": "Maschine erstellen",
  "Destroy": "Zerstören",
@@ -3619,10 +3618,11 @@
  "Only two machines can run at once, and {0} are running. Stop one to start this one.": "Es können nur zwei Maschinen gleichzeitig laufen, und die von {0} laufen. Stoppe eine, um diese zu starten.",
  "Pages it opens can then send what it types to any site. Off by default.": "Seiten, die er öffnet, können dann alles, was er tippt, an jede Website senden. Standardmäßig aus.",
  "Preparing the machine’s image. The first time takes a few minutes.": "Das Abbild der Maschine wird vorbereitet. Beim ersten Mal dauert es einige Minuten.",
- "Running.": "Läuft.",
  "Start": "Starten",
  "Step {0} of {1}: {2}": "Schritt {0} von {1}: {2}",
  "Stopped": "Gestoppt",
- "Stopped. Its files stay until you destroy it.": "Gestoppt. Ihre Dateien bleiben, bis du sie zerstörst.",
- "Unavailable": "Nicht verfügbar"
+ "Unavailable": "Nicht verfügbar",
+ "A computer of its own: a desktop with a browser, in a container on this computer. The first time, it downloads about 1.4 GB.": "Ein eigener Computer: ein Desktop mit Browser, in einem Container auf diesem Computer. Beim ersten Mal werden etwa 1,4 GB heruntergeladen.",
+ "Its files stay until you destroy it.": "Ihre Dateien bleiben, bis du sie zerstörst.",
+ "Its desktop and browser are on.": "Ihr Desktop und ihr Browser laufen."
 }

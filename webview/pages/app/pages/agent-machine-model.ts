@@ -38,15 +38,15 @@ export function machineActions(state: MachineState): MachineAction[] {
 export function machineNote(state: MachineState): string {
   switch (state.state) {
     case 'none':
-      return 'A computer of its own: a desktop with a browser, in a container on this computer. The first one downloads about 1.4 GB.';
+      return 'A computer of its own: a desktop with a browser, in a container on this computer. The first time, it downloads about 1.4 GB.';
     case 'unavailable':
       return 'Machines need Podman on Linux. Set it up in Connections → Podman / Docker.';
     case 'building':
       return 'Preparing the machine’s image. The first time takes a few minutes.';
     case 'stopped':
-      return 'Stopped. Its files stay until you destroy it.';
+      return 'Its files stay until you destroy it.';
     case 'running':
-      return 'Running.';
+      return 'Its desktop and browser are on.';
     case 'error':
       return state.message;
   }
