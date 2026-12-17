@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import de from '../../../../src-tauri/i18n/de.json';
+import fr from '../../../../src-tauri/i18n/fr.json';
 import pt from '../../../../src-tauri/i18n/pt.json';
-import { daysAgo, greeting, nextRunLabel, timeLabel } from './clock';
+import { daysAgo, greeting, nextRunLabel, timeLabel, weeklyLabel } from './clock';
 import { load, translate } from './i18n';
 
 const at = (hour: number) => new Date(2026, 11, 16, hour, 0);
@@ -42,4 +44,31 @@ test('the next run in words: today, tomorrow, the weekday, then the date', () =>
   assert.equal(translate(nextRunLabel(tomorrow, now)), `Amanhã às ${t(tomorrow)}`);
   assert.equal(translate(nextRunLabel(monday, now)), `Segunda-feira às ${t(monday)}`);
   assert.equal(translate(nextRunLabel(today, now)), `Hoje às ${t(today)}`);
+});
+
+test('a weekly schedule in words: one day, the working week, every day, or the short names', () => {
+  assert.equal(weeklyLabel([0], '05:30'), 'Every Monday at 05:30');
+  assert.equal(weeklyLabel([6], '10:00'), 'Every Sunday at 10:00');
+  assert.equal(weeklyLabel([4, 0, 1, 2, 3], '08:00'), 'Every weekday at 08:00');
+  assert.equal(weeklyLabel([0, 1, 2, 3, 4, 5, 6], '08:00'), 'Every day at 08:00');
+  assert.equal(weeklyLabel([3, 0], '09:00'), 'Weekly on Mon, Thu at 09:00');
+});
+
+test('weekly schedules in Portuguese: the article, the plural and lower case', () => {
+  load(pt as Record<string, string>, 'pt');
+  assert.equal(translate(weeklyLabel([0], '05:30')), 'Todas as segundas-feiras às 05:30');
+  assert.equal(translate(weeklyLabel([4], '10:10')), 'Todas as sextas-feiras às 10:10');
+  assert.equal(translate(weeklyLabel([5], '10:00')), 'Todos os sábados às 10:00');
+  assert.equal(translate(weeklyLabel([6], '10:00')), 'Todos os domingos às 10:00');
+  assert.equal(translate(weeklyLabel([0, 1, 2, 3, 4], '08:00')), 'Todos os dias úteis às 08:00');
+  const shown = (t: string) => (translate(t) ?? t).toLocaleLowerCase('pt');
+  assert.equal(translate(weeklyLabel([0, 3], '09:00', shown)), 'Todas as semanas, seg, qui, às 09:00');
+});
+
+test('weekly schedules in French and German', () => {
+  load(fr as Record<string, string>, 'fr');
+  assert.equal(translate(weeklyLabel([0], '05:30')), 'Tous les lundis à 05:30');
+  assert.equal(translate(weeklyLabel([6], '10:00')), 'Tous les dimanches à 10:00');
+  load(de as Record<string, string>, 'de');
+  assert.equal(translate(weeklyLabel([0], '05:30')), 'Jeden Montag um 05:30');
 });

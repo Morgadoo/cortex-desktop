@@ -38,6 +38,33 @@ const WEEKDAY_AT: ((time: string) => string)[] = [
   (time) => `Saturday at ${time}`,
 ];
 
+/** "Every Monday at 09:00", one whole sentence per weekday (Monday first, as tasks count). */
+const EVERY_WEEKDAY: ((time: string) => string)[] = [
+  (time) => `Every Monday at ${time}`,
+  (time) => `Every Tuesday at ${time}`,
+  (time) => `Every Wednesday at ${time}`,
+  (time) => `Every Thursday at ${time}`,
+  (time) => `Every Friday at ${time}`,
+  (time) => `Every Saturday at ${time}`,
+  (time) => `Every Sunday at ${time}`,
+];
+
+const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/**
+ * A weekly schedule in words. `days` count from 0 (Monday). One day, the five working days and
+ * the whole week each have a sentence of their own, so every language can give the weekday its
+ * article and plural; other sets list the short names, each put in the interface language by
+ * `shown` (the translator's lookup) before the sentence is translated.
+ */
+export function weeklyLabel(days: number[], time: string, shown: (text: string) => string = (t) => t): string {
+  const set = [...new Set(days)].filter((d) => d >= 0 && d <= 6).sort();
+  if (set.length === 1) return EVERY_WEEKDAY[set[0]!]!(time);
+  if (set.length === 7) return `Every day at ${time}`;
+  if (set.join() === '0,1,2,3,4') return `Every weekday at ${time}`;
+  return `Weekly on ${set.map((d) => shown(SHORT_DAYS[d]!)).join(', ')} at ${time}`;
+}
+
 /**
  * A time still to come, in words (a task's next run): "Today at 18:00", "Tomorrow at 09:00", the
  * weekday within the coming week, else the day and month, each with the time.

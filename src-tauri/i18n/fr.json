@@ -706,7 +706,6 @@
  "Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.": "Chaque courte phrase prononcée près du microphone est envoyée à la reconnaissance vocale ci-dessus pour être vérifiée. Utilisez le moteur Intégré (ou votre propre serveur Whisper) pour la garder sur cet ordinateur.",
  "Every subject": "Tous les sujets",
  "Every year on {0} {1} at {2}": "Chaque année le {0} {1} à {2}",
- "Every {0} at {1}": "Chaque {0} à {1}",
  "Everything stays on this device. Conversations are saved as files in the app’s config folder; API keys are stored in the OS keychain.": "Tout reste sur cet appareil. Les conversations sont enregistrées sous forme de fichiers dans le dossier de configuration de l’application ; les clés API sont stockées dans le trousseau du système.",
  "Everything, larger or smaller. Ctrl+= and Ctrl+- step it, Ctrl+0 resets.": "Tout, en plus grand ou en plus petit. Ctrl+= et Ctrl+- ajustent la taille, Ctrl+0 la réinitialise.",
  "Example switch": "Exemple de bascule",
@@ -3837,5 +3836,14 @@
  "Your scheduled task finished.": "Ta tâche planifiée est terminée.",
  "Your scheduled task needs your approval to continue.": "Ta tâche planifiée a besoin de ton approbation pour continuer.",
  "Your scheduled task stopped: nobody approved its step in time.": "Ta tâche planifiée s’est arrêtée : personne n’a approuvé son étape à temps.",
- "This task is already running.": "Cette tâche est déjà en cours."
+ "This task is already running.": "Cette tâche est déjà en cours.",
+ "Every Monday at {0}": "Tous les lundis à {0}",
+ "Every Tuesday at {0}": "Tous les mardis à {0}",
+ "Every Wednesday at {0}": "Tous les mercredis à {0}",
+ "Every Thursday at {0}": "Tous les jeudis à {0}",
+ "Every Friday at {0}": "Tous les vendredis à {0}",
+ "Every Saturday at {0}": "Tous les samedis à {0}",
+ "Every Sunday at {0}": "Tous les dimanches à {0}",
+ "Every weekday at {0}": "Tous les jours ouvrables à {0}",
+ "Weekly on {0} at {1}": "Chaque semaine, {0}, à {1}"
 }

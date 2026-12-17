@@ -706,7 +706,6 @@
  "Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.": "تُرسَل كل عبارة قصيرة تُقال قرب الميكروفون إلى تحويل الكلام إلى نص أعلاه للتحقق منها. استخدم المحرك المدمج (أو خادم Whisper خاصًا بك) للإبقاء عليها على هذا الكمبيوتر.",
  "Every subject": "كل الموضوعات",
  "Every year on {0} {1} at {2}": "كل عام في {0} {1} الساعة {2}",
- "Every {0} at {1}": "كل {0} في {1}",
  "Everything stays on this device. Conversations are saved as files in the app’s config folder; API keys are stored in the OS keychain.": "كل شيء يبقى على هذا الجهاز. تُحفظ المحادثات كملفات في مجلد إعدادات التطبيق، وتُخزَّن مفاتيح API في سلسلة مفاتيح نظام التشغيل.",
  "Everything, larger or smaller. Ctrl+= and Ctrl+- step it, Ctrl+0 resets.": "كل شيء، أكبر أو أصغر. Ctrl+= و Ctrl+- للتكبير والتصغير، و Ctrl+0 لإعادة الضبط.",
  "Example switch": "مثال للتبديل",
@@ -3837,5 +3836,14 @@
  "Your scheduled task finished.": "انتهت مهمتك المجدولة.",
  "Your scheduled task needs your approval to continue.": "تحتاج مهمتك المجدولة إلى موافقتك للمتابعة.",
  "Your scheduled task stopped: nobody approved its step in time.": "توقفت مهمتك المجدولة: لم يوافق أحد على خطوتها في الوقت المحدد.",
- "This task is already running.": "هذه المهمة قيد التشغيل بالفعل."
+ "This task is already running.": "هذه المهمة قيد التشغيل بالفعل.",
+ "Every Monday at {0}": "كل يوم اثنين في {0}",
+ "Every Tuesday at {0}": "كل يوم ثلاثاء في {0}",
+ "Every Wednesday at {0}": "كل يوم أربعاء في {0}",
+ "Every Thursday at {0}": "كل يوم خميس في {0}",
+ "Every Friday at {0}": "كل يوم جمعة في {0}",
+ "Every Saturday at {0}": "كل يوم سبت في {0}",
+ "Every Sunday at {0}": "كل يوم أحد في {0}",
+ "Every weekday at {0}": "كل يوم عمل في {0}",
+ "Weekly on {0} at {1}": "أسبوعيًا، {0}، في {1}"
 }

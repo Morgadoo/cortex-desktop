@@ -706,7 +706,6 @@
  "Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.": "Cada frase curta dita perto do microfone é enviada para a conversão de voz em texto acima para ser verificada. Usa o motor Integrado (ou um servidor Whisper próprio) para a manter neste computador.",
  "Every subject": "Todos os assuntos",
  "Every year on {0} {1} at {2}": "Todos os anos, a {0} de {1} às {2}",
- "Every {0} at {1}": "Todos os {0} às {1}",
  "Everything stays on this device. Conversations are saved as files in the app’s config folder; API keys are stored in the OS keychain.": "Tudo fica neste dispositivo. As conversas são guardadas como ficheiros na pasta de configuração da aplicação; as chaves de API são guardadas no porta-chaves do sistema operativo.",
  "Everything, larger or smaller. Ctrl+= and Ctrl+- step it, Ctrl+0 resets.": "Tudo, maior ou menor. Ctrl+= e Ctrl+- ajustam, Ctrl+0 repõe.",
  "Example switch": "Interruptor de exemplo",
@@ -3837,5 +3836,14 @@
  "Your scheduled task finished.": "A tua tarefa agendada terminou.",
  "Your scheduled task needs your approval to continue.": "A tua tarefa agendada precisa da tua aprovação para continuar.",
  "Your scheduled task stopped: nobody approved its step in time.": "A tua tarefa agendada parou: ninguém aprovou o passo a tempo.",
- "This task is already running.": "Esta tarefa já está a correr."
+ "This task is already running.": "Esta tarefa já está a correr.",
+ "Every Monday at {0}": "Todas as segundas-feiras às {0}",
+ "Every Tuesday at {0}": "Todas as terças-feiras às {0}",
+ "Every Wednesday at {0}": "Todas as quartas-feiras às {0}",
+ "Every Thursday at {0}": "Todas as quintas-feiras às {0}",
+ "Every Friday at {0}": "Todas as sextas-feiras às {0}",
+ "Every Saturday at {0}": "Todos os sábados às {0}",
+ "Every Sunday at {0}": "Todos os domingos às {0}",
+ "Every weekday at {0}": "Todos os dias úteis às {0}",
+ "Weekly on {0} at {1}": "Todas as semanas, {0}, às {1}"
 }

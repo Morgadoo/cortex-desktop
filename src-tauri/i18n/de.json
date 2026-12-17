@@ -706,7 +706,6 @@
  "Every short phrase said near the microphone goes to the speech-to-text above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.": "Jede kurze Äußerung in der Nähe des Mikrofons wird zur Prüfung an die oben genannte Sprache-zu-Text-Funktion gesendet. Verwende die integrierte Engine (oder deinen eigenen Whisper-Server), damit sie auf diesem Computer bleibt.",
  "Every subject": "Alle Themen",
  "Every year on {0} {1} at {2}": "Jährlich am {0}. {1} um {2}",
- "Every {0} at {1}": "Alle {0} um {1}",
  "Everything stays on this device. Conversations are saved as files in the app’s config folder; API keys are stored in the OS keychain.": "Alles bleibt auf diesem Gerät. Unterhaltungen werden als Dateien im Konfigurationsordner der App gespeichert; API-Schlüssel liegen im Schlüsselbund des Betriebssystems.",
  "Everything, larger or smaller. Ctrl+= and Ctrl+- step it, Ctrl+0 resets.": "Alles größer oder kleiner. Strg+= und Strg+- ändern die Größe, Strg+0 setzt sie zurück.",
  "Example switch": "Beispielschalter",
@@ -3837,5 +3836,14 @@
  "Your scheduled task finished.": "Deine geplante Aufgabe ist fertig.",
  "Your scheduled task needs your approval to continue.": "Deine geplante Aufgabe braucht deine Freigabe, um weiterzumachen.",
  "Your scheduled task stopped: nobody approved its step in time.": "Deine geplante Aufgabe wurde beendet: Niemand hat ihren Schritt rechtzeitig freigegeben.",
- "This task is already running.": "Diese Aufgabe läuft bereits."
+ "This task is already running.": "Diese Aufgabe läuft bereits.",
+ "Every Monday at {0}": "Jeden Montag um {0}",
+ "Every Tuesday at {0}": "Jeden Dienstag um {0}",
+ "Every Wednesday at {0}": "Jeden Mittwoch um {0}",
+ "Every Thursday at {0}": "Jeden Donnerstag um {0}",
+ "Every Friday at {0}": "Jeden Freitag um {0}",
+ "Every Saturday at {0}": "Jeden Samstag um {0}",
+ "Every Sunday at {0}": "Jeden Sonntag um {0}",
+ "Every weekday at {0}": "Jeden Werktag um {0}",
+ "Weekly on {0} at {1}": "Wöchentlich, {0}, um {1}"
 }

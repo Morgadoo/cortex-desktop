@@ -4,7 +4,8 @@ import { DEFAULT_POLICY, runOptions } from './task-run-options';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { nextRunLabel, timeLabel } from '../core/clock';
+import { nextRunLabel, timeLabel, weeklyLabel } from '../core/clock';
+import { interfaceLanguage, translate } from '../core/i18n';
 import { navigate, state } from '../core/state';
 import { button, modalHeader } from '../ui/ui';
 import { choice, showAdvanced } from '../core/prefs';
@@ -535,8 +536,13 @@ const FREQUENCY_NAMES: Record<RepeatKind, string> = {
   newFeedItems: 'When a feed has new items',
 };
 
+/** A short weekday name in the interface language, lower case mid-sentence in Portuguese ("seg"). */
+function shortDay(name: string): string {
+  const shown = translate(name) ?? name;
+  return interfaceLanguage() === 'pt' ? shown.toLocaleLowerCase('pt') : shown;
+}
+
 function describe(f: Frequency): string {
-  const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   switch (f.kind) {
     case 'once':
       return `Once on ${f.date} at ${f.time}`;
@@ -545,7 +551,7 @@ function describe(f: Frequency): string {
     case 'hourly':
       return plural(f.every, { one: 'Hourly at minute {1}', other: 'Every {0} hours at minute {1}' }, f.minute);
     case 'weekly':
-      return `Every ${f.days.map((d) => names[d]).join(', ')} at ${f.time}`;
+      return weeklyLabel(f.days, f.time, shortDay);
     case 'monthly':
       return `Every month on day ${f.day} at ${f.time}`;
     case 'yearly':
