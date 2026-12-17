@@ -31,3 +31,8 @@
 
 - [x] 6.1 track.md and the plan row R6.7 in progress
 - [x] 6.2 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate agent-create-wizard --strict`; all pass
+
+## 7. Follow-up
+
+- [x] 7.1 Deleting an agent deletes its scheduled tasks, with a count in the confirmation and a checkbox to keep them; Rust and TypeScript tests
+- [x] 7.2 The draft and refine prompts ask for the interface language, European Portuguese with "tu" for pt; prompt tests

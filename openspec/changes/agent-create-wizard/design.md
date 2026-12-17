@@ -86,3 +86,9 @@ All the code is portable (Rust, the webview); nothing is platform-specific. The 
 ## App check (2026-12-17)
 
 Own Xvfb (:167), fresh home, private D-Bus with the mock keyring, Claude Haiku 5.5, interface in Portuguese. "Novo agente" → "um agente que lê os meus emails todas as manhãs e me resume" → step 2 showed Email ticked with "Ligar Email"; "Ligar Email" opened the email account dialog over the wizard and Escape came back to step 2 → step 3 had "Todos os dias" at 08:00 chosen and said Email was not connected yet → "Criar agente" saved "Resumo Matinal" (drafted by the model) with the Email tool and one daily task at 08:00. The agent's page showed "Chat", "Modelo da conversa" and the title without brackets; the form showed "Quando corre" with the task and "Avançado" folded. The agent and its task were then deleted.
+
+## Follow-up: deleting agents and the draft's language
+
+- Deleting an agent now deletes the scheduled tasks that run as it (`agents::delete(dir, id, keep_tasks)`), since the wizard creates them and they would otherwise run as a missing agent. The confirmation says how many go ("Também apaga a sua tarefa agendada.") and a "Manter as tarefas agendadas" checkbox keeps them (default: delete). The org tool's `remove` deletes them too.
+- The drafting and refining prompts name the interface language with `title_language`, the helper the title prompt uses; for pt they ask for European Portuguese addressing the user as "tu", never "você". `api.draftAgent` sends `uiLanguage`.
+- App check on Xvfb :167 with a fresh HOME: a pt description produced "Lê os teus emails… envia-te um resumo" and instructions in "tu"; the delete dialog showed the count and checkbox; after deleting, `chat/tasks.json` was `[]`. The HOME was deleted afterwards.
