@@ -238,8 +238,8 @@ impl LocalServer for SidecarServer<'_> {
     }
 }
 
-/// A server already set up: a local provider (Ollama, llama.cpp, LM Studio) or the candle
-/// endpoint. It chooses its own device.
+/// A server already set up: a local provider (Ollama, llama.cpp, LM Studio) or, with
+/// `local-models`, the candle endpoint. It chooses its own device.
 pub(crate) struct ConfiguredServer(pub ServerEndpoint);
 
 impl LocalServer for ConfiguredServer {
@@ -252,19 +252,33 @@ impl LocalServer for ConfiguredServer {
     }
 }
 
+/// candle's endpoint for built-in `model`, where no llama-server is on this computer.
+#[cfg(feature = "local-models")]
+async fn candle_server(model: &str) -> Result<ConfiguredServer, ChatError> {
+    let port = crate::chat::local_models::endpoint().await?;
+    Ok(ConfiguredServer(ServerEndpoint {
+        base_url: format!("http://127.0.0.1:{port}/v1"),
+        key: None,
+        model: model.to_string(),
+    }))
+}
+
+/// Without `local-models` a built-in model runs only on llama-server, which is not here.
+#[cfg(not(feature = "local-models"))]
+async fn candle_server(model: &str) -> Result<ConfiguredServer, ChatError> {
+    Err(super::super::server::only_on_llama_server(
+        model,
+        "no llama-server binary is on this computer",
+    ))
+}
+
 /// The server for the model `reference` (`vendor/model`), as a chat on it would reach it.
 async fn configured(config_dir: &Path, reference: &str) -> Result<ConfiguredServer, ChatError> {
     use crate::chat::providers;
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| ChatError::Invalid(format!("`{reference}` is not a model reference")))?;
     if vendor == crate::chat::local_models::VENDOR {
-        // candle's endpoint, where no llama-server is on this computer.
-        let port = crate::chat::local_models::endpoint().await?;
-        return Ok(ConfiguredServer(ServerEndpoint {
-            base_url: format!("http://127.0.0.1:{port}/v1"),
-            key: None,
-            model: model.to_string(),
-        }));
+        return candle_server(model).await;
     }
     let settings = providers::load(config_dir)
         .providers

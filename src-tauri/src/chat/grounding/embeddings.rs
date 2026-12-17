@@ -7,8 +7,9 @@
 //!
 //! The default model is built in (`base_url` = `builtin`): harrier-oss-v1-0.6b, multilingual,
 //! on a `llama-server` the app manages (R5.6, report 05 §9 phase 3); MiniLM, on candle, is the
-//! other built-in one. Any OpenAI-compatible `/embeddings` endpoint works too: OpenAI, Mistral,
-//! Ollama, LM Studio, llama.cpp, vLLM, LocalAI; its key lives in the keychain (`embeddings`).
+//! other built-in one, with the `local-models` feature only. Any OpenAI-compatible `/embeddings`
+//! endpoint works too: OpenAI, Mistral, Ollama, LM Studio, llama.cpp, vLLM, LocalAI; its key
+//! lives in the keychain (`embeddings`).
 //! Passage vectors are cached next to each document's text, keyed by model and checked against
 //! the index's model and width (`space.rs`), so documents are embedded once and widths never mix.
 //!
@@ -164,15 +165,7 @@ pub(in crate::chat) async fn embed_via(
         };
         openai_embed(&served.base_url, served.key, &settings.model, texts).await?
     } else if settings.base_url == BUILTIN {
-        let root = crate::chat::local_models::root()?;
-        let model = settings.model.clone();
-        tokio::task::spawn_blocking(move || {
-            crate::chat::local_models::embed_texts(&root, &model, &texts)
-        })
-        .await
-        .map_err(ChatError::internal)?
-        .map_err(String::from)
-        .map_err(ChatError::Invalid)?
+        candle_embed(&settings.model, texts).await?
     } else {
         openai_embed(&settings.base_url, key().await?, &settings.model, texts).await?
     };
@@ -184,6 +177,29 @@ pub(in crate::chat) async fn embed_via(
     }
     space::width(&vectors)?;
     Ok(vectors)
+}
+
+/// Vectors from a built-in model on candle (MiniLM), compiled only with `local-models`.
+#[cfg(feature = "local-models")]
+async fn candle_embed(model: &str, texts: Vec<String>) -> Result<Vec<Vec<f32>>, ChatError> {
+    let root = crate::chat::local_models::root()?;
+    let model = model.to_string();
+    tokio::task::spawn_blocking(move || {
+        crate::chat::local_models::embed_texts(&root, &model, &texts)
+    })
+    .await
+    .map_err(ChatError::internal)?
+    .map_err(String::from)
+    .map_err(ChatError::Invalid)
+}
+
+/// Without `local-models` no built-in model runs on candle (R8.7): search falls back to words.
+#[cfg(not(feature = "local-models"))]
+async fn candle_embed(model: &str, _texts: Vec<String>) -> Result<Vec<Vec<f32>>, ChatError> {
+    let name = crate::chat::local_models::entry(model).map_or(model, |e| e.name);
+    Err(ChatError::Invalid(format!(
+        "{name} is not part of this build; choose harrier or another embedding model in Settings."
+    )))
 }
 
 /// The vector of a search query: harrier's get its retrieval instruction.
@@ -715,6 +731,7 @@ mod tests {
     /// With a Qdrant server at `CORTEX_TEST_QDRANT` (e.g. http://localhost:6333) and the built-in
     /// MiniLM downloaded under `CORTEX_TEST_MODELS`: libraries are embedded on this computer,
     /// stored in Qdrant, found by meaning, and removed documents leave Qdrant too.
+    #[cfg(feature = "local-models")]
     #[tokio::test]
     #[ignore]
     async fn a_qdrant_server_stores_and_finds_passages() {

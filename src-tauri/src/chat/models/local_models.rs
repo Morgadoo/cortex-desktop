@@ -7,23 +7,23 @@
 //!   Qwen3.5, Gemma 4, MiniCPM5, Qwen3.6) and older ones (Qwen 2.5, Qwen 3, SmolLM2), all under
 //!   free licences. They appear in the model picker as `local/<id>` and run on llama.cpp's
 //!   `llama-server`, a process the app manages (`sidecar.rs`, binary from `runtime.rs`), with
-//!   tools and the context of this computer's tier. Where that binary cannot be had, candle serves
-//!   the older ones through a small OpenAI-compatible endpoint on 127.0.0.1 (`server.rs`),
-//!   without tools; the profile models, which candle cannot load, are then not offered.
+//!   tools and the context of this computer's tier. Where that binary cannot be had, a build with
+//!   the `local-models` feature runs the older ones on candle (`candle_chat/`), without tools; the
+//!   default build then offers no built-in chat model (R8.7: candle only for Whisper).
 //! - Retrieval (R5.6): harrier-oss-v1-0.6b turns text into vectors and Qwen3-Reranker-0.6B orders
-//!   search results, each on a `llama-server` of its own, on the processor. MiniLM stays on candle.
-//! - Speech: Whisper (tiny to large-v3-turbo) as the "Built-in" speech-to-text engine, for the
-//!   composer's microphone and for dictation anywhere.
+//!   search results, each on a `llama-server` of its own, on the processor. MiniLM, on candle,
+//!   exists only with `local-models`.
+//! - Speech: Whisper (tiny to large-v3-turbo) on candle, in every build, as the "Built-in"
+//!   speech-to-text engine, for the composer's microphone and for dictation anywhere.
 
 use crate::chat::error::ChatError;
 use crate::chat::profiles::Profile;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 
 use candle_core::{Device, Tensor};
 use serde::Serialize;
-use serde_json::{json, Value};
 
 pub const VENDOR: &str = "local";
 
@@ -83,28 +83,32 @@ pub fn entry(id: &str) -> Option<&'static Entry> {
 
 /// Whether the model can be downloaded now.
 pub(crate) fn offered(id: &str) -> bool {
-    CATALOG.iter().any(|e| e.id == id)
+    CATALOG.iter().any(|e| e.id == id && built(e))
+}
+
+/// Whether this build runs candle's chat engine and MiniLM: the `local-models` feature (R8.7).
+pub(crate) const CANDLE_CHAT: bool = cfg!(feature = "local-models");
+
+/// Whether this build can run the model at all: a candle-only embedder (MiniLM) needs
+/// `local-models`; everything else runs on `llama-server`, or is Whisper, in every build.
+pub(crate) fn built(e: &Entry) -> bool {
+    CANDLE_CHAT || e.kind != Kind::Embedding || served_retrieval(e)
 }
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 
-/// What the built-in models have running: downloads, the loaded weights, the requests waiting
-/// for them, and the embedder and speech model once loaded.
+/// What the built-in models have running: downloads, the servers, the speech model once loaded,
+/// and with `local-models` candle's chat engine and embedder.
 #[derive(Default)]
 struct LocalModels {
     /// Models being downloaded, and those asked to stop.
     downloads: Mutex<Vec<String>>,
     cancelled: Mutex<Vec<String>>,
+    #[cfg(feature = "local-models")]
     embedder: Mutex<Option<embedding::Embedder>>,
-    /// The chat model in memory; fair, so requests take turns in arrival order.
-    loaded: parking_lot::FairMutex<Option<generation::Loaded>>,
-    /// Requests waiting for the runtime's thread, and the signal that one arrived.
-    pending: (
-        Mutex<std::collections::VecDeque<generation::Job>>,
-        std::sync::Condvar,
-    ),
-    /// Requests waiting for or using the processor.
-    queued: std::sync::atomic::AtomicUsize,
+    /// Candle's chat engine, where `llama-server` cannot be had.
+    #[cfg(feature = "local-models")]
+    candle: candle_chat::CandleChat,
     speech: Mutex<Option<speech::Speech>>,
     /// The `llama-server` the chat models run on, when this computer has its binary.
     sidecar: sidecar::Sidecar,
@@ -154,10 +158,11 @@ pub(crate) fn installed_for(root: &Path, id: &str, vision: bool) -> bool {
     installed(root, id) && (!vision || root.join(id).join("mmproj.gguf").is_file())
 }
 
-/// Whether a downloaded chat model can be offered: candle runs the older ones, but a model only
-/// `llama-server` runs needs that server here (R5.2 D8: candle is never its fallback).
+/// Whether a downloaded chat model can be offered: with `local-models` candle runs the older ones,
+/// but a model only `llama-server` runs needs that server here (R5.2 D8: candle is never its
+/// fallback); without the feature every chat model needs it (R8.7).
 pub(crate) fn chat_ready(e: &Entry, served: bool) -> bool {
-    e.kind == Kind::Chat && (served || e.llama.is_none())
+    e.kind == Kind::Chat && (served || CANDLE_CHAT && e.llama.is_none())
 }
 
 /// The chat server's context on this computer: its tier's (R5.4), from the stored detection.
@@ -180,7 +185,7 @@ pub struct View {
 /// The models offered, then the retired ones still on this computer.
 pub fn list(root: &Path) -> Vec<View> {
     known()
-        .filter(|e| offered(e.id) || installed(root, e.id))
+        .filter(|e| built(e) && (offered(e.id) || installed(root, e.id)))
         .map(|e| View {
             id: e.id.into(),
             name: e.name.into(),
@@ -196,7 +201,8 @@ pub fn list(root: &Path) -> Vec<View> {
 }
 
 /// The chat models downloaded, for the model picker. On `llama-server` they take tools and the
-/// tier's context; on candle, neither, and the models only `llama-server` runs are left out.
+/// tier's context; on candle (`local-models`), neither, and the models only `llama-server` runs
+/// are left out. Without the feature and the server, none.
 pub(in crate::chat) fn models(root: &Path) -> Vec<crate::chat::providers::ModelView> {
     let served = runtime::locate(root).is_some();
     let context = chat_context(root);
@@ -210,13 +216,26 @@ pub(in crate::chat) fn models(root: &Path) -> Vec<crate::chat::providers::ModelV
             name: e.name.into(),
             reasoning: false,
             tools: served,
-            context_window: Some(if served { context } else { CONTEXT as u32 }),
+            context_window: Some(if served { context } else { candle_context() }),
         })
         .collect()
 }
 
+/// The context of a chat model on candle.
+#[cfg(feature = "local-models")]
+fn candle_context() -> u32 {
+    candle_chat::CONTEXT as u32
+}
+
+/// Without `local-models` no chat model runs on candle, so `models` never asks.
+#[cfg(not(feature = "local-models"))]
+fn candle_context() -> u32 {
+    0
+}
+
 /// Whether the built-in chat models run on `llama-server` here (its binary is on this computer),
 /// so they get the chat's tools and full prompt; on candle they get a short brief and none.
+#[cfg(feature = "local-models")]
 pub(crate) fn on_llama_server() -> bool {
     root().is_ok_and(|r| runtime::locate(&r).is_some())
 }
@@ -297,22 +316,28 @@ pub(crate) fn turn_hold(model_id: Option<&str>) -> Option<gpu::Hold> {
     LOCAL_MODELS.gpu.hold(gpu::Owner::Chat, model_id?)
 }
 
+#[cfg(feature = "local-models")]
+mod candle_chat;
 mod catalog;
 pub(crate) mod device;
 mod downloads;
+#[cfg(feature = "local-models")]
 mod embedding;
-mod generation;
 pub(crate) mod gpu;
 mod runtime;
 mod server;
 mod sidecar;
 mod speech;
+#[cfg(feature = "local-models")]
+pub(in crate::chat) use candle_chat::brief;
+#[cfg(feature = "local-models")]
+pub(in crate::chat::models) use candle_chat::endpoint;
 pub use catalog::{Entry, ModelFile, CATALOG};
 pub(crate) use catalog::{HARRIER, QWEN3_RERANKER};
 pub(crate) use downloads::*;
+#[cfg(feature = "local-models")]
 pub(in crate::chat) use embedding::*;
-pub use generation::*;
-pub use server::*;
+pub(in crate::chat::models) use server::*;
 pub(in crate::chat) use speech::*;
 
 #[cfg(test)]
