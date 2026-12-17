@@ -5,8 +5,9 @@
 //! head's source file (a short excerpt for the card and the search). An artifact made in a code
 //! task's chat carries the task and its repository (R3.11), named from the Código pillar's own
 //! files, so the card can say "Task X · repo" and the gallery can filter by them; one imported
-//! from a file (R4.7) carries the file's name. Internal types (skills,
-//! memories…) belong to their own Library tabs and are not listed. Only the gallery's Delete,
+//! from a file (R4.7) carries the file's name. Internal types (memories…) belong to their own
+//! Library tabs and are not listed; skills are (R8.25), for the window's Skills filter only, with
+//! the file or link they were imported from, and are deleted from Competências, not here. Only the gallery's Delete,
 //! after the person confirms it, reaches [`delete`]; no tool of the model does.
 //!
 //! The cards' miniatures (`gallery-previews`) are drawn by the window from [`preview_sources`]:
@@ -146,6 +147,12 @@ fn listed(artifact_type: ArtifactType) -> bool {
     artifact_type.group() == TypeGroup::User
 }
 
+/// Whether the gallery reads an artifact of this type: the ones it lists, and skills, which the
+/// window shows only under its Skills filter (R8.25, design D4 of `skills-manifest`).
+fn shown(artifact_type: ArtifactType) -> bool {
+    listed(artifact_type) || artifact_type == ArtifactType::Skill
+}
+
 /// Types whose source is text worth an excerpt. An app's source is HTML, which says little.
 fn has_excerpt(artifact_type: ArtifactType) -> bool {
     matches!(
@@ -157,6 +164,7 @@ fn has_excerpt(artifact_type: ArtifactType) -> bool {
             | ArtifactType::Code
             | ArtifactType::Page
             | ArtifactType::Data
+            | ArtifactType::Skill
     )
 }
 
@@ -226,15 +234,20 @@ fn excerpt(store: &ArtifactStore, envelope: &Envelope) -> String {
     }
 }
 
-/// The file an artifact was imported from, by the name its provenance keeps (`upload:<name>`).
+/// The file an artifact was imported from, by the name its provenance keeps (`upload:<name>`);
+/// for a skill, also the link it was imported from (R8.25).
 fn imported_from(envelope: &Envelope) -> Option<String> {
+    let skill = envelope.artifact_type == ArtifactType::Skill;
     envelope
         .provenance
         .sources
         .iter()
         .flatten()
-        .filter(|s| s.kind == cortex_artifacts::SourceKind::File)
-        .find_map(|s| s.reference.strip_prefix("upload:"))
+        .find_map(|s| match s.kind {
+            cortex_artifacts::SourceKind::File => s.reference.strip_prefix("upload:"),
+            cortex_artifacts::SourceKind::Web if skill => Some(s.reference.as_str()),
+            _ => None,
+        })
         .map(String::from)
 }
 
@@ -279,13 +292,22 @@ fn item(
 
 /// Every artifact a person makes, newest change first.
 pub(crate) fn list(config_dir: &Path) -> Vec<GalleryItem> {
+    list_where(config_dir, listed)
+}
+
+/// [`list`] with the skills too, for the gallery's Skills filter (R8.25).
+pub(crate) fn list_with_skills(config_dir: &Path) -> Vec<GalleryItem> {
+    list_where(config_dir, shown)
+}
+
+fn list_where(config_dir: &Path, keep: fn(ArtifactType) -> bool) -> Vec<GalleryItem> {
     let store = ArtifactStore::local(config_dir);
     let tasks = Tasks::read(config_dir);
     let opened = store.opened();
     let mut out: Vec<GalleryItem> = store
         .list()
         .iter()
-        .filter(|e| listed(e.artifact_type))
+        .filter(|e| keep(e.artifact_type))
         .map(|e| item(&store, &tasks, &opened, e))
         .collect();
     out.sort_by(|a, b| {
@@ -390,7 +412,7 @@ pub(crate) fn preview_sources(config_dir: &Path, ids: &[String]) -> Vec<PreviewS
         .take(PREVIEWS_PER_CALL)
         .filter_map(|id| {
             let uuid: Uuid7 = id.parse().ok()?;
-            let envelope = store.load(&uuid).ok().filter(|e| listed(e.artifact_type))?;
+            let envelope = store.load(&uuid).ok().filter(|e| shown(e.artifact_type))?;
             Some(preview_source(&store, &envelope))
         })
         .collect()
@@ -410,7 +432,7 @@ fn no_artifact(id: &str) -> ChatError {
 }
 
 /// Deletes artifact `id`, every version and the content no other artifact uses, after the
-/// person confirmed it in the gallery. Internal types are not deleted from here. A plain-text
+/// person confirmed it in the gallery. Internal types, skills too, are not deleted from here. A plain-text
 /// copy in its project's folder (R4.6) stays: Cortex does not delete the person's files.
 /// Sets which models may read artifact `id` (R5.10), from its menu in the panel or the gallery.
 /// The manifest changes; the versions do not.
@@ -422,7 +444,7 @@ pub(crate) fn set_classification(
     let uuid: Uuid7 = id.parse().map_err(|_| no_artifact(id))?;
     let store = ArtifactStore::local(config_dir);
     match store.load(&uuid) {
-        Ok(e) if listed(e.artifact_type) => {}
+        Ok(e) if shown(e.artifact_type) => {}
         Ok(_) | Err(StoreError::NotFound { .. }) => return Err(no_artifact(id)),
         Err(e) => return Err(e.into()),
     }
@@ -684,5 +706,40 @@ mod tests {
         eprintln!("100 artifacts listed in {listed:?}; 12 miniature sources in {screen:?}");
         // Generous bounds for a loaded CI machine; on a desktop both are a few milliseconds.
         assert!(listed.as_millis() < 3000 && screen.as_millis() < 1000);
+    }
+
+    #[test]
+    fn skills_are_listed_with_their_origin_and_deleted_only_from_their_tab() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let link = "https://example.com/skills/report/SKILL.md";
+        crate::chat::skills::save_from(
+            d,
+            "weekly-report",
+            "Use when writing the weekly report.",
+            "Gather the numbers, then write.",
+            &crate::chat::skills::SkillSource::Link(link.into()),
+        )
+        .unwrap();
+        assert!(list(d).is_empty(), "the other views do not list skills");
+        let items = list_with_skills(d);
+        let skill = items
+            .iter()
+            .find(|i| i.artifact_type == ArtifactType::Skill)
+            .expect("the skill is listed for the Skills filter");
+        assert_eq!(skill.title, "weekly-report");
+        assert_eq!(skill.imported.as_deref(), Some(link));
+        assert!(
+            skill.excerpt.contains("Gather the numbers"),
+            "{}",
+            skill.excerpt
+        );
+        set_classification(d, &skill.id, cortex_artifacts::Classification::Confidential).unwrap();
+        assert_eq!(
+            crate::chat::skill_manifest::classification(d, "weekly-report"),
+            cortex_artifacts::Classification::Confidential
+        );
+        assert!(delete(d, &skill.id).is_err());
+        assert_eq!(list_with_skills(d).len(), 1);
     }
 }

@@ -1562,6 +1562,24 @@ origin: 'user' | 'builtin', enabled: boolean,
 files: Array<string>, };
 
 /**
+ * Who made a skill, as Competências says it.
+ */
+export type SkillMaker = "you" | "assistant" | "imported";
+
+/**
+ * Where a skill came from, for its editor.
+ */
+export type SkillOrigin = { artifactId: string, by: SkillMaker, 
+/**
+ * The chat the assistant saved it in.
+ */
+chatId: string | null, 
+/**
+ * The file name or link it was imported from.
+ */
+imported: string | null, classification: Classification, };
+
+/**
  * One slice of the context window.
  */
 export type Slice = { label: string, tokens: number, };

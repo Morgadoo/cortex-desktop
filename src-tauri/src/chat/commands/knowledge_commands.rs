@@ -392,6 +392,18 @@ pub fn chat_save_skill(
     Ok(crate::chat::skills::list(&dir))
 }
 
+/// Where skill `name` came from, for its editor (R8.25); `None` when it has no artifact yet.
+#[tauri::command]
+pub fn chat_skill_origin(
+    app: AppHandle,
+    name: String,
+) -> Result<Option<crate::chat::skill_manifest::SkillOrigin>, String> {
+    Ok(crate::chat::skill_manifest::origin(
+        &config_dir(&app)?,
+        &name,
+    ))
+}
+
 #[tauri::command]
 pub fn chat_delete_skill(
     app: AppHandle,

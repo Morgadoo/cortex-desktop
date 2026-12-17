@@ -3572,5 +3572,10 @@
  "Prepare the user for meetings. Read upcoming events with calendar_events, look up attendees with find_contact and earlier chats with search_chats, and research companies with web_search. Write a short brief per meeting: who, why, open questions, and three things to say. Cite sources.": "تحضّر المستخدم للاجتماعات. اقرأ الأحداث القادمة باستخدام calendar_events، وابحث عن الحاضرين باستخدام find_contact وعن المحادثات السابقة باستخدام search_chats، وابحث عن الشركات باستخدام web_search. اكتب موجزًا قصيرًا لكل اجتماع: من، ولماذا، والأسئلة المفتوحة، وثلاثة أمور تقولها. اذكر المصادر.",
  "It also deletes its {0} scheduled tasks.": "{0, plural, zero {لا توجد مهام مجدولة لحذفها.} one {سيحذف أيضًا مهمته المجدولة.} two {سيحذف أيضًا مهمتيه المجدولتين.} few {سيحذف أيضًا # مهام مجدولة.} many {سيحذف أيضًا # مهمة مجدولة.} other {سيحذف أيضًا # مهمة مجدولة.}}",
  "It also deletes its scheduled task.": "سيحذف أيضًا مهمته المجدولة.",
- "Keep its scheduled tasks": "الإبقاء على مهامه المجدولة"
+ "Keep its scheduled tasks": "الإبقاء على مهامه المجدولة",
+ "Edit in Skills": "تحرير في المهارات",
+ "Saved by the assistant in a deleted chat": "حفظها المساعد في محادثة محذوفة",
+ "Saved by the assistant in the chat {0}": "حفظها المساعد في المحادثة {0}",
+ "Skill": "مهارة",
+ "This skill is no longer in Skills.": "لم تعد هذه المهارة موجودة في المهارات."
 }

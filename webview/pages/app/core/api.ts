@@ -36,6 +36,7 @@ import type {
   ProviderView,
   SearchHit,
   Skill,
+  SkillOrigin,
   Speed,
   StorageHealth,
   Task,
@@ -70,6 +71,7 @@ export type {
   ProviderSettings,
   SearchHit,
   Skill,
+  SkillOrigin,
   Speed,
   StorageHealth,
   Task,
@@ -215,6 +217,7 @@ export const api = {
   skills: () => call<Skill[]>('chat_list_skills'),
   saveSkill: (name: string, description: string, body: string) => call<Skill[]>('chat_save_skill', { name, description, body }),
   deleteSkill: (name: string) => call<Skill[]>('chat_delete_skill', { name }),
+  skillOrigin: (name: string) => call<SkillOrigin | null>('chat_skill_origin', { name }),
   setSkillEnabled: (name: string, enabled: boolean) => call<Skill[]>('chat_set_skill_enabled', { name, enabled }),
   importSkill: () => call<string | null>('chat_import_skill'),
 
