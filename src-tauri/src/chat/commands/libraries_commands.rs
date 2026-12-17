@@ -285,12 +285,6 @@ pub async fn chat_add_web_page(
         .map_err(String::from)
 }
 
-/// The image names of an installed emoji pack (code points joined by hyphens).
-#[tauri::command]
-pub fn chat_emoji_index(app: AppHandle, style: String) -> Result<Vec<String>, String> {
-    Ok(crate::chat::emoji_pack::index(&emoji_root(&app)?, &style))
-}
-
 /// Every file and image sent in a chat, newest first.
 #[tauri::command]
 pub async fn chat_uploads(app: AppHandle) -> Result<Vec<crate::chat::uploads::Upload>, String> {

@@ -28,4 +28,11 @@
 @media (max-width:700px){.builder:has(.builder-preview:not(:empty)){grid-template-columns:1fr}}
 .designer-log:empty{display:none}
 .hook-text .badge{margin-left:6px}
-
+.member-order{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;border-radius:8px;background:var(--accent);color:var(--accent-contrast);font-size:var(--fs-2xs);font-weight:var(--fw-bold)}
+.routing-row{margin:0 0 14px;padding:10px 14px;border:1px solid var(--border);border-radius:10px}
+.upload-list{display:flex;flex-direction:column;gap:2px;max-height:340px;overflow:auto;margin-top:8px;overflow-x:hidden}
+.upload-row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px}
+.upload-row:hover{background:var(--bg-hover)}
+.upload-name{font-weight:var(--fw-semibold);font-size:var(--fs-sm);word-break:break-all}
+.bubble-file.searched{display:flex;align-items:center;gap:6px;padding:6px 10px}
+.setting-row select.select-sm{max-width:300px}

@@ -95,8 +95,6 @@ const RESPONSES = {
     defaultModel: 'openai/gpt-x',
   },
   chat_get_instructions: { tone: '', custom: '', name: 'Alex Doe' },
-  chat_emoji_status: { state: 'missing' },
-  chat_emoji_install: { state: 'failed' },
   chat_take_link: null,
 };
 

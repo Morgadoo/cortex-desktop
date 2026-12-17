@@ -59,7 +59,7 @@ pub use integrations::{api_server, discord, links, platform, share, slack, teleg
 pub mod cli;
 pub use cli::{config_cli, headless, terminal_chat};
 pub mod ui;
-pub use ui::{emoji_pack, ui_language};
+pub use ui::ui_language;
 pub mod turn;
 use turn::deferred;
 use turn::scope;

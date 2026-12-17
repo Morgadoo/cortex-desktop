@@ -323,11 +323,6 @@ pub struct LibraryConnector {
     mirrored: bool,
 }
 
-fn emoji_root(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    use tauri::Manager as _;
-    app.path().app_local_data_dir().map_err(|e| e.to_string())
-}
-
 /// A workspace file's real path, checked to be inside that chat's workspace.
 fn workspace_file(
     app: &AppHandle,

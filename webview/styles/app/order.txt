@@ -56,7 +56,6 @@ chat/smooth-streaming-new.css
 pages/documents-favourite-star.css
 canvas/formatting-toolbar-markdown.css
 pages/supporting-files-skill.css
-theme/fluent-emoji-character.css
 pages/agent-s-setup.css
 theme/right-left-languages.css
 pages/outputs-chat-resources.css
@@ -64,7 +63,6 @@ theme/translucent-top-bar.css
 chat/question-pinned-while.css
 ui/frosted-panels-see.css
 chat/branch-s-pull.css
-voice/webgl-glass-orb.css
 pages/agents-organization-org.css
 pages/welcome.css
 canvas/presentation.css
