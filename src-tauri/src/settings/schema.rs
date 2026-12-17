@@ -458,6 +458,26 @@ const SETTINGS: &[SettingDef] = &[
             default: Some("internal"),
         },
     ),
+    // R6.10, decision B13: an app with both the model and a Ligação can pass text a Ligação
+    // returned to the model (prompt injection), so the two together are off unless chosen.
+    setting(
+        "apps-model-with-ligacoes",
+        Some(Privacy),
+        Advanced,
+        "Apps may use the model and tools together",
+        "apps mini app model connections ligações mcp prompt injection advanced both together",
+        Switch { default: false },
+    ),
+    // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
+    // outside content, as the model's calls do, unless the person extends "Always allow" to it.
+    setting(
+        "always-allow-live-panels",
+        Some(Privacy),
+        Advanced,
+        "“Always allow” also covers live panels",
+        "always allow live panel mini app interface refresh ask approval untrusted advanced",
+        Switch { default: false },
+    ),
     setting(
         "storage-and-backups",
         Some(Privacy),
@@ -821,6 +841,14 @@ mod tests {
         let (low, high) = crate::chat::code::MAX_RUNNING_RANGE;
         assert!(
             matches!(find("code-tasks-at-once").value, Number { default, min, max } if default == tasks.max_running && (min, max) == (low, high))
+        );
+        // R6.10 (B13): the model and tools together stay off for an app until chosen.
+        let privacy = crate::chat::privacy::PrivacySettings::default();
+        assert!(
+            matches!(find("apps-model-with-ligacoes").value, Switch { default } if default == privacy.apps_model_with_connections && !default)
+        );
+        assert!(
+            matches!(find("always-allow-live-panels").value, Switch { default } if default == privacy.always_allow_live_panels && !default)
         );
         let diagnostics = crate::reporting::DiagnosticsPrefs::default();
         assert!(

@@ -36,6 +36,7 @@ pub(super) fn tool_definition(tool: rmcp::model::Tool, catalog: bool) -> ToolDef
         open_world: tool.annotations.as_ref().and_then(|a| a.open_world_hint),
         name: tool.name.to_string(),
         description: tool.description.map(|d| d.to_string()).unwrap_or_default(),
+        ui: super::ui::tool_ui(tool.meta.as_ref()),
     };
     vet(definition, catalog)
 }

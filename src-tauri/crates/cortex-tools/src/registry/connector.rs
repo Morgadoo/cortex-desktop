@@ -61,6 +61,43 @@ pub struct ToolDefinition {
     pub open_world: Option<bool>,
     #[serde(default)]
     pub policy: ToolPolicy,
+    /// The tool's interface and who may call it (MCP Apps' `_meta.ui`); none for most tools.
+    /// Not part of [`fingerprint`](Self::fingerprint): an approval is about what the tool does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<ToolUi>,
+}
+
+/// What an MCP Apps server says about a tool's interface (`_meta.ui`): the `ui://` resource
+/// shown with its result, and who may call it. The extension's default is both the model and
+/// the server's own interface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolUi {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_uri: Option<String>,
+    /// Offered to the model (`visibility` has `model`).
+    pub model: bool,
+    /// Callable by the server's interface or a mini app (`visibility` has `app`).
+    pub app: bool,
+}
+
+impl ToolDefinition {
+    /// Whether the model is offered this tool: every tool, unless its server keeps it for its
+    /// own interface (`visibility: ["app"]`).
+    pub fn offered_to_model(&self) -> bool {
+        self.ui.as_ref().is_none_or(|ui| ui.model)
+    }
+
+    /// Whether an interface may call this tool: every tool, unless its server keeps it for the
+    /// model (`visibility: ["model"]`).
+    pub fn callable_by_app(&self) -> bool {
+        self.ui.as_ref().is_none_or(|ui| ui.app)
+    }
+
+    /// The `ui://` resource shown with this tool's result, if it has one.
+    pub fn ui_resource(&self) -> Option<&str> {
+        self.ui.as_ref().and_then(|ui| ui.resource_uri.as_deref())
+    }
 }
 
 impl ToolDefinition {
@@ -241,6 +278,15 @@ pub trait Connector: Send + Sync {
     async fn read_resource(&self, uri: &str) -> Result<String, ToolError> {
         Err(ToolError::ExecutionFailed(format!(
             "{} offers no documents ({uri})",
+            self.id()
+        )))
+    }
+
+    /// The HTML of an interface one of this connector's own tools names (MCP Apps' `ui://`
+    /// resource). Only MCP servers have interfaces.
+    async fn ui_resource(&self, uri: &str) -> Result<String, ToolError> {
+        Err(ToolError::ExecutionFailed(format!(
+            "{} has no interface at {uri}",
             self.id()
         )))
     }

@@ -112,7 +112,8 @@ pub(in crate::chat::turn) fn available(
             continue;
         }
         for tool in manifest.tools {
-            if tool.policy == ToolPolicy::Disable {
+            // A tool its MCP server keeps for its own interface is not the model's (MCP Apps).
+            if tool.policy == ToolPolicy::Disable || !tool.offered_to_model() {
                 continue;
             }
             tools.push(ChatTool {
@@ -253,6 +254,32 @@ pub(in crate::chat::turn) async fn execute(
         conversation_id,
         scope,
         reads,
+        false,
+    )
+    .await
+}
+
+/// [`execute`] for a call from a mini app or an MCP interface (`app_calls.rs`): always in Ask
+/// mode, under the frame's scope. `frame_always` is [`CallContext::frame_always`].
+pub(in crate::chat::turn) async fn execute_from_frame(
+    host: &dyn Host,
+    tool: &ChatTool,
+    input: Value,
+    scope: &str,
+    frame_always: bool,
+) -> Outcome {
+    let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), false);
+    execute_with(
+        host,
+        decisor,
+        tool,
+        input,
+        ApprovalMode::Ask,
+        false,
+        scope,
+        &SessionScope::global(),
+        None,
+        frame_always,
     )
     .await
 }
@@ -269,6 +296,7 @@ pub(in crate::chat::turn) async fn execute_with(
     conversation_id: &str,
     scope: &SessionScope,
     reads: Option<&page_reads::Session>,
+    frame_always: bool,
 ) -> Outcome {
     // A written tool's effect is read now, not when the turn began: access granted mid-turn
     // makes it change something from that call on.
@@ -336,6 +364,7 @@ pub(in crate::chat::turn) async fn execute_with(
         conversation: Some(conversation_id),
         whole: true,
         scope: Some(scope),
+        frame_always,
         ..CallContext::default()
     };
     let approved = if asks {
@@ -585,6 +614,74 @@ mod tests {
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].name, ASK_USER);
         assert!(tools[0].definition().is_some());
+    }
+
+    #[test]
+    fn a_tool_kept_for_its_server_s_interface_is_not_offered() {
+        use crate::tools::registry::testing::FakeConnector;
+        use crate::tools::registry::ToolUi;
+        let registry = ToolRegistry::new();
+        let app_only = ToolUi {
+            resource_uri: None,
+            model: false,
+            app: true,
+        };
+        let shown = ToolUi {
+            resource_uri: Some("ui://news/panel".into()),
+            model: true,
+            app: true,
+        };
+        registry.register(
+            FakeConnector::new("mcp-news")
+                .listing(&["refresh", "headlines"])
+                .with_ui("refresh", app_only, "")
+                .with_ui("headlines", shown, "<p>"),
+        );
+        let names: Vec<String> = available(&registry, None, &SessionScope::global())
+            .into_iter()
+            .map(|t| t.name)
+            .collect();
+        assert!(
+            names.contains(&"mcp-news__headlines".to_string()),
+            "{names:?}"
+        );
+        assert!(
+            !names.contains(&"mcp-news__refresh".to_string()),
+            "{names:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_interface_is_read_only_from_an_enabled_connector() {
+        use crate::tools::registry::testing::FakeConnector;
+        use crate::tools::registry::ToolUi;
+        let registry = ToolRegistry::new();
+        let shown = ToolUi {
+            resource_uri: Some("ui://news/panel".into()),
+            model: true,
+            app: true,
+        };
+        registry.register(
+            FakeConnector::new("mcp-news")
+                .listing(&["headlines"])
+                .with_ui("headlines", shown, "<p>news</p>"),
+        );
+        assert_eq!(
+            registry
+                .ui_resource("mcp-news", "ui://news/panel")
+                .await
+                .unwrap(),
+            "<p>news</p>"
+        );
+        assert!(registry
+            .ui_resource("mcp-other", "ui://news/panel")
+            .await
+            .is_err());
+        registry.set_connector_enabled("mcp-news", false);
+        assert!(registry
+            .ui_resource("mcp-news", "ui://news/panel")
+            .await
+            .is_err());
     }
 
     #[test]

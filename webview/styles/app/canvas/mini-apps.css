@@ -2,6 +2,10 @@
 
 .app-frame { width: 100%; height: 420px; border: 0; background: var(--paper); display: block; }
 .app-body { min-height: 120px; }
+/* An MCP server's interface in the chat (R6.10): its height follows what the page asks for. */
+.mcp-view-frame { height: 320px; }
+.mcp-view-body { min-height: 80px; }
+.app-approval { max-width: 560px; }
 .app-wait { padding: 24px; }
 .app-code { max-height: 420px; margin: 0; border-radius: 0; border: 0; }
 .segmented { display: inline-flex; background: var(--bg-hover); border-radius: var(--radius-sm); padding: 2px; margin-left: 8px; }

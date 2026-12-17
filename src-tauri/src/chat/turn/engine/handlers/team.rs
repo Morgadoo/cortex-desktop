@@ -201,7 +201,7 @@ pub(super) fn on_canvas<'a>(
             kind.as_deref(),
             text("language").as_deref(),
         );
-        // What an app may ask the host for (R5.10): only `model` for now.
+        // What an app may ask the host for: `model` (R5.10) and `connection:<server>` (R6.10).
         let written = written.and_then(|c| match arguments.get("capabilities") {
             Some(Value::Array(asked)) if c.kind == "app" => {
                 let asked: Vec<String> = asked

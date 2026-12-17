@@ -601,6 +601,7 @@ impl Connector for FilesystemConnector {
                     },
                     "required": ["path", "content"]
                 }),
+                ui: None,
             });
             tools.push(ToolDefinition {
                 name: "fs_edit".into(),
@@ -632,6 +633,7 @@ impl Connector for FilesystemConnector {
                     },
                     "required": ["path", "old_string", "new_string"]
                 }),
+                ui: None,
             });
         }
 

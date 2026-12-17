@@ -396,10 +396,25 @@ pub(crate) async fn chat_app_model(
     .map_err(String::from)
 }
 
-/// The person allowed a mini app to use a model, for its current version.
+/// The person allowed a mini app to use a model, or the Ligação `connection:<server>` (R6.10),
+/// for its current version.
 #[tauri::command]
-pub(crate) fn chat_app_grant(app: AppHandle, id: String) -> Result<(), String> {
-    crate::chat::canvas::app_model::grant(&config_dir(&app)?, &id).map_err(String::from)
+pub(crate) fn chat_app_grant(
+    app: AppHandle,
+    id: String,
+    capability: Option<String>,
+) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    match capability.as_deref() {
+        None | Some("model") => crate::chat::canvas::app_model::grant(&dir, &id),
+        Some(other) => match other.strip_prefix("connection:") {
+            Some(server) => crate::chat::canvas::app_connections::grant(&dir, &id, server),
+            None => Err(crate::chat::error::ChatError::Invalid(format!(
+                "`{other}` is not a capability an app can be given."
+            ))),
+        },
+    }
+    .map_err(String::from)
 }
 
 /// Deletes an artifact with every version, after the person confirmed it in the gallery.

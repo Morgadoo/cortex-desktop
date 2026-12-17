@@ -1,14 +1,17 @@
 /**
  * A mini app as the page shows it: its sandboxed frame, its code view, its own window. Each frame
- * is registered with the model bridge (`app-bridge.ts`, R5.10), which answers the app's requests
- * for the Rápido model when the person allows it.
+ * is registered with the host bridge (`app-bridge.ts`), which answers the app's requests for the
+ * Rápido model (R5.10) and its Ligações (R6.10) when the person allows them; an MCP server's
+ * interface (`mcp-view.ts`) runs in the same frame and is registered as a view.
  */
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog } from '../ui/overlay';
 import { call, invoke, shown } from '../core/call';
 import { appFiles, appUrl } from './app-files';
-import { type AppAnswer, AppBridge } from './app-bridge';
+import { type AppAnswer, AppBridge, type ConnectionAnswer } from './app-bridge';
+import type { ViewSession } from './view-protocol';
+import { watchAppApprovals } from './app-approvals';
 
 /** The main window's one bridge, listening from the first app frame on. */
 let bridge: AppBridge | null = null;
@@ -17,12 +20,53 @@ function appBridge(): AppBridge {
   if (bridge) return bridge;
   const made = new AppBridge({
     appModel: (id, text, maxTokens) => invoke<AppAnswer>('chat_app_model', { id, text, maxTokens }),
-    grant: (id) => invoke<void>('chat_app_grant', { id }),
+    grant: (id, capability) => invoke<void>('chat_app_grant', { id, capability }),
     ask: (title) => confirmDialog('Let this app use the model?', [`“${title}” wants to ask the Rápido model for text.`, 'What it sends can include the data in the app.'], 'Allow', false, 'Don’t allow'),
+    appConnection: (id, connection, name, args) => invoke<ConnectionAnswer>('chat_app_connection_call', { id, connection, name, arguments: args }),
+    askConnection: (title, label) =>
+      confirmDialog('Let this app use a connection?', [`“${title}” wants to use “${label}”.`, 'It can call the tools of this connection; a call that could change something asks you first.'], 'Allow', false, 'Don’t allow'),
+    viewCall: (token, conversationId, name, args) => invoke<unknown>('chat_mcp_view_call', { token, conversationId, name, arguments: args }),
   });
   window.addEventListener('message', (event) => void made.handle(event));
+  watchAppApprovals();
   bridge = made;
   return made;
+}
+
+/**
+ * The sandboxed frame mini apps and MCP interfaces run in: scripts run, but it has its own
+ * (opaque) origin and no IPC. No `allow-same-origin`, `allow-popups` or `allow-top-navigation`:
+ * the bridge answers only the opaque origin, and a new window could carry data to an outside
+ * address.
+ */
+function sandboxedFrame(src: string, title: string): HTMLIFrameElement {
+  return h('iframe', { class: 'app-frame', src, sandbox: 'allow-scripts allow-forms allow-modals', title });
+}
+
+/** The address of an MCP server's interface, by its token (`chat/toolkit/mcp_views.rs`). */
+function viewUrl(token: string): string {
+  const windows = navigator.userAgent.includes('Windows');
+  return `${windows ? 'http://cortexapp.localhost' : 'cortexapp://localhost'}/_mcp/${encodeURIComponent(token)}/`;
+}
+
+/**
+ * A frame showing an MCP server's interface, registered with the bridge as a view. An interface
+ * is one page: if it loads another (it navigated itself), the bridge stops answering it and the
+ * frame goes, so a page from elsewhere never speaks as the server's.
+ */
+export function mcpViewFrame(session: ViewSession): HTMLIFrameElement {
+  const frame = sandboxedFrame(viewUrl(session.token), 'MCP interface');
+  frame.classList.add('mcp-view-frame');
+  const made = appBridge();
+  made.registerView(frame, session);
+  let loads = 0;
+  frame.addEventListener('load', () => {
+    loads += 1;
+    if (loads < 2) return;
+    made.forget(frame);
+    frame.replaceWith(h('div', { class: 'status-line' }, 'This interface left its page, so it was closed.'));
+  });
+  return frame;
 }
 
 /** Opens an app in a window of its own, beside the main one. */
@@ -30,17 +74,9 @@ export function openAppWindow(id: string) {
   void call('chat_open_app_window', { id }).catch(shown);
 }
 
-/**
- * A sandboxed frame running a mini app: scripts run, but it has its own origin and no IPC. No
- * `allow-popups`: a new window could carry the app's data to an outside address.
- */
+/** A sandboxed frame running a mini app, registered with the bridge. */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
-  const frame = h('iframe', {
-    class: 'app-frame',
-    src: appUrl(id, version),
-    sandbox: 'allow-scripts allow-forms allow-modals',
-    title: 'Mini app',
-  });
+  const frame = sandboxedFrame(appUrl(id, version), 'Mini app');
   appBridge().register(frame, id);
   return frame;
 }

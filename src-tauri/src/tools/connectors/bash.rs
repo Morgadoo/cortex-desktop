@@ -219,6 +219,7 @@ impl Connector for BashConnector {
                 },
                 "required": ["command"]
             }),
+            ui: None,
         }]
     }
 

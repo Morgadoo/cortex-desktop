@@ -539,3 +539,51 @@ async fn equilibrado_on_8_gb_downloads_and_runs_the_4b_with_its_projector() {
     assert!(args.contains(r#""--alias","qwen3.5-4b""#), "{args}");
     sidecar.shutdown();
 }
+
+/// The cause of `another_model_replaces_the_running_one` failing now and then: the port picked
+/// for the new server was taken by another test's server before it bound it, that server
+/// answered `/health`, and the sidecar reported it ready with a key it refuses (401). A server
+/// that does not hold this start's key is a lost port now, not a ready one.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_with_another_key_on_the_port_is_not_ours() {
+    let dir = tempfile::tempdir().unwrap();
+    let launch = Launch {
+        binary: fake(dir.path()),
+        model_dir: model_dir(dir.path(), "a"),
+        model: "a".into(),
+        target: Placement::Cpu.into(),
+        mode: Mode::CHAT,
+    };
+    let port = free_port().unwrap();
+    // Someone else's server holds the port.
+    let _theirs = spawn(&launch, port, "theirs").unwrap();
+    let client = client();
+    let up = async {
+        while client
+            .get(format!("http://127.0.0.1:{port}/health"))
+            .send()
+            .await
+            .is_err()
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(15), up)
+        .await
+        .unwrap();
+    assert!(holds_key(&client, port, "theirs").await);
+    assert!(!holds_key(&client, port, "ours").await);
+    // Ours: still alive, its port lost. The health wait says so instead of "ready".
+    let ours = Proc {
+        child: std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap(),
+        output: Arc::default(),
+    };
+    let slot: Slot = Arc::new(Mutex::new(Some(ours)));
+    let (_stop_tx, mut stop) = watch::channel(false);
+    let health = healthy(&slot, port, "ours", Duration::from_secs(10), &mut stop).await;
+    assert!(health == Health::Exited, "a foreign server is not ready");
+}

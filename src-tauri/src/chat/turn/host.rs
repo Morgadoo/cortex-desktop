@@ -83,6 +83,15 @@ impl TauriHost {
         Self { app, turn: None }
     }
 
+    /// A host whose approval cards and status belong to `scope`: a chat, for an MCP server's
+    /// interface shown in it, or `app:<id>` for a mini app's calls (`app_calls.rs`).
+    pub fn scoped(app: AppHandle, scope: &str) -> Self {
+        Self {
+            app,
+            turn: Some(scope.to_string()),
+        }
+    }
+
     /// The host of `request`'s turn.
     pub fn turn(app: AppHandle, request: &crate::chat::engine::TurnRequest) -> Self {
         Self {

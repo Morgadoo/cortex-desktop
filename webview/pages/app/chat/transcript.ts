@@ -7,6 +7,7 @@ import { markdown } from '../ui/markdown';
 import { state } from '../core/state';
 import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
+import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
 import { diffLines } from './changes';
@@ -495,6 +496,8 @@ function standalone(part: Part): boolean {
   if (part.kind !== 'tool') return false;
   // A failed edit saved nothing: it stays in the activity list with its error, not as a card.
   if (part.name === 'canvas') return !(part.isError && editCount(part.arguments));
+  // A tool whose MCP server shows an interface (R6.10): the interface stands in the answer.
+  if (showsView(part)) return true;
   return ['browser_view', 'browser_act', 'generate_image', 'generate_video', 'make_animation', 'run_code', ...KNOWLEDGE_TOOLS].includes(part.name);
 }
 
@@ -535,6 +538,7 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
   }
   if (part.kind !== 'tool') return h('div', {});
   if (part.name === 'canvas') return renderCanvasCard(part, live);
+  if (showsView(part)) return renderMcpView(part, live, conversationId);
   if (part.name === 'browser_view' || part.name === 'browser_act') return renderPageView(part, live, conversationId);
   if (part.name === 'generate_image') return renderImage(part, live, conversationId);
   if (part.name === 'generate_video' || part.name === 'make_animation') return renderVideo(part, live, conversationId);

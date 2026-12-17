@@ -1,33 +1,48 @@
 /**
- * The mini-app model bridge (R5.10, design D7): a mini app that declared the `model` capability
- * asks the Rápido model for text with `parent.postMessage` in MCP's sampling shape,
+ * The host bridge of mini apps and MCP servers' interfaces (R5.10 design D7; R6.10 design D5,
+ * D6, D9). One listener on the main window answers JSON-RPC messages that sandboxed frames send
+ * with `parent.postMessage`:
  *
- *   {jsonrpc: '2.0', id, method: 'sampling/createMessage',
- *    params: {messages: [{role: 'user', content: {type: 'text', text}}], maxTokens}}
+ * - a mini app that declared `model` asks the Rápido model for text with MCP's
+ *   `sampling/createMessage`, and gets `{result: {role: 'assistant', content: {type: 'text',
+ *   text}, model}}` back;
+ * - a mini app that declared `connection:<server>` calls that MCP server's tools with
+ *   `tools/call` (`{connection?, name, arguments}`), and gets the tool's `CallToolResult`;
+ * - an MCP server's interface speaks the MCP Apps protocol (`view-protocol.ts`).
  *
- * and gets `{jsonrpc, id, result: {role: 'assistant', content: {type: 'text', text}, model}}` or
- * `{jsonrpc, id, error: {code, message}}` back in its own window.
+ * A message counts only when it comes from the window of a frame registered here, still on the
+ * page, and with the opaque origin (`null`) of a frame sandboxed without `allow-same-origin`: the
+ * app or server is known by its frame, never by what it says. Replies go to that window only. The
+ * backend decides the rest (declared, approved for this version, limits, the classification, the
+ * approval gate); when an app is not yet approved for the model or a Ligação, the person is asked
+ * once, and "Don't allow" holds until the app is reloaded. A frame may have at most
+ * `MAX_IN_FLIGHT` calls waiting at once.
  *
- * A message counts only when it comes from the window of a frame `appFrame` registered for an
- * artifact: the app is known by its frame, never by what it says. The backend decides the rest
- * (`chat_app_model`: declared, approved for this version, limits, the classification). When the
- * app is not yet approved, the person is asked once; "Don't allow" holds until the app is reloaded.
- *
- * No window code here (the caller gives the calls and the question), so it is unit-tested;
+ * No window code here (the caller gives the calls and the questions), so it is unit-tested;
  * `app-view.ts` wires it to the page.
  */
+import { handleView, type Message, type ViewDeps, type ViewSession } from './view-protocol';
 
 /** What `chat_app_model` answers. */
 export type AppAnswer = { status: 'answered'; text: string; model: string } | { status: 'needsApproval'; title: string };
 
+/** What `chat_app_connection_call` answers. */
+export type ConnectionAnswer = { status: 'answered'; result: unknown } | { status: 'needsApproval'; title: string; server: string; label: string };
+
 /** What the bridge needs from the page. */
-export interface BridgeDeps {
+export interface BridgeDeps extends Partial<ViewDeps> {
   /** `chat_app_model`; rejects with the backend's sentence. */
   appModel(id: string, text: string, maxTokens: number | null): Promise<AppAnswer>;
-  /** `chat_app_grant`: the person allowed this version of the app. */
-  grant(id: string): Promise<void>;
+  /** `chat_app_grant`: the person allowed `capability` (`model`, `connection:<server>`) for this version of the app. */
+  grant(id: string, capability: string): Promise<void>;
   /** Asks the person whether the app titled `title` may use the model. */
   ask(title: string): Promise<boolean>;
+  /** `chat_app_connection_call`; rejects with the backend's sentence. */
+  appConnection?(id: string, connection: string | null, name: string, args: Record<string, unknown>): Promise<ConnectionAnswer>;
+  /** Asks the person whether the app titled `title` may use the Ligação named `label`. */
+  askConnection?(title: string, label: string): Promise<boolean>;
+  /** The app's version, for an interface's `hostInfo`. */
+  version?: string;
 }
 
 /** A frame the bridge knows: an iframe, as far as the bridge looks at it. */
@@ -49,25 +64,37 @@ export enum BridgeError {
   Refused = -32000,
 }
 
-const METHOD = 'sampling/createMessage';
+const SAMPLING = 'sampling/createMessage';
+const TOOLS_CALL = 'tools/call';
+
+/** Said to an interface when the page has no way to call its server. */
+const NOT_OFFERED_HERE = 'This host cannot call tools here.';
+
+/** Calls one frame may have waiting at once; more are refused, so a loop cannot pile them up. */
+export const MAX_IN_FLIGHT = 4;
 
 /** Said to an app the person did not allow. */
 export const NOT_ALLOWED = 'The person did not allow this app to use the model.';
+/** Said to an app the person did not allow a Ligação. */
+export const CONNECTION_NOT_ALLOWED = 'The person did not allow this app to use that connection.';
+/** Said to a frame with too many calls waiting. */
+export const TOO_MANY = 'Too many calls at once; wait for the answers.';
 
-interface Request {
-  id: string | number;
-  method: string;
-  params: unknown;
-}
+/** The origin of a frame sandboxed without `allow-same-origin`: the only one answered. */
+export const SANDBOX_ORIGIN = 'null';
 
-/** A JSON-RPC 2.0 request, or null for anything else (which the bridge ignores). */
-function requestOf(data: unknown): Request | null {
+/** A JSON-RPC 2.0 request or notification, or null for anything else (which the bridge ignores). */
+function messageOf(data: unknown): Message | null {
   if (!data || typeof data !== 'object') return null;
   const m = data as Record<string, unknown>;
   if (m.jsonrpc !== '2.0' || typeof m.method !== 'string') return null;
+  if (m.id === undefined) return { method: m.method, params: m.params };
   if (typeof m.id !== 'string' && typeof m.id !== 'number') return null;
   return { id: m.id, method: m.method, params: m.params };
 }
+
+/** What a registered frame runs. */
+type Role = { kind: 'app'; id: string } | { kind: 'view'; session: ViewSession };
 
 /** The user text of a sampling request, its parts joined; null when there is none. */
 export function userText(params: unknown): string | null {
@@ -91,21 +118,34 @@ function maxTokensOf(params: unknown): number | null {
 }
 
 export class AppBridge {
-  /** The frames `appFrame` made, with their artifact. */
-  private frames = new Map<BridgeFrame, string>();
+  /** The frames made for apps and interfaces, with what they run. */
+  private frames = new Map<BridgeFrame, Role>();
   /** Frames seen on the page, so one taken off it is dropped. */
   private seen = new WeakSet<BridgeFrame>();
-  /** Artifacts the person said no to, until the page is reloaded. */
+  /** Questions the person said no to (`<artifact>` for the model, `<artifact> <server>` for a Ligação), until the page is reloaded. */
   private refused = new Set<string>();
-  /** The question on screen for an artifact, so calls made meanwhile wait for the same answer. */
+  /** The question on screen, by the same key, so calls made meanwhile wait for the same answer. */
   private asking = new Map<string, Promise<boolean>>();
+  /** Calls waiting, by frame window. */
+  private inFlight = new Map<unknown, number>();
 
   constructor(private readonly deps: BridgeDeps) {}
 
   /** Registers a frame running artifact `id`. */
   register(frame: BridgeFrame, id: string) {
     this.prune();
-    this.frames.set(frame, id);
+    this.frames.set(frame, { kind: 'app', id });
+  }
+
+  /** Registers a frame showing an MCP server's interface. */
+  registerView(frame: BridgeFrame, session: ViewSession) {
+    this.prune();
+    this.frames.set(frame, { kind: 'view', session });
+  }
+
+  /** Stops answering `frame`: an interface that left its page (security review, design.md). */
+  forget(frame: BridgeFrame) {
+    this.frames.delete(frame);
   }
 
   /** Drops the frames taken off the page. A frame not yet placed is kept. */
@@ -116,42 +156,101 @@ export class AppBridge {
     }
   }
 
-  /** The artifact whose frame's window is `source`, if a registered frame's is. */
-  private artifactOf(source: unknown): string | null {
+  /** What the registered frame whose window is `source` runs, if one's is. */
+  private roleOf(source: unknown): Role | null {
     if (!source) return null;
     this.prune();
-    for (const [frame, id] of this.frames) if (frame.contentWindow === source) return id;
+    for (const [frame, role] of this.frames) if (frame.contentWindow === source) return role;
     return null;
   }
 
   /**
    * Handles one `message` event of the main window. Resolves when the reply is sent; false when
-   * the message was not for the bridge (another source, not JSON-RPC), which is then ignored.
+   * the message was not for the bridge (another source or origin, not JSON-RPC), which is then
+   * ignored.
    */
-  async handle(event: { source: unknown; data: unknown }): Promise<boolean> {
-    const id = this.artifactOf(event.source);
-    if (!id) return false;
-    const request = requestOf(event.data);
-    if (!request) return false;
+  async handle(event: { source: unknown; origin?: string; data: unknown }): Promise<boolean> {
+    if (event.origin !== SANDBOX_ORIGIN) return false;
+    const role = this.roleOf(event.source);
+    if (!role) return false;
+    const message = messageOf(event.data);
+    if (!message) return false;
     const target = event.source as ReplyTarget;
-    const fail = (code: BridgeError, message: string) => target.postMessage({ jsonrpc: '2.0', id: request.id, error: { code, message } }, '*');
-    if (request.method !== METHOD) {
-      fail(BridgeError.UnknownMethod, `Unknown method: ${request.method}`);
+    const post = (reply: unknown) => target.postMessage(reply, '*');
+    const fail = (code: BridgeError, text: string) => {
+      if (message.id !== undefined) post({ jsonrpc: '2.0', id: message.id, error: { code, message: text } });
+    };
+    // Only requests wait on the backend; a frame with too many of them waiting is refused.
+    const waits = message.id !== undefined && (message.method === TOOLS_CALL || message.method === SAMPLING);
+    const waiting = this.inFlight.get(event.source) ?? 0;
+    if (waits && waiting >= MAX_IN_FLIGHT) {
+      fail(BridgeError.Refused, TOO_MANY);
       return true;
     }
-    const text = userText(request.params);
-    if (text === null) {
-      fail(BridgeError.Refused, 'Send some text.');
-      return true;
-    }
+    if (waits) this.inFlight.set(event.source, waiting + 1);
     try {
-      const answer = await this.answer(id, text, maxTokensOf(request.params));
+      if (role.kind === 'view') {
+        const viewCall = this.deps.viewCall;
+        const deps: ViewDeps = { viewCall: viewCall ? (...a) => viewCall(...a) : () => Promise.reject(new Error(NOT_OFFERED_HERE)) };
+        await handleView(role.session, message, post, deps, this.deps.version ?? '');
+        return true;
+      }
+      if (message.id === undefined) return true;
+      if (message.method === SAMPLING) await this.sampling(role.id, message, post, fail);
+      else if (message.method === TOOLS_CALL) await this.toolsCall(role.id, message, post, fail);
+      else fail(BridgeError.UnknownMethod, `Unknown method: ${message.method}`);
+      return true;
+    } finally {
+      if (waits) {
+        const left = (this.inFlight.get(event.source) ?? 1) - 1;
+        if (left > 0) this.inFlight.set(event.source, left);
+        else this.inFlight.delete(event.source);
+      }
+    }
+  }
+
+  /** `sampling/createMessage` from app `id`. */
+  private async sampling(id: string, message: Message, post: (reply: unknown) => void, fail: (code: BridgeError, text: string) => void) {
+    const text = userText(message.params);
+    if (text === null) return fail(BridgeError.Refused, 'Send some text.');
+    try {
+      const answer = await this.answer(id, text, maxTokensOf(message.params));
       if (answer.status !== 'answered') fail(BridgeError.Refused, NOT_ALLOWED);
-      else target.postMessage({ jsonrpc: '2.0', id: request.id, result: { role: 'assistant', content: { type: 'text', text: answer.text }, model: answer.model } }, '*');
+      else post({ jsonrpc: '2.0', id: message.id, result: { role: 'assistant', content: { type: 'text', text: answer.text }, model: answer.model } });
     } catch (e) {
       fail(BridgeError.Refused, String(e instanceof Error ? e.message : e));
     }
-    return true;
+  }
+
+  /** `tools/call` from app `id`: a tool of a Ligação it declared, asked about once per Ligação. */
+  private async toolsCall(id: string, message: Message, post: (reply: unknown) => void, fail: (code: BridgeError, text: string) => void) {
+    const call = this.deps.appConnection;
+    if (!call) return fail(BridgeError.UnknownMethod, `Unknown method: ${message.method}`);
+    const params = (message.params ?? {}) as Record<string, unknown>;
+    const name = params.name;
+    const args = params.arguments ?? {};
+    const connection = typeof params.connection === 'string' && params.connection ? params.connection : null;
+    if (typeof name !== 'string' || !name || typeof args !== 'object' || Array.isArray(args)) return fail(BridgeError.Refused, 'Send a tool name and its arguments.');
+    try {
+      let answer = await call(id, connection, name, args as Record<string, unknown>);
+      if (answer.status === 'needsApproval') {
+        const key = `${id} ${answer.server}`;
+        const { title, label, server } = answer;
+        const allowed =
+          !this.refused.has(key) &&
+          (await this.approval(
+            key,
+            () => this.deps.askConnection?.(title, label) ?? Promise.resolve(false),
+            () => this.deps.grant(id, `connection:${server}`)
+          ));
+        if (!allowed) return fail(BridgeError.Refused, CONNECTION_NOT_ALLOWED);
+        answer = await call(id, connection, name, args as Record<string, unknown>);
+        if (answer.status !== 'answered') return fail(BridgeError.Refused, CONNECTION_NOT_ALLOWED);
+      }
+      post({ jsonrpc: '2.0', id: message.id, result: answer.result });
+    } catch (e) {
+      fail(BridgeError.Refused, String(e instanceof Error ? e.message : e));
+    }
   }
 
   /** Asks the model; when the app is not approved yet, asks the person once first. */
@@ -159,27 +258,35 @@ export class AppBridge {
     if (this.refused.has(id)) return { status: 'needsApproval', title: '' };
     const first = await this.deps.appModel(id, text, maxTokens);
     if (first.status === 'answered') return first;
-    if (!(await this.approval(id, first.title))) return first;
+    const title = first.title;
+    if (
+      !(await this.approval(
+        id,
+        () => this.deps.ask(title),
+        () => this.deps.grant(id, 'model')
+      ))
+    )
+      return first;
     return this.deps.appModel(id, text, maxTokens);
   }
 
-  /** Asks the person once per artifact; Allow records the grant, Don't allow holds until reload. */
-  private approval(id: string, title: string): Promise<boolean> {
-    let pending = this.asking.get(id);
+  /** Asks the person once per key; Allow records the grant, Don't allow holds until reload. */
+  private approval(key: string, ask: () => Promise<boolean>, grant: () => Promise<void>): Promise<boolean> {
+    let pending = this.asking.get(key);
     if (!pending) {
       pending = (async () => {
         try {
-          if (!(await this.deps.ask(title))) {
-            this.refused.add(id);
+          if (!(await ask())) {
+            this.refused.add(key);
             return false;
           }
-          await this.deps.grant(id);
+          await grant();
           return true;
         } finally {
-          this.asking.delete(id);
+          this.asking.delete(key);
         }
       })();
-      this.asking.set(id, pending);
+      this.asking.set(key, pending);
     }
     return pending;
   }

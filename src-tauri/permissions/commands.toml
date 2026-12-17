@@ -298,6 +298,16 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-mcp-apps-commands"
+description = "MCP Apps (R6.10) (src/chat/commands/mcp_apps_commands.rs)"
+commands.allow = [
+  "chat_app_connection_call",
+  "chat_mcp_view_call",
+  "chat_mcp_view_open",
+  "chat_mcp_view_tools",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-notebook-commands"
 description = "A project's notebook (R4.3) (src/chat/commands/notebook_commands.rs)"
 commands.allow = [

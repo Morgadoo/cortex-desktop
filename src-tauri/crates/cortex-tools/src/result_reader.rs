@@ -10,6 +10,7 @@ pub fn definition() -> ToolDefinition {
         policy: Default::default(),
         read_only: Some(true),
         open_world: None,
+        ui: None,
     }
 }
 

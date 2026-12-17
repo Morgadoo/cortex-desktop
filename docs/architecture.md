@@ -181,10 +181,18 @@ Sandboxed frames load from `cortexapp://localhost/` (`http://cortexapp.localhost
 answered by `serve_app_uri` in `app.rs`: `/_vendor/{mermaid,marp}.js`
 (the bundled diagram and slide libraries, from the embedded `vendor/` assets; any other name is
 404), `/sandbox/…` (files from code runs), `/_diagram` (the diagram frame, under its own closed
-policy) and `/<canvas id>/…` (mini apps, under `canvas::APP_CSP`: no outbound network). The two
+policy), `/_mcp/<token>/` (an MCP server's interface, `toolkit/mcp_views.rs`, under
+`MCP_VIEW_CSP`: no remote origin at all) and `/<canvas id>/…` (mini apps, under
+`canvas::APP_CSP`: no outbound network). The two
 libraries add about 3.4 MB (Mermaid) and 3.8 MB (Marp) to `dist/`, about 0.8 and 1.0 MB once
 Tauri compresses them into the binary; they are loaded only into a frame that draws a diagram or
 a deck, never into the main page.
+
+The window talks to mini apps and MCP interfaces through one bridge (`canvas/app-bridge.ts`,
+with the MCP Apps host side in `canvas/view-protocol.ts`): `postMessage` JSON-RPC, answered only
+for frames it made, with the opaque origin. A frame's tool call goes back through
+`turn/app_calls.rs` to `turn::tools::execute` in Ask mode, so it meets the model's own gate; an
+app's Ligações are checked in `toolkit/canvas/app_connections.rs` (R6.10).
 
 ## Common changes
 

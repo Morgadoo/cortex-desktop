@@ -7,6 +7,12 @@
  * No DOM here: the tests import it.
  */
 
+/**
+ * The conversation prefix of a mini app's requests (`app:<id>`, R6.10): an app is not a chat, so
+ * no chat view draws them or points to them; `canvas/app-approvals.ts` shows them.
+ */
+export const APP_SCOPE = 'app:';
+
 /** What this module reads of a request. */
 export interface ScopedRequest {
   request_id: string;
@@ -25,7 +31,7 @@ export function approvalsFor<R extends ScopedRequest>(all: readonly R[], convers
 /** The other conversations with a request waiting, in the order they asked, each once. */
 export function waitingElsewhere(all: readonly ScopedRequest[], conversationId: string | null): string[] {
   const out: string[] = [];
-  for (const r of all) if (r.conversation_id !== null && r.conversation_id !== conversationId && !out.includes(r.conversation_id)) out.push(r.conversation_id);
+  for (const r of all) if (r.conversation_id !== null && r.conversation_id !== conversationId && !r.conversation_id.startsWith(APP_SCOPE) && !out.includes(r.conversation_id)) out.push(r.conversation_id);
   return out;
 }
 
