@@ -3864,7 +3864,6 @@
  "Domain to approve": "Domaine à approuver",
  "example.com or *.example.com": "example.com ou *.example.com",
  "It applies the next time the machine starts.": "Cela s’applique au prochain démarrage de la machine.",
- "It cannot reach any site. Turning the network on or off applies the next time the machine starts.": "Elle ne peut accéder à aucun site. Activer ou désactiver le réseau s’applique au prochain démarrage de la machine.",
  "It is not on the agent’s approved domains. If you allow it, the agent’s machine can load it and send it whatever the agent types there.": "Il ne figure pas parmi les domaines approuvés de l’agent. Si vous l’autorisez, la machine de l’agent pourra l’ouvrir et lui envoyer tout ce que l’agent y saisit.",
  "It reaches only these domains. Any other site asks you first. An approved site receives whatever the agent types there.": "Elle n’accède qu’à ces domaines. Tout autre site vous est d’abord demandé. Un site approuvé reçoit tout ce que l’agent y saisit.",
  "Maps": "Cartes",
@@ -3879,5 +3878,8 @@
  "The agent tried to reach {0}": "L’agent a tenté d’accéder à {0}",
  "The list is full. Remove a domain first.": "La liste est pleine. Retirez d’abord un domaine.",
  "Type a domain, such as example.com.": "Saisissez un domaine, comme example.com.",
- "Wikipedia": "Wikipédia"
+ "Wikipedia": "Wikipédia",
+ "Agent machines’ network": "Réseau des machines des agents",
+ "Agent machines’ network: {0} requests blocked.": "Réseau des machines des agents : {0} requêtes bloquées.",
+ "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.": "Elle ne peut accéder à aucun site, dès maintenant. Réactiver le réseau s’applique au prochain démarrage de la machine."
 }

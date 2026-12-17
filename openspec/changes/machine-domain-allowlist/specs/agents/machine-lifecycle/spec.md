@@ -7,7 +7,7 @@
 ## ADDED Requirements
 
 ### Requirement: Machines are created locked down, with network only through the app's proxy
-A machine SHALL run rootless with the person's user mapped in, with no capability except `CAP_SYS_CHROOT` (which Chromium's sandbox needs), no new privileges, a process limit, and `--network none` in every network mode. Its network mode SHALL be "Sem rede", "Só domínios aprovados" (the default, with an empty list) or "Internet aberta"; leaving or entering "Sem rede" SHALL apply at the next start.
+A machine SHALL run rootless with the person's user mapped in, with no capability except `CAP_SYS_CHROOT` (which Chromium's sandbox needs), no new privileges, a process limit, and `--network none` in every network mode. Its network mode SHALL be "Sem rede", "Só domínios aprovados" (the default, with an empty list) or "Internet aberta"; entering "Sem rede" SHALL cut the network at once, and leaving it SHALL apply at the next start.
 
 #### Scenario: Network off by default
 - **WHEN** a machine is created for an agent

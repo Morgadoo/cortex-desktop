@@ -43,7 +43,7 @@ export function modesOffered(current: MachineNetwork, advanced: boolean): Machin
 export function modeNote(mode: MachineNetwork, domains: number): string {
   switch (mode) {
     case 'none':
-      return 'It cannot reach any site. Turning the network on or off applies the next time the machine starts.';
+      return 'It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.';
     case 'approved':
       return domains === 0 ? 'Nothing is approved yet. When it tries a site, you are asked first.' : 'It reaches only these domains. Any other site asks you first. An approved site receives whatever the agent types there.';
     case 'open':

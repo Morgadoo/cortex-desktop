@@ -3927,7 +3927,6 @@
  "Imported {0}",
  "Imported {0}. Their skills are below, agents under Agents, tool servers under Connectors.",
  "It applies the next time the machine starts.",
- "It cannot reach any site. Turning the network on or off applies the next time the machine starts.",
  "It is not on the agent’s approved domains. If you allow it, the agent’s machine can load it and send it whatever the agent types there.",
  "It reaches only these domains. Any other site asks you first. An approved site receives whatever the agent types there.",
  "Its source is not on GitHub; it cannot be fetched from here.",
@@ -3990,5 +3989,8 @@
  "You chose {0}.",
  "You have no skills of your own to publish yet.",
  "Your models ranked by your comparisons",
- "Your name (optional)"
+ "Your name (optional)",
+ "Agent machines’ network",
+ "Agent machines’ network: {0} requests blocked.",
+ "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts."
 ]

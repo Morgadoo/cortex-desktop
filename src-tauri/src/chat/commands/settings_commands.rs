@@ -352,15 +352,18 @@ pub fn chat_audit_summary(
     let all = crate::chat::audit::entries(&dir, None);
     let count =
         |f: &dyn Fn(&crate::chat::audit::Entry) -> bool| all.iter().filter(|e| f(e)).count();
+    let tool = |e: &crate::chat::audit::Entry| matches!(e.kind, Kind::Tool | Kind::ExternalTool);
     Ok(serde_json::json!({
         "count": all.len(),
         "since": all.first().map(|e| e.at),
-        "tools": count(&|e| matches!(e.kind, Kind::Tool | Kind::ExternalTool)),
-        "errors": count(&|e| e.outcome == Outcome::Error),
+        "tools": count(&|e| tool(e)),
+        "errors": count(&|e| tool(e) && e.outcome == Outcome::Error),
         "approvals": count(&|e| e.kind == Kind::Approval),
-        "denied": count(&|e| e.outcome == Outcome::Denied),
-        "timedOut": count(&|e| e.outcome == Outcome::TimedOut),
+        "denied": count(&|e| e.kind == Kind::Approval && e.outcome == Outcome::Denied),
+        "timedOut": count(&|e| e.kind == Kind::Approval && e.outcome == Outcome::TimedOut),
         "egress": count(&|e| e.kind == Kind::Egress),
+        // Requests of agent machines their proxy refused (R6.12), apart from approvals.
+        "netBlocked": count(&|e| e.kind == Kind::MachineNetwork && e.outcome == Outcome::Denied),
         "verified": crate::chat::audit::verify(&dir),
         // No key in hand: nothing can be written to the log (it is always sealed).
         "locked": crate::chat::at_rest::held_key().is_none(),
@@ -369,7 +372,8 @@ pub fn chat_audit_summary(
 }
 
 /// Entries of the activity log, newest first, for the "Registo de atividade" view: `kind` is
-/// `cloud` (requests sent out), `approvals` or anything else for all; `chat` matches a chat id
+/// `cloud` (requests sent out), `approvals`, `network` (agent machines' requests) or anything
+/// else for all; `chat` matches a chat id
 /// or an agent's name, `tool` a part of the tool's name. `before` pages back from a `seq`.
 #[tauri::command]
 pub(crate) fn chat_audit_view(
@@ -390,6 +394,7 @@ pub(crate) fn chat_audit_view(
         .filter(|e| match kind.as_deref() {
             Some("cloud") => e.kind == Kind::Egress,
             Some("approvals") => matches!(e.kind, Kind::Approval | Kind::Grant | Kind::Revoke),
+            Some("network") => e.kind == Kind::MachineNetwork,
             _ => true,
         })
         .filter(|e| {

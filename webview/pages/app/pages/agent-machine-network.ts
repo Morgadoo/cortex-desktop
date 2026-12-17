@@ -41,7 +41,7 @@ export function machineNetwork(id: string): { el: HTMLElement; refresh: () => Pr
   const setMode = (mode: MachineNetwork) => {
     void call('chat_agent_machine_network', { id, mode })
       .then(() => {
-        if (mode === 'none' || view?.mode === 'none') toast('It applies the next time the machine starts.');
+        if (view?.mode === 'none' && mode !== 'none') toast('It applies the next time the machine starts.');
         return refresh();
       })
       .catch(() => undefined);

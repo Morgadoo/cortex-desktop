@@ -19,7 +19,7 @@
 - [x] 3.1 `net-relay.py`; `start-desktop.sh` starts it; `browser.sh` uses the proxy, drops `--no-sandbox` (with the user-namespace check); `Containerfile` copies the relay; `image.rs` hashes it (D1, D8)
 - [x] 3.2 `MachineConfig { network: MachineNetwork, domains }` with the lenient read of R6.3's boolean; `lifecycle.rs` creates with `--network none` always, the mount, the proxy settings, `--cap-add=SYS_CHROOT`, label `off`/`proxy`; stop and destroy close the proxy; destroy removes the net folder (D2)
 - [x] 3.3 Tests: create arguments per mode; the label change recreates; old boolean is read
-- [ ] 3.4 Rebuild the image under its new tag with the app's flow; the old tag is removed by that flow only
+- [x] 3.4 Rebuild the image under its new tag with the app's flow; the old tag is removed by that flow only
 
 ## 4. The agent and the turn
 
@@ -37,10 +37,10 @@
 
 ## 6. Real run
 
-- [ ] 6.1 On the host's rootless Podman, own Xvfb and a fresh HOME: an agent with an empty list fails to load example.com; after "Permitir este domínio" it loads; a direct-IP fetch from inside the container fails; screenshots
-- [ ] 6.2 Remove the test containers, volumes and folders by name; log host changes in `~/Documentos/_Logs/system-changes/2026-12-17-cortex-agent-machine-image.md`
+- [x] 6.1 On the host's rootless Podman, own Xvfb and a fresh HOME: an agent with an empty list fails to load example.com; after "Permitir este domínio" it loads; a direct-IP fetch from inside the container fails; screenshots
+- [x] 6.2 Remove the test containers, volumes and folders by name; log host changes in `~/Documentos/_Logs/system-changes/2026-12-17-cortex-agent-machine-image.md`
 
 ## 7. Review and checks
 
-- [ ] 7.1 Security review written in design.md (bypasses: direct IP, rebinding, IPv6, other ports, redirects, WebSocket, the relay socket)
-- [ ] 7.2 CONTRIBUTING "Before you push", `LC_ALL=C scripts/generate-types.sh --check`, `openspec validate machine-domain-allowlist --strict`
+- [x] 7.1 Security review written in design.md (bypasses: direct IP, rebinding, IPv6, other ports, redirects, WebSocket, the relay socket)
+- [x] 7.2 CONTRIBUTING "Before you push", `LC_ALL=C scripts/generate-types.sh --check`, `openspec validate machine-domain-allowlist --strict`

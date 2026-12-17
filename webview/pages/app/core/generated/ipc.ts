@@ -929,8 +929,9 @@ export type LocalId = string;
 export type MachineConfig = { 
 /**
  * How the machine reaches the network, always through the app's proxy (R6.12). A new
- * machine has approved domains only, and none yet (decision C8). Leaving or entering
- * "none" applies the next time it starts; the rest at the next request.
+ * machine has approved domains only, and none yet (decision C8). "none" cuts the network
+ * at once; leaving it applies the next time the machine starts; the rest at the next
+ * request.
  */
 network: MachineNetwork, 
 /**

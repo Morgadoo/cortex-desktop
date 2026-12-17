@@ -46,7 +46,7 @@ The app keeps a few connections open into `pool.sock` (the pool, D4). When a pro
 
 - **Default.** A new machine is `approved` with an empty list (C8): nothing can be reached, and the first attempt asks the person.
 - **No migration.** A stored R6.3 boolean is read leniently: `true` becomes `approved`, `false` becomes `none`. An unknown value becomes `none`.
-- **Changing modes.** Changing between `none` and the other two changes the container's mount, so it applies at the next start. R6.3 already recreates the container when its `cortex.machine.network` label (now `off` or `proxy`) differs. Changing between `approved` and `open`, or editing the list, applies to the next request without a restart.
+- **Changing modes.** Choosing `none` closes the proxy at once, so the machine loses its network immediately. Leaving `none` changes the container's mount, so it applies at the next start. R6.3 already recreates the container when its `cortex.machine.network` label (now `off` or `proxy`) differs. Changing between `approved` and `open`, or editing the list, applies to the next request without a restart.
 - **"Internet aberta"** still goes through the proxy. It is "any public host", not "the host's network". Private ranges, the host's own addresses and IP literals stay blocked, and every request is logged. It is offered only under "Mostrar opções avançadas", with a warning, and shown to everyone once it is chosen, as R6.3's switch was.
 
 **Entries** (`cortex-machines/src/allowlist.rs`, pure):
@@ -262,7 +262,30 @@ Linux only, like machines (R6.1). On macOS and Windows `workbench::podman()` is 
 
 ## Security review
 
-The full review is written after implementation, in this section (task 7.1).
+Reviewed after implementation, against the code in `cortex-machines` (`allowlist.rs`, `egress.rs`) and `chat/toolkit/machines/proxy*`. Each bypass below names what stops it and the test that shows it.
+
+| Bypass | What stops it | Test |
+|---|---|---|
+| **Direct IP from the container** | The container has `--network none`: no interface but loopback, so no route out. The relay is the only way, and it reaches only the app. A URL with an IP literal reaches the proxy and is refused before any lookup. | Real run (6.1, `curl` to an IP exits 7); `addresses_other_ports_and_two_hosts_are_refused_without_a_lookup` |
+| **IP literal in other forms** (`[::1]`, `0x7f.1`, `2130706433`, `1.1`, trailing dot) | `allowlist::numeric` and `egress::parse` treat any name whose last label is numeric, or any bracketed host, as an address. The allow-list refuses addresses as entries. | `cortex-machines` `allowlist` and `egress` tests |
+| **DNS rebinding** | The proxy resolves once and connects only to the addresses it checked (`check_addresses`, then dial those `SocketAddr`s). A second lookup never happens. One private answer refuses the whole name. | `a_name_that_resolves_to_a_private_address_is_refused` |
+| **Private and special ranges** | `is_private` (shared with `cortex-sandbox`): loopback, RFC 1918, CGNAT, link-local, multicast, documentation, benchmarking, `0/8`, `240/4`, broadcast, ULA `fc00::/7`, `fe80::/10`, `::`/`::1`, NAT64 `64:ff9b::/96`, 6to4 and Teredo with an embedded private v4, and IPv4-mapped/compatible forms. | `egress` tests, `a_name_that_resolves_to_a_private_address_is_refused` |
+| **This computer's own public address, and its IPv6 network** | `own_addresses()` (`getifaddrs`) at proxy start. An answer equal to one of them (IPv4) or on the same `/64` (IPv6, where the person's other devices also have public addresses) is refused. | `this_computers_own_address_is_refused_even_when_public`, `egress` tests |
+| **IPv6** | Same checks, on the canonical form (mapped addresses compared as IPv4). The container has no IPv6 route either. | `egress` tests |
+| **`CONNECT` to other ports** (SSH, SMTP, databases on a public host) | `CONNECT` only to 443; plain forward only to `http://` on 80. Anything else is refused before the lookup. | `addresses_other_ports_and_two_hosts_are_refused_without_a_lookup` |
+| **Host header mismatch, request smuggling** | Forward requests are rebuilt in origin form; a `Host` that differs from the URL is refused (400); CL with TE, two CLs, userinfo, bare LF and control bytes are refused; hop-by-hop headers are stripped and `Connection: close` added, so one connection carries one request to one checked host. | `egress` tests, `a_plain_request_goes_out_rewritten_and_its_path_is_never_logged` |
+| **Redirects** | Each new connection is checked on its own. A redirect from an approved site to another domain is a new `CONNECT` for that domain and is refused or asked like any other. A redirect inside the same TLS connection stays on the approved host. | By construction; real run |
+| **WebSocket** | `wss://` is a `CONNECT` to 443 of the named host, checked like HTTPS. Plain `ws://` needs `Upgrade`, which the forward path strips, so it fails. Accepted. | `egress` tests |
+| **Domain fronting** (SNI or inner `Host` for another site on a shared CDN) | Not stopped: the proxy does not see inside TLS (D2). Mitigated by narrow entries, `TooBroad` refusing public suffixes, presets with no shared hosts, and the card naming the exact domain. | Accepted risk below |
+| **The relay socket** (the container plants a link to the Podman socket or another socket of the person) | The app opens the agent's folder with `O_PATH`/`O_NOFOLLOW`, then `pool.sock` the same way, checks that it is a socket owned by this user, and connects through `/proc/self/fd`. A link is refused; a socket of another user is refused. | `the_relay_socket_is_not_reached_through_a_link` |
+| **Flooding** | 64 connections per agent, 16 KiB head in 10 s, 5 s lookup, 10 s connect, 120 s idle, 1 h life, 1 GiB each way; at most 3 domains asked at once, a refused domain is not asked again in the run, 4 idle pool slots. | `a_head_that_never_ends_is_refused`, `allowances_refusals_and_what_waits_to_be_asked` |
+| **Leaking the person's data through the log** | The audit entry holds agent, method, `host:port`, status, reason, bytes and time. Never a path, query, header, cookie or body. | `a_plain_request_goes_out_rewritten_and_its_path_is_never_logged` |
+| **Chromium escaping its own process** | The renderer sandbox is now on (`--cap-add=SYS_CHROOT`, nested user namespaces): renderers run in their own user, PID and network namespaces with seccomp. `--no-sandbox` is used only when `unshare -U` fails, and the browser then says so. | Image test; manual check of `/proc/<renderer>/status` (`Seccomp: 2`) |
+| **Prompt injection asking for a new domain** | Every new domain is asked of the person (D7); the model cannot approve one. "Always" writes the list; "Once" lasts until the machine stops; a refusal is remembered for the run. | `a_blocked_domain_is_put_to_the_person_and_the_model_is_told` |
+
+**Chromium's own traffic.** The real run showed Chromium reaching Google on its own (network time, a preconnect to the default search engine, AI mode, component updates). Each would have been put to the person as a blocked domain. Launch flags (`--disable-background-networking` and others) and a managed policy (`chromium-policy.json`: no network time, no prediction, no search suggestions, no AI mode, DuckDuckGo as the search engine) stop them; a fresh profile made no request by itself.
+
+Residual risks are in the next section.
 
 ## Risks / Trade-offs
 

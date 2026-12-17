@@ -33,6 +33,7 @@ interface Summary {
   errors: number;
   approvals: number;
   denied: number;
+  netBlocked: number;
   timedOut: number;
   egress: number;
   verified: Verified;
@@ -161,6 +162,7 @@ export function activityLogCard(): HTMLElement {
                 `${s.count} entries since ${new Date(s.since!).toLocaleDateString()}: ${s.tools} tool calls (${s.errors} failed), ${s.approvals} approvals (${s.denied} declined, ${s.timedOut} unanswered) and ${s.egress} requests sent to the cloud.`
               )
             : h('p', { class: 'muted' }, 'Nothing yet. What the assistant does is recorded here as it happens.'),
+          s.netBlocked ? h('p', { class: 'muted' }, `Agent machines’ network: ${s.netBlocked} requests blocked.`) : null,
           chainLine(s.verified),
           s.locked ? h('p', { class: 'error-text' }, 'The keychain did not give the key, so nothing can be recorded until it does.') : null
         );
@@ -213,7 +215,8 @@ function what(e: Entry): string {
     case 'route':
       return [e.model?.model, e.model?.profile, e.model?.reason].filter(Boolean).join(' · ');
     case 'machine_network':
-      return [e.tool, e.arguments, e.detail, e.bytes ? size(e.bytes) : ''].filter(Boolean).join(' · ');
+      // The status and reason are the row's detail line.
+      return [e.tool, e.arguments, e.bytes ? size(e.bytes) : ''].filter(Boolean).join(' · ');
     case 'cleared':
     case 'retention':
     case 'rebuilt':
@@ -266,7 +269,8 @@ export function openActivityLog(): Promise<void> {
       { class: 'input select-sm', 'aria-label': 'Show' },
       h('option', { value: 'all' }, 'Everything'),
       h('option', { value: 'cloud' }, 'Sent to the cloud'),
-      h('option', { value: 'approvals' }, 'Approvals')
+      h('option', { value: 'approvals' }, 'Approvals'),
+      h('option', { value: 'network' }, 'Agent machines’ network')
     ) as HTMLSelectElement;
     const chats = h(
       'select',
