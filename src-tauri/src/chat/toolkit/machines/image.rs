@@ -1,0 +1,352 @@
+//! The agent machine's image (roadmap R6.2, report 07 §5.1, decision C7): the recipe in
+//! `assets/desktop/` (Xvnc, openbox, Chromium, xdotool), its tag, and building it.
+//!
+//! The tag is a hash of every file that goes into the build, so a changed recipe makes a new
+//! image instead of reusing a stale one, and an unchanged one is never built twice. Building is
+//! a download of about a gigabyte: it runs only when asked (R6.3 asks when the person gives an
+//! agent a machine), never at app start, and reports each step as it starts. The engine is the
+//! workbench's Podman command (R6.1's detection), behind [`Runner`] so the paths are tested
+//! without one.
+
+use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use tokio::io::AsyncBufReadExt;
+
+use crate::chat::store::chat_dir;
+
+/// The files of the build context, in the order they are hashed: the recipe and what it copies.
+const FILES: [(&str, &str); 3] = [
+    (
+        "Containerfile",
+        include_str!("../../../../assets/desktop/Containerfile"),
+    ),
+    (
+        "start-desktop.sh",
+        include_str!("../../../../assets/desktop/start-desktop.sh"),
+    ),
+    (
+        "browser.sh",
+        include_str!("../../../../assets/desktop/browser.sh"),
+    ),
+];
+
+const REPOSITORY: &str = "localhost/cortex-desktop";
+
+/// How many of the build's last lines a failure shows.
+const FAILURE_LINES: usize = 12;
+
+/// The tag of an image built from `files`: each file's name and text, each preceded by its
+/// length, so renaming a file or moving text between two also changes it.
+pub(crate) fn tag_for(files: &[(&str, &str)]) -> String {
+    let mut hash = Sha256::new();
+    for (name, text) in files {
+        for part in [name.as_bytes(), text.as_bytes()] {
+            hash.update((part.len() as u64).to_le_bytes());
+            hash.update(part);
+        }
+    }
+    let hex: String = hash
+        .finalize()
+        .iter()
+        .take(6)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!("{REPOSITORY}:{hex}")
+}
+
+/// The image this version of the app runs its machines from.
+pub(crate) fn image_tag() -> String {
+    tag_for(&FILES)
+}
+
+/// Where the machine image stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(export, rename = "MachineImageStatus")
+)]
+pub enum ImageStatus {
+    /// Podman cannot be reached (not installed, or not Linux).
+    Unavailable,
+    /// Podman works; the image with this version's tag is not built.
+    Missing,
+    Building,
+    Ready,
+    /// The build failed; `error` is its last lines.
+    Failed {
+        error: String,
+    },
+}
+
+/// What a build reports while it runs, as the event `chat://machine-image`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(export, rename = "MachineImageEvent")
+)]
+pub enum ImageEvent {
+    /// A step of the recipe started: `step` of `total`, and its instruction, shortened.
+    Step {
+        step: u32,
+        total: u32,
+        instruction: String,
+    },
+    /// The request ended, built or not.
+    Finished { status: ImageStatus },
+}
+
+/// The image's state while the app runs (`state.part::<MachineImage>()`): whether a build is
+/// running, so a second request does not start another.
+#[derive(Default)]
+pub struct MachineImage {
+    building: AtomicBool,
+}
+
+/// Runs the container engine's commands (the arguments after `podman`).
+#[async_trait::async_trait]
+pub(crate) trait Runner: Send + Sync {
+    /// Whether the engine can be reached at all.
+    fn reachable(&self) -> bool;
+    /// Runs a command with its output discarded; whether it succeeded.
+    async fn succeeds(&self, args: &[OsString]) -> bool;
+    /// Runs a command, giving each line it prints (output and errors) to `line`; whether it
+    /// succeeded.
+    async fn stream(
+        &self,
+        args: &[OsString],
+        line: &mut (dyn for<'l> FnMut(&'l str) + Send),
+    ) -> bool;
+}
+
+/// Podman, found as the workbench finds it.
+struct Podman;
+
+#[async_trait::async_trait]
+impl Runner for Podman {
+    fn reachable(&self) -> bool {
+        crate::chat::workbench::podman().is_some()
+    }
+
+    async fn succeeds(&self, args: &[OsString]) -> bool {
+        let Some(mut c) = crate::chat::workbench::podman() else {
+            return false;
+        };
+        c.args(args).stdout(Stdio::null()).stderr(Stdio::null());
+        c.status().await.is_ok_and(|s| s.success())
+    }
+
+    async fn stream(
+        &self,
+        args: &[OsString],
+        line: &mut (dyn for<'l> FnMut(&'l str) + Send),
+    ) -> bool {
+        let Some(mut c) = crate::chat::workbench::podman() else {
+            return false;
+        };
+        c.args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        let mut child = match c.spawn() {
+            Ok(child) => child,
+            Err(e) => {
+                line(&format!("Podman did not start: {e}"));
+                return false;
+            }
+        };
+        // Output and errors interleave as Podman prints them: both feed one channel.
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        fn forward(
+            pipe: Option<impl tokio::io::AsyncRead + Unpin + Send + 'static>,
+            tx: tokio::sync::mpsc::UnboundedSender<String>,
+        ) {
+            let Some(pipe) = pipe else { return };
+            tokio::spawn(async move {
+                let mut lines = tokio::io::BufReader::new(pipe).split(b'\n');
+                while let Ok(Some(bytes)) = lines.next_segment().await {
+                    let text = String::from_utf8_lossy(&bytes);
+                    if tx.send(text.trim_end_matches('\r').to_string()).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        forward(child.stdout.take(), tx.clone());
+        forward(child.stderr.take(), tx);
+        while let Some(text) = rx.recv().await {
+            line(&text);
+        }
+        child.wait().await.is_ok_and(|s| s.success())
+    }
+}
+
+/// Where the build context and its log are written.
+fn context_dir(config_dir: &Path) -> PathBuf {
+    chat_dir(config_dir).join("machines").join("image")
+}
+
+fn exists_args(tag: &str) -> Vec<OsString> {
+    ["image", "exists", tag].map(OsString::from).to_vec()
+}
+
+/// The arguments after `podman` that build `tag` from the context in `dir`. The base image is
+/// pulled only when it is not here yet.
+pub(crate) fn build_args(tag: &str, dir: &Path) -> Vec<OsString> {
+    let mut args: Vec<OsString> = ["build", "--pull=missing", "--tag", tag, "--file"]
+        .map(OsString::from)
+        .to_vec();
+    args.push(dir.join("Containerfile").into());
+    args.push(dir.into());
+    args
+}
+
+/// Reads Podman's `STEP 2/9: RUN dnf …` line: the step, the total and the instruction, cut to
+/// one short line.
+fn parse_step(line: &str) -> Option<(u32, u32, String)> {
+    let (count, instruction) = line.strip_prefix("STEP ")?.split_once(": ")?;
+    let (step, total) = count.split_once('/')?;
+    let instruction = instruction.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = instruction.chars().take(80).collect();
+    let short = if short.len() < instruction.len() {
+        format!("{short}…")
+    } else {
+        short
+    };
+    Some((step.parse().ok()?, total.parse().ok()?, short))
+}
+
+async fn check(runner: &dyn Runner, tag: &str) -> ImageStatus {
+    if !runner.reachable() {
+        ImageStatus::Unavailable
+    } else if runner.succeeds(&exists_args(tag)).await {
+        ImageStatus::Ready
+    } else {
+        ImageStatus::Missing
+    }
+}
+
+/// Writes the build context, the recipe and what it copies, into `dir`; gives the log file.
+fn write_context(dir: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::create_dir_all(dir)?;
+    for (name, text) in FILES {
+        std::fs::write(dir.join(name), text)?;
+    }
+    std::fs::File::create(dir.join("build.log"))
+}
+
+/// Builds `tag` from the context in `dir`, each line into `build.log`.
+async fn run_build(
+    runner: &dyn Runner,
+    dir: &Path,
+    tag: &str,
+    on_event: &mut (dyn FnMut(ImageEvent) + Send),
+) -> ImageStatus {
+    let mut log = match write_context(dir) {
+        Ok(log) => log,
+        Err(e) => {
+            return ImageStatus::Failed {
+                error: format!("Could not write {}: {e}", dir.display()),
+            }
+        }
+    };
+    let mut last: VecDeque<String> = VecDeque::with_capacity(FAILURE_LINES);
+    let ok = runner
+        .stream(&build_args(tag, dir), &mut |line| {
+            let _ = writeln!(log, "{line}");
+            if let Some((step, total, instruction)) = parse_step(line) {
+                on_event(ImageEvent::Step {
+                    step,
+                    total,
+                    instruction,
+                });
+            }
+            if last.len() == FAILURE_LINES {
+                last.pop_front();
+            }
+            last.push_back(line.to_string());
+        })
+        .await;
+    if ok {
+        ImageStatus::Ready
+    } else {
+        ImageStatus::Failed {
+            error: Vec::from(last).join("\n"),
+        }
+    }
+}
+
+/// Builds `tag` in `dir` unless the engine already has it; every request ends with a
+/// `Finished` event.
+async fn ensure(
+    runner: &dyn Runner,
+    dir: &Path,
+    tag: &str,
+    on_event: &mut (dyn FnMut(ImageEvent) + Send),
+) -> ImageStatus {
+    let status = match check(runner, tag).await {
+        ImageStatus::Missing => run_build(runner, dir, tag, on_event).await,
+        other => other,
+    };
+    on_event(ImageEvent::Finished {
+        status: status.clone(),
+    });
+    status
+}
+
+/// Lowers the "building" flag when the build ends, however it ends.
+struct Release<'a>(&'a AtomicBool);
+
+impl Drop for Release<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+async fn build_with(
+    image: &MachineImage,
+    runner: &dyn Runner,
+    dir: &Path,
+    on_event: &mut (dyn FnMut(ImageEvent) + Send),
+) -> ImageStatus {
+    if image
+        .building
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return ImageStatus::Building;
+    }
+    let _release = Release(&image.building);
+    ensure(runner, dir, &image_tag(), on_event).await
+}
+
+/// The image's state now: asks Podman whether the image exists, so call it only on request.
+pub(crate) async fn status(image: &MachineImage) -> ImageStatus {
+    if image.building.load(Ordering::SeqCst) {
+        return ImageStatus::Building;
+    }
+    check(&Podman, &image_tag()).await
+}
+
+/// Builds the image if it is missing, reporting each step to `on_event`. Only on request: it
+/// downloads about a gigabyte the first time.
+pub(crate) async fn build(
+    image: &MachineImage,
+    config_dir: &Path,
+    on_event: &mut (dyn FnMut(ImageEvent) + Send),
+) -> ImageStatus {
+    build_with(image, &Podman, &context_dir(config_dir), on_event).await
+}
+
+#[cfg(test)]
+mod tests;

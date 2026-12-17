@@ -171,6 +171,8 @@ export type Command =
   | 'chat_list_tasks'
   | 'chat_live_events'
   | 'chat_local_models'
+  | 'chat_machine_image_build'
+  | 'chat_machine_image_status'
   | 'chat_media_models'
   | 'chat_model_profiles'
   | 'chat_move_document'

@@ -861,6 +861,16 @@ export type LiveWorkflow = { at: string, name: string, steps: Array<string>, };
 export type LocalId = string;
 
 /**
+ * What a build reports while it runs, as the event `chat://machine-image`.
+ */
+export type MachineImageEvent = { "kind": "step", step: number, total: number, instruction: string, } | { "kind": "finished", status: MachineImageStatus, };
+
+/**
+ * Where the machine image stands.
+ */
+export type MachineImageStatus = { "state": "unavailable" } | { "state": "missing" } | { "state": "building" } | { "state": "ready" } | { "state": "failed", error: string, };
+
+/**
  * A point asked for, and whether it is new: one with the same files as the newest point is not
  * made again, and that one comes back instead.
  */
