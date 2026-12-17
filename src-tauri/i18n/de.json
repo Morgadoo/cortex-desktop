@@ -3758,5 +3758,6 @@
  "Rebuilt": "Neu aufgebaut",
  "In the agent’s machine": "In der Maschine des Agenten",
  "Not read: Private keeps images on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model, or turn off Private.": "Nicht gelesen: Privat hält Bilder auf diesem Computer, und hier gibt es kein Modell, das Bilder liest. Lade das Modell Ausgewogen unter Einstellungen → Modell herunter oder schalte Privat aus.",
- "Not read: this image is confidential and stays on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model.": "Nicht gelesen: Dieses Bild ist vertraulich und bleibt auf diesem Computer, und hier gibt es kein Modell, das Bilder liest. Lade das Modell Ausgewogen unter Einstellungen → Modell herunter."
+ "Not read: this image is confidential and stays on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model.": "Nicht gelesen: Dieses Bild ist vertraulich und bleibt auf diesem Computer, und hier gibt es kein Modell, das Bilder liest. Lade das Modell Ausgewogen unter Einstellungen → Modell herunter.",
+ "Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.": "Nicht gesendet: Privat hält dies auf diesem Computer, und hier gibt es kein Modell, das es erledigen kann. Lade eines unter Einstellungen → Modell herunter oder schalte Privat aus."
 }

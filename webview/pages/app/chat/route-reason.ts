@@ -44,6 +44,9 @@ export const STAY_HERE_ERRORS = [
 export const IMAGE_STAYS_ERRORS = [
   'Not read: Private keeps images on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model, or turn off Private.',
   'Not read: this image is confidential and stays on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model.',
+  // An errand the person asked for (a draft, a rewrite, a preview) with Privado on and no model
+  // here (`connect::PRIVATE_ERRAND`); background errands skip quietly instead.
+  'Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.',
 ];
 
 /**
