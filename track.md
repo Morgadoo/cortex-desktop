@@ -16,13 +16,8 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R5** | branches `feat/<nome>` | A começar. Na R5.7 (`decisor-core`) usar as notas da análise de `edgelesssys/privatemode-decisions` (MIT): os 9 erros de `AGENTS.md` e a calibração de `decisions/calibration.py`. O dono decidiu não integrar o Privatemode como fornecedor. |
-| ⏳ | **R5.7 `decisor-core`** | `feat/decisor-core` | O Decisor em três níveis (heurísticas, modelo local no `llama-server` com probabilidades do primeiro token, Haiku 5.5), calibração a partir das correções e registo local cifrado. Ainda sem ligação ao encaminhamento nem às aprovações (R5.8, R5.9). Calibração portada de `privatemode-decisions` (MIT, aviso em `THIRD-PARTY-NOTICES.md`). |
-| ⏳ | **R5.8 `decisor-routing`** | `feat/decisor-routing` | Automático (o antigo Auto) no seletor, encaminhado pelo Decisor: modo (Rápido, Equilibrado, Inteligente) e responder ou escalar, cada decisão no registo. Regra dura: com Privado, ou quando o Automático começa num modelo local, texto com dados pessoais (filtro de privacidade, ou modelo local com p ≥ 0,3) nunca vai para a cloud. O porquê junto à resposta (botão de informação no modo simples, etiqueta no avançado) e a correção "Devia ter usado" vai para o registo e reajusta a calibração. Dados de saúde só são apanhados com um modelo de decisão local a correr. |
-| ⏳ | **R5.9 `decisor-approval-risk`** | `feat/decisor-approval-risk` | Pontuação de risco do Decisor nas aprovações: `max(porta base, Decisor)`, por isso só acrescenta pedidos; destrutivo pede sempre; sem nuvem, limite de 400 ms. O cartão diz a razão do Decisor e quando o chat leu conteúdo não confiável (seguimento da R3.12). Revisão de segurança no `design.md`. |
-| ⏳ | **R5.10 `artifact-classification-policy`** | `feat/artifact-classification-policy` | A `classification` decide que modelos leem um artefacto: confidencial e restrito só modelos no computador. Uma porta (`chat/models/artifact_gate.rs`, o mesmo teste "corre aqui" do Privado da R5.8) em todos os caminhos: canvases do chat, menções `#` (agora por referência), caderno e decisões, `search_project`, `search_chats`, `read_chat`, consolidação, cartões, "Melhorar com IA", modelo de reserva. A vez passa para o modelo local mais próximo (motivo junto à resposta) ou deixa o artefacto de fora com uma frase; um chat que leu conteúdo confidencial fica confidencial. Predefinição `internal` com definição avançada. Capacidade `model` das aplicações pela ponte de mensagens: só Rápido, aprovada na primeira vez por versão, sujeita à classificação da app; `model`+Ligação recusado (B13, R6.10). Revisão de segurança no `design.md` (14 caminhos). |
-| ⏳ | **R6.1 `containers-connection`** | `feat/containers-connection` | Crate `cortex-machines` (deteção do Podman/Docker pelo socket, pelo comando e pelo comando do anfitrião a partir de Flatpak/toolbox); `workbench.rs` usa-a sem mudar o comportamento; trait `Screen` em `computer.rs`; Ligação "Podman / Docker" só de estado em Ligações → Aplicações, com "Motor de contentores" nas opções avançadas. Verificado na app (toolbox): "Podman 6.2.1 · Pronto" pelo socket `/run/user/1000/podman/podman.sock`. Por decidir com o dono: o manifesto Flatpak não dá acesso ao Podman; a Ligação mostra o `flatpak override` que o dá. |
-| ⏳ | **R5.4 `hardware-profile-catalog`** | `feat/hardware-profile-catalog` | Tabela hardware → modelos (níveis de 4, 8, 16 e 32 GB, placas de 8 e 16 GB, Apple) no lugar da escolha plana; ficheiros fixados por SHA-256, tamanho e revisão do Hugging Face; Equilibrado com `mmproj`; Privado escolhe, oferece e corre o modelo do computador; as alternativas do relatório numa opção avançada. Defeitos ainda provisórios até à C4. |
+| ⏳ | **R6** | branches `feat/<nome>` | R6.1 feita. A decorrer: R6.2 `agent-machine-image`, R6.7 `agent-create-wizard`. Pacotes R8 nos intervalos (R8.3, R8.25). |
+| ⏳ | **R5.1** | `scripts/pt-pt-test/` | Fica `[~]` até o dono correr o teste cego de PT-PT (C4). |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
@@ -115,6 +110,22 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | R4.6 ficheiros do projeto, cópia em claro, fontes | PR #94 |
 | 2026-12-16 | R4.4 registo de decisões, com retirada do que um chat partilhou | PR #95 |
 | 2026-12-16 | **R4 completa**; arquivo OpenSpec das 9 mudanças (47 specs válidas) | este PR |
+
+| 2026-12-17 | R5.2 `llama-server` gerido pela app | PR #98 |
+| 2026-12-17 | R5.7 o Decisor | PR #99 |
+| 2026-12-17 | R5.5 gestor de memória da placa | PR #100 |
+| 2026-12-17 | R8.4 restos do Lumo | PR #101 |
+| 2026-12-17 | R8.1 extras visuais fora | PR #102 |
+| 2026-12-17 | R5.6 harrier e reranker | PR #103 |
+| 2026-12-17 | R5.8 Automático encaminhado pelo Decisor | PR #104 |
+| 2026-12-17 | R5.9 risco nas aprovações | PR #105 |
+| 2026-12-17 | R5.3 deteção do dispositivo e teste inicial | PR #106 |
+| 2026-12-17 | R8.13 feeds RSS/Atom | PR #107 |
+| 2026-12-17 | R8.8 `media-extra` | PR #108 |
+| 2026-12-17 | R5.10 classificação dos artefactos | PR #109 |
+| 2026-12-17 | R6.1 Ligação Podman / Docker | PR #110 |
+| 2026-12-17 | R5.4 tabela hardware → modelos | PR #111 |
+| 2026-12-17 | **R5 completa** (R5.1 à espera do C4); arquivo OpenSpec das 14 mudanças (63 specs válidas) | este PR |
 
 ## Bloqueado ou à espera
 
