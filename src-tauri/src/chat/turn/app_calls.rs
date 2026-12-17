@@ -58,26 +58,28 @@ pub(crate) async fn run(
             .is_ok_and(|dir| crate::chat::privacy::load(&dir).always_allow_live_panels);
     let outcome = tools::execute_from_frame(host, &chat_tool, input, scope, frame_always).await;
     if let Ok(dir) = host.config_dir() {
+        use crate::chat::audit::{Entry, Kind, Outcome};
+        let tool = format!(
+            "{} (called by {})",
+            chat_tool.name,
+            if scope.starts_with(APP_SCOPE) {
+                "a mini app"
+            } else {
+                "an interface"
+            }
+        );
+        let ended = if outcome.is_error {
+            Outcome::Error
+        } else {
+            Outcome::Ok
+        };
         crate::chat::audit::record(
             &dir,
-            crate::chat::audit::Entry {
-                at: chrono::Utc::now(),
-                kind: "tool".into(),
-                conversation: scope.to_string(),
-                agent: None,
-                tool: format!(
-                    "{} (called by {})",
-                    chat_tool.name,
-                    if scope.starts_with(APP_SCOPE) {
-                        "a mini app"
-                    } else {
-                        "an interface"
-                    }
-                ),
-                arguments: crate::chat::audit::short(&arguments),
-                outcome: if outcome.is_error { "error" } else { "ok" }.into(),
+            Entry {
+                arguments,
                 detail: format!("{} characters back", outcome.text.chars().count()),
                 millis: started.elapsed().as_millis() as u64,
+                ..Entry::new(Kind::Tool, ended, scope, &tool)
             },
         );
     }

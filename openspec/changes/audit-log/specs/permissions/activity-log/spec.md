@@ -63,6 +63,10 @@ Each entry SHALL carry its sequence number, the hash of the entry before it and 
 - **WHEN** the last stored entry is removed
 - **THEN** verification reports entries missing at the end
 
+#### Scenario: The head removed with the newest entries
+- **WHEN** the newest entries and the chain's head are removed and a new entry is written
+- **THEN** the log holds an entry saying the head was rebuilt, so the gap is not hidden
+
 ### Requirement: The log rotates, is kept for a chosen time and never stops in silence
 The log SHALL be written in numbered files of a fixed number of entries, starting a new file when one is full, and SHALL never stop recording because it is full. Entries older than the retention SHALL be removed a whole file at a time, the removal SHALL be recorded, and the remaining entries SHALL still verify. The retention SHALL default to 90 days, with 30 days, a year and forever as advanced options.
 

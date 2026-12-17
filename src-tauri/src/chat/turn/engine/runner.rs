@@ -7,7 +7,8 @@ use cortex_kernel::approval::Level;
 
 /// Runs one tool call, `run`, the way every loop that calls tools must: between the user's
 /// `before_tool` and `after_tool` hooks, with `agent`'s vault secrets reaching the processes it
-/// starts and masked in what comes back, and recorded in the activity log.
+/// starts and masked in what comes back, and recorded in the activity log. Once `gate` has let
+/// confidential content through to the turn's model, the log keeps only ids and hashes.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn guarded_call<F>(
     config_dir: &std::path::Path,
@@ -17,6 +18,7 @@ pub(crate) async fn guarded_call<F>(
     workdir: Option<&std::path::Path>,
     name: &str,
     arguments: &Value,
+    gate: Option<&crate::chat::artifact_gate::Gate>,
     run: F,
 ) -> tools::Outcome
 where
@@ -42,20 +44,30 @@ where
     } else {
         crate::chat::vault::mask(&arguments.to_string(), &secrets)
     };
-    crate::chat::audit::record(
-        config_dir,
-        crate::chat::audit::Entry {
-            at: Utc::now(),
-            kind: "tool".into(),
-            conversation: conversation_id.to_string(),
-            agent: agent.map(|a| a.name.clone()),
-            tool: name.to_string(),
-            arguments: crate::chat::audit::short(&shown_args),
-            outcome: if outcome.is_error { "error" } else { "ok" }.into(),
-            detail: crate::chat::audit::short(&outcome.text),
-            millis: started.elapsed().as_millis() as u64,
-        },
-    );
+    {
+        use crate::chat::audit::{Entry, Kind, Outcome};
+        let (kept_args, kept_result) = if gate.is_some_and(|g| g.read_confidential()) {
+            crate::chat::audit::withheld(arguments, &outcome.text)
+        } else {
+            (shown_args, outcome.text.clone())
+        };
+        let ended = if outcome.is_error {
+            Outcome::Error
+        } else {
+            Outcome::Ok
+        };
+        crate::chat::audit::record(
+            config_dir,
+            Entry {
+                agent: agent.map(|a| a.name.clone()),
+                arguments: kept_args,
+                detail: kept_result,
+                millis: started.elapsed().as_millis() as u64,
+                run: trace.map(str::to_string),
+                ..Entry::new(Kind::Tool, ended, conversation_id, name)
+            },
+        );
+    }
     if let Some(trace) = trace {
         if name.starts_with("script__") {
             // A written tool records its own runs where it actually ran (also when another tool
@@ -142,6 +154,7 @@ impl Runner<'_> {
             self.workdir.as_deref().map(std::path::Path::new),
             call.function.name.as_str(),
             &arguments,
+            Some(self.gate),
             self.run_inner(call),
         )
         .await
@@ -162,7 +175,7 @@ impl Runner<'_> {
         let refuse = |text: &str| Err(tools::Outcome::err(text));
         match change_gate(
             self.request.approval,
-            asked || self.host.chat_state().session_allowed(self.id, name),
+            asked || crate::chat::grants::allowed(self.config_dir, self.id, name),
         ) {
             ChangeGate::Run => Ok(()),
             ChangeGate::RefuseInPlan => refuse(in_plan),
@@ -180,9 +193,14 @@ impl Runner<'_> {
                     ApprovalDecision::Deny => refuse(
                         "The user declined this change. Do not retry it; ask what they would like instead.",
                     ),
-                    // "Always allow" lasts for this conversation, as in Vibe.
+                    // "Always allow" lasts for this conversation, as in Vibe, until revoked.
                     ApprovalDecision::Always => {
-                        self.host.chat_state().allow_for_session(self.id, name);
+                        crate::chat::grants::grant(
+                            self.config_dir,
+                            self.id,
+                            name,
+                            self.agent.map(|a| a.name.as_str()),
+                        );
                         Ok(())
                     }
                     ApprovalDecision::Once => Ok(()),
@@ -255,7 +273,7 @@ impl Runner<'_> {
         );
         if !asks_with_its_own_card
             && self.agent.is_some_and(|a| agents::asks_first(a, name))
-            && !self.host.chat_state().session_allowed(self.id, name)
+            && !crate::chat::grants::allowed(self.config_dir, self.id, name)
         {
             if self.request.approval.unattended() {
                 return tools::Outcome { text: format!("{name} asks first under this agent's policy, and nobody is watching this scheduled run to approve it."), is_error: true };
@@ -275,8 +293,13 @@ impl Runner<'_> {
                 ApprovalDecision::Deny => {
                     return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
                 }
-                // "Always allow" lasts for this conversation, as in Vibe.
-                ApprovalDecision::Always => self.host.chat_state().allow_for_session(self.id, name),
+                // "Always allow" lasts for this conversation, as in Vibe, until revoked.
+                ApprovalDecision::Always => crate::chat::grants::grant(
+                    self.config_dir,
+                    self.id,
+                    name,
+                    self.agent.map(|a| a.name.as_str()),
+                ),
                 ApprovalDecision::Once => {}
             }
             asked = true;
@@ -476,6 +499,15 @@ impl Runner<'_> {
             .unwrap_or_default();
         let prompt = tools::auto_check_prompt(&request, tool, arguments);
         let call = rig_core::completion::CompletionRequest::new(Message::user(prompt));
+        crate::chat::connect::record_egress(
+            self.config_dir,
+            "auto check",
+            self.id,
+            Some(self.run),
+            &self.request.model,
+            &call,
+            Vec::new(),
+        );
         match self.model.call(call).await {
             Ok(response) => tools::auto_check_verdict(&response.text()),
             // No answer: asking is the safe side.
@@ -511,8 +543,21 @@ impl Runner<'_> {
                     }
                     // "Always" covers isolated runs; an unsandboxed one asks every time.
                     ApprovalDecision::Always if reason.is_none() => {
-                        if let Err(e) = sandbox::set_always_allowed(self.config_dir, true) {
-                            warn!("could not save the code-run permission: {e}");
+                        match sandbox::set_always_allowed(self.config_dir, true) {
+                            Err(e) => warn!("could not save the code-run permission: {e}"),
+                            // Every chat's isolated runs: recorded, and turned off in Settings.
+                            Ok(()) => crate::chat::audit::record(
+                                self.config_dir,
+                                crate::chat::audit::Entry {
+                                    detail: "isolated code runs in every chat".into(),
+                                    ..crate::chat::audit::Entry::new(
+                                        crate::chat::audit::Kind::Grant,
+                                        crate::chat::audit::Outcome::Granted,
+                                        self.id,
+                                        sandbox::RUN_CODE,
+                                    )
+                                },
+                            ),
                         }
                     }
                     ApprovalDecision::Always | ApprovalDecision::Once => {}

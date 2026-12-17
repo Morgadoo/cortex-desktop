@@ -11,7 +11,7 @@
 //! skills (their scripts run from disk). Files outside the settings folder are never sealed.
 //!
 //! The artifact store (`chat/artifact-store`) is sealed whatever the switch says (decision B5:
-//! artifacts are encrypted by default). The app holds the same key with the switch off
+//! artifacts are encrypted by default), and so is the activity log (`chat/audit`, R6.11). The app holds the same key with the switch off
 //! ([`hold`]), and then only the folders in [`ALWAYS_SEALED`] are sealed.
 
 use std::io;
@@ -34,17 +34,19 @@ const PLAIN: &[&str] = &[
 ];
 
 /// Under the settings folder, sealed while the key is held even with the switch off.
-pub const ALWAYS_SEALED: &[&str] = &["chat/artifact-store"];
+/// The activity log (R6.11) is one of them: what the AI did is kept sealed whatever the switch
+/// says.
+pub const ALWAYS_SEALED: &[&str] = &["chat/artifact-store", "chat/audit"];
 
 /// Where encryption stands for the settings folder.
 struct Keys {
     /// The settings folder, its key, and whether the switch is on (everything covered is
     /// sealed) or off (only [`ALWAYS_SEALED`]).
     open: RwLock<Option<(PathBuf, [u8; 32], bool)>>,
-    /// The settings folder (or, with the switch off, the artifact store), while it is encrypted
-    /// but its key could not be read: nothing may be written there, or plain files and empty
-    /// defaults would replace sealed data.
-    locked: RwLock<Option<PathBuf>>,
+    /// The settings folder (or, with the switch off, the [`ALWAYS_SEALED`] folders), while it is
+    /// encrypted but its key could not be read: nothing may be written there, or plain files and
+    /// empty defaults would replace sealed data.
+    locked: RwLock<Vec<PathBuf>>,
 }
 
 // Process-wide: every read and write of the settings folder, from any part of the app or the CLI,
@@ -52,7 +54,7 @@ struct Keys {
 // refuse to write while it is locked).
 static KEYS: Keys = Keys {
     open: RwLock::new(None),
-    locked: RwLock::new(None),
+    locked: RwLock::new(Vec::new()),
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -161,8 +163,8 @@ pub fn seal_for(path: &Path, contents: &[u8]) -> io::Result<Vec<u8>> {
         .locked
         .read()
         .unwrap()
-        .as_ref()
-        .is_some_and(|root| path.starts_with(root))
+        .iter()
+        .any(|root| path.starts_with(root))
     {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Cortex's data is encrypted and locked (the keychain did not give the key); nothing is saved until it is unlocked"));
     }
@@ -179,8 +181,8 @@ pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result
         .locked
         .read()
         .unwrap()
-        .as_ref()
-        .is_some_and(|root| path.starts_with(root))
+        .iter()
+        .any(|root| path.starts_with(root))
     {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Cortex's data is encrypted and locked (the keychain did not give the key); nothing is saved until it is unlocked"));
     }
@@ -236,7 +238,7 @@ fn is_sealed(path: &Path) -> bool {
 pub fn status(config_dir: &Path) -> Status {
     let enabled = marker(config_dir).enabled;
     let locked =
-        enabled && (KEYS.open.read().unwrap().is_none() || KEYS.locked.read().unwrap().is_some());
+        enabled && (KEYS.open.read().unwrap().is_none() || !KEYS.locked.read().unwrap().is_empty());
     let files = covered(config_dir, enabled);
     let sealed = files.iter().filter(|p| is_sealed(p)).count();
     Status {
@@ -373,8 +375,9 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
         match key {
             Some(key) => hold(&config_dir, key),
             None => {
-                eprintln!("cortex: the key that seals artifacts could not be read from the keychain; no artifact will be saved until it can be");
-                *KEYS.locked.write().unwrap() = Some(config_dir.join(ALWAYS_SEALED[0]));
+                eprintln!("cortex: the key that seals artifacts could not be read from the keychain; no artifact and no activity-log entry will be saved until it can be");
+                *KEYS.locked.write().unwrap() =
+                    ALWAYS_SEALED.iter().map(|p| config_dir.join(p)).collect();
             }
         }
         return;
@@ -391,7 +394,7 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
         }
         None => {
             eprintln!("cortex: data on this computer is encrypted, but its key could not be read from the keychain; nothing will be saved until it can be");
-            *KEYS.locked.write().unwrap() = Some(config_dir);
+            *KEYS.locked.write().unwrap() = vec![config_dir];
         }
     }
 }
@@ -456,12 +459,12 @@ mod tests {
         );
 
         // Locked: writes into the folder are refused, so nothing replaces sealed data.
-        *KEYS.locked.write().unwrap() = Some(root.clone());
+        *KEYS.locked.write().unwrap() = vec![root.clone()];
         assert_eq!(
             write(&page, "{}").unwrap_err().kind(),
             io::ErrorKind::PermissionDenied
         );
         write(&export, "still fine").unwrap();
-        *KEYS.locked.write().unwrap() = None;
+        KEYS.locked.write().unwrap().clear();
     }
 }

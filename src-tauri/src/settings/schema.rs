@@ -477,6 +477,36 @@ const SETTINGS: &[SettingDef] = &[
         "apps mini app model connections ligações mcp prompt injection advanced both together",
         Switch { default: false },
     ),
+    // R6.11: the one audit record of what the AI did. Advanced, as report 04 put it (Avançado →
+    // Diagnóstico); "Your data" opens it for everyone.
+    setting(
+        "activity-log",
+        Some(Privacy),
+        Advanced,
+        "Activity log",
+        "audit log export tool calls approvals history csv json lines cloud sent egress hash chain verify agent runs",
+        Group,
+    ),
+    // 90 days by default (report 09 §6.6); the owner's rule makes the other answers an option.
+    setting(
+        "activity-log-retention",
+        Some(Privacy),
+        Advanced,
+        "Keep activity for",
+        "audit log retention days keep delete old entries forever year",
+        Choice {
+            options: &["30", "90", "365", "forever"],
+            default: Some("90"),
+        },
+    ),
+    setting(
+        "allowed-in-chats",
+        Some(Privacy),
+        Advanced,
+        "Allowed in chats",
+        "always allow approve grant revoke permission tool chat without asking",
+        Group,
+    ),
     // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
     // outside content, as the model's calls do, unless the person extends "Always allow" to it.
     setting(
@@ -689,14 +719,6 @@ const SETTINGS: &[SettingDef] = &[
         "Check for updates at start",
         "update upgrade new version startup",
         Switch { default: true },
-    ),
-    setting(
-        "activity-log",
-        Some(Updates),
-        Advanced,
-        "Activity log",
-        "audit log export tool calls approvals history csv",
-        Group,
     ),
     setting(
         "reset",

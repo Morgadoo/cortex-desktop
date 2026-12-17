@@ -55,13 +55,20 @@ pub(crate) struct Run<'a> {
     pub confidential: bool,
 }
 
-/// Records `run`'s report, and its files when its agent keeps them. Never fails the run.
-pub(crate) fn record(config_dir: &Path, run: &Run) {
-    if let Err(e) = write(config_dir, run, &uuid::Uuid::new_v4().to_string()) {
-        log::warn!(
-            "run of agent {} not recorded in the artifact store: {e}",
-            run.agent.id
-        );
+/// Records `run`'s report, and its files when its agent keeps them, and gives the run's id. Never
+/// fails the run.
+pub(crate) fn record(config_dir: &Path, run: &Run) -> Option<String> {
+    let run_id = uuid::Uuid::new_v4().to_string();
+    match write(config_dir, run, &run_id) {
+        // The activity log's agent-run entry points at it (R6.11).
+        Ok(()) => Some(run_id),
+        Err(e) => {
+            log::warn!(
+                "run of agent {} not recorded in the artifact store: {e}",
+                run.agent.id
+            );
+            None
+        }
     }
 }
 

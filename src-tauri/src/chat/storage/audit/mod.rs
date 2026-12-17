@@ -1,0 +1,344 @@
+//! The activity log: the one audit record of every AI action (R6.11). Tool calls and their
+//! approvals, the route and model of each turn, what was sent to a model in the cloud, "Always
+//! allow" grants, agent runs and external agents' tool calls, each an [`Entry`] of a closed
+//! [`Kind`].
+//!
+//! Kept on this computer under `chat/audit/`, always sealed with the at-rest key (whatever the
+//! general switch says), in a hash chain ([`chain`]) that shows an edited or missing entry, for
+//! a retention the person chooses. Exported as JSON Lines or CSV ([`export`]).
+//!
+//! Nothing secret and nothing confidential is written: [`record`] masks the vault's secrets and
+//! anything shaped like a key before it hashes or stores an entry, and a tool call made after the
+//! turn read confidential content keeps only ids and a hash ([`withheld`]).
+
+mod chain;
+mod export;
+
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+pub(crate) use chain::{clear, entries, retention, set_retention, verify, Retention};
+pub(crate) use export::{to_csv, to_jsonl};
+
+/// Characters kept of a call's arguments and result.
+const KEEP: usize = 300;
+
+/// What an entry records.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Kind {
+    /// A tool call ran.
+    Tool,
+    /// Someone (or the clock) decided an approval card.
+    Approval,
+    /// The model a turn ran on, and why.
+    Route,
+    /// A request left for a model that is not on this computer.
+    Egress,
+    /// "Always allow" for a tool in a chat.
+    Grant,
+    /// A grant taken back.
+    Revoke,
+    /// A scheduled or manual agent run started or ended.
+    AgentRun,
+    /// A tool call an external (ACP) agent reported.
+    ExternalTool,
+    /// The log was cleared: the entries before this one were removed on purpose.
+    Cleared,
+    /// Entries older than the retention were removed.
+    Retention,
+    /// The chain's head was missing and was rebuilt from the entries: newest entries removed
+    /// with it would not show, so this says it happened.
+    Rebuilt,
+}
+
+/// How it ended.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Outcome {
+    Ok,
+    Error,
+    Approved,
+    ApprovedAlways,
+    Denied,
+    /// Nobody answered the card in time: the call did not run, but nobody refused it either.
+    TimedOut,
+    Sent,
+    Granted,
+    Revoked,
+    Started,
+    Done,
+    Failed,
+    Cleared,
+    Pruned,
+    Rebuilt,
+}
+
+/// Who decided an approval.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Decider {
+    /// The person, on the card.
+    User,
+    /// The card's wait ran out.
+    Timeout,
+}
+
+/// The model a turn or a request used.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ModelUse {
+    /// `vendor/model`, as connected.
+    pub model: String,
+    /// The vendor: who received the request.
+    pub provider: String,
+    /// On this computer: nothing left it.
+    pub local: bool,
+    /// The profile that answered (`fast`, `balanced`, `smart`), when one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// Why this model (the route's reason).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The Decisor's decision id, in its own log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<String>,
+}
+
+impl ModelUse {
+    /// `reference` (`vendor/model`), local when it runs on this computer.
+    pub(crate) fn of(reference: &str, local: bool) -> Self {
+        ModelUse {
+            model: reference.to_string(),
+            provider: reference.split('/').next().unwrap_or_default().to_string(),
+            local,
+            ..ModelUse::default()
+        }
+    }
+}
+
+/// An artifact an entry is about: its id and, when known, the hash of what was used.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub(crate) struct ArtifactRef {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+}
+
+/// One entry. `seq` and `prev` are set by the log when it is recorded.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Entry {
+    /// Its place in the chain, from 0, never reused.
+    #[serde(default)]
+    pub seq: u64,
+    /// The hash of the entry before it.
+    #[serde(default)]
+    pub prev: String,
+    pub at: DateTime<Utc>,
+    pub kind: Kind,
+    #[serde(default)]
+    pub conversation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default)]
+    pub tool: String,
+    #[serde(default)]
+    pub arguments: String,
+    pub outcome: Outcome,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub millis: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decider: Option<Decider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelUse>,
+    /// Messages in a request sent out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub messages: Option<u32>,
+    /// Bytes of a request sent out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    /// The hash of a request sent out, so a copy kept elsewhere can be matched without the log
+    /// holding its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<ArtifactRef>,
+    /// The trace run (a turn) or the task an entry belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// An agent run's report, an artifact id: set once R6.8's run reports exist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+}
+
+impl Entry {
+    /// An entry of `kind` now, in `conversation`, about `tool`.
+    pub(crate) fn new(kind: Kind, outcome: Outcome, conversation: &str, tool: &str) -> Self {
+        Entry {
+            seq: 0,
+            prev: String::new(),
+            at: Utc::now(),
+            kind,
+            conversation: conversation.to_string(),
+            agent: None,
+            tool: tool.to_string(),
+            arguments: String::new(),
+            outcome,
+            detail: String::new(),
+            millis: 0,
+            decider: None,
+            model: None,
+            messages: None,
+            bytes: None,
+            request_hash: None,
+            artifacts: Vec::new(),
+            run: None,
+            report: None,
+        }
+    }
+}
+
+fn dir(config_dir: &Path) -> PathBuf {
+    crate::chat::store::chat_dir(config_dir).join("audit")
+}
+
+/// The hex SHA-256 of `bytes`.
+pub(crate) fn sha256(bytes: impl AsRef<[u8]>) -> String {
+    format!("{:x}", Sha256::digest(bytes.as_ref()))
+}
+
+/// Whitespace folded and cut to [`KEEP`] characters.
+fn short(text: &str) -> String {
+    let t: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() > KEEP {
+        format!("{}…", crate::support::text::clip(&t, KEEP))
+    } else {
+        t
+    }
+}
+
+/// `text` with the current call's vault secrets and anything shaped like a key or a labelled
+/// password masked, then shortened. Masked before it is cut, so a cut cannot leave a key too
+/// short to be recognised.
+fn clean(text: &str) -> String {
+    let text = crate::chat::vault::mask(text, &crate::chat::vault::current());
+    short(&cortex_kernel::privacy::mask_secrets(&text).0)
+}
+
+/// What a tool entry keeps of a call made after the turn read confidential or restricted content:
+/// the arguments' id fields and the hash and length of the arguments and of the result. A model
+/// on this computer may quote such content in either, and the log keeps none of it.
+pub(crate) fn withheld(arguments: &serde_json::Value, result: &str) -> (String, String) {
+    let ids: serde_json::Map<String, serde_json::Value> = arguments
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(k, v)| {
+            let named =
+                matches!(k.as_str(), "id" | "ids") || k.ends_with("_id") || k.ends_with("Id");
+            // Only what is shaped like the app's ids (UUIDs): a model could put anything under an
+            // id's name, the confidential text included.
+            let uuid = |v: &serde_json::Value| {
+                v.as_str().is_some_and(|s| uuid::Uuid::parse_str(s).is_ok())
+            };
+            named
+                && match v {
+                    serde_json::Value::Array(items) => items.len() <= 20 && items.iter().all(uuid),
+                    one => uuid(one),
+                }
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let text = arguments.to_string();
+    let arguments = format!(
+        "{} sha256:{} ({} characters)",
+        serde_json::Value::Object(ids),
+        sha256(&text),
+        text.chars().count()
+    );
+    let result = format!(
+        "withheld (confidential content) sha256:{} ({} characters)",
+        sha256(result),
+        result.chars().count()
+    );
+    (arguments, result)
+}
+
+/// Adds an entry: masked ([`clean`]), chained and sealed. Failing to log never stops a call: it
+/// is reported in the app's log instead.
+pub(crate) fn record(config_dir: &Path, mut entry: Entry) {
+    entry.arguments = clean(&entry.arguments);
+    entry.detail = clean(&entry.detail);
+    entry.tool = short(&cortex_kernel::privacy::mask_secrets(&entry.tool).0);
+    if let Err(e) = chain::append(config_dir, entry) {
+        log::warn!("could not add to the activity log: {e}");
+    }
+}
+
+/// An agent run started or ended. `report` is R6.8's run report, an artifact id, when it has one:
+/// the hook that run reports fill in.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn agent_run(
+    config_dir: &Path,
+    task: &str,
+    title: &str,
+    agent: Option<&str>,
+    conversation: &str,
+    trigger: cortex_artifacts::RunTrigger,
+    outcome: Outcome,
+    report: Option<String>,
+) {
+    record(
+        config_dir,
+        Entry {
+            agent: agent.map(str::to_string),
+            // How it started: schedule, manual, folder, feed or api.
+            detail: serde_json::to_value(trigger)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap_or_default(),
+            run: Some(task.to_string()),
+            report,
+            ..Entry::new(Kind::AgentRun, outcome, conversation, title)
+        },
+    );
+}
+
+/// A request is about to leave for `reference`, a model not on this computer, for `purpose` (a
+/// turn's step, an errand): who gets it, how big it is, its hash, and the artifacts whose content
+/// it carries. Never its text.
+pub(crate) fn egress(
+    config_dir: &Path,
+    purpose: &str,
+    conversation: &str,
+    run: Option<&str>,
+    reference: &str,
+    request: &rig_core::completion::CompletionRequest,
+    artifacts: Vec<String>,
+) {
+    let body = serde_json::to_vec(request).unwrap_or_default();
+    record(
+        config_dir,
+        Entry {
+            model: Some(ModelUse::of(reference, false)),
+            messages: Some(request.chat_history.len().min(u32::MAX as usize) as u32),
+            bytes: Some(body.len() as u64),
+            request_hash: Some(sha256(&body)),
+            artifacts: artifacts
+                .into_iter()
+                .map(|id| ArtifactRef { id, sha256: None })
+                .collect(),
+            run: run.map(str::to_string),
+            ..Entry::new(Kind::Egress, Outcome::Sent, conversation, purpose)
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests;

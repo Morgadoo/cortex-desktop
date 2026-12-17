@@ -144,10 +144,13 @@ pub(in crate::chat) async fn run(
                             conversation_id: id.clone(),
                             text: t,
                         },
-                        acp::Event::Tool(title) => ChatEvent::Notice {
-                            conversation_id: id.clone(),
-                            text: format!("{name}: {title}"),
-                        },
+                        acp::Event::Tool(title, input) => {
+                            record_tool(config_dir, &id, &name, &title, &input);
+                            ChatEvent::Notice {
+                                conversation_id: id.clone(),
+                                text: format!("{name}: {title}"),
+                            }
+                        }
                     };
                     host.emit(event);
                 },
@@ -213,6 +216,24 @@ pub(in crate::chat) async fn run(
     Ok(cancelled)
 }
 
+/// An external agent's tool call in the activity log (R6.11): the agent, the call's title and
+/// its input, masked like every entry. Its result stays with the agent.
+fn record_tool(config_dir: &Path, conversation: &str, agent: &str, title: &str, input: &Value) {
+    use crate::chat::audit::{Entry, Kind, Outcome};
+    crate::chat::audit::record(
+        config_dir,
+        Entry {
+            agent: Some(agent.to_string()),
+            arguments: if input.is_null() {
+                String::new()
+            } else {
+                input.to_string()
+            },
+            ..Entry::new(Kind::ExternalTool, Outcome::Started, conversation, title)
+        },
+    );
+}
+
 /// Asks the user about an ACP permission request, through the host's gate.
 async fn permit(host: &Arc<dyn Host>, agent_name: &str, params: &Value) -> bool {
     let title = params["toolCall"]["title"]
@@ -227,7 +248,12 @@ async fn permit(host: &Arc<dyn Host>, agent_name: &str, params: &Value) -> bool 
         tool_name: title,
         read_only: false,
     };
-    host.approve(&gate, &params["toolCall"], None).await != ApprovalDecision::Deny
+    // The card's entry names the external agent.
+    let why = crate::chat::approval::Why {
+        agent: Some(agent_name.to_string()),
+        ..Default::default()
+    };
+    host.approve_why(&gate, &params["toolCall"], &why).await != ApprovalDecision::Deny
 }
 
 /// Keeps the run's session and usage in the task, and says when the session started over.

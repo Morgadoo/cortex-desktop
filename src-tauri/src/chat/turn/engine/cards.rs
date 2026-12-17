@@ -75,6 +75,9 @@ pub(super) async fn ask_model(
         }
     };
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(max_tokens);
+    if let Ok(dir) = host.config_dir() {
+        crate::chat::connect::record_egress(&dir, what, "", None, reference, &request, Vec::new());
+    }
     match tokio::time::timeout(std::time::Duration::from_secs(secs), model.call(request)).await {
         Ok(Ok(response)) => Some(response.text()),
         Ok(Err(e)) => {

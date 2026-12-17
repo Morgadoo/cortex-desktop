@@ -43,7 +43,7 @@ What it cannot do: anyone holding the at-rest key (the person's own account, thr
 ### D4. What is never written
 
 - **Secrets.** `record()` passes `arguments` and `detail` through the vault mask with the current call's secrets (`vault::current()`, set by `guarded_call`) and through `cortex_kernel::privacy::mask_secrets` (key shapes and `password:`-style labels). Approval arguments now get both (they had neither).
-- **Confidential content.** `guarded_call` gets the turn's artifact gate. When the gate has let confidential or restricted content through to a model here (`read_confidential`, which a confidential chat sets at the start of every turn), the tool entry keeps only the argument fields that are ids (`id`, `*_id`, `ids`) and `sha256:<hash> (<n> characters)` of the arguments and of the result. A model on this computer may quote such an artifact in a tool's arguments or read it in a result; neither reaches the disk.
+- **Confidential content.** `guarded_call` gets the turn's artifact gate. When the gate has let confidential or restricted content through to a model here (`read_confidential`, which a confidential chat sets at the start of every turn), the tool entry keeps only the argument fields named as ids (`id`, `*_id`, `ids`) whose values are UUIDs (anything else under such a name is dropped, since a model chooses it) and `sha256:<hash> (<n> characters)` of the arguments and of the result. A model on this computer may quote such an artifact in a tool's arguments or read it in a result; neither reaches the disk.
 - **Egress.** Message count, bytes, a hash of the request and artifact ids; never text.
 
 ### D5. Route and egress
@@ -62,7 +62,7 @@ What it cannot do: anyone holding the at-rest key (the person's own account, thr
 
 ### D7. "Always allow" grants
 
-`chat/storage/grants.rs` keeps grants in `chat/grants.json` (sealed when encryption is on): id, conversation, tool, agent, when. It replaces `ChatState::allowed`, which lived in memory. A grant is made by "Always allow" on the chat's card (agent ask-first policy, organisation and other changes, and the main tool path) and holds in that chat until revoked; the main path honours it only when the call has no destructive or always-ask reason, so a grant never silences the cards that every mode shows. Granting and revoking write `grant` and `revoke` entries. Settings → Privacy → "Allowed in chats" lists them with the chat's title and revokes each; grants of deleted chats are dropped when listed. The connectors' own "Always allow" (tool policy, Ligações) and Settings' untrusted-content exceptions keep their places and lists; the card links to Ligações.
+`chat/storage/grants.rs` keeps grants in `chat/grants.json` (sealed when encryption is on): id, conversation, tool, agent, when. It replaces `ChatState::allowed`, which lived in memory. A grant is made by "Always allow" on the chat's card (agent ask-first policy, organisation and other changes, and the main tool path) and holds in that chat until revoked; the main path honours it only when the call has no destructive or always-ask reason and the Decisor raised no risk, so a grant never silences the cards that every mode shows. Granting and revoking write `grant` and `revoke` entries. Settings → Privacy → "Allowed in chats" lists them with the chat's title and revokes each; grants of deleted chats are dropped when listed. The connectors' own "Always allow" (tool policy, Ligações) and Settings' untrusted-content exceptions keep their places and lists; the card links to Ligações.
 
 ### D8. Agent runs and external agents
 
@@ -71,11 +71,11 @@ What it cannot do: anyone holding the at-rest key (the person's own account, thr
 
 ### D9. Interface
 
-- The `activity-log` card moves from Updates (advanced) to Privacy and becomes basic: seeing what the AI did is for everyone. It shows counts, whether the chain verifies (in one sentence), the retention, "View" (the "Registo de atividade" dialog), export and clear.
+- The `activity-log` card moves from Updates to Privacy (advanced). Seeing what the AI did is for everyone, but the basic level is fixed at fifteen settings (a product invariant with its own test), so "Your data", which is basic, gets an "Activity log" button that opens the same dialog. It shows counts, whether the chain verifies (in one sentence), the retention, "View" (the "Registo de atividade" dialog), export and clear.
 - The dialog lists the newest entries first (500 at a time, "Show more"), with filters: chat or agent, tool (text), cloud only, approvals only. Each row: time, kind icon, what, outcome, chat/agent; egress rows show provider, model and size. Model output never reaches the page as HTML (text nodes only).
 - Export: JSON Lines (`cortex-activity-<date>.jsonl`): the first line is `{"chain": {head, anchor, entries, verified}}`, then each stored line as written, so anyone can check the hashes. CSV stays.
 - `activity-log-retention` (advanced): 30 / 90 / 365 days / forever.
-- `allowed-in-chats` (basic): the grants list.
+- `allowed-in-chats` (advanced): the grants list.
 - CSS on tokens only; strings in five languages, "tu" in pt.
 
 ### D10. Encryption, always
@@ -88,7 +88,28 @@ All new modules are in the storage layer (`chat/storage/audit/`, `chat/storage/g
 
 ## Security and privacy review
 
-(Filled in after the review, task 7.)
+Reviewed the whole diff for secrets and confidential content on disk, ways around the chain, locking, HTML sinks, IPC and permission changes. Found and fixed:
+
+1. **Model-chosen text under an id's name.** `withheld` kept any value under `id`, `*_id` or `ids` up to 200 characters, so a local model that had read a confidential note could put its text in `note_id` and it would be stored. It now keeps only values shaped like the app's ids (UUIDs, at most 20 in a list); the test puts the secret under `note_id` and checks it is gone.
+2. **A lost head hid a removed tail.** Deleting the newest entries together with `head.json` looked like a missing head, and the next write rebuilt it from what was left and carried on, so the gap no longer showed. The rebuild now writes a `rebuilt` entry, so it stays visible in the log and in the export.
+3. **"Always allow" on the main path denied in Ask mode.** A granted call skipped the card but then fell through to `mode_approves`, which refuses changes in Ask mode. A grant now approves (still never for destructive, always-ask or Decisor-raised calls).
+4. **Approval arguments were stored unmasked** (before this change). Both approval paths now pass the vault and secret-shape masks.
+
+Checked and left as they are:
+
+- Every text field goes through `record()` (vault secrets of the current call, then key and password shapes, then a 300-character cut). The turn tests feed an `sk-…` key and a confidential notebook through real turns and search every file under `chat/audit`, raw and decrypted.
+- Egress entries hold provider, model, purpose, message count, bytes, a hash of the request and artifact ids; never text. The test checks the artifact's body is absent.
+- The webview builds every row with text nodes (`textContent`), no `innerHTML`. New commands (`chat_audit_view`, `chat_grants`) are in the generated permission list like the others; revoke takes a grant id and only removes it.
+- Export writes plaintext JSON Lines or CSV to a file the person picks in a save dialog: that is its purpose. CSV cells are formula-safe.
+- Persisted grants: the agent ask-first grant now survives a restart (it lived in memory). It never covered the always-ask reasons, which the tool path checks separately; the Settings list shows each with its chat and revokes it.
+- A model cannot change the log through its tools: any change that names the app's data folder asks in every mode (`names_protected`), a grant does not cover it, and the files are sealed.
+
+Known limits, written here so nobody relies on more:
+
+- Whoever holds the keychain key can decrypt, rewrite and re-hash the whole log, and removing the whole `chat/audit` folder leaves nothing to compare with. The chain proves accidental damage and partial edits, not resistance to the owner's own account. An exported head kept elsewhere is the way to pin it.
+- `file_lock` serialises writers in one process; the CLI (`cortex` commands run from a terminal) writes from another and is not covered. Rare in practice; a clash shows as a broken link, not silent loss.
+- Egress is not yet recorded for voice, image and video generation, embeddings and the local API server; the mini app's requests carry no artifact ids; a notebook passed by title only has no id. Follow-ups in the roadmap.
+- A write while the key is missing fails and is logged by the app; the card says the log is locked, and those actions are not recorded.
 
 ## Risks / Trade-offs
 

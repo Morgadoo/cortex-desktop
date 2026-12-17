@@ -32,6 +32,9 @@ pub(crate) struct Gate {
     /// How many of `withheld` [`Self::news`] already said.
     said: Mutex<usize>,
     read_confidential: AtomicBool,
+    /// The ids of the artifacts let through, for the activity log's record of what left
+    /// (R6.11).
+    passed: Mutex<Vec<String>>,
 }
 
 impl Gate {
@@ -41,6 +44,7 @@ impl Gate {
             withheld: Mutex::new(Vec::new()),
             said: Mutex::new(0),
             read_confidential: AtomicBool::new(false),
+            passed: Mutex::new(Vec::new()),
         }
     }
 
@@ -84,6 +88,31 @@ impl Gate {
             self.read_confidential.store(true, Ordering::Relaxed);
         }
         Some(content)
+    }
+
+    /// [`Self::pass`] for artifact `id`, remembered when let through: the activity log names
+    /// it among what a request carried ([`Self::sent`]).
+    pub(crate) fn pass_artifact<T>(
+        &self,
+        id: &str,
+        title: &str,
+        classification: Classification,
+        content: T,
+    ) -> Option<T> {
+        let passed = self.pass(title, classification, content)?;
+        let mut ids = self.passed.lock().unwrap_or_else(|e| e.into_inner());
+        if !ids.iter().any(|i| i == id) {
+            ids.push(id.to_string());
+        }
+        Some(passed)
+    }
+
+    /// The ids of the artifacts let through so far.
+    pub(crate) fn sent(&self) -> Vec<String> {
+        self.passed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Whether a chat may be read: one marked confidential (it already read confidential content

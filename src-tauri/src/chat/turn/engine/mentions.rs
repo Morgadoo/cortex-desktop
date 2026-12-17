@@ -75,7 +75,7 @@ fn fill(text: &str, store: &ArtifactStore, gate: &Gate) -> String {
                 || "(This artifact has no text to read.)".to_string(),
                 |c| crate::support::text::clip(c.content(), canvas::PROMPT_CHARS),
             );
-            match gate.pass(&title, envelope.classification, body) {
+            match gate.pass_artifact(&envelope.id.to_string(), &title, envelope.classification, body) {
                 Some(body) => {
                     format!("<attachment name=\"Artifact: {title}\">\n{body}\n</attachment>")
                 }

@@ -37,8 +37,41 @@ pub(crate) trait CloudModel: Send + Sync {
 #[async_trait]
 impl CloudModel for DynModel<Completion> {
     async fn ask(&self, prompt: String) -> Result<String, ChatError> {
-        let request = CompletionRequest::new(Message::user(prompt)).max_tokens(MAX_TOKENS);
-        self.call(request)
+        self.call(request(prompt))
+            .await
+            .map(|r| r.text())
+            .map_err(ChatError::internal)
+    }
+}
+
+fn request(prompt: String) -> CompletionRequest {
+    CompletionRequest::new(Message::user(prompt)).max_tokens(MAX_TOKENS)
+}
+
+/// The cloud tier as the app uses it: each question it sends out is recorded in the activity log
+/// (R6.11), for chat `conversation`.
+pub(crate) struct Recorded {
+    pub model: DynModel<Completion>,
+    pub reference: String,
+    pub config_dir: std::path::PathBuf,
+    pub conversation: String,
+}
+
+#[async_trait]
+impl CloudModel for Recorded {
+    async fn ask(&self, prompt: String) -> Result<String, ChatError> {
+        let request = request(prompt);
+        crate::chat::connect::record_egress(
+            &self.config_dir,
+            "decisor",
+            &self.conversation,
+            None,
+            &self.reference,
+            &request,
+            Vec::new(),
+        );
+        self.model
+            .call(request)
             .await
             .map(|r| r.text())
             .map_err(ChatError::internal)

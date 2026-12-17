@@ -456,7 +456,15 @@ pub(in crate::chat::turn) async fn execute_with(
     } else {
         approval_risk::assess(decisor, base, tool, &input, mode).await
     };
-    let asks = assessed.level == Level::Ask;
+    // "Always allow" in this chat answers the card, unless the call asks in every mode or the
+    // Decisor raised it (R6.11).
+    let granted = always.is_none()
+        && assessed.decisor.is_none()
+        && risk_here(config_dir.as_deref(), tool, &input).is_none()
+        && config_dir
+            .as_deref()
+            .is_some_and(|d| crate::chat::grants::allowed(d, conversation_id, &tool.name));
+    let asks = assessed.level == Level::Ask && !granted;
     let mut context = CallContext {
         conversation: Some(conversation_id),
         whole: true,
@@ -472,6 +480,7 @@ pub(in crate::chat::turn) async fn execute_with(
             always,
             decisor: assessed.decisor,
             untrusted: shown.clone(),
+            agent: None,
         };
         match host.approve_why(tool, &input, &why).await {
             ApprovalDecision::Deny => {
@@ -482,14 +491,19 @@ pub(in crate::chat::turn) async fn execute_with(
                     is_error: true,
                 }
             }
-            ApprovalDecision::Once | ApprovalDecision::Always => {}
+            ApprovalDecision::Once => {}
+            ApprovalDecision::Always => {
+                if let Some(dir) = config_dir.as_deref() {
+                    crate::chat::grants::grant(dir, conversation_id, &tool.name, None);
+                }
+            }
         }
         // The user said yes to this call, and to the untrusted-content gate's question as the
         // card put it. If the chat read more while the card was up, the gate asks on its own.
         context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
         true
     } else {
-        mode_approves(tool, mode)
+        granted || mode_approves(tool, mode)
     };
     if is_external(connector_id) {
         return execute_external(host, tool, input, approved, context, target).await;

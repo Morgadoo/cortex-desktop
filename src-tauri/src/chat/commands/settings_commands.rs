@@ -335,20 +335,107 @@ pub fn chat_trash(app: AppHandle) -> Result<Vec<crate::chat::backup::TrashItem>,
     Ok(crate::chat::backup::list_trash(&config_dir(&app)?))
 }
 
-/// The activity log: how many entries, and since when.
+/// The activity log: how many entries of each kind, since when, whether the chain verifies,
+/// whether it is locked, and how long it keeps entries; `retention` changes that first.
 #[tauri::command]
-pub fn chat_audit_summary(app: AppHandle) -> Result<serde_json::Value, String> {
-    let all = crate::chat::audit::entries(&config_dir(&app)?, None);
+pub fn chat_audit_summary(
+    app: AppHandle,
+    retention: Option<crate::chat::audit::Retention>,
+) -> Result<serde_json::Value, String> {
+    use crate::chat::audit::{Kind, Outcome};
+    let dir = config_dir(&app)?;
+    if let Some(r) = retention {
+        crate::chat::audit::set_retention(&dir, r).map_err(String::from)?;
+    }
+    let all = crate::chat::audit::entries(&dir, None);
+    let count =
+        |f: &dyn Fn(&crate::chat::audit::Entry) -> bool| all.iter().filter(|e| f(e)).count();
     Ok(serde_json::json!({
         "count": all.len(),
         "since": all.first().map(|e| e.at),
-        "approvals": all.iter().filter(|e| e.kind == "approval").count(),
-        "denied": all.iter().filter(|e| e.outcome == "denied").count(),
-        "errors": all.iter().filter(|e| e.outcome == "error").count(),
+        "tools": count(&|e| matches!(e.kind, Kind::Tool | Kind::ExternalTool)),
+        "errors": count(&|e| e.outcome == Outcome::Error),
+        "approvals": count(&|e| e.kind == Kind::Approval),
+        "denied": count(&|e| e.outcome == Outcome::Denied),
+        "timedOut": count(&|e| e.outcome == Outcome::TimedOut),
+        "egress": count(&|e| e.kind == Kind::Egress),
+        "verified": crate::chat::audit::verify(&dir),
+        // No key in hand: nothing can be written to the log (it is always sealed).
+        "locked": crate::chat::at_rest::held_key().is_none(),
+        "retention": crate::chat::audit::retention(&dir),
     }))
 }
 
-/// Clears the activity log, and the page-read log with it.
+/// Entries of the activity log, newest first, for the "Registo de atividade" view: `kind` is
+/// `cloud` (requests sent out), `approvals` or anything else for all; `chat` matches a chat id
+/// or an agent's name, `tool` a part of the tool's name. `before` pages back from a `seq`.
+#[tauri::command]
+pub(crate) fn chat_audit_view(
+    app: AppHandle,
+    kind: Option<String>,
+    chat: Option<String>,
+    tool: Option<String>,
+    before: Option<u64>,
+) -> Result<Vec<crate::chat::audit::Entry>, String> {
+    use crate::chat::audit::Kind;
+    const PAGE: usize = 500;
+    let tool = tool.map(|t| t.to_lowercase()).filter(|t| !t.is_empty());
+    let chat = chat.filter(|c| !c.is_empty());
+    Ok(crate::chat::audit::entries(&config_dir(&app)?, None)
+        .into_iter()
+        .rev()
+        .filter(|e| before.is_none_or(|b| e.seq < b))
+        .filter(|e| match kind.as_deref() {
+            Some("cloud") => e.kind == Kind::Egress,
+            Some("approvals") => matches!(e.kind, Kind::Approval | Kind::Grant | Kind::Revoke),
+            _ => true,
+        })
+        .filter(|e| {
+            chat.as_deref()
+                .is_none_or(|c| e.conversation == c || e.agent.as_deref() == Some(c))
+        })
+        .filter(|e| {
+            tool.as_deref()
+                .is_none_or(|t| e.tool.to_lowercase().contains(t))
+        })
+        .take(PAGE)
+        .collect())
+}
+
+/// "Always allow" in chats: every grant with its chat's title; `revoke` takes one back first.
+/// Grants of chats that are gone are dropped.
+#[tauri::command]
+pub(crate) fn chat_grants(
+    app: AppHandle,
+    revoke: Option<String>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let dir = config_dir(&app)?;
+    if let Some(id) = revoke {
+        crate::chat::grants::revoke(&dir, &id).map_err(String::from)?;
+    }
+    let titles: std::collections::HashMap<String, String> =
+        crate::chat::store::list_conversations(&dir)
+            .into_iter()
+            .map(|c| (c.id, c.title))
+            .collect();
+    Ok(
+        crate::chat::grants::forget_missing(&dir, |id| titles.contains_key(id))
+            .into_iter()
+            .map(|g| {
+                serde_json::json!({
+                    "id": g.id,
+                    "conversation": g.conversation,
+                    "title": titles.get(&g.conversation).cloned().unwrap_or_default(),
+                    "tool": g.tool,
+                    "agent": g.agent,
+                    "at": g.at,
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Clears the activity log, leaving one entry that says so, and the page-read log with it.
 #[tauri::command]
 pub fn chat_clear_audit(app: AppHandle) -> Result<(), String> {
     let dir = config_dir(&app)?;

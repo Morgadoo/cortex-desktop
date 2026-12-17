@@ -95,8 +95,17 @@ impl AppModels for Installed<'_> {
     ) -> Result<String, ChatError> {
         use rig_core::completion::{message::Message, CompletionRequest};
         let request = CompletionRequest::new(Message::user(text)).max_tokens(max_tokens);
-        let model = crate::chat::connect::connect_model(self.0, model).await?;
-        let response = tokio::time::timeout(Duration::from_secs(120), model.call(request))
+        let connected = crate::chat::connect::connect_model(self.0, model).await?;
+        crate::chat::connect::record_egress(
+            self.0,
+            "mini app",
+            "",
+            None,
+            model,
+            &request,
+            Vec::new(),
+        );
+        let response = tokio::time::timeout(Duration::from_secs(120), connected.call(request))
             .await
             .map_err(|_| ChatError::Invalid("The model did not answer in time.".into()))?
             .map_err(|e| ChatError::Invalid(cortex_kernel::context::short_error(&e.to_string())))?;
@@ -235,7 +244,7 @@ pub(in crate::chat) async fn ask(
     let gate = Gate::for_model(&reference);
     let text = crate::support::text::clip(text, MAX_CHARS);
     let Some(text) = gate
-        .pass(&envelope.title, class, text)
+        .pass_artifact(&envelope.id.to_string(), &envelope.title, class, text)
         .filter(|_| !reference.is_empty())
     else {
         return Err(ChatError::Invalid(

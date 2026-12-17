@@ -1,7 +1,7 @@
 //! Turns in flight and questions waiting for the user: the state the chat commands share.
 
 use std::any::{Any, TypeId};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -19,9 +19,6 @@ pub struct ChatState {
     /// Conversation id → what its running turn has streamed so far, so a window that opens (or
     /// reloads) during the turn shows it all, not only what comes next.
     replay: Mutex<HashMap<String, Vec<serde_json::Value>>>,
-    /// (conversation, tool) pairs the user chose "Always allow" for under an agent's ask-first
-    /// policy: they hold until the app quits.
-    allowed: Mutex<HashSet<(String, String)>>,
     /// Agent-to-agent messages in flight, so a loop of agents messaging each other stops.
     message_depth: AtomicUsize,
     /// Tools' vectors by embedding model and text, for finding tools by meaning.
@@ -31,16 +28,6 @@ pub struct ChatState {
 }
 
 impl ChatState {
-    /// Whether the user always allowed `tool` in `conversation`.
-    pub(super) fn session_allowed(&self, conversation: &str, tool: &str) -> bool {
-        Self::lock(&self.allowed).contains(&(conversation.to_string(), tool.to_string()))
-    }
-
-    /// Lets `tool` run without asking in `conversation`, until the app quits.
-    pub(super) fn allow_for_session(&self, conversation: &str, tool: &str) {
-        Self::lock(&self.allowed).insert((conversation.to_string(), tool.to_string()));
-    }
-
     /// Starts one agent-to-agent message; `None` when `limit` are already in flight. The depth is
     /// given back when the returned guard drops.
     pub(super) fn enter_message(&self, limit: usize) -> Option<MessageDepth<'_>> {

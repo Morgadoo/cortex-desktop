@@ -30,6 +30,32 @@ pub async fn connect_model(
     providers::connect(reference, &settings, key)
 }
 
+/// Records in the activity log that `request` is about to leave for `reference` for `purpose`,
+/// when that model is not on this computer (the gate's own test, `artifact_gate::reader_of`):
+/// provider, size, hash and the ids of the `artifacts` it carries, never its text (R6.11).
+pub(crate) fn record_egress(
+    config_dir: &std::path::Path,
+    purpose: &str,
+    conversation: &str,
+    run: Option<&str>,
+    reference: &str,
+    request: &CompletionRequest,
+    artifacts: Vec<String>,
+) {
+    use crate::chat::artifact_gate::{reader_of, Reader};
+    if reader_of(reference) == Reader::Cloud {
+        crate::chat::audit::egress(
+            config_dir,
+            purpose,
+            conversation,
+            run,
+            reference,
+            request,
+            artifacts,
+        );
+    }
+}
+
 /// The model `reference` stands for now, as `connect_model` connects to it: the app's own errands
 /// on Automático use its fast pin, else Rápido; a profile stands for the model it maps to.
 pub(crate) async fn concrete(
@@ -67,6 +93,16 @@ pub(crate) async fn ask_text_gated(
 ) -> Result<String, ChatError> {
     let attempt = |reference: String, request: CompletionRequest| async move {
         let model = connect_model(config_dir, &reference).await?;
+        let sent_to = concrete(config_dir, &reference).await?;
+        record_egress(
+            config_dir,
+            "errand",
+            "",
+            None,
+            &sent_to,
+            &request,
+            gate.map(|g| g.sent()).unwrap_or_default(),
+        );
         let response =
             tokio::time::timeout(std::time::Duration::from_secs(secs), model.call(request))
                 .await

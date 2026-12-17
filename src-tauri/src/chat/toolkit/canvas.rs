@@ -758,7 +758,10 @@ pub(crate) fn readable(
     mut canvases: Vec<Canvas>,
     gate: &crate::chat::artifact_gate::Gate,
 ) -> Vec<Canvas> {
-    canvases.retain(|c| gate.pass(&c.title, c.classification, ()).is_some());
+    canvases.retain(|c| {
+        gate.pass_artifact(&c.id, &c.title, c.classification, ())
+            .is_some()
+    });
     canvases
 }
 

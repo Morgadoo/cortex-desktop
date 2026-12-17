@@ -25,7 +25,7 @@ Cortex already keeps an activity log (`chat/audit/<year-month>.jsonl`), but the 
 - **Privacy.** `chat/audit` is always sealed with the at-rest key (like the artifact store, decision B5), whatever the general switch says. Every text field passes the vault mask and the secret-shape mask.
 - **Retention.** Default 90 days (report 09 §6.6), shown in the card; 30 days, a year and forever behind advanced options. Clearing leaves a `cleared` entry that continues the chain.
 - **"Always allow" grants** are persisted per chat (`chat/grants.json`), honoured on every path that offers the button, listed in Settings → Privacy with a way to revoke each, and recorded when granted and revoked.
-- **Interface.** The Activity log card moves to Settings → Privacy (basic: every person should be able to see what the AI did) and opens a "Registo de atividade" view: filters (chat or agent, tool, cloud only, approvals), whether the chain verifies, export as JSON Lines with the chain head (CSV stays for spreadsheets).
+- **Interface.** The Activity log card moves to Settings → Privacy (advanced, because the basic level holds fifteen settings; "Your data", which is basic, gets an "Activity log" button so everyone can reach it) and opens a "Registo de atividade" view: filters (chat or agent, tool, cloud only, approvals), whether the chain verifies, export as JSON Lines with the chain head (CSV stays for spreadsheets).
 - **Security and privacy review** of the change, written in design.md.
 
 ## Capabilities
@@ -44,7 +44,7 @@ None.
 - `cortex-store/src/at_rest.rs`: `chat/audit` joins `ALWAYS_SEALED`; the lock without a key covers every always-sealed folder.
 - Call sites: `turn/engine/runner.rs`, `turn/engine/steps.rs`, `turn/engine.rs`, `turn/host.rs`, `turn/external_turn.rs`, `turn/tools.rs` (one guard), `turn/engine/scheduled.rs`, `models/connect.rs`, `models/acp.rs`, `models/artifact_gate.rs`, `base/approval.rs`, `tools/approvals.rs`, `chat/state.rs` (the in-memory grants go).
 - Commands: `chat_audit_summary` (verification and retention), new `chat_audit_view` and `chat_grants`; `chat_export_audit` writes JSON Lines.
-- Settings schema: `activity-log` moves to Privacy (basic), new `allowed-in-chats` (Privacy, basic) and `activity-log-retention` (advanced). Webview: `settings/activity-log.ts` (new), `settings/profile.ts`; five languages.
+- Settings schema: `activity-log` moves to Privacy (advanced), new `allowed-in-chats` and `activity-log-retention` (Privacy, advanced); "Your data" (basic) opens the log. Webview: `settings/activity-log.ts` (new), `settings/profile.ts`; five languages.
 
 ## Out of scope
 

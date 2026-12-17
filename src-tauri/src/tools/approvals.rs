@@ -146,8 +146,9 @@ impl ApprovalGate for InteractiveApprovalGate {
             approval_failure("Approval request emission failed");
         }
 
-        match tokio::time::timeout(APPROVAL_TIMEOUT, rx).await {
-            Ok(Ok(decision)) => decision,
+        let asked = std::time::Instant::now();
+        let (decision, timed_out) = match tokio::time::timeout(APPROVAL_TIMEOUT, rx).await {
+            Ok(Ok(decision)) => (decision, false),
             _ => {
                 approvals.cancel(&request_id);
                 if self
@@ -160,10 +161,65 @@ impl ApprovalGate for InteractiveApprovalGate {
                 {
                     approval_failure("Approval resolution emission failed");
                 }
-                ApprovalDecision::Deny
+                (ApprovalDecision::Deny, true)
             }
-        }
+        };
+        record(
+            &self.app_handle,
+            connector_id,
+            tool_name,
+            input,
+            reason,
+            conversation,
+            (decision, timed_out, asked.elapsed()),
+        );
+        decision
     }
+}
+
+/// The connectors' card in the activity log, as the chat's card is (`chat::approval::decided`):
+/// who decided, the agent the chat runs as, and why the card asked.
+fn record(
+    app: &AppHandle,
+    connector_id: &str,
+    tool_name: &str,
+    input: &Value,
+    reason: Option<&ApprovalReason>,
+    conversation: Option<&str>,
+    (decision, timed_out, waited): (ApprovalDecision, bool, Duration),
+) {
+    let Ok(dir) = crate::settings::get_config_dir(app) else {
+        return;
+    };
+    let agent = conversation
+        .and_then(|id| crate::chat::store::load_conversation(&dir, id).ok())
+        .and_then(|c| c.agent_id)
+        .map(|id| crate::chat::agents::find(&dir, &id).map_or(id, |a| a.name));
+    let tool = cortex_kernel::tool::ChatTool {
+        name: format!("{connector_id}__{tool_name}"),
+        description: String::new(),
+        parameters: Value::Null,
+        connector_id: Some(connector_id.to_string()),
+        tool_name: tool_name.to_string(),
+        read_only: false,
+    };
+    let why = crate::chat::approval::Why {
+        untrusted: reason.cloned(),
+        agent,
+        ..Default::default()
+    };
+    crate::chat::audit::record(
+        &dir,
+        crate::chat::approval::decided(
+            &tool,
+            input,
+            &why,
+            conversation,
+            decision,
+            timed_out,
+            waited,
+        ),
+    );
 }
 
 #[cfg(test)]

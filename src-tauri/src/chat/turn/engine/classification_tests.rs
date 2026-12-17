@@ -16,10 +16,10 @@ use crate::chat::host::testing::TestHost;
 use crate::chat::project_notebook::stored as notebook;
 use crate::chat::store::ShareMode;
 
-const SECRET: &str = "SALARY-TABLE-4711";
-const CLOUD: &str = "mock/main";
+pub(super) const SECRET: &str = "SALARY-TABLE-4711";
+pub(super) const CLOUD: &str = "mock/main";
 /// A local server's model: it runs on this computer, and gets tools like a cloud one.
-const HERE: &str = "ollama/fake";
+pub(super) const HERE: &str = "ollama/fake";
 const PROJECT: &str = "p";
 
 /// The paths a turn has from an artifact (or a chat that read one) to its model.
@@ -55,7 +55,7 @@ fn id(s: &str) -> cortex_artifacts::Uuid7 {
     s.parse().unwrap()
 }
 
-fn classify(host: &TestHost, artifact: &str, class: Classification) {
+pub(super) fn classify(host: &TestHost, artifact: &str, class: Classification) {
     ArtifactStore::local(host.dir.path())
         .set_classification(&id(artifact), class)
         .unwrap();
@@ -77,7 +77,12 @@ fn project(host: &TestHost) -> Project {
 }
 
 /// A saved chat `chat_id` of the project, on `model`.
-fn project_chat(host: &TestHost, chat_id: &str, model: &str, said: &[&str]) -> Conversation {
+pub(super) fn project_chat(
+    host: &TestHost,
+    chat_id: &str,
+    model: &str,
+    said: &[&str],
+) -> Conversation {
     let mut c = Conversation::new(chat_id.into(), Some(PROJECT.into()), Some(model.into()));
     c.title = format!("Chat {chat_id}");
     for (k, text) in said.iter().enumerate() {
@@ -91,7 +96,7 @@ fn project_chat(host: &TestHost, chat_id: &str, model: &str, said: &[&str]) -> C
     c
 }
 
-fn notebook_with_secret(host: &TestHost, class: Classification) {
+pub(super) fn notebook_with_secret(host: &TestHost, class: Classification) {
     let project = project(host);
     let artifacts = ArtifactStore::local(host.dir.path());
     let markdown = format!("# Payroll\n\n## Salaries\n\nThe salary table is {SECRET}.\n");

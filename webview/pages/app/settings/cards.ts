@@ -5,6 +5,7 @@
  */
 import { h } from '../ui/h';
 import { card } from '../ui/ui';
+import { activityLogCards } from './activity-log';
 import { appearanceCards } from './appearance';
 import { audioCards } from './audio';
 import type { Card, CardContext, Drawn } from './card';
@@ -16,6 +17,7 @@ import type { SettingId } from './schema';
 
 export const CARDS: Record<SettingId, Card> = {
   ...profileCards,
+  ...activityLogCards,
   ...appearanceCards,
   ...providerCards,
   ...audioCards,

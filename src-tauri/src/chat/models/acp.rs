@@ -131,8 +131,9 @@ pub fn find(config_dir: &Path, reference: &str) -> Option<AcpAgent> {
 pub enum Event {
     Text(String),
     Thought(String),
-    /// A tool call it started, by title.
-    Tool(String),
+    /// A tool call it started: its title, and its input (`rawInput`) when it sent one, for the
+    /// activity log.
+    Tool(String, Value),
 }
 
 /// The text of an ACP content block.
@@ -149,6 +150,7 @@ pub(in crate::chat::models) fn update_event(update: &Value) -> Option<Event> {
         "agent_thought_chunk" => content_text(&update["content"]).map(Event::Thought),
         "tool_call" => Some(Event::Tool(
             update["title"].as_str().unwrap_or("A tool").to_string(),
+            update["rawInput"].clone(),
         )),
         _ => None,
     }
@@ -406,7 +408,7 @@ mod tests {
             update_event(
                 &json!({"sessionUpdate": "tool_call", "toolCallId": "1", "title": "Read main.rs"})
             ),
-            Some(Event::Tool("Read main.rs".into()))
+            Some(Event::Tool("Read main.rs".into(), Value::Null))
         );
         assert_eq!(
             update_event(&json!({"sessionUpdate": "plan", "entries": []})),
@@ -505,7 +507,7 @@ for line in sys.stdin:
         assert_eq!(run.reported, Reported::default());
         assert_eq!(asked.lock().unwrap().as_slice(), ["Write notes.md"]);
         assert_eq!(events[0], Event::Thought("Thinking".into()));
-        assert_eq!(events[1], Event::Tool("Write notes.md".into()));
+        assert_eq!(events[1], Event::Tool("Write notes.md".into(), Value::Null));
         let text: String = events
             .iter()
             .filter_map(|e| {

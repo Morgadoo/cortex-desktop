@@ -4,7 +4,8 @@
 use super::*;
 
 /// Runs a scheduled task: a new unread conversation with the task's prompt, under its agent;
-/// `trigger` says what started it.
+/// `trigger` says what started it. Its start and end are recorded in the activity log (R6.11),
+/// the end with the id of the run its report carries (R6.8).
 pub(in crate::chat) async fn run_task(
     app: AppHandle,
     task: tasks::Task,
@@ -18,6 +19,21 @@ pub(in crate::chat) async fn run_task(
         .agent_id
         .as_deref()
         .and_then(|a| agents::find(&config_dir, a));
+    let logged = |conversation: &str, outcome, report: Option<String>| {
+        crate::chat::audit::agent_run(
+            &config_dir,
+            &task.id,
+            &task.title,
+            agent
+                .as_ref()
+                .map(|a| a.name.as_str())
+                .or(task.agent_id.as_deref()),
+            conversation,
+            trigger,
+            outcome,
+            report,
+        )
+    };
     let providers_file = providers::load(&config_dir);
     let model = task
         .model
@@ -27,6 +43,7 @@ pub(in crate::chat) async fn run_task(
     let Some(model) = model else {
         warn!("scheduled task {} has no model to run on", task.title);
         tasks::record(&config_dir, &task.id, "", tasks::TaskStatus::Failed);
+        logged("", crate::chat::audit::Outcome::Failed, None);
         return;
     };
     // A follow-up continues the chat it was asked in, while that chat still exists.
@@ -69,6 +86,7 @@ pub(in crate::chat) async fn run_task(
     let Some(cancel) = app.state::<ChatState>().begin(&id) else {
         return;
     };
+    logged(&id, crate::chat::audit::Outcome::Started, None);
     let request = TurnRequest {
         conversation_id: id.clone(),
         text,
@@ -116,8 +134,8 @@ pub(in crate::chat) async fn run_task(
         tasks::TaskStatus::Failed
     };
     tasks::record(&config_dir, &task.id, &id, status);
-    if let (Some(agent), Some(chat)) = (agent.as_ref(), finished.as_ref()) {
-        crate::chat::run_results::record(
+    let report = match (agent.as_ref(), finished.as_ref()) {
+        (Some(agent), Some(chat)) => crate::chat::run_results::record(
             &config_dir,
             &crate::chat::run_results::Run {
                 agent,
@@ -130,8 +148,18 @@ pub(in crate::chat) async fn run_task(
                 finished: answered,
                 confidential: chat.confidential,
             },
-        );
-    }
+        ),
+        _ => None,
+    };
+    logged(
+        &id,
+        if answered {
+            crate::chat::audit::Outcome::Done
+        } else {
+            crate::chat::audit::Outcome::Failed
+        },
+        report,
+    );
     let answer = finished
         .as_ref()
         .and_then(|c| c.messages.last())
