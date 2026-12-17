@@ -43,6 +43,8 @@ export type SettingId =
   | "new-chats-are-temporary"
   | "terminal"
   | "code-tasks-at-once"
+  | "task-commands-network"
+  | "task-commands-image"
   | "computer-use"
   | "always-allowed-tools"
   | "always-ask-to-send"
@@ -560,6 +562,32 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
         default: 3,
         min: 1,
         max: 10
+      }
+    },
+    {
+      id: "task-commands-network",
+      section: "tools",
+      level: "advanced",
+      label: "Network for code task commands",
+      keywords: "container podman bubblewrap sandbox internet offline network code tasks commands shell",
+      value: {
+        type: "choice",
+        options: [
+          "agent",
+          "always"
+        ],
+        default: "agent"
+      }
+    },
+    {
+      id: "task-commands-image",
+      section: "tools",
+      level: "advanced",
+      label: "Container image for code task commands",
+      keywords: "container podman image fedora sandbox isolation code tasks commands shell",
+      value: {
+        type: "text",
+        default: "registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340380aec495eee8779858b6c636f588ba642329"
       }
     },
     {

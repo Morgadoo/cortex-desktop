@@ -3593,5 +3593,13 @@
  "apps mini app model connections ligações mcp prompt injection advanced both together": "apps mini app modelo ligações mcp injeção de prompt avançado ambos em conjunto",
  "“Always allow” also covers live panels": "Permitir sempre também para painéis ao vivo",
  "Off: a panel that refreshes asks each time after the chat read outside content, as the assistant does. On: a tool you set to always allow runs for panels too. A confidential app still asks.": "Desligado: um painel que se atualiza pergunta de cada vez depois de o chat ler conteúdo externo, como o assistente faz. Ligado: uma ferramenta que puseste em permitir sempre também corre para os painéis. Uma app confidencial continua a perguntar.",
- "always allow live panel mini app interface refresh ask approval untrusted advanced": "permitir sempre painel ao vivo mini app interface atualizar perguntar aprovação não fidedigno avançado"
+ "always allow live panel mini app interface refresh ask approval untrusted advanced": "permitir sempre painel ao vivo mini app interface atualizar perguntar aprovação não fidedigno avançado",
+ "A code task’s commands run isolated, in a container. By default they reach the internet only when the chat’s agent may.": "Os comandos de uma tarefa de código correm isolados, num contentor. Por omissão, só chegam à internet quando o agente do chat pode.",
+ "Always on": "Sempre ligada",
+ "Container image for code task commands": "Imagem do contentor dos comandos das tarefas de código",
+ "Follow the agent’s setting": "Seguir a definição do agente",
+ "Leave empty for the default, a small Fedora image. Name another to have compilers or other tools; it is downloaded on first use.": "Deixa vazio para usar a predefinida, uma imagem Fedora pequena. Indica outra para teres compiladores ou outras ferramentas; é descarregada na primeira utilização.",
+ "Network for code task commands": "Rede dos comandos das tarefas de código",
+ "container podman bubblewrap sandbox internet offline network code tasks commands shell": "contentor podman bubblewrap isolamento internet sem rede rede tarefas de código comandos terminal",
+ "container podman image fedora sandbox isolation code tasks commands shell": "contentor podman imagem fedora isolamento tarefas de código comandos terminal"
 }

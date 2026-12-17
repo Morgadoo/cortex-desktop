@@ -1561,6 +1561,13 @@ export type SetupState = "none" | "waiting" | "started";
  */
 export type ShareMode = "off" | "cards";
 
+/**
+ * Whether a code task's commands may reach the network. The report leaves it open ("rede
+ * configurável"); the default keeps the session's rule, and the owner's rule makes the other
+ * answer an advanced setting.
+ */
+export type ShellNetwork = "agent" | "always";
+
 export type Skill = { name: string, description: string, body: string, 
 /**
  * `user` or `builtin`.
@@ -1768,9 +1775,15 @@ export type TaskPr = { forge: Forge, number: number, url: string, title: string,
 head: string | null, checkedAt: string, };
 
 /**
- * The user's limit on task turns running at once, in `chat/code-tasks.json`.
+ * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,
+ * and where a task's shell commands run (R6.9; the connector reads them on each command).
  */
-export type TaskSettings = { maxRunning: number, };
+export type TaskSettings = { maxRunning: number, shellNetwork: ShellNetwork, 
+/**
+ * The image a task's commands run in; empty for the pinned default
+ * ([`cortex_machines::task_shell::DEFAULT_IMAGE`]).
+ */
+shellImage: string, };
 
 /**
  * Where a task is in its life. What it is doing (running, waiting, to review, its pull request)
