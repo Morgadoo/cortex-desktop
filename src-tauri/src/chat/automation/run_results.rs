@@ -195,7 +195,14 @@ fn write(config_dir: &Path, run: &Run, run_id: &str) -> Result<(), ChatError> {
         }
         Ok::<(), ChatError>(())
     };
-    put(Output::Report, title(run), "document", &report(run), None)?;
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    put(
+        Output::Report,
+        title(run),
+        "document",
+        &report(run, &ui_text),
+        None,
+    )?;
     if run.agent.keep_run_files {
         for path in written_files(run.messages) {
             let Some((name, kind, language, text)) = readable(&path) else {
@@ -222,13 +229,13 @@ fn stamp(at: DateTime<Utc>) -> String {
     at.format("%Y-%m-%d %H:%M UTC").to_string()
 }
 
-fn trigger_label(trigger: RunTrigger) -> &'static str {
+fn trigger_label(trigger: RunTrigger, ui_text: &impl Fn(&str) -> String) -> String {
     match trigger {
-        RunTrigger::Schedule => "its schedule",
-        RunTrigger::Manual => "Run now",
-        RunTrigger::Folder => "new files in a watched folder",
-        RunTrigger::Feed => "new feed items",
-        RunTrigger::Api => "the local API",
+        RunTrigger::Schedule => ui_text("its schedule"),
+        RunTrigger::Manual => ui_text("Run now"),
+        RunTrigger::Folder => ui_text("new files in a watched folder"),
+        RunTrigger::Feed => ui_text("new feed items"),
+        RunTrigger::Api => ui_text("the local API"),
     }
 }
 
@@ -262,34 +269,40 @@ fn answer(messages: &[Message]) -> String {
         .unwrap_or_default()
 }
 
-/// The report's Markdown (design D2).
-fn report(run: &Run) -> String {
-    let mut out = format!(
-        "# {}\n\n- **Agent:** {}\n- **Started by:** {}\n- **Started:** {}\n- **Ended:** {}\n- **Status:** {}\n\n",
-        title(run),
-        run.agent.name.trim(),
-        trigger_label(run.trigger),
-        stamp(run.started),
-        stamp(run.ended),
-        if run.finished { "Finished" } else { "Did not finish" }
-    );
-    out.push_str("## What it was asked\n\n");
+/// The report's Markdown (design D2), its labels in the interface's language (`ui_text`).
+fn report(run: &Run, ui_text: &impl Fn(&str) -> String) -> String {
+    let status = if run.finished {
+        ui_text("Finished")
+    } else {
+        ui_text("Did not finish")
+    };
+    let mut out = format!("# {}\n\n", title(run));
+    for (label, value) in [
+        (ui_text("Agent"), run.agent.name.trim().to_string()),
+        (ui_text("Started by"), trigger_label(run.trigger, ui_text)),
+        (ui_text("Started"), stamp(run.started)),
+        (ui_text("Ended"), stamp(run.ended)),
+        (ui_text("Status"), status),
+    ] {
+        out.push_str(&format!("- **{label}:** {value}\n"));
+    }
+    out.push_str(&format!("\n## {}\n\n", ui_text("What it was asked")));
     out.push_str(&crate::support::text::clip(
         run.task.prompt.trim(),
         PROMPT_CHARS,
     ));
-    out.push_str("\n\n## Tools it used\n\n");
+    out.push_str(&format!("\n\n## {}\n\n", ui_text("Tools it used")));
     let tools = tools_used(run.messages);
     if tools.is_empty() {
-        out.push_str("None.\n");
+        out.push_str(&format!("{}\n", ui_text("None.")));
     }
     for (name, count) in tools {
         out.push_str(&format!("- `{name}` × {count}\n"));
     }
-    out.push_str("\n## Result\n\n");
+    out.push_str(&format!("\n## {}\n\n", ui_text("Result")));
     let answer = answer(run.messages);
     if answer.trim().is_empty() {
-        out.push_str("No answer.\n");
+        out.push_str(&format!("{}\n", ui_text("No answer.")));
     } else {
         out.push_str(&crate::support::text::clip(answer.trim(), ANSWER_CHARS));
         out.push('\n');

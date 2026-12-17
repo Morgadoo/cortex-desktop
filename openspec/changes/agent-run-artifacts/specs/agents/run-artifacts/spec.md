@@ -16,6 +16,13 @@ When a task that runs as an agent ends, however it was started, the app SHALL wr
 - **WHEN** a scheduled task with no agent ends
 - **THEN** no report is written
 
+### Requirement: The report speaks the interface's language
+A run's report SHALL write its fixed labels (the agent, what started it, the times, the status and the section headings) in the language the app's window was last shown in, even when no window is open, as for a scheduled run; English when that language has no translation for them.
+
+#### Scenario: A scheduled run with a Portuguese interface
+- **WHEN** the interface is in Portuguese and a task's schedule runs its agent
+- **THEN** the report's headings read "O que lhe foi pedido", "Ferramentas que usou" and "Resultado"
+
 ### Requirement: A report keeps little
 A run's report SHALL NOT keep tool inputs or outputs, and SHALL cut the prompt and the answer to a bounded length.
 

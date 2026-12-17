@@ -64,6 +64,6 @@ Linux, macOS and Windows alike: the store, the scheduler and the file tools are 
 
 ## Risks / Trade-offs
 
-- **Headings in English**: a scheduled run has no interface language in the backend (its notification is English too). The report's few fixed labels are English; the prompt and the answer are in whatever language they were. Follow-up: keep the interface language in the backend settings and write the report in it.
+- **Headings in the interface language**: a scheduled run has no window to ask. The window asks for its translations at startup (`chat_ui_translations`, now also in English), and the backend keeps that code in `chat/ui-language.json`; the report's fixed labels go through `ui_language::shown_text`, whose `ui_text("…")` literals `scripts/ui-strings.mjs` adds to the catalog, translated in the 5 bundled languages. The prompt and the answer stay in whatever language they were; the version message stays English.
 - **A renamed task** keeps its report (found by task id); the title stays the first one's.
 - **Many runs** add many versions; the store keeps every version (decision C3). A daily task adds about 365 small versions a year.

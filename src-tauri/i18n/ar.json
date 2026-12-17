@@ -3683,5 +3683,17 @@
  "From a run of the agent {0}": "من تشغيل للوكيل {0}",
  "Keep the files its runs write": "الاحتفاظ بالملفات التي تكتبها تشغيلاته",
  "Results": "النتائج",
- "What its runs made: their reports, in Artifacts": "ما أنتجته تشغيلاته: تقاريرها، في العناصر المنشأة"
+ "What its runs made: their reports, in Artifacts": "ما أنتجته تشغيلاته: تقاريرها، في العناصر المنشأة",
+ "Did not finish": "لم ينتهِ",
+ "Ended": "انتهى",
+ "Finished": "اكتمل",
+ "its schedule": "جدوله الزمني",
+ "new feed items": "عناصر جديدة في موجز",
+ "new files in a watched folder": "ملفات جديدة في مجلد مراقَب",
+ "No answer.": "لا توجد إجابة.",
+ "None.": "لا شيء.",
+ "Started by": "بدأه",
+ "the local API": "واجهة API المحلية",
+ "Tools it used": "الأدوات التي استخدمها",
+ "What it was asked": "ما طُلب منه"
 }

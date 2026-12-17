@@ -36,4 +36,3 @@ Roadmap phase **R6 (Agentes)**, package R6.8, from report 09 §9.1 (row "Agentes
 - The screen recording of a run with a machine (`run-recording`, needs R6.5's live screen).
 - The end-of-run notification linking to the report (the notification has no link target today).
 - Binary files a run writes (images, Office files), files written inside an agent's machine, and artifacts the run made with the canvas (they are already in the store, with the run's chat as origin).
-- The report's fixed headings in the interface language: the backend does not know it for a scheduled run (the run's notification is English too). Recorded as a follow-up.

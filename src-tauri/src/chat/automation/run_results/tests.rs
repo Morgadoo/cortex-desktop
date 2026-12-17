@@ -348,3 +348,43 @@ fn only_text_files_within_the_limits_are_kept() {
     );
     assert!(written_files(&relative).is_empty());
 }
+
+/// A scheduled run has no window, yet its report reads in the interface's language: the one the
+/// window last asked its translations in.
+#[test]
+fn a_scheduled_run_reports_in_the_interface_language() {
+    let dir = tempfile::tempdir().unwrap();
+    crate::chat::ui_language::remember_shown(dir.path(), "pt");
+    let (agent, task) = (agent(false), task("t1"));
+    let messages = vec![
+        Message::user("Summarise today's news."),
+        Message::assistant("Three things happened."),
+    ];
+    record(
+        dir.path(),
+        &run_with(&agent, &task, &messages, RunTrigger::Schedule),
+    );
+
+    let text = head_text(dir.path(), &reports(dir.path())[0]);
+    for line in [
+        "- **Agente:** Notícias",
+        "- **Iniciado por:** o seu agendamento",
+        "- **Estado:** Terminou",
+        "## O que lhe foi pedido",
+        "## Ferramentas que usou",
+        "Nenhuma.",
+        "## Resultado",
+    ] {
+        assert!(text.contains(line), "{line} missing from:\n{text}");
+    }
+    assert!(!text.contains("What it was asked"), "{text}");
+
+    // Back in English, the next run's report is too.
+    crate::chat::ui_language::remember_shown(dir.path(), "");
+    record(
+        dir.path(),
+        &run_with(&agent, &task, &messages, RunTrigger::Schedule),
+    );
+    let text = head_text(dir.path(), &reports(dir.path())[0]);
+    assert!(text.contains("- **Started by:** its schedule"), "{text}");
+}

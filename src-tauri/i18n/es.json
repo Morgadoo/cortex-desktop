@@ -3683,5 +3683,17 @@
  "From a run of the agent {0}": "De una ejecución del agente {0}",
  "Keep the files its runs write": "Guardar los archivos que escriben sus ejecuciones",
  "Results": "Resultados",
- "What its runs made: their reports, in Artifacts": "Lo que hicieron sus ejecuciones: sus informes, en Artefactos"
+ "What its runs made: their reports, in Artifacts": "Lo que hicieron sus ejecuciones: sus informes, en Artefactos",
+ "Did not finish": "No terminó",
+ "Ended": "Terminado",
+ "Finished": "Terminó",
+ "its schedule": "su programación",
+ "new feed items": "nuevos elementos de un feed",
+ "new files in a watched folder": "nuevos archivos en una carpeta vigilada",
+ "No answer.": "Sin respuesta.",
+ "None.": "Ninguna.",
+ "Started by": "Iniciado por",
+ "the local API": "la API local",
+ "Tools it used": "Herramientas que usó",
+ "What it was asked": "Lo que se le pidió"
 }

@@ -19,6 +19,7 @@
 - [x] 3.2 `gallery-model.ts`: the card's line, the "Agent runs" filter, `wantOrigin`; tests
 - [x] 3.3 `gallery.ts` filter group; agent page "Results" button; the two advanced options in the agent editor (D7)
 - [x] 3.4 Strings in pt (tu), es, fr, de, ar; `npm run check:i18n`
+- [x] 3.5 The report's labels in the interface language, also in a scheduled run: the backend keeps the language the window is shown in; `ui_text` strings join the catalog; test: a pt interface gives Portuguese headings
 
 ## 4. Real run
 

@@ -87,6 +87,36 @@ fn path(config_dir: &Path, code: &str) -> Option<PathBuf> {
     })
 }
 
+/// The language the app's window is shown in, as it last asked for its translations ('' is
+/// English): what the backend writes in when no window is there to say, such as the report of a
+/// scheduled agent run (R6.8).
+#[derive(Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Shown {
+    code: String,
+}
+
+const SHOWN: crate::support::settings_file::SettingsFile<Shown> =
+    crate::support::settings_file::SettingsFile::sealed("chat/ui-language.json");
+
+/// Keeps `code` as the language the window is shown in, when it changed.
+pub(in crate::chat) fn remember_shown(config_dir: &Path, code: &str) {
+    let shown = Shown { code: code.into() };
+    if SHOWN.load(config_dir) != shown {
+        if let Err(e) = SHOWN.save(config_dir, &shown) {
+            log::warn!("the interface's language not kept: {e}");
+        }
+    }
+}
+
+/// Interface text in the language the window was last shown in: `ui_text("Result")` gives its
+/// translation, or the English when there is none. Its literals are catalog strings
+/// (`scripts/ui-strings.mjs` collects the literal of every `ui_text` call in the backend).
+pub(crate) fn shown_text(config_dir: &Path) -> impl Fn(&str) -> String {
+    let all = translations(config_dir, &SHOWN.load(config_dir).code);
+    move |english| all.get(english).cloned().unwrap_or_else(|| english.into())
+}
+
 /// What has been translated for `code` so far.
 pub(in crate::chat::ui) fn load(config_dir: &Path, code: &str) -> BTreeMap<String, String> {
     path(config_dir, code)
