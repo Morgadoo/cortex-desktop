@@ -28,6 +28,7 @@ None. (`agents/machine-live-screen` is still a change, not yet archived; its "Th
 - New `src-tauri/src/chat/toolkit/machines/control.rs` (layer 1): the per-agent state in `Machines` (no new static), waiting, countdown, events `chat://machine-control`. `stream.rs` reads it per message; `screen.rs` waits on it; the life cycle resets it.
 - Two commands in `agents_commands.rs`; `ComputerSettings` gains `reviewPause`.
 - Webview: `agent-screen.ts` (control bar, marks, countdown overlay), a new app-wide `machine-control.ts` (Esc twice, the countdown bar), tests; CSS on tokens.
+- Take control, give back and pause go to the activity log (R6.11).
 - No network call; nothing new listens.
 
 ## Out of scope
@@ -36,5 +37,4 @@ None. (`agents/machine-live-screen` is still a change, not yet archived; its "Th
 - Interrupting a single in-flight command inside the machine (a running `xdotool type` finishes; the next action waits).
 - Frames from the bridge for the model, the "stable screen" wait, replay of annotations (report 07 §6.5, F2).
 - The panel inside the chat in Agentes mode (the agent's page holds it; the countdown bar shows anywhere).
-- Audit entries for take, give back and pause: R6.11 (`audit-log`) is not merged; left as a task.
 - Windows and macOS: machines need Podman on Linux (R6.1); the rules and the window code are platform-neutral.

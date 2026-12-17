@@ -6,7 +6,7 @@ R6.5 shows the agent's machine live through a token-protected WebSocket on `127.
 
 **Goals:** the person can take the machine, give it back, or pause the agent; the person's input reaches the machine only while they hold it, decided in the backend; the agent never acts while the person holds the machine or while it is paused; irreversible actions wait a cancellable countdown with their target marked; clicks are marked.
 
-**Non-Goals:** clipboard; killing an in-flight command inside the machine; frames for the model; the panel inside the chat; audit (R6.11, not merged).
+**Non-Goals:** clipboard; killing an in-flight command inside the machine; frames for the model; the panel inside the chat.
 
 ## Decisions
 
@@ -67,11 +67,24 @@ Reviewed on the branch's diff with the `/security-review` criteria (authorizatio
 - **Races.** A `take` during the agent's action: the in-flight command finishes (D4), both may act for that moment; the next action waits. Release-on-give-back runs in the pump, which serializes writes to the machine.
 - **Esc twice cannot be used to keep an agent paused silently**: only acting agents are paused, and a toast says so.
 - **Resource use.** Waiting is bounded (10 min); events go through a bounded broadcast channel (a slow window drops old events, never blocks the agent).
+- **Audit.** Every change of who holds the machine (take control, give back, pause, resume, pause on input, on Esc, on screen closed, machine stopped) goes to the R6.11 activity log through `chat/storage/audit` from the one event forwarder, with the agent id and the new state only, no screen content.
+- **Held across a pause.** The person's hold counts from the agent's last action, not from when its next action starts waiting, so an action approved while the person held the machine and then resumed after a pause looks again instead of running blind (found in the real run; regression test).
 - **Accepted:** the window can call `take` for any agent id (one window, every agent is the person's); the id is validated before it is used.
 
 ## Real run
 
-To be filled after the run on the host's rootless Podman.
+Done on 2026-12-17 on the host's rootless Podman (image `localhost/cortex-desktop:98bb7e109bdf`), on a private Xvfb `:166` with a fresh HOME, one agent "Preenche Forms" filling a local HTML form in Chromium in its machine, Claude Sonnet 5.5.
+
+- **Take control and type:** "Assumir controlo" showed "Tens o controlo da máquina. O agente espera."; clicks and keys from the panel reached Chromium in the machine and filled the form. With the agent holding it, the same input did not reach the machine.
+- **Give back and continue:** taken while the agent was working, its next action waited; after "Devolver" it looked again and went on, and told the person someone else had acted.
+- **Marks:** each click showed a ring at its target on the screen panel.
+- **Countdown:** before the approved submit, the bar read "Ação irreversível dentro de 3 segundos" with Cancelar; left alone, it submitted and the page confirmed. A second time, Cancelar stopped it and the agent said it had not submitted because the person cancelled.
+- **Esc twice:** pressed in the chat while the agent clicked, the toast read "1 agente em pausa." and the agent page showed it paused; "Retomar" gave it back.
+- **Activity log:** `pause_on_esc`, `resume`, `take_control`, `give_back` entries appear in Settings, Activity log, with the agent id.
+- **Found and fixed:** the hold was counted from when the action began waiting, so an action approved while the person held the machine, then paused by leaving the page and resumed, ran without looking again. Fixed by counting from the agent's last action, with a test.
+- **Changed after the run:** the countdown bar moved to the top of the window (it covered the composer) and the setting became a select (three stacked buttons did not fit); the setting is now found by searching "irreversible".
+- **Test-tool note:** `xdotool type` into the noVNC canvas on Xvfb dropped spaces and colons; `xdotool key` sent them. Not a product issue.
+- Screenshots kept outside the repo. The machine was destroyed from the app; no container or volume remains; the image stays.
 
 ## Platforms
 
