@@ -1,0 +1,43 @@
+Cortex Desktop
+Copyright (C) Proton AG and the Cortex Desktop contributors.
+
+Cortex Desktop is a modified version of Lumo Desktop by Proton AG.
+
+  Original work:   Lumo Desktop 0.5.9, by Proton AG
+  Upstream source: https://github.com/ProtonLumo/lumo-desktop
+  Upstream licence: GNU General Public License, version 3 only (GPL-3.0-only)
+
+This work has been modified. Modifications began on 2026-11-17, in the first
+commit after Lumo Desktop 0.5.9 was imported (commit 44d10320, "Lumo Desktop
+0.5.9 import").
+The git history of this repository lists every change, with its date and author:
+
+  https://github.com/Morgadoo/cortex-desktop/commits/master
+
+Cortex Desktop, including these modifications, is released under the same
+licence, the GNU General Public License, version 3 only (GPL-3.0-only). The
+full text is in the LICENSE file next to this one.
+
+This program comes with ABSOLUTELY NO WARRANTY, to the extent permitted by
+applicable law. This is free software, and you are welcome to redistribute it
+and change it under the terms of the GPL-3.0; see LICENSE for details.
+
+Corresponding source
+--------------------
+The complete source code of Cortex Desktop, for every version distributed, is
+available at no charge from:
+
+  https://github.com/Morgadoo/cortex-desktop
+
+Trademarks
+----------
+"Proton" and "Lumo" are trademarks of their respective owners. They are used
+here only to say where this work comes from. Cortex Desktop is not affiliated
+with, sponsored by or endorsed by Proton AG. Cortex ships no Proton logos.
+
+Third-party components
+----------------------
+Notices for third-party components (for example llama.cpp) are in
+THIRD-PARTY-NOTICES.md in the source repository.
+
+This file records the attribution the licence asks for. It is not legal advice.

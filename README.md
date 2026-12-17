@@ -248,3 +248,5 @@ Tagging a version runs the release workflow, which builds, signs and publishes e
 
 Cortex is licensed under the [GNU General Public License v3.0](LICENSE). It is not affiliated with Mistral AI or
 Proton AG; Mistral Vibe is the design reference, and the project began as a fork of Proton's Lumo Desktop.
+[NOTICE](NOTICE) says what Cortex takes from [Lumo Desktop](https://github.com/ProtonLumo/lumo-desktop), when the
+changes began and where the source is; the app shows the same notices under About Cortex.
