@@ -27,8 +27,12 @@ const IMAGE_DEFAULTS: &[(&str, &str)] = &[
     ("xai", "grok-imagine-image"),
     ("together", "black-forest-labs/FLUX.1-schnell"),
 ];
-/// Providers that read text aloud, with the model used when none is chosen.
-const VOICE_DEFAULTS: &[(&str, &str)] = &[("openai", "gpt-4o-mini-tts"), ("xai", "grok-tts")];
+/// Providers that read text aloud, with the model used when none is chosen. OpenAI's is the
+/// Realtime model it names as the successor of `tts-1` and `gpt-4o-mini-tts` (R7.0).
+const VOICE_DEFAULTS: &[(&str, &str)] = &[
+    ("openai", crate::chat::realtime_speech::DEFAULT_MODEL),
+    ("xai", "grok-tts"),
+];
 
 /// Providers with a speech-to-text endpoint, with the model used when none is chosen.
 const SPEECH_DEFAULTS: &[(&str, &str)] = &[
@@ -209,7 +213,19 @@ pub(in crate::chat) fn speech_model(file: &ProvidersFile) -> Option<String> {
 }
 
 pub(in crate::chat) fn voice_model(file: &ProvidersFile) -> Option<String> {
-    pick(file, file.voice_model.as_ref(), VOICE_DEFAULTS)
+    let chosen = file.voice_model.as_deref().map(current_voice_model);
+    pick(file, chosen.as_ref(), VOICE_DEFAULTS)
+}
+
+/// A saved OpenAI voice model that OpenAI retires on 2027-01-06 read as its successor, so the
+/// next save writes the new name (not a migration: the value is replaced where it is read).
+fn current_voice_model(reference: &str) -> String {
+    match providers::split_reference(reference) {
+        Some(("openai", model)) if crate::chat::realtime_speech::is_retired(model) => {
+            format!("openai/{}", crate::chat::realtime_speech::DEFAULT_MODEL)
+        }
+        _ => reference.to_string(),
+    }
 }
 
 pub(in crate::chat) fn models(config_dir: &Path) -> MediaModels {
@@ -269,6 +285,15 @@ pub(crate) async fn connect(
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
+    let (settings, key) = provider(config_dir, vendor).await?;
+    Ok((client(vendor, &settings, key)?, model.to_string()))
+}
+
+/// A provider's settings and saved key.
+async fn provider(
+    config_dir: &Path,
+    vendor: &str,
+) -> Result<(ProviderSettings, Option<String>), ChatError> {
     let settings = providers::load(config_dir)
         .providers
         .get(vendor)
@@ -279,7 +304,42 @@ pub(crate) async fn connect(
     } else {
         None
     };
-    Ok((client(vendor, &settings, key)?, model.to_string()))
+    Ok((settings, key))
+}
+
+/// Reads `text` through OpenAI's Realtime API with the OpenAI provider's address and key.
+async fn speak_realtime(
+    config_dir: &Path,
+    model: &str,
+    text: &str,
+    voice: &str,
+    instructions: &str,
+) -> Result<Vec<u8>, ChatError> {
+    let (settings, key) = provider(config_dir, "openai").await?;
+    let key = key
+        .filter(|k| !k.is_empty())
+        .or_else(|| providers::env_key("openai").and_then(|name| std::env::var(name).ok()))
+        .ok_or_else(|| {
+            ChatError::Invalid("Add an API key for openai in Settings → Providers.".into())
+        })?;
+    let base_url = settings
+        .base_url
+        .as_ref()
+        .filter(|u| !u.trim().is_empty())
+        .map(|u| providers::normalize_base_url("openai", u))
+        .unwrap_or_else(|| crate::chat::realtime_speech::OPENAI_BASE.to_string());
+    crate::chat::realtime_speech::speak(
+        &crate::chat::realtime_speech::Reading {
+            base_url: &base_url,
+            key: &key,
+            model,
+            voice,
+            speed: 1.0,
+            instructions,
+        },
+        text,
+    )
+    .await
 }
 
 /// The `generate_image` tool, when a provider can make images.
@@ -452,10 +512,14 @@ pub(in crate::chat) fn speakable(markdown: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Reads `text` aloud with the chosen voice model; returns the audio and its media type.
+/// Reads `text` aloud with the chosen voice model; returns the audio and its media type. `voice`
+/// is the one chosen in Settings → Audio (empty for the default); `instructions` go to a realtime
+/// voice only.
 pub(in crate::chat::multimedia) async fn speak(
     config_dir: &Path,
     text: &str,
+    voice: &str,
+    instructions: &str,
 ) -> Result<(Vec<u8>, String), ChatError> {
     let reference = voice_model(&providers::load(config_dir)).ok_or_else(|| {
         ChatError::Invalid(
@@ -463,14 +527,25 @@ pub(in crate::chat::multimedia) async fn speak(
                 .into(),
         )
     })?;
-    let (vendor, _) = providers::split_reference(&reference).unwrap_or_default();
-    let (client, model) = connect(config_dir, &reference).await?;
+    let (vendor, model) = providers::split_reference(&reference).unwrap_or_default();
     let text = speakable(text);
     if text.is_empty() {
         return Err(ChatError::Invalid("There is nothing to read.".into()));
     }
-    let voice = if vendor == "xai" { "eve" } else { "alloy" };
-    let request = AudioGenerationRequestBuilder::new(text, voice).build();
+    if vendor == "openai" && crate::chat::realtime_speech::is_realtime(model) {
+        let audio = speak_realtime(config_dir, model, &text, voice, instructions).await?;
+        return Ok((audio, "audio/wav".into()));
+    }
+    let (client, model) = connect(config_dir, &reference).await?;
+    let known = crate::chat::audio::known_voices(vendor);
+    let voice = if known.iter().any(|(id, _)| id == voice) {
+        voice
+    } else if vendor == "xai" {
+        "eve"
+    } else {
+        "alloy"
+    };
+    let request = AudioGenerationRequestBuilder::new(text, voice.to_string()).build();
     let response = tokio::time::timeout(
         std::time::Duration::from_secs(120),
         client.audio_generation(model).call(request),
@@ -550,6 +625,39 @@ mod tests {
         // A choice whose provider was turned off falls back to nothing rather than failing later.
         chosen.providers.get_mut("xai").unwrap().enabled = false;
         assert_eq!(image_model(&chosen), None);
+    }
+
+    /// R7.0: OpenAI reads aloud with the successor of its retired voices, chosen or not.
+    #[test]
+    fn the_openai_voice_model_is_the_realtime_successor() {
+        assert_eq!(
+            voice_model(&file(&["openai", "xai"])).as_deref(),
+            Some("openai/gpt-realtime-2.1-mini")
+        );
+        assert_eq!(
+            voice_model(&file(&["xai"])).as_deref(),
+            Some("xai/grok-tts")
+        );
+        let mut saved = file(&["openai"]);
+        for retired in [
+            "openai/tts-1",
+            "openai/tts-1-hd",
+            "openai/gpt-4o-mini-tts",
+            "openai/gpt-4o-mini-tts-2025-12-15",
+        ] {
+            saved.voice_model = Some(retired.into());
+            assert_eq!(
+                voice_model(&saved).as_deref(),
+                Some("openai/gpt-realtime-2.1-mini"),
+                "{retired}"
+            );
+        }
+        saved.voice_model = Some("openai/gpt-realtime-2.1".into());
+        assert_eq!(
+            voice_model(&saved).as_deref(),
+            Some("openai/gpt-realtime-2.1"),
+            "own choice kept"
+        );
     }
 
     /// Answers one HTTP request with `body`, returning what was asked.

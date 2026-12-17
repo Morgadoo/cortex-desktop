@@ -2,9 +2,14 @@
 
 use super::*;
 
-/// Reads text aloud; returns base64 audio and its media type.
+/// Reads text aloud; returns base64 audio and its media type. `ui_language` is the interface's,
+/// so a realtime voice reads Portuguese with a Portugal accent (R7.0).
 #[tauri::command]
-pub async fn chat_speak(app: AppHandle, text: String) -> Result<SpeechOut, String> {
+pub async fn chat_speak(
+    app: AppHandle,
+    text: String,
+    ui_language: Option<String>,
+) -> Result<SpeechOut, String> {
     use base64::Engine as _;
     let dir = config_dir(&app)?;
     let settings = crate::chat::audio::load(&dir).tts;
@@ -13,7 +18,7 @@ pub async fn chat_speak(app: AppHandle, text: String) -> Result<SpeechOut, Strin
         return Err("There is nothing to read.".into());
     }
     Ok(
-        match crate::chat::audio::speak(&dir, &prose, &settings).await? {
+        match crate::chat::audio::speak(&dir, &prose, &settings, ui_language.as_deref()).await? {
             Some((audio, mime)) => SpeechOut::Audio {
                 data: base64::engine::general_purpose::STANDARD.encode(audio),
                 mime,
