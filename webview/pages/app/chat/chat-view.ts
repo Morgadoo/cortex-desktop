@@ -18,6 +18,7 @@ import { renderUserTurn } from './user-turn';
 import { bookmarked, renderAssistantTurn, renderUnanswered, scrollToTurn, sourcesOf, versionSwitcher } from './turn-actions';
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
+import { settledTurns } from './live-overlap';
 import { pendingUser, refreshConversations, temporaryChats } from './send';
 import { userParts } from './composer/composer';
 import { composer } from './composer/current';
@@ -201,14 +202,16 @@ export class ChatView {
     const running = replyPending(this.id);
     this.drawnPending = running;
     this.drawnAdvanced = showAdvanced.get();
-    const last = c.turns.length - 1;
+    // Read while the turn ran, the stored copy also has the steps the live view draws.
+    const turns = settledTurns(c.turns, c.running && state.live.has(this.id));
+    const last = turns.length - 1;
     const divider = c.compactedBefore;
     let marked = false;
     clear(
       this.transcript,
-      c.turns.flatMap((turn, i) => {
+      turns.flatMap((turn, i) => {
         // The branch switcher sits on the turn that varies: an edited message, or a regenerated answer.
-        const previous = c.turns[i - 1];
+        const previous = turns[i - 1];
         const v = c.versions.find(
           (b) => (turn.role === 'user' && b.kind === 'prompt' && turn.index === b.from) || (turn.role === 'assistant' && b.kind === 'answer' && previous?.role === 'user' && (previous.index === b.from || previous.index + 1 === b.from))
         );
@@ -222,7 +225,7 @@ export class ChatView {
         return [el];
       }),
       renderUnanswered(c, running),
-      !running && c.turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null
+      !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null
     );
   }
 
