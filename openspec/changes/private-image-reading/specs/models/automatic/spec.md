@@ -47,3 +47,21 @@ With Privado on, an errand outside a turn (a title, follow-ups, autocomplete, ch
 #### Scenario: A model here
 - **WHEN** Privado is on, the default model is a cloud model and a local server runs on this computer
 - **THEN** the errand runs on the local server's model only
+
+### Requirement: Runs nobody watches follow Privado
+With Privado on, a scheduled task, a Telegram message, a command-line run and another agent's message SHALL run on the model on this computer nearest to Equilibrado instead of a cloud model; with none, the run SHALL stop before anything is sent and its status or reply SHALL say why.
+
+#### Scenario: A scheduled task on the cloud default
+- **WHEN** Privado is on, a scheduled task falls back to a cloud default model and no model runs on this computer
+- **THEN** nothing is sent, the task is recorded as failed and the notification says that Privado keeps it on this computer
+
+### Requirement: A cloud model picked by name is refused under Privado
+With Privado on, a chat message to a model picked by name that does not run on this computer SHALL be refused before anything is sent, with one sentence and two actions, "Usar o modelo local" and "Desligar o Privado". No setting SHALL allow sending it anyway.
+
+#### Scenario: Sending to a cloud model with Privado on
+- **WHEN** Privado is on and the person sends a message on a cloud model picked by name
+- **THEN** no request leaves the computer and the chat shows the sentence with "Usar o modelo local" and "Desligar o Privado"
+
+#### Scenario: Using the local model
+- **WHEN** the person then chooses "Usar o modelo local"
+- **THEN** the message is sent again on Equilibrado, which Privado keeps on this computer

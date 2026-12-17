@@ -72,8 +72,8 @@ pub(super) async fn message_agent(
         })
         .or(providers::load(config_dir).default_model);
     let result = async {
-        let model = model
-            .ok_or_else(|| ChatError::Invalid("No model to run the other agent on.".into()))?;
+        let model = model.ok_or_else(|| ChatError::Invalid(NO_OTHER_MODEL.into()))?;
+        let model = crate::chat::connect::for_run(config_dir, &model).await?; // Privado: here.
         let id = uuid::Uuid::new_v4().to_string();
         let mut c = Conversation::new(id.clone(), None, Some(model.clone()));
         c.confidential = crate::chat::artifact_gate::carries(&model, stay_here)?;
@@ -420,15 +420,36 @@ pub(super) async fn classification_route_on(
     Ok(request)
 }
 
-/// The turn's route in the activity log (R6.11): the model, on this computer or not, the
-/// profile, the Decisor's reason and its decision id, and the agent the chat runs as, which the
-/// host also gives the turn's approvals.
-pub(super) fn record_route(
+/// Privado's refusal of a model elsewhere (R5.8), recorded in the activity log as a denied
+/// route with no content, so it is never logged as a request that left; else the route.
+pub(super) async fn refuse_or_record(
     host: &dyn Host,
     config_dir: &std::path::Path,
     request: &TurnRequest,
     run: &str,
     conversation: &Conversation,
+) -> Result<(), ChatError> {
+    use crate::chat::audit::Outcome;
+    let refused = crate::chat::connect::refuse_turn(config_dir, &request.model).await;
+    let outcome = if refused.is_err() {
+        Outcome::Denied
+    } else {
+        Outcome::Ok
+    };
+    record_route(host, config_dir, request, run, conversation, outcome);
+    refused
+}
+
+/// The turn's route in the activity log (R6.11): the model, on this computer or not, the
+/// profile, the Decisor's reason and its decision id, and the agent the chat runs as, which the
+/// host also gives the turn's approvals.
+fn record_route(
+    host: &dyn Host,
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    run: &str,
+    conversation: &Conversation,
+    outcome: crate::chat::audit::Outcome,
 ) {
     use crate::chat::artifact_gate::{reader_of, Reader};
     let agent = conversation
@@ -446,13 +467,18 @@ pub(super) fn record_route(
             .and_then(|v| v.as_str().map(str::to_string));
         model.decision = route.decision.clone();
     }
+    if outcome == Outcome::Denied {
+        model.reason = Some("private".into());
+    }
     crate::chat::audit::record(
         config_dir,
         Entry {
             agent,
             model: Some(model),
             run: Some(run.to_string()),
-            ..Entry::new(Kind::Route, Outcome::Ok, &request.conversation_id, "")
+            ..Entry::new(Kind::Route, outcome, &request.conversation_id, "")
         },
     );
 }
+
+const NO_OTHER_MODEL: &str = "No model to run the other agent on.";

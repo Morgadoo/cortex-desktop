@@ -81,8 +81,14 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
     ),
     ("chat/models/connect.rs", "the errand rule itself"),
     // Turns and explicit choices: the chat's or the person's named model, under the turn's rules.
-    ("chat/turn/engine.rs", "a turn's model"),
-    ("chat/turn/engine/steps.rs", "a turn's backup model"),
+    (
+        "chat/turn/engine.rs",
+        "a turn: refused with Privado on unless its model runs here (refuses_turn)",
+    ),
+    (
+        "chat/turn/engine/steps.rs",
+        "a turn's backup model: kept to a model here with Privado on",
+    ),
     (
         "chat/turn/host.rs",
         "the host connects what a turn asks for",
@@ -100,8 +106,11 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
         "chat/automation/evals/trial.rs",
         "eval trials, on the eval's model",
     ),
-    ("chat/cli/terminal_chat.rs", "terminal chat turns"),
-    ("chat/cli/headless.rs", "headless turns"),
+    (
+        "chat/cli/terminal_chat.rs",
+        "terminal chat: for_run, then refuses_turn",
+    ),
+    ("chat/cli/headless.rs", "headless runs: for_run"),
     (
         "chat/commands/providers_commands.rs",
         "testing the model the person names",
@@ -304,6 +313,47 @@ async fn privado_errands_never_reach_the_cloud_server() {
         ask_text(dir.path(), "openai/gpt-5-mini", request(), 5)
             .await
             .unwrap(),
+        "A title"
+    );
+    assert_eq!(here_got.lock().unwrap().len(), 1);
+    assert!(cloud_got.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_turn_elsewhere_is_refused_only_with_privado() {
+    let rungs = |private| FakeRungs {
+        private,
+        here: Some(HERE),
+    };
+    assert!(refuses_on(&rungs(true), Ok(CLOUD.into())));
+    assert!(refuses_on(&rungs(true), Ok("agent_cli/claude-code".into())));
+    assert!(!refuses_on(&rungs(true), Ok(HERE.into())));
+    assert!(!refuses_on(&rungs(false), Ok(CLOUD.into())));
+    // A profile with no model here keeps its own error.
+    assert!(!refuses_on(
+        &rungs(true),
+        Err(ChatError::Invalid("no model".into()))
+    ));
+}
+
+#[tokio::test]
+async fn a_run_nobody_watches_never_reaches_the_cloud_server() {
+    let (cloud, cloud_got) = server().await;
+    let dir = setup(&cloud, None);
+    // A scheduled task, Telegram, the command line or another agent's message on the default.
+    assert_eq!(
+        for_run(dir.path(), "openai/gpt-5-mini")
+            .await
+            .unwrap_err()
+            .to_string(),
+        PRIVATE_ERRAND
+    );
+    let (here, here_got) = server().await;
+    let dir = setup(&cloud, Some(&here));
+    let model = for_run(dir.path(), "openai/gpt-5-mini").await.unwrap();
+    assert!(model.starts_with("llamacpp/"), "{model}");
+    assert_eq!(
+        ask_text(dir.path(), &model, request(), 5).await.unwrap(),
         "A title"
     );
     assert_eq!(here_got.lock().unwrap().len(), 1);

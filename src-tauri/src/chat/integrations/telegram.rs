@@ -235,6 +235,11 @@ pub(in crate::chat::integrations) async fn run_message(
     else {
         return (None, Err("Choose a default model in Cortex first.".into()));
     };
+    // With Privado on the reply comes from a model here, or the message says why not (R5.8).
+    let model = match crate::chat::connect::for_run(config_dir, &model).await {
+        Ok(model) => model,
+        Err(e) => return (None, Err(e.to_string())),
+    };
     let id =
         match existing.filter(|id| crate::chat::store::load_conversation(config_dir, id).is_ok()) {
             Some(id) => id,

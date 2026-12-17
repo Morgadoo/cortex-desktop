@@ -87,11 +87,70 @@ pub(crate) async fn errand(
     errand_on(&rungs, concrete).await
 }
 
+/// The model a run nobody watches turns on: a scheduled task, a Telegram message, the command
+/// line, another agent's message. As [`errand`], nearest to Equilibrado (the everyday profile):
+/// with Privado on and no model here, the run stops with [`PRIVATE_ERRAND`].
+pub(crate) async fn for_run(
+    config_dir: &std::path::Path,
+    reference: &str,
+) -> Result<String, ChatError> {
+    let concrete = concrete(config_dir, reference).await;
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    stay_local(&rungs, concrete, crate::chat::profiles::Profile::Balanced).await
+}
+
+/// Said when, with Privado on, the person sends a message to a model they picked by name that is
+/// not on this computer. The window offers "Use the local model" and "Turn off Private" with it
+/// (`chat/live-turn.ts`); there is no setting to send it anyway.
+pub(crate) const PRIVATE_CHAT: &str = "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.";
+
+/// A turn on `reference` refused with [`PRIVATE_CHAT`] when [`refuses_turn`] says so (R5.8).
+pub(crate) async fn refuse_turn(
+    config_dir: &std::path::Path,
+    reference: &str,
+) -> Result<(), ChatError> {
+    if refuses_turn(config_dir, reference).await {
+        return Err(ChatError::Invalid(PRIVATE_CHAT.into()));
+    }
+    Ok(())
+}
+
+/// Whether the backup model `backup` may take over a turn: with Privado on, only one here.
+pub(crate) fn may_take_over(config_dir: &std::path::Path, backup: &str) -> bool {
+    !providers::load(config_dir).profiles.private || crate::chat::profiles::runs_here(backup)
+}
+
+/// Whether a turn on `reference` must be refused before anything is sent: Privado is on and
+/// the model it stands for runs elsewhere (a cloud model or a coding agent program picked by
+/// name). A profile with no model here is left to its own error.
+async fn refuses_turn(config_dir: &std::path::Path, reference: &str) -> bool {
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    refuses_on(&rungs, concrete(config_dir, reference).await)
+}
+
+/// [`refuses_turn`] over the given rungs.
+pub(crate) fn refuses_on(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    concrete: Result<String, ChatError>,
+) -> bool {
+    rungs.private() && concrete.is_ok_and(|m| !rungs.runs_here(&m))
+}
+
 /// [`errand`] over the given rungs (the app's, or a test's). A reference that does not resolve
 /// with Privado on (a profile with no model here) is refused the same way.
 pub(crate) async fn errand_on(
     rungs: &dyn crate::chat::decisor::routing::Rungs,
     concrete: Result<String, ChatError>,
+) -> Result<String, ChatError> {
+    stay_local(rungs, concrete, crate::chat::profiles::Profile::Fast).await
+}
+
+/// `concrete` without Privado; with it, `concrete` when it runs here, else the model here nearest
+/// to `profile`, else [`PRIVATE_ERRAND`].
+async fn stay_local(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    concrete: Result<String, ChatError>,
+    profile: crate::chat::profiles::Profile,
 ) -> Result<String, ChatError> {
     if !rungs.private() {
         return concrete;
@@ -99,7 +158,7 @@ pub(crate) async fn errand_on(
     if let Some(model) = concrete.ok().filter(|m| rungs.runs_here(m)) {
         return Ok(model);
     }
-    crate::chat::decisor::routing::stay_here(rungs, crate::chat::profiles::Profile::Fast)
+    crate::chat::decisor::routing::stay_here(rungs, profile)
         .await
         .map(|(_, model)| model)
         .ok_or_else(|| ChatError::Invalid(PRIVATE_ERRAND.into()))
