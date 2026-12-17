@@ -1,0 +1,77 @@
+/**
+ * The question an approval card asks: who wants to act (the assistant, or an agent by name) and
+ * what it would do, in words. Each is a whole sentence with the agent's name in its slot, so
+ * every language can order and agree it ("Permitir que o agente {0} clique…"); a tool from a
+ * Ligação keeps its own name. No window needed, so it is tested on its own.
+ */
+import type { ApprovalRequest } from '../core/api';
+import { CONNECTOR_LABELS, humanize } from './tool-labels';
+
+/** The agent a chat runs as, when it does: its name, and whether it has a machine (R6.3). */
+export interface Asker {
+  name: string;
+  machine: boolean;
+}
+
+/** One request in the assistant's words and in an agent's. */
+interface Ask {
+  assistant: string;
+  agent: (name: string) => string;
+}
+
+/** The built-in calls that ask, by `connector__tool` (or the tool's name alone). */
+const ASKS: Record<string, Ask> = {
+  filesystem__fs_write: { assistant: 'Allow the assistant to write a file?', agent: (n) => `Allow the agent ${n} to write a file?` },
+  filesystem__fs_edit: { assistant: 'Allow the assistant to edit a file?', agent: (n) => `Allow the agent ${n} to edit a file?` },
+  bash__run: { assistant: 'Allow the assistant to run a command?', agent: (n) => `Allow the agent ${n} to run a command?` },
+  sandbox__run_code: { assistant: 'Allow the assistant to run this code?', agent: (n) => `Allow the agent ${n} to run this code?` },
+  terminal__start: { assistant: 'Allow the assistant to start a background command?', agent: (n) => `Allow the agent ${n} to start a background command?` },
+  browser__fetch: { assistant: 'Allow the assistant to send a web request?', agent: (n) => `Allow the agent ${n} to send a web request?` },
+  browser__navigate: { assistant: 'Allow the assistant to open a page?', agent: (n) => `Allow the agent ${n} to open a page?` },
+  schedule_task: { assistant: 'Allow the assistant to schedule a task?', agent: (n) => `Allow the agent ${n} to schedule a task?` },
+  save_skill: { assistant: 'Allow the assistant to save a skill?', agent: (n) => `Allow the agent ${n} to save a skill?` },
+};
+
+/** What a `computer` call does, by its `action`. */
+type ScreenAct = 'click' | 'type' | 'start' | 'use';
+
+function screenAct(input: unknown): ScreenAct {
+  const action = (input as { action?: unknown } | null)?.action;
+  if (action === 'click' || action === 'double_click' || action === 'right_click') return 'click';
+  if (action === 'type' || action === 'key') return 'type';
+  if (action === 'start_machine') return 'start';
+  return 'use';
+}
+
+/** A `computer` call: on the person's screen, or inside the agent's machine. */
+function screenTitle(act: ScreenAct, asker: Asker | null): string {
+  if (asker?.machine) {
+    const n = asker.name;
+    if (act === 'click') return `Allow the agent ${n} to click on its machine's screen?`;
+    if (act === 'type') return `Allow the agent ${n} to type on its machine?`;
+    if (act === 'start') return `Allow the agent ${n} to start its machine?`;
+    return `Allow the agent ${n} to use its machine's screen?`;
+  }
+  if (asker) {
+    const n = asker.name;
+    if (act === 'click') return `Allow the agent ${n} to click on your screen?`;
+    if (act === 'type') return `Allow the agent ${n} to type on your computer?`;
+    return `Allow the agent ${n} to use your screen?`;
+  }
+  if (act === 'click') return 'Allow the assistant to click on your screen?';
+  if (act === 'type') return 'Allow the assistant to type on your computer?';
+  return 'Allow the assistant to use your screen?';
+}
+
+/** The card's question for `request`, asked by `asker` (null: the assistant itself). */
+export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 'tool_name' | 'input'>, asker: Asker | null): string {
+  if (request.connector_id === 'computer') return screenTitle(screenAct(request.input), asker);
+  const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
+  const known = ASKS[fullName];
+  if (known) return asker ? known.agent(asker.name) : known.assistant;
+  // A Ligação's tool keeps its own name; the Ligação is named after it.
+  const tool = humanize(request.tool_name);
+  const connector = request.connector_id ? (CONNECTOR_LABELS[request.connector_id] ?? humanize(request.connector_id.replace(/^mcp-/, ''))) : '';
+  if (connector) return asker ? `Allow the agent ${asker.name} to use ${tool} from ${connector}?` : `Allow the assistant to use ${tool} from ${connector}?`;
+  return asker ? `Allow the agent ${asker.name} to use ${tool}?` : `Allow the assistant to use ${tool}?`;
+}

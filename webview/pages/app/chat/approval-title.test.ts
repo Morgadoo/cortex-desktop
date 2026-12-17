@@ -1,0 +1,34 @@
+/**
+ * The approval card asks in words who wants to act and what it would do: never "Allow Computer
+ * to use Computer?" (the R6.4 run's card).
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { approvalTitle } from './approval-title';
+
+const screen = (action: string) => ({ connector_id: 'computer', tool_name: 'computer', input: { action, x: 1, y: 2 } });
+
+test("a screen action names the agent, and its machine's screen when it has one", () => {
+  const forms = { name: 'Preenche Forms', machine: true };
+  assert.equal(approvalTitle(screen('click'), forms), "Allow the agent Preenche Forms to click on its machine's screen?");
+  assert.equal(approvalTitle(screen('type'), forms), 'Allow the agent Preenche Forms to type on its machine?');
+  assert.equal(approvalTitle(screen('start_machine'), forms), 'Allow the agent Preenche Forms to start its machine?');
+  assert.equal(approvalTitle(screen('scroll'), forms), "Allow the agent Preenche Forms to use its machine's screen?");
+  assert.equal(approvalTitle(screen('right_click'), { name: 'Helper', machine: false }), 'Allow the agent Helper to click on your screen?');
+  assert.equal(approvalTitle(screen('key'), null), 'Allow the assistant to type on your computer?');
+  assert.equal(approvalTitle(screen('move'), null), 'Allow the assistant to use your screen?');
+});
+
+test('a built-in call says what it does; without an agent, the assistant asks', () => {
+  const write = { connector_id: 'filesystem', tool_name: 'fs_write', input: {} };
+  assert.equal(approvalTitle(write, null), 'Allow the assistant to write a file?');
+  assert.equal(approvalTitle(write, { name: 'Writer', machine: false }), 'Allow the agent Writer to write a file?');
+  assert.equal(approvalTitle({ connector_id: null, tool_name: 'schedule_task', input: {} }, null), 'Allow the assistant to schedule a task?');
+});
+
+test("a Ligação's tool keeps its own name, with the Ligação's", () => {
+  const send = { connector_id: 'mcp-gmail', tool_name: 'send_email', input: {} };
+  assert.equal(approvalTitle(send, null), 'Allow the assistant to use Send email from Gmail?');
+  assert.equal(approvalTitle(send, { name: 'Mailer', machine: false }), 'Allow the agent Mailer to use Send email from Gmail?');
+  assert.equal(approvalTitle({ connector_id: null, tool_name: 'odd_tool', input: {} }, null), 'Allow the assistant to use Odd tool?');
+});
