@@ -402,7 +402,9 @@ impl Rungs for AppRungs {
             .here
             .get_or_init(|| profiles::local_models(&self.file))
             .await;
-        profiles::pick_local(profile, &self.file.profiles, here)
+        // The hardware table's model (R5.4), from the stored detection: routing never detects.
+        let table = profiles::here(profile, false).await;
+        profiles::pick_private(profile, &self.file.profiles, here, table)
     }
 }
 

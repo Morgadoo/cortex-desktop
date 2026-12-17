@@ -83,18 +83,8 @@ fn tested(speeds: &[(&str, f64)]) -> TestResult {
     }
 }
 
-#[test]
-fn the_ladders_start_at_the_provisional_defaults() {
-    for p in Profile::ALL {
-        let default = crate::chat::local_models::provisional_default(p);
-        let first = ladder(p)[0];
-        let compact = first.name.to_lowercase().replace([' ', '-'], "");
-        assert!(compact.contains(default.family), "{p:?}: {}", first.name);
-        assert!(
-            first.name.contains(&format!("{}B", default.billions)),
-            "{p:?}"
-        );
-    }
+fn no_choice() -> BTreeMap<Profile, String> {
+    BTreeMap::new()
 }
 
 #[test]
@@ -104,35 +94,57 @@ fn no_gpu_runs_on_the_processor_and_inteligente_is_not_available() {
     assert_eq!(ids(&chain), ["cpu"]);
     assert_eq!(chain[0].llama_device.as_deref(), Some("none"));
     let device = automatic(&chain, &[], None).unwrap();
-    let v = verdicts(&hw, device, None);
+    let v = verdicts(&hw, device, None, &no_choice());
     assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Fits);
-    assert_eq!(verdict_of(&v, Profile::Balanced).model, "Qwen3.5-9B");
+    assert_eq!(verdict_of(&v, Profile::Fast).model, "Qwen3.5 2B");
+    let balanced = verdict_of(&v, Profile::Balanced);
+    assert_eq!(balanced.model, "Qwen3.5 9B");
+    assert!(balanced.vision, "Equilibrado reads images");
+    assert_eq!(balanced.size_mb, 5_681 + 918, "the projector comes with it");
+    // 16 GB, a third in use: MiniCPM5's 9.1 GB needs 14 GB free.
+    let smart = verdict_of(&v, Profile::Smart);
+    assert_eq!(smart.model, "MiniCPM5 15B-A2.5B");
+    assert_eq!(smart.verdict, Verdict::NotAvailable);
+    assert_eq!(smart.needs_gb, Some(14), "(9.1 + 0.5) / 0.7, rounded up");
+    assert_eq!(smart.options.len(), 2, "MiniCPM5 or Gemma 4 12B");
+    // An 8 GB laptop with 6 GB free: the table's 8 GB row; Inteligente has no model there and
+    // says what the smallest one needs.
+    let mut small = computer(8, vec![]);
+    small.ram_free_mb = Some(6 * GB);
+    let v = verdicts(&small, &chain[0], None, &no_choice());
+    assert_eq!(verdict_of(&v, Profile::Fast).model, "Qwen3.5 2B");
+    let balanced = verdict_of(&v, Profile::Balanced);
+    assert_eq!(
+        (balanced.model.as_str(), balanced.verdict),
+        ("Qwen3.5 4B", Verdict::Fits)
+    );
     let smart = verdict_of(&v, Profile::Smart);
     assert_eq!(smart.verdict, Verdict::NotAvailable);
-    assert_eq!(smart.needs_gb, Some(25), "(17 + 0.5) / 0.7, rounded up");
-    // An 8 GB laptop: the 9B does not fit, Equilibrado steps down to the 4B.
-    let small = computer(8, vec![]);
-    let v = verdicts(&small, &chain[0], None);
-    assert_eq!(verdict_of(&v, Profile::Balanced).model, "Qwen3.5-4B");
-    assert_eq!(
-        verdict_of(&v, Profile::Smart).verdict,
-        Verdict::NotAvailable
-    );
-    // 4 GB: only the 0.8B, as the canonical view says.
+    assert_eq!(smart.model_id, None);
+    assert_eq!(smart.needs_gb, Some(14));
+    // 4 GB: the 0.8B, as the canonical view says; the 2B only if it fits, and here it does not.
     let mut tiny = computer(4, vec![]);
     tiny.ram_free_mb = Some(2 * GB);
-    let v = verdicts(&tiny, &chain[0], None);
-    assert_eq!(verdict_of(&v, Profile::Fast).model, "Qwen3.5-0.8B");
+    let v = verdicts(&tiny, &chain[0], None, &no_choice());
+    assert_eq!(verdict_of(&v, Profile::Fast).model, "Qwen3.5 0.8B");
+    assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Fits);
+    let balanced = verdict_of(&v, Profile::Balanced);
     assert_eq!(
-        verdict_of(&v, Profile::Balanced).verdict,
-        Verdict::NotAvailable
+        (balanced.model.as_str(), balanced.verdict),
+        ("Qwen3.5 2B", Verdict::NotAvailable)
     );
+    assert_eq!(balanced.needs_gb, Some(4));
 }
 
 #[test]
 fn a_dedicated_card_of_each_size_comes_first() {
-    // (VRAM, whether Inteligente's 17 GB fits with 16 GB of RAM beside it.)
-    for (vram, smart_fits) in [(4, false), (8, false), (16, true), (24, true)] {
+    // (VRAM, Equilibrado, Inteligente) with 16 GB of RAM beside the card; all fit.
+    for (vram, balanced, smart) in [
+        (4, "Qwen3.5 9B", "MiniCPM5 15B-A2.5B"),
+        (8, "Qwen3.5 9B", "Gemma 4 12B"),
+        (16, "Gemma 4 12B", "Gemma 4 26B-A4B"),
+        (24, "Gemma 4 12B", "Gemma 4 26B-A4B"),
+    ] {
         let hw = computer(16, vec![nvidia(vram)]);
         let chain = chain(&hw, false);
         assert_eq!(ids(&chain), ["gpu:NVIDIA Test", "cpu"], "{vram} GB");
@@ -142,26 +154,38 @@ fn a_dedicated_card_of_each_size_comes_first() {
             (DeviceKind::DedicatedGpu, Backend::Vulkan)
         );
         assert_eq!(gpu.vram_mb, Some(vram * GB));
-        let v = verdicts(&hw, gpu, None);
-        assert_eq!(
-            verdict_of(&v, Profile::Fast).verdict,
-            Verdict::Fits,
-            "{vram} GB"
-        );
+        let v = verdicts(&hw, gpu, None, &no_choice());
+        for p in Profile::ALL {
+            assert_eq!(verdict_of(&v, p).verdict, Verdict::Fits, "{vram} GB {p:?}");
+        }
         assert_eq!(
             verdict_of(&v, Profile::Balanced).model,
-            "Qwen3.5-9B",
+            balanced,
             "{vram} GB"
         );
-        let smart = verdict_of(&v, Profile::Smart).verdict;
-        assert_eq!(smart == Verdict::Fits, smart_fits, "{vram} GB: {smart:?}");
+        assert_eq!(verdict_of(&v, Profile::Smart).model, smart, "{vram} GB");
     }
     // The owner's PC: 4 GB card beside 22 of 30 GB free; Gemma 4 26B-A4B fits by offloading.
     let mut owner = computer(30, vec![nvidia(4)]);
     owner.ram_free_mb = Some(22 * GB);
     let chain = chain(&owner, false);
-    let v = verdicts(&owner, &chain[0], None);
-    assert_eq!(verdict_of(&v, Profile::Smart).verdict, Verdict::Fits);
+    let v = verdicts(&owner, &chain[0], None, &no_choice());
+    let smart = verdict_of(&v, Profile::Smart);
+    assert_eq!(
+        (smart.model.as_str(), smart.verdict),
+        ("Gemma 4 26B-A4B", Verdict::Fits)
+    );
+    // The alternative, chosen in the advanced setting.
+    let choices = BTreeMap::from([(Profile::Smart, "qwen3.6-35b-a3b".to_string())]);
+    let v = verdicts(&owner, &chain[0], None, &choices);
+    let smart = verdict_of(&v, Profile::Smart);
+    assert_eq!(smart.model_id.as_deref(), Some("qwen3.6-35b-a3b"));
+    assert_eq!(
+        smart.verdict,
+        Verdict::NotAvailable,
+        "22 GB do not fit here"
+    );
+    assert_eq!(smart.needs_gb, Some(33));
 }
 
 #[test]
@@ -289,27 +313,27 @@ fn the_manual_choice_wins_while_the_device_is_here() {
 fn speeds_decide_the_verdicts_after_a_test() {
     let hw = computer(32, vec![nvidia(24)]);
     let chain = chain(&hw, false);
-    // 40 tok/s with the 4B: the 9B ≈ 40 × 4 / 9 × 0.8 ≈ 14.2 (slower); Gemma's 4B active, 40.
+    // 40 tok/s with the 4B: Gemma 4 12B ≈ 40 × 4 / 12 × 0.8 ≈ 10.7 (slower); Gemma 4 26B-A4B
+    // reads 3.8B per token, ≈ 33.7.
     let test = tested(&[("gpu:NVIDIA Test", 40.0)]);
-    let v = verdicts(&hw, &chain[0], Some(&test));
+    let v = verdicts(&hw, &chain[0], Some(&test), &no_choice());
     assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Runs);
     assert_eq!(verdict_of(&v, Profile::Fast).tokens_per_second, Some(40.0));
     let balanced = verdict_of(&v, Profile::Balanced);
     assert_eq!(balanced.verdict, Verdict::Slower);
-    assert!((balanced.tokens_per_second.unwrap() - 14.22).abs() < 0.01);
+    assert!((balanced.tokens_per_second.unwrap() - 10.67).abs() < 0.01);
     assert_eq!(verdict_of(&v, Profile::Smart).verdict, Verdict::Runs);
-    // Very slow: Rápido steps down the ladder until a model is usable.
+    // Very slow: no smaller model is tried; the profile goes to the cloud.
     let slow = tested(&[("cpu", 2.0)]);
     let cpu_only = computer(16, vec![]);
-    let v = verdicts(&cpu_only, &chain[1], Some(&slow));
+    let v = verdicts(&cpu_only, &chain[1], Some(&slow), &no_choice());
     let fast = verdict_of(&v, Profile::Fast);
     assert_eq!(
         (fast.model.as_str(), fast.verdict),
-        ("Qwen3.5-0.8B", Verdict::Slower)
+        ("Qwen3.5 2B", Verdict::NotAvailable)
     );
-    let balanced = verdict_of(&v, Profile::Balanced);
-    assert_eq!(balanced.verdict, Verdict::NotAvailable);
-    assert_eq!(balanced.needs_gb, None, "it fits; it is too slow");
+    assert_eq!(fast.needs_gb, None, "it fits; it is too slow");
+    assert_eq!(fast.tokens_per_second, None);
 }
 
 #[test]

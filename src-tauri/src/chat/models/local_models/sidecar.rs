@@ -188,7 +188,9 @@ impl Sidecar {
 
     /// A ready server for `model` (its folder holds `model.gguf`, and `mmproj.gguf` when it reads
     /// images) on `target`: the one running, else a new one, stopping the server first when it
-    /// runs another model or on another device. The graphics card's manager decides where.
+    /// runs another model or on another device. The graphics card's manager decides where. The
+    /// app starts chat servers with the tier's context (`server::serve`); the tests use this.
+    #[cfg(test)]
     pub(crate) async fn ensure(
         &self,
         binary: &Path,

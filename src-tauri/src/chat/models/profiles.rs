@@ -17,7 +17,19 @@ use std::path::Path;
 pub const PREFIX: &str = "profile/";
 
 /// One of the three model profiles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum Profile {
@@ -245,12 +257,17 @@ pub(crate) fn size(id: &str) -> Option<f64> {
 /// `qwen3.5:4b`, `Qwen3.5-4B-Q4_K_M` and `unsloth/qwen3.5-4b-gguf` are all Rápido's.
 fn is_default(profile: Profile, id: &str) -> bool {
     let default = crate::chat::local_models::provisional_default(profile);
+    same_model(id, default.family, default.billions)
+}
+
+/// Whether the model id names `family` at `billions`, separators aside.
+fn same_model(id: &str, family: &str, billions: f64) -> bool {
     let compact: String = id
         .to_lowercase()
         .chars()
         .filter(|c| !matches!(c, '-' | '_' | ':' | '/' | ' '))
         .collect();
-    compact.contains(default.family) && size(id) == Some(default.billions)
+    compact.contains(family) && size(id) == Some(billions)
 }
 
 /// The model `profile` uses with Privado on, among `models` (those on this computer): the user's
@@ -286,6 +303,78 @@ pub fn pick_local(
     Some(local[at].reference.clone())
 }
 
+/// What the hardware table says a profile uses on this computer (R5.4).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Here {
+    /// No detection stored and none possible: the choice is made among what is there.
+    Unknown,
+    /// This computer's tier has no model for the profile: "Não disponível neste computador".
+    NotHere,
+    /// The catalogue model, by id.
+    Model(&'static str),
+}
+
+/// Whether the local model `id` is the catalogue model `entry`, however its server names it:
+/// `local/qwen3.5-4b`, or `qwen3.5:4b` on Ollama.
+fn is_model(entry: &crate::chat::local_models::Entry, model: &ModelView) -> bool {
+    if model.vendor == crate::chat::local_models::VENDOR {
+        return model.id == entry.id;
+    }
+    entry
+        .llama
+        .as_ref()
+        .is_some_and(|l| same_model(&model.id, l.family, l.billions))
+}
+
+/// The model `profile` uses with Privado on, given what the hardware table says (`here`): the
+/// user's choice, else the table's model when it is here (built in or on a local server), else
+/// [`pick_local`] among what is there, so Privado keeps working while the download is offered.
+/// `None` when the table has no model for the profile on this computer.
+pub(crate) fn pick_private(
+    profile: Profile,
+    settings: &ProfileSettings,
+    models: &[ModelView],
+    here: Here,
+) -> Option<String> {
+    if let Some(reference) = settings.local.get(profile) {
+        return Some(reference.to_string());
+    }
+    let id = match here {
+        Here::Unknown => return pick_local(profile, settings, models),
+        Here::NotHere => return None,
+        Here::Model(id) => id,
+    };
+    let found = crate::chat::local_models::entry(id).and_then(|entry| {
+        let local = || models.iter().filter(|m| is_local(m));
+        // The built-in copy first, then a local server's.
+        local()
+            .find(|m| m.vendor == crate::chat::local_models::VENDOR && is_model(entry, m))
+            .or_else(|| local().find(|m| is_model(entry, m)))
+    });
+    match found {
+        Some(m) => Some(m.reference.clone()),
+        None => pick_local(profile, settings, models),
+    }
+}
+
+/// What the hardware table says `profile` uses here, from the stored detection; with `detect`,
+/// detecting once when none is stored (Privado is on: the person asked for local models).
+pub(crate) async fn here(profile: Profile, detect: bool) -> Here {
+    let Ok(root) = crate::chat::local_models::root() else {
+        return Here::Unknown;
+    };
+    let stored = if detect {
+        crate::chat::local_models::device::probe::stored_with_hardware(&root).await
+    } else {
+        crate::chat::local_models::device::load(&root)
+    };
+    match stored.model_for(profile) {
+        None => Here::Unknown,
+        Some(None) => Here::NotHere,
+        Some(Some(id)) => Here::Model(id),
+    }
+}
+
 /// A model that runs on this computer: a local server's or a built-in one.
 fn is_local(model: &ModelView) -> bool {
     model.vendor == crate::chat::local_models::VENDOR
@@ -314,10 +403,11 @@ pub(crate) async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
 /// test runs (R5.3).
 pub(crate) async fn local_choice(config_dir: &Path, profile: Profile) -> Option<String> {
     let file = providers::load(config_dir);
-    pick_local(profile, &file.profiles, &local_models(&file).await)
+    let models = local_models(&file).await;
+    pick_private(profile, &file.profiles, &models, here(profile, true).await)
 }
 
-pub(crate) const NO_LOCAL: &str = "There is no model on this computer for this profile yet. Set one up under Settings → Providers & models, or turn off Private.";
+pub(crate) const NO_LOCAL: &str = "There is no model on this computer for this profile yet. Download the one Settings → Model offers for this computer, or turn off Private.";
 pub(crate) const NO_CLOUD: &str = "Set up a provider under Settings → Providers & models first.";
 
 /// The model `profile` stands for now, as a `vendor/model` reference.
@@ -325,8 +415,17 @@ pub async fn resolve(config_dir: &Path, profile: Profile) -> Result<String, Chat
     let file = providers::load(config_dir);
     if file.profiles.private {
         let models = local_models(&file).await;
-        return pick_local(profile, &file.profiles, &models)
-            .ok_or_else(|| ChatError::Invalid(NO_LOCAL.into()));
+        let here = here(profile, true).await;
+        return pick_private(profile, &file.profiles, &models, here).ok_or_else(|| {
+            ChatError::Invalid(
+                if here == Here::NotHere {
+                    crate::chat::local_models::NOT_HERE
+                } else {
+                    NO_LOCAL
+                }
+                .into(),
+            )
+        });
     }
     let vendor = cloud_provider(&file).ok_or_else(|| ChatError::Invalid(NO_CLOUD.into()))?;
     let models = providers::cloud_provider_models(&file, &vendor);
@@ -394,6 +493,8 @@ pub struct ProfilesView {
     pub cloud_models: Vec<ModelView>,
     /// The models on this computer, for the settings card's suggestions.
     pub local_models: Vec<ModelView>,
+    /// What the hardware table gives each profile here, downloaded or not (R5.4).
+    pub here: Vec<HereModel>,
 }
 
 fn choice(profile: Profile, reference: Option<String>, models: &[ModelView]) -> ProfileChoice {
@@ -432,16 +533,17 @@ pub async fn view(config_dir: &Path) -> ProfilesView {
             choice(p, reference, &cloud_models)
         })
         .collect();
-    let local = Profile::ALL
-        .into_iter()
-        .map(|p| {
-            choice(
-                p,
-                pick_local(p, &file.profiles, &local_models),
-                &local_models,
-            )
-        })
-        .collect();
+    let mut local = Vec::new();
+    let mut here_models = Vec::new();
+    for p in Profile::ALL {
+        let here = here(p, file.profiles.private).await;
+        local.push(choice(
+            p,
+            pick_private(p, &file.profiles, &local_models, here),
+            &local_models,
+        ));
+        here_models.push(here_model(p, here));
+    }
     ProfilesView {
         providers: providers::ready_cloud_vendors(&file)
             .into_iter()
@@ -453,7 +555,53 @@ pub async fn view(config_dir: &Path) -> ProfilesView {
         local,
         cloud_models,
         local_models,
+        here: here_models,
     }
+}
+
+/// What the hardware table offers `profile` here, for the Privado row's download offers.
+fn here_model(profile: Profile, here: Here) -> HereModel {
+    let model = match here {
+        Here::Model(id) => crate::chat::local_models::device::Candidate::of(id, profile),
+        _ => None,
+    };
+    let root = crate::chat::local_models::root().ok();
+    let installed = model.is_some_and(|m| {
+        root.as_deref()
+            .is_some_and(|r| crate::chat::local_models::installed_for(r, m.id, m.vision))
+    });
+    let fits = model.is_some_and(|m| {
+        root.as_deref()
+            .is_none_or(|r| crate::chat::local_models::device::load(r).fits(&m))
+    });
+    HereModel {
+        profile,
+        not_here: here == Here::NotHere,
+        id: model.map(|m| m.id.to_string()),
+        name: model.map(|m| m.name.to_string()),
+        size_mb: model.map_or(0, |m| m.size_mb()),
+        installed,
+        fits,
+    }
+}
+
+/// The model the hardware table gives a profile on this computer (R5.4).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct HereModel {
+    pub profile: Profile,
+    /// The tier has no model for the profile: "Não disponível neste computador".
+    pub not_here: bool,
+    /// The catalogue id; `None` when not here or when no detection could be made.
+    pub id: Option<String>,
+    pub name: Option<String>,
+    /// The download in MB, the projector included for Equilibrado.
+    pub size_mb: u32,
+    /// Downloaded, with the projector when it needs one.
+    pub installed: bool,
+    /// It fits in the free memory the last detection found; the menu offers only those.
+    pub fits: bool,
 }
 
 #[cfg(test)]

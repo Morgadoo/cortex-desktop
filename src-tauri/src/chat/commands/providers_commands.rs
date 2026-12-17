@@ -315,3 +315,41 @@ pub(crate) async fn chat_set_local_device(
     .await
     .map_err(String::from)
 }
+
+/// Downloads the model the hardware table gives `profile` on this computer (with the projector
+/// for Equilibrado), reporting progress as `local-model-progress` events. The model's id.
+#[tauri::command]
+pub(crate) async fn chat_download_profile_model(
+    app: AppHandle,
+    profile: crate::chat::profiles::Profile,
+) -> Result<String, String> {
+    use tauri::Emitter as _;
+    let root = crate::chat::local_models::root()?;
+    let emitter = app.clone();
+    crate::chat::local_models::download_profile(&root, profile, move |done, total| {
+        let _ = emitter.emit(
+            "local-model-progress",
+            serde_json::json!({ "profile": profile, "done": done, "total": total }),
+        );
+    })
+    .await
+    .map_err(String::from)
+}
+
+/// Chooses one of the table's models for `profile` on this computer, or `None` for the
+/// recommended one (the advanced setting "Modelo local de cada perfil").
+#[tauri::command]
+pub(crate) async fn chat_set_profile_model(
+    app: AppHandle,
+    profile: crate::chat::profiles::Profile,
+    id: Option<String>,
+) -> Result<crate::chat::local_models::device::ThisComputer, String> {
+    crate::chat::local_models::device::probe::set_choice(
+        &config_dir(&app)?,
+        &crate::chat::local_models::root()?,
+        profile,
+        id,
+    )
+    .await
+    .map_err(String::from)
+}

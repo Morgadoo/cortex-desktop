@@ -24,6 +24,7 @@ export type SettingId =
   | "text-to-speech"
   | "model-profiles"
   | "device-for-local-models"
+  | "local-model-per-profile"
   | "backup-model"
   | "images-and-voice"
   | "defaults-for-every-chat"
@@ -352,6 +353,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Device for local models",
       keywords: "device gpu graphics card vram cuda vulkan metal processor cpu automatic hardware",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "local-model-per-profile",
+      section: "model",
+      level: "advanced",
+      label: "Local model for each profile",
+      keywords: "local model fast balanced smart alternative gemma qwen minicpm hardware table private",
       value: {
         type: "group"
       }

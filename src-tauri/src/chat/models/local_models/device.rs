@@ -9,10 +9,12 @@ use crate::chat::error::ChatError;
 use crate::chat::profiles::Profile;
 use crate::support::settings_file::SettingsFile;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub(crate) mod detect;
 pub(crate) mod probe;
+pub(crate) mod table;
 
 /// Who made a graphics card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -301,41 +303,37 @@ pub(crate) fn in_use<'a>(
         .or_else(|| automatic(chain, failed, test))
 }
 
-/// A model a profile can use here, with its Q4_K_M file size (report 05 §3.7, §5.4).
+/// A model a profile can use here: a catalogue entry, with its projector for Equilibrado.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Candidate {
+    pub id: &'static str,
     pub name: &'static str,
+    /// The download in GB, the projector included when it comes with the profile.
     pub file_gb: f64,
     /// Parameters read per token, in billions: all of them, or the active ones of a mixture.
     pub active_billions: f64,
+    pub vision: bool,
 }
 
-const fn candidate(name: &'static str, file_gb: f64, active_billions: f64) -> Candidate {
-    Candidate {
-        name,
-        file_gb,
-        active_billions,
+impl Candidate {
+    /// The catalogue entry `id` as `profile` would use it: Equilibrado brings the projector.
+    pub(crate) fn of(id: &'static str, profile: Profile) -> Option<Candidate> {
+        let e = super::entry(id)?;
+        let llama = e.llama.as_ref()?;
+        let vision = profile == Profile::Balanced && llama.projector.is_some();
+        let mb = e.size_mb + if vision { llama.projector_mb() } else { 0 };
+        Some(Candidate {
+            id: e.id,
+            name: e.name,
+            file_gb: f64::from(mb) / 1000.0,
+            active_billions: llama.active_billions,
+            vision,
+        })
     }
-}
 
-/// Each profile's models, best first: its provisional default (R5.1), then the smaller ones the
-/// canonical view names for weak computers (§3: Rápido 2B, 0.8B with 4 GB; Equilibrado 4B;
-/// Inteligente none, so the cloud). R5.4's hardware table replaces this.
-pub(crate) fn ladder(profile: Profile) -> &'static [Candidate] {
-    const FAST: &[Candidate] = &[
-        candidate("Qwen3.5-4B", 2.7, 4.0),
-        candidate("Qwen3.5-2B", 1.3, 2.0),
-        candidate("Qwen3.5-0.8B", 0.53, 0.8),
-    ];
-    const BALANCED: &[Candidate] = &[
-        candidate("Qwen3.5-9B", 5.7, 9.0),
-        candidate("Qwen3.5-4B", 2.7, 4.0),
-    ];
-    const SMART: &[Candidate] = &[candidate("Gemma 4 26B-A4B", 17.0, 4.0)];
-    match profile {
-        Profile::Fast => FAST,
-        Profile::Balanced => BALANCED,
-        Profile::Smart => SMART,
+    /// The download in MB.
+    pub(crate) fn size_mb(&self) -> u32 {
+        (self.file_gb * 1000.0).round() as u32
     }
 }
 
@@ -386,18 +384,39 @@ pub enum Verdict {
     NotAvailable,
 }
 
+/// A model the advanced setting offers for a profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct ModelOption {
+    pub id: String,
+    pub name: String,
+    pub size_mb: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct ProfileVerdict {
     pub profile: Profile,
-    /// The model judged: the one the profile would use here, or its default when none fits.
+    /// The model judged: the one the profile uses here, or, when the tier has none for it, the
+    /// smallest a larger computer would use.
     pub model: String,
+    /// Its catalogue id; `None` when the tier has no model for the profile.
+    pub model_id: Option<String>,
+    /// Its download in MB, the projector included for Equilibrado.
+    pub size_mb: u32,
+    /// Equilibrado: it comes with its projector and reads images.
+    pub vision: bool,
+    /// Downloaded, with the projector when it needs one.
+    pub installed: bool,
     pub verdict: Verdict,
     /// Measured or estimated generation speed, after a test.
     pub tokens_per_second: Option<f64>,
-    /// The free memory the profile's default needs, when it is not available for lack of it.
+    /// The free memory the model needs, when it is not available for lack of it.
     pub needs_gb: Option<u32>,
+    /// The models the tier offers for the profile, recommended first, when there is a choice.
+    pub options: Vec<ModelOption>,
 }
 
 const FAST_ENOUGH: f64 = 15.0;
@@ -417,58 +436,136 @@ fn estimate(model: &Candidate, device: &Device, test: Option<&TestResult>) -> Op
     Some(measured * probe / model.active_billions * SIZE_PENALTY)
 }
 
-/// Judges every profile on `device`: the first model of its ladder that fits and is usable.
+/// Judges every profile on `device`: the table's model for this computer (R5.4), with the
+/// person's alternative from `choices`. No smaller model is tried: one that does not fit or is
+/// too slow leaves the profile to the cloud (report 05 §3.7).
 pub(crate) fn verdicts(
     hw: &Hardware,
     device: &Device,
     test: Option<&TestResult>,
+    choices: &BTreeMap<Profile, String>,
 ) -> Vec<ProfileVerdict> {
     let memory = memory_gb(hw, device);
+    let tier = table::tier(hw, Some(device));
     Profile::ALL
         .into_iter()
         .map(|profile| {
-            let models = ladder(profile);
-            let judged = models.iter().filter(|m| fits(m, memory)).find_map(|m| {
-                let speed = estimate(m, device, test);
-                let verdict = match speed {
-                    None => Verdict::Fits,
-                    Some(s) if s >= FAST_ENOUGH => Verdict::Runs,
-                    Some(s) if s >= USABLE => Verdict::Slower,
-                    Some(_) => return None,
-                };
-                Some((m, verdict, speed))
-            });
-            match judged {
-                Some((m, verdict, speed)) => ProfileVerdict {
+            let picked = table::chosen(tier, profile, choices.get(&profile).map(String::as_str));
+            let options: Vec<ModelOption> = table::options(tier, profile)
+                .iter()
+                .filter_map(|id| Candidate::of(id, profile))
+                .map(|c| ModelOption {
+                    id: c.id.into(),
+                    name: c.name.into(),
+                    size_mb: c.size_mb(),
+                })
+                .collect();
+            let judged = picked
+                .or(Some(table::nearest(profile)))
+                .and_then(|id| Candidate::of(id, profile));
+            let Some(model) = judged else {
+                // Not reached: every table id is a catalogue entry (tested).
+                return ProfileVerdict {
                     profile,
-                    model: m.name.into(),
-                    verdict,
-                    tokens_per_second: speed,
+                    model: String::new(),
+                    model_id: None,
+                    size_mb: 0,
+                    vision: false,
+                    installed: false,
+                    verdict: Verdict::NotAvailable,
+                    tokens_per_second: None,
                     needs_gb: None,
+                    options: Vec::new(),
+                };
+            };
+            let speed = estimate(&model, device, test);
+            let verdict = match (picked.is_some(), fits(&model, memory), speed) {
+                (false, ..) | (_, false, _) => Verdict::NotAvailable,
+                (true, true, None) => Verdict::Fits,
+                (true, true, Some(s)) if s >= FAST_ENOUGH => Verdict::Runs,
+                (true, true, Some(s)) if s >= USABLE => Verdict::Slower,
+                (true, true, Some(_)) => Verdict::NotAvailable,
+            };
+            let short_of_memory = picked.is_none() || !fits(&model, memory);
+            ProfileVerdict {
+                profile,
+                model: model.name.into(),
+                model_id: picked.map(str::to_string),
+                size_mb: model.size_mb(),
+                vision: model.vision,
+                installed: false,
+                verdict,
+                tokens_per_second: speed.filter(|_| verdict != Verdict::NotAvailable),
+                needs_gb: (verdict == Verdict::NotAvailable && short_of_memory)
+                    .then(|| needs_gb(&model)),
+                options: if options.len() > 1 {
+                    options
+                } else {
+                    Vec::new()
                 },
-                None => {
-                    let default = &models[0];
-                    let short_of_memory = !models.iter().any(|m| fits(m, memory));
-                    ProfileVerdict {
-                        profile,
-                        model: default.name.into(),
-                        verdict: Verdict::NotAvailable,
-                        tokens_per_second: None,
-                        needs_gb: short_of_memory.then(|| needs_gb(default)),
-                    }
-                }
             }
         })
         .collect()
 }
 
-/// What is kept per computer: the manual device, the last test and the devices that failed.
+/// What is kept per computer: the manual device, the last test, the devices that failed, the
+/// last detection (for the hardware table, without detecting on every turn) and the models the
+/// person chose among the table's alternatives (R5.4).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct Stored {
     pub manual: Option<String>,
     pub test: Option<TestResult>,
     pub failed: Vec<Failed>,
+    pub hardware: Option<Hardware>,
+    pub choices: BTreeMap<Profile, String>,
+}
+
+impl Stored {
+    /// The device the models run on, from the stored detection.
+    fn device(&self) -> Option<Device> {
+        let hw = self.hardware.as_ref()?;
+        let chain = chain(hw, detect::is_cuda(hw));
+        in_use(
+            &chain,
+            self.manual.as_deref(),
+            &self.failed,
+            self.test.as_ref(),
+        )
+        .cloned()
+    }
+
+    /// This computer's tier, from the stored detection; `None` before any.
+    pub(crate) fn tier(&self) -> Option<table::Tier> {
+        let hw = self.hardware.as_ref()?;
+        Some(table::tier(hw, self.device().as_ref()))
+    }
+
+    /// The catalogue model `profile` uses here: `None` when no detection is stored,
+    /// `Some(None)` when this computer's tier has no model for the profile.
+    pub(crate) fn model_for(&self, profile: Profile) -> Option<Option<&'static str>> {
+        let tier = self.tier()?;
+        Some(table::chosen(
+            tier,
+            profile,
+            self.choices.get(&profile).map(String::as_str),
+        ))
+    }
+
+    /// Whether `model` fits in the memory the last detection found (true when nothing is known).
+    pub(crate) fn fits(&self, model: &Candidate) -> bool {
+        let memory = self
+            .hardware
+            .as_ref()
+            .zip(self.device())
+            .and_then(|(hw, d)| memory_gb(hw, &d));
+        fits(model, memory)
+    }
+
+    /// The chat server's context here: the tier's, or the long default before any detection.
+    pub(crate) fn context(&self) -> u32 {
+        self.tier().map_or(super::sidecar::CONTEXT, table::context)
+    }
 }
 
 /// In the local data folder, not the settings folder: sync may copy settings to a computer with
@@ -556,6 +653,8 @@ pub struct ThisComputer {
     pub failed: Vec<String>,
     /// Whether a local model is there for the test to run.
     pub can_test: bool,
+    /// The row of the hardware table this computer uses (R5.4).
+    pub tier: Option<table::Tier>,
 }
 
 /// The view, from what was detected and what is stored. Pure.
@@ -570,8 +669,9 @@ pub(crate) fn view(hw: Hardware, cuda: bool, stored: &Stored, can_test: bool) ->
     let using = in_use(&devices, manual.as_deref(), &stored.failed, test).cloned();
     let profiles = using
         .as_ref()
-        .map(|d| verdicts(&hw, d, test))
+        .map(|d| verdicts(&hw, d, test, &stored.choices))
         .unwrap_or_default();
+    let tier = Some(table::tier(&hw, using.as_ref()));
     let test_outdated = match (test, &using) {
         (Some(t), Some(d)) => !t
             .measured
@@ -594,6 +694,7 @@ pub(crate) fn view(hw: Hardware, cuda: bool, stored: &Stored, can_test: bool) ->
         test: stored.test.clone(),
         test_outdated,
         can_test,
+        tier,
     }
 }
 

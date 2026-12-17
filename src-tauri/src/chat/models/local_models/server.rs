@@ -288,12 +288,20 @@ pub(in crate::chat::models) async fn connect(
                 &model_dir(&root, id)?,
                 id,
                 super::gpu::Wanted::InUse,
+                super::chat_context(&root),
             )
             .await?
             .value;
             (served.port, Some(served.key))
         }
         Err(e) => {
+            // Candle cannot load the profile models (R5.2 D8): say why instead of trying.
+            if let Some(model) = entry(id).filter(|e| !super::chat_ready(e, false)) {
+                return Err(ChatError::Invalid(format!(
+                    "{} runs only on llama.cpp's server, which could not be had on this computer: {e}",
+                    model.name
+                )));
+            }
             log::warn!("no llama-server here, so {id} runs on candle: {e}");
             (endpoint().await?, None)
         }
@@ -308,7 +316,9 @@ pub(in crate::chat::models) async fn connect(
 
 /// The chat model's server, through the graphics card's manager (R5.5): the models it would not
 /// fit beside are unloaded first, and when the card has no room it runs on the processor. On the
-/// device in use (R5.3), or the one the startup test asks for.
+/// device in use (R5.3), or the one the startup test asks for, with `context` tokens (the tier's,
+/// R5.4).
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn serve(
     gpu: &super::gpu::GpuMemory,
     sidecar: &super::sidecar::Sidecar,
@@ -317,6 +327,7 @@ pub(super) async fn serve(
     dir: &Path,
     id: &str,
     wanted: super::gpu::Wanted,
+    context: u32,
 ) -> Result<super::gpu::Loaded<super::sidecar::Endpoint>, ChatError> {
     let projector_mb = std::fs::metadata(dir.join("mmproj.gguf")).map_or(0, |m| m.len() >> 20);
     let size_mb = entry(id).map_or(0, |e| e.size_mb);
@@ -330,7 +341,13 @@ pub(super) async fn serve(
     .reserved_for(std::time::Duration::from_secs(30))
     .on(wanted);
     let loaded = gpu
-        .load(request, |target| sidecar.ensure(binary, dir, id, target))
+        .load(request, |target| {
+            let mode = super::sidecar::Mode {
+                ctx: context,
+                ..super::sidecar::Mode::CHAT
+            };
+            sidecar.ensure_with(binary, dir, id, target, mode)
+        })
         .await?;
     log::info!("built-in model {id} runs on {:?}", loaded.placement);
     Ok(loaded)
