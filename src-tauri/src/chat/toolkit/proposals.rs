@@ -96,7 +96,15 @@ pub(crate) fn apply(
         } => {
             let provenance =
                 crate::chat::builtins::skill_provenance(config_dir, name, conversation);
-            crate::chat::skills::save(config_dir, name, description, instructions)?;
+            crate::chat::skills::save_from(
+                config_dir,
+                name,
+                description,
+                instructions,
+                &crate::chat::skills::SkillSource::Assistant {
+                    chat: (!conversation.is_empty()).then(|| conversation.to_string()),
+                },
+            )?;
             crate::chat::traces::register(
                 config_dir,
                 "skill",

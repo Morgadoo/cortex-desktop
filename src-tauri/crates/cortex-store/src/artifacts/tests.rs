@@ -573,3 +573,37 @@ fn an_exports_kept_copy_is_read_back_and_checked() {
     std::fs::remove_file(&copy).unwrap();
     assert_eq!(store.export_bytes(&envelope, export).unwrap(), None);
 }
+
+#[test]
+fn sources_without_a_kept_copy_are_named_and_survive_a_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let link = SourceRef {
+        kind: SourceKind::Web,
+        reference: "https://example.com/skills/report/SKILL.md".into(),
+        hash: None,
+        retrieved_at: Some(Timestamp::now()),
+        source_id: None,
+    };
+    let made = store
+        .create_with_sources(
+            Create {
+                artifact_type: ArtifactType::Document,
+                title: "Linked".into(),
+                source: markdown_source(),
+                files: doc("one"),
+                author: Actor::local_user(),
+                ai_generated: AiGenerated::None,
+                origin: None,
+                classification: cortex_artifacts::Classification::default(),
+            },
+            vec![link.clone()],
+        )
+        .unwrap();
+    assert_eq!(made.provenance.sources, Some(vec![link.clone()]));
+    // Nothing is kept for it: no original to read back.
+    assert_eq!(store.original(&made).unwrap(), None);
+    let (saved, _) = save(&store, &made.id, "two");
+    assert_eq!(saved.provenance.sources, Some(vec![link]));
+    assert_eq!(saved.versions.len(), 2);
+}

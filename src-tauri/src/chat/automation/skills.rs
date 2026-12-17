@@ -20,6 +20,7 @@
 //! loads the skill, and reads one with `use_skill` and its `file` argument.
 
 use crate::chat::error::ChatError;
+pub(crate) use crate::chat::skill_manifest::SkillSource;
 use crate::support::settings_file::SettingsFile;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -281,11 +282,24 @@ pub fn find(config_dir: &Path, name: &str) -> Option<Skill> {
     list(config_dir).into_iter().find(|s| s.name == name)
 }
 
+/// Saves a skill the person wrote or changed (see [`save_from`]).
 pub(crate) fn save(
     config_dir: &Path,
     name: &str,
     description: &str,
     body: &str,
+) -> Result<(), ChatError> {
+    save_from(config_dir, name, description, body, &SkillSource::Person)
+}
+
+/// Saves a skill, and records it in the artifact store with where it came from (R8.25; only its
+/// first save sets that).
+pub(crate) fn save_from(
+    config_dir: &Path,
+    name: &str,
+    description: &str,
+    body: &str,
+    from: &SkillSource,
 ) -> Result<(), ChatError> {
     if !valid_name(name) {
         return Err(ChatError::Invalid(
@@ -317,7 +331,9 @@ pub(crate) fn save(
             prune_history(&history);
         }
     }
-    crate::chat::at_rest::write(dir.join("SKILL.md"), next).map_err(ChatError::internal)
+    crate::chat::at_rest::write(dir.join("SKILL.md"), &next).map_err(ChatError::internal)?;
+    crate::chat::skill_manifest::record(config_dir, name, &next, from);
+    Ok(())
 }
 
 /// Versions kept per skill.
@@ -386,6 +402,7 @@ pub(crate) fn delete(config_dir: &Path, name: &str) -> Result<(), ChatError> {
         return Err(ChatError::Invalid("invalid skill name".into()));
     }
     let dir = skills_dir(config_dir).join(name);
+    crate::chat::skill_manifest::forget(config_dir, name);
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -416,7 +433,16 @@ pub(crate) fn import(config_dir: &Path, source: &Path) -> Result<String, ChatErr
             "That file has no `---` front matter with a name and description.".into(),
         )
     })?;
-    save(config_dir, &name, &description, &body)?;
+    let from = source
+        .file_name()
+        .map_or_else(|| name.clone(), |f| f.to_string_lossy().into_owned());
+    save_from(
+        config_dir,
+        &name,
+        &description,
+        &body,
+        &SkillSource::File(from),
+    )?;
     if source.is_dir() {
         for rel in supporting_files(source) {
             if let Ok(bytes) = std::fs::read(source.join(&rel)) {
@@ -664,7 +690,13 @@ pub(in crate::chat) async fn import_from_link(
                 "That file has no `---` front matter with a name and description.".into(),
             )
         })?;
-        save(config_dir, &name, &description, &body)?;
+        save_from(
+            config_dir,
+            &name,
+            &description,
+            &body,
+            &SkillSource::Link(link.to_string()),
+        )?;
         return Ok(name);
     }
     Err(ChatError::Invalid(last))

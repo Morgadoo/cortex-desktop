@@ -224,7 +224,7 @@ impl ArtifactStore {
 
     /// Creates an artifact with one version.
     pub fn create(&self, new: Create) -> Result<Envelope, StoreError> {
-        self.create_from(new, None)
+        self.create_from(new, None, Vec::new())
     }
 
     /// Creates an artifact with one version from an imported file, keeping the file unchanged.
@@ -237,7 +237,17 @@ impl ArtifactStore {
         new: Create,
         original: Original,
     ) -> Result<Envelope, StoreError> {
-        self.create_from(new, Some(original))
+        self.create_from(new, Some(original), Vec::new())
+    }
+
+    /// Creates an artifact with one version that came from outside material, named in
+    /// `provenance.sources` without a kept copy (R8.25: a skill imported from a link or a file).
+    pub fn create_with_sources(
+        &self,
+        new: Create,
+        sources: Vec<SourceRef>,
+    ) -> Result<Envelope, StoreError> {
+        self.create_from(new, None, sources)
     }
 
     /// The original file `envelope` was imported from, read from its blob and checked against
@@ -249,7 +259,12 @@ impl ArtifactStore {
             .transpose()
     }
 
-    fn create_from(&self, new: Create, original: Option<Original>) -> Result<Envelope, StoreError> {
+    fn create_from(
+        &self,
+        new: Create,
+        original: Option<Original>,
+        sources: Vec<SourceRef>,
+    ) -> Result<Envelope, StoreError> {
         let tree = tree_of(&new.files)?;
         let mut envelope = Envelope::new(NewArtifact {
             artifact_type: new.artifact_type,
@@ -263,6 +278,9 @@ impl ArtifactStore {
         envelope.assets = assets_of(&envelope.source, &new.files);
         envelope.provenance.origin = new.origin;
         envelope.classification = new.classification;
+        if !sources.is_empty() {
+            envelope.provenance.sources = Some(sources);
+        }
         let original = original.map(|o| {
             let hash = ContentHash::of(&o.bytes);
             envelope.provenance.sources = Some(vec![SourceRef {

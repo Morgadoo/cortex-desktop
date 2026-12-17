@@ -6,11 +6,15 @@ use super::*;
 pub(super) async fn save_skill(config_dir: &Path, args: &Value) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let provenance = skill_provenance(config_dir, &str_arg("name"), &str_arg("conversation"));
-    match skills::save(
+    let conversation = str_arg("conversation");
+    match skills::save_from(
         config_dir,
         &str_arg("name"),
         &str_arg("description"),
         &str_arg("instructions"),
+        &skills::SkillSource::Assistant {
+            chat: (!conversation.is_empty()).then_some(conversation),
+        },
     ) {
         Ok(()) => {
             crate::chat::traces::register(
@@ -177,8 +181,21 @@ pub(super) async fn update_plan(_config_dir: &Path, args: &Value) -> Outcome {
 }
 
 /// `USE_SKILL`.
-pub(super) async fn use_skill(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn use_skill(
+    config_dir: &Path,
+    args: &Value,
+    gate: &crate::chat::artifact_gate::Gate,
+) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
+    // A skill is an artifact (R8.25): one this model may not read is neither loaded nor offered.
+    let readable = crate::chat::skill_manifest::readable_by(config_dir, gate);
+    if let Some(skill) = skills::find(config_dir, &str_arg("name")) {
+        let class = crate::chat::skill_manifest::classification(config_dir, &skill.name);
+        // Loading it is reading it: the gate marks a confidential read here.
+        if gate.pass(&skill.name, class, ()).is_none() {
+            return err(gate.sentence().unwrap_or_default());
+        }
+    }
     match skills::find(config_dir, &str_arg("name"))
         .inspect(|skill| crate::chat::traces::used(config_dir, "skill", &skill.name))
     {
@@ -200,7 +217,10 @@ pub(super) async fn use_skill(config_dir: &Path, args: &Value) -> Outcome {
         None => {
             // Not a name: search the skills with the words given.
             let all = skills::list(config_dir);
-            let enabled: Vec<&skills::Skill> = all.iter().filter(|s| s.enabled).collect();
+            let enabled: Vec<&skills::Skill> = all
+                .iter()
+                .filter(|s| s.enabled && readable(&s.name))
+                .collect();
             let found: Vec<String> = skills::relevant(&enabled, &str_arg("name"))
                 .into_iter()
                 .take(5)
