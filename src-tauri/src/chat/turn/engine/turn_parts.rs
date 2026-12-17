@@ -360,6 +360,7 @@ pub(super) fn tools_for_turn(
     offered.push(read_tool_output_tool());
     offered.extend(state.openapi_tools().iter().cloned());
     offered.extend(state.custom_tools().iter().cloned());
+    offered.extend(state.feed_tools().iter().cloned());
     // Tools the assistant wrote and the user approved, and the way to write more.
     offered.extend(state.script_tools().iter().cloned());
     offered.extend(crate::chat::script_tools::builtin_definitions());

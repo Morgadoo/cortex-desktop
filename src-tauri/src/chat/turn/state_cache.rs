@@ -203,6 +203,15 @@ impl TurnState<'_> {
         )
     }
 
+    /// `feeds_read`, when the user subscribed to feeds.
+    pub(crate) fn feed_tools(&self) -> Arc<Vec<ChatTool>> {
+        self.get(
+            "feed tools",
+            &[tasks::feeds::feeds_path(self.dir)],
+            tasks::feeds::definitions,
+        )
+    }
+
     /// The tools the assistant wrote that may be offered. Whether each is approved and signed
     /// by this app is checked again whenever any of their files changes, and every save, by
     /// this app or another, changes one.

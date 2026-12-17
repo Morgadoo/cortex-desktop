@@ -130,7 +130,8 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
             mail: true,
             ..private
         },
-        ("browser", _) => Exposure {
+        // `feeds` is `feeds_read`: items from the RSS and Atom feeds the user subscribed to.
+        ("browser" | "feeds", _) => Exposure {
             web: true,
             ..Default::default()
         },
@@ -161,6 +162,8 @@ fn sends_data(
     match (connector_id, tool_name) {
         ("email", "list_messages" | "search_messages" | "read_message") => false,
         ("filesystem" | "echo", _) => false,
+        // Requests go only to feed addresses the user subscribed to, with nothing the model wrote.
+        ("feeds", _) => false,
         // A screenshot sends nothing; a click or keystroke can submit anything on screen.
         ("computer", _) => !read_only,
         // A tool the assistant wrote reaches the network only when the user granted it hosts.
