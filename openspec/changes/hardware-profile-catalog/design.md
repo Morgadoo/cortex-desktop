@@ -61,7 +61,7 @@ The bands sit between the nominal sizes because the detected total is less than 
 
 | Tier | Rápido | Equilibrado (+ visão) | Inteligente (recommended, then alternative) | Context |
 |---|---|---|---|---|
-| `Ram4` | Qwen3.5-0.8B | Qwen3.5-2B, if it fits | — | 8K |
+| `Ram4` | Qwen3.5-0.8B | Qwen3.5-2B, if it fits | — | 16K |
 | `Ram8` | Qwen3.5-2B | Qwen3.5-4B | — | 16K |
 | `Ram16` | Qwen3.5-2B | Qwen3.5-9B | MiniCPM5-15B-A2.5B, Gemma 4 12B | 32K |
 | `Ram32` | Qwen3.5-4B | Qwen3.5-9B | Gemma 4 26B-A4B, Qwen3.6-35B-A3B | 32K |
@@ -71,7 +71,7 @@ The bands sit between the nominal sizes because the detected total is less than 
 | `Apple32` | Qwen3.5-4B | Gemma 4 12B | Gemma 4 26B-A4B, Qwen3.6-35B-A3B | 32K |
 | `Apple64` | Qwen3.5-9B | Gemma 4 26B-A4B | Qwen3.6-35B-A3B | 32K |
 
-The rows are §7.2's, in its order (the first named is the recommended one). Two adjustments, both noted in the table's comment: Qwen4-35B-A3B (`Apple64`) is out of scope, so Qwen3.6-35B-A3B takes its place; §7.2's 16 GB Rápido alternative LFM3-1.7B is not offered, since §3.7 says to check its licence first. `Ram32` is this PC's tier and gives R5.1's provisional defaults (a test ties them), which stay provisional until C4. The 4 GB and 8 GB contexts are smaller so the KV cache leaves room for the system (§3.7 budgets 8K on 4–8 GB; 16K on 8 GB still fits Qwen3.5-4B's hybrid attention in under 0.5 GB).
+The rows are §7.2's, in its order (the first named is the recommended one). Two adjustments, both noted in the table's comment: Qwen4-35B-A3B (`Apple64`) is out of scope, so Qwen3.6-35B-A3B takes its place; §7.2's 16 GB Rápido alternative LFM3-1.7B is not offered, since §3.7 says to check its licence first. `Ram32` is this PC's tier and gives R5.1's provisional defaults (a test ties them), which stay provisional until C4. The 4 GB and 8 GB contexts are smaller so the KV cache leaves room for the system. §3.7 budgets 8K, but the app check showed the chat's instructions and tools alone take about 8.2K tokens (a turn on an 8K server failed with "exceeds the available context"), so 16K is the floor; Qwen3.5's hybrid attention keeps it under 0.5 GB.
 
 Equilibrado always comes with its projector: every Equilibrado cell is a model that has one (a test checks it).
 
@@ -91,7 +91,7 @@ Equilibrado always comes with its projector: every Equilibrado cell is a model t
 4. The table's model, when downloaded (`local/<id>`), or the same family and size on a local server (`qwen3.5:4b` on Ollama).
 5. Otherwise `pick_local` among what is there, so someone with only an older model keeps a working Privado while the screen offers the download.
 
-`here` comes from the hardware stored in `models/device.json` by the last detection; when none is stored, Privado detects once and stores it (a user action, never at start). `pick_local` and its tests are unchanged.
+`here` comes from the hardware stored in `models/device.json` by the last detection; when none is stored, Privado detects once and stores it (a user action, never at start). `pick_local` and its tests are unchanged. The Decisor's local tier (`decisor/routing.rs`, R5.8) uses `pick_private` with the stored detection only (routing never detects), so it agrees with the profile. `ProfilesView` gains `here`, the table's model per profile with its size and whether it is downloaded, for the model menu's offers; the startup test's model (`local_choice`) is Rápido's `pick_private`.
 
 ### D6. Downloading a profile's model
 
@@ -136,3 +136,5 @@ The table and the downloads are the same on Linux, macOS and Windows. Apple Sili
 - [Pinned revisions can be deleted upstream] → the download fails with the server's answer; the pin is updated in one place.
 - [Stored hardware can be stale (memory added)] → it is refreshed whenever the screen opens or the test runs; the tier uses totals, which change rarely.
 - [MiniCPM5 is recommended for 16 GB Inteligente although it does not declare Portuguese] → it is §7.2's first choice and much faster on a processor (2.5B active); Gemma 4 12B is one setting away, and C4 may change it.
+
+App check (task 5.2): the model menu offers a profile's model only when it fits the free memory the last detection found (`HereModel.fits`), so a computer with little free memory is not offered a download that "Este computador consegue correr" already marks as not available.
