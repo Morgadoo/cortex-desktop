@@ -26,4 +26,4 @@
 
 - [x] 5.1 Real check: the app on its own Xvfb with a fresh HOME, a fake Bot API; approve from the fake messenger and see the run continue; screenshots
 - [x] 5.2 Security review written in design.md
-- [ ] 5.3 CONTRIBUTING "Before you push", `generate-types.sh --check` (LC_ALL=C), `openspec validate --strict`
+- [x] 5.3 CONTRIBUTING "Before you push", `generate-types.sh --check` (LC_ALL=C), `openspec validate --strict`
