@@ -282,3 +282,43 @@ fn json_lines_start_with_the_head_and_verify_against_it() {
     assert_eq!(n, 5);
     assert_eq!(header["chain"]["chain"]["hash"], prev.as_str());
 }
+
+#[test]
+fn machine_actions_and_agent_runs_are_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = serde_json::json!({ "action": "start_machine" });
+    machine(dir.path(), "c1", "Researcher", &start, None);
+    let typed =
+        serde_json::json!({ "action": "type", "text": "token sk-live0123456789abcdefABCDEF" });
+    machine(dir.path(), "c1", "Researcher", &typed, Some("no screen"));
+    agent_run(
+        dir.path(),
+        "task-1",
+        "Daily digest",
+        Some("Researcher"),
+        "c2",
+        cortex_artifacts::RunTrigger::Manual,
+        Outcome::Done,
+        Some("run-7".into()),
+    );
+    let all = entries(dir.path(), None);
+    assert_eq!(
+        (all[0].kind, all[0].tool.as_str(), all[0].outcome),
+        (Kind::Machine, "start_machine", Outcome::Ok)
+    );
+    assert_eq!(
+        (all[1].outcome, all[1].detail.as_str()),
+        (Outcome::Error, "no screen")
+    );
+    assert!(
+        !all[1].arguments.contains("sk-live"),
+        "{}",
+        all[1].arguments
+    );
+    assert_eq!(all[1].agent.as_deref(), Some("Researcher"));
+    assert_eq!(
+        (all[2].detail.as_str(), all[2].report.as_deref()),
+        ("manual", Some("run-7"))
+    );
+    assert!(verify(dir.path()).ok);
+}

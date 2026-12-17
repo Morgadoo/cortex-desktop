@@ -3676,7 +3676,7 @@
  "What its runs made: their reports, in Artifacts": "O que as suas execuções fizeram: os relatórios, em Artefactos",
  "Did not finish": "Não terminou",
  "Ended": "Terminado",
- "Finished": "Terminado",
+ "Finished": "Terminou",
  "its schedule": "o seu agendamento",
  "new feed items": "novos itens de um feed",
  "new files in a watched folder": "novos ficheiros numa pasta vigiada",
@@ -3755,5 +3755,6 @@
  "audit log retention days keep delete old entries forever year": "auditoria registo retenção dias guardar apagar entradas antigas para sempre ano",
  "always allow approve grant revoke permission tool chat without asking": "permitir sempre aprovar conceder revogar permissão ferramenta chat sem perguntar",
  "Index rebuilt": "Índice reconstruído",
- "Rebuilt": "Reconstruído"
+ "Rebuilt": "Reconstruído",
+ "In the agent’s machine": "Na máquina do agente"
 }

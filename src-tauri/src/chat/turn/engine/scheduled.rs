@@ -19,21 +19,7 @@ pub(in crate::chat) async fn run_task(
         .agent_id
         .as_deref()
         .and_then(|a| agents::find(&config_dir, a));
-    let logged = |conversation: &str, outcome, report: Option<String>| {
-        crate::chat::audit::agent_run(
-            &config_dir,
-            &task.id,
-            &task.title,
-            agent
-                .as_ref()
-                .map(|a| a.name.as_str())
-                .or(task.agent_id.as_deref()),
-            conversation,
-            trigger,
-            outcome,
-            report,
-        )
-    };
+    let logged = log_run(&config_dir, &task, agent.as_ref(), trigger);
     let providers_file = providers::load(&config_dir);
     let model = task
         .model
@@ -151,15 +137,7 @@ pub(in crate::chat) async fn run_task(
         ),
         _ => None,
     };
-    logged(
-        &id,
-        if answered {
-            crate::chat::audit::Outcome::Done
-        } else {
-            crate::chat::audit::Outcome::Failed
-        },
-        report,
-    );
+    logged(&id, crate::chat::audit::Outcome::ended(answered), report);
     let answer = finished
         .as_ref()
         .and_then(|c| c.messages.last())
@@ -175,4 +153,26 @@ pub(in crate::chat) async fn run_task(
             "Your scheduled task could not finish."
         },
     );
+}
+
+/// Records a run's start or end in the activity log (R6.11): the task, its agent by name, the
+/// chat, what started it and, at the end, the run its report carries.
+fn log_run<'a>(
+    config_dir: &'a std::path::Path,
+    task: &'a tasks::Task,
+    agent: Option<&'a agents::Agent>,
+    trigger: cortex_artifacts::RunTrigger,
+) -> impl Fn(&str, crate::chat::audit::Outcome, Option<String>) + 'a {
+    move |conversation, outcome, report| {
+        crate::chat::audit::agent_run(
+            config_dir,
+            &task.id,
+            &task.title,
+            agent.map(|a| a.name.as_str()).or(task.agent_id.as_deref()),
+            conversation,
+            trigger,
+            outcome,
+            report,
+        )
+    }
 }

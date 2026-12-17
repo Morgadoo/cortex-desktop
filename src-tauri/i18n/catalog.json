@@ -1568,6 +1568,7 @@
  "In Gitea, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.",
  "In Home Assistant, open your profile, then Security, and create a long-lived access token. The address is under Settings → System → AI. The token is kept in the system keychain.",
  "In Telegram, message @BotFather, send /newbot, and paste the token it gives you.",
+ "In the agent’s machine",
  "In the Ask and Accept edits modes, code from the assistant runs in the sandbox without asking first, as after “Always allow” on a run. Code that would run outside a sandbox always asks.",
  "Inaccurate, too long, missed the point…",
  "Inactive",

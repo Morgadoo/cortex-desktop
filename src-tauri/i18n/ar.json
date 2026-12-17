@@ -3676,7 +3676,7 @@
  "What its runs made: their reports, in Artifacts": "ما أنتجته تشغيلاته: تقاريرها، في العناصر المنشأة",
  "Did not finish": "لم ينتهِ",
  "Ended": "انتهى",
- "Finished": "انتهى",
+ "Finished": "اكتمل",
  "its schedule": "جدوله الزمني",
  "new feed items": "عناصر جديدة في موجز",
  "new files in a watched folder": "ملفات جديدة في مجلد مراقَب",
@@ -3755,5 +3755,6 @@
  "audit log retention days keep delete old entries forever year": "تدقيق سجل احتفاظ أيام إبقاء حذف إدخالات قديمة إلى الأبد سنة",
  "always allow approve grant revoke permission tool chat without asking": "السماح دائمًا موافقة منح سحب إذن أداة محادثة دون سؤال",
  "Index rebuilt": "أُعيد بناء الفهرس",
- "Rebuilt": "أُعيد بناؤه"
+ "Rebuilt": "أُعيد بناؤه",
+ "In the agent’s machine": "في جهاز الوكيل"
 }

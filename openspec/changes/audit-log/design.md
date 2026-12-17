@@ -66,7 +66,8 @@ What it cannot do: anyone holding the at-rest key (the person's own account, thr
 
 ### D8. Agent runs and external agents
 
-- `scheduled::run_task` writes `agent_run` `started` and `done`/`failed`, with the task, the agent, the conversation, the trigger (`scheduled` or `manual`, passed down from `run_now`) and `report: None`: the field R6.8's run report fills when it merges (hook: `audit::agent_run`).
+- `scheduled::run_task` writes `agent_run` `started` and `done`/`failed`, with the task, the agent, the conversation and R6.8's trigger (schedule, manual, folder, feed, api). The end entry's `report` is the run id that R6.8's run report and kept files carry (`run_results::record` now returns it), so the log and the artifact store point at each other.
+- Agent machines (R6.4): every `computer` call inside an agent's machine, `start_machine` included, writes a `machine` entry with the action, its masked input, the agent and how it ended (a screenshot's image is never kept). The approval rules for calls inside the machine (`Effects::InsideMachine`) are R6.4's; a chat grant never covers a call they make ask in every mode.
 - ACP: `acp::Event::Tool` carries the tool call's title and its `rawInput`; `external_turn` records an `external_tool` entry with the agent's name. CLI agents (no ACP) report no tool calls; their runs are covered by the route entry.
 
 ### D9. Interface

@@ -240,6 +240,21 @@ async fn on_machine(
     }
 }
 
+/// Whether "Always allow" in this chat answers the card (R6.11): never for a call that asks in
+/// every mode; the caller also leaves out what always asks and what the Decisor raised.
+fn granted_here(dir: Option<&std::path::Path>, chat: &str, tool: &ChatTool, input: &Value) -> bool {
+    risk_here(dir, tool, input).is_none()
+        && dir.is_some_and(|d| crate::chat::grants::allowed(d, chat, &tool.name))
+}
+
+/// "Always allow" on the card: kept for this chat until revoked, and recorded (R6.11). "Once"
+/// keeps nothing.
+fn grant_here(dir: Option<&std::path::Path>, chat: &str, tool: &ChatTool, said: ApprovalDecision) {
+    if let (Some(dir), ApprovalDecision::Always) = (dir, said) {
+        crate::chat::grants::grant(dir, chat, &tool.name, None);
+    }
+}
+
 /// Runs an [external](is_external) tool through the registry's per-tool policy and
 /// untrusted-content gate, then in its own way: a script in the sandbox, the screen, or an HTTP
 /// call.
@@ -265,7 +280,16 @@ async fn execute_external(
                         crate::chat::computer::run(&screens, conversation_id, &input).await
                     }
                     Target::Machine { agent } => {
-                        on_machine(host, agent, conversation_id, &input).await
+                        let done = on_machine(host, agent, conversation_id, &input).await;
+                        // Every action inside the machine is in the activity log (R6.11).
+                        if let Some(dir) = config_dir.as_deref() {
+                            let shown = crate::chat::agents::find(dir, agent).map(|a| a.name);
+                            let error = done.as_ref().err().map(ToString::to_string);
+                            let who = shown.as_deref().unwrap_or(agent);
+                            let error = error.as_deref();
+                            crate::chat::audit::machine(dir, conversation_id, who, &input, error);
+                        }
+                        done
                     }
                 };
             }
@@ -456,14 +480,8 @@ pub(in crate::chat::turn) async fn execute_with(
     } else {
         approval_risk::assess(decisor, base, tool, &input, mode).await
     };
-    // "Always allow" in this chat answers the card, unless the call asks in every mode or the
-    // Decisor raised it (R6.11).
-    let granted = always.is_none()
-        && assessed.decisor.is_none()
-        && risk_here(config_dir.as_deref(), tool, &input).is_none()
-        && config_dir
-            .as_deref()
-            .is_some_and(|d| crate::chat::grants::allowed(d, conversation_id, &tool.name));
+    let open = always.is_none() && assessed.decisor.is_none();
+    let granted = open && granted_here(config_dir.as_deref(), conversation_id, tool, &input);
     let asks = assessed.level == Level::Ask && !granted;
     let mut context = CallContext {
         conversation: Some(conversation_id),
@@ -491,12 +509,7 @@ pub(in crate::chat::turn) async fn execute_with(
                     is_error: true,
                 }
             }
-            ApprovalDecision::Once => {}
-            ApprovalDecision::Always => {
-                if let Some(dir) = config_dir.as_deref() {
-                    crate::chat::grants::grant(dir, conversation_id, &tool.name, None);
-                }
-            }
+            kept => grant_here(config_dir.as_deref(), conversation_id, tool, kept),
         }
         // The user said yes to this call, and to the untrusted-content gate's question as the
         // card put it. If the chat read more while the card was up, the gate asks on its own.

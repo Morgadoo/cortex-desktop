@@ -191,8 +191,7 @@ impl Steps for TurnSteps<'_> {
             gate,
             ..
         } = self;
-        let (host, id, run) = (*host, *id, *run);
-        let (window, filter) = (*window, *filter);
+        let (host, id, run, window, filter) = (*host, *id, *run, *window, *filter);
         let config_dir = config_dir.as_path();
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff, as long as nothing reached the user yet.
@@ -202,16 +201,7 @@ impl Steps for TurnSteps<'_> {
         let mut thought_ms: Option<u32>;
         let response = loop {
             attempt += 1;
-            // What leaves for a model elsewhere is recorded first, each attempt (R6.11).
-            crate::chat::connect::record_egress(
-                config_dir,
-                "turn",
-                id,
-                Some(run),
-                model_ref,
-                &call,
-                gate.sent(),
-            );
+            sent_out(config_dir, id, run, model_ref, &call, gate);
             let mut stream = model.stream(call.clone()).map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
@@ -555,6 +545,26 @@ async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation
         Ok(Err(e)) => warn!("no restore point before this turn: {e}"),
         Err(e) => warn!("no restore point before this turn: {e}"),
     }
+}
+
+/// What leaves for a model elsewhere, recorded before each attempt (R6.11).
+fn sent_out(
+    config_dir: &std::path::Path,
+    id: &str,
+    run: &str,
+    model_ref: &str,
+    call: &rig_core::completion::CompletionRequest,
+    gate: &Gate,
+) {
+    crate::chat::connect::record_egress(
+        config_dir,
+        "turn",
+        id,
+        Some(run),
+        model_ref,
+        call,
+        gate.sent(),
+    );
 }
 
 fn waits_on_user(

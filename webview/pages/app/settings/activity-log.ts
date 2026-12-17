@@ -15,7 +15,7 @@ import { button, card, modalHeader } from '../ui/ui';
 import { row } from './row';
 import type { Cards } from './card';
 
-type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt';
+type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine';
 type Retention = '30' | '90' | '365' | 'forever';
 type Problem = 'edited' | 'broken_link' | 'missing_segment' | 'missing_tail' | 'damaged' | 'no_head';
 
@@ -82,6 +82,7 @@ const KIND_ICON: Record<Kind, string> = {
   cleared: 'trash',
   retention: 'clock',
   rebuilt: 'reset',
+  machine: 'monitor',
 };
 
 const KIND_LABEL: Record<Kind, string> = {
@@ -96,6 +97,7 @@ const KIND_LABEL: Record<Kind, string> = {
   cleared: 'Log cleared',
   retention: 'Old entries removed',
   rebuilt: 'Index rebuilt',
+  machine: 'In the agent’s machine',
 };
 
 const OUTCOME_LABEL: Record<string, string> = {

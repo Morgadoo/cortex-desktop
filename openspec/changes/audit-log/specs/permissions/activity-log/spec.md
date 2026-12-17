@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: One activity log records every AI action
-The app SHALL keep one activity log on this computer, and SHALL record in it: every tool call a turn, a worker, a written tool, a mini app or an interface makes; every approval decision; the route and model of every turn; every request to a model that is not on this computer; every "Always allow" grant and revocation; the start and end of every scheduled or manual agent run; and every tool call an external (ACP) agent reports. There SHALL be no second log for these events.
+The app SHALL keep one activity log on this computer, and SHALL record in it: every tool call a turn, a worker, a written tool, a mini app or an interface makes; every approval decision; the route and model of every turn; every request to a model that is not on this computer; every "Always allow" grant and revocation; agent runs and machine actions (see below); and every tool call an external (ACP) agent reports. There SHALL be no second log for these events.
 
 #### Scenario: A chat with a tool call and an approval
 - **WHEN** in Ask mode a turn calls a tool that needs approval, the person approves it, and the tool runs
@@ -11,9 +11,16 @@ The app SHALL keep one activity log on this computer, and SHALL record in it: ev
 - **WHEN** an ACP agent reports a tool call while answering in a chat
 - **THEN** the log holds an `external_tool` entry with the agent's name and the call's title
 
+### Requirement: Agent runs and machine actions are recorded
+The log SHALL record the start and end of every agent run, however it was started, the end naming the run its report carries, and every action inside an agent's own machine, its start included, without any screenshot.
+
 #### Scenario: A scheduled agent run
 - **WHEN** a scheduled task runs under an agent
-- **THEN** the log holds an `agent_run` entry when it starts and one when it ends, with the task, the agent, the chat and whether it was scheduled or started by hand
+- **THEN** the log holds an `agent_run` entry when it starts and one when it ends, with the task, the agent, the chat and how it was started, and the end entry names the run its report carries
+
+#### Scenario: An action inside an agent's machine
+- **WHEN** an agent starts its machine and clicks on its screen
+- **THEN** the log holds a `machine` entry for each, with the action, the agent and how it ended, and no screenshot
 
 ### Requirement: What left for the cloud is recorded without content
 Before each request to a model that is not on this computer, the app SHALL record the provider, the model, the chat, the number of messages, the size in bytes, a hash of the request and the ids of the artifacts whose content it carries. It SHALL NOT record the content of any message or artifact.

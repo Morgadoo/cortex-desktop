@@ -53,6 +53,9 @@ pub(crate) enum Kind {
     /// The chain's head was missing and was rebuilt from the entries: newest entries removed
     /// with it would not show, so this says it happened.
     Rebuilt,
+    /// An action inside an agent's own machine (R6.4): `start_machine`, or a `computer` call on
+    /// its screen.
+    Machine,
 }
 
 /// How it ended.
@@ -278,6 +281,46 @@ pub(crate) fn record(config_dir: &Path, mut entry: Entry) {
     entry.tool = short(&cortex_kernel::privacy::mask_secrets(&entry.tool).0);
     if let Err(e) = chain::append(config_dir, entry) {
         log::warn!("could not add to the activity log: {e}");
+    }
+}
+
+/// One action inside `agent`'s machine: its `action` (`start_machine`, a click, a screenshot)
+/// with its masked input, and how it ended. A screenshot's image is never kept; an error's text
+/// is, cut short.
+pub(crate) fn machine(
+    config_dir: &Path,
+    conversation: &str,
+    agent: &str,
+    input: &serde_json::Value,
+    error: Option<&str>,
+) {
+    let action = input
+        .get("action")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("computer");
+    let (outcome, detail) = match error {
+        None => (Outcome::Ok, String::new()),
+        Some(e) => (Outcome::Error, e.to_string()),
+    };
+    record(
+        config_dir,
+        Entry {
+            agent: Some(agent.to_string()),
+            arguments: input.to_string(),
+            detail,
+            ..Entry::new(Kind::Machine, outcome, conversation, action)
+        },
+    );
+}
+
+impl Outcome {
+    /// How a run ended: `done` with an answer, `failed` without.
+    pub(crate) fn ended(answered: bool) -> Self {
+        if answered {
+            Self::Done
+        } else {
+            Self::Failed
+        }
     }
 }
 
