@@ -186,7 +186,11 @@ impl Connector for FakeConnector {
     }
 
     async fn invoke(&self, tool_name: &str, _input: Value) -> Result<Value, ToolError> {
-        self.state.invoked.lock().unwrap().push(tool_name.to_string());
+        self.state
+            .invoked
+            .lock()
+            .unwrap()
+            .push(tool_name.to_string());
         next(&self.invoke_result, Ok(Value::Null))
     }
 

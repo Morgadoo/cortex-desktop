@@ -116,7 +116,8 @@ impl McpViews {
             .and_then(|t| t.ui_resource().map(str::to_string))
             .ok_or_else(|| ChatError::Invalid("This tool has no interface.".into()))?;
         let kept = self.views().iter().find_map(|(token, v)| {
-            (v.connector_id == connector_id && v.resource_uri == uri).then(|| (token.clone(), v.clone()))
+            (v.connector_id == connector_id && v.resource_uri == uri)
+                .then(|| (token.clone(), v.clone()))
         });
         if let Some((token, view)) = kept {
             if view.tool_name == tool_name {
@@ -187,7 +188,10 @@ pub(crate) fn serve(views: &McpViews, rest: &str) -> tauri::http::Response<Vec<u
         .split_once('/')
         .map(|(_, f)| f.split(['?', '#']).next().unwrap_or_default())
         .unwrap_or_default();
-    match views.get(token).filter(|_| file.is_empty() || file == "index.html") {
+    match views
+        .get(token)
+        .filter(|_| file.is_empty() || file == "index.html")
+    {
         Some(view) => builder
             .status(200)
             .header("Content-Type", "text/html; charset=utf-8")
@@ -227,21 +231,30 @@ mod tests {
     #[tokio::test]
     async fn opens_and_serves_a_tool_s_interface_under_the_closed_policy() {
         let (registry, views) = (registry(), McpViews::default());
-        let opened = views.open(&registry, "mcp-news", "headlines").await.unwrap();
+        let opened = views
+            .open(&registry, "mcp-news", "headlines")
+            .await
+            .unwrap();
         assert_eq!(opened.resource_uri, "ui://news/panel");
         assert_eq!(opened.token.len(), 32);
         let page = serve(&views, &format!("{}/", opened.token));
         assert_eq!(page.status(), 200);
         assert_eq!(page.body(), b"<p>news</p>");
         let csp = page.headers()["Content-Security-Policy"].to_str().unwrap();
-        assert!(csp.contains("connect-src 'none'") && !csp.contains("http"), "{csp}");
+        assert!(
+            csp.contains("connect-src 'none'") && !csp.contains("http"),
+            "{csp}"
+        );
         // Sandboxed by its own policy too, with no flag that would give it an origin or a way out.
         assert!(csp.contains("sandbox allow-scripts"), "{csp}");
         for flag in ["allow-same-origin", "allow-top-navigation", "allow-popups"] {
             assert!(!csp.contains(flag), "{csp}");
         }
         // Its view is the same one the next time.
-        let again = views.open(&registry, "mcp-news", "headlines").await.unwrap();
+        let again = views
+            .open(&registry, "mcp-news", "headlines")
+            .await
+            .unwrap();
         assert_eq!(again.token, opened.token);
     }
 
@@ -249,10 +262,19 @@ mod tests {
     async fn a_tool_without_interface_or_an_unknown_token_gets_nothing() {
         let (registry, views) = (registry(), McpViews::default());
         assert!(views.open(&registry, "mcp-news", "plain").await.is_err());
-        assert!(views.open(&registry, "mcp-other", "headlines").await.is_err());
+        assert!(views
+            .open(&registry, "mcp-other", "headlines")
+            .await
+            .is_err());
         assert_eq!(serve(&views, "0123/").status(), 404);
-        let opened = views.open(&registry, "mcp-news", "headlines").await.unwrap();
-        assert_eq!(serve(&views, &format!("{}/app.js", opened.token)).status(), 404);
+        let opened = views
+            .open(&registry, "mcp-news", "headlines")
+            .await
+            .unwrap();
+        assert_eq!(
+            serve(&views, &format!("{}/app.js", opened.token)).status(),
+            404
+        );
     }
 
     #[test]
@@ -266,7 +288,10 @@ mod tests {
     #[tokio::test]
     async fn a_view_makes_thirty_calls_a_minute() {
         let (registry, views) = (registry(), McpViews::default());
-        let opened = views.open(&registry, "mcp-news", "headlines").await.unwrap();
+        let opened = views
+            .open(&registry, "mcp-news", "headlines")
+            .await
+            .unwrap();
         let view = views.get(&opened.token).unwrap();
         for _ in 0..CALLS_PER_MINUTE {
             assert!(view.take_call());

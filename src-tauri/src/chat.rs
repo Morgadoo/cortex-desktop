@@ -42,12 +42,12 @@ pub use grounding::{
 };
 use grounding::{favicon, preview};
 pub mod toolkit;
+pub(crate) use toolkit::mcp_views;
 pub use toolkit::{
     canvas, canvas_edits, code, computer, document_export, gallery, machines, office_import,
     openapi, outputs, presentation, project_folder, proposals, sandbox, script_tools, sheets,
     terminal, webpage, workbench,
 };
-pub(crate) use toolkit::mcp_views;
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};
@@ -64,9 +64,9 @@ pub use cli::{config_cli, headless, terminal_chat};
 pub mod ui;
 pub use ui::ui_language;
 pub mod turn;
+pub(crate) use turn::app_calls;
 use turn::deferred;
 use turn::scope;
-pub(crate) use turn::app_calls;
 pub use turn::{
     builtins, context, engine, external_turn, headless_host, hooks, host, prompt, subagents,
     task_slots, tools,

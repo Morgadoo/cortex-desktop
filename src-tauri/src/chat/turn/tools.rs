@@ -613,8 +613,14 @@ mod tests {
             .into_iter()
             .map(|t| t.name)
             .collect();
-        assert!(names.contains(&"mcp-news__headlines".to_string()), "{names:?}");
-        assert!(!names.contains(&"mcp-news__refresh".to_string()), "{names:?}");
+        assert!(
+            names.contains(&"mcp-news__headlines".to_string()),
+            "{names:?}"
+        );
+        assert!(
+            !names.contains(&"mcp-news__refresh".to_string()),
+            "{names:?}"
+        );
     }
 
     #[tokio::test]
@@ -633,12 +639,21 @@ mod tests {
                 .with_ui("headlines", shown, "<p>news</p>"),
         );
         assert_eq!(
-            registry.ui_resource("mcp-news", "ui://news/panel").await.unwrap(),
+            registry
+                .ui_resource("mcp-news", "ui://news/panel")
+                .await
+                .unwrap(),
             "<p>news</p>"
         );
-        assert!(registry.ui_resource("mcp-other", "ui://news/panel").await.is_err());
+        assert!(registry
+            .ui_resource("mcp-other", "ui://news/panel")
+            .await
+            .is_err());
         registry.set_connector_enabled("mcp-news", false);
-        assert!(registry.ui_resource("mcp-news", "ui://news/panel").await.is_err());
+        assert!(registry
+            .ui_resource("mcp-news", "ui://news/panel")
+            .await
+            .is_err());
     }
 
     #[test]

@@ -204,7 +204,8 @@ mod tests {
 
     #[test]
     fn refuses_other_types_addresses_and_sizes() {
-        let plain = json!({"contents": [{"uri": "ui://a", "mimeType": "text/html", "text": "<p>"}]});
+        let plain =
+            json!({"contents": [{"uri": "ui://a", "mimeType": "text/html", "text": "<p>"}]});
         assert!(interface_html(&plain, "ui://a").is_err());
         let other = json!({"contents": [{"uri": "ui://b", "mimeType": MIME_TYPE, "text": "<p>"}]});
         assert!(interface_html(&other, "ui://a").is_err());

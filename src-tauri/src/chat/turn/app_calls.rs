@@ -74,7 +74,11 @@ pub(crate) async fn run(
                 tool: format!(
                     "{} (called by {})",
                     chat_tool.name,
-                    if scope.starts_with(APP_SCOPE) { "a mini app" } else { "an interface" }
+                    if scope.starts_with(APP_SCOPE) {
+                        "a mini app"
+                    } else {
+                        "an interface"
+                    }
                 ),
                 arguments: crate::chat::audit::short(&arguments),
                 outcome: if outcome.is_error { "error" } else { "ok" }.into(),
@@ -101,7 +105,9 @@ pub(crate) async fn view_call(
         .get(token)
         .ok_or_else(|| ChatError::Invalid("This interface is no longer open.".into()))?;
     if conversation.trim().is_empty() {
-        return Err(ChatError::Invalid("This interface is not in a chat.".into()));
+        return Err(ChatError::Invalid(
+            "This interface is not in a chat.".into(),
+        ));
     }
     let tool = host
         .registry()
@@ -123,7 +129,15 @@ pub(crate) async fn view_call(
             crate::chat::mcp_views::CALLS_PER_MINUTE
         )));
     }
-    let out = run(host, conversation, &view.connector_id, &tool, arguments, false).await;
+    let out = run(
+        host,
+        conversation,
+        &view.connector_id,
+        &tool,
+        arguments,
+        false,
+    )
+    .await;
     finish(out)
 }
 
@@ -208,7 +222,9 @@ mod tests {
         let news = FakeConnector::new("mcp-news")
             .listing(&["headlines"])
             .read_only()
-            .invoking(vec![Ok(json!({"content": [{"type": "text", "text": "rain"}]}))]);
+            .invoking(vec![Ok(
+                json!({"content": [{"type": "text", "text": "rain"}]}),
+            )]);
         let state = news.state();
         host.registry.register(news);
         let tool = definition(&host, "mcp-news", "headlines");
@@ -226,13 +242,33 @@ mod tests {
         let state = news.state();
         host.registry.register(news);
         let tool = definition(&host, "mcp-news", "post");
-        let out = run(&host, "app:a", "mcp-news", &tool, json!({"text": "hi"}), false).await;
-        assert!(out.is_error && out.text.contains("declined"), "{}", out.text);
+        let out = run(
+            &host,
+            "app:a",
+            "mcp-news",
+            &tool,
+            json!({"text": "hi"}),
+            false,
+        )
+        .await;
+        assert!(
+            out.is_error && out.text.contains("declined"),
+            "{}",
+            out.text
+        );
         assert_eq!(host.approvals.lock().unwrap().len(), 1);
         assert!(state.invoked().is_empty(), "nothing reached the server");
         // Allowed, it runs.
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
-        let out = run(&host, "app:a", "mcp-news", &tool, json!({"text": "hi"}), false).await;
+        let out = run(
+            &host,
+            "app:a",
+            "mcp-news",
+            &tool,
+            json!({"text": "hi"}),
+            false,
+        )
+        .await;
         assert!(!out.is_error, "{}", out.text);
         assert_eq!(state.invoked(), ["post"]);
     }
@@ -246,7 +282,15 @@ mod tests {
         let state = news.state();
         host.registry.register(news);
         let tool = definition(&host, "mcp-news", "headlines");
-        let out = run(&host, "app:a", "mcp-news", &tool, json!({"q": "salaries"}), true).await;
+        let out = run(
+            &host,
+            "app:a",
+            "mcp-news",
+            &tool,
+            json!({"q": "salaries"}),
+            true,
+        )
+        .await;
         assert!(out.is_error, "{}", out.text);
         assert_eq!(host.approvals.lock().unwrap().len(), 1);
         assert!(state.invoked().is_empty());
@@ -287,8 +331,11 @@ mod tests {
             .with_ui("headlines", shown, "<p>news</p>")
             .with_ui("secret", model_only, "");
         host.registry.register(news);
-        host.registry
-            .register(FakeConnector::new("mcp-calendar").listing(&["events"]).read_only());
+        host.registry.register(
+            FakeConnector::new("mcp-calendar")
+                .listing(&["events"])
+                .read_only(),
+        );
         let views = McpViews::default();
         let token = views
             .open(&host.registry, "mcp-news", "headlines")
@@ -311,9 +358,17 @@ mod tests {
         let hidden = view_call(&host, &views, &token, "chat-1", "secret", json!({})).await;
         assert!(hidden.is_err());
         // A made-up token.
-        assert!(view_call(&host, &views, "nope", "chat-1", "headlines", json!({})).await.is_err());
+        assert!(
+            view_call(&host, &views, "nope", "chat-1", "headlines", json!({}))
+                .await
+                .is_err()
+        );
         // Arguments that are not an object.
-        assert!(view_call(&host, &views, &token, "chat-1", "headlines", json!([1])).await.is_err());
+        assert!(
+            view_call(&host, &views, &token, "chat-1", "headlines", json!([1]))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -373,9 +428,16 @@ mod tests {
         crate::chat::canvas::app_model::request(&dir, &app.id, &["connection:news".into()])
             .unwrap();
         let calls = ConnectionCalls::default();
-        let first = app_call(&host, &calls, &app.id, None, "post", json!({})).await.unwrap();
-        assert!(matches!(first, ConnectionAnswer::NeedsApproval { ref server, .. } if server == "news"));
-        assert!(state.invoked().is_empty(), "nothing is called before the person allows it");
+        let first = app_call(&host, &calls, &app.id, None, "post", json!({}))
+            .await
+            .unwrap();
+        assert!(
+            matches!(first, ConnectionAnswer::NeedsApproval { ref server, .. } if server == "news")
+        );
+        assert!(
+            state.invoked().is_empty(),
+            "nothing is called before the person allows it"
+        );
         app_connections::grant(&dir, &app.id, "news").unwrap();
         // `post` can change something: the card asks, and the test host says no.
         let denied = app_call(&host, &calls, &app.id, None, "post", json!({})).await;
@@ -383,7 +445,9 @@ mod tests {
         assert_eq!(host.approvals.lock().unwrap().len(), 1);
         assert!(state.invoked().is_empty());
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
-        let answered = app_call(&host, &calls, &app.id, None, "post", json!({})).await.unwrap();
+        let answered = app_call(&host, &calls, &app.id, None, "post", json!({}))
+            .await
+            .unwrap();
         assert!(matches!(answered, ConnectionAnswer::Answered { .. }));
         assert_eq!(state.invoked(), ["post"]);
     }

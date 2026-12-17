@@ -41,7 +41,12 @@ fn registry() -> ToolRegistry {
     registry
 }
 
-fn prepare_call(dir: &Path, id: &str, connection: Option<&str>, name: &str) -> Result<Prepared, ChatError> {
+fn prepare_call(
+    dir: &Path,
+    id: &str,
+    connection: Option<&str>,
+    name: &str,
+) -> Result<Prepared, ChatError> {
     prepare(
         dir,
         &registry(),
@@ -173,7 +178,10 @@ fn a_confidential_app_asks_for_every_call() {
     grant(dir.path(), &app.id, "news").unwrap();
     assert!(matches!(
         prepare_call(dir.path(), &app.id, None, "headlines").unwrap(),
-        Prepared::Call { always_ask: true, .. }
+        Prepared::Call {
+            always_ask: true,
+            ..
+        }
     ));
 }
 
@@ -189,7 +197,8 @@ fn thirty_calls_a_minute() {
 
 #[test]
 fn results_keep_their_shape_or_become_text() {
-    let result = json!({"content": [{"type": "text", "text": "rain"}], "structuredContent": {"t": 1}});
+    let result =
+        json!({"content": [{"type": "text", "text": "rain"}], "structuredContent": {"t": 1}});
     assert_eq!(result_of(&result.to_string(), false).unwrap(), result);
     assert_eq!(
         result_of("plain words", true).unwrap(),

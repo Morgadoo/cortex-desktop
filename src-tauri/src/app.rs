@@ -111,7 +111,9 @@ fn serve_app_uri(
     }
     // An MCP server's interface (R6.10), kept for the session under its token.
     if let Some(rest) = request.uri().path().strip_prefix(chat::mcp_views::PREFIX) {
-        let views = app.state::<chat::ChatState>().part::<chat::mcp_views::McpViews>();
+        let views = app
+            .state::<chat::ChatState>()
+            .part::<chat::mcp_views::McpViews>();
         return chat::mcp_views::serve(&views, rest);
     }
     match crate::settings::get_config_dir(app) {

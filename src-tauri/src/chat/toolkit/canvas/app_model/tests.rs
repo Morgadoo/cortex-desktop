@@ -194,7 +194,12 @@ fn model_and_ligacoes_can_be_asked_for_and_nothing_else() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path(), &[]);
     // R6.10: a Ligação is a capability an app can ask for now.
-    request(dir.path(), &app.id, &["connection:gmail".into(), "model".into()]).unwrap();
+    request(
+        dir.path(),
+        &app.id,
+        &["connection:gmail".into(), "model".into()],
+    )
+    .unwrap();
     assert!(request(dir.path(), &app.id, &["storage".into()]).is_err());
     assert!(request(dir.path(), &app.id, &["network".into()]).is_err());
     assert!(request(dir.path(), &app.id, &["connection:".into()]).is_err());
@@ -240,7 +245,10 @@ async fn b13_on_still_keeps_a_confidential_app_here() {
     let fake = Fake::new(Some(CLOUD_RAPIDO), Some(HERE));
     let answer = call(dir.path(), &fake, &app.id).await.unwrap();
     assert!(matches!(answer, AppAnswer::Answered { ref model, .. } if model == HERE));
-    assert!(fake.sent().iter().all(|(m, _)| m == HERE), "nothing went to the cloud");
+    assert!(
+        fake.sent().iter().all(|(m, _)| m == HERE),
+        "nothing went to the cloud"
+    );
     let no_local = Fake::new(Some(CLOUD_RAPIDO), None);
     assert!(call(dir.path(), &no_local, &app.id).await.is_err());
     assert!(no_local.sent().is_empty());

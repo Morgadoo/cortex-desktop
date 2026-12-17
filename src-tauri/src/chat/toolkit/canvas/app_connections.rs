@@ -124,7 +124,8 @@ pub(crate) fn declared(envelope: &Envelope) -> Vec<String> {
 
 fn granted(envelope: &Envelope, server: &str) -> bool {
     envelope.capabilities.as_ref().is_some_and(|c| {
-        c.granted.contains(&Capability::Connection(server.to_string()))
+        c.granted
+            .contains(&Capability::Connection(server.to_string()))
             && c.granted_for_version.as_ref() == Some(&envelope.head)
     })
 }
@@ -133,7 +134,10 @@ fn granted(envelope: &Envelope, server: &str) -> bool {
 fn server_of(envelope: &Envelope, connection: Option<&str>) -> Result<String, ChatError> {
     let declared = declared(envelope);
     let server = match connection.map(str::trim).filter(|c| !c.is_empty()) {
-        Some(named) => named.strip_prefix("connection:").unwrap_or(named).to_string(),
+        Some(named) => named
+            .strip_prefix("connection:")
+            .unwrap_or(named)
+            .to_string(),
         None if declared.len() == 1 => declared[0].clone(),
         None if declared.is_empty() => return Err(ChatError::Invalid(UNDECLARED.into())),
         None => {
@@ -180,9 +184,9 @@ pub(in crate::chat) fn prepare(
         });
     }
     let connector_id = connector_of(&server);
-    let tool = registry
-        .tool(&connector_id, name)
-        .ok_or_else(|| ChatError::Invalid(format!("The connection “{server}” has no tool `{name}`.")))?;
+    let tool = registry.tool(&connector_id, name).ok_or_else(|| {
+        ChatError::Invalid(format!("The connection “{server}” has no tool `{name}`."))
+    })?;
     if !tool.callable_by_app() {
         return Err(ChatError::Invalid(format!(
             "`{name}` is for the assistant only; an app cannot call it."
