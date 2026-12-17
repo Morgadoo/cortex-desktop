@@ -441,25 +441,17 @@ pub(in crate::chat::turn) async fn execute_with(
     let needs_approval =
         |tool: &ChatTool, input: &Value, mode| needs_approval_in(tool, input, mode, effects);
     let in_machine = || machine_asks(tool, &input, effects);
-    if mode == ApprovalMode::Plan && needs_approval(tool, &input, mode) {
-        return Outcome {
-            text: "Plan mode: nothing is changed yet. Do not retry; finish your investigation and \
-                present this step in your plan, so the user can approve the plan and switch modes."
-                .into(),
-            is_error: true,
-        };
-    }
-    if mode == ApprovalMode::Unattended && needs_approval(tool, &input, mode) {
-        return Outcome {
-            text: "This scheduled run may not make changes, so the call was not made. Describe \
-                what you would have done instead; the user can allow changes for this task."
-                .into(),
-            is_error: true,
-        };
+    // A scheduled run whose task pauses for approval asks on a card instead of refusing (R6.19);
+    // what is hard to undo is still refused below, as in a run allowed to make changes (R6.4).
+    let pauses = mode == ApprovalMode::Unattended && pauses_for_approval(host, conversation_id);
+    if let Some(text) = refused_unasked(mode, pauses) {
+        if needs_approval(tool, &input, mode) {
+            return Outcome::err(text);
+        }
     }
     let config_dir = host.config_dir().ok();
     let always = always_asks(config_dir.as_deref(), tool, &input).or_else(in_machine);
-    if mode == ApprovalMode::Autonomous {
+    if mode == ApprovalMode::Autonomous || pauses {
         if let Some(why) = risk_here(config_dir.as_deref(), tool, &input).or_else(in_machine) {
             return Outcome {
                 text: format!(
@@ -552,6 +544,30 @@ pub(in crate::chat::turn) async fn execute_with(
     }
 }
 
+/// Whether the turn in `conversation` is a scheduled run that pauses for approval (R6.19).
+pub(in crate::chat::turn) fn pauses_for_approval(host: &dyn Host, conversation: &str) -> bool {
+    host.chat_state()
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+        .pauses(conversation)
+        .is_some()
+}
+
+/// Why a call that would ask is refused where nobody can answer it: plan mode, and a scheduled
+/// run that does not pause for approval. `None` where a card can ask.
+fn refused_unasked(mode: ApprovalMode, pauses: bool) -> Option<&'static str> {
+    match mode {
+        ApprovalMode::Plan => Some(
+            "Plan mode: nothing is changed yet. Do not retry; finish your investigation and \
+             present this step in your plan, so the user can approve the plan and switch modes.",
+        ),
+        ApprovalMode::Unattended if !pauses => Some(
+            "This scheduled run may not make changes, so the call was not made. Describe what \
+             you would have done instead; the user can allow changes for this task.",
+        ),
+        _ => None,
+    }
+}
+
 /// Whether the approval mode itself lets a call run without asking, which settles the registry's
 /// per-tool policy (`Ask` for any tool that declares none): Auto and Full auto for every call,
 /// "Edits on its own" for file changes. Without it, that mode still asked before every edit.
@@ -611,6 +627,8 @@ pub(crate) fn registry_connectors(
 
 #[cfg(test)]
 mod machine_tests;
+#[cfg(test)]
+mod paused_tests;
 
 #[cfg(test)]
 mod tests {

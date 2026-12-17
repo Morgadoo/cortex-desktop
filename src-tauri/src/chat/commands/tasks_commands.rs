@@ -4,7 +4,10 @@ use super::*;
 
 #[tauri::command]
 pub fn chat_list_tasks(app: AppHandle) -> Result<Vec<TaskView>, String> {
-    Ok(task_views(crate::chat::tasks::load(&config_dir(&app)?)))
+    Ok(task_views(
+        &app,
+        crate::chat::tasks::load(&config_dir(&app)?),
+    ))
 }
 
 #[tauri::command]
@@ -20,14 +23,14 @@ pub fn chat_save_task(
         &state.part::<crate::chat::code::PickedFolders>(),
     )?;
     crate::chat::tasks::save(&dir, task)
-        .map(task_views)
+        .map(|tasks| task_views(&app, tasks))
         .map_err(String::from)
 }
 
 #[tauri::command]
 pub fn chat_delete_task(app: AppHandle, id: String) -> Result<Vec<TaskView>, String> {
     crate::chat::tasks::delete(&config_dir(&app)?, &id)
-        .map(task_views)
+        .map(|tasks| task_views(&app, tasks))
         .map_err(String::from)
 }
 

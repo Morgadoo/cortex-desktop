@@ -2,6 +2,7 @@
 //! under an agent also leaves its report in the artifact store (R6.8, `run_results`).
 
 use super::*;
+use crate::chat::scheduled_runs::{Ended, ScheduledRun, ScheduledRuns};
 
 /// The model the task runs on, with Privado on the one here nearest to Equilibrado (R5.8);
 /// `None` when there is none, with the task recorded as failed and the person told why.
@@ -30,12 +31,43 @@ async fn run_model(
 
 /// Runs a scheduled task: a new unread conversation with the task's prompt, under its agent;
 /// `trigger` says what started it. Its start and end are recorded in the activity log (R6.11),
-/// the end with the id of the run its report carries (R6.8).
+/// the end with the id of the run its report carries (R6.8). One run of a task at a time: while
+/// one is going (perhaps paused for approval, R6.19), another start of it is dropped.
 pub(in crate::chat) async fn run_task(
     app: AppHandle,
     task: tasks::Task,
     trigger: cortex_artifacts::RunTrigger,
 ) {
+    let runs = app.state::<ChatState>().part::<ScheduledRuns>();
+    // Pauses for approval unless the task says refuse, or it allows changes (nothing asks).
+    let pauses = task.policy.on_approval == tasks::OnApproval::Pause && !task.allow_changes;
+    let started = runs.begin(ScheduledRun {
+        task_id: task.id.clone(),
+        title: task.title.clone(),
+        wait: pauses.then(|| task.policy.wait()),
+        keep_awake: task.policy.keep_awake,
+    });
+    if !started {
+        info!(
+            "task {} is still running; this start is dropped",
+            task.title
+        );
+        return;
+    }
+    let id = task.id.clone();
+    run_registered(&app, task, trigger, &runs).await;
+    // Already ended when the run got that far; this covers the early returns.
+    runs.end(&id);
+}
+
+/// [`run_task`] once the run is registered in [`ScheduledRuns`].
+async fn run_registered(
+    app: &AppHandle,
+    task: tasks::Task,
+    trigger: cortex_artifacts::RunTrigger,
+    runs: &ScheduledRuns,
+) {
+    let app = app.clone();
     let Ok(config_dir) = config_dir(&app) else {
         return;
     };
@@ -55,34 +87,8 @@ pub(in crate::chat) async fn run_task(
         logged("", crate::chat::audit::Outcome::Failed, None);
         return;
     };
-    // A follow-up continues the chat it was asked in, while that chat still exists.
-    let follow_up = task
-        .reply_in
-        .as_ref()
-        .and_then(|id| store::load_conversation(&config_dir, id).ok())
-        .filter(|c| !c.archived);
-    let id = match follow_up {
-        Some(mut conversation) => {
-            conversation.unread = true;
-            if let Err(e) = store::save_conversation(&config_dir, &conversation) {
-                warn!("could not continue a chat for {}: {e}", task.title);
-                return;
-            }
-            conversation.id
-        }
-        None => {
-            let id = uuid::Uuid::new_v4().to_string();
-            let mut conversation = Conversation::new(id.clone(), None, Some(model.clone()));
-            conversation.title = task.title.clone();
-            conversation.agent_id = task.agent_id.clone();
-            conversation.task_id = Some(task.id.clone());
-            conversation.unread = true;
-            if let Err(e) = store::save_conversation(&config_dir, &conversation) {
-                warn!("could not start scheduled task {}: {e}", task.title);
-                return;
-            }
-            id
-        }
+    let Some(id) = run_chat(&config_dir, &task, &model) else {
+        return;
     };
     // Where the run's own messages start, for its report.
     let before = store::load_conversation(&config_dir, &id).map_or(0, |c| c.messages.len());
@@ -95,6 +101,7 @@ pub(in crate::chat) async fn run_task(
     let Some(cancel) = app.state::<ChatState>().begin(&id) else {
         return;
     };
+    runs.attach(&task.id, &id);
     logged(&id, crate::chat::audit::Outcome::Started, None);
     let request = TurnRequest {
         conversation_id: id.clone(),
@@ -137,7 +144,10 @@ pub(in crate::chat) async fn run_task(
         .as_ref()
         .and_then(|c| c.messages.last())
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
-    let status = if answered {
+    let timed_out = runs.end(&task.id) == Ended::TimedOut;
+    let status = if timed_out {
+        tasks::TaskStatus::TimedOut
+    } else if answered {
         tasks::TaskStatus::Ok
     } else {
         tasks::TaskStatus::Failed
@@ -160,22 +170,65 @@ pub(in crate::chat) async fn run_task(
         ),
         _ => None,
     };
-    logged(&id, crate::chat::audit::Outcome::ended(answered), report);
+    let outcome = if timed_out {
+        crate::chat::audit::Outcome::TimedOut
+    } else {
+        crate::chat::audit::Outcome::ended(answered)
+    };
+    logged(&id, outcome, report);
     let answer = finished
         .as_ref()
         .and_then(|c| c.messages.last())
         .map(crate::chat::context::message_text)
         .unwrap_or_default();
     tasks::notify_webhook(&task, &id, status, &answer).await;
+    // In the interface's language: nobody may have the window open.
+    let ui_text = crate::chat::ui_language::shown_text(&config_dir);
     notify(
         &app,
         &task.title,
-        if answered {
-            "Your scheduled task finished."
+        &if timed_out {
+            ui_text("Your scheduled task stopped: nobody approved its step in time.")
+        } else if answered {
+            ui_text("Your scheduled task finished.")
         } else {
-            "Your scheduled task could not finish."
+            ui_text("Your scheduled task could not finish.")
         },
     );
+}
+
+/// The chat a run works in: the one a follow-up was asked in, while it still exists, or a new
+/// one under the task's agent; marked unread. `None` when it cannot be saved.
+fn run_chat(config_dir: &std::path::Path, task: &tasks::Task, model: &str) -> Option<String> {
+    // A follow-up continues the chat it was asked in, while that chat still exists.
+    let follow_up = task
+        .reply_in
+        .as_ref()
+        .and_then(|id| store::load_conversation(config_dir, id).ok())
+        .filter(|c| !c.archived);
+    match follow_up {
+        Some(mut conversation) => {
+            conversation.unread = true;
+            if let Err(e) = store::save_conversation(config_dir, &conversation) {
+                warn!("could not continue a chat for {}: {e}", task.title);
+                return None;
+            }
+            Some(conversation.id)
+        }
+        None => {
+            let id = uuid::Uuid::new_v4().to_string();
+            let mut conversation = Conversation::new(id.clone(), None, Some(model.to_string()));
+            conversation.title = task.title.clone();
+            conversation.agent_id = task.agent_id.clone();
+            conversation.task_id = Some(task.id.clone());
+            conversation.unread = true;
+            if let Err(e) = store::save_conversation(config_dir, &conversation) {
+                warn!("could not start scheduled task {}: {e}", task.title);
+                return None;
+            }
+            Some(id)
+        }
+    }
 }
 
 /// Records a run's start or end in the activity log (R6.11): the task, its agent by name, the

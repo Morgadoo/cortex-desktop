@@ -111,6 +111,27 @@ impl TauriHost {
     }
 }
 
+impl TauriHost {
+    /// A scheduled run about to pause for approval (R6.19): a desktop notification, since
+    /// nobody may be watching, in the interface's language.
+    fn tell_paused(&self) {
+        let runs = self
+            .chat_state()
+            .part::<crate::chat::scheduled_runs::ScheduledRuns>();
+        let Some(pause) = self.turn.as_deref().and_then(|id| runs.pauses(id)) else {
+            return;
+        };
+        let Ok(dir) = self.config_dir() else {
+            return;
+        };
+        let ui_text = crate::chat::ui_language::shown_text(&dir);
+        self.notify(
+            &pause.title,
+            &ui_text("Your scheduled task needs your approval to continue."),
+        );
+    }
+}
+
 #[async_trait]
 impl Host for TauriHost {
     fn config_dir(&self) -> Result<PathBuf, ChatError> {
@@ -156,6 +177,7 @@ impl Host for TauriHost {
     ) -> ApprovalDecision {
         // The card names its chat; the task waiting is told here, for its status.
         self.waiting(Some(crate::chat::code::Waiting::Approval));
+        self.tell_paused();
         let mut why = why.clone();
         if why.agent.is_none() {
             why.agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();

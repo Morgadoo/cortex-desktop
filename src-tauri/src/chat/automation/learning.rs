@@ -95,6 +95,7 @@ pub(in crate::chat::automation) fn review_task(config_dir: &Path) -> crate::chat
         reply_in: None,
         webhook: None,
         comments: Vec::new(),
+        policy: Default::default(),
     }
 }
 

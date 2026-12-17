@@ -45,7 +45,7 @@ In `chat/telegram.json`: `approvals` ("Ask for approval through the messenger", 
 
 ### D8. Scheduled runs (hook for R6.19)
 
-Scheduled runs today never wait: `Unattended` refuses a call that would ask, `Autonomous` refuses a risky one, in `turn/tools.rs`. Every card that does wait goes through `request_approval_why`, which offers it to `Remote`. **TODO(R6.19):** when `schedule-run-policy` pauses a scheduled run on an approval, it must wait through `request_approval_why` (or `Host::approve_why`); it then gets messenger approval with no change here. Interactive chats, manual agent runs and agents' chats work now.
+Scheduled runs today never wait: `Unattended` refuses a call that would ask, `Autonomous` refuses a risky one, in `turn/tools.rs`. Every card that does wait goes through `request_approval_why`, which offers it to `Remote`. Done in R6.19 (`schedule-run-policy`, its D4): a paused scheduled run waits through `request_approval_why`, so it gets messenger approval with no change here. Interactive chats, manual agent runs and agents' chats work now.
 
 ## Security review
 

@@ -238,13 +238,21 @@ pub struct TaskView {
     #[serde(flatten)]
     pub task: crate::chat::tasks::Task,
     pub schedule: String,
+    /// Its run paused for the person's approval, when it is (R6.19): "Needs you".
+    pub needs_you: Option<crate::chat::scheduled_runs::PausedRun>,
 }
 
-fn task_views(tasks: Vec<crate::chat::tasks::Task>) -> Vec<TaskView> {
+/// The tasks as the page shows them; `app` tells which runs wait for the person.
+fn task_views(app: &AppHandle, tasks: Vec<crate::chat::tasks::Task>) -> Vec<TaskView> {
+    let paused = app
+        .state::<ChatState>()
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+        .paused();
     tasks
         .into_iter()
         .map(|task| TaskView {
             schedule: crate::chat::tasks::describe(&task.frequency),
+            needs_you: paused.iter().find(|p| p.task_id == task.id).cloned(),
             task,
         })
         .collect()

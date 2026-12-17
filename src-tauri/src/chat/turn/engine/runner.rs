@@ -173,10 +173,18 @@ impl Runner<'_> {
         unattended: &str,
     ) -> Result<(), tools::Outcome> {
         let refuse = |text: &str| Err(tools::Outcome::err(text));
-        match change_gate(
+        let gate = change_gate(
             self.request.approval,
             asked || crate::chat::grants::allowed(self.config_dir, self.id, name),
-        ) {
+        );
+        // A scheduled run that pauses for approval asks instead (R6.19).
+        let gate = match gate {
+            ChangeGate::RefuseUnattended if tools::pauses_for_approval(&**self.host, self.id) => {
+                ChangeGate::Ask
+            }
+            gate => gate,
+        };
+        match gate {
             ChangeGate::Run => Ok(()),
             ChangeGate::RefuseInPlan => refuse(in_plan),
             ChangeGate::RefuseUnattended => refuse(unattended),

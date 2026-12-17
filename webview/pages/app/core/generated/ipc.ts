@@ -714,7 +714,7 @@ export type FolderRefusal = "notFolder" | "insideData" | "git" | "noProject";
  */
 export type Forge = "github" | "gitlab";
 
-export type Frequency = { "kind": "once", date: string, time: string, } | { "kind": "daily", time: string, } | { "kind": "weekly", days: Array<number>, time: string, } | { "kind": "monthly", day: number, time: string, } | { "kind": "yearly", month: number, day: number, time: string, } | { "kind": "newFiles", folder: string, } | { "kind": "newFeedItems", url: string, } | { "kind": "cron", expression: string, };
+export type Frequency = { "kind": "once", date: string, time: string, } | { "kind": "daily", time: string, } | { "kind": "hourly", every: number, minute: number, } | { "kind": "weekly", days: Array<number>, time: string, } | { "kind": "monthly", day: number, time: string, } | { "kind": "yearly", month: number, day: number, time: string, } | { "kind": "newFiles", folder: string, } | { "kind": "newFeedItems", url: string, } | { "kind": "cron", expression: string, };
 
 /**
  * One artifact as its gallery card shows it.
@@ -1038,6 +1038,12 @@ into: string,
 result: string | null, };
 
 /**
+ * What a task does about a run its computer missed. Whatever it says, at most one run starts
+ * however many times were missed: the next run is always computed from now.
+ */
+export type MissedRuns = { "kind": "once" } | { "kind": "skip" } | { "kind": "within", hours: number, };
+
+/**
  * A model (`model:sonnet-5.5`).
  */
 export type ModelId = string;
@@ -1093,6 +1099,11 @@ versions: Array<NotebookVersion>,
 yours: Array<string>, updatedAt: string, };
 
 /**
+ * What a run does when a call needs the person's approval.
+ */
+export type OnApproval = "pause" | "refuse";
+
+/**
  * What opening a PR did.
  */
 export type Opened = { 
@@ -1140,6 +1151,27 @@ export type Part = { "kind": "text", text: string, } | { "kind": "notice", text:
  * How long the model thought, in milliseconds, when measured.
  */
 ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind": "tool", callId: string, name: string, arguments: Record<string, unknown>, output: string | null, isError: boolean, };
+
+/**
+ * A run waiting for the person, as the page and other ways to answer see it.
+ */
+export type PausedRun = { taskId: string, title: string, 
+/**
+ * The chat where the run, and its approval card, are.
+ */
+conversationId: string, 
+/**
+ * The card's request, for `PendingApprovals::respond`.
+ */
+requestId: string, 
+/**
+ * The tool the run asks to use.
+ */
+tool: string, since: string, 
+/**
+ * When the run ends as timed out if nobody answers.
+ */
+until: string, };
 
 /**
  * A grant on top of visibility; recorded everywhere, enforced only where a server checks it.
@@ -1552,6 +1584,19 @@ export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment"
 export type RunEnd = "changes" | "noChanges" | "failed";
 
 /**
+ * A task's run options. Absent from an older `tasks.json`, they take their defaults.
+ */
+export type RunPolicy = { missed: MissedRuns, onApproval: OnApproval, 
+/**
+ * How long a paused run waits for an answer before it ends as timed out (1 to 168 hours).
+ */
+waitHours: number, 
+/**
+ * Hold a sleep inhibitor while a run works (not while it is paused).
+ */
+keepAwake: boolean, };
+
+/**
  * Where a sub-agent's run stands, as the page and the delegating model see it.
  */
 export type RunStatus = "running" | "done" | "failed";
@@ -1756,7 +1801,11 @@ bytes: number, keepDays: number, };
  */
 export type Tag = string;
 
-export type Task = { schedule: string, id: string, title: string, prompt: string, frequency: Frequency, agentId: string | null, 
+export type Task = { schedule: string, 
+/**
+ * Its run paused for the person's approval, when it is (R6.19): "Needs you".
+ */
+needsYou: PausedRun | null, id: string, title: string, prompt: string, frequency: Frequency, agentId: string | null, 
 /**
  * `vendor/model`; the agent's, then the default model, when empty.
  */
@@ -1787,7 +1836,11 @@ webhook?: string,
  * The user's comments on the task (LobeHub's task comments): shown on it, and given to every
  * run as standing notes, so a comment steers the next run without rewriting the prompt.
  */
-comments?: Array<Comment>, };
+comments?: Array<Comment>, 
+/**
+ * Missed runs, approvals, the wait and keeping awake (R6.19); defaults when absent.
+ */
+policy?: RunPolicy, };
 
 /**
  * What a task is doing, as its badge shows it.
@@ -1882,7 +1935,7 @@ export type TaskState = "active" | "archived" | "orphan";
 /**
  * How a task's latest run went, as saved in `tasks.json` and shown on the Tasks page.
  */
-export type TaskStatus = "running" | "ok" | "failed" | "unknown";
+export type TaskStatus = "running" | "ok" | "failed" | "skipped" | "timed_out" | "unknown";
 
 /**
  * The last startup test.
