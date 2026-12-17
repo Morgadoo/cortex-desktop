@@ -516,6 +516,29 @@ const SETTINGS: &[SettingDef] = &[
             max: 10,
         },
     ),
+    // Where a code task's commands run (R6.9): their network and their container image.
+    // Advanced: the defaults (the agent's network rule; the agent workbench's image, else a
+    // Fedora pinned by digest) suit everyone; the owner's rule makes the other answers options.
+    setting(
+        "task-commands-network",
+        Some(Tools),
+        Advanced,
+        "Network for code task commands",
+        "container podman bubblewrap sandbox internet offline network code tasks commands shell",
+        Choice {
+            options: &["agent", "always"],
+            default: Some("agent"),
+        },
+    ),
+    setting(
+        "task-commands-image",
+        Some(Tools),
+        Advanced,
+        "Container image for code task commands",
+        "container podman image fedora sandbox isolation code tasks commands shell",
+        // Empty: the agent workbench's image when it is built, else a plain Fedora.
+        Text { default: "" },
+    ),
     setting(
         "computer-use",
         Some(Tools),
@@ -849,6 +872,13 @@ mod tests {
         );
         assert!(
             matches!(find("always-allow-live-panels").value, Switch { default } if default == privacy.always_allow_live_panels && !default)
+        );
+        assert!(
+            matches!(find("task-commands-image").value, Text { default } if default.is_empty() && tasks.configured_image().is_none())
+        );
+        let network = serde_json::to_value(tasks.shell_network).unwrap();
+        assert!(
+            matches!(find("task-commands-network").value, Choice { options, default: Some(default) } if network == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::ShellNetwork>(serde_json::json!(o)).is_ok()))
         );
         let diagnostics = crate::reporting::DiagnosticsPrefs::default();
         assert!(

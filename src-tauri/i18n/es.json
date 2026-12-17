@@ -3593,5 +3593,13 @@
  "apps mini app model connections ligações mcp prompt injection advanced both together": "apps mini app modelo conexiones ligações mcp inyección de prompt avanzado ambos juntos",
  "“Always allow” also covers live panels": "“Permitir siempre” también cubre los paneles en vivo",
  "Off: a panel that refreshes asks each time after the chat read outside content, as the assistant does. On: a tool you set to always allow runs for panels too. A confidential app still asks.": "Desactivado: un panel que se actualiza pregunta cada vez después de que el chat lea contenido externo, como hace el asistente. Activado: una herramienta que pusiste en permitir siempre también se ejecuta para los paneles. Una app confidencial sigue preguntando.",
- "always allow live panel mini app interface refresh ask approval untrusted advanced": "permitir siempre panel en vivo mini app interfaz actualizar preguntar aprobación no fiable avanzado"
+ "always allow live panel mini app interface refresh ask approval untrusted advanced": "permitir siempre panel en vivo mini app interfaz actualizar preguntar aprobación no fiable avanzado",
+ "A code task’s commands run isolated, in a container. By default they reach the internet only when the chat’s agent may.": "Los comandos de una tarea de código se ejecutan aislados, en un contenedor. De forma predeterminada solo acceden a internet cuando el agente del chat puede.",
+ "Always on": "Siempre activada",
+ "Container image for code task commands": "Imagen del contenedor para los comandos de las tareas de código",
+ "Follow the agent’s setting": "Seguir el ajuste del agente",
+ "Network for code task commands": "Red para los comandos de las tareas de código",
+ "container podman bubblewrap sandbox internet offline network code tasks commands shell": "contenedor podman bubblewrap aislamiento internet sin conexión red tareas de código comandos terminal",
+ "container podman image fedora sandbox isolation code tasks commands shell": "contenedor podman imagen fedora aislamiento tareas de código comandos terminal",
+ "Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.": "Déjalo vacío para usar la imagen del banco de trabajo de los agentes cuando esté construida o, si no, una imagen pequeña de Fedora sin herramientas de compilación. Indica otra para tener compiladores u otras herramientas; se descarga en el primer uso."
 }

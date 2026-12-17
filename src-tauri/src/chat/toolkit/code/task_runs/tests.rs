@@ -340,18 +340,56 @@ fn the_limit_is_kept_in_its_range() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(load_settings(dir.path()).max_running, 3);
     assert_eq!(
-        save_settings(dir.path(), TaskSettings { max_running: 0 })
-            .unwrap()
-            .max_running,
+        save_settings(
+            dir.path(),
+            TaskSettings {
+                max_running: 0,
+                ..TaskSettings::default()
+            }
+        )
+        .unwrap()
+        .max_running,
         1
     );
     assert_eq!(
-        save_settings(dir.path(), TaskSettings { max_running: 50 })
-            .unwrap()
-            .max_running,
+        save_settings(
+            dir.path(),
+            TaskSettings {
+                max_running: 50,
+                ..TaskSettings::default()
+            }
+        )
+        .unwrap()
+        .max_running,
         10
     );
     assert_eq!(load_settings(dir.path()).max_running, 10);
+}
+
+#[test]
+fn the_task_shell_settings_default_to_the_pinned_image_and_the_agents_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let saved = load_settings(dir.path());
+    assert_eq!(saved.shell_network, ShellNetwork::FollowAgent);
+    assert_eq!(saved.configured_image(), None);
+    let wanted = TaskSettings {
+        shell_network: ShellNetwork::Always,
+        shell_image: "  docker.io/library/rust:1  ".into(),
+        ..TaskSettings::default()
+    };
+    let saved = save_settings(dir.path(), wanted).unwrap();
+    assert_eq!(saved.shell_image, "docker.io/library/rust:1");
+    assert_eq!(load_settings(dir.path()), saved);
+    // A name Podman would read as an option is refused, and the saved one kept.
+    let bad = TaskSettings {
+        shell_image: "--privileged".into(),
+        ..TaskSettings::default()
+    };
+    assert!(save_settings(dir.path(), bad).is_err());
+    assert_eq!(
+        load_settings(dir.path()).configured_image(),
+        Some("docker.io/library/rust:1")
+    );
 }
 
 /// Runs git in `repo` with a fixed identity, asserting it succeeds.

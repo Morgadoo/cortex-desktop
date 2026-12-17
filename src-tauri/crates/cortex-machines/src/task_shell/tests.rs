@@ -1,0 +1,440 @@
+//! Tests of the task shell's command lines (with a fake runner and fake host entries) and real
+//! runs under bubblewrap and the host's rootless Podman, each skipped where it cannot run.
+
+use super::*;
+use std::cell::RefCell;
+use std::process::Command;
+
+fn joined(args: &[OsString]) -> String {
+    args.iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn shell<'a>(tree: &'a Path, dir: &'a Path, network: bool, line: &'a str) -> TaskShell<'a> {
+    TaskShell {
+        worktree: tree,
+        workdir: dir,
+        network,
+        program: Program::Shell(line),
+        timeout_secs: 30,
+    }
+}
+
+#[test]
+fn the_container_is_locked_down_and_sees_only_the_worktree() {
+    let tree = Path::new("/data/worktrees/t1");
+    let dir = Path::new("/data/worktrees/t1/src");
+    let git = tree.join(".git");
+    let args = podman_args(
+        &shell(tree, dir, false, "echo hi"),
+        Some(&git),
+        DEFAULT_IMAGE,
+        "cortex-task-x",
+        Path::new("/cache/env-x"),
+    );
+    let text = joined(&args);
+    for wanted in [
+        "run --rm --init",
+        "--pull=never",
+        "--userns=keep-id",
+        "--cap-drop=all",
+        "--security-opt no-new-privileges",
+        "--read-only",
+        "--pids-limit 4096",
+        "--http-proxy=false",
+        "--log-driver none",
+        "--timeout 35",
+        "--name cortex-task-x",
+        "--network none",
+        "--volume /data/worktrees/t1:/data/worktrees/t1:z",
+        "--volume /data/worktrees/t1/.git:/data/worktrees/t1/.git:ro",
+        "--volume cortex-task-cache:/cache:U",
+        "--env-file /cache/env-x",
+        "--workdir /data/worktrees/t1/src",
+    ] {
+        assert!(text.contains(wanted), "{wanted} missing from {text}");
+    }
+    // Three mounts and nothing more: no home, no socket, no other host path.
+    assert_eq!(args.iter().filter(|a| *a == "--volume").count(), 3);
+    for never in [
+        "--privileged",
+        "--cap-add",
+        "label=disable",
+        "seccomp=unconfined",
+        "--env-host",
+        "podman.sock",
+        "/run/user",
+        "--device",
+        "--mount",
+        "--network host",
+    ] {
+        assert!(!text.contains(never), "{never} in {text}");
+    }
+    for never in ["--pid", "--ipc", "--uts", "--cgroupns", "--group-add"] {
+        assert!(
+            !args.iter().any(|a| {
+                let a = a.to_string_lossy();
+                a == never || a.starts_with(&format!("{never}="))
+            }),
+            "{never} in {text}"
+        );
+    }
+    // The image, then the command, last; nothing after the image is an option of Podman.
+    let at = args.iter().position(|a| a == DEFAULT_IMAGE).unwrap();
+    assert_eq!(&args[at + 1..], ["sh", "-c", "echo hi"].map(OsString::from));
+}
+
+#[test]
+fn the_network_follows_the_spec_and_argv_is_not_a_shell() {
+    let tree = Path::new("/w");
+    let script = ["-c".to_string(), "print(1)".to_string()];
+    let spec = TaskShell {
+        program: Program::Argv("python3", &script),
+        ..shell(tree, tree, true, "")
+    };
+    let args = podman_args(&spec, None, "img", "n", Path::new("/e"));
+    let text = joined(&args);
+    assert!(!text.contains("--network"));
+    assert_eq!(args.iter().filter(|a| *a == "--volume").count(), 2);
+    assert!(text.ends_with("img python3 -c print(1)"), "{text}");
+}
+
+fn merged_usr(path: &Path) -> HostEntry {
+    match path.to_str().unwrap() {
+        "/usr" | "/etc" | "/opt" => HostEntry::Dir,
+        "/bin" => HostEntry::Link("usr/bin".into()),
+        "/lib64" => HostEntry::Link("usr/lib64".into()),
+        _ => HostEntry::Missing,
+    }
+}
+
+#[test]
+fn bubblewrap_binds_the_system_read_only_and_nothing_of_the_user() {
+    let tree = Path::new("/data/worktrees/t1");
+    let git = tree.join(".git");
+    let args = bwrap_args(
+        &shell(tree, tree, true, "make"),
+        Some(&git),
+        Path::new("/home/u/.cache/cortex/task-shell"),
+        &merged_usr,
+    );
+    let text = joined(&args);
+    for wanted in [
+        "--unshare-all --unshare-user --disable-userns --die-with-parent --new-session --cap-drop ALL",
+        "--ro-bind /usr /usr",
+        "--ro-bind /etc /etc",
+        "--ro-bind /opt /opt",
+        "--symlink usr/bin /bin",
+        "--symlink usr/lib64 /lib64",
+        "--dev /dev --proc /proc --tmpfs /tmp --tmpfs /var/tmp --tmpfs /run",
+        "--bind /data/worktrees/t1 /data/worktrees/t1",
+        "--ro-bind /data/worktrees/t1/.git /data/worktrees/t1/.git",
+        "--bind /home/u/.cache/cortex/task-shell /cache",
+        "--chdir /data/worktrees/t1",
+        "--remount-ro / -- sh -c make",
+    ] {
+        assert!(text.contains(wanted), "{wanted} missing from {text}");
+    }
+    // The network stays off even when the session allows it (abstract sockets, design D4), and
+    // the root of the host is never bound.
+    assert!(!text.contains("--share-net"));
+    assert!(!text.contains("--ro-bind / /") && !text.contains("--bind / /"));
+    assert!(!text.contains("/sbin") && !text.contains("/nix"));
+    assert!(bwrap_possible(&merged_usr));
+    assert!(!bwrap_possible(&|_: &Path| HostEntry::Missing));
+}
+
+#[test]
+fn paths_that_could_escape_are_refused() {
+    let base = tempfile::tempdir().unwrap();
+    let tree = base.path().canonicalize().unwrap();
+    let ok = shell(&tree, &tree, false, "true");
+    assert_eq!(ok.check(), Ok(None));
+    let climbed = tree.join("..").join("other");
+    assert!(shell(&tree, &climbed, false, "").check().is_err());
+    let other = Path::new("/etc");
+    assert!(shell(&tree, other, false, "").check().is_err());
+    assert!(shell(Path::new("rel"), Path::new("rel"), false, "")
+        .check()
+        .is_err());
+    for bad in ["/w/a:b", "/w/a,b", "/w/a\nb"] {
+        assert!(check_mount_path(Path::new(bad)).is_err(), "{bad:?}");
+    }
+    // A worktree's `.git` file is mounted read-only; a `.git` link is refused.
+    std::fs::write(tree.join(".git"), "gitdir: /r/.git/worktrees/t\n").unwrap();
+    assert_eq!(ok.check(), Ok(Some(tree.join(".git"))));
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(tree.join(".git")).unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", tree.join(".git")).unwrap();
+        assert!(ok.check().unwrap_err().contains("link"));
+    }
+}
+
+#[test]
+fn image_names_that_read_as_options_are_refused() {
+    assert!(check_image(DEFAULT_IMAGE).is_ok());
+    assert!(DEFAULT_IMAGE.contains("@sha256:"));
+    for bad in ["", "--privileged", "img name", "img\n"] {
+        assert!(check_image(bad).is_err(), "{bad:?}");
+    }
+}
+
+/// Answers `image exists` and `pull` as told, and records what it was asked.
+struct Fake {
+    exists: bool,
+    pull: Result<Finished, String>,
+    asked: RefCell<Vec<String>>,
+}
+
+impl Runner for Fake {
+    fn podman(&self, args: &[&str], _limit: Duration) -> Result<Finished, String> {
+        self.asked.borrow_mut().push(args.join(" "));
+        match args[0] {
+            "image" => Ok(Finished {
+                ok: self.exists,
+                stderr: String::new(),
+            }),
+            _ => self.pull.clone(),
+        }
+    }
+}
+
+fn fake(exists: bool, pull_ok: bool) -> Fake {
+    Fake {
+        exists,
+        pull: Ok(Finished {
+            ok: pull_ok,
+            stderr: "Error: unable to reach registry".into(),
+        }),
+        asked: RefCell::new(Vec::new()),
+    }
+}
+
+#[test]
+fn the_image_is_pulled_once_when_missing() {
+    let present = fake(true, true);
+    assert_eq!(ensure_image(&present, "img"), Ok(ImageReady::Present));
+    assert_eq!(*present.asked.borrow(), ["image exists img"]);
+
+    let missing = fake(false, true);
+    assert_eq!(ensure_image(&missing, "img"), Ok(ImageReady::Pulled));
+    assert_eq!(
+        *missing.asked.borrow(),
+        ["image exists img", "pull --quiet img"]
+    );
+
+    let offline = fake(false, false);
+    let error = ensure_image(&offline, "img").unwrap_err();
+    assert!(error.contains("unable to reach registry"), "{error}");
+
+    let never = fake(true, true);
+    assert!(ensure_image(&never, "--privileged").is_err());
+    assert!(never.asked.borrow().is_empty());
+}
+
+/// Answers `image exists` per image name; pulls always work.
+struct Images(&'static [&'static str], RefCell<Vec<String>>);
+
+impl Runner for Images {
+    fn podman(&self, args: &[&str], _limit: Duration) -> Result<Finished, String> {
+        self.1.borrow_mut().push(args.join(" "));
+        Ok(Finished {
+            ok: args[0] != "image" || self.0.contains(&args[2]),
+            stderr: String::new(),
+        })
+    }
+}
+
+#[test]
+fn the_workbench_image_is_the_default_when_it_is_built() {
+    const BENCH: &str = "localhost/cortex-workbench:abc";
+    let bench = BENCH;
+    let built = Images(&[BENCH, DEFAULT_IMAGE], RefCell::default());
+    let chosen = choose_image(&built, None, bench).unwrap();
+    assert_eq!(
+        (chosen.image.as_str(), chosen.kind),
+        (bench, ImageKind::Workbench)
+    );
+    assert!(!chosen.pulled);
+    // An empty setting is no setting.
+    assert_eq!(
+        choose_image(&built, Some("  "), bench).unwrap().kind,
+        ImageKind::Workbench
+    );
+    // A named image wins, and is never swapped for the workbench's.
+    let named = choose_image(&built, Some(DEFAULT_IMAGE), bench).unwrap();
+    assert_eq!(named.kind, ImageKind::Configured);
+
+    // Not built: the plain image, pulled once when missing; the workbench is never built here.
+    let none = Images(&[], RefCell::default());
+    let plain = choose_image(&none, None, bench).unwrap();
+    assert_eq!(
+        (plain.image.as_str(), plain.kind, plain.pulled),
+        (DEFAULT_IMAGE, ImageKind::Plain, true)
+    );
+    assert!(none
+        .1
+        .borrow()
+        .iter()
+        .all(|a| !a.contains("build") && !a.contains(&format!("pull --quiet {bench}"))));
+}
+
+#[test]
+fn the_environment_has_no_home_and_no_secrets() {
+    let env = environment();
+    let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    assert_eq!(get("HOME"), Some("/nonexistent"));
+    assert_eq!(get("CARGO_HOME"), Some("/cache/cargo"));
+    assert!(env
+        .iter()
+        .all(|(k, v)| !k.contains("KEY") && !k.contains("TOKEN") && !v.contains("/home")));
+}
+
+/// A worktree with a `.git` file, as `git worktree add` makes it, in a temporary folder under
+/// the user's cache (so the host's Podman sees the same path from a toolbox).
+fn real_tree() -> Option<(tempfile::TempDir, PathBuf)> {
+    let base = std::env::var_os("HOME").map(PathBuf::from)?.join(".cache");
+    std::fs::create_dir_all(&base).ok()?;
+    let dir = tempfile::Builder::new()
+        .prefix("cortex-task-shell-test")
+        .tempdir_in(base)
+        .ok()?;
+    let tree = dir.path().canonicalize().ok()?;
+    std::fs::write(tree.join(".git"), "gitdir: /nowhere\n").ok()?;
+    Some((dir, tree))
+}
+
+/// The probe a real run needs, as the script a task would run. `$SENTINEL` is a file next to the
+/// worktree in the user's home: the worktree's parent folders exist inside (as empty mount
+/// points), their other contents must not.
+const PROBE: &str = "echo in > inside.txt && echo inside-ok; \
+                     echo x > ~/x 2>/dev/null || echo home-write-fails; \
+                     echo y > /etc/cortex-y 2>/dev/null || echo etc-write-fails; \
+                     echo z > .git 2>/dev/null || echo git-write-fails; \
+                     test -e \"$SENTINEL\" || echo home-hidden; \
+                     touch /cache/probe && echo cache-ok";
+
+/// [`PROBE`] for `tree`, with a sentinel file made next to it (removed when dropped).
+fn probe_for(tree: &Path) -> (tempfile::NamedTempFile, String) {
+    let sentinel = tempfile::Builder::new()
+        .prefix("cortex-task-shell-sentinel")
+        .tempfile_in(tree.parent().unwrap())
+        .unwrap();
+    let probe = PROBE.replace("$SENTINEL", &sentinel.path().to_string_lossy());
+    (sentinel, probe)
+}
+
+fn check_probe(output: &str, tree: &Path, real_home: &Path) {
+    for wanted in [
+        "inside-ok",
+        "home-write-fails",
+        "etc-write-fails",
+        "git-write-fails",
+        "home-hidden",
+        "cache-ok",
+    ] {
+        assert!(output.contains(wanted), "{wanted} missing: {output}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(tree.join("inside.txt")).unwrap(),
+        "in\n"
+    );
+    assert!(!real_home.join("x").exists() || real_home.join("x").is_dir());
+    assert!(!Path::new("/etc/cortex-y").exists());
+    assert_eq!(
+        std::fs::read_to_string(tree.join(".git")).unwrap(),
+        "gitdir: /nowhere\n"
+    );
+}
+
+#[test]
+fn a_real_bubblewrap_run_writes_only_the_worktree() {
+    let Some(bwrap) = crate::detect::find_on_path("bwrap") else {
+        return;
+    };
+    let Some((_keep, tree)) = real_tree() else {
+        return;
+    };
+    let cache = tempfile::tempdir().unwrap();
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let (_sentinel, probe) = probe_for(&tree);
+    let spec = shell(&tree, &tree, true, &probe);
+    let git = spec.check().unwrap();
+    let args = bwrap_args(&spec, git.as_deref(), cache.path(), &host_entry);
+    let out = Command::new(bwrap)
+        .args(&args)
+        .env_clear()
+        .envs(environment())
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() && text.is_empty() {
+        // No user namespaces here (some CI runners): the app counts bubblewrap as missing.
+        eprintln!(
+            "bubblewrap cannot run here: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        return;
+    }
+    check_probe(&text, &tree, &home);
+    assert!(cache.path().join("probe").exists());
+}
+
+#[test]
+fn a_real_podman_run_writes_only_the_worktree() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let prefix =
+        crate::detect::podman_prefixes(&crate::detect::find_on_path, crate::detect::in_container())
+            .into_iter()
+            .find(|p| crate::detect::answers(p));
+    let Some(prefix) = prefix else {
+        eprintln!("no Podman here; skipped");
+        return;
+    };
+    let runner = PrefixRunner(&prefix);
+    // Only an image already here: a test never downloads one.
+    if !runner
+        .podman(&["image", "exists", DEFAULT_IMAGE], EXISTS_LIMIT)
+        .is_ok_and(|f| f.ok)
+    {
+        eprintln!("{DEFAULT_IMAGE} is not on this computer; skipped");
+        return;
+    }
+    let Some((_keep, tree)) = real_tree() else {
+        return;
+    };
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let (_sentinel, probe) = probe_for(&tree);
+    let spec = shell(&tree, &tree, false, &probe);
+    let git = spec.check().unwrap();
+    let env_file = tree.join(".env-file-for-test");
+    let lines: String = environment()
+        .iter()
+        .map(|(k, v)| format!("{k}={v}\n"))
+        .collect();
+    std::fs::write(&env_file, lines).unwrap();
+    let name = format!("cortex-task-test-{}", std::process::id());
+    let args = podman_args(&spec, git.as_deref(), DEFAULT_IMAGE, &name, &env_file);
+    let out = Command::new(&prefix[0])
+        .args(&prefix[1..])
+        .args(&args)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "podman failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    check_probe(&text, &tree, &home);
+    // `--rm`: nothing is left behind.
+    let left = runner
+        .podman(&["container", "exists", &name], EXISTS_LIMIT)
+        .unwrap();
+    assert!(!left.ok);
+}

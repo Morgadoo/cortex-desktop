@@ -191,12 +191,35 @@ fn text_lines(path: &Path) -> u32 {
     u32::try_from(newlines + unterminated).unwrap_or(u32::MAX)
 }
 
-/// The user's limit on task turns running at once, in `chat/code-tasks.json`.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+/// The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,
+/// and where a task's shell commands run (R6.9; the connector reads them on each command).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct TaskSettings {
     pub max_running: u32,
+    #[serde(default)]
+    pub shell_network: ShellNetwork,
+    /// The image a task's commands run in; empty for the automatic choice: the agent
+    /// workbench's image when it is built, else a plain Fedora pinned by digest
+    /// ([`cortex_machines::task_shell::choose_image`]).
+    #[serde(default)]
+    pub shell_image: String,
+}
+
+/// Whether a code task's commands may reach the network. The report leaves it open ("rede
+/// configurável"); the default keeps the session's rule, and the owner's rule makes the other
+/// answer an advanced setting.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ShellNetwork {
+    /// Online only when the chat's agent allows its code the network. Stored as "agent": a
+    /// single lowercase word, which the interface's string catalogue takes for a key, not text.
+    #[default]
+    #[serde(rename = "agent")]
+    FollowAgent,
+    Always,
 }
 
 /// The fewest and most task turns the limit allows.
@@ -204,7 +227,18 @@ pub const MAX_RUNNING_RANGE: (u32, u32) = (1, 10);
 
 impl Default for TaskSettings {
     fn default() -> Self {
-        Self { max_running: 3 }
+        Self {
+            max_running: 3,
+            shell_network: ShellNetwork::default(),
+            shell_image: String::new(),
+        }
+    }
+}
+
+impl TaskSettings {
+    /// The image the user named for a task's commands, if any.
+    pub(crate) fn configured_image(&self) -> Option<&str> {
+        Some(self.shell_image.trim()).filter(|image| !image.is_empty())
     }
 }
 
@@ -217,18 +251,27 @@ pub(crate) fn load_settings(config_dir: &Path) -> TaskSettings {
         max_running: saved
             .max_running
             .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
+        ..saved
     }
 }
 
-/// Saves the settings, the limit brought into its range; returns what was saved.
+/// Saves the settings, the limit brought into its range and the image name checked; returns what
+/// was saved.
 pub(crate) fn save_settings(
     config_dir: &Path,
     settings: TaskSettings,
 ) -> Result<TaskSettings, crate::chat::error::ChatError> {
+    let image = settings.shell_image.trim().to_string();
+    if !image.is_empty() {
+        cortex_machines::task_shell::check_image(&image)
+            .map_err(crate::chat::error::ChatError::Invalid)?;
+    }
     let settings = TaskSettings {
         max_running: settings
             .max_running
             .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
+        shell_network: settings.shell_network,
+        shell_image: image,
     };
     SETTINGS.save(config_dir, &settings)?;
     Ok(settings)

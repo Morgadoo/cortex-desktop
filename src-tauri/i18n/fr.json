@@ -3593,5 +3593,13 @@
  "apps mini app model connections ligações mcp prompt injection advanced both together": "apps mini app modèle connexions ligações mcp injection de prompt avancé les deux ensemble",
  "“Always allow” also covers live panels": "« Toujours autoriser » couvre aussi les panneaux en direct",
  "Off: a panel that refreshes asks each time after the chat read outside content, as the assistant does. On: a tool you set to always allow runs for panels too. A confidential app still asks.": "Désactivé : un panneau qui se met à jour demande à chaque fois après que le chat a lu du contenu externe, comme l’assistant. Activé : un outil que vous avez mis sur toujours autoriser s’exécute aussi pour les panneaux. Une app confidentielle demande toujours.",
- "always allow live panel mini app interface refresh ask approval untrusted advanced": "toujours autoriser panneau en direct mini app interface actualiser demander approbation non fiable avancé"
+ "always allow live panel mini app interface refresh ask approval untrusted advanced": "toujours autoriser panneau en direct mini app interface actualiser demander approbation non fiable avancé",
+ "A code task’s commands run isolated, in a container. By default they reach the internet only when the chat’s agent may.": "Les commandes d’une tâche de code s’exécutent isolées, dans un conteneur. Par défaut, elles n’accèdent à internet que si l’agent du chat le peut.",
+ "Always on": "Toujours activé",
+ "Container image for code task commands": "Image du conteneur pour les commandes des tâches de code",
+ "Follow the agent’s setting": "Suivre le réglage de l’agent",
+ "Network for code task commands": "Réseau pour les commandes des tâches de code",
+ "container podman bubblewrap sandbox internet offline network code tasks commands shell": "conteneur podman bubblewrap isolation internet hors ligne réseau tâches de code commandes terminal",
+ "container podman image fedora sandbox isolation code tasks commands shell": "conteneur podman image fedora isolation tâches de code commandes terminal",
+ "Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.": "Laisse vide pour utiliser l’image de l’établi des agents quand elle est construite, ou sinon une petite image Fedora sans outils de compilation. Indique-en une autre pour avoir des compilateurs ou d’autres outils ; elle est téléchargée à la première utilisation."
 }

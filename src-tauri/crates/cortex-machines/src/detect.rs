@@ -324,14 +324,14 @@ fn probe_socket(_path: &Path, _engine: Engine) -> Outcome {
 }
 
 /// A finished command: exit code (None when killed), stdout, stderr.
-struct Ran {
-    code: Option<i32>,
-    stdout: String,
-    stderr: String,
+pub(crate) struct Ran {
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
 }
 
 /// Runs `prefix args…` with stdin closed, killing it after `limit`. Err when it cannot start.
-fn run(prefix: &[OsString], args: &[&str], limit: Duration) -> std::io::Result<Ran> {
+pub(crate) fn run(prefix: &[OsString], args: &[&str], limit: Duration) -> std::io::Result<Ran> {
     let mut child = Command::new(&prefix[0])
         .args(&prefix[1..])
         .args(args)

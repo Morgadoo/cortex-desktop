@@ -10,7 +10,7 @@ import { row } from './row';
 import { agentNeedsLocalModel } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
-import type { Classification, TaskSettings } from '../core/generated/ipc';
+import type { Classification, ShellNetwork, TaskSettings } from '../core/generated/ipc';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
@@ -481,10 +481,65 @@ async function codeTasksRow(): Promise<HTMLElement> {
   input.addEventListener('change', async () => {
     const wanted = Math.round(Number(input.value));
     if (!Number.isFinite(wanted)) return;
-    const now = await call<TaskSettings>('chat_task_set_settings', { settings: { maxRunning: wanted } }).catch(shown);
+    const now = await saveTaskSettings({ maxRunning: wanted });
     if (now) input.value = String(now.maxRunning);
   });
   return row('Code tasks running at once', 'More tasks wait in a queue and start when a running one finishes.', input);
+}
+
+/** Saves one change to the code tasks' settings, read fresh so the other fields are kept. */
+async function saveTaskSettings(change: Partial<TaskSettings>): Promise<TaskSettings | undefined> {
+  const current = await invoke<TaskSettings>('chat_task_settings');
+  return call<TaskSettings>('chat_task_set_settings', { settings: { ...current, ...change } }).catch(shown);
+}
+
+/**
+ * Whether a code task's commands reach the network (R6.9). By default they follow the chat's
+ * agent: offline unless the agent may use the network.
+ */
+async function taskCommandsNetworkRow(): Promise<HTMLElement> {
+  const saved = await invoke<TaskSettings>('chat_task_settings');
+  const labels: Record<ShellNetwork, string> = {
+    agent: 'Follow the agent’s setting',
+    always: 'Always on',
+  };
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'Network for code task commands' },
+    (Object.keys(labels) as ShellNetwork[]).map((value) => h('option', { value, selected: value === saved.shellNetwork }, labels[value]))
+  ) as HTMLSelectElement;
+  select.addEventListener('change', () => {
+    void saveTaskSettings({ shellNetwork: select.value as ShellNetwork }).then((now) => now && toast('Saved.'));
+  });
+  return row('Network for code task commands', 'A code task’s commands run isolated, in a container. By default they reach the internet only when the chat’s agent may.', select);
+}
+
+/**
+ * The container image a code task's commands run in (R6.9); empty is automatic: the agent
+ * workbench's image when it is built, else a plain Fedora pinned by digest.
+ */
+async function taskCommandsImageRow(): Promise<HTMLElement> {
+  const saved = await invoke<TaskSettings>('chat_task_settings');
+  const input = h('input', {
+    class: 'input',
+    type: 'text',
+    spellcheck: false,
+    value: saved.shellImage,
+    placeholder: 'Automatic',
+    'aria-label': 'Container image for code task commands',
+  }) as HTMLInputElement;
+  input.addEventListener('change', () => {
+    void saveTaskSettings({ shellImage: input.value.trim() }).then((now) => {
+      if (!now) return;
+      input.value = now.shellImage;
+      toast('Saved.');
+    });
+  });
+  return row(
+    'Container image for code task commands',
+    'Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.',
+    input
+  );
 }
 
 /** The cards of this module and of `tools.ts`, by the schema's setting id (see `cards.ts`). */
@@ -496,6 +551,8 @@ export const permissionCards = {
   'always-allow-live-panels': alwaysAllowLivePanelsRow,
   terminal: terminalCard,
   'code-tasks-at-once': codeTasksRow,
+  'task-commands-network': taskCommandsNetworkRow,
+  'task-commands-image': taskCommandsImageRow,
   'always-ask-to-send': alwaysAskToSendRow,
   'computer-use': computerCard,
   'always-allowed-tools': alwaysAllowedCard,

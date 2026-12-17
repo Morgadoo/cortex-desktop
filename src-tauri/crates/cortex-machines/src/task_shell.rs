@@ -1,0 +1,442 @@
+//! The isolated command line of a code task's shell commands (roadmap R6.9, decision C1, report
+//! 08 §5.5): a fresh rootless Podman container, or bubblewrap where Podman is missing, that can
+//! write only the task's worktree, a cache and scratch space, and sees no home folder, no other
+//! host path and no socket.
+//!
+//! Everything here is pure or goes through [`Runner`], so both command lines and the image step
+//! are tested without an engine; the app crate picks the backend and runs the result.
+
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+
+/// The image a task's commands run in unless the user names another: Fedora 44, the base of the
+/// workbench and of the agent machines (report 07 §5.1), pinned by its multi-architecture index
+/// digest (`skopeo inspect`, 2026-12-17) so an update upstream never changes it silently.
+pub const DEFAULT_IMAGE: &str = "registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340380aec495eee8779858b6c636f588ba642329";
+/// The named volume that holds the package caches, shared by the tasks.
+pub const CACHE_VOLUME: &str = "cortex-task-cache";
+/// Where the caches are inside the container or the bubblewrap sandbox.
+const CACHE: &str = "/cache";
+/// `HOME`: a path that does not exist and cannot be made, so `~/x` fails (Debian's `nobody`
+/// uses the same value).
+const NO_HOME: &str = "/nonexistent";
+const PIDS_LIMIT: &str = "4096";
+/// How long `podman pull` of the image may take, once.
+pub const PULL_LIMIT: Duration = Duration::from_secs(600);
+const EXISTS_LIMIT: Duration = Duration::from_secs(30);
+/// Seconds Podman waits past the connector's own limit before it stops the container itself:
+/// the connector stops it first; this is the backstop when the connector cannot.
+const PODMAN_GRACE: u64 = 5;
+
+/// What a command runs.
+#[derive(Debug, Clone, Copy)]
+pub enum Program<'a> {
+    /// A shell command line, run with `sh -c`.
+    Shell(&'a str),
+    /// A program and its arguments, never parsed by a shell.
+    Argv(&'a str, &'a [String]),
+}
+
+/// One command of a code task.
+#[derive(Debug, Clone, Copy)]
+pub struct TaskShell<'a> {
+    /// The task's worktree, canonical: mounted read-write at its own path.
+    pub worktree: &'a Path,
+    /// Where the command starts, canonical, inside the worktree.
+    pub workdir: &'a Path,
+    pub network: bool,
+    pub program: Program<'a>,
+    pub timeout_secs: u64,
+}
+
+impl TaskShell<'_> {
+    /// Checks the paths before any is mounted, and returns the worktree's `.git` entry to mount
+    /// read-only (a file in a worktree, which says where its git folder is). Refused: a relative
+    /// path or one with `.` or `..` left in it, a working directory outside the worktree, a
+    /// character Podman's `--volume` syntax gives a meaning to, and a `.git` that is a link (it
+    /// would be followed, and mount whatever it points at).
+    pub fn check(&self) -> Result<Option<PathBuf>, String> {
+        for path in [self.worktree, self.workdir] {
+            check_mount_path(path)?;
+        }
+        if !self.workdir.starts_with(self.worktree) {
+            return Err("The working directory is outside the task's folder.".into());
+        }
+        let git = self.worktree.join(".git");
+        match std::fs::symlink_metadata(&git) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                Err("The task folder's .git is a link; commands will not run there.".into())
+            }
+            Ok(_) => Ok(Some(git)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("Could not read the task folder's .git: {e}")),
+        }
+    }
+
+    fn command(&self) -> Vec<OsString> {
+        match self.program {
+            Program::Shell(line) => vec!["sh".into(), "-c".into(), line.into()],
+            Program::Argv(program, args) => std::iter::once(program)
+                .chain(args.iter().map(String::as_str))
+                .map(OsString::from)
+                .collect(),
+        }
+    }
+}
+
+/// Refuses a path that cannot be mounted safely: not absolute, not normal (`.`, `..`), or with
+/// `:` or `,` (Podman's `--volume` and `--mount` split on them, so a crafted folder name could
+/// add a mount or an option) or a control character.
+pub fn check_mount_path(path: &Path) -> Result<(), String> {
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
+    {
+        return Err(format!(
+            "The task folder must be a plain absolute path: {}",
+            path.display()
+        ));
+    }
+    let text = path.to_string_lossy();
+    if let Some(bad) = text
+        .chars()
+        .find(|c| matches!(c, ':' | ',') || c.is_control())
+    {
+        return Err(format!(
+            "The task folder's path has {bad:?}, which a container mount cannot hold safely."
+        ));
+    }
+    Ok(())
+}
+
+/// Refuses an image name that Podman could read as something else: empty, with whitespace or
+/// control characters, or starting with `-` (an option).
+pub fn check_image(image: &str) -> Result<(), String> {
+    if image.is_empty()
+        || image.starts_with('-')
+        || image.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(format!("Not a container image name: {image:?}"));
+    }
+    Ok(())
+}
+
+/// The whole environment of a task's command, the same in both backends: no `HOME`, the caches
+/// in `/cache`, scratch configuration in `/tmp`, and nothing of the app's own environment.
+pub fn environment() -> Vec<(String, String)> {
+    [
+        (
+            "PATH",
+            "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        ),
+        ("HOME", NO_HOME),
+        ("LANG", "C.UTF-8"),
+        ("TERM", "dumb"),
+        ("CI", "1"),
+        ("XDG_CACHE_HOME", "/cache/xdg"),
+        ("XDG_CONFIG_HOME", "/tmp/config"),
+        ("XDG_DATA_HOME", "/tmp/data"),
+        ("CARGO_HOME", "/cache/cargo"),
+        ("npm_config_cache", "/cache/npm"),
+        ("PIP_CACHE_DIR", "/cache/pip"),
+        ("UV_CACHE_DIR", "/cache/uv"),
+        ("GOMODCACHE", "/cache/go/mod"),
+        ("GOCACHE", "/cache/go/build"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect()
+}
+
+/// The arguments after `podman`: a fresh, locked-down container (design D3). `git` is the
+/// worktree's `.git` from [`TaskShell::check`]; `env_file` holds [`environment`] and the
+/// secrets the user granted, written by the caller with owner-only permissions.
+pub fn podman_args(
+    shell: &TaskShell<'_>,
+    git: Option<&Path>,
+    image: &str,
+    name: &str,
+    env_file: &Path,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = [
+        "run",
+        "--rm",
+        "--init",
+        "--interactive=false",
+        "--pull=never",
+        "--userns=keep-id",
+        "--cap-drop=all",
+        "--security-opt",
+        "no-new-privileges",
+        "--read-only",
+        "--pids-limit",
+        PIDS_LIMIT,
+        // Podman copies the host's proxy variables, which can hold credentials, by default.
+        "--http-proxy=false",
+        // The output is the tool's result; it is not also kept in the host's journal.
+        "--log-driver",
+        "none",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    args.push("--timeout".into());
+    args.push((shell.timeout_secs + PODMAN_GRACE).to_string().into());
+    args.push("--name".into());
+    args.push(name.into());
+    if !shell.network {
+        args.push("--network".into());
+        args.push("none".into());
+    }
+    let volume = |spec: OsString, args: &mut Vec<OsString>| {
+        args.push("--volume".into());
+        args.push(spec);
+    };
+    // `z`: relabelled for SELinux, so the container stays confined (a no-op elsewhere).
+    volume(bind(shell.worktree, "z"), &mut args);
+    if let Some(git) = git {
+        volume(bind(git, "ro"), &mut args);
+    }
+    // `U`: owned by the user inside, as `--userns=keep-id` runs the command as the user.
+    volume(format!("{CACHE_VOLUME}:{CACHE}:U").into(), &mut args);
+    args.push("--env-file".into());
+    args.push(env_file.into());
+    args.push("--workdir".into());
+    args.push(shell.workdir.into());
+    args.push(image.into());
+    args.extend(shell.command());
+    args
+}
+
+fn bind(path: &Path, options: &str) -> OsString {
+    let mut spec = OsString::from(path);
+    spec.push(":");
+    spec.push(path);
+    spec.push(":");
+    spec.push(options);
+    spec
+}
+
+/// What a top-level system path is on this host, for [`bwrap_args`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostEntry {
+    Dir,
+    /// A symbolic link and its target (`/bin -> usr/bin` on merged-/usr systems).
+    Link(PathBuf),
+    Missing,
+}
+
+/// What `path` is here, read without following a link.
+pub fn host_entry(path: &Path) -> HostEntry {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => std::fs::read_link(path)
+            .map(HostEntry::Link)
+            .unwrap_or(HostEntry::Missing),
+        Ok(meta) if meta.is_dir() => HostEntry::Dir,
+        _ => HostEntry::Missing,
+    }
+}
+
+/// System folders the sandbox gets read-only, as the host has them; `/usr` and `/etc` must be
+/// there, the rest only where they exist (`/opt` for programs put there, the Nix store on NixOS:
+/// the store only, as `/nix/var` holds the Nix daemon's socket).
+const SYSTEM: &[(&str, bool)] = &[
+    ("/usr", true),
+    ("/etc", true),
+    ("/bin", false),
+    ("/sbin", false),
+    ("/lib", false),
+    ("/lib32", false),
+    ("/lib64", false),
+    ("/opt", false),
+    ("/nix/store", false),
+];
+
+/// The arguments after `bwrap` (design D4): the system read-only, the worktree and `cache`
+/// writable, everything else absent, the network always off. Not `--ro-bind / /`: that keeps
+/// `/run/user/<uid>`, where the Podman and session-bus sockets are, and a read-only mount does
+/// not stop `connect()`. `entry` says what each system path is (see [`host_entry`]).
+pub fn bwrap_args(
+    shell: &TaskShell<'_>,
+    git: Option<&Path>,
+    cache: &Path,
+    entry: &dyn Fn(&Path) -> HostEntry,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = [
+        "--unshare-all",
+        // Explicit, for `--disable-userns`: no new user namespaces inside, which keeps the
+        // kernel's namespace code out of reach of the command.
+        "--unshare-user",
+        "--disable-userns",
+        "--die-with-parent",
+        // A session of its own: the command cannot push input into the app's terminal.
+        "--new-session",
+        "--cap-drop",
+        "ALL",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    let mut pair = |flag: &str, a: &Path, b: &Path| {
+        args.push(flag.into());
+        args.push(a.into());
+        args.push(b.into());
+    };
+    for (dir, _) in SYSTEM {
+        let dir = Path::new(dir);
+        match entry(dir) {
+            HostEntry::Dir => pair("--ro-bind", dir, dir),
+            HostEntry::Link(target) => pair("--symlink", &target, dir),
+            HostEntry::Missing => {}
+        }
+    }
+    for (flag, path) in [
+        ("--dev", "/dev"),
+        ("--proc", "/proc"),
+        ("--tmpfs", "/tmp"),
+        ("--tmpfs", "/var/tmp"),
+        ("--tmpfs", "/run"),
+    ] {
+        args.push(flag.into());
+        args.push(path.into());
+    }
+    let mut pair = |flag: &str, a: &Path, b: &Path| {
+        args.push(flag.into());
+        args.push(a.into());
+        args.push(b.into());
+    };
+    pair("--bind", shell.worktree, shell.worktree);
+    if let Some(git) = git {
+        pair("--ro-bind", git, git);
+    }
+    pair("--bind", cache, Path::new(CACHE));
+    args.push("--chdir".into());
+    args.push(shell.workdir.into());
+    // Last: the sandbox's own root (where the mount points were made) becomes read-only.
+    args.push("--remount-ro".into());
+    args.push("/".into());
+    args.push("--".into());
+    args.extend(shell.command());
+    args
+}
+
+/// Whether the system folders bubblewrap needs are here.
+pub fn bwrap_possible(entry: &dyn Fn(&Path) -> HostEntry) -> bool {
+    SYSTEM
+        .iter()
+        .filter(|(_, needed)| *needed)
+        .all(|(dir, _)| entry(Path::new(dir)) == HostEntry::Dir)
+}
+
+/// A finished `podman` command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finished {
+    pub ok: bool,
+    pub stderr: String,
+}
+
+/// Runs `podman` subcommands: the real engine through its prefix, or a fake in tests.
+pub trait Runner {
+    fn podman(&self, args: &[&str], limit: Duration) -> Result<Finished, String>;
+}
+
+/// [`Runner`] over a Podman prefix from [`crate::detect::podman_prefixes`]. Blocks.
+pub struct PrefixRunner<'a>(pub &'a [OsString]);
+
+impl Runner for PrefixRunner<'_> {
+    fn podman(&self, args: &[&str], limit: Duration) -> Result<Finished, String> {
+        let ran = crate::detect::run(self.0, args, limit).map_err(|e| e.to_string())?;
+        Ok(Finished {
+            ok: ran.code == Some(0),
+            stderr: if ran.code.is_none() {
+                format!("podman {} did not finish in time", args[0])
+            } else {
+                ran.stderr
+            },
+        })
+    }
+}
+
+/// How the image was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageReady {
+    Present,
+    /// Downloaded now; the caller says so once.
+    Pulled,
+}
+
+/// Makes sure `image` is on this computer: `podman image exists`, else one `podman pull`.
+pub fn ensure_image(runner: &dyn Runner, image: &str) -> Result<ImageReady, String> {
+    check_image(image)?;
+    if runner.podman(&["image", "exists", image], EXISTS_LIMIT)?.ok {
+        return Ok(ImageReady::Present);
+    }
+    let pulled = runner.podman(&["pull", "--quiet", image], PULL_LIMIT)?;
+    if pulled.ok {
+        Ok(ImageReady::Pulled)
+    } else {
+        let reason = pulled.stderr.trim();
+        let tail: String = reason
+            .chars()
+            .skip(reason.chars().count().saturating_sub(300))
+            .collect();
+        Err(format!("Could not download {image}: {tail}"))
+    }
+}
+
+/// Where the image a task's commands run in came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageKind {
+    /// The one the user named in the settings.
+    Configured,
+    /// The agent workbench's, built on this computer: Node.js, Python, git and the rest of what
+    /// the person's code work already uses.
+    Workbench,
+    /// [`DEFAULT_IMAGE`]: a plain Fedora without build tools, when nothing better is there.
+    Plain,
+}
+
+/// The image chosen for a task's commands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChosenImage {
+    pub image: String,
+    pub kind: ImageKind,
+    /// Downloaded now; the caller says so once.
+    pub pulled: bool,
+}
+
+/// The image a task's commands run in: the one the user named; else the agent workbench's
+/// image (`workbench`, a local tag) when it is built; else [`DEFAULT_IMAGE`], pulled once if
+/// missing. The workbench image is only looked for, never built or pulled here.
+pub fn choose_image(
+    runner: &dyn Runner,
+    configured: Option<&str>,
+    workbench: &str,
+) -> Result<ChosenImage, String> {
+    let (image, kind) = match configured.map(str::trim).filter(|i| !i.is_empty()) {
+        Some(image) => (image, ImageKind::Configured),
+        None if check_image(workbench).is_ok()
+            && runner
+                .podman(&["image", "exists", workbench], EXISTS_LIMIT)?
+                .ok =>
+        {
+            return Ok(ChosenImage {
+                image: workbench.to_string(),
+                kind: ImageKind::Workbench,
+                pulled: false,
+            });
+        }
+        None => (DEFAULT_IMAGE, ImageKind::Plain),
+    };
+    let ready = ensure_image(runner, image)?;
+    Ok(ChosenImage {
+        image: image.to_string(),
+        kind,
+        pulled: ready == ImageReady::Pulled,
+    })
+}
+
+#[cfg(test)]
+mod tests;
