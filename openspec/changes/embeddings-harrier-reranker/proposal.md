@@ -13,7 +13,7 @@ Today the built-in embedding model is MiniLM L6: English only, 256 tokens. A Por
 - **A small seam for local servers:** retrieval asks a `LocalServer` trait for the endpoint of a built-in retrieval model; the app's implementation is the managed sidecar, tests use a fake.
 - **The vector index records its model and dimension** (`chat/index/vectors.json`, and each cache file). When either changes, every stored vector (libraries' caches, projects' caches, the Qdrant marker) is deleted and rebuilt on the next search. A vector of another width is never read or ranked.
 - **Catalog entries** for both models with their GGUF files and pinned SHA-256, downloaded through R5.2's verified download path from Settings → Providers → Built-in models. A new model kind, `reranker`, listed under the embeddings in that card. New strings in five languages.
-- Both retrieval servers run on the processor (`--n-gpu-layers 0`), as report 05 §6.4 places them for queries. GPU placement is R5.5's.
+- Both retrieval servers run on the processor (`--device none`), as report 05 §6.4 places them for queries. GPU placement is R5.5's.
 
 ## Capabilities
 

@@ -31,10 +31,10 @@ An entry whose files include `model.gguf` and whose kind is `Embedding` or `Rera
 `Sidecar::ensure_with(binary, dir, model, Mode)`; `ensure` is `ensure_with(…, Mode::CHAT)`. `Mode { ctx, flags }`:
 
 - Chat: `--ctx-size 32768`, no extra flags (as today).
-- Embedding: `--ctx-size 4096 --embedding --pooling last --batch-size 4096 --ubatch-size 4096 --n-gpu-layers 0`. An input must fit in one micro-batch; project messages are cut at 4 000 characters and library passages are shorter, so 4 096 tokens holds any of them. Last-token pooling is harrier's (its `1_Pooling/config.json`), stated rather than trusted to the conversion.
-- Reranker: `--ctx-size 4096 --reranking --batch-size 4096 --ubatch-size 4096 --n-gpu-layers 0`.
+- Embedding: `--ctx-size 4096 --embedding --pooling last --batch-size 4096 --ubatch-size 4096 --device none`. An input must fit in one micro-batch; project messages are cut at 4 000 characters and library passages are shorter, so 4 096 tokens holds any of them. Last-token pooling is harrier's (its `1_Pooling/config.json`), stated rather than trusted to the conversion.
+- Reranker: `--ctx-size 4096 --reranking --batch-size 4096 --ubatch-size 4096 --device none`.
 
-`--n-gpu-layers 0` keeps both on the processor, where report 05 §6.4 puts query-time retrieval; it leaves the GPU to the chat model and to R5.5, which owns the rule of one owner of GPU memory. A smaller context than chat keeps each server's KV cache under ~0.5 GB.
+`--device none` keeps both on the processor (`--n-gpu-layers 0` is not enough: llama.cpp still offloads large batches to a Vulkan device, which made a one-line query take 25 s instead of 0.3 s on this PC's integrated GPU, measured in the app run), where report 05 §6.4 puts query-time retrieval; it leaves the GPU to the chat model and to R5.5, which owns the rule of one owner of GPU memory. A smaller context than chat keeps each server's KV cache under ~0.5 GB.
 
 `local_models::serve_retrieval(id) -> Result<Option<Endpoint>>`: `None` when the model is not downloaded or no `llama-server` binary is on this computer (`runtime::locate`, no network at search time); else the sidecar for its kind, started if needed.
 

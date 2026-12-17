@@ -27,8 +27,10 @@ impl Mode {
         ctx: CONTEXT,
         flags: &[],
     };
-    /// Embeddings, started on the processor (report 05 §6.4; see `retrieval` in
-    /// `local_models.rs`). An input must fit in one micro-batch: project messages are
+    /// Embeddings, always started on [`Placement::Cpu`] (report 05 §6.4): `--device none`, since
+    /// `--n-gpu-layers 0` alone still sends large batches to a Vulkan device, which made a
+    /// one-line query take 25 s instead of 0.3 s on an integrated GPU (measured, R5.6). An input
+    /// must fit in one micro-batch: project messages are
     /// cut at 4 000 characters and passages are shorter, so 4 096 tokens holds any of them.
     /// Last-token pooling is harrier's (its `1_Pooling/config.json`), stated, not left to the
     /// conversion.

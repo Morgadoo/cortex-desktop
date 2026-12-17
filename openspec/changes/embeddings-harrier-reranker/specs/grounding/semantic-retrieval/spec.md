@@ -55,7 +55,7 @@ The default reranker SHALL be the built-in `qwen3-reranker-0.6b`, served by a ma
 - **THEN** the results are in the fused order and no note is added
 
 ### Requirement: Built-in retrieval models are verified downloads that run on the processor
-The catalog SHALL list `harrier-oss-v1-0.6b` (embedding) and `qwen3-reranker-0.6b` (reranker) with their GGUF file and pinned SHA-256, downloaded only when the user asks in Settings. Their servers SHALL run with no layers on the GPU.
+The catalog SHALL list `harrier-oss-v1-0.6b` (embedding) and `qwen3-reranker-0.6b` (reranker) with their GGUF file and pinned SHA-256, downloaded only when the user asks in Settings. Their servers SHALL run on the processor and use no GPU.
 
 #### Scenario: Listed with their checksum
 - **WHEN** the Built-in models card is shown

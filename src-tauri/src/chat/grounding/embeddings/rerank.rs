@@ -92,7 +92,10 @@ pub(in crate::chat::grounding) async fn order(
     texts: &[&str],
     k: usize,
 ) -> Result<Vec<(usize, f64)>, ChatError> {
-    let client = crate::support::http::client(std::time::Duration::from_secs(30))
+    // The built-in reranker reads every candidate on the processor: a busy computer needs
+    // longer than a reranking service does.
+    let wait = if reranker.built_in { 90 } else { 30 };
+    let client = crate::support::http::client(std::time::Duration::from_secs(wait))
         .map_err(ChatError::Invalid)?;
     let url = format!("{}/rerank", reranker.url.trim_end_matches('/'));
     let body = if reranker.built_in {
