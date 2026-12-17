@@ -20,6 +20,7 @@
 - [x] 3.3 `tools.rs` and `confirm_change` pause instead of refusing; risky calls still refused (D5)
 - [x] 3.4 `TauriHost` notifies; `run_task` registers and ends the run, records `timed_out` (D5, D6)
 - [x] 3.5 Tests: pause → approve → continue; pause → timeout; a paused-capable run still refuses what is hard to undo; "Refuse and continue" refuses
+- [x] 3.6 After R6.21: a paused run's card is offered to the messenger like any other; test `a_paused_run_continues_when_approved_from_the_messenger` (D4)
 
 ## 4. Keep awake
 

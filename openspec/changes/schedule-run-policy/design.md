@@ -42,22 +42,26 @@ A slot counts as missed when the scheduler sees it more than 15 minutes late (`M
 
 ```rust
 impl ScheduledRuns {
-    /// A scheduled run starts in `conversation` (run_task); `false` when one already runs there.
-    pub(crate) fn begin(&self, conversation: &str, run: Pausable) -> bool;
-    /// The run ended: whether it ended because nobody answered in time.
-    pub(crate) fn end(&self, conversation: &str) -> Ended;
+    /// A run of `run.task_id` starts (run_task); `false` when one of that task already runs.
+    pub(crate) fn begin(&self, run: ScheduledRun) -> bool;
+    /// The run's conversation, once the turn has one.
+    pub(crate) fn attach(&self, task: &str, conversation: &str);
+    /// The run ended: `Ended::TimedOut` when nobody answered in time.
+    pub(crate) fn end(&self, task: &str) -> Ended;
     /// Whether a run of `task` is active (Run now refuses a second one).
     pub(crate) fn is_running(&self, task: &str) -> bool;
-    /// How long an approval in `conversation` may wait: `Some` only for a run that pauses.
-    pub(crate) fn wait(&self, conversation: &str) -> Option<Duration>;
+    /// `Some` (title and wait) when an approval in `conversation` pauses the run.
+    pub(crate) fn pauses(&self, conversation: &str) -> Option<Pause>;
     /// The runs waiting for the person now, oldest first.
     pub(crate) fn paused(&self) -> Vec<PausedRun>;
 }
 ```
 
-`PausedRun { task_id, title, conversation_id, request_id, tool, since, until }` is serializable (camelCase) and exported to TypeScript. **To answer a paused run from elsewhere** (R6.21: the messenger), call `PendingApprovals::respond(request_id, Some(conversation_id), decision)` with the `request_id` and `conversation_id` from `paused()`; the run resumes exactly as if the card had been answered, the activity log records the decision (`decided`, `Decider::User`), and `chat://scheduled-runs` fires. Listen to that event (or poll `paused()`) to learn about new pauses. Nothing else is needed: the paused state is cleared by the waiting call itself.
+`PausedRun { task_id, title, conversation_id, request_id, tool, since, until }` is serializable (camelCase) and exported to TypeScript. **To answer a paused run from elsewhere**, call `PendingApprovals::respond(request_id, Some(conversation_id), decision)` with the ids from `paused()`; the run resumes exactly as if the card had been answered, the activity log records the decision, and `chat://scheduled-runs` fires. Nothing else is needed: the paused state is cleared by the waiting call itself.
 
-`base/approval.rs` changes in one place: `request_approval_why` asks `ScheduledRuns::wait(conversation)`; with `Some(wait)` it marks the run paused with the card's `request_id` (`pause_while`), waits up to `wait` instead of 15 minutes, and clears the pause when answered. On a timeout it also cancels the turn (`ChatState::cancel`) and marks the run timed out, so the run *ends* rather than carrying on with a refusal. The wait-and-mark part is a function of its own (`wait_paused`) that needs no app, so the pause → approve → continue and pause → timeout flows are tested without a window.
+**Messenger (R6.21, its D8 hook).** A paused run's card is an ordinary card: it waits in `request_approval_why`, which offers it to `remote_approval::Remote` before the pause starts. So a paused scheduled run can be approved or refused from Telegram with no extra code; the press goes through `Remote::answer` → `PendingApprovals::respond`, and `settled` records "From Telegram" in the activity log. The messenger's tokens live until the card settles, so they last the task's whole wait (24 h by default), not 15 minutes. What R6.21 keeps for the app (irreversible calls) never reaches a paused run: those are refused there (D5). Tested by `a_paused_run_continues_when_approved_from_the_messenger`.
+
+`base/approval.rs` changes in one place: `request_approval_why` asks `ScheduledRuns::pauses(conversation)`; with `Some(pause)` it marks the run paused with the card's `request_id` (`pause`), waits up to `wait` instead of 15 minutes, and clears the pause when answered. On a timeout it also cancels the turn (`ChatState::cancel`) and marks the run timed out, so the run *ends* rather than carrying on with a refusal. The wait-and-mark part is a function of its own (`wait_paused`) that needs no app, so the pause → approve → continue and pause → timeout flows are tested without a window.
 
 ### D5. Where the pause happens, and what is still refused (R6.4)
 
