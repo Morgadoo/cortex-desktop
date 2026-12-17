@@ -28,3 +28,17 @@
 @media (prefers-reduced-motion: reduce) { .agent-mark { animation: none; } }
 /* The countdown when the agent's screen is not shown (pages/machine-control.ts): under the chat header (58px), so it hides neither the chat's title nor the composer. */
 .machine-countdown-bar { position: fixed; left: 50%; top: calc(58px + var(--space-3)); transform: translateX(-50%); z-index: 61; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow); font-size: var(--fs-sm); }
+
+/* Its network (pages/agent-machine-network.ts, R6.12). */
+.agent-net { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.agent-net[hidden] { display: none; }
+.agent-net-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; }
+.agent-net-note { margin: 0; font-size: var(--fs-sm); }
+.agent-net-note.warn { color: var(--warning); }
+.agent-net-domains, .agent-net-presets { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.agent-net-add { display: flex; gap: var(--space-2); }
+.agent-net-add .input { flex: 1; min-width: 0; }
+.agent-net-error { margin: var(--space-1) 0 0; font-size: var(--fs-sm); color: var(--danger); }
+.agent-net-blocked { display: flex; flex-direction: column; gap: var(--space-1); }
+.agent-net-blocked-row { display: flex; align-items: center; gap: var(--space-2); }
+.agent-net-host { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
