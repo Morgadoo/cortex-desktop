@@ -36,6 +36,13 @@ pub(super) struct TurnSteps<'a> {
 }
 
 impl TurnSteps<'_> {
+    /// The built-in model moved to the processor for lack of card memory: said once.
+    fn note_device(&mut self) {
+        if let Some(text) = self.gpu.as_mut().and_then(|g| g.notice.take()) {
+            note(self.host, self.id, &mut self.conversation, text.to_string());
+        }
+    }
+
     /// The request for this step: guidance sent meanwhile joins the conversation, older turns are
     /// compacted when the window is filling, and the system prompt and the newest message get
     /// what this step adds to them.
@@ -137,10 +144,7 @@ impl TurnSteps<'_> {
 #[async_trait::async_trait]
 impl Steps for TurnSteps<'_> {
     async fn call_model(&mut self, step: usize, last: bool) -> Result<Reply, String> {
-        // The built-in model moved to the processor for lack of card memory: said once.
-        if let Some(text) = self.gpu.as_mut().and_then(|g| g.notice.take()) {
-            note(self.host, self.id, &mut self.conversation, text.to_string());
-        }
+        self.note_device();
         let call = self.prepare_request(last).await?;
         let TurnSteps {
             host,

@@ -30,7 +30,10 @@ pub(crate) const BUSY: &str = "Another chat is still answering with a different 
 
 /// Who puts a model on the card. Each has one slot: asking for another model replaces its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[allow(dead_code, reason = "R5.6, R5.7 and R7 load their models as these owners")]
+#[allow(
+    dead_code,
+    reason = "R5.6, R5.7 and R7 load their models as these owners"
+)]
 pub(crate) enum Owner {
     /// The built-in chat model (`llama-server`, R5.2).
     Chat,
@@ -305,38 +308,42 @@ impl GpuMemory {
             vram_mb,
             unload,
         } = request;
-        let (decided, before) = {
-            let t = self.table();
+        // Decided, taken off the table and put on it in one go, so a turn's pin cannot slip in
+        // between; the models leaving are stopped after, outside the lock.
+        let (placement, gone, before) = {
+            let mut t = self.table();
             let before = t
                 .holders
                 .get(&owner)
                 .filter(|h| h.model == model)
                 .map(|h| (h.placement, h.since, h.notice));
-            (plan(&t, owner, &model, vram_mb, card), before)
-        };
-        let Plan::Load { placement, evict } = decided else {
-            return Err(ChatError::Invalid(BUSY.into()));
-        };
-        log::info!(
-            "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
-        );
-        self.unload(&evict);
-        {
-            let mut t = self.table();
+            let Plan::Load { placement, evict } = plan(&t, owner, &model, vram_mb, card) else {
+                return Err(ChatError::Invalid(BUSY.into()));
+            };
+            log::info!(
+                "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
+            );
+            let gone: Vec<(Owner, Unload)> = evict
+                .iter()
+                .filter_map(|o| t.holders.remove(o).map(|h| (*o, h.unload)))
+                .collect();
             t.loads += 1;
             let since = before.map_or(t.loads, |(_, since, _)| since);
             let notice = before.is_some_and(|(_, _, n)| n);
-            t.holders.insert(
-                owner,
-                Holder {
-                    model: model.clone(),
-                    vram_mb,
-                    placement,
-                    unload,
-                    since,
-                    notice,
-                },
-            );
+            let holder = Holder {
+                model: model.clone(),
+                vram_mb,
+                placement,
+                unload,
+                since,
+                notice,
+            };
+            t.holders.insert(owner, holder);
+            (placement, gone, before)
+        };
+        for (owner, unload) in gone {
+            log::info!("graphics card: unloading the {owner:?} model");
+            unload();
         }
         let result = match loader(placement).await {
             Err(e) if placement == Placement::Gpu && out_of_memory(&e.to_string()) => {
@@ -370,21 +377,6 @@ impl GpuMemory {
     fn set_placement(&self, owner: Owner, placement: Placement) {
         if let Some(h) = self.table().holders.get_mut(&owner) {
             h.placement = placement;
-        }
-    }
-
-    /// Takes the owners' slots and stops their models, outside the table's lock.
-    fn unload(&self, owners: &[Owner]) {
-        let gone: Vec<(Owner, Unload)> = {
-            let mut t = self.table();
-            owners
-                .iter()
-                .filter_map(|o| t.holders.remove(o).map(|h| (*o, h.unload)))
-                .collect()
-        };
-        for (owner, unload) in gone {
-            log::info!("graphics card: unloading the {owner:?} model");
-            unload();
         }
     }
 
