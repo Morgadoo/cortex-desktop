@@ -379,7 +379,7 @@ fn here_on(ram_gb: u32, profile: Profile) -> Here {
     };
     match stored.model_for(profile) {
         None => Here::Unknown,
-        Some(None) => Here::NotHere,
+        Some(None) => Here::Unavailable,
         Some(Some(id)) => Here::Model(id),
     }
 }

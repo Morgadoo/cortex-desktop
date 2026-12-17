@@ -309,7 +309,7 @@ pub(crate) enum Here {
     /// No detection stored and none possible: the choice is made among what is there.
     Unknown,
     /// This computer's tier has no model for the profile: "Não disponível neste computador".
-    NotHere,
+    Unavailable,
     /// The catalogue model, by id.
     Model(&'static str),
 }
@@ -341,7 +341,7 @@ pub(crate) fn pick_private(
     }
     let id = match here {
         Here::Unknown => return pick_local(profile, settings, models),
-        Here::NotHere => return None,
+        Here::Unavailable => return None,
         Here::Model(id) => id,
     };
     let found = crate::chat::local_models::entry(id).and_then(|entry| {
@@ -370,7 +370,7 @@ pub(crate) async fn here(profile: Profile, detect: bool) -> Here {
     };
     match stored.model_for(profile) {
         None => Here::Unknown,
-        Some(None) => Here::NotHere,
+        Some(None) => Here::Unavailable,
         Some(Some(id)) => Here::Model(id),
     }
 }
@@ -418,7 +418,7 @@ pub async fn resolve(config_dir: &Path, profile: Profile) -> Result<String, Chat
         let here = here(profile, true).await;
         return pick_private(profile, &file.profiles, &models, here).ok_or_else(|| {
             ChatError::Invalid(
-                if here == Here::NotHere {
+                if here == Here::Unavailable {
                     crate::chat::local_models::NOT_HERE
                 } else {
                     NO_LOCAL
@@ -576,7 +576,7 @@ fn here_model(profile: Profile, here: Here) -> HereModel {
     });
     HereModel {
         profile,
-        not_here: here == Here::NotHere,
+        not_here: here == Here::Unavailable,
         id: model.map(|m| m.id.to_string()),
         name: model.map(|m| m.name.to_string()),
         size_mb: model.map_or(0, |m| m.size_mb()),
