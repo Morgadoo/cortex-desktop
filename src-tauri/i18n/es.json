@@ -3624,5 +3624,12 @@
  "Unavailable": "No disponible",
  "A computer of its own: a desktop with a browser, in a container on this computer. The first time, it downloads about 1.4 GB.": "Un ordenador propio: un escritorio con un navegador, en un contenedor en este ordenador. La primera vez descarga unos 1,4 GB.",
  "Its files stay until you destroy it.": "Sus archivos se quedan hasta que la destruyas.",
- "Its desktop and browser are on.": "Su escritorio y su navegador están en marcha."
+ "Its desktop and browser are on.": "Su escritorio y su navegador están en marcha.",
+ "Gmail": "Gmail",
+ "Outlook": "Outlook",
+ "iCloud": "iCloud",
+ "Gmail needs an app password, which you create in your Google Account once 2-Step Verification is on; your usual password won’t work.": "Gmail necesita una contraseña de aplicación, que creas en tu cuenta de Google después de activar la verificación en dos pasos; tu contraseña habitual no funcionará.",
+ "iCloud Mail needs an app-specific password, which you create in your Apple Account settings; your Apple Account password won’t work.": "iCloud Mail necesita una contraseña específica de app, que creas en los ajustes de tu cuenta de Apple; la contraseña de tu cuenta de Apple no funcionará.",
+ "Outlook.com requires Microsoft sign-in (OAuth2), which this connector doesn’t support yet, so it will most likely refuse your password.": "Outlook.com exige el inicio de sesión de Microsoft (OAuth2), que este conector aún no admite, así que lo más probable es que rechace tu contraseña.",
+ "Other servers": "Otros servidores"
 }

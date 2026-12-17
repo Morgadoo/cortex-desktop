@@ -35,6 +35,11 @@
 .connector-actions { display: inline-flex; gap: 6px; }
 .connector .tool-list-foot { gap: 8px; flex-wrap: wrap; }
 .mail-server { display: grid; grid-template-columns: 1fr 96px 130px; gap: 10px; }
+/* Email setup: the provider buttons, and the list of other servers under Other. */
+.mail-providers { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.mail-providers .segmented { margin-left: 0; }
+.mail-providers select { width: 100%; }
+.mail-providers select[hidden] { display: none; }
 /* Ligações: the groups (Apps, Web search, Messengers, Custom) above each group's content. */
 .connections-groups { display: flex; }
 .connections-groups .segmented { margin-left: 0; }

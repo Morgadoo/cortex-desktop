@@ -1,8 +1,18 @@
 /** Tests for the Email connector's server presets. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMAIL_PRESETS, OTHER_SERVER, presetFor } from './email-presets';
+import { EMAIL_PRESETS, OTHER_SERVER, type Preset, PROVIDER_BUTTONS, presetFor } from './email-presets';
 import type { EmailAccount } from '../core/api';
+
+/** The provider buttons by id; fails the test if one is missing. */
+function buttonsById(): Record<'gmail' | 'outlook' | 'icloud', Preset> {
+  const find = (id: string) => {
+    const preset = PROVIDER_BUTTONS.find((p) => p.id === id);
+    assert.ok(preset, id);
+    return preset;
+  };
+  return { gmail: find('gmail'), outlook: find('outlook'), icloud: find('icloud') };
+}
 
 const account = (imap_host: string, smtp_host: string): EmailAccount => ({
   imap_host,
@@ -36,12 +46,42 @@ test('a saved account reopens on the preset its servers match', () => {
 });
 
 test('every preset is encrypted and names its servers', () => {
-  for (const preset of EMAIL_PRESETS) {
+  for (const preset of [...PROVIDER_BUTTONS, ...EMAIL_PRESETS]) {
     for (const [host, port, security] of [preset.imap, preset.smtp]) {
       assert.ok(port > 0 && port < 65536, preset.id);
       assert.ok(security === 'tls' || security === 'start_tls', preset.id);
       assert.ok(preset === OTHER_SERVER || host.length > 0, preset.id);
     }
   }
-  assert.equal(new Set(EMAIL_PRESETS.map((p) => p.id)).size, EMAIL_PRESETS.length);
+  const all = [...PROVIDER_BUTTONS, ...EMAIL_PRESETS];
+  assert.equal(new Set(all.map((p) => p.id)).size, all.length);
+});
+
+test('the Gmail, Outlook and iCloud buttons fill in their providers’ documented servers', () => {
+  const byId = buttonsById();
+  assert.deepEqual(
+    PROVIDER_BUTTONS.map((p) => p.label),
+    ['Gmail', 'Outlook', 'iCloud']
+  );
+  assert.deepEqual(byId.gmail.imap, ['imap.gmail.com', 993, 'tls']);
+  assert.deepEqual(byId.gmail.smtp, ['smtp.gmail.com', 465, 'tls']);
+  assert.deepEqual(byId.outlook.imap, ['outlook.office365.com', 993, 'tls']);
+  assert.deepEqual(byId.outlook.smtp, ['smtp-mail.outlook.com', 587, 'start_tls']);
+  assert.deepEqual(byId.icloud.imap, ['imap.mail.me.com', 993, 'tls']);
+  assert.deepEqual(byId.icloud.smtp, ['smtp.mail.me.com', 587, 'start_tls']);
+});
+
+test('each provider button says how it accepts sign-in, without promising a password works', () => {
+  const byId = buttonsById();
+  assert.match(byId.gmail.hint, /app password/);
+  assert.match(byId.icloud.hint, /app-specific password/);
+  assert.match(byId.outlook.hint, /OAuth2/);
+  assert.match(byId.outlook.hint, /doesn’t support/);
+});
+
+test('a saved Gmail, Outlook or iCloud account reopens on its button', () => {
+  assert.equal(presetFor(account('imap.gmail.com', 'smtp.gmail.com')).id, 'gmail');
+  assert.equal(presetFor(account('outlook.office365.com', 'smtp-mail.outlook.com')).id, 'outlook');
+  assert.equal(presetFor(account('imap.mail.me.com', 'smtp.mail.me.com')).id, 'icloud');
+  assert.equal(presetFor(account('imap.gmail.com', 'smtp.mail.me.com')), OTHER_SERVER);
 });
