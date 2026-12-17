@@ -354,6 +354,8 @@ impl Manager<'_> {
             return MachineState::Unavailable;
         }
         let _one = self.machines.changing.lock().await;
+        // Its live screen ends with it, before Podman is asked.
+        self.machines.streams.end_agent(agent);
         match self.mine(agent).await {
             Ok(Some(found)) if found.state == MachineState::Running => {
                 match self
@@ -376,6 +378,7 @@ impl Manager<'_> {
             return Err(ChatError::Invalid("Podman cannot be reached.".into()));
         }
         let _one = self.machines.changing.lock().await;
+        self.machines.streams.end_agent(agent);
         for found in self.list().await?.into_iter().filter(|m| m.agent == agent) {
             self.runner
                 .output(&args(&["rm", "--force", "--time", "5", &found.id]))

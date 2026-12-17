@@ -178,6 +178,25 @@ pub(crate) async fn chat_agent_machine_destroy(
     Ok(agent_machine::destroy(&dir, &manager, &id).await?)
 }
 
+/// Opens the agent's live screen (R6.5): a one-use address on this computer for the panel.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_screen(
+    app: AppHandle,
+    id: String,
+) -> Result<crate::chat::machines::stream::MachineScreenSession, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    let relay = std::sync::Arc::new(crate::chat::machines::image::Podman);
+    Ok(crate::chat::machines::stream::open(&manager, relay, &id).await?)
+}
+
+/// Ends a live screen session: the panel closed.
+#[tauri::command]
+pub(crate) fn chat_agent_machine_screen_close(app: AppHandle, session: String) {
+    let machines = app.state::<ChatState>().part();
+    crate::chat::machines::stream::close(&machines, &session);
+}
+
 /// Lets the agent's machine reach the internet, or not, from its next start.
 #[tauri::command]
 pub(crate) fn chat_agent_machine_network(

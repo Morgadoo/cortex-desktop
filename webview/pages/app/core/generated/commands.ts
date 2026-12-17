@@ -25,6 +25,8 @@ export type Command =
   | 'chat_agent_machine_create'
   | 'chat_agent_machine_destroy'
   | 'chat_agent_machine_network'
+  | 'chat_agent_machine_screen'
+  | 'chat_agent_machine_screen_close'
   | 'chat_agent_machine_start'
   | 'chat_agent_machine_stop'
   | 'chat_agent_market'

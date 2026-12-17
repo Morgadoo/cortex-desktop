@@ -7,6 +7,7 @@
 //   webview/pages/             →  dist/scripts/    one bundle per entry below
 //   node_modules (mermaid, marp) → dist/vendor/    one self-contained classic script each, for the diagram frame
 //   pages/app/canvas/editor/     → dist/vendor/editor.js   Tiptap and the document editor, for the editor frame
+//   node_modules (noVNC)         → dist/vendor/novnc.js    one ES module, for the agent's live screen
 //
 // dist/ is gitignored and rebuilt every run, so it cannot drift from its sources. Only the
 // folders this script owns are cleared.
@@ -157,5 +158,27 @@ for (const name of Object.keys(vendorEntries)) {
   if (/(?<!@)\bimport\s*\(?\s*["'`]https?:|\bfrom\s*["'`]https?:/.test(code)) fail(`${name} imports from the network`)
   console.log(`build-webview: vendor/${name} ${(statSync(path).size / 1024).toFixed(0)} KiB`)
 }
+
+// noVNC, for the agent's live screen (R6.5). Its browser checks use a top-level `await`, which an
+// IIFE cannot hold, so it is one ES module that the app's own window imports from its own origin
+// when a panel first opens (never from a frame, so the CORS note above does not apply).
+const novnc = join(vendorDir, 'novnc.js')
+try {
+  await build({
+    stdin: { contents: "export { default as RFB } from '@novnc/novnc'", resolveDir: repoRoot, loader: 'js' },
+    outfile: novnc,
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    minify: true,
+    legalComments: 'eof',
+    logLevel: 'warning',
+  })
+} catch {
+  fail('esbuild failed on the noVNC bundle')
+}
+if (/(?<!@)\bimport\s*\(?\s*["'`]https?:|\bfrom\s*["'`]https?:/.test(readFileSync(novnc, 'utf8'))) fail('novnc.js imports from the network')
+console.log(`build-webview: vendor/novnc.js ${(statSync(novnc).size / 1024).toFixed(0)} KiB`)
 
 console.log(`build-webview: copied ${staticEntries.length} static entr${staticEntries.length === 1 ? 'y' : 'ies'} and wrote ${pairs.length} bundle(s) to ${outDir}`)

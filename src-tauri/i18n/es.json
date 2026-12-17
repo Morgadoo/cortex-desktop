@@ -3699,5 +3699,13 @@
  "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word.": "Para las voces en tiempo real de OpenAI. Déjalo vacío para leer con acento de Portugal cuando la interfaz está en portugués. Lo que escribas aquí sustituye ese acento; la voz siempre lee palabra por palabra.",
  "Speak calmly, with a Lisbon accent.": "Habla con calma, con acento de Lisboa.",
  "Voice instructions": "Instrucciones de la voz",
- "accent read aloud realtime voice style portugal brazil pronunciation tts": "acento leer en voz alta tiempo real voz estilo portugal brasil pronunciación tts"
+ "accent read aloud realtime voice style portugal brazil pronunciation tts": "acento leer en voz alta tiempo real voz estilo portugal brasil pronunciación tts",
+ "Agent’s screen": "Pantalla del agente",
+ "Could not show the screen.": "No se pudo mostrar la pantalla.",
+ "Hide screen": "Ocultar pantalla",
+ "Open the screen when the machine runs": "Abrir la pantalla cuando la máquina esté en marcha",
+ "Show screen": "Mostrar pantalla",
+ "Shows its screen as soon as you open this page. Off by default: the screen streams only when you ask.": "Muestra su pantalla en cuanto abres esta página. Desactivado por defecto: la pantalla solo se transmite cuando lo pides.",
+ "The screen stream ended.": "La transmisión de la pantalla terminó.",
+ "View only. Nothing you do here reaches the machine.": "Solo ver. Nada de lo que hagas aquí llega a la máquina."
 }

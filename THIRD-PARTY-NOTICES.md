@@ -57,3 +57,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## noVNC
+
+The agent's live screen (`webview/pages/app/pages/agent-screen.ts`) draws a machine's screen with [noVNC](https://github.com/novnc/noVNC) 1.7.0, bundled unmodified from the npm package `@novnc/novnc` into `vendor/novnc.js` by `scripts/build-webview.mjs`. noVNC's core library is under the Mozilla Public License 2.0; the copy of pako it includes is under the MIT licence. The source of the exact version used is at https://github.com/novnc/noVNC/tree/v1.7.0 and in the npm package. The MPL-2.0 text is at https://mozilla.org/MPL/2.0/.
+
+```
+noVNC is Copyright (C) 2022 The noVNC authors (./AUTHORS)
+
+The noVNC core library files are licensed under the MPL 2.0 (Mozilla
+Public License 2.0). This Source Code Form is subject to the terms of the
+Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed
+with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+vendor/pako: MIT License, Copyright (C) 2014-2016 by Vitaly Puzrin
+```

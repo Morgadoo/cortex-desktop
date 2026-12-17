@@ -114,6 +114,32 @@ pub struct MachineImage {
     building: AtomicBool,
 }
 
+/// A command that runs on, with its input and output held by the caller (the live screen's
+/// relay, R6.5). End it with [`Piped::end`]; dropping it kills the process.
+pub(crate) struct Piped {
+    pub input: Box<dyn tokio::io::AsyncWrite + Send + Unpin>,
+    pub output: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+    pub child: Option<tokio::process::Child>,
+}
+
+impl Piped {
+    /// Closes the command's input and gives it two seconds to end before it is killed. A
+    /// `podman exec` killed at once leaves its command running in the container (measured on
+    /// the R6.2 image); one whose input ends passes the end on, and the command stops.
+    pub(crate) async fn end(self) {
+        let Piped {
+            input,
+            output,
+            child,
+        } = self;
+        drop(input);
+        drop(output);
+        if let Some(mut child) = child {
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await;
+        }
+    }
+}
+
 /// Runs the container engine's commands (the arguments after `podman`).
 #[async_trait::async_trait]
 pub(crate) trait Runner: Send + Sync {
@@ -134,6 +160,13 @@ pub(crate) trait Runner: Send + Sync {
         args: &[OsString],
         line: &mut (dyn for<'l> FnMut(&'l str) + Send),
     ) -> bool;
+    /// Starts a command and hands back its input and output, its errors discarded.
+    async fn pipe(&self, args: &[OsString]) -> Result<Piped, ChatError> {
+        let _ = args;
+        Err(ChatError::Invalid(
+            "This engine cannot relay a stream.".into(),
+        ))
+    }
 }
 
 /// Podman, found as the workbench finds it.
@@ -220,6 +253,30 @@ impl Runner for Podman {
             line(&text);
         }
         child.wait().await.is_ok_and(|s| s.success())
+    }
+
+    async fn pipe(&self, args: &[OsString]) -> Result<Piped, ChatError> {
+        let Some(mut c) = crate::chat::workbench::podman() else {
+            return Err(ChatError::Invalid("Podman cannot be reached.".into()));
+        };
+        c.args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        let mut child = c
+            .spawn()
+            .map_err(|e| ChatError::Internal(format!("Podman did not start: {e}")))?;
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(ChatError::Internal(
+                "Podman's pipes were not opened.".into(),
+            ));
+        };
+        Ok(Piped {
+            input: Box::new(input),
+            output: Box::new(output),
+            child: Some(child),
+        })
     }
 }
 

@@ -1,7 +1,8 @@
 /**
  * The agent's machine on its page (R6.3): its state, the buttons that fit it (create, start,
- * stop, destroy), the image build's steps while it runs, and, under advanced options, whether
- * the machine may reach the internet. Podman is asked when the section is drawn and after each
+ * stop, destroy), the image build's steps while it runs, the live screen while it runs (R6.5,
+ * `agent-screen.ts`), and, under advanced options, whether the machine may reach the internet
+ * and whether its screen opens by itself. Podman is asked when the section is drawn and after each
  * action, never in the background.
  */
 import type { Agent, MachineImageEvent, MachineStart, MachineState } from '../core/generated/ipc';
@@ -10,10 +11,12 @@ import { confirmDialog, toast } from '../ui/overlay';
 import { button, switchInput } from '../ui/ui';
 import { call, invoke } from '../core/call';
 import { state } from '../core/state';
-import { showAdvanced } from '../core/prefs';
+import { agentScreenOpensByItself, showAdvanced } from '../core/prefs';
 import { interfaceLanguage } from '../core/i18n';
 import { listen } from '../../../shared/tauri';
 import { reloadAgents } from './agent-list';
+import { agentScreen } from './agent-screen';
+import { opensByItself, screenOffered } from './agent-screen-model';
 import { MACHINE_STATE, machineActions, machineNote, refusalText, stepLine, type MachineAction } from './agent-machine-model';
 
 const ACTION: Record<MachineAction, { label: string; icon: string; variant: 'primary' | 'secondary' | 'danger' }> = {
@@ -30,8 +33,10 @@ export function agentMachine(id: string): HTMLElement {
   const progress = h('p', { class: 'muted agent-machine-step', hidden: true });
   const actions = h('div', { class: 'agent-machine-actions' });
   const options = h('div', { class: 'agent-machine-options' });
-  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, options);
+  const screen = agentScreen(id, () => draw(current));
+  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.el, options);
   let busy = false;
+  let screenOpenedBefore = false;
 
   const agent = (): Agent | undefined => state.agents.find((a) => a.id === id);
 
@@ -42,12 +47,30 @@ export function agentMachine(id: string): HTMLElement {
     clear(badge, h('span', { class: `status-badge tone-${look.tone}` }, look.label));
     note.textContent = machineNote(now);
     progress.hidden = now.state !== 'building' || !progress.textContent;
-    clear(
-      actions,
-      machineActions(now).map((action) => button({ label: ACTION[action].label, icon: ACTION[action].icon, variant: ACTION[action].variant, size: 'sm', disabled: busy, onClick: () => void run(action) }))
-    );
+    // The live screen ends with the machine.
+    if (!screenOffered(now)) screen.close();
+    else if (opensByItself(now, agentScreenOpensByItself.get(), screenOpenedBefore)) openScreen();
+    const showScreen = screenOffered(now) && !screen.isOpen() ? button({ label: 'Show screen', icon: 'monitor', size: 'sm', onClick: openScreen }) : null;
+    clear(actions, [
+      ...machineActions(now).map((action) => button({ label: ACTION[action].label, icon: ACTION[action].icon, variant: ACTION[action].variant, size: 'sm', disabled: busy, onClick: () => void run(action) })),
+      ...(showScreen ? [showScreen] : []),
+    ]);
     drawOptions(now);
   };
+
+  function openScreen() {
+    screenOpenedBefore = true;
+    screen.open();
+  }
+
+  /** The screen's advanced option: whether it opens by itself while the machine runs. */
+  const screenOption = () =>
+    h(
+      'div',
+      { class: 'setting-row' },
+      h('div', {}, h('strong', {}, 'Open the screen when the machine runs'), h('small', { class: 'muted' }, 'Shows its screen as soon as you open this page. Off by default: the screen streams only when you ask.')),
+      switchInput(agentScreenOpensByItself.get(), (on) => agentScreenOpensByItself.set(on))
+    );
 
   /** The network switch: an advanced option, also shown while it is on so nobody misses it. */
   const drawOptions = (now: MachineState) => {
@@ -65,7 +88,11 @@ export function agentMachine(id: string): HTMLElement {
         })
         .catch(() => undefined);
     });
-    clear(options, h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Internet in its machine'), h('small', { class: 'muted' }, 'Pages it opens can then send what it types to any site. Off by default.')), toggle));
+    clear(
+      options,
+      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Internet in its machine'), h('small', { class: 'muted' }, 'Pages it opens can then send what it types to any site. Off by default.')), toggle),
+      showAdvanced.get() ? screenOption() : null
+    );
   };
 
   const refresh = async () => {
@@ -107,8 +134,10 @@ export function agentMachine(id: string): HTMLElement {
         if (started.outcome === 'refused') toast(refusalText(started.running, interfaceLanguage()), 'error');
         else result = started.state;
       } else if (action === 'stop') {
+        screen.close();
         result = await call<MachineState>('chat_agent_machine_stop', { id });
       } else {
+        screen.close();
         result = await call<MachineState>('chat_agent_machine_destroy', { id });
         toast('Machine destroyed.');
       }

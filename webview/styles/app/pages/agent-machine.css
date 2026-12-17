@@ -6,3 +6,9 @@
 .agent-machine-step { font-family: var(--font-mono); }
 .agent-machine-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .agent-machine-actions:empty, .agent-machine-options:empty { display: none; }
+/* The agent's live screen (pages/agent-screen.ts): the machine's 1280×800 screen, scaled to fit. */
+.agent-screen { display: flex; flex-direction: column; gap: var(--space-2); }
+.agent-screen[hidden] { display: none; }
+.agent-screen-head { display: flex; align-items: center; gap: var(--space-2); }
+.agent-screen-frame { aspect-ratio: 16 / 10; width: 100%; background: var(--bg-active); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.agent-screen-note { margin: 0; font-size: var(--fs-sm); }

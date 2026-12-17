@@ -5,10 +5,12 @@
 //! the agent workbench: [`detect`] looks (its socket, its command line, the host's command line
 //! from inside a Flatpak or toolbox), [`parse`] reads what they print, and [`status`] turns that
 //! into one state and one next step. [`task_shell`] builds the isolated command line a code
-//! task's shell commands run with (R6.9). Machines themselves come with R6.2 and after.
+//! task's shell commands run with (R6.9), and [`rfb`] holds the rules of the agent's live screen
+//! (R6.5): who may open it and which viewer bytes may reach the machine.
 
 pub mod detect;
 pub mod parse;
+pub mod rfb;
 pub mod status;
 pub mod task_shell;
 

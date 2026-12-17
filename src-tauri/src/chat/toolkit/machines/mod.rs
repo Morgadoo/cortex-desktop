@@ -1,11 +1,13 @@
 //! The agents' machines (roadmap R6, report 07 §6.9): a container per agent with a screen the
 //! agent drives and the person watches. Finding the engine is `cortex_machines`'s; this folder is
-//! the part that runs it: the machines' image ([`image`]), their life cycle ([`lifecycle`]) and
-//! the screen an agent drives inside its machine ([`screen`]).
+//! the part that runs it: the machines' image ([`image`]), their life cycle ([`lifecycle`]), the
+//! screen an agent drives inside its machine ([`screen`]) and the live view of that screen the
+//! person watches ([`stream`]).
 
 pub mod image;
 pub mod lifecycle;
 pub mod screen;
+pub mod stream;
 
 use std::collections::HashSet;
 
@@ -57,6 +59,8 @@ pub enum MachineStart {
 pub struct Machines {
     changing: tokio::sync::Mutex<()>,
     building: std::sync::Mutex<HashSet<String>>,
+    /// The live screens open now (R6.5).
+    streams: stream::Streams,
 }
 
 impl Machines {
