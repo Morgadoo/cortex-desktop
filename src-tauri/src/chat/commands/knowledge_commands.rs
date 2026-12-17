@@ -6,7 +6,7 @@ use crate::chat::project_notebook::stored as notebook;
 
 /// What the assistant made for itself and how it is used: the artifact registry.
 #[tauri::command]
-pub fn chat_artifacts(app: AppHandle) -> Result<Vec<ScoredArtifact>, String> {
+pub(crate) fn chat_artifacts(app: AppHandle) -> Result<Vec<ScoredArtifact>, String> {
     let now = chrono::Utc::now();
     Ok(crate::chat::traces::artifacts(&config_dir(&app)?, None)
         .into_iter()
@@ -19,13 +19,13 @@ pub fn chat_artifacts(app: AppHandle) -> Result<Vec<ScoredArtifact>, String> {
 
 /// Takes back the network and file access of a tool the assistant wrote.
 #[tauri::command]
-pub fn chat_revoke_tool(app: AppHandle, name: String) -> Result<(), String> {
+pub(crate) fn chat_revoke_tool(app: AppHandle, name: String) -> Result<(), String> {
     crate::chat::script_tools::revoke(&config_dir(&app)?, &name).map_err(String::from)
 }
 
 /// What changed from one saved version of an item to the next (or to `current`).
 #[tauri::command]
-pub fn chat_version_diff(
+pub(crate) fn chat_version_diff(
     app: AppHandle,
     kind: String,
     id: String,
@@ -39,7 +39,7 @@ pub fn chat_version_diff(
 /// Brings back an earlier version of a memory list, knowledge pages, instructions, a notebook,
 /// an agent, a workflow or a tool; the version it replaces is kept.
 #[tauri::command]
-pub fn chat_restore_version(
+pub(crate) fn chat_restore_version(
     app: AppHandle,
     kind: String,
     id: String,
@@ -50,12 +50,12 @@ pub fn chat_restore_version(
 
 /// The user's eval suites and their cases: the user owns them; no tool writes them.
 #[tauri::command]
-pub fn chat_eval_suites(app: AppHandle) -> Result<Vec<crate::chat::evals::SuiteView>, String> {
+pub(crate) fn chat_eval_suites(app: AppHandle) -> Result<Vec<crate::chat::evals::SuiteView>, String> {
     Ok(crate::chat::evals::suite_views(&config_dir(&app)?))
 }
 
 #[tauri::command]
-pub fn chat_save_eval_case(
+pub(crate) fn chat_save_eval_case(
     app: AppHandle,
     suite: String,
     case: crate::chat::evals::Case,
@@ -66,7 +66,7 @@ pub fn chat_save_eval_case(
 }
 
 #[tauri::command]
-pub fn chat_delete_eval_case(
+pub(crate) fn chat_delete_eval_case(
     app: AppHandle,
     suite: String,
     id: String,
@@ -78,7 +78,7 @@ pub fn chat_delete_eval_case(
 
 /// Marks an artifact critical, so the lifecycle never retires it, however rarely it is used.
 #[tauri::command]
-pub fn chat_set_artifact_critical(
+pub(crate) fn chat_set_artifact_critical(
     app: AppHandle,
     kind: String,
     id: String,
@@ -93,12 +93,12 @@ pub fn chat_set_artifact_critical(
 }
 
 #[tauri::command]
-pub fn chat_knowledge_pages(app: AppHandle) -> Result<Vec<crate::chat::knowledge::Page>, String> {
+pub(crate) fn chat_knowledge_pages(app: AppHandle) -> Result<Vec<crate::chat::knowledge::Page>, String> {
     Ok(crate::chat::knowledge::load(&config_dir(&app)?))
 }
 
 #[tauri::command]
-pub fn chat_save_knowledge_page(
+pub(crate) fn chat_save_knowledge_page(
     app: AppHandle,
     id: Option<String>,
     title: String,
@@ -110,7 +110,7 @@ pub fn chat_save_knowledge_page(
 }
 
 #[tauri::command]
-pub fn chat_delete_knowledge_page(
+pub(crate) fn chat_delete_knowledge_page(
     app: AppHandle,
     id: String,
 ) -> Result<Vec<crate::chat::knowledge::Page>, String> {
@@ -119,7 +119,7 @@ pub fn chat_delete_knowledge_page(
 
 /// The skill catalogues' skills (Anthropic's, and any added).
 #[tauri::command]
-pub async fn chat_skill_catalog(
+pub(crate) async fn chat_skill_catalog(
     app: AppHandle,
     refresh: Option<bool>,
 ) -> Result<serde_json::Value, String> {
@@ -129,20 +129,20 @@ pub async fn chat_skill_catalog(
 }
 
 #[tauri::command]
-pub async fn chat_add_skill_catalog(app: AppHandle, repo: String) -> Result<(), String> {
+pub(crate) async fn chat_add_skill_catalog(app: AppHandle, repo: String) -> Result<(), String> {
     crate::chat::skill_catalog::add_catalog(&config_dir(&app)?, &repo)
         .await
         .map_err(String::from)
 }
 
 #[tauri::command]
-pub fn chat_delete_skill_catalog(app: AppHandle, repo: String) -> Result<(), String> {
+pub(crate) fn chat_delete_skill_catalog(app: AppHandle, repo: String) -> Result<(), String> {
     crate::chat::skill_catalog::remove_catalog(&config_dir(&app)?, &repo).map_err(String::from)
 }
 
 /// Adds a catalogue skill; says how many of its files came along.
 #[tauri::command]
-pub async fn chat_install_catalog_skill(
+pub(crate) async fn chat_install_catalog_skill(
     app: AppHandle,
     catalog: String,
     branch: String,
@@ -155,7 +155,7 @@ pub async fn chat_install_catalog_skill(
 
 /// Shows another answer to the last prompt.
 #[tauri::command]
-pub fn chat_select_version(
+pub(crate) fn chat_select_version(
     app: AppHandle,
     state: State<'_, ChatState>,
     id: String,
@@ -172,12 +172,12 @@ pub fn chat_select_version(
 }
 
 #[tauri::command]
-pub fn chat_list_projects(app: AppHandle) -> Result<Vec<Project>, String> {
+pub(crate) fn chat_list_projects(app: AppHandle) -> Result<Vec<Project>, String> {
     Ok(store::load_projects(&config_dir(&app)?))
 }
 
 #[tauri::command]
-pub fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project>, String> {
+pub(crate) fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project>, String> {
     if !store::valid_id(&project.id) || project.name.trim().is_empty() {
         return Err("A project needs a name.".into());
     }
@@ -195,7 +195,7 @@ pub fn chat_save_project(app: AppHandle, project: Project) -> Result<Vec<Project
 /// Deletes a project; its conversations stay, outside any project, and so do the files of its
 /// plain-text copy (R4.6), which is turned off.
 #[tauri::command]
-pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, String> {
+pub(crate) fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, String> {
     let dir = config_dir(&app)?;
     let mut projects = store::load_projects(&dir);
     projects.retain(|p| p.id != id);
@@ -217,25 +217,25 @@ pub fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Project>, S
 }
 
 #[tauri::command]
-pub fn chat_get_instructions(app: AppHandle) -> Result<Instructions, String> {
+pub(crate) fn chat_get_instructions(app: AppHandle) -> Result<Instructions, String> {
     Ok(store::load_instructions(&config_dir(&app)?))
 }
 
 #[tauri::command]
-pub fn chat_save_instructions(app: AppHandle, instructions: Instructions) -> Result<(), String> {
+pub(crate) fn chat_save_instructions(app: AppHandle, instructions: Instructions) -> Result<(), String> {
     store::save_instructions(&config_dir(&app)?, &instructions).map_err(String::from)
 }
 
 /// Every version's answer at a branch point, to compare them.
 #[tauri::command]
-pub fn chat_version_texts(app: AppHandle, id: String, from: usize) -> Result<Vec<String>, String> {
+pub(crate) fn chat_version_texts(app: AppHandle, id: String, from: usize) -> Result<Vec<String>, String> {
     store::version_texts(&store::load_conversation(&config_dir(&app)?, &id)?, from)
         .map_err(String::from)
 }
 
 /// A sample reply under unsaved instructions, for the instructions dialog's preview.
 #[tauri::command]
-pub async fn chat_preview_instructions(
+pub(crate) async fn chat_preview_instructions(
     app: AppHandle,
     instructions: Instructions,
     model: String,
@@ -261,12 +261,12 @@ pub async fn chat_preview_instructions(
 }
 
 #[tauri::command]
-pub fn chat_get_memories(app: AppHandle) -> Result<crate::chat::memory::Memories, String> {
+pub(crate) fn chat_get_memories(app: AppHandle) -> Result<crate::chat::memory::Memories, String> {
     Ok(crate::chat::memory::load(&config_dir(&app)?))
 }
 
 #[tauri::command]
-pub fn chat_add_memory(
+pub(crate) fn chat_add_memory(
     app: AppHandle,
     text: String,
     project_id: Option<String>,
@@ -279,7 +279,7 @@ pub fn chat_add_memory(
 }
 
 #[tauri::command]
-pub fn chat_set_memory(
+pub(crate) fn chat_set_memory(
     app: AppHandle,
     id: String,
     text: String,
@@ -305,7 +305,7 @@ pub fn chat_set_memory(
 
 /// Files a memory: its category, importance (1–3) and whether the user confirmed it.
 #[tauri::command]
-pub fn chat_file_memory(
+pub(crate) fn chat_file_memory(
     app: AppHandle,
     id: String,
     category: String,
@@ -334,7 +334,7 @@ pub fn chat_file_memory(
 }
 
 #[tauri::command]
-pub fn chat_delete_memory(
+pub(crate) fn chat_delete_memory(
     app: AppHandle,
     id: Option<String>,
 ) -> Result<crate::chat::memory::Memories, String> {
@@ -352,7 +352,7 @@ pub fn chat_delete_memory(
 
 /// Whether the assistant may save and change memories and knowledge pages (Onyx's "update").
 #[tauri::command]
-pub fn chat_set_memory_update(
+pub(crate) fn chat_set_memory_update(
     app: AppHandle,
     update: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
@@ -364,7 +364,7 @@ pub fn chat_set_memory_update(
 }
 
 #[tauri::command]
-pub fn chat_set_memory_enabled(
+pub(crate) fn chat_set_memory_enabled(
     app: AppHandle,
     enabled: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
@@ -376,12 +376,12 @@ pub fn chat_set_memory_enabled(
 }
 
 #[tauri::command]
-pub fn chat_list_skills(app: AppHandle) -> Result<Vec<crate::chat::skills::Skill>, String> {
+pub(crate) fn chat_list_skills(app: AppHandle) -> Result<Vec<crate::chat::skills::Skill>, String> {
     Ok(crate::chat::skills::list(&config_dir(&app)?))
 }
 
 #[tauri::command]
-pub fn chat_save_skill(
+pub(crate) fn chat_save_skill(
     app: AppHandle,
     name: String,
     description: String,
@@ -394,7 +394,7 @@ pub fn chat_save_skill(
 
 /// Where skill `name` came from, for its editor (R8.25); `None` when it has no artifact yet.
 #[tauri::command]
-pub fn chat_skill_origin(
+pub(crate) fn chat_skill_origin(
     app: AppHandle,
     name: String,
 ) -> Result<Option<crate::chat::skill_manifest::SkillOrigin>, String> {
@@ -405,7 +405,7 @@ pub fn chat_skill_origin(
 }
 
 #[tauri::command]
-pub fn chat_delete_skill(
+pub(crate) fn chat_delete_skill(
     app: AppHandle,
     name: String,
 ) -> Result<Vec<crate::chat::skills::Skill>, String> {
@@ -415,7 +415,7 @@ pub fn chat_delete_skill(
 }
 
 #[tauri::command]
-pub fn chat_set_skill_enabled(
+pub(crate) fn chat_set_skill_enabled(
     app: AppHandle,
     name: String,
     enabled: bool,
@@ -427,7 +427,7 @@ pub fn chat_set_skill_enabled(
 
 /// Imports a `SKILL.md` the user picks; returns the skill's name, or `None` when cancelled.
 #[tauri::command]
-pub async fn chat_import_skill(app: AppHandle) -> Result<Option<String>, String> {
+pub(crate) async fn chat_import_skill(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let Some(path) = crate::support::dialogs::pick_file(
         app.dialog()
@@ -447,7 +447,7 @@ pub async fn chat_import_skill(app: AppHandle) -> Result<Option<String>, String>
 
 /// Adds files the user picks to a skill's folder (under `folder`, when given); returns the skills.
 #[tauri::command]
-pub async fn chat_skill_add_files(
+pub(crate) async fn chat_skill_add_files(
     app: AppHandle,
     name: String,
     folder: Option<String>,
@@ -481,13 +481,13 @@ pub async fn chat_skill_add_files(
 
 /// A skill's supporting file, as text.
 #[tauri::command]
-pub fn chat_skill_read_file(app: AppHandle, name: String, path: String) -> Result<String, String> {
+pub(crate) fn chat_skill_read_file(app: AppHandle, name: String, path: String) -> Result<String, String> {
     crate::chat::skills::read_file(&config_dir(&app)?, &name, &path).map_err(String::from)
 }
 
 /// Writes a text file into a skill's folder (a new file, or an edit).
 #[tauri::command]
-pub fn chat_skill_write_file(
+pub(crate) fn chat_skill_write_file(
     app: AppHandle,
     name: String,
     path: String,
@@ -499,7 +499,7 @@ pub fn chat_skill_write_file(
 }
 
 #[tauri::command]
-pub fn chat_skill_remove_file(
+pub(crate) fn chat_skill_remove_file(
     app: AppHandle,
     name: String,
     path: String,
@@ -511,7 +511,7 @@ pub fn chat_skill_remove_file(
 
 /// Imports a skill from a link (a GitHub folder or a SKILL.md); returns its name.
 #[tauri::command]
-pub async fn chat_import_skill_url(app: AppHandle, url: String) -> Result<String, String> {
+pub(crate) async fn chat_import_skill_url(app: AppHandle, url: String) -> Result<String, String> {
     crate::chat::skills::import_from_link(&config_dir(&app)?, &url)
         .await
         .map_err(String::from)
@@ -519,7 +519,7 @@ pub async fn chat_import_skill_url(app: AppHandle, url: String) -> Result<String
 
 /// The learning switches (weekly knowledge review, skills from work); `change` sets them.
 #[tauri::command]
-pub fn chat_learning(
+pub(crate) fn chat_learning(
     app: AppHandle,
     change: Option<crate::chat::learning::Learning>,
 ) -> Result<crate::chat::learning::Learning, String> {
@@ -533,7 +533,7 @@ pub fn chat_learning(
 
 /// Earlier versions of an agent, workflow or tool, newest first.
 #[tauri::command]
-pub fn chat_versions(
+pub(crate) fn chat_versions(
     app: AppHandle,
     kind: String,
     id: String,
@@ -544,7 +544,7 @@ pub fn chat_versions(
 /// The plugins of a Claude plugin marketplace on GitHub, to choose from; `None` when the link is
 /// a plugin rather than a marketplace.
 #[tauri::command]
-pub async fn chat_plugin_marketplace(
+pub(crate) async fn chat_plugin_marketplace(
     link: String,
 ) -> Result<Option<Vec<crate::chat::plugins::MarketEntry>>, String> {
     crate::chat::plugins::read_market(&link)
@@ -555,7 +555,7 @@ pub async fn chat_plugin_marketplace(
 /// Imports Claude plugins (or a marketplace of them) from a GitHub link, or from a folder the
 /// user picks when no link is given: their skills, commands, agents and tool servers.
 #[tauri::command]
-pub async fn chat_import_plugin(
+pub(crate) async fn chat_import_plugin(
     app: AppHandle,
     link: Option<String>,
 ) -> Result<Option<crate::chat::plugins::Imported>, String> {
@@ -646,7 +646,7 @@ pub async fn chat_import_plugin(
 }
 
 #[tauri::command]
-pub fn chat_skill_history(
+pub(crate) fn chat_skill_history(
     app: AppHandle,
     name: String,
 ) -> Result<Vec<crate::chat::skills::Version>, String> {
@@ -654,7 +654,7 @@ pub fn chat_skill_history(
 }
 
 #[tauri::command]
-pub fn chat_restore_skill(
+pub(crate) fn chat_restore_skill(
     app: AppHandle,
     name: String,
     version: String,
@@ -666,7 +666,7 @@ pub fn chat_restore_skill(
 
 /// Vibe's "Sensitive data" switch for knowledge.
 #[tauri::command]
-pub fn chat_set_keep_sensitive_out(
+pub(crate) fn chat_set_keep_sensitive_out(
     app: AppHandle,
     on: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
@@ -679,7 +679,7 @@ pub fn chat_set_keep_sensitive_out(
 
 /// Turns the finished recording into a skill draft for review; the screenshots are dropped then.
 #[tauri::command]
-pub async fn chat_record_draft(
+pub(crate) async fn chat_record_draft(
     app: AppHandle,
     recorder: tauri::State<'_, crate::chat::recorder::Recorder>,
     model: String,
