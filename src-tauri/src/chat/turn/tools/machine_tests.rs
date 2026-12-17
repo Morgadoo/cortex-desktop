@@ -112,6 +112,13 @@ async fn submitting_or_paying_inside_the_machine_asks_or_is_refused() {
             }
         }
     }
+    // Found in the real run: the model wrote its intent in Portuguese. Marked irreversible, it
+    // still asks.
+    let host = TestHost::new();
+    let marked = json!({ "action": "click", "x": 1, "y": 2, "intent": "submeter o formulário", "irreversible": true });
+    let out = call(&host, marked, ApprovalMode::Ask, &machine()).await;
+    assert_eq!(host.approvals.lock().unwrap().len(), 1);
+    assert!(out.text.contains("declined"), "{}", out.text);
     // Approved, it runs inside the machine.
     let host = TestHost::new();
     *host.answer.lock().unwrap() = ApprovalDecision::Once;

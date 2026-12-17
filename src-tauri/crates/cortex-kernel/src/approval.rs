@@ -214,10 +214,14 @@ const SUBMITS: &[&str] = &["submit", "order"];
 /// The machine action that starts the machine itself; it needs no stated intent.
 const START_MACHINE: &str = "start_machine";
 
-/// Whether a screen action inside a machine sends, submits or pays, by the words of the
-/// `intent` the model gave for it (R5.9's [`sends_or_pays`] lists, plus [`SUBMITS`]). The
+/// Whether a screen action inside a machine sends, submits or pays: the model marked it
+/// `irreversible` (in any language), or the words of the `intent` it gave say so (R5.9's
+/// [`sends_or_pays`] lists, plus [`SUBMITS`]; the tool asks for the intent in English). The
 /// model may have read an injected page: this only adds cards, it never removes one.
 pub fn machine_outbound(input: &Value) -> Option<Outbound> {
+    if input.get("irreversible").and_then(Value::as_bool) == Some(true) {
+        return Some(Outbound::Sends);
+    }
     let intent = input.get("intent").and_then(Value::as_str)?.to_lowercase();
     let words: Vec<&str> = intent
         .split(|c: char| !c.is_alphanumeric())
@@ -592,6 +596,12 @@ mod tests {
             Some(Outbound::Sends)
         );
         assert_eq!(machine_outbound(&click), None);
+        // Marked irreversible, whatever language the intent is in.
+        let marked = serde_json::json!({ "action": "click", "intent": "submeter o formulário", "irreversible": true });
+        assert_eq!(machine_outbound(&marked), Some(Outbound::Sends));
+        for mode in MODES {
+            assert!(inside(&marked, mode), "{mode:?}");
+        }
         assert_eq!(machine_outbound(&act("type", "type the postal code")), None);
         assert_eq!(
             machine_outbound(&act("click", "submitting it")),

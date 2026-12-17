@@ -319,11 +319,10 @@ pub(super) fn tools_for_turn(
     if !conversation.temporary {
         offered.push(crate::chat::proposals::definition());
     }
-    // An agent with a machine uses its machine's screen (R6.4), whether or not computer use on
-    // the person's screen is on; everyone else gets the person's screen only when it is on.
-    if agent.is_some_and(|a| a.machine.is_some()) {
-        offered.push(crate::chat::machines::screen::definition());
-    } else if state.computer().enabled {
+    // An agent with a machine gets the machine's screen below; no one else gets the person's
+    // screen unless computer use is on.
+    let has_machine = agent.is_some_and(|a| a.machine.is_some());
+    if state.computer().enabled && !has_machine {
         offered.push(crate::chat::computer::definition());
     }
     if conversation.project_id.is_some() {
@@ -332,6 +331,11 @@ pub(super) fn tools_for_turn(
     }
     if let Some(agent) = agent {
         offered.retain(|t| t.name == ASK_USER || agents::allows(agent, &t.name));
+    }
+    // Giving an agent a machine is giving it the machine's screen (R6.4): its tool list, written
+    // before it had one, does not take it away. The composer's Tools menu still can.
+    if has_machine {
+        offered.push(crate::chat::machines::screen::definition());
     }
     // The composer's Tools menu: what the user turned off for this chat.
     if !request.tools_off.is_empty() {
