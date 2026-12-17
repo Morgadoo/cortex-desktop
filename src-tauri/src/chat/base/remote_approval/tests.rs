@@ -257,6 +257,19 @@ fn a_card_never_holds_the_arguments_and_a_confidential_chat_holds_nothing() {
     assert!(!format!("{open:?}").contains("SECRET"));
     assert!(!format!("{open:?}").contains("notes.txt"));
 
+    // A key pasted into the first message, which titles the chat until a title is made.
+    chat.title = "Use sk-ant-api03-SECRETSECRETSECRET to call it".into();
+    crate::chat::store::save_conversation(dir.path(), &chat).unwrap();
+    let pasted = Card::of(
+        Some(dir.path()),
+        "approval-1",
+        &tool("write_file"),
+        &input,
+        &why,
+        Some("c1"),
+    );
+    assert!(!pasted.task.unwrap().contains("SECRET"));
+
     chat.confidential = true;
     crate::chat::store::save_conversation(dir.path(), &chat).unwrap();
     let closed = Card::of(

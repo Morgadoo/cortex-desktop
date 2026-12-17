@@ -55,7 +55,8 @@ impl Card {
         let confidential = chat.as_ref().is_some_and(|c| c.confidential);
         let task = chat
             .filter(|c| !c.confidential && !c.title.trim().is_empty())
-            .map(|c| clip(c.title.trim()));
+            // A first message (the title until one is made) may hold a pasted key.
+            .map(|c| clip(&cortex_kernel::privacy::mask_secrets(c.title.trim()).0));
         let action = if confidential {
             String::new()
         } else {

@@ -33,7 +33,7 @@ The other side follows: a decision from Telegram emits `tool:approval_resolved` 
 
 ### D5. What the message says
 
-Only: the agent's name (or "The assistant"), the task (the chat's title, clipped to 80 characters), and the tool (`tool_name (connector)`). Never the arguments, the result or the reason's free text. Sent as plain text (no `parse_mode`), so a title cannot inject markup. When the chat is marked confidential (R5.10: it already let confidential or restricted content through; the flag is saved before tool calls run) or Privado is on, the message is only "{agent} needs your approval. Open the app." with no buttons: nothing about the work leaves the computer.
+Only: the agent's name (or "The assistant"), the task (the chat's title, passed through the secret-shape mask, since the first message titles a chat until a title is made, and clipped to 80 characters), and the tool (`tool_name (connector)`). Never the arguments, the result or the reason's free text. Sent as plain text (no `parse_mode`), so a title cannot inject markup. When the chat is marked confidential (R5.10: it already let confidential or restricted content through; the flag is saved before tool calls run) or Privado is on, the message is only "{agent} needs your approval. Open the app." with no buttons: nothing about the work leaves the computer.
 
 ### D6. Audit
 
@@ -49,7 +49,7 @@ Scheduled runs today never wait: `Unattended` refuses a call that would ask, `Au
 
 ## Security review
 
-Done as `/security-review` on the branch diff. Findings and answers:
+Done on the branch diff (`git diff master...`), the equivalent of `/security-review`: trust boundaries (Telegram's callbacks, the message leaving the computer), authentication of answers, races, leaks to Telegram and to the logs. Findings and answers:
 
 - **Spoofed or replayed answers.** Only callbacks from Telegram's API reach the loop (Cortex polls with its own bot token). A callback must come from a paired user in its own chat and carry a live 128-bit token bound to that chat and request; tokens are single use and dropped when the card settles. Tests cover a forged token, a replay, another chat and a non-paired user.
 - **Escalation through the phone.** Irreversible and always-ask calls are not approvable from Telegram by default (D4); "Always allow" is never offered there. A stolen phone with an unlocked Telegram can approve routine calls only while a card waits, the same reach as the existing "Allow changes" switch.
@@ -57,6 +57,12 @@ Done as `/security-review` on the branch diff. Findings and answers:
 - **Races.** First decision wins by `PendingApprovals`' lock (D3); a double press gets "no longer waiting".
 - **Denial of service.** A flood of callbacks costs a hash lookup each; nothing is written to disk for refused ones.
 - **Network.** Only Telegram, which the person set up; nothing is sent while the setting is off.
+- **Secrets in the title.** Found in review: before a title is made, a chat's title is its first message, which may hold a pasted key. The task line goes through the secret-shape mask (test: a pasted `sk-ant-…` key never reaches the card).
+- **Verified in the app** (own Xvfb, fresh HOME, mock keyring, fake Bot API): a forged token and another chat's press were refused, Approve from the fake messenger let the run continue (the file was written), the replayed press was refused, the message was edited to "✅ Aprovado aqui."; a second card approved in the app edited its message to "✅ Aprovado na app." and the late Refuse was refused; the activity log showed "Pelo Telegram" on the first approval only and the chain verified; the app log never held the bot token.
+
+## Real check
+
+No Telegram bot is configured in the owner's environment, so the check used a fake Bot API (`CORTEX_TELEGRAM_API`) and no real person was messaged. Results are in the security review above.
 
 ## Risks / Trade-offs
 
