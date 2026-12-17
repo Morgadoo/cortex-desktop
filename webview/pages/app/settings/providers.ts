@@ -14,6 +14,7 @@ import { toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { card } from '../ui/ui';
 import { embeddingCard, extractionCard, localModelsCard, mediaCard } from './models';
+import { localDeviceCard, thisComputerCard } from './this-computer';
 import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
@@ -273,7 +274,9 @@ async function providersCard(ctx: CardContext): Promise<Drawn> {
 /** The cards of this module and of `models.ts`, by the schema's setting id (see `cards.ts`). */
 export const providerCards = {
   'providers-and-api-keys': providersCard,
-  'built-in-models': localModelsCard,
+  // "Este computador consegue correr" first: what the models below can do here (R5.3).
+  'built-in-models': async () => [await thisComputerCard(), await localModelsCard()],
+  'device-for-local-models': localDeviceCard,
   'model-profiles': async (ctx) => profilesCard(await ctx.once('providers', () => api.providers())),
   // The models that step in for another: the backup, the reviewer and Auto's pair.
   'backup-model': async () => [await backupModelCard(), await reviewModelCard(), await autoModelCard()],

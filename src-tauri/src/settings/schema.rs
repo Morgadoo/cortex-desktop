@@ -312,7 +312,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Basic,
         "Built-in models",
-        "local offline download qwen llama whisper on device runtime",
+        "local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test",
         Group,
     ),
     setting(
@@ -337,6 +337,15 @@ const SETTINGS: &[SettingDef] = &[
         Advanced,
         "Model profiles",
         "fast balanced smart private profile tier gateway local model map",
+        Group,
+    ),
+    // R5.3: where the built-in models run; "Automático" unless chosen here.
+    setting(
+        "device-for-local-models",
+        Some(Model),
+        Advanced,
+        "Device for local models",
+        "device gpu graphics card vram cuda vulkan metal processor cpu automatic hardware",
         Group,
     ),
     setting(
