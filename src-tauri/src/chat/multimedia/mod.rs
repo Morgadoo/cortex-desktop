@@ -10,6 +10,7 @@ pub mod hex;
 pub mod media;
 pub mod realtime_speech;
 pub mod recorder;
+pub mod successors;
 pub mod video;
 #[cfg(feature = "media-extra")]
 pub mod videogen;

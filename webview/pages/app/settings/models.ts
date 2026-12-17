@@ -448,8 +448,8 @@ export async function localModelsCard(): Promise<HTMLElement> {
 export async function mediaCard(): Promise<HTMLElement> {
   const media = await invoke<MediaModels>('chat_media_models');
   const withVideo = hasFeature('media-extra');
-  const image = h('input', { class: 'input', value: media.imageModel ?? '', placeholder: 'xai/grok-imagine-image, openai/gpt-image-1' });
-  const speech = h('input', { class: 'input', value: media.speechModel ?? '', placeholder: 'openai/gpt-4o-mini-transcribe, groq/whisper-large-v3-turbo' });
+  const image = h('input', { class: 'input', value: media.imageModel ?? '', placeholder: 'xai/grok-imagine-image, openai/gpt-image-2.6-flare' });
+  const speech = h('input', { class: 'input', value: media.speechModel ?? '', placeholder: 'openai/gpt-transcribe, groq/whisper-large-v3-turbo' });
   const voice = h('input', { class: 'input', value: media.voiceModel ?? '', placeholder: 'xai/grok-tts, openai/gpt-realtime-2.1-mini' });
   const server = h('input', { class: 'input', value: media.imageServer ?? '', placeholder: 'http://127.0.0.1:7860' });
   const video = h('input', { class: 'input', value: media.videoModel ?? '', placeholder: 'xai/grok-imagine-video' });
