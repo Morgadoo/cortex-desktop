@@ -11,9 +11,12 @@ use crate::chat::page_reads;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
+use cortex_kernel::approval::Level;
 pub use cortex_kernel::approval::{
     auto_check_prompt, auto_check_verdict, needs_approval, reads_only, risk, ApprovalMode,
 };
+
+use super::approval_risk;
 
 /// The ways a command can name the app's data folder: as it is, from `~` and from `$HOME`.
 pub(in crate::chat::turn) fn protected_places(config_dir: &std::path::Path) -> Vec<String> {
@@ -30,18 +33,33 @@ pub(in crate::chat::turn) fn protected_places(config_dir: &std::path::Path) -> V
     out
 }
 
-/// [`risk`], and the kernel's guardrail: a change that names the app's own data (where its
-/// evaluations, permissions and audit log live) is never made without the user.
+/// [`risk`], and what asks in every mode beyond it ([`always_asks`]).
 pub(in crate::chat::turn) fn risk_here(
     config_dir: Option<&std::path::Path>,
     tool: &ChatTool,
     input: &Value,
 ) -> Option<&'static str> {
-    risk(tool, input).or_else(|| {
-        config_dir
-            .filter(|d| cortex_kernel::approval::names_protected(tool, input, &protected_places(d)))
-            .map(|_| cortex_kernel::approval::PROTECTED)
-    })
+    risk(tool, input).or_else(|| always_asks(config_dir, tool, input))
+}
+
+/// Why a call asks in every mode, beyond the kernel's [`risk`]: it names the app's own data
+/// (where its evaluations, permissions and audit log live), which is never changed without the
+/// user; or it sends a message or pays, and the user turned on "always ask" for those
+/// (`settings::always_ask_to_send`, off by default).
+fn always_asks(
+    config_dir: Option<&std::path::Path>,
+    tool: &ChatTool,
+    input: &Value,
+) -> Option<&'static str> {
+    let dir = config_dir?;
+    if cortex_kernel::approval::names_protected(tool, input, &protected_places(dir)) {
+        return Some(cortex_kernel::approval::PROTECTED);
+    }
+    if tool.read_only || tool.connector_id.is_none() {
+        return None;
+    }
+    let outbound = cortex_kernel::approval::sends_or_pays(&tool.tool_name)?;
+    crate::settings::always_ask_to_send(dir).then(|| outbound.why())
 }
 pub use cortex_kernel::tool::{
     normalize_schema, safe_name, value_text, ChatTool, Outcome, ASK_USER,
@@ -112,8 +130,6 @@ pub(in crate::chat::turn) fn available(
     tools
 }
 
-pub(crate) use crate::chat::approval::request_approval_because;
-
 /// Tools that are not registry connectors but run behind the registry's gate: the user's own
 /// tools, computer use, and OpenAPI tool servers.
 fn is_external(connector_id: &str) -> bool {
@@ -121,6 +137,35 @@ fn is_external(connector_id: &str) -> bool {
         || connector_id == crate::chat::script_tools::CONNECTOR
         || connector_id == crate::chat::computer::CONNECTOR
         || connector_id.starts_with(crate::chat::openapi::PREFIX)
+}
+
+/// How the registry's gate sees an [external](is_external) tool.
+fn external_definition(tool: &ChatTool, input: &Value) -> ToolDefinition {
+    ToolDefinition {
+        name: tool.tool_name.clone(),
+        description: tool.description.clone(),
+        input_schema: tool.parameters.clone(),
+        read_only: Some(tool.read_only || reads_only(tool, input)),
+        ..ToolDefinition::default()
+    }
+}
+
+/// What the untrusted-content gate would ask about a call, for the card the approval mode shows.
+fn untrusted_reason(
+    host: &dyn Host,
+    tool: &ChatTool,
+    input: &Value,
+    context: &CallContext<'_>,
+) -> Option<cortex_tools::exposure::ApprovalReason> {
+    let connector_id = tool.connector_id.as_deref()?;
+    let external = is_external(connector_id).then(|| external_definition(tool, input));
+    host.registry().untrusted_reason(
+        connector_id,
+        &tool.tool_name,
+        external.as_ref(),
+        input,
+        context,
+    )
 }
 
 /// Runs an [external](is_external) tool through the registry's per-tool policy and
@@ -135,13 +180,7 @@ async fn execute_external(
 ) -> Outcome {
     let connector_id = tool.connector_id.as_deref().unwrap_or_default();
     let conversation_id = context.conversation.unwrap_or_default();
-    let definition = ToolDefinition {
-        name: tool.tool_name.clone(),
-        description: tool.description.clone(),
-        input_schema: tool.parameters.clone(),
-        read_only: Some(tool.read_only || reads_only(tool, &input)),
-        ..ToolDefinition::default()
-    };
+    let definition = external_definition(tool, &input);
     let config_dir = host.config_dir().ok();
     let screens = host.chat_state().part::<crate::chat::computer::Screens>();
     let bench = host.chat_state().part::<crate::chat::workbench::Bench>();
@@ -198,12 +237,44 @@ async fn execute_external(
 }
 
 /// Runs a connector tool call. `ask_user` is the engine's, not this function's. A page the
-/// `browser` connector read is recorded for `reads` (none in a temporary chat).
+/// `browser` connector read is recorded for `reads` (none in a temporary chat). `asked` says the
+/// user approved this call on a card a moment ago (Auto's check, an agent's policy), so the
+/// Decisor adds no second card for it.
+#[allow(clippy::too_many_arguments)]
 pub(in crate::chat::turn) async fn execute(
     host: &dyn Host,
     tool: &ChatTool,
     input: Value,
     mode: ApprovalMode,
+    asked: bool,
+    conversation_id: &str,
+    scope: &SessionScope,
+    reads: Option<&page_reads::Session>,
+) -> Outcome {
+    let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), reads.is_some());
+    execute_with(
+        host,
+        decisor,
+        tool,
+        input,
+        mode,
+        asked,
+        conversation_id,
+        scope,
+        reads,
+    )
+    .await
+}
+
+/// [`execute`] with the Decisor it asks, which a test scripts.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::chat::turn) async fn execute_with(
+    host: &dyn Host,
+    decisor: std::sync::Arc<crate::chat::models::decisor::Decisor>,
+    tool: &ChatTool,
+    input: Value,
+    mode: ApprovalMode,
+    asked: bool,
     conversation_id: &str,
     scope: &SessionScope,
     reads: Option<&page_reads::Session>,
@@ -246,9 +317,7 @@ pub(in crate::chat::turn) async fn execute(
         };
     }
     let config_dir = host.config_dir().ok();
-    let guarded = config_dir.as_deref().is_some_and(|d| {
-        cortex_kernel::approval::names_protected(tool, &input, &protected_places(d))
-    });
+    let always = always_asks(config_dir.as_deref(), tool, &input);
     if mode == ApprovalMode::Autonomous {
         if let Some(why) = risk_here(config_dir.as_deref(), tool, &input) {
             return Outcome {
@@ -260,16 +329,34 @@ pub(in crate::chat::turn) async fn execute(
             };
         }
     }
-    let asks = guarded || needs_approval(tool, &input, mode);
+    // The rules' gate, then the Decisor's say, which can only make it stricter. A call the user
+    // just approved has had its card.
+    let base = Level::asks(always.is_some() || needs_approval(tool, &input, mode));
+    let assessed = if asked {
+        approval_risk::Assessed {
+            level: base,
+            decisor: None,
+        }
+    } else {
+        approval_risk::assess(decisor, base, tool, &input, mode).await
+    };
+    let asks = assessed.level == Level::Ask;
+    let mut context = CallContext {
+        conversation: Some(conversation_id),
+        whole: true,
+        scope: Some(scope),
+        ..CallContext::default()
+    };
     let approved = if asks {
-        match host
-            .approve(
-                tool,
-                &input,
-                guarded.then_some(cortex_kernel::approval::PROTECTED),
-            )
-            .await
-        {
+        // The card says what the untrusted-content gate would ask, since this yes answers it.
+        let shown = untrusted_reason(host, tool, &input, &context);
+        let why = crate::chat::approval::Why {
+            note: None,
+            always,
+            decisor: assessed.decisor,
+            untrusted: shown.clone(),
+        };
+        match host.approve_why(tool, &input, &why).await {
             ApprovalDecision::Deny => {
                 return Outcome {
                     text: "The user declined this tool call. Do not retry it; ask what they \
@@ -278,18 +365,14 @@ pub(in crate::chat::turn) async fn execute(
                     is_error: true,
                 }
             }
-            ApprovalDecision::Once | ApprovalDecision::Always => true,
+            ApprovalDecision::Once | ApprovalDecision::Always => {}
         }
+        // The user said yes to this call, and to the untrusted-content gate's question as the
+        // card put it. If the chat read more while the card was up, the gate asks on its own.
+        context.confirmed = untrusted_reason(host, tool, &input, &context) == shown;
+        true
     } else {
         mode_approves(tool, mode)
-    };
-    let context = CallContext {
-        conversation: Some(conversation_id),
-        whole: true,
-        scope: Some(scope),
-        // Reaching here after asking means the user said yes to this call.
-        confirmed: asks,
-        ..CallContext::default()
     };
     if is_external(connector_id) {
         return execute_external(host, tool, input, approved, context).await;

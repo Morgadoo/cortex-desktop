@@ -82,6 +82,9 @@ export type Model = ModelView;
 
 export type ApprovalMode = 'ask' | 'accept_edits' | 'plan' | 'auto';
 
+/** The Decisor's risk levels (`cortex_kernel::approval::RiskLevel`). */
+export type RiskLevel = 'routine' | 'beyond' | 'hard_to_undo' | 'destructive';
+
 export interface ApprovalRequest {
   request_id: string;
   /** The conversation whose turn asked; null for a call outside any conversation. */
@@ -89,7 +92,10 @@ export interface ApprovalRequest {
   connector_id: string | null;
   tool_name: string;
   input: unknown;
-  reason: { kind: string; sources: string[]; destination?: string; detail?: string } | null;
+  /** `level` is the Decisor's when `kind` is `decisor`. */
+  reason: { kind: string; sources: string[]; destination?: string; detail?: string; level?: RiskLevel } | null;
+  /** What the untrusted-content gate would ask about the call, when a card of the chat's approval mode asks first. */
+  untrusted?: { kind: string; sources: string[] } | null;
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */
@@ -260,6 +266,8 @@ export interface AppSettings {
   bash_enabled: boolean;
   /** Folders approved for Code chats. Saving settings never changes it; `approveCodeFolder` does. */
   code_folders: string[];
+  /** Sending messages and paying ask in every approval mode, scheduled runs included. */
+  always_ask_to_send: boolean;
 }
 
 export function newId(): string {

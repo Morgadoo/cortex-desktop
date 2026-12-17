@@ -40,6 +40,7 @@ export type SettingId =
   | "code-tasks-at-once"
   | "computer-use"
   | "always-allowed-tools"
+  | "always-ask-to-send"
   | "restore-points"
   | "open-links-in-app"
   | "semantic-search"
@@ -515,6 +516,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "approve allow trust without asking permission tools",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "always-ask-to-send",
+      section: "tools",
+      level: "advanced",
+      label: "Always ask before sending messages and paying",
+      keywords: "approve approval email message send pay payment purchase scheduled tasks confirm",
+      value: {
+        type: "switch",
+        default: false
       }
     },
     {

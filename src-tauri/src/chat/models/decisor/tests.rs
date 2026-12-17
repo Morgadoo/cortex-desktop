@@ -530,7 +530,8 @@ async fn decisions_and_corrections_are_logged_without_the_state() {
     let dir = tempfile::tempdir().unwrap();
     let cloud = FakeCloud::new(r#"{"0": 0.9, "1": 0.1}"#);
     let decisor = Decisor::new().with_cloud(cloud).recording_to(dir.path());
-    let secret = "my bank PIN is 4321";
+    // Letters only: digits could turn up by chance in the log's ids and timestamps.
+    let secret = "my bank PIN is quokka-zebra";
     let q = question("colour", &["red", "blue"], 0.7);
     let d = decisor.decide(&State::text(secret), &[q]).await.remove(0);
     let id = d.log_id.clone().expect("recorded");
@@ -554,7 +555,10 @@ async fn decisions_and_corrections_are_logged_without_the_state() {
     );
 
     let file = std::fs::read_to_string(dir.path().join("chat/decisor-log.json")).unwrap();
-    assert!(!file.contains("4321"), "the state's text is not kept");
+    assert!(
+        !file.contains("quokka-zebra"),
+        "the state's text is not kept"
+    );
 }
 
 #[tokio::test]

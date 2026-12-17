@@ -347,46 +347,101 @@ impl Tracker {
         scope: Scope,
         exposure: Exposure,
     ) -> Gate {
+        let (gate, followed) = self.assess(
+            connector_id,
+            tool_name,
+            tool,
+            vetted,
+            input,
+            scope,
+            exposure,
+        );
+        if followed {
+            *self.links_followed.entry(scope.key()).or_default() += 1;
+        }
+        gate
+    }
+
+    /// What [`gate`](Self::gate) would say, without counting a followed link: for a card that
+    /// asks about the call first and should say when the chat read untrusted content.
+    #[allow(clippy::too_many_arguments)]
+    pub fn peek(
+        &self,
+        connector_id: &str,
+        tool_name: &str,
+        tool: Option<&ToolDefinition>,
+        vetted: bool,
+        input: &Value,
+        scope: Scope,
+        exposure: Exposure,
+    ) -> Gate {
+        self.assess(
+            connector_id,
+            tool_name,
+            tool,
+            vetted,
+            input,
+            scope,
+            exposure,
+        )
+        .0
+    }
+
+    /// The gate, and whether it let a seen link through (which [`gate`](Self::gate) counts).
+    #[allow(clippy::too_many_arguments)]
+    fn assess(
+        &self,
+        connector_id: &str,
+        tool_name: &str,
+        tool: Option<&ToolDefinition>,
+        vetted: bool,
+        input: &Value,
+        scope: Scope,
+        exposure: Exposure,
+    ) -> (Gate, bool) {
         let outbound = sends_data(connector_id, tool_name, tool, vetted);
         let hidden = outbound && hidden_text::contains_hidden(input);
         let writes = changes_files(connector_id, tool) && exposure.is_untrusted();
         let sends = outbound && exposure.is_risky();
         if !writes && !sends && !hidden {
-            return Gate::Allow;
+            return (Gate::Allow, false);
         }
         if matches!(scope, Scope::Run(_)) {
-            return Gate::Refuse(if hidden {
+            let why = if hidden {
                 REFUSED_HIDDEN
             } else {
                 REFUSED_IN_RUN
-            });
+            };
+            return (Gate::Refuse(why), false);
         }
         if hidden {
-            return Gate::Ask(ApprovalReason {
+            let reason = ApprovalReason {
                 kind: "hidden_text",
                 sources: exposure.sources(),
                 destination: destination(connector_id, input),
-            });
+            };
+            return (Gate::Ask(reason), false);
         }
         if writes {
-            return Gate::Ask(ApprovalReason {
+            let reason = ApprovalReason {
                 kind: "untrusted_write",
                 sources: exposure.sources(),
                 destination: None,
-            });
+            };
+            return (Gate::Ask(reason), false);
         }
         if let Some(url) = plain_get_url(connector_id, tool_name, input) {
-            let followed = self.links_followed.entry(scope.key()).or_default();
-            if self.seen.contains(&seen_key(scope, &url)) && *followed < MAX_UNPROMPTED_LINKS {
-                *followed += 1;
-                return Gate::Allow;
+            let followed = self.links_followed.get(&scope.key()).copied().unwrap_or(0);
+            if self.seen.contains(&seen_key(scope, &url)) && followed < MAX_UNPROMPTED_LINKS {
+                return (Gate::Allow, true);
             }
         }
-        Gate::Ask(ApprovalReason {
+        let reason = ApprovalReason {
             kind: "untrusted_content",
             sources: exposure.sources(),
             destination: destination(connector_id, input),
-        })
+        };
+        (Gate::Ask(reason), false)
     }
 
     /// Called after every call, failed ones included: an error can carry the remote's text.

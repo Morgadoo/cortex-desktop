@@ -2,6 +2,7 @@
 //!
 //! Each module is re-exported from `chat`, so it is also reachable as `crate::chat::<module>`.
 
+mod approval_risk;
 pub mod builtins;
 pub mod context;
 pub(super) mod deferred;

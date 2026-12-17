@@ -51,6 +51,9 @@ pub struct AppSettings {
     /// [`approve_code_folder`] changes.
     #[serde(default)]
     pub code_folders: Vec<String>,
+    /// Sending messages and paying ask in every approval mode, scheduled runs included.
+    #[serde(default)]
+    pub always_ask_to_send: bool,
 }
 
 /// Global rather than per-account: the shortcut is registered before any account is known, and
@@ -77,6 +80,10 @@ pub struct AccountSettings {
     /// in it (or in a worktree of it), and then only that chat.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub code_folders: Vec<String>,
+    /// Sending messages and paying ask in every approval mode, scheduled runs included (off by
+    /// default: a scheduled run the user allowed to make changes may send).
+    #[serde(default)]
+    pub always_ask_to_send: bool,
 }
 
 impl Default for DeviceSettings {
@@ -97,6 +104,7 @@ impl AppSettings {
             filesystem_write_enabled: account.filesystem_write_enabled,
             bash_enabled: account.bash_enabled,
             code_folders: account.code_folders,
+            always_ask_to_send: account.always_ask_to_send,
         }
     }
 
@@ -111,9 +119,24 @@ impl AppSettings {
                 filesystem_write_enabled: self.filesystem_write_enabled,
                 bash_enabled: self.bash_enabled,
                 code_folders: self.code_folders.clone(),
+                always_ask_to_send: self.always_ask_to_send,
             },
         )
     }
+}
+
+/// Whether the user turned on "always ask before sending messages and paying", for the one local
+/// account. Read from its file under `config_dir`, since a turn (a scheduled run's too) knows its
+/// data folder, not the app. Off when the file is missing or unreadable, as by default.
+pub fn always_ask_to_send(config_dir: &std::path::Path) -> bool {
+    let path = config_dir
+        .join("accounts")
+        .join(crate::chat::LOCAL_ACCOUNT)
+        .join("settings.json");
+    settings_file::read_json::<AccountSettings>(&path, Storage::Plain)
+        .ok()
+        .flatten()
+        .is_some_and(|settings| settings.always_ask_to_send)
 }
 
 /// The app's own settings stay plain JSON: they are read before encryption at rest is unlocked.
@@ -269,6 +292,7 @@ mod tests {
                 filesystem_write_enabled: true,
                 bash_enabled: true,
                 code_folders: vec!["/tmp/code".to_string()],
+                always_ask_to_send: true,
             },
         );
 
@@ -283,5 +307,6 @@ mod tests {
         assert!(account.filesystem_write_enabled);
         assert!(account.bash_enabled);
         assert_eq!(account.code_folders, vec!["/tmp/code".to_string()]);
+        assert!(account.always_ask_to_send);
     }
 }

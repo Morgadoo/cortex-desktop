@@ -1,6 +1,9 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
+use crate::chat::approval::Why;
+use crate::chat::turn::approval_risk;
+use cortex_kernel::approval::Level;
 
 /// Runs one tool call, `run`, the way every loop that calls tools must: between the user's
 /// `before_tool` and `after_tool` hooks, with `agent`'s vault secrets reaching the processes it
@@ -287,6 +290,7 @@ impl Runner<'_> {
                     tool,
                     arguments,
                     ApprovalMode::Auto,
+                    true,
                     self.id,
                     self.scope,
                     self.reads.as_ref(),
@@ -296,6 +300,7 @@ impl Runner<'_> {
             Some(tool) => {
                 let mode = agents::mode_for(self.agent, name, self.request.approval);
                 // Auto: what Ask mode would confirm gets a quick check against the request.
+                let mut checked = false;
                 if mode == ApprovalMode::Auto
                     && tools::risk_here(Some(self.config_dir), tool, &arguments).is_none()
                     && tools::needs_approval(tool, &arguments, ApprovalMode::Ask)
@@ -306,6 +311,7 @@ impl Runner<'_> {
                         {
                             return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
                         }
+                        checked = true;
                     }
                 }
                 tools::execute(
@@ -313,6 +319,7 @@ impl Runner<'_> {
                     tool,
                     arguments,
                     mode,
+                    checked,
                     self.id,
                     self.scope,
                     self.reads.as_ref(),
@@ -393,9 +400,16 @@ impl Runner<'_> {
                     }
                     ApprovalMode::Autonomous if risky.is_none() => {}
                     // Auto: the harness evaluates the command against the request.
+                    // Auto: the Decisor, then the harness, evaluate the command; either can ask.
                     ApprovalMode::Auto if risky.is_none() => {
-                        if let Some(reason) = self.auto_check(terminal::START, arguments).await {
-                            if self.host.approve(&gate, arguments, Some(&reason)).await == ApprovalDecision::Deny {
+                        let decisor = approval_risk::decisor(Some(self.config_dir), self.reads.is_some());
+                        let assessed = approval_risk::assess(decisor, Level::Allow, &gate, arguments, ApprovalMode::Auto).await;
+                        let why = match assessed.decisor {
+                            Some(level) => Some(Why { decisor: Some(level), ..Why::default() }),
+                            None => self.auto_check(terminal::START, arguments).await.map(|r| Why::note(Some(&r))),
+                        };
+                        if let Some(why) = why {
+                            if self.host.approve_why(&gate, arguments, &why).await == ApprovalDecision::Deny {
                                 return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
                             }
                         }

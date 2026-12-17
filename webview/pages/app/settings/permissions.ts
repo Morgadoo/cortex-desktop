@@ -342,6 +342,22 @@ async function terminalCard(ctx: CardContext): Promise<HTMLElement> {
 }
 
 /**
+ * Sending messages and paying ask in every approval mode, and a scheduled task never does them on
+ * its own (R5.9). Off: the Decisor still asks for them in Full auto and Edits on its own.
+ */
+async function alwaysAskToSendRow(ctx: CardContext): Promise<HTMLElement> {
+  const { settings, persist } = await appSettings(ctx);
+  return row(
+    'Always ask before sending messages and paying',
+    'Sending an email or a message, or paying, asks first in every mode. Scheduled tasks stop before doing it.',
+    switchInput(settings.always_ask_to_send, (v) => {
+      settings.always_ask_to_send = v;
+      void persist(settings);
+    })
+  );
+}
+
+/**
  * How many code tasks' turns run at once (R3.3); more wait in a queue and start as others finish.
  * The backend keeps it between 1 and 10 and enforces it.
  */
@@ -363,6 +379,7 @@ export const permissionCards = {
   'privacy-filter': privacyCard,
   terminal: terminalCard,
   'code-tasks-at-once': codeTasksRow,
+  'always-ask-to-send': alwaysAskToSendRow,
   'computer-use': computerCard,
   'always-allowed-tools': alwaysAllowedCard,
   'restore-points': restorePointsCard,

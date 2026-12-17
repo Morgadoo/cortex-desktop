@@ -302,6 +302,15 @@ impl Host for WorkerHost {
         self.parent.approve(tool, input, reason).await
     }
 
+    async fn approve_why(
+        &self,
+        tool: &ChatTool,
+        input: &Value,
+        why: &crate::chat::approval::Why,
+    ) -> crate::tools::registry::ApprovalDecision {
+        self.parent.approve_why(tool, input, why).await
+    }
+
     fn notify(&self, title: &str, body: &str) {
         self.parent.notify(title, body);
     }
