@@ -12,4 +12,4 @@
 
 - [x] 3.1 App check on a private Xvfb with a fresh HOME and a mock keyring: each button fills the fields; screenshots; no real account
 - [x] 3.2 Plan row R8.11 and `track.md`
-- [ ] 3.3 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate email-presets --strict`; all pass
+- [x] 3.3 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate email-presets --strict`; all pass
