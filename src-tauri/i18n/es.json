@@ -3665,5 +3665,13 @@
  "Search, read and send email through any IMAP/SMTP server: your own, a provider's, or Proton Mail Bridge on this device.": "Busca, lee y envía correo mediante cualquier servidor IMAP/SMTP: el tuyo, el de un proveedor o Proton Mail Bridge en este dispositivo.",
  "The container engine that agents' machines run in. Status only: it gives the assistant no tools.": "El motor de contenedores en el que se ejecutan las máquinas de los agentes. Solo estado: no da herramientas al asistente.",
  "Work with repositories, issues and pull requests on Forgejo or Codeberg through forgejo-mcp, a community server (Forgejo has no official one), run on this device. Install the forgejo-mcp program from its releases first.": "Trabaja con repositorios, issues y pull requests en Forgejo o Codeberg mediante forgejo-mcp, un servidor de la comunidad (Forgejo no tiene uno oficial), ejecutado en este dispositivo. Instala antes el programa forgejo-mcp desde sus versiones publicadas.",
- "Work with repositories, issues and pull requests on your Gitea through Gitea's official gitea-mcp server, run on this device. Install the gitea-mcp program from gitea.com/gitea/gitea-mcp first.": "Trabaja con repositorios, issues y pull requests en tu Gitea mediante el servidor oficial gitea-mcp de Gitea, ejecutado en este dispositivo. Instala antes el programa gitea-mcp desde gitea.com/gitea/gitea-mcp."
+ "Work with repositories, issues and pull requests on your Gitea through Gitea's official gitea-mcp server, run on this device. Install the gitea-mcp program from gitea.com/gitea/gitea-mcp first.": "Trabaja con repositorios, issues y pull requests en tu Gitea mediante el servidor oficial gitea-mcp de Gitea, ejecutado en este dispositivo. Instala antes el programa gitea-mcp desde gitea.com/gitea/gitea-mcp.",
+ "Based on Lumo Desktop by Proton AG.": "Basado en Lumo Desktop, de Proton AG.",
+ "Copyright © Proton AG and the Cortex Desktop contributors.": "Copyright © Proton AG y los colaboradores de Cortex Desktop.",
+ "Lumo Desktop": "Lumo Desktop",
+ "Proton and Lumo are trademarks of their owners. Cortex is not affiliated with or endorsed by Proton AG.": "Proton y Lumo son marcas de sus respectivos titulares. Cortex no está afiliado a Proton AG ni cuenta con su respaldo.",
+ "Read the licence": "Leer la licencia",
+ "Source code": "Código fuente",
+ "This is free software: you may share and change it under the terms of the GNU General Public License, version 3.": "Esto es software libre: puedes compartirlo y modificarlo según los términos de la GNU General Public License, versión 3.",
+ "This program comes with ABSOLUTELY NO WARRANTY.": "Este programa viene SIN NINGUNA GARANTÍA."
 }

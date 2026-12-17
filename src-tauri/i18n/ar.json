@@ -3665,5 +3665,13 @@
  "Search, read and send email through any IMAP/SMTP server: your own, a provider's, or Proton Mail Bridge on this device.": "ابحث في البريد واقرأه وأرسله عبر أي خادم IMAP/SMTP: خادمك، أو خادم مزوّد، أو Proton Mail Bridge على هذا الجهاز.",
  "The container engine that agents' machines run in. Status only: it gives the assistant no tools.": "محرّك الحاويات الذي تعمل فيه أجهزة الوكلاء. الحالة فقط: لا يعطي المساعد أي أدوات.",
  "Work with repositories, issues and pull requests on Forgejo or Codeberg through forgejo-mcp, a community server (Forgejo has no official one), run on this device. Install the forgejo-mcp program from its releases first.": "اعمل على المستودعات والمشكلات وطلبات الدمج في Forgejo أو Codeberg عبر forgejo-mcp، وهو خادم مجتمعي (لا يملك Forgejo خادمًا رسميًا)، يعمل على هذا الجهاز. ثبّت برنامج forgejo-mcp من إصداراته أولًا.",
- "Work with repositories, issues and pull requests on your Gitea through Gitea's official gitea-mcp server, run on this device. Install the gitea-mcp program from gitea.com/gitea/gitea-mcp first.": "اعمل على المستودعات والمشكلات وطلبات الدمج في Gitea الخاص بك عبر خادم gitea-mcp الرسمي من Gitea، يعمل على هذا الجهاز. ثبّت برنامج gitea-mcp من gitea.com/gitea/gitea-mcp أولًا."
+ "Work with repositories, issues and pull requests on your Gitea through Gitea's official gitea-mcp server, run on this device. Install the gitea-mcp program from gitea.com/gitea/gitea-mcp first.": "اعمل على المستودعات والمشكلات وطلبات الدمج في Gitea الخاص بك عبر خادم gitea-mcp الرسمي من Gitea، يعمل على هذا الجهاز. ثبّت برنامج gitea-mcp من gitea.com/gitea/gitea-mcp أولًا.",
+ "Based on Lumo Desktop by Proton AG.": "مبني على Lumo Desktop من Proton AG.",
+ "Copyright © Proton AG and the Cortex Desktop contributors.": "حقوق النشر © Proton AG والمساهمون في Cortex Desktop.",
+ "Lumo Desktop": "Lumo Desktop",
+ "Proton and Lumo are trademarks of their owners. Cortex is not affiliated with or endorsed by Proton AG.": "Proton وLumo علامتان تجاريتان لمالكيهما. لا يتبع Cortex لشركة Proton AG ولا يحظى بتأييدها.",
+ "Read the licence": "قراءة الترخيص",
+ "Source code": "الشيفرة المصدرية",
+ "This is free software: you may share and change it under the terms of the GNU General Public License, version 3.": "هذا برنامج حر: يمكنك مشاركته وتعديله وفق شروط رخصة GNU العمومية العامة، الإصدار 3.",
+ "This program comes with ABSOLUTELY NO WARRANTY.": "يأتي هذا البرنامج دون أي ضمان على الإطلاق."
 }

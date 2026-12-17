@@ -3,6 +3,7 @@
 // (renamed, removed, mistyped) is a type error.
 
 export type Command =
+  | 'about_licence_text'
   | 'always_allow_tool'
   | 'app_menu_action'
   | 'browser_prefs'

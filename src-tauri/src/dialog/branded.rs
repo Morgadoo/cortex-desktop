@@ -6,7 +6,6 @@ use tauri::AppHandle;
 mod windows;
 
 pub(crate) enum Layout {
-    Native,
     IconOnLeft,
 }
 
@@ -24,7 +23,6 @@ pub(crate) fn show(
         let buttons = buttons.map(|(ok, cancel)| (ok.to_owned(), cancel.to_owned()));
         if let Err(error) = app.run_on_main_thread(move || {
             let accepted = match layout {
-                Layout::Native => macos::show_native(&title, &message),
                 Layout::IconOnLeft => macos::show(&title, &message, buttons.as_ref()),
             };
             callback(accepted);
@@ -121,30 +119,6 @@ mod macos {
         let _: () = msg_send![button, setTag: response];
         let _: () = msg_send![button, sizeToFit];
         button
-    }
-
-    /// Preserve the standard About dialog layout, replacing only its icon.
-    pub(super) fn show_native(title: &str, message: &str) -> bool {
-        unsafe {
-            let pool = NSAutoreleasePool::new(nil);
-            let alert: id = msg_send![class!(NSAlert), new];
-            let _: () = msg_send![alert, setAlertStyle: 1usize];
-            let _: () = msg_send![alert, setMessageText: string(title)];
-            let _: () = msg_send![alert, setInformativeText: string(message)];
-            let bytes = include_bytes!("../../icons/128x128@2x.png");
-            let data: id =
-                msg_send![class!(NSData), dataWithBytes: bytes.as_ptr() length: bytes.len()];
-            let icon = NSImage::alloc(nil).initWithData_(data);
-            if icon != nil {
-                let _: () = msg_send![alert, setIcon: icon];
-                let _: () = msg_send![icon, release];
-            }
-            let _: id = msg_send![alert, addButtonWithTitle: string("OK")];
-            let response: isize = msg_send![alert, runModal];
-            let _: () = msg_send![alert, release];
-            pool.drain();
-            response == 1000
-        }
     }
 
     /// A native modal panel with an explicit horizontal layout. NSAlert chooses a vertical

@@ -4,6 +4,13 @@
 # windows.toml instead.
 
 [[permission]]
+identifier = "allow-about"
+description = "The About screen from outside the page (the tray and the app menu), and the licence text it shows. (src/about.rs)"
+commands.allow = [
+  "about_licence_text",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-agents-commands"
 description = "Agents and workflows (src/chat/commands/agents_commands.rs)"
 commands.allow = [

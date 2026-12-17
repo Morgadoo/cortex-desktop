@@ -31,6 +31,7 @@ import { ChatsPage } from '../pages/chatspage';
 import { LibraryPage } from '../pages/library';
 import { libraryKey, type LibraryScope, type LibraryTab } from '../core/library';
 import { openSettings } from '../settings/index';
+import { openAbout } from './about';
 import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
 import { stepZoom, applyBackdrop } from '../theme/appearance';
@@ -328,6 +329,8 @@ async function start() {
     void listen('chat://open-settings', () => {
       if (!document.querySelector('.modal .settings')) void openSettings();
     });
+    // The tray's About Cortex.
+    void listen('chat://open-about', () => openAbout());
     // Links into the app (cortex://new?prompt=…, cortex://chat/<id>): the prompt is typed, never sent.
     void listen('chat://link', () => void takeLink());
     // The wake word: "Hey Cortex, …" asks in a new chat; "Hey Cortex" alone starts a voice conversation.
