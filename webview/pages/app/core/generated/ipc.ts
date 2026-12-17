@@ -715,7 +715,12 @@ ramFreeMb: number | null, gpus: Array<Gpu>, cpu: Cpu,
 /**
  * Apple Silicon: one Metal device on memory shared with the processor.
  */
-appleSilicon: boolean, };
+appleSilicon: boolean, 
+/**
+ * The bundled `llama-server` listed its devices: a card it did not list is one it cannot
+ * use (no Vulkan driver for it in this sandbox, or a processor-only build).
+ */
+runtimeListed: boolean, };
 
 /**
  * The result of an import: the artifact, or why the file was refused.

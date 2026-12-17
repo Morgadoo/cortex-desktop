@@ -3472,5 +3472,6 @@
  "What was detected": "Ce qui a été détecté",
  "Where it runs:": "Où ça tourne :",
  "Where the built-in models run. Automatic takes a graphics card when there is one, integrated graphics only when the short test shows they are faster, and the processor otherwise.": "Où tournent les modèles intégrés. Automatique prend la carte graphique quand il y en a une, le graphique intégré seulement quand le test court montre qu'il est plus rapide, et le processeur sinon.",
- "{0} threads": "{0, plural, one {# thread} many {# de threads} other {# threads}}"
+ "{0} threads": "{0, plural, one {# thread} many {# de threads} other {# threads}}",
+ "(chosen automatically)": "(choisi automatiquement)"
 }

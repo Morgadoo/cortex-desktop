@@ -75,6 +75,9 @@ pub struct Hardware {
     pub cpu: Cpu,
     /// Apple Silicon: one Metal device on memory shared with the processor.
     pub apple_silicon: bool,
+    /// The bundled `llama-server` listed its devices: a card it did not list is one it cannot
+    /// use (no Vulkan driver for it in this sandbox, or a processor-only build).
+    pub runtime_listed: bool,
 }
 
 /// How `llama-server` reaches a device.
@@ -156,9 +159,11 @@ impl Device {
 /// never in it. `cuda` says whether the `llama-server` here is a CUDA build.
 pub(crate) fn chain(hw: &Hardware, cuda: bool) -> Vec<Device> {
     let most_memory = |a: &&Gpu, b: &&Gpu| b.vram_mb.unwrap_or(0).cmp(&a.vram_mb.unwrap_or(0));
+    let usable = |g: &&Gpu| !hw.runtime_listed || g.llama_device.is_some();
     let mut dedicated: Vec<&Gpu> = hw
         .gpus
         .iter()
+        .filter(usable)
         .filter(|g| g.kind == GpuKind::Dedicated)
         .collect();
     dedicated.sort_by(most_memory);
@@ -191,7 +196,12 @@ pub(crate) fn chain(hw: &Hardware, cuda: bool) -> Vec<Device> {
     }
     // 4. Integrated cards, only when the test shows they beat the processor. A card of unknown
     // kind is treated as integrated: the test decides, and a wrong guess costs only speed.
-    for g in hw.gpus.iter().filter(|g| g.kind != GpuKind::Dedicated) {
+    for g in hw
+        .gpus
+        .iter()
+        .filter(usable)
+        .filter(|g| g.kind != GpuKind::Dedicated)
+    {
         out.push(Device::card(g, Backend::Vulkan, true));
     }
     // 5. The processor, which works on every computer.

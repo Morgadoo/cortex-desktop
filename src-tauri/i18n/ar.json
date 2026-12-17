@@ -3472,5 +3472,6 @@
  "What was detected": "ما اكتُشف",
  "Where it runs:": "أين يعمل:",
  "Where the built-in models run. Automatic takes a graphics card when there is one, integrated graphics only when the short test shows they are faster, and the processor otherwise.": "أين تعمل النماذج المدمجة. يختار «تلقائي» بطاقة الرسومات إن وُجدت، والرسومات المدمجة فقط عندما يُظهر الاختبار القصير أنها أسرع، والمعالج في غير ذلك.",
- "{0} threads": "{0, plural, zero {# خيط} one {خيط واحد} two {خيطان} few {# خيوط} many {# خيطًا} other {# خيط}}"
+ "{0} threads": "{0, plural, zero {# خيط} one {خيط واحد} two {خيطان} few {# خيوط} many {# خيطًا} other {# خيط}}",
+ "(chosen automatically)": "(اختير تلقائيًا)"
 }

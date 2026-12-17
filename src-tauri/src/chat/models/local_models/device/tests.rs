@@ -16,6 +16,7 @@ fn computer(ram: u32, gpus: Vec<Gpu>) -> Hardware {
             features: vec!["avx2".into()],
         },
         apple_silicon: false,
+        runtime_listed: false,
     }
 }
 
@@ -241,6 +242,22 @@ fn a_failed_device_is_skipped_until_its_driver_changes() {
             .unwrap()
             .id,
         "cpu"
+    );
+}
+
+#[test]
+fn a_card_the_bundled_runtime_cannot_see_is_left_out() {
+    // A toolbox with no NVIDIA Vulkan driver: llama-server lists only the integrated card.
+    let mut dgpu = nvidia(4);
+    dgpu.llama_device = None;
+    let mut hw = computer(32, vec![igpu(), dgpu]);
+    hw.runtime_listed = true;
+    assert_eq!(ids(&chain(&hw, false)), ["gpu:Intel Graphics", "cpu"]);
+    // Without llama-server's list there is nothing to go by: the card stays.
+    hw.runtime_listed = false;
+    assert_eq!(
+        ids(&chain(&hw, false)),
+        ["gpu:NVIDIA Test", "gpu:Intel Graphics", "cpu"]
     );
 }
 

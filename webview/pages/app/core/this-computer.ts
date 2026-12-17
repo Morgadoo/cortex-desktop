@@ -44,7 +44,7 @@ export function deviceInUse(view: ThisComputer): Device | undefined {
 
 /** How the device in use was chosen. */
 export function howChosen(view: ThisComputer): string {
-  return view.manual ? '(chosen by you)' : '(automatic)';
+  return view.manual ? '(chosen by you)' : '(chosen automatically)';
 }
 
 export function memoryLine(hw: Hardware): string {

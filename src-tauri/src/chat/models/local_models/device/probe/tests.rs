@@ -141,6 +141,7 @@ fn hardware(gpus: Vec<Gpu>) -> Hardware {
         gpus,
         cpu: Cpu::default(),
         apple_silicon: false,
+        runtime_listed: false,
     }
 }
 

@@ -297,6 +297,48 @@ fn same_name(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
+/// The bundled `llama-server`'s list: the device name each card takes, and memory where
+/// nothing else gave it. A listed device no card matches becomes a card of its own.
+fn attach_listed(cards: &mut Vec<Card>, listed: Option<&str>) {
+    for d in listed.map(parse_list_devices).unwrap_or_default() {
+        let vendor = vendor_in_name(&d.name);
+        let by_name = cards
+            .iter()
+            .position(|c| c.names.iter().any(|n| same_name(n, &d.name)));
+        // Vulkan names an Intel iGPU "Intel(R) Graphics (ARL)", pci.ids "Arc Pro 130T/140T":
+        // the only card of that maker without a device yet is the one.
+        let by_vendor = || {
+            let free: Vec<usize> = (0..cards.len())
+                .filter(|&i| cards[i].gpu.vendor == vendor && cards[i].gpu.llama_device.is_none())
+                .collect();
+            (free.len() == 1).then(|| free[0])
+        };
+        match by_name.or_else(by_vendor) {
+            Some(i) => {
+                let c = &mut cards[i];
+                c.gpu.llama_device = Some(d.id);
+                c.gpu.vram_mb = c.gpu.vram_mb.or(d.total_mb);
+                c.gpu.free_mb = c.gpu.free_mb.or(d.free_mb);
+                c.names.push(d.name);
+            }
+            None => cards.push(Card {
+                gpu: Gpu {
+                    name: d.name.clone(),
+                    vendor,
+                    kind: GpuKind::Unknown,
+                    vram_mb: d.total_mb,
+                    free_mb: d.free_mb,
+                    driver: None,
+                    llama_device: Some(d.id),
+                },
+                pci: None,
+                slot: None,
+                names: vec![d.name],
+            }),
+        }
+    }
+}
+
 /// One `Hardware` from every source (design D2). Pure: the readers fill `Sources`.
 pub(crate) fn merge(s: Sources) -> Hardware {
     let (total, free) = s.meminfo.as_deref().map(parse_meminfo).unwrap_or_default();
@@ -394,49 +436,7 @@ pub(crate) fn merge(s: Sources) -> Hardware {
             }),
         }
     }
-    // The bundled llama-server: the device names it takes, and memory where nothing else gave it.
-    for d in s
-        .list_devices
-        .as_deref()
-        .map(parse_list_devices)
-        .unwrap_or_default()
-    {
-        let vendor = vendor_in_name(&d.name);
-        let by_name = cards
-            .iter()
-            .position(|c| c.names.iter().any(|n| same_name(n, &d.name)));
-        // Vulkan names an Intel iGPU "Intel(R) Graphics (ARL)", pci.ids "Arc Pro 130T/140T":
-        // the only card of that maker without a device yet is the one.
-        let by_vendor = || {
-            let free: Vec<usize> = (0..cards.len())
-                .filter(|&i| cards[i].gpu.vendor == vendor && cards[i].gpu.llama_device.is_none())
-                .collect();
-            (free.len() == 1).then(|| free[0])
-        };
-        match by_name.or_else(by_vendor) {
-            Some(i) => {
-                let c = &mut cards[i];
-                c.gpu.llama_device = Some(d.id);
-                c.gpu.vram_mb = c.gpu.vram_mb.or(d.total_mb);
-                c.gpu.free_mb = c.gpu.free_mb.or(d.free_mb);
-                c.names.push(d.name);
-            }
-            None => cards.push(Card {
-                gpu: Gpu {
-                    name: d.name.clone(),
-                    vendor,
-                    kind: GpuKind::Unknown,
-                    vram_mb: d.total_mb,
-                    free_mb: d.free_mb,
-                    driver: None,
-                    llama_device: Some(d.id),
-                },
-                pci: None,
-                slot: None,
-                names: vec![d.name],
-            }),
-        }
-    }
+    attach_listed(&mut cards, s.list_devices.as_deref());
     let gpus = cards
         .into_iter()
         .map(|mut c| {
@@ -461,6 +461,7 @@ pub(crate) fn merge(s: Sources) -> Hardware {
             features,
         },
         apple_silicon: s.apple_silicon,
+        runtime_listed: s.list_devices.is_some(),
     }
 }
 

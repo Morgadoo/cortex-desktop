@@ -12,6 +12,7 @@ const noGpu: Hardware = {
   gpus: [],
   cpu: { name: 'Test CPU', threads: 8, features: ['avx2', 'avx_vnni'] },
   appleSilicon: false,
+  runtimeListed: true,
 };
 
 /** A 16 GB computer with no graphics card, before any test. */
@@ -48,7 +49,7 @@ test('without a graphics card Inteligente is not available and says it uses the 
 test('where it runs, and how it was chosen', () => {
   const view = plain();
   assert.equal(deviceName(deviceInUse(view)!), 'Processor: Test CPU');
-  assert.equal(howChosen(view), '(automatic)');
+  assert.equal(howChosen(view), '(chosen automatically)');
   const chosen = { ...view, devices: [rtx, cpu], automatic: 'gpu:RTX', manual: 'cpu' };
   assert.equal(howChosen(chosen), '(chosen by you)');
   assert.deepEqual(deviceOptions(chosen), [

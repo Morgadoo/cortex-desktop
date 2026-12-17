@@ -140,6 +140,7 @@ fn merging_the_owners_pc() {
         (Some(4094), Some("620.85.02"))
     );
     assert_eq!(rtx.llama_device.as_deref(), Some("Vulkan1"));
+    assert!(hw.runtime_listed);
     assert!(!is_cuda(&hw));
     // With Vulkan's own word on the kinds, and llama-server's CUDA build instead.
     let hw = merge(Sources {
