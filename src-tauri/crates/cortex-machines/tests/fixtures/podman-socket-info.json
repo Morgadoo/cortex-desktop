@@ -1,0 +1,1 @@
+{"OperatingSystem": "fedora", "OSType": "linux", "KernelVersion": "7.3.9-300.fc45.x86_64", "CgroupVersion": "2", "ServerVersion": "6.2.1", "SecurityOptions": ["name=seccomp,profile=default", "name=rootless", "name=selinux"], "DefaultRuntime": "crun", "Rootless": true, "BuildahVersion": "1.46.0"}

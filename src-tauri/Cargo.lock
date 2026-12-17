@@ -1282,6 +1282,7 @@ dependencies = [
  "cocoa",
  "cortex-artifacts",
  "cortex-kernel",
+ "cortex-machines",
  "cortex-retrieval",
  "cortex-sandbox",
  "cortex-store",
@@ -1378,6 +1379,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "ts-rs",
+]
+
+[[package]]
+name = "cortex-machines"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "ts-rs",
 ]
 

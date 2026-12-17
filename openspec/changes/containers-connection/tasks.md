@@ -2,10 +2,10 @@
 
 ## 1. The crate `cortex-machines`
 
-- [ ] 1.1 Crate skeleton, workspace member, `typescript` feature (app and `generate-types.sh`)
-- [ ] 1.2 `parse.rs`: CLI `version --format json`, socket `/version` and `/info`, failure output (design D1); fixtures captured on the owner's PC and Docker's documented format; tests
-- [ ] 1.3 `detect.rs`: `Env`, socket and CLI candidates in order, probes with time limits, `podman_prefixes` and `answers` for the workbench (D2, D3); candidate-order tests
-- [ ] 1.4 `status.rs`: probes + preference → `ContainersStatus` and `NextStep` (D6, D7); mapping tests
+- [x] 1.1 Crate skeleton, workspace member, `typescript` feature (app and `generate-types.sh`)
+- [x] 1.2 `parse.rs`: CLI `version --format json`, socket `/version` and `/info`, failure output (design D1); fixtures captured on the owner's PC and Docker's documented format; tests
+- [x] 1.3 `detect.rs`: `Env`, socket and CLI candidates in order, probes with time limits, `podman_prefixes` and `answers` for the workbench (D2, D3); candidate-order tests
+- [x] 1.4 `status.rs`: probes + preference → `ContainersStatus` and `NextStep` (D6, D7); mapping tests
 
 ## 2. Workbench and computer use
 
