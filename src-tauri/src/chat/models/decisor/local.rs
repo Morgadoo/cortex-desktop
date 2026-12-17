@@ -74,9 +74,9 @@ impl LocalSource for LocalEndpoint {
     }
 }
 
-/// The app's local models, as "Modelo do Decisor" says: Laya's own server when it is ready
-/// (asking for it starts it in the background, on the processor), else the chat model the app's
-/// `llama-server` is serving right now. It never starts, stops or swaps the chat's server: the
+/// The app's local models, as "Modelo do Decisor" says: the chat model the app's `llama-server`
+/// is serving right now (the default), or Laya's own server when it is ready (asking for it
+/// starts it in the background, on the processor), else that chat model. It never starts, stops or swaps the chat's server: the
 /// Decisor must not take the graphics card from the chat (R5.5 decides who owns it), so with
 /// neither running the tier is simply unavailable.
 pub(crate) struct SidecarSource;
@@ -109,9 +109,9 @@ impl LocalSource for SidecarSource {
     }
 }
 
-/// The endpoint for `choice`: Laya, falling back to the generative model while Laya is not
-/// ready or not downloaded; the generative model alone (Laya is not even asked, so it is not
-/// started); or none. Pure, so the selection is tested without servers.
+/// The endpoint for `choice`: the generative model alone (the default; Laya is not even asked,
+/// so it is not started); Laya, falling back to the generative model while Laya is not ready or
+/// not downloaded; or none. Pure, so the selection is tested without servers.
 pub(crate) fn pick(
     choice: DecisorModel,
     laya: impl FnOnce() -> Option<LocalEndpoint>,
@@ -142,10 +142,11 @@ pub(crate) fn on_this_computer(base_url: &str) -> bool {
 /// Token ids per server root, model and option count, with when they were probed.
 type IdCache = HashMap<(String, String, usize), (Instant, Vec<u32>)>;
 
-/// The tier: its source and the token ids it probed.
+/// The tier: its source, the token ids it probed, and how long a request may take.
 pub(crate) struct LocalTier {
     source: Arc<dyn LocalSource>,
     ids: Mutex<IdCache>,
+    timeout: Duration,
 }
 
 impl LocalTier {
@@ -153,7 +154,16 @@ impl LocalTier {
         LocalTier {
             source,
             ids: Mutex::new(HashMap::new()),
+            timeout: TIMEOUT,
         }
+    }
+
+    /// The same tier with another request timeout: the measurement uses a long one, so a busy
+    /// computer changes the latency it reports, not the answers.
+    #[cfg(test)]
+    pub(crate) fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     /// The model's answer, or `None` when there is no server, it fails, or its read is not
@@ -183,7 +193,7 @@ impl LocalTier {
         state: &State,
         question: &Question,
     ) -> Result<Guess, ChatError> {
-        let client = crate::support::http::client(TIMEOUT).map_err(ChatError::internal)?;
+        let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
         let root = root_url(&endpoint.base_url);
         let ids = self
             .option_ids(&client, endpoint, &root, question.options.len())
@@ -215,7 +225,7 @@ impl LocalTier {
         state: &State,
         question: &Question,
     ) -> Result<Guess, ChatError> {
-        let client = crate::support::http::client(TIMEOUT).map_err(ChatError::internal)?;
+        let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
         let url = format!("{}/v1/systemone", root_url(&endpoint.base_url));
         let reply = send(
             &client,

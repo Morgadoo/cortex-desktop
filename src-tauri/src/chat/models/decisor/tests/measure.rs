@@ -92,12 +92,16 @@ struct Run {
     name: &'static str,
     chosen: Vec<Option<String>>,
     confident: Vec<bool>,
+    /// The chosen option's probability; 0 without an answer.
+    top: Vec<f64>,
     millis: Vec<f64>,
 }
 
 async fn run(name: &'static str, endpoint: LocalEndpoint, set: &Set) -> Run {
     let questions = questions();
-    let tier = LocalTier::new(Arc::new(endpoint));
+    // A long timeout: other work on the computer slows the readers, which the latency shows;
+    // it must not turn into missing answers (the app's own limit is 10 s).
+    let tier = LocalTier::new(Arc::new(endpoint)).with_timeout(std::time::Duration::from_secs(120));
     // The first request loads caches; it is not counted.
     let first = &set.cases[0];
     let _ = tier
@@ -105,6 +109,7 @@ async fn run(name: &'static str, endpoint: LocalEndpoint, set: &Set) -> Run {
         .await;
     let mut chosen = Vec::new();
     let mut confident = Vec::new();
+    let mut tops = Vec::new();
     let mut millis = Vec::new();
     for case in &set.cases {
         let q = &questions[&case.question];
@@ -117,6 +122,12 @@ async fn run(name: &'static str, endpoint: LocalEndpoint, set: &Set) -> Run {
                 .as_ref()
                 .zip(top)
                 .is_some_and(|(g, i)| g.probabilities[i] >= q.threshold),
+        );
+        tops.push(
+            guess
+                .as_ref()
+                .zip(top)
+                .map_or(0.0, |(g, i)| g.probabilities[i]),
         );
         chosen.push(top.map(|i| q.options[i].name.clone()));
         if let Some((g, i)) = guess.as_ref().zip(top) {
@@ -132,8 +143,44 @@ async fn run(name: &'static str, endpoint: LocalEndpoint, set: &Set) -> Run {
         name,
         chosen,
         confident,
+        top: tops,
         millis,
     }
+}
+
+/// The cascade (R5.11 D9): Laya alone when its answer reaches `threshold`, else the generative
+/// reader (Laya's answer kept when that one gives none, as the Decisor keeps the best seen).
+/// Personal-data questions skip Laya, and an unsure or missing answer there counts as "yes".
+fn cascade(set: &Set, laya: &Run, generative: &Run, threshold: f64) {
+    let mut right = 0;
+    let mut none = 0;
+    let mut alone = 0;
+    let mut millis = Vec::new();
+    for (i, case) in set.cases.iter().enumerate() {
+        let (chosen, ms) = if case.question == "sensitive" {
+            let sure = generative.top[i] >= 0.7;
+            let answer = match (&generative.chosen[i], sure) {
+                (Some(c), true) => Some(c.clone()),
+                _ => Some("yes".to_string()),
+            };
+            (answer, generative.millis[i])
+        } else if laya.top[i] >= threshold {
+            alone += 1;
+            (laya.chosen[i].clone(), laya.millis[i])
+        } else {
+            let answer = generative.chosen[i].clone().or(laya.chosen[i].clone());
+            (answer, laya.millis[i] + generative.millis[i])
+        };
+        right += usize::from(chosen.as_deref() == Some(case.label.as_str()));
+        none += usize::from(chosen.is_none());
+        millis.push(ms);
+    }
+    println!(
+        "CASCADE t={threshold:.2}: right {right}/{} (no answer {none}); Laya alone {alone}; p50 {:.0} ms, p95 {:.0} ms",
+        set.cases.len(),
+        percentile(&millis, 50.0),
+        percentile(&millis, 95.0),
+    );
 }
 
 fn percentile(values: &[f64], p: f64) -> f64 {
@@ -168,6 +215,12 @@ async fn measure_local_readers() {
         }
     }
     assert!(!runs.is_empty(), "name at least one server");
+    let by_name = |n: &str| runs.iter().find(|r| r.name == n);
+    if let (Some(laya), Some(generative)) = (by_name("laya"), by_name("generative")) {
+        for threshold in [0.5, 0.6, 0.75, 0.9] {
+            cascade(&set, laya, generative, threshold);
+        }
+    }
     let ids: Vec<String> = {
         let mut ids: Vec<String> = set.cases.iter().map(|c| c.question.clone()).collect();
         ids.dedup();
