@@ -95,3 +95,9 @@ Linux only for machines (Podman, R6.1); on macOS and Windows no agent has a mach
 - An in-flight `xdotool` command is not interrupted → it is short (a click, a key); a long `type` can overlap with the person's first keys. Killing it would need a process kill inside the container.
 - Two countdown places (panel overlay and app bar) → exactly one shows: the bar only when that agent's screen is not visible.
 - Stopping the stream while holding the machine pauses the agent → the bar says "The agent is paused" with "Resume" on the agent's page.
+
+## Follow-ups
+
+- The review pause depends on `machine_outbound`, whose `irreversible` hint comes from the model: an action the model does not mark gets no countdown.
+- The agent's icon renders as an empty square on the agent page.
+- A run's transcript seems to repeat after a pause and resume; not yet reproduced or traced.

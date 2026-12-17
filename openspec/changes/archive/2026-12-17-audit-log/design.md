@@ -117,3 +117,7 @@ Known limits, written here so nobody relies on more:
 - Each write rewrites the current segment (≤ 2,000 entries): a turn with many tool calls writes a few MB. Acceptable; bounded by the segment size.
 - Egress per model request makes a long agent turn verbose; the view's filters and the per-turn route entry keep it readable.
 - Grants per chat persist across restarts: a person who forgot one can find it in the list. That is the point; the card says it holds until revoked.
+
+## Follow-ups
+
+- The known limits above: egress not yet recorded for voice, image and video generation, embeddings and the local API server; the CLI's writes not serialised with the app's; actions not recorded while the key is missing.

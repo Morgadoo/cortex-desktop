@@ -16,15 +16,11 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1, R6.2, R6.3, R6.7, R6.9 e R6.10; R6.11 (registo auditável) pronto em `feat/audit-log`. A decorrer R6.4 e R6.8. Faltam R6.5 e R6.6, e os pacotes novos R6.12 (lista de domínios, C8) e R6.13 (snapshots, C10). |
-| ⏳ | **R7.0 `tts-default-replace`** | `feat/tts-default-replace` | Urgente: o `tts-1` acaba a 6/1/2027 (A2). O sucessor que a OpenAI indica, `gpt-realtime-2.1-mini`, só fala pela API Realtime (WebSocket); a app passa a usá-lo, com sotaque de Portugal quando a interface está em português. Encontrado ao verificar, fica para pacotes próprios: a OpenAI desliga `whisper-1`, `gpt-4o-transcribe` e `gpt-4o-mini-transcribe` a 26/2/2027 (sucessores `gpt-transcribe` e `gpt-live-transcribe`), e o `gpt-image-1`, que ainda é o modelo de imagem por defeito, já foi desligado a 23/10/2026. |
-| ⏳ | **R7.0b `retired-model-defaults`** | `fix/retired-model-defaults` | Seguimento da R7.0. A imagem por defeito da OpenAI passa de `gpt-image-1` (desligado a 23/10/2026) para `gpt-image-2.6-flare`, e a voz para texto de `whisper-1`/`gpt-4o-mini-transcribe` (acabam a 26/2/2027) para `gpt-transcribe`; mesma API, só muda o nome. Nomes antigos guardados trocam-se ao ler, exceto num servidor neste computador (`whisper-1` é um alias). O gateway do dono não serve nenhum dos dois (imagem: "no auth available"; `/audio/transcriptions`: 404), por isso o pedido foi verificado contra um servidor falso. |
-| ⏳ | **C4 e R5.1** | `feat/ptpt-default-model` | O dono delegou a escolha. Faz-se por avaliação automática às cegas. |
-| ⏳ | **Avisos da GPL-3.0** | `feat/gpl-attribution-notice` | Ficheiro NOTICE e avisos legais no "Acerca de". O dono delegou a questão da atribuição. |
-| ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. R8.12 está a ser verificado. |
+| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.11. A decorrer R6.19 e R6.21 (linhas abaixo). Faltam R6.12 (lista de domínios, C8), R6.13 (snapshots, C10), R6.14–R6.18 e R6.20. |
+| ⏳ | **R6.19** `schedule-run-policy` | a decorrer | Agenda com "Correr agora", uma vez, de hora a hora, diária ou cron; uma execução falhada corre uma vez ao abrir; pausa e aviso quando precisa de aprovação. |
+| ⏳ | **R6.21** `needs-you-messenger` | a decorrer | Aprovar ou recusar um pedido do agente pelo mensageiro (Telegram), com o mesmo registo. |
+| ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. |
 | ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. Em 17/12 houve corridas presas e uma falha de clippy só no macOS, ambas corrigidas neste PR. |
-| ⏳ | **R6.4** `machine-computer-use` | branch `feat/machine-computer-use` | `computer` de um agente com máquina vai só para a máquina (`podman exec`); dentro dela só pede aprovação o que submete, envia ou paga; o ecrã da máquina conta como web não confiável; `podman stop` sai com 0 (imagem `98bb7e109bdf`). Verificado na app: formulário preenchido e submetido na máquina, ecrã do anfitrião intacto. Seguimento: as razões "pergunta mesmo no modo atual" do cartão vêm do núcleo em inglês (já era assim na R5.9). |
-| ⏳ | **R6.5** `machine-live-screen` | branch `feat/machine-live-screen` | Painel "Ecrã do agente" (noVNC 1.7.0, só ver) na secção Máquina; ponte WebSocket em `127.0.0.1`, porta aleatória, token de uso único, Origin verificado; relé `podman exec -i … bash /dev/tcp` (sem portas publicadas, máquina sem rede); a ponte deita fora teclas, rato e área de transferência. Verificado na app: ecrã ao vivo a seguir o xdotool, cliques no painel não chegam à máquina, fecha ao parar. Seguimento: o comentário de `start-desktop.sh` sobre "socket e senha por sessão" ficou desatualizado; corrige-se na próxima mudança da imagem (muda a etiqueta). |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
@@ -37,6 +33,15 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 6. ⏭️ Seguimentos da R5.3 (`device-detection-startup-test`): a escada provisória do ecrã "Este computador consegue correr" foi substituída pela tabela hardware → modelos da R5.4; o teste mede só o dispositivo que o "Automático" escolhe (e o processador quando é uma placa integrada); a amostra de `vulkaninfo --summary` dos testes não foi capturada neste PC (não tem `vulkaninfo`); Windows e macOS sem verificação na app real.
 7. ⏭️ Seguimentos da R5.10 (`artifact-classification-policy`): caminhos que a porta da classificação ainda não cobre: texto que o modelo escreve nas ferramentas das Ligações e dos conectores (um email, uma chamada MCP) depois de ler um artefacto confidencial (hoje só as regras de aprovação da R5.9 o travam); cópias feitas antes de reclassificar (a pasta do projeto, ficheiros exportados, cartões já gerados) ficam onde estão; os hooks do utilizador recebem o texto do turno sem passar pela porta. Resposta de um modelo local verificada só nos testes (na app só o caso sem modelo local).
 8. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
+9. ⏭️ Seguimentos de #123–#136 (detalhes no `design.md` de cada mudança arquivada):
+   - R6.4: a pista `irreversible` e as palavras da intenção vêm do modelo, por isso um modelo que não as dê salta o cartão e a pausa da R6.6; as razões do cartão de aprovação vêm do núcleo em inglês; o cartão de um agente diz "Permitir Computer to use Computer?".
+   - R6.5: o comentário de `start-desktop.sh` sobre "socket e senha por sessão" está desatualizado; corrige-se na próxima mudança da imagem.
+   - R6.6: o ícone de um agente aparece como um quadrado vazio; a transcrição de uma execução parece repetir-se depois de pausar e retomar.
+   - R6.11: os limites conhecidos do registo (sem registo de saída para voz, imagem, vídeo, embeddings e servidor local; escritas da linha de comandos fora do bloqueio; nada registado sem a chave).
+   - Leitura de imagens no Privado: a classificação das imagens é a predefinição para novos artefactos, não uma própria.
+   - R5.1: a velocidade do Gemma 4 12B neste PC não foi medida.
+   - Modelos retirados: `whisper-1` fica como alias num servidor neste computador; um servidor na rede local que o use precisa do modelo escrito à mão.
+   - R8.12: ligar a um servidor real de Home Assistant, Gitea ou Forgejo.
 
 ## Feito
 
@@ -145,6 +150,21 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-17 | R8.7 o candle passa a funcionalidade opcional | PR #120 |
 | 2026-12-17 | R8.11 botões de email | PR #121 |
 | 2026-12-17 | Auditoria de alinhamento: estado posto em dia, decisões registadas em DECISOES e 6 pacotes novos; correção do clippy no macOS | este PR |
+| 2026-12-17 | R8.12 Home Assistant, Gitea e Forgejo no catálogo | PR #123 |
+| 2026-12-17 | Avisos da GPL-3.0: `NOTICE` e avisos legais no "Acerca do Cortex" | PR #124 |
+| 2026-12-17 | R6.4 o agente usa o computador só dentro da sua máquina | PR #125 |
+| 2026-12-17 | R6.8 resultados das execuções como artefactos com versões | PR #126 |
+| 2026-12-17 | Pacotes novos de OCR e agentes externos no plano | PR #127 |
+| 2026-12-17 | R7.0 a voz por defeito troca o `tts-1` pelo `gpt-realtime-2.1-mini` | PR #128 |
+| 2026-12-17 | R5.1 fechada: C4 por avaliação automática, Equilibrado = Gemma 4 12B | PR #129 |
+| 2026-12-17 | R6.5 ecrã do agente ao vivo (só ver) | PR #130 |
+| 2026-12-17 | Decisão do dono "primeiro o pessoal" e pacotes R6.18–R6.21 no plano | PR #131 |
+| 2026-12-17 | Imagem e voz para texto da OpenAI trocadas por modelos ainda servidos | PR #132 |
+| 2026-12-17 | R6.11 registo auditável | PR #133 |
+| 2026-12-17 | Avisos do compilador no Windows | PR #134 |
+| 2026-12-17 | Leitura de imagens no Privado fica neste computador | PR #135 |
+| 2026-12-17 | R6.6 assumir e devolver o controlo da máquina, pausa antes de ações irreversíveis | PR #136 |
+| 2026-12-17 | Arquivo OpenSpec das 11 mudanças (#123–#136); estado posto em dia | este PR |
 
 ## Bloqueado ou à espera
 

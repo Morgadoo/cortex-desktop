@@ -46,3 +46,7 @@ Nothing here runs commands, reads files or lets a model act; no approval or sand
 
 - A gateway that does not yet serve `gpt-transcribe` fails voice input where `whisper-1` worked until 26/2/2027 → the person can set another model; the date is ten weeks away.
 - A server on the local network (not `localhost`) that uses `whisper-1` as an alias gets `gpt-transcribe` → same rule as R7.0; the person sets the model.
+
+## Follow-ups
+
+- `whisper-1` stays an alias on a server on this computer; a server on the local network that uses the alias gets `gpt-transcribe` and needs the model set by hand.
