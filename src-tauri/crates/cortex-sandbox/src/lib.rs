@@ -12,7 +12,7 @@
 //! are capped while they stream, a host name is resolved and the connection pinned to a public
 //! address (no DNS rebinding), and the component is compiled once per process.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::path::{Component as PathPart, Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;

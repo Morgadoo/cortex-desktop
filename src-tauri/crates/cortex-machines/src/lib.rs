@@ -7,9 +7,13 @@
 //! into one state and one next step. [`task_shell`] builds the isolated command line a code
 //! task's shell commands run with (R6.9), and [`rfb`] holds the rules of the agent's live screen
 //! (R6.5): who may open it and which viewer bytes may reach the machine. [`policy`] decides who
-//! holds an agent's machine, the agent or the person, and the review pause (R6.6).
+//! holds an agent's machine, the agent or the person, and the review pause (R6.6). [`egress`] and
+//! [`allowlist`] are the rules of a machine's only way out, the app's proxy, and of the domains
+//! the person approved for it (R6.12).
 
+pub mod allowlist;
 pub mod detect;
+pub mod egress;
 pub mod parse;
 pub mod policy;
 pub mod rfb;

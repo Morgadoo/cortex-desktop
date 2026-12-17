@@ -2,9 +2,9 @@
 
 ## 1. Rules (pure, `cortex-machines`)
 
-- [ ] 1.1 `egress.rs`: `is_private` moved from `cortex-sandbox` (re-exported there), IP-literal detection, request-head parsing (`CONNECT`, forward), the forward head rewrite, the decision with ports and modes, limits as constants (D3, D6)
-- [ ] 1.2 `allowlist.rs`: entry normal form and refusals, matching (exact, `*.`), presets (D2)
-- [ ] 1.3 Tests: every refusal of an entry; exact versus wildcard matching; IP literals in every form; private, mapped and embedded addresses; parsing and rewriting heads (Host mismatch, hop-by-hop, bare LF, oversized); ports; modes
+- [x] 1.1 `egress.rs`: `is_private` moved from `cortex-sandbox` (re-exported there), IP-literal detection, request-head parsing (`CONNECT`, forward), the forward head rewrite, the decision with ports and modes, limits as constants (D3, D6)
+- [x] 1.2 `allowlist.rs`: entry normal form and refusals, matching (exact, `*.`) (D2)
+- [x] 1.3 Tests: every refusal of an entry; exact versus wildcard matching; IP literals in every form; private, mapped and embedded addresses; parsing and rewriting heads (Host mismatch, hop-by-hop, bare LF, oversized); ports; modes
 
 ## 2. The proxy (`toolkit/machines/proxy.rs`)
 

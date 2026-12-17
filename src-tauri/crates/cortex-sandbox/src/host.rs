@@ -50,56 +50,9 @@ impl ResourceLimiter for HostState {
     }
 }
 
-/// Addresses a tool may never reach, whatever name points at them.
-pub(super) fn is_private(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
-            v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_documentation()
-                || v4.is_multicast()
-                || a == 0 // "this network"
-                || a == 100 && (b & 0xc0) == 64 // carrier-grade NAT
-                || a == 192 && b == 0 && v4.octets()[2] == 0 // IETF protocol assignments
-                || a == 198 && (b & 0xfe) == 18 // benchmarking
-                || a >= 240 // reserved
-        }
-        IpAddr::V6(v6) => {
-            let s = v6.segments();
-            // An IPv4 address carried inside an IPv6 one is judged as that IPv4 address.
-            let embedded = |v4: [u8; 4]| is_private(IpAddr::V4(v4.into()));
-            let low = [(s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8];
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (s[0] & 0xfe00) == 0xfc00 // unique local
-                || (s[0] & 0xffc0) == 0xfe80 // link local
-                || (s[0] & 0xffc0) == 0xfec0 // site local (deprecated)
-                || v6.to_ipv4_mapped().is_some_and(|v4| is_private(IpAddr::V4(v4)))
-                // IPv4-compatible ::a.b.c.d
-                || (s[..6] == [0; 6] && embedded(low))
-                // NAT64 64:ff9b::/96
-                || (s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0; 4] && embedded(low))
-                // Local-use NAT64 64:ff9b:1::/48, and documentation 2001:db8::/32
-                || (s[0] == 0x64 && s[1] == 0xff9b && s[2] == 1)
-                || (s[0] == 0x2001 && s[1] == 0x0db8)
-                // 6to4 2002:aabb:ccdd::/48
-                || (s[0] == 0x2002
-                    && embedded([
-                        (s[1] >> 8) as u8,
-                        s[1] as u8,
-                        (s[2] >> 8) as u8,
-                        s[2] as u8,
-                    ]))
-                // Teredo 2001::/32 hides the client's address; refuse it whole.
-                || (s[0] == 0x2001 && s[1] == 0)
-        }
-    }
-}
+/// Addresses a tool may never reach, whatever name points at them: the same rule as an agent
+/// machine's proxy (R6.12), kept in one place.
+pub(super) use cortex_machines::egress::is_private;
 
 /// Every host function checks a capability before it does anything, and returns an error to the
 /// script instead of trapping, so a well-behaved tool can report the denial.

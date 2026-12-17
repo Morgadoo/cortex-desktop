@@ -36,7 +36,7 @@ Roadmap phase **R6 (Agentes)**, package R6.12, from decision **C8** ("Rede de um
 
 ## Impact
 
-- `src-tauri/crates/cortex-machines`: new `egress.rs` (address rules, request heads, the decision) and `allowlist.rs` (entries, matching, presets). Both are pure and tested. `cortex-sandbox` reuses the address rule instead of keeping its own copy.
+- `src-tauri/crates/cortex-machines`: new `egress.rs` (address rules, request heads, the decision) and `allowlist.rs` (entries, matching). Both are pure and tested. `cortex-sandbox` reuses the address rule instead of keeping its own copy.
 - `src-tauri/src/chat/toolkit/machines/`: new `proxy.rs` (the per-agent relay pool, serving, DNS and connecting, limits, events and audit). `lifecycle.rs` creates the container with the relay mount, the proxy settings and `SYS_CHROOT`. `MachineConfig` gains `network: MachineNetwork` and `domains`.
 - `assets/desktop/`: new `net-relay.py`. `start-desktop.sh` starts the relay, and `browser.sh` uses the proxy and drops `--no-sandbox`. New image tag.
 - `automation/agents/machine.rs`, `turn/tools` (the blocked-domain card after a machine action), `storage/audit` (`Kind::MachineNetwork`), and commands in `agents_commands.rs`.

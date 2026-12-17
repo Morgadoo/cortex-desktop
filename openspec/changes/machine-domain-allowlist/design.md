@@ -58,7 +58,7 @@ The app keeps a few connections open into `pool.sock` (the pool, D4). When a pro
 - Refused entries: IP literals, a bare `*`, `*.com` and any wildcard with fewer than two labels after `*.`, wildcards anywhere but the front, labels that are not letters, digits and `-`, and names longer than 253 characters.
 - At most 200 entries per agent.
 
-**Presets** are offered but never applied by themselves:
+**Presets** live in the window's model (`agent-machine-network-model.ts`), since only the page offers them. They are offered but never applied by themselves:
 
 - "Pesquisa": `duckduckgo.com`, `*.duckduckgo.com`.
 - "Wikipédia": `wikipedia.org`, `*.wikipedia.org`, `*.wikimedia.org`.
