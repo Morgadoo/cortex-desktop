@@ -216,7 +216,7 @@ pub(crate) async fn download(
             )
             .await?;
         }
-        if e.kind == Kind::Chat {
+        if e.kind == Kind::Chat || served_retrieval(e) {
             // Without the runtime the model still answers on candle, so a failure here is not
             // the download's: it is tried again when the model is first used.
             if let Err(err) = runtime::obtain(root).await {
@@ -242,6 +242,12 @@ pub(crate) fn remove(root: &Path, id: &str) -> Result<(), ChatError> {
     // A running server holds the file open (on Windows the folder could not be deleted).
     if super::LOCAL_MODELS.sidecar.stop_model(id) {
         super::gpu().release(super::gpu::Owner::Chat);
+    }
+    if super::LOCAL_MODELS.embed_sidecar.stop_model(id) {
+        super::gpu().release(super::gpu::Owner::Embedding);
+    }
+    if super::LOCAL_MODELS.rerank_sidecar.stop_model(id) {
+        super::gpu().release(super::gpu::Owner::Reranker);
     }
     match std::fs::remove_dir_all(model_dir(root, id)?) {
         Ok(()) => Ok(()),

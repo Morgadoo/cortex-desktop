@@ -84,6 +84,7 @@ fn the_arguments_bind_to_this_computer_with_a_long_context_and_tools() {
         model_dir: dir.path().to_path_buf(),
         model: "qwen2.5-0.5b".into(),
         placement: Placement::Gpu,
+        mode: Mode::CHAT,
     };
     let text = |a: Vec<std::ffi::OsString>| {
         a.iter()
@@ -115,6 +116,36 @@ fn the_arguments_bind_to_this_computer_with_a_long_context_and_tools() {
         "--mmproj {}",
         dir.path().join("mmproj.gguf").display()
     )));
+}
+
+#[test]
+fn retrieval_servers_get_their_role_a_short_context_and_no_gpu() {
+    let dir = tempfile::tempdir().unwrap();
+    let launch = |mode, placement| Launch {
+        binary: PathBuf::from("llama-server"),
+        model_dir: dir.path().to_path_buf(),
+        model: "m".into(),
+        placement,
+        mode,
+    };
+    let text = |a: Vec<std::ffi::OsString>| {
+        a.iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let embed = text(args(&launch(Mode::EMBEDDING, Placement::Cpu), 1));
+    assert!(embed.contains("--ctx-size 4096"), "{embed}");
+    assert!(embed.contains("--embedding --pooling last"), "{embed}");
+    assert!(embed.contains("--ubatch-size 4096"), "{embed}");
+    assert!(embed.contains("--device none"), "{embed}");
+    assert!(embed.contains("--host 127.0.0.1") && embed.contains("--offline"));
+    let rerank = text(args(&launch(Mode::RERANKER, Placement::Cpu), 1));
+    assert!(rerank.contains("--reranking"), "{rerank}");
+    assert!(!rerank.contains("--embedding"), "{rerank}");
+    assert!(rerank.contains("--device none"), "{rerank}");
+    let chat = text(args(&launch(Mode::CHAT, Placement::Gpu), 1));
+    assert!(!chat.contains("--device") && !chat.contains("--embedding"));
 }
 
 #[test]
