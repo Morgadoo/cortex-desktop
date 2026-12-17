@@ -102,6 +102,11 @@ export interface ApprovalRequest {
   reason: { kind: string; sources: string[]; destination?: string; detail?: string; level?: RiskLevel } | null;
   /** What the untrusted-content gate would ask about the call, when a card of the chat's approval mode asks first. */
   untrusted?: { kind: string; sources: string[] } | null;
+  /**
+   * Irreversible or always asks (`remote_approval::irreversible`): the Activity list opens its
+   * card instead of approving from the row (R6.18). Absent counts as irreversible.
+   */
+  irreversible?: boolean;
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */

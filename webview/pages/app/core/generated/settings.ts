@@ -58,6 +58,7 @@ export type SettingId =
   | "document-extraction"
   | "agent-workbench"
   | "agent-needs-local-model"
+  | "approve-from-activity"
   | "vault"
   | "quick-ask-shortcut"
   | "keyboard-shortcuts"
@@ -728,6 +729,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Understand unclear agent descriptions with the local model",
       keywords: "agent wizard new agent connections detect local model decisor private",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "approve-from-activity",
+      section: "agents",
+      level: "advanced",
+      label: "Approve simple steps from the Activity list",
+      keywords: "activity needs you approve approval inline list agents runs",
       value: {
         type: "switch",
         default: true

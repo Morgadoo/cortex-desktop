@@ -128,6 +128,15 @@ impl ApprovalGate for InteractiveApprovalGate {
     ) -> ApprovalDecision {
         let approvals = self.app_handle.state::<PendingApprovals>();
         let (request_id, rx) = approvals.register(conversation);
+        let config_dir = crate::settings::get_config_dir(&self.app_handle).ok();
+        let tool = chat_tool(connector_id, tool_name);
+        let why = crate::chat::approval::Why {
+            untrusted: reason.cloned(),
+            agent: config_dir
+                .as_deref()
+                .and_then(|dir| agent_of(dir, conversation)),
+            ..Default::default()
+        };
         if self
             .app_handle
             .emit(
@@ -139,6 +148,8 @@ impl ApprovalGate for InteractiveApprovalGate {
                     "tool_name": tool_name,
                     "input": super::hidden_text::reveal(input),
                     "reason": reason,
+                    // The Activity list approves only what is not irreversible (R6.18).
+                    "irreversible": crate::chat::remote_approval::irreversible(&tool, input, &why),
                 }),
             )
             .is_err()
@@ -146,15 +157,6 @@ impl ApprovalGate for InteractiveApprovalGate {
             approval_failure("Approval request emission failed");
         }
 
-        let config_dir = crate::settings::get_config_dir(&self.app_handle).ok();
-        let tool = chat_tool(connector_id, tool_name);
-        let why = crate::chat::approval::Why {
-            untrusted: reason.cloned(),
-            agent: config_dir
-                .as_deref()
-                .and_then(|dir| agent_of(dir, conversation)),
-            ..Default::default()
-        };
         // The linked messenger hears of it too, when the person asked for that (R6.21).
         let remote = crate::chat::approval::remote(&self.app_handle);
         remote.offer(conversation, || {

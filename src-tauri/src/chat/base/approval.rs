@@ -110,6 +110,9 @@ pub(crate) async fn request_approval_why(
             "input": input,
             "reason": reason,
             "untrusted": untrusted,
+            // The page's Activity list approves only what is not irreversible (R6.18), by the
+            // same rule as the messenger.
+            "irreversible": super::remote_approval::irreversible(tool, input, why),
         }),
     );
     let config_dir = crate::settings::get_config_dir(app).ok();
