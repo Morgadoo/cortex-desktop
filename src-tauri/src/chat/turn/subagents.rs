@@ -487,6 +487,7 @@ pub(in crate::chat::turn) async fn run_all(
     call_id: &str,
     tasks: Vec<Task>,
     mode: Mode,
+    stay_here: bool,
 ) -> Vec<Report> {
     let tools = worker_tools(offered);
     let team = crate::chat::agents::load(config_dir);
@@ -497,9 +498,17 @@ pub(in crate::chat::turn) async fn run_all(
             .as_deref()
             .and_then(|n| crate::chat::agents::by_name(&team, n))
             .cloned();
-        // The agent's own model when it can be reached, otherwise the chat's.
+        // The agent's own model when it can be reached, otherwise the chat's. After the chat read
+        // confidential content on a model here, a worker elsewhere could be handed it (R5.10).
         let reference = match agent.as_ref().and_then(|a| a.model.clone()) {
-            Some(own) if host.connect_model(&own).await.is_ok() => own,
+            Some(own)
+                if (!stay_here
+                    || crate::chat::artifact_gate::reader_of(&own)
+                        == crate::chat::artifact_gate::Reader::Here)
+                    && host.connect_model(&own).await.is_ok() =>
+            {
+                own
+            }
             _ => model_reference.to_string(),
         };
         let allowed = task_tools(&tools, agent.as_ref(), &task.tools);

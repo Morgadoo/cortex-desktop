@@ -231,9 +231,11 @@ pub(crate) fn copy_artifact(config_dir: &Path, envelope: &Envelope) {
     }
 }
 
-/// Only what a person makes is copied: internal types belong to their own places.
+/// Only what a person makes is copied: internal types belong to their own places. A confidential
+/// or restricted artifact is not copied either (R5.10): the folder is plain text that file tools,
+/// coding agents and any model given the folder can read.
 fn copied_type(envelope: &Envelope) -> bool {
-    envelope.artifact_type.group() == TypeGroup::User
+    envelope.artifact_type.group() == TypeGroup::User && !envelope.classification.stays_here()
 }
 
 /// The artifact's folder name in the copy: the one already there for this id (a title change

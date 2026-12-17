@@ -37,15 +37,18 @@ enum Path {
     SearchChats,
     /// `read_chat` of that chat.
     ReadChat,
+    /// That chat added to the message by reference (`#` in the composer).
+    ChatMention,
 }
 
-const PATHS: [Path; 6] = [
+const PATHS: [Path; 7] = [
     Path::ChatCanvas,
     Path::Mention,
     Path::Notebook,
     Path::SearchProject,
     Path::SearchChats,
     Path::ReadChat,
+    Path::ChatMention,
 ];
 
 fn id(s: &str) -> cortex_artifacts::Uuid7 {
@@ -137,7 +140,7 @@ async fn reaches(path: Path, model: &str, class: Classification) -> bool {
                 says("ok"),
             ]
         }
-        Path::SearchChats | Path::ReadChat => {
+        Path::SearchChats | Path::ReadChat | Path::ChatMention => {
             let mut other = project_chat(
                 &host,
                 "other",
@@ -151,6 +154,10 @@ async fn reaches(path: Path, model: &str, class: Classification) -> bool {
                     builtins::SEARCH_CHATS,
                     json!({ "query": "salary table", "everywhere": true }),
                 ),
+                Path::ChatMention => {
+                    turn.text = "Go on from <chat id=\"other\" title=\"Chat other\"/>".into();
+                    says("ok")
+                }
                 _ => calls(builtins::READ_CHAT, json!({ "id": "other" })),
             };
             vec![call, says("ok")]
@@ -370,4 +377,44 @@ fn the_gate_is_the_one_rule() {
     let cloud = Gate::new(Reader::Cloud);
     assert!(cloud.pass("x", Classification::Confidential, ()).is_none());
     assert!(cloud.pass("x", Classification::Public, ()).is_some());
+}
+
+/// Security review: a cloud model cannot probe a confidential canvas through edits, and after a
+/// confidential read here nothing is saved where other chats read it.
+#[tokio::test]
+async fn no_probing_and_no_sinks() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path().to_path_buf();
+    let c = canvas::write(&dir, "chat-1", None, Some("Salaries"), SECRET, "user").unwrap();
+    classify(&host, &c.id, Classification::Confidential);
+    let edit = json!({ "id": c.id, "edits": [{ "op": "replace", "find": "SALARY", "with": "x" }] });
+
+    // In a new chat on a cloud model (the canvas's own chat would stop: its history holds it).
+    let probe = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::CANVAS, edit.clone()),
+        says("ok"),
+    ]);
+    host.model(CLOUD, probe.clone().erase());
+    let mut turn = request("Change it", ApprovalMode::Auto);
+    turn.conversation_id = "chat-2".into();
+    turn.model = CLOUD.into();
+    run(&host, &turn).await.unwrap();
+    let result = format!("{:?}", probe.requests()[1].chat_history);
+    assert!(result.contains("confidential"), "{result}");
+    assert!(!result.contains("found 0 times") && !result.contains("found 1"));
+    let unchanged = canvas::load(&dir, &c.id).unwrap();
+    assert_eq!(unchanged.versions.len(), 1);
+
+    // On a model here the chat reads it; then it may not save a memory.
+    let here = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::REMEMBER, json!({ "text": SECRET })),
+        says("ok"),
+    ]);
+    host.model(HERE, here.clone().erase());
+    let mut turn = request("Remember it", ApprovalMode::Auto);
+    turn.model = HERE.into();
+    run(&host, &turn).await.unwrap();
+    let result = format!("{:?}", here.requests()[1].chat_history);
+    assert!(result.contains(artifact_gate::KEPT_IN), "{result}");
+    assert!(!format!("{:?}", crate::chat::memory::load(&dir)).contains(SECRET));
 }

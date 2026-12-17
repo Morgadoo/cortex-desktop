@@ -170,6 +170,24 @@ pub(crate) async fn for_errand(
     }
 }
 
+/// The model and gate for an errand on a chat's text (its title, follow-ups, a translation, a
+/// reflection) asked for on `reference`: refused when the chat read confidential content and
+/// the model is not on this computer. The gate then keeps a cloud backup model out too.
+pub(crate) async fn for_chat(
+    config_dir: &std::path::Path,
+    reference: &str,
+    title: &str,
+    confidential: bool,
+) -> Result<(String, Gate), crate::chat::error::ChatError> {
+    let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
+    let gate = Gate::for_model(&concrete);
+    if gate.chat(title, confidential) {
+        Ok((concrete, gate))
+    } else {
+        Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()))
+    }
+}
+
 /// Where `reference` runs.
 pub(crate) fn reader_of(reference: &str) -> Reader {
     if crate::chat::profiles::runs_here(reference) {
@@ -196,6 +214,13 @@ pub(crate) fn left_out(titles: &[String]) -> Option<String> {
         )),
     }
 }
+
+/// Said to the model when, after a confidential read, it tries to save something other chats
+/// read or to search the web.
+pub(crate) const KEPT_IN: &str = "This chat read a confidential artifact: nothing from it is saved where other chats read it, and nothing is sent to a web search. Answer from what you have.";
+
+/// Said when an errand would send a confidential chat's text to a model elsewhere.
+pub(crate) const CHAT_STAYS: &str = "Not sent: this chat read a confidential artifact, which stays on this computer, and that model is not on this computer.";
 
 /// Said when a chat whose history holds confidential content would go to a cloud model and
 /// there is no model here.

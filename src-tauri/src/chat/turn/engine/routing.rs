@@ -13,6 +13,7 @@ pub(super) async fn message_agent(
     arguments: &Value,
     scope: &crate::tools::session_scope::SessionScope,
     approval: ApprovalMode,
+    stay_here: bool,
 ) -> tools::Outcome {
     let fail = |text: String| tools::Outcome {
         text,
@@ -72,8 +73,18 @@ pub(super) async fn message_agent(
     let result = async {
         let model = model
             .ok_or_else(|| ChatError::Invalid("No model to run the other agent on.".into()))?;
+        // After this chat read confidential content, the message may carry it (R5.10): only to
+        // a model here, and the other chat keeps it there too.
+        let elsewhere = crate::chat::artifact_gate::reader_of(&model)
+            != crate::chat::artifact_gate::Reader::Here;
+        if stay_here && elsewhere {
+            return Err(ChatError::Invalid(
+                crate::chat::artifact_gate::CHAT_STAYS.into(),
+            ));
+        }
         let id = uuid::Uuid::new_v4().to_string();
         let mut c = Conversation::new(id.clone(), None, Some(model.clone()));
+        c.confidential = stay_here;
         c.title = format!(
             "From {sender}: {}",
             s("message").chars().take(50).collect::<String>()
@@ -312,13 +323,21 @@ pub(super) fn needs(
             add(&title, class);
         }
     }
-    let mut mentioned = super::mentions::ids(text);
+    let mut said = vec![text.to_string()];
     for m in conversation
         .map(|c| c.messages.as_slice())
         .unwrap_or_default()
     {
         if matches!(m, Message::User { .. }) {
-            mentioned.extend(super::mentions::ids(&crate::chat::context::message_text(m)));
+            said.push(crate::chat::context::message_text(m));
+        }
+    }
+    let mentioned: Vec<String> = said.iter().flat_map(|t| super::mentions::ids(t)).collect();
+    for chat in said.iter().flat_map(|t| super::mentions::chat_ids(t)) {
+        if let Ok(c) = store::load_conversation(state.dir(), &chat) {
+            if c.confidential {
+                add(&c.title, cortex_artifacts::Classification::Confidential);
+            }
         }
     }
     let store = cortex_store::artifacts::ArtifactStore::local(state.dir());

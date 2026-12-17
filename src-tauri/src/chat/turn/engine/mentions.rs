@@ -19,12 +19,27 @@ static MENTION: LazyLock<Regex> = LazyLock::new(|| {
         .expect("a valid pattern")
 });
 
+/// Another chat added as context (`#` in the composer), by reference for the same reason: a chat
+/// that read confidential content is filled in only for a model here.
+static CHAT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"<chat id="([A-Za-z0-9_-]{1,80})"(?: title="([^"]*)")?\s*/>"#)
+        .expect("a valid pattern")
+});
+
+/// Characters of another chat's transcript filled in for a chat reference.
+const CHAT_CHARS: usize = 60_000;
+
 /// The ids of the artifacts `text` mentions.
 pub(in crate::chat) fn ids(text: &str) -> Vec<String> {
     MENTION
         .captures_iter(text)
         .map(|c| c[1].to_string())
         .collect()
+}
+
+/// The ids of the chats `text` adds by reference.
+pub(in crate::chat) fn chat_ids(text: &str) -> Vec<String> {
+    CHAT.captures_iter(text).map(|c| c[1].to_string()).collect()
 }
 
 /// `messages` with every mention in what the person wrote filled in through `gate`.
@@ -38,6 +53,9 @@ pub(super) fn expand(mut messages: Vec<Message>, config_dir: &Path, gate: &Gate)
             if let UserContent::Text(t) = part {
                 if MENTION.is_match(&t.text) {
                     t.text = fill(&t.text, &store, gate);
+                }
+                if CHAT.is_match(&t.text) {
+                    t.text = fill_chats(&t.text, config_dir, gate);
                 }
             }
         }
@@ -67,6 +85,25 @@ fn fill(text: &str, store: &ArtifactStore, gate: &Gate) -> String {
             }
         })
         .into_owned()
+}
+
+fn fill_chats(text: &str, config_dir: &Path, gate: &Gate) -> String {
+    CHAT.replace_all(text, |c: &regex::Captures<'_>| {
+        let named = c.get(2).map_or("", |m| m.as_str());
+        match crate::chat::store::load_conversation(config_dir, &c[1]) {
+            Ok(chat) if gate.chat(&chat.title, chat.confidential) => format!(
+                "<attachment name=\"Chat: {}\">\n{}\n</attachment>",
+                chat.title,
+                crate::chat::store::chat_transcript(&chat, CHAT_CHARS)
+            ),
+            Ok(chat) => format!(
+                "(\u{201c}{}\u{201d} was left out: it read a confidential artifact, which stays on this computer.)",
+                chat.title
+            ),
+            Err(_) => format!("(\u{201c}{named}\u{201d} was mentioned, but it no longer exists.)"),
+        }
+    })
+    .into_owned()
 }
 
 #[cfg(test)]

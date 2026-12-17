@@ -15,12 +15,14 @@ pub async fn chat_translate_ui(
 }
 
 /// An answer translated into `language`, Markdown kept; shown beside the original, not stored.
+/// `conversation_id` names the chat it comes from, which may keep it on this computer (R5.10).
 #[tauri::command]
 pub async fn chat_translate(
     app: AppHandle,
     model: String,
     text: String,
     language: String,
+    conversation_id: Option<String>,
 ) -> Result<String, String> {
     let language: String = crate::support::text::clip(language.trim(), 40);
     if language.is_empty() || text.trim().is_empty() {
@@ -35,7 +37,12 @@ pub async fn chat_translate(
         rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(8_000u64);
-    engine::ask_text(&config_dir(&app)?, &model, request, 120)
+    let dir = config_dir(&app)?;
+    let chat = conversation_id.and_then(|id| store::load_conversation(&dir, &id).ok());
+    let (title, confidential) = chat.map_or((String::new(), false), |c| (c.title, c.confidential));
+    let (model, gate) =
+        crate::chat::artifact_gate::for_chat(&dir, &model, &title, confidential).await?;
+    crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate))
         .await
         .map_err(String::from)
 }

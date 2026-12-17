@@ -174,6 +174,21 @@ fn on_builtin<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
+        // After this turn read confidential content on a model here (R5.10), nothing from it goes
+        // where other chats and cloud models read it (memory, knowledge, decisions, skills), nor
+        // out to a web search.
+        if r.gate.read_confidential()
+            && matches!(
+                name,
+                builtins::REMEMBER
+                    | builtins::KNOWLEDGE_WRITE
+                    | builtins::PROPOSE_DECISION
+                    | builtins::SAVE_SKILL
+                    | builtins::WEB_SEARCH
+            )
+        {
+            return tools::Outcome::err(crate::chat::artifact_gate::KEPT_IN.to_string());
+        }
         // A saved skill changes how every later chat works: like a tool's promotion, it is
         // reviewed and measured, and asks the user in every mode, Auto and Full auto included,
         // unless the agent's policy already did. It is measured either way.

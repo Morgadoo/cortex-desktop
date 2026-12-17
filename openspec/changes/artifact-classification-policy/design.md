@@ -76,7 +76,7 @@ The composer's `#` mention of an artifact adds `<artifact id="…" title="…"/>
 
 ### D6. Confidential chats
 
-`Conversation.confidential: bool` (and on `ConversationSummary`, so search filters without opening files) is set when a turn's gate let confidential content through to a model here: the chat's history may now quote it. It stays set. It routes the chat's next turns as in D3, removes the chat's card (D5), and the gate leaves the chat out of searches and `read_chat` for cloud readers. The person sees a "Confidential" mark by the chat title in the chat header (no new control: it follows from the artifact).
+`Conversation.confidential: bool` (and on `ConversationSummary`, so search filters without opening files) is set when a turn's gate let confidential content through to a model here: the chat's history may now quote it. It stays set. It routes the chat's next turns as in D3, removes the chat's card (D5), and the gate leaves the chat out of searches and `read_chat` for cloud readers. Nothing new is shown for the chat itself; the reply's route reason and the sentences say why a turn stayed here or stopped.
 
 ### D6b. Default classification and where it is changed
 
@@ -112,4 +112,28 @@ Linux, macOS and Windows alike: no platform code. On Windows the app frame's ori
 
 ## Revisão de segurança
 
-(Filled after the implementation; see below.)
+A review after the implementation looked for every way artifact content, or text a model here derived from it, could reach a model elsewhere without the gate. Each finding was fixed in this change unless marked otherwise.
+
+| # | Path found | Risk | Fix |
+|---|---|---|---|
+| 1 | The turn's backup model (`steps.rs`) reused the same request on another model | A local turn that read a confidential canvas fails, and the cloud backup gets the whole request | `Gate::fallback_allowed`: after a confidential read, only a backup here |
+| 2 | `ask_text`'s silent backup retry | "Improve with AI", titles, follow-ups and translations of confidential text fall over to a cloud backup | `ask_text_gated`, used by every errand on artifact or chat text |
+| 3 | Chat titles, follow-up suggestions, translations of a reply, an agent's reflection | They send a confidential chat's opening, last exchange or reply to the errand model (Rápido, often cloud) | `artifact_gate::for_chat`: refused (title falls back to the first words) unless the model is here |
+| 4 | Chat cards and the notebook built from them | A confidential chat's card reaches the project's other chats and the notebook writer | A confidential chat keeps no card; a confidential notebook is consolidated only here, else by the extract |
+| 5 | `#` attach of another chat (`chat_conversation_text`) and of an artifact | The text was inlined in the message, stored, and sent to whatever model answered later; large ones went to the Uploads library and its embedder | Both travel by reference (`<artifact …/>`, `<chat …/>`), filled in per request through the gate; `chat_conversation_text` refuses a confidential chat |
+| 6 | "Ask about this" on a canvas selection | The selected words went into the message as a quote | For a confidential or restricted canvas the message gets the reference, not the words |
+| 7 | Global search's "answer from results" (`chat_answer_from_results`) | Snippets of confidential chats sent to the chosen model | Chat cards pass `Gate::chat`; the gated ask has no cloud backup |
+| 8 | Project search's semantic step | A confidential chat last set to a cloud model would be sent to a cloud embedder | `sendable` treats a confidential chat as local whatever its model |
+| 9 | The `canvas` tool on a confidential canvas from a cloud model | An edit's "found 0/1/several times" and a sheet error's sheet names let a model probe the text | The tool refuses a canvas the gate does not admit |
+| 10 | Sinks after a confidential read here: `remember`, `knowledge_write`, `propose_decision`, `save_skill`, `web_search` | The model could copy the content into memory, knowledge, decisions or skills, which every chat (and cloud models) read, or into a search query | Refused for the rest of that chat ("nothing from it is saved where other chats read it") |
+| 11 | Delegated workers, `message_agent`, the independent reviewer | Model-written task text could carry the content to an agent's own cloud model | After a confidential read, workers and the reviewer use a model here; a message to an agent on a cloud model is refused, and the new chat is marked confidential |
+| 12 | The project folder's plain-text copy (R4.6) | Any file tool, coding agent or model given the folder reads it | Confidential and restricted artifacts are not copied |
+| 13 | Caches: `TurnStateCache` keeps canvases, notebook and decisions | A cached copy could bypass a reclassification | The gate runs after the cache on every turn, and `set_classification` rewrites the manifest, which the cache keys on |
+| 14 | A chat that read confidential content, later switched to a cloud model | Its history (local replies quoting the artifact) would go out | `Conversation.confidential`; the turn moves here or stops; the in-turn gate stops it again as a backstop, before pipes and external agents too |
+
+Not changed, and why:
+
+- **Ligações and other connector tools** the model calls with text it wrote (an email, an MCP call) can carry what it read. They already go through R5.9's approval and risk rules (sending asks the person); tracking text through tool arguments is beyond this package.
+- **A copy made before a reclassification** (a project folder copy, an export file, an existing card) stays where it is; only new reads are gated. Marking an artifact confidential does not reach back.
+- **Hooks and the local API** run what the person configured; they are the person's own outputs.
+- **The app's own window** has no host bridge, so an app there cannot call a model at all.
