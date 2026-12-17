@@ -116,7 +116,7 @@ fn interpreters() -> &'static HashMap<&'static str, PathBuf> {
 }
 
 /// Whether bubblewrap runs here (it needs user namespaces, which some systems turn off).
-fn bubblewrap() -> Option<&'static PathBuf> {
+pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
     static BWRAP: OnceLock<Option<PathBuf>> = OnceLock::new();
     BWRAP
         .get_or_init(|| {
@@ -667,6 +667,10 @@ fn bubblewrap_command(
         "--tmpfs",
         "/tmp",
     ]);
+    // The user's runtime folder holds sockets (Podman's, the session bus, the keyring) that a
+    // read-only mount does not stop: connecting to Podman's would let the run start a container
+    // with the home folder in it. Hidden, as the home folder is.
+    c.args(["--tmpfs", "/run/user"]);
     // Hide the user's files, then put the workspace back where it was.
     if let Some(home) = dirs_home() {
         c.arg("--tmpfs").arg(&home);
@@ -902,6 +906,25 @@ mod limit_tests {
         .await;
         let report: Value = serde_json::from_str(&env.text).unwrap();
         assert_eq!(report["stdout"].as_str().unwrap().trim(), "none none");
+    }
+
+    /// The user's runtime folder (Podman's socket, the session bus) is not there under
+    /// bubblewrap: a read-only mount would still let the run connect to them.
+    #[tokio::test]
+    async fn a_run_cannot_reach_the_users_sockets() {
+        if bubblewrap().is_none() || !languages().contains(&"bash") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let out = run(
+            &Bench::default(),
+            dir.path(),
+            "conv",
+            &json!({ "language": "bash", "code": "ls -A /run/user | wc -l" }),
+        )
+        .await;
+        let report: Value = serde_json::from_str(&out.text).unwrap();
+        assert_eq!(report["stdout"].as_str().unwrap().trim(), "0", "{report}");
     }
 
     #[test]
