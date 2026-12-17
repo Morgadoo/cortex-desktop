@@ -2922,6 +2922,7 @@
  "The assistant changed this. Keep the change?",
  "The assistant concluded this. Click to confirm it is right.",
  "The assistant creates images with the image model and clips with the video model; the microphone in the composer transcribes with the speech model; the speaker under an answer reads it with the read-aloud model.",
+ "The assistant creates images with the image model; the microphone in the composer transcribes with the speech model; the speaker under an answer reads it with the read-aloud model.",
  "The assistant does not save card numbers, bank accounts, passwords, PINs or keys to knowledge, and tells you when it left something out.",
  "The assistant is working on this task.",
  "The assistant needs a model to answer. Connect a service you have a key for, or use one on this computer.",

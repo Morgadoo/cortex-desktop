@@ -3451,5 +3451,6 @@
  "Paste a feed address.": "Collez l'adresse d'un flux.",
  "Read feeds": "A lu des flux",
  "Read the RSS and Atom feeds you subscribed to": "Lire les flux RSS et Atom auxquels vous êtes abonné",
- "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "Flux RSS et Atom que l'assistant peut lire et résumer pour vous, dans un chat ou une tâche planifiée. Un flux n'est récupéré que lorsque vous l'ajoutez et lorsque l'assistant le lit."
+ "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "Flux RSS et Atom que l'assistant peut lire et résumer pour vous, dans un chat ou une tâche planifiée. Un flux n'est récupéré que lorsque vous l'ajoutez et lorsque l'assistant le lit.",
+ "The assistant creates images with the image model; the microphone in the composer transcribes with the speech model; the speaker under an answer reads it with the read-aloud model.": "L'assistant crée des images avec le modèle d'image ; le microphone de la zone de saisie transcrit avec le modèle vocal ; le haut-parleur situé sous une réponse la lit avec le modèle de lecture à voix haute."
 }

@@ -259,6 +259,8 @@ declare global {
   interface Window {
     /** The app version, set by main_window.rs before the page loads. */
     cortexVersion?: string;
+    /** The optional build features (`core/features.ts`), set by `webview.rs → features_script`. */
+    cortexFeatures?: string[];
   }
 }
 

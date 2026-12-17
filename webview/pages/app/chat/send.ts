@@ -9,6 +9,7 @@ import { modalHeader } from '../ui/ui';
 import { followUps } from './queue';
 import { viewCache } from './views';
 import { call, reported } from '../core/call';
+import { toolOffered } from '../core/features';
 import type { CodeTask, Repo } from '../core/generated/ipc';
 
 export async function regenerate(conversationId: string) {
@@ -92,7 +93,8 @@ export async function send(text: string, conversationId: string | null, images: 
 
 /**
  * The assistant's built-in tools, each switchable for the chats you send from the + menu's
- * Tools (as Grok and Vibe show them): image generation is one tool among the others.
+ * Tools (as Grok and Vibe show them): image generation is one tool among the others. Only the
+ * tools this build has (`core/features.ts`).
  */
 export const TOOL_GROUPS: { label: string; icon: string; names: string[]; hint: string }[] = [
   { label: 'Web search', icon: 'globe', names: ['web_search'], hint: 'Search the web and cite sources' },
@@ -107,7 +109,7 @@ export const TOOL_GROUPS: { label: string; icon: string; names: string[]; hint: 
   { label: 'Message agents', icon: 'chat', names: ['message_agent'], hint: 'Ask your other agents' },
   { label: 'Schedule tasks', icon: 'clock', names: ['schedule_task'], hint: 'Runs at set times' },
   { label: 'Knowledge', icon: 'book', names: ['remember', 'forget', 'knowledge_write'], hint: 'Save what it learns about you' },
-];
+].filter((g) => g.names.some(toolOffered));
 export const toolsOff = new Set<string>();
 
 /** Image templates (Grok's "Modelo" cards): what to ask first and how to draw it. */

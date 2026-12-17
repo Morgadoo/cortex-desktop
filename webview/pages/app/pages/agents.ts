@@ -14,8 +14,9 @@ import { openAgentMarket } from './agent-market';
 import { agentName, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
+import { toolOffered } from '../core/features';
 
-/** Tools an agent can be given, by the name the engine matches. */
+/** Tools an agent can be given, by the name the engine matches; only those this build has. */
 const TOOL_CHOICES: { id: string; label: string }[] = [
   { id: 'web_search', label: 'Web search' },
   { id: 'browser', label: 'Read web pages' },
@@ -35,7 +36,7 @@ const TOOL_CHOICES: { id: string; label: string }[] = [
   { id: 'browser_act', label: 'Use web pages' },
   { id: 'message_agent', label: 'Message agents' },
   { id: 'feeds_read', label: 'Feeds' },
-];
+].filter((t) => toolOffered(t.id));
 
 /** Every agent under `id`, at every level. */
 function reportsUnder(agents: Agent[], id: string): Set<string> {
