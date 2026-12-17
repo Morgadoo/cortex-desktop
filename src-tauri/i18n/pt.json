@@ -2362,7 +2362,6 @@
  "too many requests; try again shortly": "demasiados pedidos; tenta novamente dentro de instantes",
  "tool-toggle{0}": "tool-toggle{0}",
  "transparent 1px {0}px": "transparent 1px {0}px",
- "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts",
  "u0000{0}u0000": "u0000{0}u0000",
  "update upgrade new version startup": "atualização atualizar nova versão arranque",
  "updates stable preview beta pre-release releases upgrade version": "atualizações estável pré-visualização beta pré-lançamento versões atualizar versão",
@@ -2377,7 +2376,6 @@
  "writing a file": "a escrever um ficheiro",
  "xAI": "xAI",
  "xai/grok-imagine-image, openai/gpt-image-1": "xai/grok-imagine-image, openai/gpt-image-1",
- "xai/grok-tts, openai/gpt-4o-mini-tts": "xai/grok-tts, openai/gpt-4o-mini-tts",
  "xapp-… (App-Level Token, connections:write)": "xapp-… (Token de nível de aplicação, connections:write)",
  "xoxb-… (Bot User OAuth Token)": "xoxb-… (Token OAuth do utilizador bot)",
  "your default": "o teu predefinido",
@@ -3695,5 +3693,10 @@
  "Started by": "Iniciado por",
  "the local API": "a API local",
  "Tools it used": "Ferramentas que usou",
- "What it was asked": "O que lhe foi pedido"
+ "What it was asked": "O que lhe foi pedido",
+ "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini",
+ "xai/grok-tts, openai/gpt-realtime-2.1-mini": "xai/grok-tts, openai/gpt-realtime-2.1-mini",
+ "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word.": "Para as vozes em tempo real da OpenAI. Deixa em branco para ler com sotaque de Portugal quando a interface está em português. O que escreveres aqui substitui esse sotaque; a voz lê sempre palavra por palavra.",
+ "Speak calmly, with a Lisbon accent.": "Fala com calma, com sotaque de Lisboa.",
+ "Voice instructions": "Instruções da voz"
 }

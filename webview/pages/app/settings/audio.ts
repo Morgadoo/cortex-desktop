@@ -192,7 +192,7 @@ async function audioForm() {
     const voiceInput = h('input', {
       class: 'input',
       value: s.tts.voice,
-      placeholder: s.tts.engine === 'elevenlabs' ? 'Voice id (pick from the list once the key is saved)' : s.tts.engine === 'xai' ? 'eve' : 'alloy',
+      placeholder: s.tts.engine === 'elevenlabs' ? 'Voice id (pick from the list once the key is saved)' : s.tts.engine === 'xai' ? 'eve' : 'marin',
       list: 'tts-voices',
       autocomplete: 'off',
     });
@@ -237,10 +237,10 @@ async function audioForm() {
       needsServer
         ? field(
             'Model',
-            text(s.tts.model, s.tts.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : s.tts.engine === 'xai' ? 'grok-tts' : 'kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts', (v) => (s.tts.model = v))
+            text(s.tts.model, s.tts.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : s.tts.engine === 'xai' ? 'grok-tts' : 'kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini', (v) => (s.tts.model = v))
           )
         : null,
-      s.tts.engine !== 'off' && s.tts.engine !== 'provider' ? field('Voice', h('div', {}, voiceInput, voiceList)) : null,
+      s.tts.engine !== 'off' ? field('Voice', h('div', {}, voiceInput, voiceList)) : null,
       s.tts.engine !== 'off' && s.tts.engine !== 'xai' ? field('Speed', h('div', { class: 'speed-row' }, speed, speedLabel)) : null,
       s.tts.engine !== 'off'
         ? h(
@@ -295,6 +295,7 @@ async function audioForm() {
     intro: h('p', { class: 'muted intro' }, 'Choose how voice input is transcribed and how answers are read aloud, with any compatible service or one running on your own machine. Keys stay in the OS keychain.'),
     stt: card(h('h3', {}, 'Speech to text'), h('p', { class: 'muted' }, 'Used by the microphone in the composer.'), sttBody),
     tts: card(h('h3', {}, 'Text to speech'), h('p', { class: 'muted' }, 'Used by the speaker under each answer.'), ttsBody),
+    instructions: instructionsCard(s, persist),
     actions: h('div', { class: 'card-actions' }, test, save),
     conversation: card(
       h('h3', {}, 'Voice conversation'),
@@ -331,9 +332,39 @@ export const audioCards = {
     return [form.tts, form.actions];
   },
   'voice-conversation': async (ctx) => (await ctx.once('audio', audioForm)).conversation,
+  'voice-instructions': async (ctx) => (await ctx.once('audio', audioForm)).instructions,
   'wake-word': wakeWordCard,
   'dictation-anywhere': dictationCard,
 } satisfies Cards;
+
+/**
+ * R7.0, advanced: what OpenAI's realtime voice is told about accent and style. Empty keeps the
+ * app's own (a Portugal accent when the interface is in Portuguese); the voice always reads word
+ * for word, which the backend adds whatever is written here.
+ */
+function instructionsCard(s: AudioView['settings'], persist: () => Promise<void>): HTMLElement {
+  const area = h('textarea', { class: 'input', rows: '3', maxlength: '1000', placeholder: 'Speak calmly, with a Lisbon accent.' }) as HTMLTextAreaElement;
+  area.value = s.tts.instructions;
+  area.addEventListener('input', () => (s.tts.instructions = area.value));
+  const save = button({
+    variant: 'primary',
+    label: 'Save',
+    onClick: async () => {
+      try {
+        await reported(persist());
+        toast('Audio settings saved.');
+      } catch {
+        // Already shown.
+      }
+    },
+  });
+  return card(
+    h('h3', {}, 'Voice instructions'),
+    h('p', { class: 'muted' }, "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word."),
+    area,
+    h('div', { class: 'card-actions' }, save)
+  );
+}
 
 /** The wake word (Osaurus): "Hey Cortex" from anywhere, while Cortex runs. */
 function wakeWordCard(): HTMLElement {

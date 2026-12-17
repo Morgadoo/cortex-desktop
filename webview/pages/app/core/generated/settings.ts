@@ -29,6 +29,7 @@ export type SettingId =
   | "images-and-voice"
   | "defaults-for-every-chat"
   | "voice-conversation"
+  | "voice-instructions"
   | "wake-word"
   | "files"
   | "privacy-filter"
@@ -407,6 +408,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Voice conversation",
       keywords: "pause silence turn hands-free call talk",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "voice-instructions",
+      section: "model",
+      level: "advanced",
+      label: "Voice instructions",
+      keywords: "accent read aloud realtime voice style portugal brazil pronunciation tts",
       value: {
         type: "group"
       }

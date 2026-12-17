@@ -2362,7 +2362,6 @@
  "too many requests; try again shortly": "trop de requêtes ; réessayez dans un instant",
  "tool-toggle{0}": "tool-toggle{0}",
  "transparent 1px {0}px": "transparent 1px {0}px",
- "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts",
  "u0000{0}u0000": "u0000{0}u0000",
  "update upgrade new version startup": "mise à jour améliorer nouvelle version démarrage",
  "updates stable preview beta pre-release releases upgrade version": "mises à jour stable préversion bêta pré-version versions publication mettre à niveau",
@@ -2377,7 +2376,6 @@
  "writing a file": "écriture d'un fichier",
  "xAI": "xAI",
  "xai/grok-imagine-image, openai/gpt-image-1": "xai/grok-imagine-image, openai/gpt-image-1",
- "xai/grok-tts, openai/gpt-4o-mini-tts": "xai/grok-tts, openai/gpt-4o-mini-tts",
  "xapp-… (App-Level Token, connections:write)": "xapp-… (jeton au niveau de l'application, connections:write)",
  "xoxb-… (Bot User OAuth Token)": "xoxb-… (jeton OAuth de l'utilisateur du bot)",
  "your default": "votre valeur par défaut",
@@ -3695,5 +3693,10 @@
  "Started by": "Lancé par",
  "the local API": "l’API locale",
  "Tools it used": "Outils utilisés",
- "What it was asked": "Ce qui lui a été demandé"
+ "What it was asked": "Ce qui lui a été demandé",
+ "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini",
+ "xai/grok-tts, openai/gpt-realtime-2.1-mini": "xai/grok-tts, openai/gpt-realtime-2.1-mini",
+ "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word.": "Pour les voix en temps réel d'OpenAI. Laissez vide pour lire avec l'accent du Portugal quand l'interface est en portugais. Ce que vous écrivez ici remplace cet accent ; la voix lit toujours mot pour mot.",
+ "Speak calmly, with a Lisbon accent.": "Parle calmement, avec l'accent de Lisbonne.",
+ "Voice instructions": "Instructions de la voix"
 }
