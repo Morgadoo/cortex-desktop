@@ -34,7 +34,7 @@ const READINESS: Record<string, string> = {
 };
 
 /** The Email connector's id, kept from when it reached only Proton Mail Bridge. */
-const EMAIL_CONNECTOR = 'proton_mail';
+const EMAIL_CONNECTOR = 'email';
 
 /** Connectors the user has expanded, kept while the list re-renders. */
 const openConnectors = new Set<string>();

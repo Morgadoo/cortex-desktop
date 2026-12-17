@@ -22,7 +22,7 @@ use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
 
-pub const MAGIC: &[u8] = b"LUMOREST1\0";
+pub const MAGIC: &[u8] = b"CRTXREST1\0";
 /// The keychain entry the key is kept under.
 pub const KEY_NAME: &str = "at-rest-key";
 /// Under the settings folder, never sealed.

@@ -1,4 +1,4 @@
-//! Links into the app (`proton-lumo://` or `cortex://`), as Open WebUI's `?q=` and LobeHub's share
+//! Links into the app (`cortex://`), as Open WebUI's `?q=` and LobeHub's share
 //! links allow: launchers, scripts, browser bookmarks and other apps can start a chat.
 //!
 //! - `cortex://new?prompt=…&model=vendor/model&mode=work|code`: a new chat with the prompt typed in
@@ -30,7 +30,7 @@ pub enum Link {
 
 /// The app link a URL names, if it is one.
 pub fn parse(url: &url::Url) -> Option<Link> {
-    if !matches!(url.scheme(), "proton-lumo" | "cortex") {
+    if url.scheme() != "cortex" {
         return None;
     }
     let query = |name: &str| {
@@ -101,7 +101,7 @@ mod tests {
             })
         );
         assert_eq!(
-            link("proton-lumo://new?q=hello&mode=admin&model=nope"),
+            link("cortex://new?q=hello&mode=admin&model=nope"),
             Some(Link::New {
                 prompt: "hello".into(),
                 model: None,
@@ -132,11 +132,16 @@ mod tests {
             "only plain conversation ids"
         );
         assert_eq!(
-            link("proton-lumo://oauth/callback?code=x"),
+            link("cortex://oauth/callback?code=x"),
             None,
             "sign-in callbacks are not app links"
         );
         assert_eq!(link("https://new?prompt=x"), None);
+        assert_eq!(
+            link("other-app://new?prompt=x"),
+            None,
+            "only the cortex scheme"
+        );
         let pending = PendingLink::default();
         pending.put(Link::Open {
             conversation_id: "a".into(),

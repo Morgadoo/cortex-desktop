@@ -3,7 +3,6 @@
  * screen, a conversation or a context page. Model calls happen in Rust (`src-tauri/src/chat`);
  * this page renders what it streams back.
  */
-import '../core/storage-migration';
 import './code-blocks';
 import { openSearchMode } from '../chat/searchmode';
 import { actionFor } from '../core/shortcuts';

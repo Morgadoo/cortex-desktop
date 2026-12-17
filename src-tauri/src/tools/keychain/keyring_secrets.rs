@@ -1,5 +1,5 @@
 use crate::reporting::credential_failure;
-use crate::settings::{KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE};
+use crate::settings::KEYCHAIN_SERVICE;
 use keyring::Entry;
 
 fn describe_keychain_error(action: &str, err: &keyring::Error) -> String {
@@ -27,46 +27,23 @@ pub fn load_secret_blocking(account: &str) -> Result<Option<String>, String> {
         .map_err(|e| describe_keychain_error("open secure storage", &e))?;
     match entry.get_password() {
         Ok(value) => Ok(Some(value)),
-        Err(keyring::Error::NoEntry) => migrate_legacy_secret(&entry, account),
+        Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(describe_keychain_error("load secret", &e)),
     }
 }
 
-/// A secret Lumo Desktop stored under its own keychain service moves to the current one the first
-/// time it is read. The old entry is removed only once the new one is written.
-fn migrate_legacy_secret(entry: &Entry, account: &str) -> Result<Option<String>, String> {
-    let Ok(legacy) = Entry::new(LEGACY_KEYCHAIN_SERVICE, account) else {
-        return Ok(None);
-    };
-    let value = match legacy.get_password() {
-        Ok(value) => value,
-        Err(keyring::Error::NoEntry) => return Ok(None),
-        Err(e) => return Err(describe_keychain_error("load secret", &e)),
-    };
-    entry
-        .set_password(&value)
-        .map_err(|e| describe_keychain_error("store secret", &e))?;
-    let _ = legacy.delete_credential();
-    Ok(Some(value))
-}
-
 pub fn delete_secret_blocking(account: &str) -> Result<(), String> {
-    // The legacy copy goes too, or the next read would bring the deleted secret back.
-    for service in [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE] {
-        let entry = Entry::new(service, account)
-            .map_err(|e| describe_keychain_error("open secure storage", &e))?;
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => {}
-            Err(e) => return Err(describe_keychain_error("delete secret", &e)),
-        }
+    let entry = Entry::new(KEYCHAIN_SERVICE, account)
+        .map_err(|e| describe_keychain_error("open secure storage", &e))?;
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(describe_keychain_error("delete secret", &e)),
     }
-    Ok(())
 }
 
 #[cfg(target_os = "macos")]
 pub fn delete_account_secrets_blocking(account: &crate::account::AccountId) -> Result<(), String> {
-    delete_service_account_secrets(KEYCHAIN_SERVICE, account)?;
-    delete_service_account_secrets(LEGACY_KEYCHAIN_SERVICE, account)
+    delete_service_account_secrets(KEYCHAIN_SERVICE, account)
 }
 
 #[cfg(target_os = "macos")]
@@ -118,18 +95,18 @@ pub fn delete_account_secrets_blocking(account: &crate::account::AccountId) -> R
     use dbus_secret_service::{EncryptionType, SecretService};
     let delete = || -> Result<(), dbus_secret_service::Error> {
         let service = SecretService::connect(EncryptionType::Dh)?;
-        for name in [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE] {
-            let found =
-                service.search_items(std::collections::HashMap::from([("service", name)]))?;
-            for item in found.unlocked.iter().chain(found.locked.iter()) {
-                let attributes = item.get_attributes()?;
-                if attributes
-                    .get("username")
-                    .is_some_and(|key| crate::tools::auth::secret_belongs_to_account(key, account))
-                {
-                    item.unlock()?;
-                    item.delete()?;
-                }
+        let found = service.search_items(std::collections::HashMap::from([(
+            "service",
+            KEYCHAIN_SERVICE,
+        )]))?;
+        for item in found.unlocked.iter().chain(found.locked.iter()) {
+            let attributes = item.get_attributes()?;
+            if attributes
+                .get("username")
+                .is_some_and(|key| crate::tools::auth::secret_belongs_to_account(key, account))
+            {
+                item.unlock()?;
+                item.delete()?;
             }
         }
         Ok(())

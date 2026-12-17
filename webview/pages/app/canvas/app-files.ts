@@ -10,7 +10,7 @@ export function appUrl(id: string, version = 0): string {
 export function appFiles(code: string): { path: string; content: string }[] | null {
   if (!code.trimStart().startsWith('{')) return null;
   try {
-    const files = (JSON.parse(code) as { lumoAppFiles?: { path: string; content: string }[] }).lumoAppFiles;
+    const files = (JSON.parse(code) as { appFiles?: { path: string; content: string }[] }).appFiles;
     return Array.isArray(files) && files.length ? files : null;
   } catch {
     return null;

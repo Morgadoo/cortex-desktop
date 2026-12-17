@@ -7,7 +7,7 @@ use crate::chat::error::ChatError;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bundle {
-    /// `cortex-agent` (`lumo-agent` in files exported by Lumo Desktop).
+    /// Always `cortex-agent`.
     pub format: String,
     pub version: u32,
     pub agent: Agent,
@@ -85,8 +85,7 @@ pub(crate) fn bundle(config_dir: &Path, id: &str) -> Result<Bundle, ChatError> {
 
 /// Adds a bundled agent as a new one; skills of the same name already here are kept as they are.
 pub(crate) fn install(config_dir: &Path, bundle: Bundle) -> Result<Agent, ChatError> {
-    // `lumo-agent` files were exported before the rename to Cortex.
-    if !matches!(bundle.format.as_str(), "cortex-agent" | "lumo-agent") {
+    if bundle.format != "cortex-agent" {
         return Err(ChatError::Invalid(
             "This file is not an exported agent.".into(),
         ));

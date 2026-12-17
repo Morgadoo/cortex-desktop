@@ -182,8 +182,8 @@ mod tests {
     #[test]
     fn web_links_leave_the_window() {
         for url in [
-            "https://lumo.proton.me/",
-            "https://proton.me/lumo",
+            "https://proton.me/",
+            "https://www.example.org/chat",
             "https://example.com/a?b=c",
             "http://example.com/",
         ] {

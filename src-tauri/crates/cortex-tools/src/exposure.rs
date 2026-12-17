@@ -126,7 +126,7 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
         ..Default::default()
     };
     match (connector_id, tool_name) {
-        ("proton_mail", "list_messages" | "search_messages" | "read_message") => Exposure {
+        ("email", "list_messages" | "search_messages" | "read_message") => Exposure {
             mail: true,
             ..private
         },
@@ -138,7 +138,7 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
             shell: true,
             ..private
         },
-        ("proton_mail", _) | ("filesystem", _) => private,
+        ("email", _) | ("filesystem", _) => private,
         ("echo", _) => Exposure::default(),
         _ => Exposure {
             service: true,
@@ -159,7 +159,7 @@ fn sends_data(
     let read_only = tool.and_then(|tool| tool.read_only) == Some(true);
     let open_world = tool.and_then(|tool| tool.open_world) != Some(false);
     match (connector_id, tool_name) {
-        ("proton_mail", "list_messages" | "search_messages" | "read_message") => false,
+        ("email", "list_messages" | "search_messages" | "read_message") => false,
         ("filesystem" | "echo", _) => false,
         // A screenshot sends nothing; a click or keystroke can submit anything on screen.
         ("computer", _) => !read_only,

@@ -47,7 +47,7 @@ impl Default for DiagnosticsPrefs {
 
 /// The app's config folder, found before Tauri runs (as Tauri finds it for this identifier).
 pub fn early_config_dir() -> Option<std::path::PathBuf> {
-    use crate::rename_migration::ID;
+    use crate::settings::APP_ID as ID;
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     match std::env::consts::OS {
         "macos" => home.map(|h| h.join("Library/Application Support").join(ID)),

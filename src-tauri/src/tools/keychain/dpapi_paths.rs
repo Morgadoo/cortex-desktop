@@ -36,7 +36,7 @@ mod tests {
         let root = Path::new("secrets");
         let first = secret_path(root, "connector:Account:mcp-slack:token").unwrap();
         let second = secret_path(root, "connector:account:mcp-slack:token").unwrap();
-        let other_secret = secret_path(root, "connector:Account:proton_mail:password").unwrap();
+        let other_secret = secret_path(root, "connector:Account:email:password").unwrap();
 
         assert_ne!(first.parent(), second.parent());
         assert_eq!(first.file_name(), second.file_name());

@@ -77,7 +77,7 @@ terminal or eval (`turn/headless_host.rs`), or a test (`host::testing::TestHost`
 | `tools/` | The connector registry, connectors (files, shell, browser, MCP, email over IMAP/SMTP), approvals, keychain |
 | `settings/`, `account.rs` | Device and account settings; the active account |
 | `main_window.rs`, `webview.rs`, `quick_ask/`, `dictation.rs`, `inapp_browser.rs`, `tray.rs`, `dialog/` | Windows and their behaviour |
-| `updater.rs`, `reporting.rs`, `rename_migration.rs`, `reset.rs` | Updates, diagnostics, the Lumo-to-Cortex migration, reset |
+| `updater.rs`, `reporting.rs`, `reset.rs` | Updates, diagnostics, reset |
 | `schedules.rs` | The scheduling timing engine behind scheduled tasks |
 
 ### The interface: `webview/`

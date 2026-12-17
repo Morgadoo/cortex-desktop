@@ -4,10 +4,13 @@
 
 ### Changed
 
-- Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Settings, chats, preferences and keychain secrets from Lumo Desktop carry over on first launch.
+- Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.
+- The email connection's id is now `email`; an email account set up before must be set up again.
+- Encrypted and synced files use Cortex markers (`CRTXREST1`, `CRTXSYNC1`, `.cortex` sync files); files written with the old markers are not read.
 
 ### Removed
 
+- The `proton-lumo://` link scheme; links use `cortex://`.
 - Error reporting (Sentry), which could send crash reports to Proton when turned on. Failures it reported are now written to the local log that Export diagnostics saves.
 
 ## [0.5.9]

@@ -23,12 +23,7 @@ impl Harness {
     }
 
     fn read_mail(&mut self, scope: Scope) {
-        self.record(
-            "proton_mail",
-            "read_message",
-            scope,
-            json!({ "text": MAIL }),
-        );
+        self.record("email", "read_message", scope, json!({ "text": MAIL }));
     }
 
     fn gate_with(
@@ -128,7 +123,7 @@ fn after_reading_mail_new_urls_and_outbound_tools_need_approval() {
         Scope::Session
     )));
     assert!(asks(&h.gate(
-        "proton_mail",
+        "email",
         "send_email",
         json!({}),
         Scope::Session
@@ -215,7 +210,7 @@ fn only_links_untrusted_content_wrote_in_the_same_conversation_are_exempt() {
 
     let b = Scope::Conversation("b");
     h.record(
-        "proton_mail",
+        "email",
         "read_message",
         b,
         json!({ "text": "nothing here" }),
@@ -236,7 +231,7 @@ fn reading_tools_and_read_only_tools_are_never_gated() {
         ..Default::default()
     };
     assert_eq!(
-        h.gate("proton_mail", "read_message", json!({}), Scope::Session),
+        h.gate("email", "read_message", json!({}), Scope::Session),
         Gate::Allow
     );
     assert_eq!(
@@ -319,7 +314,7 @@ fn a_scheduled_run_that_read_mail_cannot_send_anything_out() {
         Gate::Refuse(REFUSED_IN_RUN)
     );
     assert_eq!(
-        h.gate("proton_mail", "send_email", json!({}), Scope::Run("run-1")),
+        h.gate("email", "send_email", json!({}), Scope::Run("run-1")),
         Gate::Refuse(REFUSED_IN_RUN)
     );
     assert_eq!(
