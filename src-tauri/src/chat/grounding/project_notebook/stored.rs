@@ -220,6 +220,8 @@ pub(crate) fn save(
                 author: author.actor(),
                 ai_generated,
                 origin: Some(origin),
+                // Kept by Cortex for the project, not made by the person: the envelope's default.
+                classification: cortex_artifacts::Classification::default(),
             })?;
             Ok(Some(envelope))
         }

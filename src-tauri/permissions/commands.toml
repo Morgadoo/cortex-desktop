@@ -53,6 +53,8 @@ commands.allow = [
 identifier = "allow-chat-commands-canvases-commands"
 description = "Canvases, mini apps, sheets, media and what chats produce. (src/chat/commands/canvases_commands.rs)"
 commands.allow = [
+  "chat_app_grant",
+  "chat_app_model",
   "chat_artifact_opened",
   "chat_create_from_template",
   "chat_delete_artifact",
@@ -72,6 +74,7 @@ commands.allow = [
   "chat_restore_canvas",
   "chat_save_canvas",
   "chat_save_output",
+  "chat_set_artifact_classification",
   "chat_set_image_server",
   "chat_set_media_models",
   "chat_video_poster",

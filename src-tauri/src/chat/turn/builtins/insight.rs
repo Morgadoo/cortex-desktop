@@ -70,9 +70,15 @@ pub(super) async fn usage_or_failures(config_dir: &Path, args: &Value, name: &st
 }
 
 /// `READ_CHAT`.
-pub(super) async fn read_chat(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn read_chat(
+    config_dir: &Path,
+    args: &Value,
+    gate: &crate::chat::artifact_gate::Gate,
+) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     match crate::chat::store::load_conversation(config_dir, &str_arg("id")) {
+        // A chat that read confidential content, only for a model here (R5.10).
+        Ok(c) if !gate.chat(&c.title, c.confidential) => err(gate.sentence().unwrap_or_default()),
         // Not a project chat the user kept out of its project's sharing.
         Ok(c) if !c.temporary && (c.project_id.is_none() || c.share_with_project) => {
             ok(crate::chat::store::chat_transcript(&c, READ_CHAT_LIMIT))

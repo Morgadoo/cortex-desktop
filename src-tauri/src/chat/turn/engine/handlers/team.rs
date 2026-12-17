@@ -175,7 +175,29 @@ pub(super) fn on_canvas<'a>(
         } else {
             text("kind")
         };
-        match canvas::write_code(r.config_dir, r.id, id.as_deref(), text("title").as_deref(), &content, "assistant", kind.as_deref(), text("language").as_deref()) {
+        let written = canvas::write_code(
+            r.config_dir,
+            r.id,
+            id.as_deref(),
+            text("title").as_deref(),
+            &content,
+            "assistant",
+            kind.as_deref(),
+            text("language").as_deref(),
+        );
+        // What an app may ask the host for (R5.10): only `model` for now.
+        let written = written.and_then(|c| match arguments.get("capabilities") {
+            Some(Value::Array(asked)) if c.kind == "app" => {
+                let asked: Vec<String> = asked
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
+                crate::chat::canvas::app_model::request(r.config_dir, &c.id, &asked).map(|()| c)
+            }
+            _ => Ok(c),
+        });
+        match written {
             Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() }).to_string()),
             Err(e) => tools::Outcome::err(e),
         }

@@ -261,7 +261,7 @@ fn on_builtin<'a>(
         }
         let mut arguments = arguments;
         set_hidden_arguments(r, name, &mut arguments);
-        let mut outcome = builtins::run(r.config_dir, name, &arguments).await;
+        let mut outcome = builtins::run_gated(r.config_dir, name, &arguments, r.gate).await;
         if name == builtins::PROPOSE_DECISION && !outcome.is_error {
             if let Some(project) = arguments.get("_project").and_then(Value::as_str) {
                 r.host.emit(ChatEvent::Decisions {

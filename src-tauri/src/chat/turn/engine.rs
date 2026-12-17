@@ -101,6 +101,17 @@ pub(crate) async fn run_turn_on(
             return;
         }
     };
+    let request = match classification_route(host.as_ref(), request).await {
+        Ok(r) => r,
+        Err(message) => {
+            host.chat_state().finish(&id);
+            host.emit(ChatEvent::Error {
+                conversation_id: id,
+                message: message.to_string(),
+            });
+            return;
+        }
+    };
     let request = route_to_agent(host.as_ref(), request).await;
     let outcome = turn(&host, &request, cancel).await;
     host.chat_state().finish(&id);
@@ -323,6 +334,14 @@ async fn traced_turn(
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
     let (mut conversation, named) = prepare_conversation(host, request, &config_dir).await?;
+    // The one gate for everything this turn gives its model from artifacts (R5.10). A chat that
+    // already read confidential content goes to no model elsewhere, whatever answers in its place.
+    let gate = Arc::new(crate::chat::artifact_gate::Gate::for_model(&request.model));
+    if !gate.chat(&conversation.title, conversation.confidential) {
+        return Err(ChatError::Invalid(
+            crate::chat::artifact_gate::STOPPED.into(),
+        ));
+    }
 
     // Some "models" are not models: a pipe (a function of the user's), an ACP agent, or a coding
     // agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
@@ -391,6 +410,7 @@ async fn traced_turn(
             &agent,
             &mut offered,
             defer,
+            &gate,
         );
         (scope, offered, defer, system, window)
     });
@@ -433,6 +453,7 @@ async fn traced_turn(
         calls: Vec::new(),
         scope,
         checkpointed: false,
+        gate,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -581,6 +602,7 @@ fn system_prompt(
     agent: &Option<agents::Agent>,
     offered: &mut Vec<ChatTool>,
     defer: bool,
+    gate: &crate::chat::artifact_gate::Gate,
 ) -> (String, u64) {
     let config_dir = state.dir();
     let id = request.conversation_id.as_str();
@@ -611,7 +633,7 @@ fn system_prompt(
         .filter(|s| s.enabled)
         .map(|s| s.name.clone())
         .collect();
-    let canvases = state.canvases_for(id);
+    let canvases = canvas::readable(state.canvases_for(id), gate);
     let latest_prompt = store::last_prompt(conversation)
         .and_then(|i| conversation.messages.get(i))
         .map(crate::chat::context::message_text)
@@ -656,7 +678,7 @@ fn system_prompt(
             libraries: &library_list,
             project_context: project
                 .as_ref()
-                .map(|p| notebook::project_context(state, p, id, &request.model)),
+                .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
             query: &latest_prompt,
         },
         offered,
@@ -774,6 +796,7 @@ fn drop_old_screenshots(messages: &mut [Message]) {
 mod cards;
 mod compaction;
 mod handlers;
+pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
 mod prompt;
 mod reflection;
@@ -798,6 +821,8 @@ pub use tool_output::*;
 mod turn_parts;
 use turn_parts::*;
 
+#[cfg(test)]
+mod classification_tests;
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]

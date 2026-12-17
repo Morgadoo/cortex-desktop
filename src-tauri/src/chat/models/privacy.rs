@@ -18,12 +18,21 @@ pub use cortex_kernel::privacy::*;
 #[derive(Default)]
 pub struct PrivacySettings {
     pub enabled: bool,
+    /// The classification a new artifact gets (R5.10): `internal` unless the person chose
+    /// otherwise in the advanced setting "Classification of new artifacts".
+    #[schemars(with = "String")]
+    pub default_classification: cortex_artifacts::Classification,
 }
 
 const PRIVACY_FILE: SettingsFile<PrivacySettings> = SettingsFile::sealed("chat/privacy.json");
 
 pub(crate) fn load(config_dir: &Path) -> PrivacySettings {
     PRIVACY_FILE.load(config_dir)
+}
+
+/// The classification a new artifact the person or the assistant makes gets.
+pub(crate) fn new_artifacts(config_dir: &Path) -> cortex_artifacts::Classification {
+    load(config_dir).default_classification
 }
 
 pub(crate) fn save(config_dir: &Path, settings: &PrivacySettings) -> Result<(), ChatError> {

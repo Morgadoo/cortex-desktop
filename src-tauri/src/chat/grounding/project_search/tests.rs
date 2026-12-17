@@ -1,6 +1,7 @@
 //! Tests of project search: ranking, scope, citations and the keyword-only path.
 
 use super::*;
+use crate::chat::artifact_gate::Reader;
 use crate::chat::store::{save_conversation, CardItem, ChatCard, Conversation};
 use rig_core::completion::Message;
 
@@ -75,7 +76,7 @@ fn setup(dir: &Path) {
 }
 
 async fn found(dir: &Path, project: &Project, query: &str) -> Vec<Found> {
-    let (found, note) = search(dir, project, ME, query).await;
+    let (found, note) = search(dir, project, ME, query, &Gate::new(Reader::Cloud)).await;
     // No embedding model is set up: keyword search answers alone and says nothing about it.
     assert_eq!(note, None);
     found
@@ -412,14 +413,30 @@ async fn a_reranker_on_this_computer_reorders_the_results() {
         },
     )
     .unwrap();
-    let (results, note) = search_via(&fake, dir.path(), &project("p"), ME, "apartment").await;
+    let (results, note) = search_via(
+        &fake,
+        dir.path(),
+        &project("p"),
+        ME,
+        "apartment",
+        &Gate::new(Reader::Cloud),
+    )
+    .await;
     assert_eq!(note, None);
     assert_eq!(results[0].cite(), "[chat:aaaaaaaa#3]", "{results:?}");
     let bodies = fake.reranks.lock().unwrap().clone();
     assert_eq!(bodies.len(), 1);
     // With harrier on too, chats are ranked by meaning first, then reranked: still A's booking first.
     harrier(dir.path(), embeddings::BUILTIN);
-    let (results, note) = search_via(&fake, dir.path(), &project("p"), ME, "apartment").await;
+    let (results, note) = search_via(
+        &fake,
+        dir.path(),
+        &project("p"),
+        ME,
+        "apartment",
+        &Gate::new(Reader::Cloud),
+    )
+    .await;
     assert_eq!(note, None);
     assert_eq!(results[0].cite(), "[chat:aaaaaaaa#3]", "{results:?}");
 }
@@ -444,7 +461,15 @@ async fn project_results_never_go_to_a_reranker_elsewhere() {
     )
     .unwrap();
     let fake = Fake::start(true).await;
-    let (results, note) = search_via(&fake, dir.path(), &project("p"), ME, "apartment").await;
+    let (results, note) = search_via(
+        &fake,
+        dir.path(),
+        &project("p"),
+        ME,
+        "apartment",
+        &Gate::new(Reader::Cloud),
+    )
+    .await;
     assert_eq!(note, None, "nothing was tried");
     assert_eq!(results.iter().map(Found::cite).collect::<Vec<_>>(), plain);
     assert!(fake.reranks.lock().unwrap().is_empty());
@@ -464,7 +489,13 @@ fn a_chat_kept_here_is_sent_only_to_an_embedding_model_here() {
     b.model = Some("local/qwen2.5-0.5b".into());
     save_conversation(dir.path(), &b).unwrap();
     let p = project("p");
-    let docs = chat_docs(dir.path(), &p, ME, &Retracted::of(Vec::new(), None));
+    let docs = chat_docs(
+        dir.path(),
+        &p,
+        ME,
+        &Retracted::of(Vec::new(), None),
+        &Gate::new(Reader::Cloud),
+    );
     let of = |chat_id: &str, allowed: &[bool]| {
         docs.iter()
             .zip(allowed)

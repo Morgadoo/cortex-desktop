@@ -41,7 +41,8 @@ pub async fn chat_translate(
 }
 
 /// Rewrites `text` as asked (shorter, clearer, fixed grammar, …) for editing in place. `context`
-/// is the text around it, so a rewritten passage still fits.
+/// is the text around it, so a rewritten passage still fits. `artifact_id` names the artifact the
+/// text comes from, whose classification decides which model may read it (R5.10).
 #[tauri::command]
 pub async fn chat_improve_text(
     app: AppHandle,
@@ -49,6 +50,7 @@ pub async fn chat_improve_text(
     text: String,
     instruction: String,
     context: Option<String>,
+    artifact_id: Option<String>,
 ) -> Result<String, String> {
     let instruction: String = crate::support::text::clip(instruction.trim(), 400);
     if text.trim().is_empty() {
@@ -73,7 +75,9 @@ pub async fn chat_improve_text(
         rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(8_000u64);
-    let out = engine::ask_text(&config_dir(&app)?, &model, request, 120).await?;
+    let dir = config_dir(&app)?;
+    let (model, gate) = crate::chat::artifact_gate::for_errand(&dir, &model, artifact_id).await?;
+    let out = crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate)).await?;
     let out = out
         .trim()
         .trim_start_matches("<text>")

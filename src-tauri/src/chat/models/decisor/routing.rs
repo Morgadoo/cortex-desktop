@@ -267,14 +267,7 @@ pub(crate) async fn enforce(
     if !private && !sensitive {
         return Ok(routed);
     }
-    let mut local = None;
-    for p in nearest(routed.profile) {
-        if let Some(m) = rungs.local(p).await.filter(|m| rungs.runs_here(m)) {
-            local = Some((p, m));
-            break;
-        }
-    }
-    let Some((profile, model)) = local else {
+    let Some((profile, model)) = stay_here(rungs, routed.profile).await else {
         return Err(no_model(private, sensitive));
     };
     Ok(Routed {
@@ -287,6 +280,17 @@ pub(crate) async fn enforce(
         },
         decision: routed.decision,
     })
+}
+
+/// The model on this computer nearest to `profile`, searched over the rungs from that profile
+/// outwards: where the privacy rule above and an artifact's classification (R5.10) keep a turn.
+pub(crate) async fn stay_here(rungs: &dyn Rungs, profile: Profile) -> Option<(Profile, String)> {
+    for p in nearest(profile) {
+        if let Some(m) = rungs.local(p).await.filter(|m| rungs.runs_here(m)) {
+            return Some((p, m));
+        }
+    }
+    None
 }
 
 /// The filter, then the guard's local model: p(Yes) from 0.3 counts. A guard nobody answered

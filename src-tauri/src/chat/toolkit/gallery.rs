@@ -59,6 +59,8 @@ pub struct GalleryItem {
     pub task: Option<TaskOrigin>,
     /// The name of the file it was imported from (R4.7), when it was imported.
     pub imported: Option<String>,
+    /// Which models may read it (R5.10).
+    pub classification: cortex_artifacts::Classification,
 }
 
 /// The code task an artifact was made in, as the gallery and the task's deliverables show it.
@@ -271,6 +273,7 @@ fn item(
         excerpt: excerpt(store, envelope),
         task: tasks.origin(envelope, files),
         imported: imported_from(envelope),
+        classification: envelope.classification,
     }
 }
 
@@ -409,6 +412,24 @@ fn no_artifact(id: &str) -> ChatError {
 /// Deletes artifact `id`, every version and the content no other artifact uses, after the
 /// person confirmed it in the gallery. Internal types are not deleted from here. A plain-text
 /// copy in its project's folder (R4.6) stays: Cortex does not delete the person's files.
+/// Sets which models may read artifact `id` (R5.10), from its menu in the panel or the gallery.
+/// The manifest changes; the versions do not.
+pub(crate) fn set_classification(
+    config_dir: &Path,
+    id: &str,
+    classification: cortex_artifacts::Classification,
+) -> Result<(), ChatError> {
+    let uuid: Uuid7 = id.parse().map_err(|_| no_artifact(id))?;
+    let store = ArtifactStore::local(config_dir);
+    match store.load(&uuid) {
+        Ok(e) if listed(e.artifact_type) => {}
+        Ok(_) | Err(StoreError::NotFound { .. }) => return Err(no_artifact(id)),
+        Err(e) => return Err(e.into()),
+    }
+    store.set_classification(&uuid, classification)?;
+    Ok(())
+}
+
 pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<(), ChatError> {
     let uuid: Uuid7 = id.parse().map_err(|_| no_artifact(id))?;
     let store = ArtifactStore::local(config_dir);

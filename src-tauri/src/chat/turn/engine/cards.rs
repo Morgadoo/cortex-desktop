@@ -10,9 +10,12 @@ use crate::chat::profiles::{self, Profile};
 const CARD_SECS: u64 = 60;
 
 /// Whether `conversation` keeps a card: a saved chat of a project that shares its chats, with
-/// its own sharing on. Nothing is summarised for the others.
+/// its own sharing on, that read nothing confidential. Nothing is summarised for the others.
 fn keeps_card(config_dir: &std::path::Path, conversation: &Conversation) -> bool {
+    // A chat that read confidential content gives its project nothing more (R5.10): its card
+    // reaches the other chats and the notebook, which may be read by a cloud model.
     !conversation.temporary
+        && !conversation.confidential
         && conversation.share_with_project
         && conversation.project_id.as_ref().is_some_and(|id| {
             store::load_projects(config_dir)

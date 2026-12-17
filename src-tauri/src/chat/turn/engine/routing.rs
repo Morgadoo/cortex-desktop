@@ -274,3 +274,129 @@ fn profile_speed(profile: crate::chat::profiles::Profile) -> Speed {
         crate::chat::profiles::Profile::Smart => Speed::Think,
     }
 }
+
+/// What a turn would read that stays on this computer (R5.10): the titles of the confidential
+/// or restricted artifacts among the chat's canvases, the project's notebook and decision log
+/// and the artifacts its messages mention, and whether the chat's history holds such content (a
+/// confidential canvas of the chat, whose tool calls are in the history, or a chat already
+/// marked confidential).
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Needs {
+    pub(super) titles: Vec<String>,
+    pub(super) in_history: bool,
+}
+
+pub(super) fn needs(
+    state: &crate::chat::turn::state_cache::TurnState,
+    conversation: Option<&Conversation>,
+    id: &str,
+    project: Option<&str>,
+    text: &str,
+) -> Needs {
+    let mut needs = Needs {
+        in_history: conversation.is_some_and(|c| c.confidential),
+        ..Needs::default()
+    };
+    let mut add = |title: &str, class: cortex_artifacts::Classification| {
+        if class.stays_here() && !needs.titles.iter().any(|t| t == title) {
+            needs.titles.push(title.to_string());
+        }
+    };
+    for c in state.canvases_for(id) {
+        add(&c.title, c.classification);
+        needs.in_history |= c.classification.stays_here();
+    }
+    if let Some(project) = project {
+        let (notebook, decisions) = state.project_classes(project);
+        for (title, class) in notebook.into_iter().chain(decisions) {
+            add(&title, class);
+        }
+    }
+    let mut mentioned = super::mentions::ids(text);
+    for m in conversation
+        .map(|c| c.messages.as_slice())
+        .unwrap_or_default()
+    {
+        if matches!(m, Message::User { .. }) {
+            mentioned.extend(super::mentions::ids(&crate::chat::context::message_text(m)));
+        }
+    }
+    let store = cortex_store::artifacts::ArtifactStore::local(state.dir());
+    for id in mentioned {
+        if let Some(e) = id.parse().ok().and_then(|id| store.load(&id).ok()) {
+            add(&e.title, e.classification);
+        }
+    }
+    needs
+}
+
+/// R5.10, after the model is concrete: a turn on a cloud model that would read confidential
+/// content moves to the nearest model on this computer (R5.8's rungs), and the reply says why.
+/// With none, the content is left out and the chat says so in one sentence; a chat whose history
+/// already holds such content stops instead. Pipes and external agents read no artifact.
+pub(super) async fn classification_route(
+    host: &dyn Host,
+    mut request: TurnRequest,
+) -> Result<TurnRequest, ChatError> {
+    use crate::chat::artifact_gate::{self, Reader};
+    use crate::chat::decisor::routing::{self, AppRungs, Mode};
+    use crate::chat::decisor::Choice;
+    if artifact_gate::reader_of(&request.model) == Reader::Here {
+        return Ok(request);
+    }
+    let dir = host.config_dir()?;
+    if crate::chat::functions::find_pipe(&dir, &request.model).is_some()
+        || crate::chat::external_turn::External::find(&dir, &request.model).is_some()
+    {
+        return Ok(request);
+    }
+    let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
+    let project = conversation
+        .as_ref()
+        .and_then(|c| c.project_id.clone())
+        .or_else(|| request.project_id.clone());
+    let needs = {
+        let cache = host.chat_state().part::<TurnStateCache>();
+        let state = cache.at(&dir);
+        needs(
+            &state,
+            conversation.as_ref(),
+            &request.conversation_id,
+            project.as_deref(),
+            &request.text,
+        )
+    };
+    if needs.titles.is_empty() && !needs.in_history {
+        return Ok(request);
+    }
+    let wanted = request
+        .route
+        .as_ref()
+        .and_then(|r| Mode::ALL.iter().find(|m| m.name() == r.profile))
+        .map_or(crate::chat::profiles::Profile::Balanced, |m| m.profile());
+    if let Some((profile, model)) = routing::stay_here(&AppRungs::new(&dir), wanted).await {
+        info!("a confidential artifact keeps this turn on {model}");
+        request.speed = request.speed.max(profile_speed(profile));
+        let decision = request.route.take().and_then(|r| r.decision);
+        request.route = Some(crate::chat::store::RouteNote {
+            profile: Mode::of(profile).name().into(),
+            model: model.clone(),
+            reason: crate::chat::store::RouteReason::Confidential,
+            decision,
+            corrected: None,
+        });
+        request.model = model;
+        return Ok(request);
+    }
+    if needs.in_history {
+        return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
+    }
+    // The turn's gate leaves these out; the chat says so before the reply.
+    if let Some(note) = artifact_gate::left_out(&needs.titles) {
+        request.route_note = Some(match request.route_note.take() {
+            Some(before) => format!("{before} {note}"),
+            None => note,
+        });
+    }
+    Ok(request)
+}

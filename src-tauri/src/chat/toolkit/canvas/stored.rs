@@ -290,6 +290,7 @@ pub(super) fn canvas_of(
             kind: kind.into(),
             language: language_of(envelope),
             versions,
+            classification: envelope.classification,
         }
     }))
 }

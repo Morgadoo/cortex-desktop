@@ -300,6 +300,18 @@ impl TurnState<'_> {
         text.as_ref().clone().map(Arc::new)
     }
 
+    /// The title and classification of `project`'s notebook and of its decision log (R5.10),
+    /// from the cached envelopes; `None` for one it does not have.
+    pub(crate) fn project_classes(&self, project: &str) -> (Option<Class>, Option<Class>) {
+        let store = ArtifactStore::local(self.dir);
+        let found: Vec<_> = self.envelopes(&store).into_iter().map(|(_, e)| e).collect();
+        let class = |e: cortex_artifacts::Envelope| (e.title, e.classification);
+        (
+            stored::pick(found.iter().cloned(), project).map(class),
+            decision_log::stored::pick(found.into_iter(), project).map(class),
+        )
+    }
+
     /// The decision log of `project` (R4.4), when it has one: found among the cached envelopes,
     /// and its head read again only when its manifest changed.
     pub(crate) fn project_decisions(&self, project: &str) -> Option<Arc<decision_log::Log>> {
@@ -318,6 +330,9 @@ impl TurnState<'_> {
         log.as_ref().clone().map(Arc::new)
     }
 }
+
+/// An artifact's title and classification.
+pub(crate) type Class = (String, cortex_artifacts::Classification);
 
 #[cfg(test)]
 mod tests;

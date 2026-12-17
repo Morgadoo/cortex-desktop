@@ -1,6 +1,7 @@
 //! The built-ins that save and find what the user told the assistant: memories, knowledge pages, documents and earlier chats.
 
 use super::*;
+use crate::chat::artifact_gate::Gate;
 
 /// `REMEMBER`.
 pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
@@ -137,7 +138,7 @@ pub(super) async fn read_document(config_dir: &Path, args: &Value) -> Outcome {
 }
 
 /// `SEARCH_CHATS`.
-pub(super) async fn search_chats(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn search_chats(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let query = str_arg("query");
     if query.is_empty() {
@@ -145,9 +146,13 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value) -> Outcome {
     }
     // A project chat the user kept out of its project's sharing is not given to other chats,
     // through this tool either.
+    // A chat that read confidential content is given only to a model here (R5.10).
     let kept_out: Vec<String> = crate::chat::index::list(config_dir)
         .into_iter()
-        .filter(|s| s.project_id.is_some() && !s.share_with_project)
+        .filter(|s| {
+            (s.project_id.is_some() && !s.share_with_project)
+                || !gate.chat(&s.title, s.confidential)
+        })
         .map(|s| s.id)
         .collect();
     // In a project chat, the project's chats, unless the model asks for everything.
@@ -174,10 +179,11 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value) -> Outcome {
             .map(|h| json!({ "id": h.id, "title": h.title, "date": h.updated_at.format("%Y-%m-%d").to_string(), "snippet": h.snippet }))
             .collect();
     let scope = if project.is_some() { "project" } else { "all" };
-    ok(serde_json::to_string_pretty(
-        &json!({ "query": query, "scope": scope, "conversations": rows }),
-    )
-    .unwrap_or_default())
+    let mut found = json!({ "query": query, "scope": scope, "conversations": rows });
+    if let Some(note) = gate.sentence() {
+        found["note"] = Value::String(note);
+    }
+    ok(serde_json::to_string_pretty(&found).unwrap_or_default())
 }
 
 /// Whether `search_chats` was asked to search every conversation.
@@ -188,7 +194,7 @@ fn everywhere(args: &Value) -> bool {
 }
 
 /// `SEARCH_PROJECT`.
-pub(super) async fn search_project(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn search_project(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let query = str_arg("query");
     if query.is_empty() {
@@ -206,9 +212,15 @@ pub(super) async fn search_project(config_dir: &Path, args: &Value) -> Outcome {
         &project,
         &str_arg("_conversation"),
         &query,
+        gate,
     )
     .await;
     let results: Vec<Value> = found.iter().map(|f| f.to_json()).collect();
+    // What the gate kept back is said before anything else (R5.10).
+    let note = match (gate.sentence(), note) {
+        (Some(left), Some(note)) => Some(format!("{left} {note}")),
+        (left, note) => left.or(note),
+    };
     let note = match (results.is_empty(), note) {
         (true, note) => note.unwrap_or_else(|| "Nothing in this project matched; try other words.".into()),
         (false, Some(note)) => note,

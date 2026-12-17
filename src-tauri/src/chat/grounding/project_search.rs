@@ -13,6 +13,7 @@
 //! messages of chats kept on this computer, the notebook and decisions, none of which goes to a
 //! reranker elsewhere.
 
+use crate::chat::artifact_gate::Gate;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -144,12 +145,17 @@ fn chat_docs(
     project: &Project,
     except: &str,
     retracted: &Retracted,
+    gate: &Gate,
 ) -> Vec<Doc> {
     if project.share_mode == ShareMode::Off {
         return Vec::new();
     }
     let mut docs = Vec::new();
     for (summary, card) in crate::chat::index::project_chats(config_dir, &project.id, except) {
+        // A chat that read confidential content, only for a model here (R5.10).
+        if !gate.chat(&summary.title, summary.confidential) {
+            continue;
+        }
         let (chat, title, date) = (
             summary.id.clone(),
             summary.title.clone(),
@@ -191,7 +197,7 @@ fn chat_docs(
 
 /// The notebook's sections, one document each; none when the project has no notebook. The
 /// notebook goes to every chat of the project whatever its sharing, so the search finds it too.
-fn notebook_docs(config_dir: &Path, project: &Project) -> Vec<Doc> {
+fn notebook_docs(config_dir: &Path, project: &Project, gate: &Gate) -> Vec<Doc> {
     use crate::chat::project_notebook::{stored, Notebook};
     let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
     let head = match stored::load(&store, &project.id) {
@@ -202,6 +208,13 @@ fn notebook_docs(config_dir: &Path, project: &Project) -> Vec<Doc> {
             return Vec::new();
         }
     };
+    let envelope = &head.envelope;
+    if gate
+        .pass(&envelope.title, envelope.classification, ())
+        .is_none()
+    {
+        return Vec::new();
+    }
     let date = head.envelope.modified_at.at();
     Notebook::parse(&head.markdown)
         .sections
@@ -395,10 +408,12 @@ fn sendable(config_dir: &Path, project: &Project, docs: &[Doc], here: bool) -> V
     let local_chats: Vec<String> = crate::chat::index::list(config_dir)
         .into_iter()
         .filter(|s| s.project_id.as_deref() == Some(&project.id))
+        // A confidential chat stays here whatever model it was last set to (R5.10).
         .filter(|s| {
-            s.model
-                .as_deref()
-                .is_some_and(crate::chat::profiles::runs_here)
+            s.confidential
+                || s.model
+                    .as_deref()
+                    .is_some_and(crate::chat::profiles::runs_here)
         })
         .map(|s| s.id)
         .collect();
@@ -479,8 +494,9 @@ pub(crate) async fn search(
     project: &Project,
     except: &str,
     query: &str,
+    gate: &Gate,
 ) -> (Vec<Found>, Option<String>) {
-    search_via(&Sidecars, config_dir, project, except, query).await
+    search_via(&Sidecars, config_dir, project, except, query, gate).await
 }
 
 async fn search_via(
@@ -489,6 +505,7 @@ async fn search_via(
     project: &Project,
     except: &str,
     query: &str,
+    gate: &Gate,
 ) -> (Vec<Found>, Option<String>) {
     let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
     let log = stored::load(&store, &project.id).unwrap_or_else(|e| {
@@ -497,7 +514,7 @@ async fn search_via(
     });
     let unshared = cortex_store::index::project_unshared(config_dir, &project.id, except);
     let retracted = Retracted::of(unshared, Some(&log));
-    let mut docs = chat_docs(config_dir, project, except, &retracted);
+    let mut docs = chat_docs(config_dir, project, except, &retracted, gate);
     let mut note = None;
     let keyword = keyword_rank(&docs, query);
     let settings = embeddings::load(config_dir);
@@ -539,14 +556,18 @@ async fn search_via(
             });
         }
     }
-    let notes = notebook_docs(config_dir, project);
+    let notes = notebook_docs(config_dir, project, gate);
     let first = docs.len();
     let notebook: Vec<usize> = keyword_rank(&notes, query)
         .into_iter()
         .map(|i| first + i)
         .collect();
     docs.extend(notes);
-    let decided = decision_docs(&log);
+    // The decision log is an artifact too, with its own classification (R5.10).
+    let decided = match stored::pick(store.list(), &project.id) {
+        Some(e) if gate.pass(&e.title, e.classification, ()).is_none() => Vec::new(),
+        _ => decision_docs(&log),
+    };
     let first = docs.len();
     let decisions: Vec<usize> = keyword_rank(&decided, query)
         .into_iter()
