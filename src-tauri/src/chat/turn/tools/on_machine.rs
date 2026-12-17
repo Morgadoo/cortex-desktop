@@ -127,7 +127,8 @@ pub(super) fn note(domain: &str, allowed: bool) -> String {
     if allowed {
         format!(
             "Your machine's network blocked {domain}: it is not on your approved domains. The \
-             user allowed it now: reload the page to load it."
+             user allowed it now: reload the page with ctrl+r (F5 does not work there) or open \
+             the address again."
         )
     } else {
         format!(

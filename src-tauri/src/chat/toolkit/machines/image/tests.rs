@@ -374,6 +374,15 @@ fn the_machine_reaches_out_only_through_its_relay_and_chromium_keeps_its_sandbox
     assert!(relay.contains("/run/cortex-net/pool.sock") && relay.contains("\"127.0.0.1\", PORT"));
     let browser = text("browser.sh");
     assert!(browser.contains("--proxy-server=$CORTEX_PROXY"));
+    // No background traffic of its own that would be put to the person as a blocked domain.
+    assert!(browser.contains("--disable-background-networking"));
+    assert!(browser.contains("--disable-component-update"));
+    // A connection the app closed (it quit or restarted) is never handed to a program.
+    assert!(text("net-relay.py").contains("app_reader.at_eof()"));
+    let policy: serde_json::Value = serde_json::from_str(text("chromium-policy.json")).unwrap();
+    assert_eq!(policy["BrowserNetworkTimeQueriesEnabled"], false);
+    assert_eq!(policy["NetworkPredictionOptions"], 2);
+    assert!(text("Containerfile").contains("/etc/chromium/policies/managed/cortex.json"));
     // `--no-sandbox` only in the branch for a host without user namespaces.
     let launch = browser.split("exec chromium-browser").nth(1).unwrap();
     assert!(!launch.contains("--no-sandbox"));

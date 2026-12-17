@@ -39,9 +39,20 @@ async def copy(reader, writer):
         pass
 
 
+async def waiting_app():
+    """The next of the app's connections that is still open. One the app closed while it waited
+    here (the app quit or restarted) is dropped, not handed to a program."""
+    while True:
+        app_reader, app_writer = await idle.get()
+        if app_reader.at_eof() or app_writer.is_closing():
+            app_writer.close()
+            continue
+        return app_reader, app_writer
+
+
 async def from_program(reader, writer):
     try:
-        app_reader, app_writer = await asyncio.wait_for(idle.get(), WAIT)
+        app_reader, app_writer = await asyncio.wait_for(waiting_app(), WAIT)
     except asyncio.TimeoutError:
         writer.close()
         return

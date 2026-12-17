@@ -7,8 +7,10 @@
 # sandbox, and it says so; the container is then the only boundary, as before R6.12.
 #
 # The network is the app's proxy (CORTEX_PROXY, set when the machine has network); without it
-# there is none. /dev/shm is small in a container, so shared memory goes to /tmp. The profile
-# lives in the agent's home, so sign-ins stay with the machine. GTK 4 draws Chromium's dialogs;
+# there is none. Chromium's own background traffic (component and update checks, sync, pings,
+# metrics) is off, so every domain the person is asked about is one a page or the agent asked
+# for. /dev/shm is small in a container, so shared memory goes to /tmp. The profile lives in the
+# agent's home, so sign-ins stay with the machine. GTK 4 draws Chromium's dialogs;
 # without GL off it looks for OpenGL ES, which the image leaves out (there is no GPU), and aborts.
 export GDK_DISABLE=gl
 sandbox=""
@@ -23,6 +25,8 @@ fi
 # shellcheck disable=SC2086 # the two flags are meant to split into words
 exec chromium-browser \
     $sandbox $proxy \
+    --disable-background-networking --disable-component-update --disable-sync \
+    --disable-domain-reliability --no-pings --metrics-recording-only \
     --disable-dev-shm-usage \
     --no-first-run --no-default-browser-check \
     --password-store=basic \
