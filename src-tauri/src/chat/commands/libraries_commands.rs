@@ -103,15 +103,22 @@ pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<Add
     let mut errors: Vec<String> = Vec::new();
     for path in paths {
         let Ok(path) = path.into_path() else { continue };
-        // Photos and scans of documents: the default model reads their text.
+        // Photos and scans of documents: a model that can see reads their text, here when Privado
+        // or the classification asks (`image_reader`).
         if let Some(media_type) = crate::chat::libraries::is_image(&path) {
             let name = path
                 .file_name()
                 .map_or_else(|| "image".into(), |n| n.to_string_lossy().into_owned());
-            match ocr(&dir, &path, media_type).await {
+            match crate::chat::image_reader::read_text(&dir, &path, media_type).await {
                 Ok(text) => {
                     if let Err(e) = crate::chat::libraries::add_text(&dir, &id, &name, &text) {
                         errors.push(e.to_string());
+                    }
+                }
+                // Said once, on its own, so the window translates it.
+                Err(e) if crate::chat::image_reader::refused(&e.to_string()) => {
+                    if !errors.contains(&e.to_string()) {
+                        errors.insert(0, e.to_string());
                     }
                 }
                 Err(e) => errors.push(format!("{name}: {e}")),

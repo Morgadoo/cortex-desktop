@@ -257,44 +257,6 @@ pub struct AddResult {
     pub errors: Vec<String>,
 }
 
-/// The text in an image, read by the default model: OCR with any model that can see.
-async fn ocr(
-    config_dir: &std::path::Path,
-    path: &std::path::Path,
-    media_type: &str,
-) -> Result<String, String> {
-    use base64::Engine as _;
-    let bytes = crate::chat::at_rest::read(path).map_err(|e| e.to_string())?;
-    let file = providers::load(config_dir);
-    let reference = match file.default_model.clone() {
-        Some(r) => r,
-        None => providers::models(&file)
-            .await
-            .first()
-            .map(|m| m.reference.clone())
-            .ok_or("Set up a model first.")?,
-    };
-    let image = engine::ImageInput {
-        media_type: media_type.into(),
-        data: base64::engine::general_purpose::STANDARD.encode(bytes),
-    };
-    let message = engine::user_message(OCR_PROMPT, &[image])?;
-    let request = rig_core::completion::CompletionRequest::new(message).max_tokens(8_000u64);
-    let text = engine::ask_text(config_dir, &reference, request, 180)
-        .await
-        .map_err(|e| {
-            format!("{reference} could not read it ({e}); it needs a model that can see images.")
-        })?;
-    if text.trim().eq_ignore_ascii_case("NO TEXT") {
-        return Err("no text was found in the image.".into());
-    }
-    Ok(text)
-}
-
-const OCR_PROMPT: &str = "Transcribe all the text in this image exactly, in reading order, keeping headings, lists and \
-    table rows (as Markdown). Describe charts, photos and diagrams in one short line each, in square brackets. \
-    Output only the transcription. If there is no text at all, reply NO TEXT.";
-
 /// Mirrors a folder the user picks into a library.
 #[tauri::command]
 pub async fn chat_add_library_folder(

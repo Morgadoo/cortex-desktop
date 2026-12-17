@@ -131,9 +131,13 @@ pub(crate) async fn ask_text_gated(
         }
         Err(e) => e,
     };
-    match providers::load(config_dir)
+    let file = providers::load(config_dir);
+    // With Privado on, a backup model in the cloud never takes over (R5.8).
+    let private = file.profiles.private;
+    match file
         .backup_model
         .filter(|b| b != reference)
+        .filter(|b| !private || crate::chat::profiles::runs_here(b))
         .filter(|b| gate.is_none_or(|g| g.fallback_allowed(b)))
     {
         Some(backup) => {
