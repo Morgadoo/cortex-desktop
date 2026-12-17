@@ -388,7 +388,33 @@
           "description": "The repository of the code task named by codeTaskId.",
           "$ref": "#/$defs/localId"
         },
-        "agentRunId": { "$ref": "#/$defs/localId" }
+        "agentRun": { "$ref": "#/$defs/agentRun" }
+      }
+    },
+    "agentRun": {
+      "description": "The run of a Cortex agent that made the artifact (prov:wasGeneratedBy): which agent, which run of which task, how it was started and when.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentId", "agentName", "runId", "trigger", "startedAt", "endedAt"],
+      "properties": {
+        "agentId": { "$ref": "#/$defs/localId" },
+        "agentName": {
+          "description": "The agent's name when it ran.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "runId": { "$ref": "#/$defs/localId" },
+        "taskId": {
+          "description": "The scheduled task that ran.",
+          "$ref": "#/$defs/localId"
+        },
+        "trigger": {
+          "description": "schedule: its schedule. manual: the person's Run now. folder: new files in a watched folder. feed: new feed items. api: the local API.",
+          "enum": ["schedule", "manual", "folder", "feed", "api"]
+        },
+        "startedAt": { "$ref": "#/$defs/timestamp" },
+        "endedAt": { "$ref": "#/$defs/timestamp" }
       }
     },
     "derivation": {

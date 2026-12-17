@@ -21,9 +21,10 @@ mod values;
 pub use artifact_type::{ArtifactType, TypeGroup};
 pub use content::{BlobKey, Tree, TreeFile};
 pub use envelope::{
-    Access, Actor, AiGenerated, Asset, Capabilities, Classification, Derivation, Encoding,
-    Envelope, Export, NewArtifact, Origin, Permission, Provenance, Relation, Render, Retention,
-    SchemaUrn, SchemaVersion, Source, SourceKind, SourceRef, Version, Versioning, Visibility,
+    Access, Actor, AgentRun, AiGenerated, Asset, Capabilities, Classification, Derivation,
+    Encoding, Envelope, Export, NewArtifact, Origin, Permission, Provenance, Relation, Render,
+    Retention, RunTrigger, SchemaUrn, SchemaVersion, Source, SourceKind, SourceRef, Version,
+    Versioning, Visibility,
 };
 pub use history::{Change, Saved};
 pub use layout::{folder_path, title_slug, StoreKind};

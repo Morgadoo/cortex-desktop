@@ -164,6 +164,14 @@ impl Envelope {
                 )?;
             }
         }
+        if let Some(run) = p.origin.as_ref().and_then(|o| o.agent_run.as_ref()) {
+            length(
+                "provenance.origin.agentRun.agentName",
+                &run.agent_name,
+                1,
+                200,
+            )?;
+        }
         if let Some(sources) = &p.sources {
             at_most("provenance.sources", sources, 1024)?;
             for (i, s) in sources.iter().enumerate() {
