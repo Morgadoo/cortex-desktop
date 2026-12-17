@@ -27,5 +27,5 @@
 
 ## 6. Checks
 
-- [ ] 6.1 No new user-facing strings (nothing to translate); run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate lumo-leftovers --strict`; all pass
-- [ ] 6.2 In the running app, Ligações shows the email connection; screenshot
+- [x] 6.1 No new user-facing strings (nothing to translate); run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate lumo-leftovers --strict`; all pass
+- [x] 6.2 In the running app, Ligações shows the email connection and its set-up dialog opens; screenshot
