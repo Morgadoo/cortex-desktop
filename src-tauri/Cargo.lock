@@ -1400,6 +1400,7 @@ version = "0.1.0"
 name = "cortex-sandbox"
 version = "0.1.0"
 dependencies = [
+ "cortex-machines",
  "libc",
  "rand 0.10.2",
  "reqwest",

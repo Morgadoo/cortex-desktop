@@ -66,6 +66,11 @@ function screenTitle(act: ScreenAct, asker: Asker | null): string {
 /** The card's question for `request`, asked by `asker` (null: the assistant itself). */
 export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 'tool_name' | 'input'>, asker: Asker | null): string {
   if (request.connector_id === 'computer') return screenTitle(screenAct(request.input), asker);
+  // An agent machine's proxy refused a domain (R6.12): who tried, and where.
+  if (request.connector_id === 'machine' && request.tool_name === 'allow_domain') {
+    const domain = String((request.input as { domain?: unknown } | null)?.domain ?? '');
+    return asker ? `The agent ${asker.name} tried to reach ${domain}` : `The agent tried to reach ${domain}`;
+  }
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
   const known = ASKS[fullName];
   if (known) return asker ? known.agent(asker.name) : known.assistant;

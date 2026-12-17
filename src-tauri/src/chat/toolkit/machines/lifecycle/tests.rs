@@ -28,6 +28,7 @@ impl Setup {
             machines: &self.machines,
             image: &self.image,
             image_dir: self.dir.path().to_path_buf(),
+            net_root: self.dir.path().join("net"),
         }
     }
 }
@@ -38,14 +39,20 @@ fn strings(args: Vec<OsString>) -> Vec<String> {
         .collect()
 }
 
-const OFF: MachineConfig = MachineConfig { network: false };
-const ON: MachineConfig = MachineConfig { network: true };
+const OFF: MachineConfig = MachineConfig {
+    network: MachineNetwork::None,
+    domains: Vec::new(),
+};
+const ON: MachineConfig = MachineConfig {
+    network: MachineNetwork::Approved,
+    domains: Vec::new(),
+};
 
 #[test]
 fn the_create_command_line_is_locked_down_and_labelled() {
     let tag = "localhost/cortex-desktop:0123456789ab";
     assert_eq!(
-        strings(create_args("a1", &OFF, tag)),
+        strings(create_args("a1", &OFF, tag, Path::new("/n/a1"))),
         [
             "create",
             "--name",
@@ -60,6 +67,7 @@ fn the_create_command_line_is_locked_down_and_labelled() {
             "cortex.machine.image=localhost/cortex-desktop:0123456789ab",
             "--userns=keep-id",
             "--cap-drop=all",
+            "--cap-add=SYS_CHROOT",
             "--security-opt",
             "no-new-privileges",
             "--pids-limit",
@@ -73,11 +81,26 @@ fn the_create_command_line_is_locked_down_and_labelled() {
             "localhost/cortex-desktop:0123456789ab",
         ]
     );
-    // With the network on, only the network changes.
-    let on = strings(create_args("a1", &ON, tag));
-    assert!(on.contains(&"cortex.machine.network=on".to_string()));
-    assert!(!on.contains(&"none".to_string()));
-    assert!(on.contains(&"--cap-drop=all".to_string()));
+    // With approved domains or open internet, the machine still has no network of its own: it
+    // gets the relay folder and is told where the proxy is.
+    for config in [
+        &ON,
+        &MachineConfig {
+            network: MachineNetwork::Open,
+            domains: vec![],
+        },
+    ] {
+        let on = strings(create_args("a1", config, tag, Path::new("/n/a1")));
+        assert!(on.contains(&"cortex.machine.network=proxy".to_string()));
+        assert!(on.windows(2).any(|w| w == ["--network", "none"]));
+        assert!(on
+            .windows(2)
+            .any(|w| w == ["--volume", "/n/a1:/run/cortex-net:Z"]));
+        assert!(on.contains(&"https_proxy=http://127.0.0.1:3128".to_string()));
+        assert!(on.contains(&"CORTEX_PROXY=http://127.0.0.1:3128".to_string()));
+        assert!(on.contains(&"--cap-drop=all".to_string()));
+        assert_eq!(on.last().unwrap(), tag);
+    }
     assert_eq!(
         strings(volume_args("a1")),
         [
@@ -92,10 +115,18 @@ fn the_create_command_line_is_locked_down_and_labelled() {
 }
 
 #[test]
-fn a_new_machine_has_no_network() {
-    assert!(!MachineConfig::default().network);
-    let config: MachineConfig = serde_json::from_str("{}").unwrap();
-    assert!(!config.network);
+fn a_new_machine_reaches_approved_domains_and_none_is_approved_yet() {
+    let config = MachineConfig::default();
+    assert_eq!(config.network, MachineNetwork::Approved);
+    assert!(config.domains.is_empty());
+    let read = |json: &str| serde_json::from_str::<MachineConfig>(json).unwrap().network;
+    assert_eq!(read("{}"), MachineNetwork::Approved);
+    assert_eq!(read(r#"{"network":"open"}"#), MachineNetwork::Open);
+    assert_eq!(read(r#"{"network":"none"}"#), MachineNetwork::None);
+    // R6.3's switch, as it was stored: on is approved domains (still none), off is no network.
+    assert_eq!(read(r#"{"network":true}"#), MachineNetwork::Approved);
+    assert_eq!(read(r#"{"network":false}"#), MachineNetwork::None);
+    assert_eq!(read(r#"{"network":"everything"}"#), MachineNetwork::None);
 }
 
 #[tokio::test]
@@ -222,7 +253,7 @@ async fn machines_are_found_again_after_a_restart() {
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].agent, "a1");
     assert_eq!(all[0].name, "cortex-agent-a1");
-    assert!(!all[0].network);
+    assert!(!all[0].relayed);
 }
 
 #[test]
@@ -233,14 +264,15 @@ fn podman_list_is_read() {
        "Labels":{"cortex.machine.agent":"a1","cortex.machine.network":"off",
                  "cortex.machine.image":"localhost/cortex-desktop:0744e949165e"}},
       {"Id":"77aa","Names":["cortex-agent-b2"],"State":"exited","ExitCode":1,
-       "Labels":{"cortex.machine.agent":"b2","cortex.machine.network":"on"}},
+       "Labels":{"cortex.machine.agent":"b2","cortex.machine.network":"proxy"}},
       {"Id":"1234","Names":["other"],"State":"running","ExitCode":0,"Labels":null}
     ]"#;
     let found = parse_list(json).unwrap();
     assert_eq!(found.len(), 2, "unlabelled containers are not machines");
     assert_eq!(found[0].state, MachineState::Running);
     assert_eq!(found[0].image, "localhost/cortex-desktop:0744e949165e");
-    assert!(found[1].network);
+    assert!(found[1].relayed);
+    assert!(!found[0].relayed);
     assert_eq!(found[1].state, MachineState::Stopped);
     assert_eq!(parse_list("").unwrap(), []);
     assert!(parse_list("not json").is_err());
@@ -274,16 +306,25 @@ async fn someone_elses_container_is_left_alone() {
 }
 
 #[tokio::test]
-async fn turning_the_network_on_recreates_the_container_and_keeps_the_home() {
+async fn turning_the_network_on_recreates_the_container_with_its_relay_and_keeps_the_home() {
     let s = Setup::new(Fake::new());
     let m = s.manager();
     m.create("a1", &OFF, &mut |_| {}).await;
     let first = s.fake.container("cortex-agent-a1").unwrap();
+    let relay = net_dir(&m.net_root, "a1");
+    assert!(!relay.exists());
     m.start("a1", &ON, &mut |_| {}).await;
     let creates = s.fake.calls_to("create");
     assert_eq!(creates.len(), 2);
-    assert!(creates[0].contains(&"none".to_string()));
-    assert!(!creates[1].contains(&"none".to_string()));
+    let mounted = |c: &Vec<String>| c.iter().any(|a| a.ends_with(":/run/cortex-net:Z"));
+    assert!(!mounted(&creates[0]) && mounted(&creates[1]));
+    assert!(creates
+        .iter()
+        .all(|c| c.windows(2).any(|w| w == ["--network", "none"])));
+    assert!(
+        relay.is_dir(),
+        "the relay folder is made before the container"
+    );
     assert_eq!(
         s.fake.calls_to("rm"),
         [vec!["rm".to_string(), "--force".into(), first.id]]
@@ -295,6 +336,9 @@ async fn turning_the_network_on_recreates_the_container_and_keeps_the_home() {
         .all(|c| c[..2] != ["volume".to_string(), "rm".to_string()]));
     assert_eq!(s.fake.volumes.lock().unwrap().len(), 1);
     assert_eq!(m.status("a1", Some(&ON)).await, MachineState::Running);
+    // Destroying the machine removes its relay folder too.
+    m.destroy("a1").await.unwrap();
+    assert!(!relay.exists());
 }
 
 #[tokio::test]

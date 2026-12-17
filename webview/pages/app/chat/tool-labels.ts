@@ -8,6 +8,7 @@ export const CONNECTOR_LABELS: Record<string, string> = {
   email: 'Email',
   tool_results: 'Saved output',
   computer: 'Screen',
+  machine: 'Agent machine',
 };
 
 export const CONNECTOR_ICONS: Record<string, string> = {
@@ -17,10 +18,13 @@ export const CONNECTOR_ICONS: Record<string, string> = {
   terminal: 'terminal',
   browser: 'globe',
   computer: 'monitor',
+  // A domain the agent machine's proxy refused (R6.12).
+  machine: 'globe',
 };
 
 /** Past-tense labels for the built-in tools, as a timeline reads them. */
 const ACTIONS: Record<string, string> = {
+  machine__allow_domain: 'Asked about a blocked domain',
   find_tools: 'Found tools',
   filesystem__fs_search: 'Searched files',
   filesystem__fs_read: 'Read a file',

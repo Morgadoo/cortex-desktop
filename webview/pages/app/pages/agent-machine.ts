@@ -1,8 +1,9 @@
 /**
  * The agent's machine on its page (R6.3): its state, the buttons that fit it (create, start,
  * stop, destroy), the image build's steps while it runs, the live screen and the bar that takes
- * the machine while it runs (R6.5 and R6.6, `agent-screen.ts`), and, under advanced options, whether the machine may reach the internet
- * and whether its screen opens by itself. Podman is asked when the section is drawn and after each
+ * the machine while it runs (R6.5 and R6.6, `agent-screen.ts`), its network and approved domains
+ * (R6.12, `agent-machine-network.ts`), and, under advanced options, whether its screen opens by
+ * itself. Podman is asked when the section is drawn and after each
  * action, never in the background.
  */
 import type { Agent, MachineImageEvent, MachineStart, MachineState } from '../core/generated/ipc';
@@ -17,6 +18,7 @@ import { listen } from '../../../shared/tauri';
 import { reloadAgents } from './agent-list';
 import { agentScreen } from './agent-screen';
 import { opensByItself, screenOffered } from './agent-screen-model';
+import { machineNetwork } from './agent-machine-network';
 import { MACHINE_STATE, machineActions, machineNote, refusalText, stepLine, type MachineAction } from './agent-machine-model';
 
 const ACTION: Record<MachineAction, { label: string; icon: string; variant: 'primary' | 'secondary' | 'danger' }> = {
@@ -34,7 +36,8 @@ export function agentMachine(id: string): HTMLElement {
   const actions = h('div', { class: 'agent-machine-actions' });
   const options = h('div', { class: 'agent-machine-options' });
   const screen = agentScreen(id, () => draw(current));
-  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.bar, screen.el, options);
+  const network = machineNetwork(id);
+  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.bar, screen.el, network.el, options);
   let busy = false;
   let screenOpenedBefore = false;
 
@@ -73,30 +76,14 @@ export function agentMachine(id: string): HTMLElement {
       switchInput(agentScreenOpensByItself.get(), (on) => agentScreenOpensByItself.set(on))
     );
 
-  /** The network switch: an advanced option, also shown while it is on so nobody misses it. */
+  /** The advanced options: whether the screen opens by itself. The network is always shown. */
   const drawOptions = (now: MachineState) => {
-    const machine = agent()?.machine;
-    if (!machine || now.state === 'none' || (!showAdvanced.get() && !machine.network)) {
-      clear(options);
-      return;
-    }
-    const toggle = switchInput(machine.network, (on) => {
-      void call('chat_agent_machine_network', { id, on })
-        .then(() => reloadAgents())
-        .then(() => {
-          toast(on ? 'Internet on. It applies the next time the machine starts.' : 'Internet off. It applies the next time the machine starts.');
-          drawOptions(now);
-        })
-        .catch(() => undefined);
-    });
-    clear(
-      options,
-      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Internet in its machine'), h('small', { class: 'muted' }, 'Pages it opens can then send what it types to any site. Off by default.')), toggle),
-      showAdvanced.get() ? screenOption() : null
-    );
+    network.el.hidden = now.state === 'none' || now.state === 'unavailable' || !agent()?.machine;
+    clear(options, now.state !== 'none' && showAdvanced.get() ? screenOption() : null);
   };
 
   const refresh = async () => {
+    void network.refresh();
     try {
       draw(await invoke<MachineState>('chat_agent_machine', { id }));
     } catch (e) {

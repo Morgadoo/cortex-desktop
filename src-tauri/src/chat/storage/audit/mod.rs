@@ -56,6 +56,8 @@ pub(crate) enum Kind {
     /// An action inside an agent's own machine (R6.4): `start_machine`, or a `computer` call on
     /// its screen.
     Machine,
+    /// A request an agent's machine made through its proxy (R6.12), let through or refused.
+    MachineNetwork,
 }
 
 /// How it ended.
@@ -327,6 +329,59 @@ pub(crate) fn machine(
             arguments: input.to_string(),
             detail,
             ..Entry::new(Kind::Machine, outcome, conversation, action)
+        },
+    );
+}
+
+/// How a machine's request through its proxy ended (R6.12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NetOutcome {
+    /// Let through; `status` is the response's (200 for a tunnel, 0 when none came).
+    Allowed { status: u16 },
+    /// Refused by the proxy: not on the list, an address, a port, a private address.
+    Denied { status: u16, reason: &'static str },
+    /// Let through, but the name did not resolve or nothing answered.
+    Failed { status: u16, reason: &'static str },
+}
+
+/// One request through an agent machine's proxy: who, where, how, how much. Never its path,
+/// query, headers, cookies or body: the proxy does not hand them over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NetRequest {
+    /// The agent's name.
+    pub agent: String,
+    /// `CONNECT`, `GET`, …; empty when the head could not be read.
+    pub method: String,
+    pub host: String,
+    pub port: u16,
+    pub outcome: NetOutcome,
+    /// Bytes both ways.
+    pub bytes: u64,
+    pub millis: u64,
+}
+
+/// Records a request an agent's machine made through its proxy (R6.12): `host:port` as the
+/// arguments, the method as the tool, the status and reason as the detail.
+pub(crate) fn machine_network(config_dir: &Path, request: &NetRequest) {
+    let (outcome, detail) = match request.outcome {
+        NetOutcome::Allowed { status } => (Outcome::Ok, status.to_string()),
+        NetOutcome::Denied { status, reason } => (Outcome::Denied, format!("{status} {reason}")),
+        NetOutcome::Failed { status, reason } => (Outcome::Error, format!("{status} {reason}")),
+    };
+    let arguments = if request.host.is_empty() {
+        "(unreadable request)".to_string()
+    } else {
+        format!("{}:{}", request.host, request.port)
+    };
+    record(
+        config_dir,
+        Entry {
+            agent: Some(request.agent.clone()),
+            arguments,
+            detail,
+            bytes: Some(request.bytes),
+            millis: request.millis,
+            ..Entry::new(Kind::MachineNetwork, outcome, "", &request.method)
         },
     );
 }

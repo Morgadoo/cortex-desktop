@@ -32,3 +32,9 @@ test("a Ligação's tool keeps its own name, with the Ligação's", () => {
   assert.equal(approvalTitle(send, { name: 'Mailer', machine: false }), 'Allow the agent Mailer to use Send email from Gmail?');
   assert.equal(approvalTitle({ connector_id: null, tool_name: 'odd_tool', input: {} }, null), 'Allow the assistant to use Odd tool?');
 });
+
+test("a domain an agent machine's proxy refused is named with the agent that tried it", () => {
+  const blocked = { connector_id: 'machine', tool_name: 'allow_domain', input: { domain: 'example.org' } };
+  assert.equal(approvalTitle(blocked, { name: 'Preenche Forms', machine: true }), 'The agent Preenche Forms tried to reach example.org');
+  assert.equal(approvalTitle(blocked, null), 'The agent tried to reach example.org');
+});

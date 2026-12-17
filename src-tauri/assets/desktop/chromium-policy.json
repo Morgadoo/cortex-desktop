@@ -1,0 +1,11 @@
+{
+  "BrowserNetworkTimeQueriesEnabled": false,
+  "NetworkPredictionOptions": 2,
+  "SearchSuggestEnabled": false,
+  "AIModeSettings": 1,
+  "MetricsReportingEnabled": false,
+  "DefaultSearchProviderEnabled": true,
+  "DefaultSearchProviderName": "DuckDuckGo",
+  "DefaultSearchProviderKeyword": "duckduckgo.com",
+  "DefaultSearchProviderSearchURL": "https://duckduckgo.com/?q={searchTerms}"
+}

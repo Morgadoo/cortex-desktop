@@ -87,6 +87,8 @@ fn image_events(app: &AppHandle) -> impl FnMut(crate::chat::machines::image::Ima
 #[tauri::command]
 pub(crate) async fn chat_agent_machine(app: AppHandle, id: String) -> Result<MachineState, String> {
     let (dir, machines, image) = machine_parts(&app)?;
+    // Domains its proxy refuses reach the page as they happen (R6.12).
+    crate::chat::machines::proxy::forward_to(&machines.net, Some(&app));
     let manager = MachineManager::podman(&machines, &image, &dir);
     Ok(agent_machine::status(&dir, &manager, &id).await?)
 }
@@ -183,14 +185,42 @@ pub(crate) fn chat_agent_machines_pause(app: AppHandle) -> Vec<String> {
     crate::chat::machines::control::pause_acting(&machines)
 }
 
-/// Lets the agent's machine reach the internet, or not, from its next start.
+/// How the agent's machine reaches the network (R6.12): no network, approved domains only, or
+/// any public host. Leaving or entering "none" applies at its next start.
 #[tauri::command]
 pub(crate) fn chat_agent_machine_network(
     app: AppHandle,
     id: String,
-    on: bool,
+    mode: cortex_machines::egress::MachineNetwork,
 ) -> Result<(), String> {
-    Ok(agent_machine::set_network(&config_dir(&app)?, &id, on)?)
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(agent_machine::set_network(&dir, &manager, &id, mode)?)
+}
+
+/// The agent machine's network for its page: mode, approved domains, what was refused recently
+/// and what is allowed until it stops.
+#[tauri::command]
+pub(crate) fn chat_agent_machine_net(
+    app: AppHandle,
+    id: String,
+) -> Result<crate::chat::machines::MachineNetView, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(agent_machine::network_view(&dir, &manager, &id)?)
+}
+
+/// Adds a domain to the agent's list, removes it, or allows it until the machine stops.
+#[tauri::command]
+pub(crate) fn chat_agent_machine_domain(
+    app: AppHandle,
+    id: String,
+    domain: String,
+    action: crate::chat::machines::DomainAction,
+) -> Result<crate::chat::machines::DomainChange, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(agent_machine::domain(&dir, &manager, &id, &domain, action)?)
 }
 
 /// Whether new chats go to the best-suited agent by themselves.

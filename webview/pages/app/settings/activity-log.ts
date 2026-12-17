@@ -15,7 +15,7 @@ import { button, card, modalHeader } from '../ui/ui';
 import { row } from './row';
 import type { Cards } from './card';
 
-type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine';
+type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine' | 'machine_network';
 type Retention = '30' | '90' | '365' | 'forever';
 type Problem = 'edited' | 'broken_link' | 'missing_segment' | 'missing_tail' | 'damaged' | 'no_head';
 
@@ -33,6 +33,7 @@ interface Summary {
   errors: number;
   approvals: number;
   denied: number;
+  netBlocked: number;
   timedOut: number;
   egress: number;
   verified: Verified;
@@ -86,6 +87,7 @@ const KIND_ICON: Record<Kind, string> = {
   retention: 'clock',
   rebuilt: 'reset',
   machine: 'monitor',
+  machine_network: 'globe',
 };
 
 const KIND_LABEL: Record<Kind, string> = {
@@ -101,6 +103,7 @@ const KIND_LABEL: Record<Kind, string> = {
   retention: 'Old entries removed',
   rebuilt: 'Index rebuilt',
   machine: 'In the agent’s machine',
+  machine_network: 'Agent machine’s network',
 };
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -159,6 +162,7 @@ export function activityLogCard(): HTMLElement {
                 `${s.count} entries since ${new Date(s.since!).toLocaleDateString()}: ${s.tools} tool calls (${s.errors} failed), ${s.approvals} approvals (${s.denied} declined, ${s.timedOut} unanswered) and ${s.egress} requests sent to the cloud.`
               )
             : h('p', { class: 'muted' }, 'Nothing yet. What the assistant does is recorded here as it happens.'),
+          s.netBlocked ? h('p', { class: 'muted' }, `Agent machines’ network: ${s.netBlocked} requests blocked.`) : null,
           chainLine(s.verified),
           s.locked ? h('p', { class: 'error-text' }, 'The keychain did not give the key, so nothing can be recorded until it does.') : null
         );
@@ -210,6 +214,9 @@ function what(e: Entry): string {
       return [e.model?.model, e.tool, e.bytes !== undefined ? size(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
     case 'route':
       return [e.model?.model, e.model?.profile, e.model?.reason].filter(Boolean).join(' · ');
+    case 'machine_network':
+      // The status and reason are the row's detail line.
+      return [e.tool, e.arguments, e.bytes ? size(e.bytes) : ''].filter(Boolean).join(' · ');
     case 'cleared':
     case 'retention':
     case 'rebuilt':
@@ -262,7 +269,8 @@ export function openActivityLog(): Promise<void> {
       { class: 'input select-sm', 'aria-label': 'Show' },
       h('option', { value: 'all' }, 'Everything'),
       h('option', { value: 'cloud' }, 'Sent to the cloud'),
-      h('option', { value: 'approvals' }, 'Approvals')
+      h('option', { value: 'approvals' }, 'Approvals'),
+      h('option', { value: 'network' }, 'Agent machines’ network')
     ) as HTMLSelectElement;
     const chats = h(
       'select',

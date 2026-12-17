@@ -642,6 +642,16 @@ replaced: number, };
 export type DocumentFormat = "docx" | "pdf";
 
 /**
+ * A change to an agent's approved domains.
+ */
+export type DomainAction = "add" | "remove" | "once";
+
+/**
+ * What a change to the list did: the domain in its written form, or why it was refused.
+ */
+export type DomainChange = { "outcome": "done", domain: string, } | { "outcome": "refused", reason: EntryError, };
+
+/**
  * The text encoding of a text source; UTF-8 is the only one.
  */
 export type Encoding = "utf-8";
@@ -650,6 +660,11 @@ export type Encoding = "utf-8";
  * A container engine.
  */
 export type Engine = "podman" | "docker";
+
+/**
+ * Why an entry was refused, for the page to say in the person's language.
+ */
+export type EntryError = "empty" | "address" | "tooBroad" | "invalid" | "full";
 
 /**
  * The manifest of one artifact: `artifact.json`.
@@ -913,10 +928,16 @@ export type LocalId = string;
  */
 export type MachineConfig = { 
 /**
- * The machine may reach the internet. Off for a new machine (decision C8: in R6 a machine
- * starts without network); applies the next time it starts.
+ * How the machine reaches the network, always through the app's proxy (R6.12). A new
+ * machine has approved domains only, and none yet (decision C8). "none" cuts the network
+ * at once; leaving it applies the next time the machine starts; the rest at the next
+ * request.
  */
-network: boolean, };
+network: MachineNetwork, 
+/**
+ * The approved domains, each `example.com` or `*.example.com` (`cortex_machines::allowlist`).
+ */
+domains: Array<string>, };
 
 /**
  * What a build reports while it runs, as the event `chat://machine-image`.
@@ -927,6 +948,29 @@ export type MachineImageEvent = { "kind": "step", step: number, total: number, i
  * Where the machine image stands.
  */
 export type MachineImageStatus = { "state": "unavailable" } | { "state": "missing" } | { "state": "building" } | { "state": "ready" } | { "state": "failed", error: string, };
+
+/**
+ * An agent machine's network as its page shows it (R6.12).
+ */
+export type MachineNetView = { mode: MachineNetwork, 
+/**
+ * The approved domains.
+ */
+domains: Array<string>, 
+/**
+ * Refused recently while the machine runs, newest first.
+ */
+blocked: Array<string>, 
+/**
+ * Allowed until the machine stops.
+ */
+allowedOnce: Array<string>, };
+
+/**
+ * How an agent's machine reaches the network. Whatever the mode, the machine itself has no
+ * network: the app's proxy is its only way out.
+ */
+export type MachineNetwork = "none" | "approved" | "open";
 
 /**
  * Where the panel connects, and the session's id to close it with.
@@ -1070,6 +1114,11 @@ export type Need = { connection: Connection,
  * Said in so many words, by a tool it has, or confirmed by the Decisor; a suggestion if not.
  */
 sure: boolean, };
+
+/**
+ * A domain the machine was refused.
+ */
+export type NetBlocked = { agent: string, host: string, };
 
 /**
  * The one thing to do next. The window words it; the app never does it for the person.

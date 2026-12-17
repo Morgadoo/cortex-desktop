@@ -202,45 +202,6 @@ fn machine_asks(tool: &ChatTool, input: &Value, effects: Effects) -> Option<&'st
     cortex_kernel::approval::machine_asks(input)
 }
 
-/// One `computer` call on `agent`'s machine: `start_machine` starts it (under the limit of two),
-/// anything else runs on its screen. Never the person's screen, whatever happens.
-async fn on_machine(
-    host: &dyn Host,
-    agent: &str,
-    conversation_id: &str,
-    input: &Value,
-) -> Result<String, ChatError> {
-    use crate::chat::machines::{image::MachineImage, lifecycle::Manager, screen};
-    use crate::chat::machines::{MachineStart, MachineState, Machines};
-    let config_dir = host.config_dir()?;
-    let state = host.chat_state();
-    let (machines, image) = (state.part::<Machines>(), state.part::<MachineImage>());
-    let manager = Manager::podman(&machines, &image, &config_dir);
-    if input.get("action").and_then(Value::as_str) != Some(screen::START) {
-        crate::chat::machines::control::forward_to(&machines, host.app());
-        let screens = state.part::<crate::chat::computer::Screens>();
-        return screen::run(&manager, agent, &screens, conversation_id, input).await;
-    }
-    match crate::chat::agents::machine::start(&config_dir, &manager, agent, &mut |_| {}).await? {
-        MachineStart::Done {
-            state: MachineState::Running,
-        } => Ok("The machine is running. Take a screenshot to see it.".into()),
-        MachineStart::Done {
-            state: MachineState::Error { message },
-        } => Err(ChatError::Invalid(format!(
-            "The machine did not start: {message}"
-        ))),
-        MachineStart::Done { state } => Err(ChatError::Invalid(format!(
-            "The machine did not start (it is {state:?})."
-        ))),
-        MachineStart::Refused { running } => Err(ChatError::Invalid(format!(
-            "Two machines already run ({}), the most at once. Tell the user, who can stop one \
-             from its agent's page.",
-            running.join(", ")
-        ))),
-    }
-}
-
 /// Whether "Always allow" in this chat answers the card (R6.11): never for a call that asks in
 /// every mode; the caller also leaves out what always asks and what the Decisor raised.
 fn granted_here(dir: Option<&std::path::Path>, chat: &str, tool: &ChatTool, input: &Value) -> bool {
@@ -624,6 +585,9 @@ pub(crate) fn registry_connectors(
         .map(|c| c as std::sync::Arc<dyn crate::tools::registry::Connector>)
         .collect()
 }
+
+mod on_machine;
+use on_machine::on_machine;
 
 #[cfg(test)]
 mod machine_tests;

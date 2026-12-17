@@ -7,12 +7,15 @@
 //! (of the app or of the computer) the state is whatever Podman says. The same labels keep the
 //! app's hands off everything else: it stops, starts and removes only what is in that list.
 //!
-//! A machine is locked down by default: rootless, the person's user mapped in, no capabilities,
-//! no new privileges, a process cap, and no network unless the agent's setting allows it
-//! (decision C8). At most [`LIMIT`] machines run at once (decision C11).
+//! A machine is locked down by default: rootless, the person's user mapped in, no capability but
+//! the one Chromium's sandbox needs, no new privileges, a process cap, and no network of its
+//! own. Unless the agent's mode is "none", it gets the relay folder its proxy dials into
+//! ([`super::proxy`], R6.12, decision C8). At most [`LIMIT`] machines run at once (C11).
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use cortex_machines::egress::MachineNetwork;
 
 use super::image::{self, ImageEvent, ImageStatus, MachineImage, Runner};
 use super::{MachineConfig, MachineStart, MachineState, Machines};
@@ -37,6 +40,21 @@ pub(crate) fn container_name(agent: &str) -> String {
     format!("cortex-agent-{agent}")
 }
 
+/// Where the relay's folder is mounted in the machine, and the proxy programs there are told to
+/// use (`assets/desktop/net-relay.py`).
+const RELAY_MOUNT: &str = "/run/cortex-net";
+const PROXY: &str = "http://127.0.0.1:3128";
+
+/// The folder of `agent`'s relay socket under the machines' `net` folder.
+pub(crate) fn net_dir(root: &Path, agent: &str) -> PathBuf {
+    root.join(agent)
+}
+
+/// Whether a machine with this setting gets the relay (any mode but "none").
+fn relayed(config: &MachineConfig) -> bool {
+    config.network != MachineNetwork::None
+}
+
 /// The volume that holds the machine's home, kept when the container is recreated.
 pub(crate) fn volume_name(agent: &str) -> String {
     format!("cortex-agent-{agent}-home")
@@ -59,10 +77,16 @@ pub(crate) fn volume_args(agent: &str) -> Vec<OsString> {
     ])
 }
 
-/// The arguments after `podman` that make the machine's container from `tag`. The image's own
-/// command starts the screen.
-pub(crate) fn create_args(agent: &str, config: &MachineConfig, tag: &str) -> Vec<OsString> {
-    let network = if config.network { "on" } else { "off" };
+/// The arguments after `podman` that make the machine's container from `tag`, with its relay
+/// folder `net` when it has network. The image's own command starts the screen (and the relay
+/// when `/run/cortex-net` is there).
+pub(crate) fn create_args(
+    agent: &str,
+    config: &MachineConfig,
+    tag: &str,
+    net: &Path,
+) -> Vec<OsString> {
+    let network = if relayed(config) { "proxy" } else { "off" };
     let mut out = args(&[
         "create",
         "--name",
@@ -78,6 +102,9 @@ pub(crate) fn create_args(agent: &str, config: &MachineConfig, tag: &str) -> Vec
         // The agent user (uid 1000 in the image) is the person outside: files come back theirs.
         "--userns=keep-id",
         "--cap-drop=all",
+        // Chromium's sandbox chroots its children; Podman's seccomp profile allows `chroot` only
+        // with this capability (R6.12 design D8). With no-new-privileges it grants nothing else.
+        "--cap-add=SYS_CHROOT",
         "--security-opt",
         "no-new-privileges",
         "--pids-limit",
@@ -85,9 +112,26 @@ pub(crate) fn create_args(agent: &str, config: &MachineConfig, tag: &str) -> Vec
         // Chromium's shared memory (report 07 §5.1).
         "--shm-size",
         "1g",
+        // No network of its own, ever: the app's proxy is its only way out.
+        "--network",
+        "none",
     ]);
-    if !config.network {
-        out.extend(args(&["--network", "none"]));
+    if relayed(config) {
+        // `Z`: relabelled for this container only. The relay owns the socket; the app dials it.
+        let mount = format!("{}:{RELAY_MOUNT}:Z", net.display());
+        out.extend(args(&["--volume", &mount]));
+        for name in [
+            "CORTEX_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+        ] {
+            out.extend(args(&["--env", &format!("{name}={PROXY}")]));
+        }
+        for name in ["no_proxy", "NO_PROXY"] {
+            out.extend(args(&["--env", &format!("{name}=localhost,127.0.0.1")]));
+        }
     }
     out.extend(args(&[
         "--volume",
@@ -117,7 +161,8 @@ pub(crate) struct Found {
     pub name: String,
     pub agent: String,
     pub state: MachineState,
-    pub network: bool,
+    /// Made with the relay folder (any mode but "none").
+    pub relayed: bool,
     pub image: String,
 }
 
@@ -151,7 +196,7 @@ pub(crate) fn parse_list(json: &str) -> Result<Vec<Found>, ChatError> {
                 name: row["Names"][0].as_str().unwrap_or_default().to_string(),
                 agent: label(AGENT_LABEL)?,
                 state: state_of(row["State"].as_str().unwrap_or_default()),
-                network: label(NETWORK_LABEL).as_deref() == Some("on"),
+                relayed: label(NETWORK_LABEL).as_deref() == Some("proxy"),
                 image: label(IMAGE_LABEL).unwrap_or_default(),
             })
         })
@@ -165,6 +210,8 @@ pub(crate) struct Manager<'a> {
     pub machines: &'a Machines,
     pub image: &'a MachineImage,
     pub image_dir: PathBuf,
+    /// The machines' relay folders, one per agent ([`net_dir`]).
+    pub net_root: PathBuf,
 }
 
 type OnEvent<'e> = &'e mut (dyn FnMut(ImageEvent) + Send);
@@ -181,6 +228,7 @@ impl<'a> Manager<'a> {
             machines,
             image,
             image_dir: image::context_dir(config_dir),
+            net_root: image::net_root(config_dir),
         }
     }
 }
@@ -240,6 +288,10 @@ impl Manager<'_> {
     /// that the app did not make: it is someone else's.
     async fn make(&self, agent: &str, config: &MachineConfig, tag: &str) -> Result<(), ChatError> {
         self.runner.output(&volume_args(agent)).await?;
+        let net = net_dir(&self.net_root, agent);
+        if relayed(config) {
+            make_private_dir(&net)?;
+        }
         let name = container_name(agent);
         if self
             .runner
@@ -251,7 +303,7 @@ impl Manager<'_> {
             )));
         }
         self.runner
-            .output(&create_args(agent, config, tag))
+            .output(&create_args(agent, config, tag, &net))
             .await
             .map(drop)
     }
@@ -323,7 +375,8 @@ impl Manager<'_> {
         if running.len() >= LIMIT {
             return MachineStart::Refused { running };
         }
-        let current = mine.filter(|m| m.network == config.network && m.image == image::image_tag());
+        let current =
+            mine.filter(|m| m.relayed == relayed(config) && m.image == image::image_tag());
         let id = match current {
             Some(m) => m.id.clone(),
             None => {
@@ -354,8 +407,10 @@ impl Manager<'_> {
             return MachineState::Unavailable;
         }
         let _one = self.machines.changing.lock().await;
-        // Its live screen ends with it, before Podman is asked, and it goes back to the agent.
+        // Its live screen and its proxy end with it, before Podman is asked, and it goes back
+        // to the agent.
         self.machines.streams.end_agent(agent);
+        self.machines.net.close(agent);
         self.machines
             .controls
             .apply(agent, cortex_machines::policy::Change::MachineStopped);
@@ -382,6 +437,7 @@ impl Manager<'_> {
         }
         let _one = self.machines.changing.lock().await;
         self.machines.streams.end_agent(agent);
+        self.machines.net.close(agent);
         self.machines
             .controls
             .apply(agent, cortex_machines::policy::Change::MachineStopped);
@@ -406,8 +462,28 @@ impl Manager<'_> {
                 .output(&args(&["volume", "rm", "--force", volume]))
                 .await?;
         }
+        // The relay folder is the app's own; nothing else is in it but the relay's socket.
+        let net = net_dir(&self.net_root, agent);
+        if net.exists() {
+            std::fs::remove_dir_all(&net).map_err(|e| {
+                ChatError::Internal(format!("Could not remove {}: {e}", net.display()))
+            })?;
+        }
         Ok(())
     }
+}
+
+/// Makes `dir` (and its parents), readable by this user only.
+fn make_private_dir(dir: &Path) -> Result<(), ChatError> {
+    let failed =
+        |e: std::io::Error| ChatError::Internal(format!("Could not make {}: {e}", dir.display()));
+    std::fs::create_dir_all(dir).map_err(failed)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(failed)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
