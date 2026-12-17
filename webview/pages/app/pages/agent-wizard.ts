@@ -10,10 +10,9 @@ import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
 import { changed, navigate, state } from '../core/state';
 import { button, modalHeader } from '../ui/ui';
-import { invoke } from '../core/call';
 import { agentNeedsLocalModel } from '../core/prefs';
 import { openEmailSetup } from './email-setup';
-import { calendarCard } from './connections/calendars';
+import { calendarCard, hasCalendar } from './connections/calendars';
 import { openSettings } from '../settings/index';
 import { avatar } from './agent-list';
 import { localTemplate } from './agent-templates';
@@ -30,9 +29,9 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 
 /** Which connections are set up now: Email's account, a calendar, a granted folder; the web needs nothing. */
 async function readiness(): Promise<Record<Connection, boolean>> {
-  const [connectors, calendars] = await Promise.all([api.connectors().catch(() => []), invoke<{ calendars: unknown[] }>('chat_calendar_sources').catch(() => ({ calendars: [] }))]);
+  const [connectors, calendar] = await Promise.all([api.connectors().catch(() => []), hasCalendar()]);
   const ready = (id: string) => connectors.some((c) => c.id === id && c.enabled && c.readiness.state === 'ready');
-  return { email: ready('email'), calendar: calendars.calendars.length > 0, web: true, files: ready('filesystem') };
+  return { email: ready('email'), calendar, web: true, files: ready('filesystem') };
 }
 
 /** A connection's own set-up, in a dialog over the wizard; resolves when it closes. */
@@ -212,7 +211,7 @@ export function agentWizard(openFullForm: (preset: Agent) => void, template?: Ag
       const current = wizard.when;
       const monthly = wizard.suggested?.kind === 'monthly' ? wizard.suggested : null;
       const weekdays = wizard.suggested?.kind === 'weekly' && wizard.suggested.days.length > 1 ? wizard.suggested : null;
-      const kind = !current ? 'ask' : current.kind === 'weekly' && current.days.length > 1 ? 'weekdays' : current.kind;
+      const kind = whenOption(current);
       const time = h('input', { class: 'input small', type: 'time', value: current && 'time' in current ? current.time : '08:00' });
       const day = h(
         'select',
@@ -227,7 +226,7 @@ export function agentWizard(openFullForm: (preset: Agent) => void, template?: Ag
         const chosen: When =
           value === 'daily'
             ? { kind: 'daily', time: t }
-            : value === 'weekdays' && weekdays
+            : value === WEEKDAYS && weekdays
               ? { ...weekdays, time: t }
               : value === 'weekly'
                 ? { kind: 'weekly', days: [Number(day.value)], time: t }
@@ -255,7 +254,7 @@ export function agentWizard(openFullForm: (preset: Agent) => void, template?: Ag
           { class: 'wizard-whens', role: 'radiogroup' },
           option('ask', 'Only when I ask'),
           option('daily', 'Every day'),
-          weekdays ? option('weekdays', 'Every weekday') : null,
+          weekdays ? option(WEEKDAYS, 'Every weekday') : null,
           option('weekly', 'Every week'),
           monthly ? option('monthly', 'Every month') : null
         ),
@@ -289,3 +288,13 @@ export function agentWizard(openFullForm: (preset: Agent) => void, template?: Ag
     return h('div', { class: 'dialog-small wide agent-wizard' }, modalHeader('New agent', close, { flush: true }), steps, body, error, h('div', { class: 'dialog-actions' }, advanced, h('span', { class: 'spacer' }), back, next));
   }, true);
 }
+
+/** The step-3 option a schedule is shown as: a weekly one on several days is "Every weekday". */
+function whenOption(when: When): string {
+  if (!when) return 'ask';
+  if (when.kind === 'weekly' && when.days.length > 1) return WEEKDAYS;
+  return when.kind;
+}
+
+/** The value of the "Every weekday" option. */
+const WEEKDAYS = 'weekdays';

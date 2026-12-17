@@ -10,6 +10,12 @@ interface CalendarSource {
   location: string;
 }
 
+/** Whether a calendar is set up: what the agent wizard shows as "Ready" for Calendar (R6.7). */
+export async function hasCalendar(): Promise<boolean> {
+  const settings = await invoke<{ calendars: CalendarSource[] }>('chat_calendar_sources').catch(() => ({ calendars: [] }));
+  return settings.calendars.length > 0;
+}
+
 /**
  * Calendars and contacts (Osaurus): private ICS links or .ics files, and .vcf contact files,
  * that the assistant reads with calendar_events and find_contact.
