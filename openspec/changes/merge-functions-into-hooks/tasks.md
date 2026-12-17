@@ -23,5 +23,5 @@
 
 ## 5. Checks
 
-- [ ] 5.1 App check on a private Xvfb: a `before_send` hook redacts a message with claude-haiku-5-5; screenshots
+- [x] 5.1 App check on a private Xvfb: a `before_send` hook redacts a message with claude-haiku-5-5; screenshots
 - [ ] 5.2 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate merge-functions-into-hooks --strict`; all pass
