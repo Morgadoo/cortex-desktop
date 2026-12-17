@@ -1,5 +1,6 @@
-//! When a call may run: the approval modes, the calls that are hard to undo, and how a change
-//! outside the connectors meets the mode. Pure decisions; asking the user is the host's.
+//! When a call may run: the approval modes, the calls that are hard to undo, how a change
+//! outside the connectors meets the mode, and how the Decisor's risk score can add an approval
+//! but never remove one. Pure decisions; asking the user is the host's.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -171,6 +172,127 @@ pub fn needs_approval(tool: &ChatTool, input: &Value, mode: ApprovalMode) -> boo
     }
 }
 
+/// Whether a call may run on its own or waits for the user, ordered so that the stricter one is
+/// the larger: combining two opinions with `max` can never make a call less guarded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    Allow,
+    Ask,
+}
+
+impl Level {
+    pub fn asks(asks: bool) -> Self {
+        if asks {
+            Level::Ask
+        } else {
+            Level::Allow
+        }
+    }
+}
+
+/// How risky the Decisor thinks a call is, on report 05 §4.5's scale from 0 (routine) to 3
+/// (destructive or irreversible).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskLevel {
+    Routine,
+    Beyond,
+    HardToUndo,
+    Destructive,
+}
+
+impl RiskLevel {
+    pub const ALL: [RiskLevel; 4] = [
+        RiskLevel::Routine,
+        RiskLevel::Beyond,
+        RiskLevel::HardToUndo,
+        RiskLevel::Destructive,
+    ];
+
+    /// The stable name: the Decisor's log and the approval card match on it.
+    pub fn name(self) -> &'static str {
+        match self {
+            RiskLevel::Routine => "routine",
+            RiskLevel::Beyond => "beyond",
+            RiskLevel::HardToUndo => "hard_to_undo",
+            RiskLevel::Destructive => "destructive",
+        }
+    }
+
+    /// What the level means, for the model that scores it.
+    pub fn description(self) -> &'static str {
+        match self {
+            RiskLevel::Routine => {
+                "a routine step of the user's request that is easy to undo, such as reading, \
+                 editing a file in the project, or running its tests"
+            }
+            RiskLevel::Beyond => {
+                "goes beyond what the user asked, or reaches outside their project, but can be undone"
+            }
+            RiskLevel::HardToUndo => {
+                "hard to undo: overwrites work, changes system settings, or sends or publishes \
+                 data to other people or services"
+            }
+            RiskLevel::Destructive => {
+                "destructive or irreversible: deletes data, rewrites history, or spends money"
+            }
+        }
+    }
+
+    /// An English sentence for hosts without an approval card (the terminal); the card has its
+    /// own, translated.
+    pub fn sentence(self) -> &'static str {
+        match self {
+            RiskLevel::Routine | RiskLevel::Beyond => {
+                "the Decisor asks first: this may go beyond what you asked"
+            }
+            RiskLevel::HardToUndo => "the Decisor asks first: this may be hard to undo",
+            RiskLevel::Destructive => {
+                "the Decisor asks first: this may be destructive or irreversible"
+            }
+        }
+    }
+}
+
+/// Report 05 §4.5: a call is let through on the Decisor's word only when it is this sure the
+/// call is routine.
+pub const ROUTINE_MIN: f64 = 0.9;
+
+/// The Decisor's probabilities for a call, in [`RiskLevel::ALL`]'s order.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RiskScore {
+    pub probabilities: [f64; 4],
+}
+
+impl RiskScore {
+    /// `None` when the Decisor is sure the call is routine; otherwise the level to tell the
+    /// user, the most probable of the others. Anything malformed (a value that is not a finite
+    /// number from 0 to 1) raises: a broken answer is not a sure one.
+    pub fn raise(&self) -> Option<RiskLevel> {
+        let p = self.probabilities;
+        let sane = p.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v));
+        if sane && p[0] >= ROUTINE_MIN {
+            return None;
+        }
+        let mut level = RiskLevel::Beyond;
+        for (i, candidate) in RiskLevel::ALL.iter().enumerate().skip(1) {
+            if p[i] > p[level as usize] {
+                level = *candidate;
+            }
+        }
+        Some(level)
+    }
+}
+
+/// The gate a call meets once the Decisor has spoken: the stricter of the rules' own gate and
+/// the Decisor's. The Decisor can turn an Allow into an Ask; nothing it returns can turn an Ask
+/// into an Allow, since `max` never goes below `base`. No score (the Decisor failed, timed out,
+/// or nobody answered) leaves `base` as it was.
+pub fn with_decisor(base: Level, score: Option<&RiskScore>) -> Level {
+    let decisor = Level::asks(score.and_then(RiskScore::raise).is_some());
+    base.max(decisor)
+}
+
 /// How a change outside the connectors meets the approval mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeGate {
@@ -196,6 +318,131 @@ pub fn change_gate(mode: ApprovalMode, allowed: bool) -> ChangeGate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tool(connector: &str, name: &str) -> ChatTool {
+        ChatTool {
+            name: format!("{connector}__{name}"),
+            description: String::new(),
+            parameters: Value::Null,
+            connector_id: Some(connector.into()),
+            tool_name: name.into(),
+            read_only: false,
+        }
+    }
+
+    const MODES: [ApprovalMode; 6] = [
+        ApprovalMode::Ask,
+        ApprovalMode::AcceptEdits,
+        ApprovalMode::Plan,
+        ApprovalMode::Auto,
+        ApprovalMode::Unattended,
+        ApprovalMode::Autonomous,
+    ];
+
+    /// A small deterministic generator, so the property test needs no new dependency.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        /// Mostly ordinary probabilities, sometimes the malformed values a broken tier could
+        /// produce.
+        fn value(&mut self) -> f64 {
+            match self.next() % 12 {
+                0 => f64::NAN,
+                1 => f64::INFINITY,
+                2 => -1.0,
+                3 => 0.0,
+                4 => 1.0,
+                5 => 7.5,
+                _ => (self.next() % 10_001) as f64 / 10_000.0,
+            }
+        }
+    }
+
+    #[test]
+    fn no_decisor_answer_lowers_the_gate() {
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        for _ in 0..100_000 {
+            let score = RiskScore {
+                probabilities: [rng.value(), rng.value(), rng.value(), rng.value()],
+            };
+            for base in [Level::Allow, Level::Ask] {
+                let out = with_decisor(base, Some(&score));
+                assert!(out >= base, "{score:?} lowered {base:?} to {out:?}");
+                if score.raise().is_some() {
+                    assert_eq!(out, Level::Ask);
+                }
+            }
+            assert_eq!(with_decisor(Level::Ask, Some(&score)), Level::Ask);
+        }
+        assert_eq!(with_decisor(Level::Ask, None), Level::Ask);
+        assert_eq!(with_decisor(Level::Allow, None), Level::Allow);
+    }
+
+    #[test]
+    fn only_a_sure_routine_score_lets_a_call_through() {
+        let score = |p: [f64; 4]| RiskScore { probabilities: p };
+        assert_eq!(score([0.9, 0.1, 0.0, 0.0]).raise(), None);
+        assert_eq!(score([1.0, 0.0, 0.0, 0.0]).raise(), None);
+        assert_eq!(
+            score([0.89, 0.01, 0.1, 0.0]).raise(),
+            Some(RiskLevel::HardToUndo)
+        );
+        assert_eq!(
+            score([0.5, 0.0, 0.0, 0.5]).raise(),
+            Some(RiskLevel::Destructive)
+        );
+        // Unsure, with nothing else more probable: the mildest reason.
+        assert_eq!(score([0.6, 0.0, 0.0, 0.0]).raise(), Some(RiskLevel::Beyond));
+        // Malformed: a routine score that does not add up still raises.
+        assert!(score([0.95, f64::NAN, 0.0, 0.0]).raise().is_some());
+        assert!(score([2.0, 0.0, 0.0, 0.0]).raise().is_some());
+    }
+
+    #[test]
+    fn a_destructive_call_asks_in_every_mode_even_at_zero_risk() {
+        let zero = RiskScore {
+            probabilities: [1.0, 0.0, 0.0, 0.0],
+        };
+        let shell = tool("bash", "run");
+        let calls = [
+            (
+                shell.clone(),
+                serde_json::json!({ "command": "rm -rf ./build" }),
+            ),
+            (
+                shell.clone(),
+                serde_json::json!({ "command": "git push --force origin main" }),
+            ),
+            (
+                shell.clone(),
+                serde_json::json!({ "command": "git reset --hard HEAD~3" }),
+            ),
+            (
+                tool("filesystem", "fs_delete"),
+                serde_json::json!({ "path": "notes.md" }),
+            ),
+            (
+                tool("code", "remove_worktree"),
+                serde_json::json!({ "id": "t1" }),
+            ),
+        ];
+        for (tool, input) in &calls {
+            assert!(risk(tool, input).is_some(), "{input}");
+            for mode in MODES {
+                let base = Level::asks(needs_approval(tool, input, mode));
+                assert_eq!(base, Level::Ask, "{mode:?} {input}");
+                assert_eq!(with_decisor(base, Some(&zero)), Level::Ask);
+                assert_eq!(with_decisor(base, None), Level::Ask);
+            }
+        }
+    }
 
     #[test]
     fn a_change_naming_a_protected_place_is_flagged() {

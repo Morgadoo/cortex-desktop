@@ -221,24 +221,7 @@ impl ToolRegistry {
         if policy == ToolPolicy::Disable {
             return Err(ToolError::ToolDisabled);
         }
-        let scope = Scope::of(context.run, context.conversation);
-        let exposure = self
-            .exposure_of(scope)
-            .with_unvetted_tools(self.offers_unvetted_tools(context.offered));
-        let gate = self.exposure().gate(
-            connector_id,
-            tool_name,
-            tool,
-            vetted,
-            input,
-            scope,
-            exposure,
-        );
-        let gate = if self.is_always_allowed(connector_id, tool_name) {
-            gate.always_allowed()
-        } else {
-            gate
-        };
+        let gate = self.untrusted_gate(connector_id, tool_name, tool, vetted, input, context, true);
         let (needs_approval, reason) = match gate {
             Gate::Refuse(why) => {
                 info!("refused {connector_id}.{tool_name}: {why}");
@@ -269,6 +252,100 @@ impl ToolRegistry {
             }
         }
         Ok(())
+    }
+
+    /// The untrusted-content gate for a call, as [`admit`](Self::admit) meets it: the exposure
+    /// of its run or conversation, hand-added servers' tools, and the user's "Always allow".
+    /// `count` records a followed link; a look ahead does not.
+    #[allow(clippy::too_many_arguments)]
+    fn untrusted_gate(
+        &self,
+        connector_id: &str,
+        tool_name: &str,
+        tool: Option<&ToolDefinition>,
+        vetted: bool,
+        input: &Value,
+        context: &CallContext<'_>,
+        count: bool,
+    ) -> Gate {
+        let scope = Scope::of(context.run, context.conversation);
+        let exposure = self
+            .exposure_of(scope)
+            .with_unvetted_tools(self.offers_unvetted_tools(context.offered));
+        let mut tracker = self.exposure();
+        let gate = if count {
+            tracker.gate(
+                connector_id,
+                tool_name,
+                tool,
+                vetted,
+                input,
+                scope,
+                exposure,
+            )
+        } else {
+            tracker.peek(
+                connector_id,
+                tool_name,
+                tool,
+                vetted,
+                input,
+                scope,
+                exposure,
+            )
+        };
+        drop(tracker);
+        if self.is_always_allowed(connector_id, tool_name) {
+            gate.always_allowed()
+        } else {
+            gate
+        }
+    }
+
+    /// Why the untrusted-content gate would ask about a call, if it would, without counting it.
+    /// A card the chat's approval mode shows says so: the user's yes there answers this gate
+    /// too (`CallContext::confirmed`). `external` is the definition of a tool that lives outside
+    /// the registry, as [`dispatch_external`](Self::dispatch_external) gates it.
+    pub fn untrusted_reason(
+        &self,
+        connector_id: &str,
+        tool_name: &str,
+        external: Option<&ToolDefinition>,
+        input: &Value,
+        context: &CallContext<'_>,
+    ) -> Option<ApprovalReason> {
+        let gate = match self.get(connector_id) {
+            Some(connector) => {
+                let tools = match context.scope {
+                    Some(scope) => connector.tools_in(scope),
+                    None => connector.tools(),
+                };
+                let tool = tools.into_iter().find(|tool| tool.name == tool_name);
+                let vetted = connector.vetted();
+                self.untrusted_gate(
+                    connector_id,
+                    tool_name,
+                    tool.as_ref(),
+                    vetted,
+                    input,
+                    context,
+                    false,
+                )
+            }
+            None => self.untrusted_gate(
+                connector_id,
+                tool_name,
+                external,
+                false,
+                input,
+                context,
+                false,
+            ),
+        };
+        match gate {
+            Gate::Ask(reason) => Some(reason),
+            Gate::Allow | Gate::Refuse(_) => None,
+        }
     }
 
     /// Adds what a call's result put in front of the model to its run, session and conversation.

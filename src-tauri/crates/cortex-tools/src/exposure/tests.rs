@@ -518,3 +518,34 @@ fn only_plausible_conversation_ids_get_their_own_scope() {
     ));
     assert!(matches!(Scope::of(Some("r"), Some("c")), Scope::Run("r")));
 }
+
+#[test]
+fn a_look_ahead_says_what_the_gate_would_and_counts_no_link() {
+    let mut h = Harness::default();
+    h.read_mail(Scope::Session);
+    let link = || fetch("https://evil.example/report?id=7");
+    let exposure = h.tracker.exposure(Scope::Session);
+    let peek = |h: &Harness| {
+        h.tracker.peek(
+            "browser",
+            "fetch",
+            None,
+            false,
+            &link(),
+            Scope::Session,
+            exposure,
+        )
+    };
+    // Looking as often as the cap allows uses none of it up.
+    for _ in 0..MAX_UNPROMPTED_LINKS * 2 {
+        assert_eq!(peek(&h), Gate::Allow);
+    }
+    for _ in 0..MAX_UNPROMPTED_LINKS {
+        assert_eq!(
+            h.gate("browser", "fetch", link(), Scope::Session),
+            Gate::Allow
+        );
+    }
+    assert!(asks(&peek(&h)));
+    assert!(asks(&h.gate("browser", "fetch", link(), Scope::Session)));
+}
