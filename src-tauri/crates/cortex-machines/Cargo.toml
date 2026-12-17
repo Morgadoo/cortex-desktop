@@ -11,6 +11,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 ts-rs = { version = "12.0.1", optional = true }
 
+[dev-dependencies]
+tempfile = { workspace = true }
+
 [features]
 # TypeScript declarations of the types the window receives (scripts/generate-types.sh).
 typescript = ["dep:ts-rs"]
