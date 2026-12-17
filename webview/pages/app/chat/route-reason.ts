@@ -37,6 +37,13 @@ export const STAY_HERE_ERRORS = [
 ];
 
 /**
+ * What the backend says when, with Privado on, the person sends a message to a model picked by
+ * name that is not on this computer (`connect::PRIVATE_CHAT`). The error card offers the local
+ * model or turning Privado off; there is no way to send it anyway.
+ */
+export const PRIVATE_CHAT = 'Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.';
+
+/**
  * What the backend says when an image read outside a turn (a library's OCR, a recording turned
  * into a skill) has to stay on this computer and no model here reads images
  * (`models/image_reader.rs`). Listed so the error is translated.
