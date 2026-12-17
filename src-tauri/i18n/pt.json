@@ -3776,5 +3776,7 @@
  "Irreversible action in {0} second": "{0, plural, one {Ação irreversível dentro de # segundo} many {Ação irreversível dentro de # segundos} other {Ação irreversível dentro de # segundos}}",
  "Irreversible action in {0} seconds": "{0, plural, one {Ação irreversível dentro de # segundo} many {Ação irreversível dentro de # segundos} other {Ação irreversível dentro de # segundos}}",
  "Paused {0} agent.": "{0, plural, one {# agente em pausa.} many {# agentes em pausa.} other {# agentes em pausa.}}",
- "Paused {0} agents.": "{0, plural, one {# agente em pausa.} many {# agentes em pausa.} other {# agentes em pausa.}}"
+ "Paused {0} agents.": "{0, plural, one {# agente em pausa.} many {# agentes em pausa.} other {# agentes em pausa.}}",
+ "{0} second": "{0, plural, one {# segundo} many {# segundos} other {# segundos}}",
+ "{0} seconds": "{0, plural, one {# segundo} many {# segundos} other {# segundos}}"
 }

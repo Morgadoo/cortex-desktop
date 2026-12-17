@@ -4,7 +4,8 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { state } from '../core/state';
-import { button, card, modalHeader, segmented, switchInput } from '../ui/ui';
+import { button, card, modalHeader, switchInput } from '../ui/ui';
+import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
 import { row } from './row';
 import { agentNeedsLocalModel, showAdvanced } from '../core/prefs';
@@ -137,17 +138,14 @@ const REVIEW_DEFAULT = 4;
 
 /** How long an irreversible action in an agent's machine waits, with "Cancel" (R6.6): 3 to 5 s. */
 function reviewPauseRow(seconds: number, onChange: (seconds: number) => void): HTMLElement {
-  const options: { value: '3' | '4' | '5'; label: string }[] = [
-    { value: '3', label: '3 s' },
-    { value: '4', label: '4 s' },
-    { value: '5', label: '5 s' },
-  ];
-  const now = String(Math.min(5, Math.max(3, seconds))) as '3' | '4' | '5';
-  return row(
-    'Pause before irreversible actions',
-    'In an agent’s machine, a send, a submit or a payment waits this long with Cancel, and its target is marked on the screen.',
-    segmented(options, now, (value) => onChange(Number(value)))
+  const now = Math.min(5, Math.max(3, seconds));
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'Pause before irreversible actions' },
+    [3, 4, 5].map((n) => h('option', { value: String(n), selected: n === now }, plural(n, { one: '{0} second', other: '{0} seconds' })))
   );
+  select.addEventListener('change', () => onChange(Number(select.value)));
+  return row('Pause before irreversible actions', 'In an agent’s machine, a send, a submit or a payment waits this long with Cancel, and its target is marked on the screen.', select);
 }
 
 /**
