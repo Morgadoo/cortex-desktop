@@ -7,7 +7,9 @@
 //! the app runs it off its async runtime, and only when the person opens Ligações or asks.
 
 use std::ffi::OsString;
-use std::io::{Read, Write};
+use std::io::Read;
+#[cfg(unix)]
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -17,6 +19,7 @@ use crate::{Engine, Preference, Via};
 
 /// How long a socket may take to answer. A socket-activated Podman starts its service on the
 /// first request after it idled out, which took over 2 seconds on a busy computer.
+#[cfg(unix)]
 const SOCKET_LIMIT: Duration = Duration::from_secs(8);
 /// How long a command may take (the host bridge and a cold Podman are slow).
 const CLI_LIMIT: Duration = Duration::from_secs(5);
