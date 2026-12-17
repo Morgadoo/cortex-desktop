@@ -30,4 +30,4 @@
 
 - [x] 5.1 `track.md` (R5.2 D8, R5.3 ladder, R5.6 harrier closed), `docs/modelos-locais-medicoes.md` pointer to the table
 - [x] 5.2 App check on a private Xvfb, fresh HOME, private D-Bus, mock keyring: the screen with this PC's table, Privado and the model it offers; at most one ≤ 1 GB model run and deleted; screenshots. Findings fixed: the 4/8 GB context is 16K (the chat's prompt alone is 8.2K tokens), the menu offers only models that fit the free memory, the model menu scrolls, pt uses "Transferir"
-- [ ] 5.3 CONTRIBUTING.md "Before you push" checks and `bash scripts/openspec.sh validate hardware-profile-catalog --strict`
+- [x] 5.3 CONTRIBUTING.md "Before you push" checks and `bash scripts/openspec.sh validate hardware-profile-catalog --strict`
