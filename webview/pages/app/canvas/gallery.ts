@@ -268,6 +268,12 @@ export class GalleryPage {
     this.render();
   }
 
+  private empty(): HTMLElement {
+    return this.project
+      ? emptyState('grid', 'No artifacts in this project yet', 'Ask for a document, a sheet or an app in one of this project’s chats and it shows here.')
+      : emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.');
+  }
+
   /** How many artifacts the person made: skills are not counted. */
   private made(): number {
     return this.items.filter((i) => !isSkill(i)).length;
@@ -307,12 +313,7 @@ export class GalleryPage {
       this.originSelect.hidden = true;
       clear(this.typeSelect);
       clear(this.count);
-      clear(
-        this.grid,
-        this.project
-          ? emptyState('grid', 'No artifacts in this project yet', 'Ask for a document, a sheet or an app in one of this project’s chats and it shows here.')
-          : emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.')
-      );
+      clear(this.grid, this.empty());
       return;
     }
     if (!types.some((t) => t.value === this.kind)) this.kind = 'all';
@@ -326,7 +327,9 @@ export class GalleryPage {
     const started = performance.now();
     const shown = filterGallery(this.items, { kind: this.kind, query: this.query, sort: this.sort, origin: this.origin, sourceOf: this.sourceOf });
     this.count.textContent = shownCount(shown.length);
-    clear(this.grid, shown.length ? shown.map((item) => (this.view === 'list' ? this.row(item) : this.card(item))) : h('p', { class: 'muted empty-line' }, 'No artifact matches.'));
+    // Only skills, under All types: the gallery is as empty as one without them.
+    const none = this.kind === 'all' && !this.query && !this.made() ? this.empty() : h('p', { class: 'muted empty-line' }, 'No artifact matches.');
+    clear(this.grid, shown.length ? shown.map((item) => (this.view === 'list' ? this.row(item) : this.card(item))) : none);
     if (perfOn) logInfo(`[Cortex perf] gallery: ${shown.length} cards drawn in ${Math.round(performance.now() - started)} ms (${this.view})`);
   }
 
