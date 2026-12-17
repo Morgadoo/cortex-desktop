@@ -118,6 +118,12 @@ export const showAdvanced = flag('cortex.showAdvanced', false);
 export const agentNeedsLocalModel = flag('cortex.agentNeedsLocalModel', true);
 
 /**
+ * Whether an agent's live screen opens by itself when its page shows the machine running (R6.5):
+ * off by default, so the stream runs only when asked. An advanced option in the Machine section.
+ */
+export const agentScreenOpensByItself = flag('cortex.agentScreenOpensByItself', false);
+
+/**
  * "I'm a programmer", from the welcome's last step or Settings → Profile: off by default. The
  * sidebar and Ctrl+K show the Code pillar when it is on (`core/pillars.ts → codeVisible`).
  */

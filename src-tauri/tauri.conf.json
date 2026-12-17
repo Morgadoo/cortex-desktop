@@ -18,7 +18,7 @@
         "style-src": "'self'",
         "img-src": "'self' data: cortexapp: http://cortexapp.localhost",
         "media-src": "'self' data: blob: cortexapp: http://cortexapp.localhost",
-        "connect-src": "ipc: http://ipc.localhost cortexapp: http://cortexapp.localhost",
+        "connect-src": "ipc: http://ipc.localhost cortexapp: http://cortexapp.localhost ws://127.0.0.1:*",
         "object-src": "'none'",
         "base-uri": "'none'",
         "form-action": "'none'",

@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@marp-team/marp-core": "4.4.0",
+    "@novnc/novnc": "1.7.0",
     "@tauri-apps/plugin-log": "^2.9.1",
     "@tiptap/core": "3.35.2",
     "@tiptap/extension-image": "3.35.2",
