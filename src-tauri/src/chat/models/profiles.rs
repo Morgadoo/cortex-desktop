@@ -17,7 +17,7 @@ use std::path::Path;
 pub const PREFIX: &str = "profile/";
 
 /// One of the three model profiles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum Profile {
@@ -302,7 +302,7 @@ pub(crate) fn runs_here(reference: &str) -> bool {
 }
 
 /// The models on this computer: local servers' and the downloaded built-in ones.
-async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
+pub(crate) async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
     let mut models = providers::local_provider_models(file).await;
     if let Ok(root) = crate::chat::local_models::root() {
         models.extend(crate::chat::local_models::models(&root));
@@ -310,8 +310,8 @@ async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
     models
 }
 
-const NO_LOCAL: &str = "There is no model on this computer for this profile yet. Set one up under Settings → Providers & models, or turn off Private.";
-const NO_CLOUD: &str = "Set up a provider under Settings → Providers & models first.";
+pub(crate) const NO_LOCAL: &str = "There is no model on this computer for this profile yet. Set one up under Settings → Providers & models, or turn off Private.";
+pub(crate) const NO_CLOUD: &str = "Set up a provider under Settings → Providers & models first.";
 
 /// The model `profile` stands for now, as a `vendor/model` reference.
 pub async fn resolve(config_dir: &Path, profile: Profile) -> Result<String, ChatError> {

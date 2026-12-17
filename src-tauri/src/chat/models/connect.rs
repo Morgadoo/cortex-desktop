@@ -12,13 +12,9 @@ pub async fn connect_model(
     config_dir: &std::path::Path,
     reference: &str,
 ) -> Result<DynModel<Completion>, ChatError> {
-    // The app's own errands on Auto use its fast model.
+    // The app's own errands on Automático use its fast pin, else Rápido.
     let routed = if reference == crate::chat::router::AUTO {
-        crate::chat::router::models(&providers::load(config_dir))
-            .map(|(fast, _)| fast)
-            .ok_or_else(|| {
-                ChatError::Invalid("Choose Auto's fast and strong models first.".into())
-            })?
+        crate::chat::router::errand_model(&providers::load(config_dir))
     } else {
         reference.to_string()
     };

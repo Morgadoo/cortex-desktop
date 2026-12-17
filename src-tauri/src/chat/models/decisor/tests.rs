@@ -18,15 +18,15 @@ use serde_json::{json, Value};
 
 /// What the fake llama-server answers.
 #[derive(Clone)]
-struct Fake {
+pub(super) struct Fake {
     /// The first token's alternatives: (id, text, probability).
-    top: Vec<(u64, &'static str, f64)>,
+    pub(super) top: Vec<(u64, &'static str, f64)>,
     /// Whether alternatives carry their token id.
-    ids: bool,
+    pub(super) ids: bool,
     /// Whether `/tokenize` exists.
-    tokenize: bool,
+    pub(super) tokenize: bool,
     /// Whether option numbers past 1 take two tokens.
-    multi_token_from_2: bool,
+    pub(super) multi_token_from_2: bool,
 }
 
 impl Default for Fake {
@@ -41,7 +41,7 @@ impl Default for Fake {
 }
 
 /// Every request the fake got: path, body, `Authorization` header.
-type Requests = Arc<Mutex<Vec<(String, Value, Option<String>)>>>;
+pub(super) type Requests = Arc<Mutex<Vec<(String, Value, Option<String>)>>>;
 
 #[derive(Clone)]
 struct Served {
@@ -111,7 +111,7 @@ async fn chat(
 }
 
 /// A fake llama-server on a free port, and the requests it got.
-async fn fake_llama(fake: Fake) -> (LocalEndpoint, Requests) {
+pub(super) async fn fake_llama(fake: Fake) -> (LocalEndpoint, Requests) {
     let requests = Arc::new(Mutex::new(Vec::new()));
     let app = Router::new()
         .route("/tokenize", post(tokenize))

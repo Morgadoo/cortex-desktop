@@ -64,6 +64,7 @@ export type Command =
   | 'chat_context_breakdown'
   | 'chat_conversation_text'
   | 'chat_copy_artifact_to_repo'
+  | 'chat_correct_route'
   | 'chat_create_from_template'
   | 'chat_create_library'
   | 'chat_custom_tools'

@@ -1,17 +1,21 @@
-//! The "Auto" model (Onyx's auto model router): each message goes to a fast model or a strong
-//! one, chosen from the message itself, so quick questions stay quick and cheap and demanding
-//! ones get the stronger model. The two models are set under Providers.
+//! Automático (Onyx's auto model router, now the Decisor's; R5.8): each message goes to the
+//! profile that suits it, so quick questions stay quick and cheap and demanding ones get the
+//! stronger model. [`route`] is the keyword heuristic the Decisor starts from
+//! (`decisor/routing.rs`); the advanced "Auto model" pins, when set, stand in for Rápido and
+//! Inteligente.
 
 use crate::chat::providers::{self, ModelView};
+use crate::chat::store::RouteReason;
 
-/// The reference the model picker uses for Auto.
+/// The reference the model picker uses for Automático.
 pub const AUTO: &str = "auto/router";
 
-/// Which model a message goes to, and why, in a few words.
+/// Which model a message goes to, and why, in a few words and as the window names it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Route {
     pub strong: bool,
     pub reason: &'static str,
+    pub(crate) signal: RouteReason,
 }
 
 /// Words that mark work worth the stronger model, in a few languages.
@@ -62,24 +66,32 @@ pub(crate) fn route(text: &str, images: usize) -> Route {
             } else {
                 "attached content"
             },
+            signal: if text.contains("```") {
+                RouteReason::Code
+            } else {
+                RouteReason::Attachment
+            },
         };
     }
     if images > 0 {
         return Route {
             strong: true,
             reason: "an image to look at",
+            signal: RouteReason::Image,
         };
     }
     if text.chars().count() > 1_200 {
         return Route {
             strong: true,
             reason: "a long message",
+            signal: RouteReason::Long,
         };
     }
     if text.matches('?').count() >= 3 {
         return Route {
             strong: true,
             reason: "several questions at once",
+            signal: RouteReason::Questions,
         };
     }
     let code_words = [
@@ -97,21 +109,24 @@ pub(crate) fn route(text: &str, images: usize) -> Route {
         return Route {
             strong: true,
             reason: "code in the message",
+            signal: RouteReason::Code,
         };
     }
     if DEMANDING.iter().any(|w| lower.contains(w)) {
         return Route {
             strong: true,
             reason: "it asks for analysis or design",
+            signal: RouteReason::Analysis,
         };
     }
     Route {
         strong: false,
         reason: "a quick message",
+        signal: RouteReason::Simple,
     }
 }
 
-/// The fast and strong models, when both are set.
+/// The fast and strong pins, when both are set.
 pub(in crate::chat) fn models(file: &providers::ProvidersFile) -> Option<(String, String)> {
     Some((
         file.router_fast.clone().filter(|m| !m.is_empty())?,
@@ -119,18 +134,26 @@ pub(in crate::chat) fn models(file: &providers::ProvidersFile) -> Option<(String
     ))
 }
 
-/// The Auto entry for the model picker, when it is set up.
-pub(in crate::chat::models) fn model_view(file: &providers::ProvidersFile) -> Option<ModelView> {
-    models(file).map(|_| ModelView {
+/// The model an errand on Automático uses: the fast pin, else Rápido.
+pub(in crate::chat) fn errand_model(file: &providers::ProvidersFile) -> String {
+    file.router_fast
+        .clone()
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| crate::chat::profiles::Profile::Fast.reference())
+}
+
+/// The Automático entry for the model list: always there, since the profiles are its rungs.
+pub(in crate::chat::models) fn model_view() -> ModelView {
+    ModelView {
         reference: AUTO.into(),
         vendor: "auto".into(),
         provider_label: "Auto".into(),
         id: "router".into(),
-        name: "Auto".into(),
+        name: "Automatic".into(),
         reasoning: false,
         tools: true,
         context_window: None,
-    })
+    }
 }
 
 #[cfg(test)]

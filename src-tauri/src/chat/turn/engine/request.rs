@@ -122,9 +122,12 @@ pub struct TurnRequest {
     /// Connector ids to offer; all enabled ones when absent.
     #[serde(default)]
     pub connectors: Option<Vec<String>>,
-    /// Why Auto chose this request's model, shown above the answer.
+    /// A note shown above the answer: who sent it, which agent took the chat.
     #[serde(skip)]
     pub route_note: Option<String>,
+    /// How Automático chose this request's model, kept by the reply (R5.8).
+    #[serde(skip)]
+    pub route: Option<crate::chat::store::RouteNote>,
     /// Built-in tools turned off for this chat in the composer's Tools menu (`generate_image`,
     /// `web_search`, …).
     #[serde(default)]

@@ -280,6 +280,7 @@ pub(in crate::chat::integrations) async fn run_message(
         folders: Vec::new(),
         connectors: None,
         route_note: Some(format!("Sent from {title}")),
+        route: None,
         tools_off: Vec::new(),
         max_steps: None,
         only_tools: None,
