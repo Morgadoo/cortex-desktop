@@ -561,20 +561,28 @@ pub(crate) async fn serve_retrieval(id: &str) -> Result<Option<sidecar::Endpoint
     let Some(binary) = runtime::locate(&root) else {
         return Ok(None);
     };
-    let (sidecar, mode) = match e.kind {
-        Kind::Reranker => (&LOCAL_MODELS.rerank_sidecar, sidecar::Mode::RERANKER),
-        _ => (&LOCAL_MODELS.embed_sidecar, sidecar::Mode::EMBEDDING),
+    let (sidecar, mode, owner): (&'static sidecar::Sidecar, _, _) = match e.kind {
+        Kind::Reranker => (
+            &LOCAL_MODELS.rerank_sidecar,
+            sidecar::Mode::RERANKER,
+            gpu::Owner::Reranker,
+        ),
+        _ => (
+            &LOCAL_MODELS.embed_sidecar,
+            sidecar::Mode::EMBEDDING,
+            gpu::Owner::Embedding,
+        ),
     };
-    sidecar
-        .ensure_with(
-            &binary,
-            &model_dir(&root, id)?,
-            id,
-            gpu::Placement::Cpu,
-            mode,
-        )
-        .await
-        .map(Some)
+    let dir = model_dir(&root, id)?;
+    // Registered with the card's manager (R5.5) so it knows every local model, but on the
+    // processor (report 05 §6.4): searching never takes the card from the chat model.
+    let request = gpu::Request::new(owner, id, 0, || sidecar.shutdown()).on_processor();
+    let loaded = gpu()
+        .load(request, |placement| {
+            sidecar.ensure_with(&binary, &dir, id, placement, mode)
+        })
+        .await?;
+    Ok(Some(loaded.value))
 }
 
 /// The graphics card's manager, for every part of the app that loads a local model (R5.5).

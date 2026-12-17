@@ -16,6 +16,7 @@
 ## 3. Interface
 
 - [x] 3.1 `models.ts`: the `reranker` kind listed in the Built-in models card; presets for the built-in harrier and reranker; `node scripts/ui-strings.mjs`, translations (pt with "tu", es, fr, de, ar), `npm run check:i18n`; a screenshot of the card on :99
+- [x] 3.2 After R5.5: the retrieval servers are registered with the manager (`Owner::Embedding`, `Owner::Reranker`, `Request::on_processor()`), on the processor
 
 ## 4. Checks
 
