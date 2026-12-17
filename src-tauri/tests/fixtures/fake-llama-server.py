@@ -4,7 +4,10 @@
 Takes the same --host and --port, reads the key from LLAMA_API_KEY, answers GET /health,
 wants the key on /v1/*, and exits with status 3 on POST /crash. With a file named `oom` beside
 its --model, it fails to start as llama.cpp does when the graphics card is full, unless it was
-told to stay off the card (--device none). It writes its arguments and
+told to stay off the card (--device none). A chat completion answers with llama-server's
+`timings`, faster on a card (`--device Vulkan0`) than on the processor (`--device none`);
+`--device Broken0` fails to start, as a card whose driver cannot load the model. It writes its
+arguments and
 the LLAMA_* variables it was given to record.jsonl next to its --model (one JSON object per
 start), so each test reads its own.
 """
@@ -21,11 +24,15 @@ def arg(name, default=None):
 
 
 KEY = os.environ.get("LLAMA_API_KEY", "")
+DEVICE = arg("--device")
 model = arg("--model")
 if model:
     with open(os.path.join(os.path.dirname(model), "record.jsonl"), "a", encoding="utf-8") as f:
         env = {k: v for k, v in os.environ.items() if k.startswith("LLAMA_")}
         f.write(json.dumps({"pid": os.getpid(), "args": sys.argv[1:], "env": env}) + "\n")
+if DEVICE == "Broken0":
+    print("ggml_vulkan: device lost while loading the model", flush=True)
+    sys.exit(1)
 
 
 if model and os.path.exists(os.path.join(os.path.dirname(model), "oom")) and arg("--device") != "none":
@@ -63,6 +70,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/crash":
             os._exit(3)
+        if self.path == "/v1/chat/completions":
+            if not self.authorised():
+                return self.reply(401, {"error": {"message": "Invalid API Key"}})
+            self.rfile.read(int(self.headers.get("content-length", "0")))
+            speed = 8.0 if DEVICE == "none" else 40.0
+            return self.reply(200, {
+                "choices": [{"message": {"role": "assistant", "content": "ok"}}],
+                "usage": {"prompt_tokens": 512, "completion_tokens": 64},
+                "timings": {"predicted_per_second": speed, "prompt_per_second": speed * 10},
+            })
         self.reply(404, {})
 
 

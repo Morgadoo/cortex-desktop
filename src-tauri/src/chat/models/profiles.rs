@@ -235,7 +235,7 @@ fn auto_pick<'a>(profile: Profile, ids: &[&'a str]) -> Option<&'a str> {
 
 /// The size in billions of parameters a local model's id gives (`qwen3.5:4b` → 4,
 /// `gemma-4-26b-a4b` → 26), if it gives one.
-fn size(id: &str) -> Option<f64> {
+pub(crate) fn size(id: &str) -> Option<f64> {
     id.to_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric() && c != '.')
         .find_map(|w| w.strip_suffix('b').and_then(|n| n.parse::<f64>().ok()))
@@ -308,6 +308,13 @@ pub(crate) async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
         models.extend(crate::chat::local_models::models(&root));
     }
     models
+}
+
+/// The model `profile` uses with Privado on, whether or not Privado is on now: what the startup
+/// test runs (R5.3).
+pub(crate) async fn local_choice(config_dir: &Path, profile: Profile) -> Option<String> {
+    let file = providers::load(config_dir);
+    pick_local(profile, &file.profiles, &local_models(&file).await)
 }
 
 pub(crate) const NO_LOCAL: &str = "There is no model on this computer for this profile yet. Set one up under Settings → Providers & models, or turn off Private.";

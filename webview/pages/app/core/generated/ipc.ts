@@ -168,6 +168,11 @@ export type Asset = { path: ContentPath, mediaType: MediaType, };
 export type AuthorId = string;
 
 /**
+ * How `llama-server` reaches a device.
+ */
+export type Backend = "cuda" | "vulkan" | "metal" | "cpu";
+
+/**
  * What an app asked for and what the person granted. Grants hold for one version, so a new
  * version asks again (report 09 §11).
  */
@@ -451,6 +456,12 @@ export type CopyOutcome = { "kind": "copied", path: string, } | { "kind": "exist
  */
 export type Cost = { amount: number, currency: string, };
 
+export type Cpu = { name: string | null, threads: number | null, 
+/**
+ * The instruction sets llama.cpp's processor builds care about: `avx2`, `avx512f`, `neon`…
+ */
+features: Array<string>, };
+
 export type Damaged = { id: string, 
 /**
  * The date of the newest backup that can replace it.
@@ -517,6 +528,29 @@ export type Derivation = { artifactId: Uuid7, versionId: Uuid7, contentHash: Con
  * The converter or model that did it (`pandoc 3.6`, `model:sonnet-5.5`).
  */
 tool?: string, };
+
+/**
+ * A place a model can run: one step of the fallback chain.
+ */
+export type Device = { 
+/**
+ * Stable across detections: `cpu`, `metal`, or `gpu:<name>`.
+ */
+id: string, name: string, kind: DeviceKind, backend: Backend, 
+/**
+ * An integrated card: "Automático" takes it only when the test measured a gain.
+ */
+needsGain: boolean, 
+/**
+ * A dedicated card's own memory.
+ */
+vramMb: number | null, driver: string | null, 
+/**
+ * What `llama-server --device` gets; `None` leaves the choice to its automatic fit.
+ */
+llamaDevice: string | null, };
+
+export type DeviceKind = "dedicatedGpu" | "integratedGpu" | "appleGpu" | "processor";
 
 /**
  * What the window is told after an export.
@@ -643,9 +677,45 @@ task: TaskOrigin | null,
 imported: string | null, };
 
 /**
+ * One graphics card as detected. `None` is "não detetado".
+ */
+export type Gpu = { name: string, vendor: GpuVendor, kind: GpuKind, 
+/**
+ * Its own memory; never set for an integrated card, whose memory is the system's.
+ */
+vramMb: number | null, freeMb: number | null, driver: string | null, 
+/**
+ * The name `llama-server --device` takes (`Vulkan1`, `CUDA0`), when its build listed it.
+ */
+llamaDevice: string | null, };
+
+/**
+ * Whether a card has memory of its own.
+ */
+export type GpuKind = "dedicated" | "integrated" | "unknown";
+
+/**
+ * Who made a graphics card.
+ */
+export type GpuVendor = "nvidia" | "amd" | "intel" | "apple" | "other";
+
+/**
  * Who a permission is granted to: `user:`, `agent:` or `group:`.
  */
 export type GranteeId = string;
+
+/**
+ * What detection found.
+ */
+export type Hardware = { ramTotalMb: number | null, 
+/**
+ * What the system can give without swapping (`MemAvailable`).
+ */
+ramFreeMb: number | null, gpus: Array<Gpu>, cpu: Cpu, 
+/**
+ * Apple Silicon: one Metal device on memory shared with the processor.
+ */
+appleSilicon: boolean, };
 
 /**
  * The result of an import: the artifact, or why the file was refused.
@@ -725,6 +795,19 @@ export type LocalId = string;
  * made again, and that one comes back instead.
  */
 export type Made = { checkpoint: Checkpoint, created: boolean, };
+
+/**
+ * One measurement of the startup test.
+ */
+export type Measurement = { deviceId: string, deviceName: string, driver: string | null, 
+/**
+ * Generation speed: what decides whether a profile feels fast.
+ */
+tokensPerSecond: number, 
+/**
+ * Reading speed, when the server reports it.
+ */
+promptPerSecond: number | null, };
 
 /**
  * An IANA media type (`text/markdown`, `image/svg+xml`), optionally with parameters.
@@ -992,6 +1075,20 @@ cloud: { [key in string]: ProfileModels },
  * With Privado on, the model reference (`ollama/…`, `llamacpp/…`, `local/…`) for each profile.
  */
 local: ProfileModels, };
+
+export type ProfileVerdict = { profile: Profile, 
+/**
+ * The model judged: the one the profile would use here, or its default when none fits.
+ */
+model: string, verdict: Verdict, 
+/**
+ * Measured or estimated generation speed, after a test.
+ */
+tokensPerSecond: number | null, 
+/**
+ * The free memory the profile's default needs, when it is not available for lack of it.
+ */
+needsGb: number | null, };
 
 /**
  * What the picker and the settings card show.
@@ -1530,6 +1627,57 @@ export type TaskState = "active" | "archived" | "orphan";
 export type TaskStatus = "running" | "ok" | "failed" | "unknown";
 
 /**
+ * The last startup test.
+ */
+export type TestResult = { 
+/**
+ * The model that ran, as `vendor/model`.
+ */
+model: string, 
+/**
+ * Its size in billions of parameters, when its id gives one; the other profiles are
+ * estimated from it.
+ */
+billions: number | null, measured: Array<Measurement>, 
+/**
+ * RFC 3339.
+ */
+at: string, };
+
+/**
+ * What the screen "Este computador consegue correr" shows.
+ */
+export type ThisComputer = { hardware: Hardware, 
+/**
+ * The fallback chain, best first.
+ */
+devices: Array<Device>, 
+/**
+ * The device "Automático" picks.
+ */
+automatic: string | null, 
+/**
+ * The device chosen by hand, when it is still here.
+ */
+manual: string | null, 
+/**
+ * The device the verdicts are for.
+ */
+inUse: string | null, profiles: Array<ProfileVerdict>, test: TestResult | null, 
+/**
+ * The test ran on another device or driver than the one in use now.
+ */
+testOutdated: boolean, 
+/**
+ * Ids of the devices that failed to load.
+ */
+failed: Array<string>, 
+/**
+ * Whether a local model is there for the test to run.
+ */
+canTest: boolean, };
+
+/**
  * An RFC 3339 time in UTC, written with `Z`.
  *
  * The text is kept as written, so a manifest read and written back is unchanged even when
@@ -1580,6 +1728,11 @@ export type UserId = string;
  * A lower-case UUID version 7 (RFC 9562): artifact and version ids.
  */
 export type Uuid7 = string;
+
+/**
+ * How a profile does here.
+ */
+export type Verdict = "runs" | "slower" | "fits" | "notAvailable";
 
 /**
  * One content version. `parents` are its `prov:wasRevisionOf`.

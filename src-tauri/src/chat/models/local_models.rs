@@ -430,6 +430,8 @@ struct LocalModels {
     rerank_sidecar: sidecar::Sidecar,
     /// Held while the runtime downloads, so two first messages fetch it once.
     runtime_fetch: tokio::sync::Mutex<()>,
+    /// Held while the startup test runs: one at a time.
+    device_test: tokio::sync::Mutex<()>,
 }
 
 // Process-wide: a model's weights take gigabytes and the processor runs one at a time, so there is
@@ -596,6 +598,7 @@ pub(crate) fn turn_hold(model_id: Option<&str>) -> Option<gpu::Hold> {
     LOCAL_MODELS.gpu.hold(gpu::Owner::Chat, model_id?)
 }
 
+pub(crate) mod device;
 mod downloads;
 mod embedding;
 mod generation;
