@@ -5,6 +5,7 @@ use crate::chat::error::ChatError;
 
 /// `message_agent`: the receiving agent answers in a new chat of its own (unread, so the user
 /// sees it), and its reply comes back as the tool's result.
+#[allow(clippy::too_many_arguments)] // the sending turn's parts
 pub(super) async fn message_agent(
     host: &Arc<dyn Host>,
     config_dir: &std::path::Path,

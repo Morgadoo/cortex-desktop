@@ -308,7 +308,7 @@ impl TurnState<'_> {
         let class = |e: cortex_artifacts::Envelope| (e.title, e.classification);
         (
             stored::pick(found.iter().cloned(), project).map(class),
-            decision_log::stored::pick(found.into_iter(), project).map(class),
+            decision_log::stored::pick(found, project).map(class),
         )
     }
 

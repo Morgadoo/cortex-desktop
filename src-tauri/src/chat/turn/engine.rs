@@ -571,6 +571,7 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
 /// A built-in local model gets a short brief and no tools instead. Returns the prompt and the
 /// window it was fitted to.
+#[allow(clippy::too_many_arguments)] // the turn's parts the prompt is built from
 fn system_prompt(
     state: &TurnState,
     run: &str,

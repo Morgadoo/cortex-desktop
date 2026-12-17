@@ -32,4 +32,4 @@
 - [x] 5.2 Security review: look for any path around the gate (caches, cards, the notebook, search snippets, exports); write "Revisão de segurança" in the design and fix what it finds
 - [x] 5.3 `docs/architecture.md`, track.md and the plan row R5.10 in progress
 - [x] 5.4 Try it in the app: mark an artifact confidential, ask about it on a cloud model, see the sentence and that the content was not sent (a logging pass-through showed the request); a local model answering was left to the tests, no model was downloaded
-- [ ] 5.5 Run the checks of CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate artifact-classification-policy --strict`
+- [x] 5.5 Run the checks of CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate artifact-classification-policy --strict`

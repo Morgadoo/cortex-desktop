@@ -395,12 +395,7 @@ function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
     'div',
     { class: 'panel-head artifact-head' },
     close,
-    h(
-      'div',
-      { class: 'artifact-heading' },
-      h('strong', { class: 'panel-title canvas-title' }, model.title),
-      h('span', { class: 'artifact-type muted' }, model.typeLabel)
-    ),
+    h('div', { class: 'artifact-heading' }, h('strong', { class: 'panel-title canvas-title' }, model.title), h('span', { class: 'artifact-type muted' }, model.typeLabel)),
     // Its own item in the header (a shield, named by its tooltip), so it never covers the rest.
     classificationBadge(s.artifact.classification, true),
     version,
