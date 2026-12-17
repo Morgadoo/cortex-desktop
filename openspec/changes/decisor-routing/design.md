@@ -27,7 +27,7 @@ Reasons shown to the person come from a closed enum `RouteReason` (simple, every
 
 ### D3. Which tiers run in the app
 
-`decisor::routing::deciders(config_dir, private, sensitive)` builds two Decisors, both recording to the log (a temporary chat does not record):
+`decisor::routing::deciders(config_dir, cloud, record)` builds two Decisors, both recording to the log unless the chat is temporary; `cloud_reference(config_dir, state)` says which cloud model, if any, the router may use:
 
 - **guard** (Sensitive): heuristics and the local tier (`SidecarSource`), never cloud.
 - **router** (Mode, Escalate): heuristics, the local tier and, only when Privado is off, the filter found nothing, and the cloud provider the profiles use lists `claude-haiku-5-5`, the cloud tier on that model (`cloud::model_reference`). Otherwise no cloud request is made.
@@ -46,7 +46,7 @@ After the Decisor has chosen, `enforce` runs on the concrete model:
 
 ### D5. The reason by the reply (`cortex-store`)
 
-`Conversation.routes: Vec<(usize, RouteNote)>` keyed like `notices` (index of the reply's first message), shifted and dropped with them on edits. `RouteNote { profile, model, reason, decision, corrected }`: `decision` is the Mode decision's log id (none for a temporary chat), `corrected` the profile the person said it should have used. `turns()` puts it on `Turn.route`. It replaces the old "Auto chose X" notice. The engine passes it through `TurnRequest.route` (replacing `route_note` for Automático only; other notes keep `route_note`).
+`Conversation.routes: Vec<(usize, RouteNote)>` keyed like `notices` (index of the reply's first message), shifted and dropped with them on edits. `RouteNote { profile, model, reason, decision, corrected }`: `decision` is the Mode decision's log id (none for a temporary chat), `corrected` the profile the person said it should have used. `turns()` puts it on `Turn.route`. It replaces the old "Auto chose X" notice. The engine passes it through `TurnRequest.route` (replacing `route_note` for Automático only; other notes keep `route_note`); `apply_request` stores it with the reply. `deciders` takes the cloud model from the engine (`Host::connect_model`), since `models` cannot reach the turn layer.
 
 ### D6. Correcting
 
