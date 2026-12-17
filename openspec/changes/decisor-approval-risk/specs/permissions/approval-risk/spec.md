@@ -1,0 +1,48 @@
+## Purpose
+
+The Decisor's risk score on tool calls can only make the app ask for approval more often, never less, and the approval card says why it asks and whether the chat has read untrusted content.
+
+## ADDED Requirements
+
+### Requirement: The risk score can only add an approval
+Before a tool call that can change something runs without asking under the chat's approval mode, the app SHALL ask the Decisor how risky the call is, on a scale from routine to destructive. The call SHALL ask for approval unless the Decisor gives "routine" a probability of at least 0.9. The Decisor's answer SHALL NOT let a call run that the approval mode, the destructive-call rules or the untrusted-content gate would ask about or refuse.
+
+#### Scenario: Full auto and a risky call
+- **WHEN** in Full auto the model sends an email, and the Decisor scores it as hard to undo
+- **THEN** an approval card appears before it is sent
+
+#### Scenario: Routine work stays quiet
+- **WHEN** in Full auto the model edits a file in the project, and the Decisor is sure it is routine
+- **THEN** the edit runs without a card
+
+#### Scenario: Any answer, never weaker
+- **WHEN** the Decisor returns any probabilities at all, including malformed ones
+- **THEN** the final decision asks whenever the base rules ask
+
+### Requirement: A destructive action always asks
+A call the app's existing rules find destructive (deleting files, forced pushes, hard resets, formatting a disk, the app's own data, and the rest of that list) SHALL ask for approval in every approval mode in which someone is watching, and SHALL be refused where nobody is, whatever the Decisor says, including a 0% risk.
+
+#### Scenario: Deleting a file in the most permissive mode
+- **WHEN** in Full auto the model deletes a file, and the Decisor says the risk is zero
+- **THEN** an approval card appears, and the file is deleted only if the user approves
+
+### Requirement: The Decisor's failure changes nothing
+When the Decisor cannot answer, fails, or does not answer within 400 milliseconds, the call SHALL be gated exactly as it would be without the Decisor. Scheduled runs, where nobody can answer a card, SHALL NOT consult it.
+
+#### Scenario: A slow Decisor
+- **WHEN** the Decisor takes longer than 400 milliseconds
+- **THEN** the call proceeds under the approval mode's own rules, neither blocked nor approved by the Decisor
+
+### Requirement: The card says why the Decisor asks
+When the Decisor raises an approval, the card SHALL say so in one short sentence that names the kind of risk (beyond the request, hard to undo, or destructive), in the user's language. A call the user already approved on a card for this call SHALL NOT show a second card for the Decisor's sake.
+
+#### Scenario: A raised ask
+- **WHEN** the Decisor raises an approval for a call it scores as hard to undo
+- **THEN** the card reads "The Decisor asks first: this may be hard to undo." in the user's language
+
+### Requirement: The card says when the chat read untrusted content
+When the chat's approval mode shows a card for a call that the untrusted-content gate would also ask about, the card SHALL say which untrusted sources the conversation has read, because approving the card also answers that gate.
+
+#### Scenario: A command after reading a web page
+- **WHEN** a chat that read a web page asks to approve a call that sends data out
+- **THEN** the card says the conversation has read content from the web
