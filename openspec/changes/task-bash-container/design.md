@@ -8,7 +8,7 @@ On the owner's PC: host Podman 6.2.1 rootless, SELinux enforcing; the developmen
 
 **Goals:** a code task's every command (and argv script) runs where it can write only the worktree and caches, sees no home folder, no other host path and no socket, and gets no secret it was not granted; the fallback is stated, never silent.
 
-**Non-Goals:** `run_code` and the workbench; git inside the container; Docker; a toolchain image; macOS and Windows isolation.
+**Non-Goals:** `run_code` and the workbench (except the socket fix S6 below); git inside the container; Docker; a toolchain image; macOS and Windows isolation.
 
 ## Decisions
 
@@ -31,7 +31,7 @@ The result JSON gains `isolation: "container" | "bubblewrap" | "none"`. A `notic
 - The environment file is written with mode 0600 in the app's cache folder and removed after the run, so values never appear in a process list.
 
 ### D4. The bubblewrap command (pure, `task_shell::bwrap_args`)
-`--unshare-all --unshare-user --disable-userns --die-with-parent --new-session --cap-drop ALL`, `/usr` and `/etc` read-only, `/bin`, `/sbin`, `/lib`, `/lib64` as the host has them (symlinks or read-only binds), optional `/opt` and `/nix` read-only, `--dev /dev`, `--proc /proc`, tmpfs on `/tmp`, `/var/tmp`, `/run`, the worktree read-write, its `.git` file read-only, `<app cache>/task-shell` at `/cache`, `--chdir <cwd>`, `--remount-ro /`. Not `--ro-bind / /` as `run_code` does: that keeps `/run/user/<uid>` (the Podman and bus sockets: a read-only mount does not stop `connect()`) and the home folder's parents. Network is **always** off under bubblewrap: without a network namespace, abstract Unix sockets (X11, some buses) of the host are reachable, and "no socket of any kind" wins; the one-time notice says so when the session allowed the network. The process gets only the built environment (`env_clear`).
+`--unshare-all --unshare-user --disable-userns --die-with-parent --new-session --cap-drop ALL`, `/usr` and `/etc` read-only, `/bin`, `/sbin`, `/lib`, `/lib64` as the host has them (symlinks or read-only binds), optional `/opt` and `/nix/store` read-only (the store only: `/nix/var` holds the Nix daemon's socket), `--dev /dev`, `--proc /proc`, tmpfs on `/tmp`, `/var/tmp`, `/run`, the worktree read-write, its `.git` file read-only, `<app cache>/task-shell` at `/cache`, `--chdir <cwd>`, `--remount-ro /`. Not `--ro-bind / /` as `run_code` does: that keeps `/run/user/<uid>` (the Podman and bus sockets: a read-only mount does not stop `connect()`) and the home folder's parents. Network is **always** off under bubblewrap: without a network namespace, abstract Unix sockets (X11, some buses) of the host are reachable, and "no socket of any kind" wins; the one-time notice says so when the session allowed the network. The process gets only the built environment (`env_clear`).
 
 ### D5. The environment
 Built from nothing: `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, `HOME=/nonexistent` (no home: `~/x` fails), `LANG=C.UTF-8`, `TERM=dumb`, `CI=1`, and the caches: `XDG_CACHE_HOME=/cache/xdg`, `CARGO_HOME=/cache/cargo`, `npm_config_cache=/cache/npm`, `PIP_CACHE_DIR=/cache/pip`, `UV_CACHE_DIR=/cache/uv`, `GOMODCACHE=/cache/go/mod`, `GOCACHE=/cache/go/build`; `XDG_CONFIG_HOME`/`XDG_DATA_HOME` on `/tmp`. Plus the vault secrets the user granted to the chat's agent (`chat::vault::current()`), as today, since the user chose them by name for the agent's commands; nothing else from the app's environment (which holds the provider keys loaded at start). The host fallback (D2.3) keeps today's environment unchanged, as asked ("run as today").
@@ -44,7 +44,7 @@ Default `registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340
 
 ### D8. The owner's rule: default plus a setting
 Two advanced settings in Ferramentas, saved with the code tasks' settings (`chat/code-tasks.json`):
-- "Rede dos comandos das tarefas": **follow the agent's setting** (default; offline unless the agent allows the network) or always on. The report says "rede configurável" without a default; the default keeps today's `SessionScope` rule.
+- "Rede dos comandos das tarefas": **follow the agent's setting** (default, stored as `agent`; offline unless the agent allows the network) or always on (`always`). The report says "rede configurável" without a default; the default keeps today's `SessionScope` rule.
 - "Imagem dos comandos das tarefas": the pinned image by default; any image the user names.
 
 ### D9. Layers and files
@@ -65,4 +65,23 @@ Approval does not change: `bash.run` keeps `ToolPolicy::Ask` and the composer's 
 
 ## Security review
 
-Filled in after the review (task 5).
+A careful review of the diff by hand, checked with real runs on Podman 6.2.1 and bubblewrap 0.13.1, then an independent review of the branch diff in the `/security-review` format (a separate agent given the code, not these findings), which reported no finding at confidence 8 or more after re-running the bubblewrap layout. Findings and what was done:
+
+| # | Area | Finding | Outcome |
+|---|---|---|---|
+| S1 | Mount escape | A worktree path with `:` or `,` would be split by `--volume` (a crafted folder name could add a mount or `rw` option). | Fixed: `check_mount_path` refuses `:`, `,`, control characters, relative paths and `.`/`..`; test `paths_that_could_escape_are_refused`. |
+| S2 | Symlinks | `.git` replaced by a symlink (e.g. to `~/.ssh/id_ed25519`) would be followed by the read-only bind and mounted into the container. | Fixed: a `.git` link refuses the command (`TaskShell::check`); test. The worktree and working directory are canonical before mounting, so a link in the path is resolved first; a link inside the worktree pointing out resolves inside the container's filesystem, where host files are not. |
+| S3 | `..` | A `workdir` of `..`, an absolute path elsewhere, or a link out of the worktree. | Already refused by `resolve_workdir` (canonical path must start with the canonical root); for task sessions the worktree is now the only root, so a global shell folder is not a way out either. Test `a_task_command_runs_only_in_its_worktree`. |
+| S4 | Host git as a way out | A command could rewrite the worktree's `.git` file to point at a crafted git folder whose `core.fsmonitor` the app's own host-side `git` (Changes, checkpoints) would then run. | Fixed: `.git` mounted read-only over itself (both backends); real tests check the write fails and the file is unchanged. Hooks and config live in the main repository's git folder, which is not mounted. |
+| S5 | Privileges | No `--privileged`, `--cap-add`, `--device`, `--pid/--ipc/--uts=host`, `--group-add`, `seccomp=unconfined` or `label=disable`. | Asserted by `the_container_is_locked_down_and_sees_only_the_worktree`. `--cap-drop=all` (CapEff 0 checked in a real run), `no-new-privileges`, default seccomp, SELinux kept (`:z`), `--userns=keep-id`, `--read-only`, `--pids-limit`. bubblewrap: `--cap-drop ALL`, `--disable-userns`, `--new-session`, `--die-with-parent`. |
+| S6 | Sockets | `run_code`'s bubblewrap (`--ro-bind / /`) leaves `/run/user/<uid>` visible; a read-only mount does not stop `connect()`, and a real run reached the Podman API socket from inside (a container with the home folder mounted would follow). | Pre-existing, outside this change's code but the same threat: fixed with `--tmpfs /run/user` in `run_code`'s sandbox (test `a_run_cannot_reach_the_users_sockets`). The task sandbox binds only system folders, so `/run`, `/var`, `/home` are absent; its network is always off, so the host's abstract sockets are not reachable either. The Nix store is bound without `/nix/var` (daemon socket). The container mounts no socket. |
+| S7 | Environment | Host commands inherit the app's environment, which holds provider keys loaded at start; Podman copies the host's proxy variables by default (can hold credentials). | Fixed for task commands: the environment is built from nothing (D5) plus the vault secrets the user granted; `--http-proxy=false`; values go through a 0600 env file in the app's cache, removed after each run, never on a command line; `--log-driver none` keeps output (which may echo a secret) out of the journal. Tests check no `API_KEY` reaches the command. The host fallback keeps today's environment, as asked. |
+| S8 | Leftovers | A command past its limit: killing `podman run` (or `flatpak-spawn`) does not always stop the container. | Fixed: `podman rm --force --time 0` on timeout, plus Podman's own `--timeout` as a backstop; the real test checks no `cortex-task-` container is left. |
+| S9 | Image | A user-set image name starting with `-` would be read as an option. | Fixed: `check_image` on save and before use. The default is pinned by digest and runs with `--pull=never`, so an upstream change never reaches a task unseen. |
+| S10 | Network on | With the network on (agent allows it, or the setting), the container reaches the LAN and services the host binds on all addresses (`host.containers.internal`); services bound to the host's loopback were not reachable in a real test (Podman 6.2.1, pasta). | Accepted: that is what "network on" means; the default is off. |
+| S11 | Resources | No memory or CPU limit on the container. | Accepted for now, as the workbench; a runaway command is stopped by its time limit (at most 120 s). Follow-up. |
+| S12 | Untrusted content | The worktree's files (`.vscode/`, `.envrc`, `.gitattributes`) are as untrusted as before; isolation does not change what the user's own tools do with them. | Unchanged; `cortex.json` is still read from the main checkout (R3.5). |
+
+## Verification in the app
+
+On a private Xvfb with a throwaway profile, a code task (Claude Haiku 5.5) ran `echo hello > ~/x; echo exit=$?` and `echo inside > inside.txt && cat inside.txt`: the first printed `/nonexistent/x: No such file or directory`, `exit=1`; the second wrote `inside.txt` in the worktree (Changes (1)); no `x` appeared in the profile's or the owner's home. Run twice: with the host's Podman reachable (`isolation: container`, no notice) and, where the journey's private session bus kept `flatpak-spawn` from the host, under the fallback (`isolation: bubblewrap`, with the one-time sentence "Podman is not available, so this task's commands run under bubblewrap instead of a container."). No container was left.

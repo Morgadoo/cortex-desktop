@@ -31,7 +31,7 @@ None.
 
 ## Out of scope
 
-- `run_code` (the chat's code tool) and the workbench: unchanged.
+- `run_code` (the chat's code tool) and the workbench: unchanged, except that `run_code`'s bubblewrap sandbox now hides `/run/user` (security review S6: it could reach the Podman socket).
 - Git inside the container: the worktree's `.git` file points at the main repository, which is not mounted, so `git` there reports no repository; the app's own git work (Changes, checkpoints, commit, PR) runs on the host as before.
 - Docker: only rootless Podman is used (C1); a Docker-only computer gets the bubblewrap fallback.
 - macOS and Windows: no Podman machine or WSL route yet; there the fallback runs the command as today, behind the approval prompt, and says so once.
