@@ -1,4 +1,8 @@
-/** Mail servers the Email connector's setup fills in, and which one a saved account uses. */
+/**
+ * Mail servers the Email connector's setup fills in, and which one a saved account uses. The
+ * provider buttons' servers and sign-in notes come from each provider's own page, listed in
+ * openspec/changes/email-presets/design.md (checked 2026-12-17).
+ */
 import type { EmailAccount } from '../core/api';
 
 export type Security = 'tls' | 'start_tls';
@@ -37,8 +41,37 @@ export const EMAIL_PRESETS: Preset[] = [
   { id: 'disroot', label: 'Disroot', hint: 'Sign in with your Disroot username and password.', imap: ['disroot.org', 993, 'tls'], smtp: ['disroot.org', 465, 'tls'] },
 ];
 
+/**
+ * The providers most people use, one button each above the form. The connector signs in with a
+ * password only, so each hint says what that provider accepts; Outlook.com's says it will
+ * most likely refuse, rather than promise what doesn't work.
+ */
+export const PROVIDER_BUTTONS: Preset[] = [
+  {
+    id: 'gmail',
+    label: 'Gmail',
+    hint: 'Gmail needs an app password, which you create in your Google Account once 2-Step Verification is on; your usual password won’t work.',
+    imap: ['imap.gmail.com', 993, 'tls'],
+    smtp: ['smtp.gmail.com', 465, 'tls'],
+  },
+  {
+    id: 'outlook',
+    label: 'Outlook',
+    hint: 'Outlook.com requires Microsoft sign-in (OAuth2), which this connector doesn’t support yet, so it will most likely refuse your password.',
+    imap: ['outlook.office365.com', 993, 'tls'],
+    smtp: ['smtp-mail.outlook.com', 587, 'start_tls'],
+  },
+  {
+    id: 'icloud',
+    label: 'iCloud',
+    hint: 'iCloud Mail needs an app-specific password, which you create in your Apple Account settings; your Apple Account password won’t work.',
+    imap: ['imap.mail.me.com', 993, 'tls'],
+    smtp: ['smtp.mail.me.com', 587, 'start_tls'],
+  },
+];
+
 /** The preset an existing setup matches, so the dialog reopens on it. */
 export function presetFor(account: EmailAccount | undefined): Preset {
   if (!account) return OTHER_SERVER;
-  return EMAIL_PRESETS.find((p) => p !== OTHER_SERVER && p.imap[0] === account.imap_host && p.smtp[0] === account.smtp_host) ?? OTHER_SERVER;
+  return [...PROVIDER_BUTTONS, ...EMAIL_PRESETS].find((p) => p !== OTHER_SERVER && p.imap[0] === account.imap_host && p.smtp[0] === account.smtp_host) ?? OTHER_SERVER;
 }
