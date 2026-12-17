@@ -19,4 +19,4 @@
 ## 4. Checks
 
 - [x] 4.1 One short real request through the gateway; app check of "Ler em voz alta" on a private Xvfb with a fresh HOME and the mock keyring
-- [ ] 4.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate tts-default-replace --strict`; all pass
+- [x] 4.2 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate tts-default-replace --strict`; all pass

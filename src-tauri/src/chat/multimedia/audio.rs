@@ -322,57 +322,7 @@ pub(in crate::chat) async fn speak(
                 .map_err(ChatError::internal)?
                 .audio
         }
-        "elevenlabs" => {
-            let key = secret(TTS_SECRET).await?.ok_or_else(|| {
-                ChatError::Invalid("Add your ElevenLabs API key in Settings → Audio.".into())
-            })?;
-            if settings.voice.is_empty() {
-                return Err(ChatError::Invalid(
-                    "Choose an ElevenLabs voice in Settings → Audio.".into(),
-                ));
-            }
-            let base = if settings.base_url.is_empty() {
-                ELEVENLABS
-            } else {
-                settings.base_url.as_str()
-            };
-            let model = if settings.model.is_empty() {
-                "eleven_multilingual_v2"
-            } else {
-                settings.model.as_str()
-            };
-            let mut body = json!({ "text": text, "model_id": model });
-            if speed {
-                body["voice_settings"] = json!({ "speed": settings.speed.clamp(0.7, 1.2) });
-            }
-            let response = http()
-                .post(format!(
-                    "{base}/v1/text-to-speech/{}?output_format=mp3_44100_128",
-                    settings.voice
-                ))
-                .header("xi-api-key", key)
-                .json(&body)
-                .send()
-                .await
-                .map_err(ChatError::internal)?;
-            if !response.status().is_success() {
-                return Err(ChatError::Invalid(format!(
-                    "ElevenLabs: {}",
-                    response
-                        .text()
-                        .await
-                        .unwrap_or_default()
-                        .chars()
-                        .take(300)
-                        .collect::<String>()
-                )));
-            }
-            response
-                .bytes()
-                .await
-                .map_err(ChatError::internal)?
-                .to_vec()
-        }
+        "elevenlabs" => elevenlabs_speech(text, settings).await?,
         other => {
             return Err(ChatError::Invalid(format!(
                 "Unknown text-to-speech engine `{other}`."
@@ -400,6 +350,59 @@ fn model_for(settings: &TtsSettings) -> Option<String> {
     } else {
         None
     }
+}
+
+/// ElevenLabs, called directly (rig has no ElevenLabs model); returns MP3.
+async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>, ChatError> {
+    let key = secret(TTS_SECRET).await?.ok_or_else(|| {
+        ChatError::Invalid("Add your ElevenLabs API key in Settings → Audio.".into())
+    })?;
+    if settings.voice.is_empty() {
+        return Err(ChatError::Invalid(
+            "Choose an ElevenLabs voice in Settings → Audio.".into(),
+        ));
+    }
+    let base = if settings.base_url.is_empty() {
+        ELEVENLABS
+    } else {
+        settings.base_url.as_str()
+    };
+    let model = if settings.model.is_empty() {
+        "eleven_multilingual_v2"
+    } else {
+        settings.model.as_str()
+    };
+    let mut body = json!({ "text": text, "model_id": model });
+    if (settings.speed - 1.0).abs() > f32::EPSILON {
+        body["voice_settings"] = json!({ "speed": settings.speed.clamp(0.7, 1.2) });
+    }
+    let response = http()
+        .post(format!(
+            "{base}/v1/text-to-speech/{}?output_format=mp3_44100_128",
+            settings.voice
+        ))
+        .header("xi-api-key", key)
+        .json(&body)
+        .send()
+        .await
+        .map_err(ChatError::internal)?;
+    if !response.status().is_success() {
+        return Err(ChatError::Invalid(format!(
+            "ElevenLabs: {}",
+            response
+                .text()
+                .await
+                .unwrap_or_default()
+                .chars()
+                .take(300)
+                .collect::<String>()
+        )));
+    }
+    Ok(response
+        .bytes()
+        .await
+        .map_err(ChatError::internal)?
+        .to_vec())
 }
 
 /// Transcribes recorded speech with the chosen engine. `live` marks a guess made while the
@@ -672,8 +675,10 @@ mod tests {
     #[test]
     fn a_saved_retired_model_moves_to_its_successor() {
         let dir = tempfile::tempdir().unwrap();
-        let mut s = AudioSettings::default();
-        s.tts = openai_tts("https://api.openai.com/v1", "tts-1");
+        let mut s = AudioSettings {
+            tts: openai_tts("https://api.openai.com/v1", "tts-1"),
+            ..AudioSettings::default()
+        };
         AUDIO_FILE.save(dir.path(), &s).unwrap();
         assert_eq!(load(dir.path()).tts.model, "gpt-realtime-2.1-mini");
         for retired in ["tts-1-hd", "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-03-20"] {
@@ -720,9 +725,13 @@ mod tests {
 
     #[test]
     fn voice_instructions_are_trimmed_and_capped() {
-        let mut s = AudioSettings::default();
-        s.tts.instructions = format!("  {}  ", "a".repeat(2000));
-        let s = normalize(s);
+        let s = normalize(AudioSettings {
+            tts: TtsSettings {
+                instructions: format!("  {}  ", "a".repeat(2000)),
+                ..TtsSettings::default()
+            },
+            ..AudioSettings::default()
+        });
         assert_eq!(
             s.tts.instructions.chars().count(),
             crate::chat::realtime_speech::MAX_INSTRUCTIONS

@@ -137,7 +137,7 @@ fn error_message(event: &Value) -> String {
         .pointer("/error/message")
         .and_then(Value::as_str)
         .unwrap_or("it refused the request");
-    crate::support::text::clip(message.to_string(), 300)
+    crate::support::text::clip(message, 300)
 }
 
 async fn session(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
@@ -332,6 +332,8 @@ mod tests {
 
     /// A fake Realtime server: answers `session.update` with `refuse` (an error) or
     /// `session.updated`, then two audio deltas and a completed response once asked.
+    // The handshake callback's error type is tungstenite's, sized as it is.
+    #[allow(clippy::result_large_err)]
     async fn fake_server(refuse: bool) -> (String, Arc<Mutex<Seen>>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
