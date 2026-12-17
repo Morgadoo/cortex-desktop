@@ -3598,8 +3598,8 @@
  "Always on": "مفعّلة دائمًا",
  "Container image for code task commands": "صورة الحاوية لأوامر مهام البرمجة",
  "Follow the agent’s setting": "اتباع إعداد الوكيل",
- "Leave empty for the default, a small Fedora image. Name another to have compilers or other tools; it is downloaded on first use.": "اتركه فارغًا لاستخدام الصورة الافتراضية، وهي صورة Fedora صغيرة. اذكر صورة أخرى لتحصل على مترجمات أو أدوات أخرى؛ تُنزَّل عند أول استخدام.",
  "Network for code task commands": "الشبكة لأوامر مهام البرمجة",
  "container podman bubblewrap sandbox internet offline network code tasks commands shell": "حاوية podman bubblewrap عزل إنترنت دون اتصال شبكة مهام البرمجة أوامر طرفية",
- "container podman image fedora sandbox isolation code tasks commands shell": "حاوية podman صورة fedora عزل مهام البرمجة أوامر طرفية"
+ "container podman image fedora sandbox isolation code tasks commands shell": "حاوية podman صورة fedora عزل مهام البرمجة أوامر طرفية",
+ "Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.": "اتركه فارغًا لاستخدام صورة منصة عمل الوكلاء عند بنائها، وإلا فصورة Fedora صغيرة بلا أدوات بناء. اذكر صورة أخرى لتحصل على مترجمات أو أدوات أخرى؛ تُنزَّل عند أول استخدام."
 }

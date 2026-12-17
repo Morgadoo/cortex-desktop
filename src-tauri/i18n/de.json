@@ -3598,8 +3598,8 @@
  "Always on": "Immer an",
  "Container image for code task commands": "Container-Image für die Befehle von Code-Aufgaben",
  "Follow the agent’s setting": "Der Einstellung des Agenten folgen",
- "Leave empty for the default, a small Fedora image. Name another to have compilers or other tools; it is downloaded on first use.": "Leer lassen für das Standard-Image, ein kleines Fedora-Image. Gib ein anderes an, um Compiler oder andere Werkzeuge zu haben; es wird bei der ersten Verwendung heruntergeladen.",
  "Network for code task commands": "Netzwerk für die Befehle von Code-Aufgaben",
  "container podman bubblewrap sandbox internet offline network code tasks commands shell": "container podman bubblewrap sandbox internet offline netzwerk code-aufgaben befehle shell",
- "container podman image fedora sandbox isolation code tasks commands shell": "container podman image fedora sandbox isolierung code-aufgaben befehle shell"
+ "container podman image fedora sandbox isolation code tasks commands shell": "container podman image fedora sandbox isolierung code-aufgaben befehle shell",
+ "Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.": "Leer lassen, um das Image der Agenten-Werkbank zu verwenden, sobald es gebaut ist, sonst ein kleines Fedora-Image ohne Build-Werkzeuge. Gib ein anderes an, um Compiler oder andere Werkzeuge zu haben; es wird bei der ersten Verwendung heruntergeladen."
 }

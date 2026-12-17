@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
 
-use cortex_machines::task_shell::{self, ImageReady, PrefixRunner, Program, TaskShell};
+use cortex_machines::task_shell::{self, ChosenImage, ImageKind, PrefixRunner, Program, TaskShell};
 
 use crate::chat::code::TaskSettings;
 use crate::tools::error::ToolError;
@@ -72,6 +72,7 @@ impl Backends {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Notice {
     Pulled,
+    NoBuildTools,
     Fallback,
     NetworkOff,
     NotIsolated,
@@ -120,6 +121,69 @@ pub(crate) struct Prepared {
     pub(crate) isolation: Isolation,
     pub(crate) notices: Vec<String>,
     pub(crate) container: Option<Container>,
+    /// The container's image, for the hint when a command is not found.
+    pub(crate) image: Option<ChosenImage>,
+}
+
+/// Where to build or name an image with more tools: one place for the notice and the hint.
+const MORE_TOOLS: &str =
+    "build the agent workbench (Settings → Agents → Agent workbench), or name \
+                          an image under Settings → Tools → Container image for code task commands";
+
+/// What is said once about the image chosen: that it was downloaded, and that the plain image
+/// has no build tools (so `npm test` or `cargo test` would not be found).
+fn image_notices(chosen: &ChosenImage) -> Vec<(Notice, String)> {
+    let mut out = Vec::new();
+    if chosen.pulled {
+        out.push((
+            Notice::Pulled,
+            format!(
+                "Downloaded the container image {} for this task's commands.",
+                chosen.image
+            ),
+        ));
+    }
+    if chosen.kind == ImageKind::Plain {
+        out.push((
+            Notice::NoBuildTools,
+            format!(
+                "This task's commands run in a plain Fedora image without build tools (no Node.js, \
+                 Python libraries or compilers): to have them, {MORE_TOOLS}."
+            ),
+        ));
+    }
+    out
+}
+
+/// The hint added to a result whose command was not found (exit code 127) in an isolated run,
+/// so the model reports the missing tool instead of trying it again and again.
+pub(crate) fn not_found_hint(isolation: Isolation, image: Option<&ChosenImage>) -> Option<String> {
+    match isolation {
+        Isolation::Container => {
+            let (name, fix) = match image {
+                // The workbench is already there: only another image can add the tool.
+                Some(i) if i.kind == ImageKind::Workbench => (
+                    i.image.as_str(),
+                    "name an image that has it under Settings → Tools → Container image for code \
+                     task commands"
+                        .to_string(),
+                ),
+                Some(i) => (i.image.as_str(), MORE_TOOLS.to_string()),
+                None => ("in use", MORE_TOOLS.to_string()),
+            };
+            Some(format!(
+                "Exit code 127: the command was not found in the container image {name}, which \
+                 does not have that tool. Do not retry it: tell the user, who can {fix}."
+            ))
+        }
+        Isolation::Bubblewrap => Some(
+            "Exit code 127: the command was not found among this computer's system programs, the \
+             only ones an isolated command can see (tools installed in the home folder are \
+             hidden). Do not retry it: tell the user which tool is missing."
+                .into(),
+        ),
+        Isolation::None => None,
+    }
 }
 
 /// What one task command needs to know.
@@ -159,23 +223,16 @@ pub(crate) async fn prepare(
     let mut fallback = None;
     if let Some(prefix) = &backends.podman {
         match podman(places, prefix, &settings, &spec, git.as_deref(), &vars).await {
-            Ok((command, container, pulled)) => {
-                if pulled {
-                    told.once(
-                        tree,
-                        Notice::Pulled,
-                        format!(
-                            "Downloaded the container image {} for this task's commands.",
-                            settings.image()
-                        ),
-                        &mut notices,
-                    );
+            Ok((command, container, chosen)) => {
+                for (notice, text) in image_notices(&chosen) {
+                    told.once(tree, notice, text, &mut notices);
                 }
                 return Ok(Prepared {
                     command: Some(command),
                     isolation: Isolation::Container,
                     notices,
                     container: Some(container),
+                    image: Some(chosen),
                 });
             }
             Err(reason) => fallback = Some(reason),
@@ -211,6 +268,7 @@ pub(crate) async fn prepare(
             isolation: Isolation::Bubblewrap,
             notices,
             container: None,
+            image: None,
         });
     }
     let mut text = String::from(
@@ -226,10 +284,12 @@ pub(crate) async fn prepare(
         isolation: Isolation::None,
         notices,
         container: None,
+        image: None,
     })
 }
 
-/// The Podman command: the image made sure of (pulled once when missing), the environment
+/// The Podman command: the image chosen (the user's, else the workbench's when built, else the
+/// plain one, pulled once when missing), the environment
 /// file written owner-only, the container named so it can be removed. Err: why Podman cannot
 /// be used now, said when falling back.
 async fn podman(
@@ -239,11 +299,16 @@ async fn podman(
     spec: &TaskShell<'_>,
     git: Option<&Path>,
     vars: &[(String, String)],
-) -> Result<(tokio::process::Command, Container, bool), String> {
-    let image = settings.image().to_string();
+) -> Result<(tokio::process::Command, Container, ChosenImage), String> {
+    let configured = settings.configured_image().map(str::to_string);
+    let workbench = crate::chat::workbench::image_tag();
     let runner_prefix = prefix.to_vec();
-    let ready = tokio::task::spawn_blocking(move || {
-        task_shell::ensure_image(&PrefixRunner(&runner_prefix), &image)
+    let chosen = tokio::task::spawn_blocking(move || {
+        task_shell::choose_image(
+            &PrefixRunner(&runner_prefix),
+            configured.as_deref(),
+            &workbench,
+        )
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -256,7 +321,7 @@ async fn podman(
     command.args(&prefix[1..]).args(task_shell::podman_args(
         spec,
         git,
-        settings.image(),
+        &chosen.image,
         &name,
         &env_file,
     ));
@@ -267,7 +332,7 @@ async fn podman(
             name,
             env_file,
         },
-        ready == ImageReady::Pulled,
+        chosen,
     ))
 }
 
@@ -282,6 +347,56 @@ mod tests {
             cache_dir: dir.path().join("cache"),
         };
         (dir, places)
+    }
+
+    #[test]
+    fn the_plain_image_says_once_that_build_tools_are_missing() {
+        let chosen = |kind, pulled| ChosenImage {
+            image: "img".into(),
+            kind,
+            pulled,
+        };
+        let plain = image_notices(&chosen(ImageKind::Plain, true));
+        assert_eq!(plain.len(), 2);
+        assert!(plain[0].1.contains("Downloaded the container image img"));
+        let (notice, text) = &plain[1];
+        assert_eq!(*notice, Notice::NoBuildTools);
+        assert!(text.contains("without build tools") && text.contains("Agent workbench"));
+        assert!(text.contains("Container image for code task commands"));
+        // One sentence.
+        assert_eq!(text.matches(". ").count(), 0, "{text}");
+        assert!(image_notices(&chosen(ImageKind::Workbench, false)).is_empty());
+        assert!(image_notices(&chosen(ImageKind::Configured, false)).is_empty());
+        // Said once per worktree.
+        let told = Told::default();
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            for (notice, text) in image_notices(&chosen(ImageKind::Plain, false)) {
+                told.once(Path::new("/w"), notice, text, &mut out);
+            }
+        }
+        assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn a_command_not_found_gets_one_hint_with_the_fix() {
+        let image = |kind| ChosenImage {
+            image: "img".into(),
+            kind,
+            pulled: false,
+        };
+        let plain = not_found_hint(Isolation::Container, Some(&image(ImageKind::Plain))).unwrap();
+        assert!(plain.contains("img") && plain.contains("Do not retry"));
+        assert!(plain.contains("Agent workbench"));
+        // In the workbench already, the fix is another image, not the workbench.
+        let bench = not_found_hint(Isolation::Container, Some(&image(ImageKind::Workbench)));
+        let bench = bench.unwrap();
+        assert!(!bench.contains("Agent workbench"));
+        assert!(bench.contains("Container image for code task commands"));
+        assert!(not_found_hint(Isolation::Bubblewrap, None)
+            .unwrap()
+            .contains("Do not retry"));
+        assert_eq!(not_found_hint(Isolation::None, None), None);
     }
 
     #[tokio::test]

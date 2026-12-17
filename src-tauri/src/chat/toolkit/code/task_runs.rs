@@ -200,8 +200,9 @@ pub struct TaskSettings {
     pub max_running: u32,
     #[serde(default)]
     pub shell_network: ShellNetwork,
-    /// The image a task's commands run in; empty for the pinned default
-    /// ([`cortex_machines::task_shell::DEFAULT_IMAGE`]).
+    /// The image a task's commands run in; empty for the automatic choice: the agent
+    /// workbench's image when it is built, else a plain Fedora pinned by digest
+    /// ([`cortex_machines::task_shell::choose_image`]).
     #[serde(default)]
     pub shell_image: String,
 }
@@ -235,12 +236,9 @@ impl Default for TaskSettings {
 }
 
 impl TaskSettings {
-    /// The image a task's commands run in.
-    pub(crate) fn image(&self) -> &str {
-        match self.shell_image.trim() {
-            "" => cortex_machines::task_shell::DEFAULT_IMAGE,
-            image => image,
-        }
+    /// The image the user named for a task's commands, if any.
+    pub(crate) fn configured_image(&self) -> Option<&str> {
+        Some(self.shell_image.trim()).filter(|image| !image.is_empty())
     }
 }
 

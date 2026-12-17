@@ -386,5 +386,57 @@ pub fn ensure_image(runner: &dyn Runner, image: &str) -> Result<ImageReady, Stri
     }
 }
 
+/// Where the image a task's commands run in came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageKind {
+    /// The one the user named in the settings.
+    Configured,
+    /// The agent workbench's, built on this computer: Node.js, Python, git and the rest of what
+    /// the person's code work already uses.
+    Workbench,
+    /// [`DEFAULT_IMAGE`]: a plain Fedora without build tools, when nothing better is there.
+    Plain,
+}
+
+/// The image chosen for a task's commands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChosenImage {
+    pub image: String,
+    pub kind: ImageKind,
+    /// Downloaded now; the caller says so once.
+    pub pulled: bool,
+}
+
+/// The image a task's commands run in: the one the user named; else the agent workbench's
+/// image (`workbench`, a local tag) when it is built; else [`DEFAULT_IMAGE`], pulled once if
+/// missing. The workbench image is only looked for, never built or pulled here.
+pub fn choose_image(
+    runner: &dyn Runner,
+    configured: Option<&str>,
+    workbench: &str,
+) -> Result<ChosenImage, String> {
+    let (image, kind) = match configured.map(str::trim).filter(|i| !i.is_empty()) {
+        Some(image) => (image, ImageKind::Configured),
+        None if check_image(workbench).is_ok()
+            && runner
+                .podman(&["image", "exists", workbench], EXISTS_LIMIT)?
+                .ok =>
+        {
+            return Ok(ChosenImage {
+                image: workbench.to_string(),
+                kind: ImageKind::Workbench,
+                pulled: false,
+            });
+        }
+        None => (DEFAULT_IMAGE, ImageKind::Plain),
+    };
+    let ready = ensure_image(runner, image)?;
+    Ok(ChosenImage {
+        image: image.to_string(),
+        kind,
+        pulled: ready == ImageReady::Pulled,
+    })
+}
+
 #[cfg(test)]
 mod tests;

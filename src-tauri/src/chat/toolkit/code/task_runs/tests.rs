@@ -371,7 +371,7 @@ fn the_task_shell_settings_default_to_the_pinned_image_and_the_agents_network() 
     let dir = tempfile::tempdir().unwrap();
     let saved = load_settings(dir.path());
     assert_eq!(saved.shell_network, ShellNetwork::FollowAgent);
-    assert_eq!(saved.image(), cortex_machines::task_shell::DEFAULT_IMAGE);
+    assert_eq!(saved.configured_image(), None);
     let wanted = TaskSettings {
         shell_network: ShellNetwork::Always,
         shell_image: "  docker.io/library/rust:1  ".into(),
@@ -387,8 +387,8 @@ fn the_task_shell_settings_default_to_the_pinned_image_and_the_agents_network() 
     };
     assert!(save_settings(dir.path(), bad).is_err());
     assert_eq!(
-        load_settings(dir.path()).image(),
-        "docker.io/library/rust:1"
+        load_settings(dir.path()).configured_image(),
+        Some("docker.io/library/rust:1")
     );
 }
 

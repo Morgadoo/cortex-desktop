@@ -34,7 +34,7 @@ pub const CONTAINERFILE: &str = include_str!("../../../assets/workbench/Containe
 
 /// The image this version of the app runs: a hash of its Containerfile, so a changed recipe
 /// builds a new image instead of reusing a stale one.
-pub(in crate::chat) fn image_tag() -> String {
+pub(crate) fn image_tag() -> String {
     let hash = Sha256::digest(CONTAINERFILE.as_bytes());
     let hex: String = hash.iter().take(6).map(|b| format!("{b:02x}")).collect();
     format!("localhost/cortex-workbench:{hex}")

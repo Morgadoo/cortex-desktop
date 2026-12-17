@@ -1605,6 +1605,7 @@
  "Leave empty for the official endpoint; set it for a proxy or a compatible gateway.",
  "Leave empty for the service default.",
  "Leave empty to keep the stored value",
+ "Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.",
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.",
  "Left out: {0} are confidential and stay on this computer, and there is no model here to read them.",
  "Left out: {0}.",

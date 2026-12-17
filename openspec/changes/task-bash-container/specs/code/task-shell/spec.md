@@ -42,7 +42,7 @@ When Podman is not reachable (or the image cannot be pulled) and bubblewrap work
 - **THEN** the command asks for approval as before, runs on the host, and the first result says once that commands are not isolated
 
 ### Requirement: Network and image are settings
-The network of a code task's commands SHALL follow the session's network (on only for an agent that allows it) by default, with an advanced setting to turn it always on. The image SHALL default to a Fedora 44 image pinned by digest, with an advanced setting to name another. Both settings SHALL be hidden unless "Mostrar opções avançadas" is on and SHALL be translated into the five languages.
+The network of a code task's commands SHALL follow the session's network (on only for an agent that allows it) by default, with an advanced setting to turn it always on. With no image named, a code task's commands SHALL use the agent workbench's image when it is built, else a Fedora 44 image pinned by digest; an advanced setting names another. Both settings SHALL be hidden unless "Mostrar opções avançadas" is on and SHALL be translated into the five languages.
 
 #### Scenario: Default network
 - **WHEN** a code task with no agent runs a command and the network setting is at its default
@@ -51,3 +51,18 @@ The network of a code task's commands SHALL follow the session's network (on onl
 #### Scenario: Network always on
 - **WHEN** the network setting is "always on"
 - **THEN** the container runs without `--network none`
+
+### Requirement: Missing build tools are said, not looped on
+When a code task's commands run in the plain Fedora image, the first result for that worktree SHALL say once, in one sentence, that build tools are missing and how to get them (build the agent workbench, or name an image). A command that exits 127 in the container or under bubblewrap SHALL carry one hint line in its result saying the tool is not there, not to retry it, and how to fix it.
+
+#### Scenario: The workbench is built
+- **WHEN** no image is named and the agent workbench's image is on the computer
+- **THEN** the container uses it and no build-tools notice is given
+
+#### Scenario: The workbench is not built
+- **WHEN** no image is named and the workbench's image is missing
+- **THEN** the plain Fedora image is used and the first result says build tools are missing
+
+#### Scenario: A tool is not found
+- **WHEN** a code task's command exits 127 in the container
+- **THEN** the result has a hint naming the image and the fix

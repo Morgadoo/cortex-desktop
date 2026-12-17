@@ -235,6 +235,53 @@ fn the_image_is_pulled_once_when_missing() {
     assert!(never.asked.borrow().is_empty());
 }
 
+/// Answers `image exists` per image name; pulls always work.
+struct Images(&'static [&'static str], RefCell<Vec<String>>);
+
+impl Runner for Images {
+    fn podman(&self, args: &[&str], _limit: Duration) -> Result<Finished, String> {
+        self.1.borrow_mut().push(args.join(" "));
+        Ok(Finished {
+            ok: args[0] != "image" || self.0.contains(&args[2]),
+            stderr: String::new(),
+        })
+    }
+}
+
+#[test]
+fn the_workbench_image_is_the_default_when_it_is_built() {
+    const BENCH: &str = "localhost/cortex-workbench:abc";
+    let bench = BENCH;
+    let built = Images(&[BENCH, DEFAULT_IMAGE], RefCell::default());
+    let chosen = choose_image(&built, None, bench).unwrap();
+    assert_eq!(
+        (chosen.image.as_str(), chosen.kind),
+        (bench, ImageKind::Workbench)
+    );
+    assert!(!chosen.pulled);
+    // An empty setting is no setting.
+    assert_eq!(
+        choose_image(&built, Some("  "), bench).unwrap().kind,
+        ImageKind::Workbench
+    );
+    // A named image wins, and is never swapped for the workbench's.
+    let named = choose_image(&built, Some(DEFAULT_IMAGE), bench).unwrap();
+    assert_eq!(named.kind, ImageKind::Configured);
+
+    // Not built: the plain image, pulled once when missing; the workbench is never built here.
+    let none = Images(&[], RefCell::default());
+    let plain = choose_image(&none, None, bench).unwrap();
+    assert_eq!(
+        (plain.image.as_str(), plain.kind, plain.pulled),
+        (DEFAULT_IMAGE, ImageKind::Plain, true)
+    );
+    assert!(none
+        .1
+        .borrow()
+        .iter()
+        .all(|a| !a.contains("build") && !a.contains(&format!("pull --quiet {bench}"))));
+}
+
 #[test]
 fn the_environment_has_no_home_and_no_secrets() {
     let env = environment();

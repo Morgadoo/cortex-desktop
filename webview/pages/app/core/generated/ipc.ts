@@ -1780,8 +1780,9 @@ head: string | null, checkedAt: string, };
  */
 export type TaskSettings = { maxRunning: number, shellNetwork: ShellNetwork, 
 /**
- * The image a task's commands run in; empty for the pinned default
- * ([`cortex_machines::task_shell::DEFAULT_IMAGE`]).
+ * The image a task's commands run in; empty for the automatic choice: the agent
+ * workbench's image when it is built, else a plain Fedora pinned by digest
+ * ([`cortex_machines::task_shell::choose_image`]).
  */
 shellImage: string, };
 

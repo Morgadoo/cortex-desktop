@@ -211,8 +211,8 @@ fn bash_description(roots: &[String]) -> String {
 /// What a code task's commands are told about where they run.
 fn task_description(roots: &[String], network: bool) -> String {
     format!(
-        "{} In this code task, commands run isolated, in a container (or bubblewrap) from a small \
-         Linux image: only this folder and the package caches under /cache are writable, there is \
+        "{} In this code task, commands run isolated, in a container (or bubblewrap) from the agent \
+         workbench's image when it is built, else a small Linux image without build tools: only this folder and the package caches under /cache are writable, there is \
          no home folder, other folders of this computer are not there, and git cannot see the \
          repository from inside (the app tracks the task's changes). The network is {}. A tool \
          the image lacks is reported as not found.",
@@ -568,6 +568,13 @@ impl BashConnector {
         if !prepared.notices.is_empty() {
             out["notice"] = prepared.notices.join(" ").into();
         }
+        if out["exit_code"] == 127 {
+            if let Some(hint) =
+                isolation::not_found_hint(prepared.isolation, prepared.image.as_ref())
+            {
+                out["hint"] = hint.into();
+            }
+        }
         Ok(out)
     }
 }
@@ -907,7 +914,25 @@ mod tests {
             std::fs::read_to_string(tree.path().join("inside.txt")).unwrap(),
             "in\n"
         );
-        assert!(out.get("notice").is_none(), "{out}");
+        // The workbench image when built, else the plain one, which says so once.
+        let plain = out.get("notice").map(|n| n.as_str().unwrap().to_string());
+        let built = here(&["image", "exists", &crate::chat::workbench::image_tag()]);
+        assert_eq!(plain.is_some(), !built, "{out}");
+        // A tool the image lacks: exit 127 and one hint, so the model does not loop.
+        let missing = connector
+            .run_task_command_with(
+                json!({ "command": "no-such-tool-r69 --version" }),
+                &scope,
+                &backends,
+            )
+            .await
+            .unwrap();
+        assert_eq!(missing["exit_code"], 127, "{missing}");
+        assert!(
+            missing["hint"].as_str().unwrap().contains("Do not retry"),
+            "{missing}"
+        );
+        assert!(missing.get("notice").is_none(), "said once: {missing}");
         // Past its limit: the error, and the container is gone.
         let late = connector
             .run_task_command_with(

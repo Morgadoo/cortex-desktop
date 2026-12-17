@@ -40,12 +40,17 @@ Built from nothing: `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbi
 The mount source is the canonical worktree; the working directory is resolved and checked under it exactly as today (`resolve_workdir`: canonical path, `starts_with` the canonical root, UNC refused), so `..` and symlinks are resolved before the check. A path with `:`, `,` or a control character is refused for the container (Podman's `--volume` syntax splits on `:`; a crafted name could add a mount); the error says so. Symlinks inside the worktree that point outside resolve inside the container's own filesystem, where the host's files are not. The worktree's `.git` file is mounted read-only over itself, so a command cannot point it at a crafted git folder whose `core.fsmonitor` the app's own host-side `git` would run.
 
 ### D7. The image
-Default `registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340380aec495eee8779858b6c636f588ba642329` (the multi-architecture index, read with `skopeo inspect` on 2026-12-17): the base of the workbench and of the agent machines (report 07 §5.1), about 190 MB, already on many Fedora hosts. Checked with `podman image exists`; when missing, pulled once with `podman pull` (10-minute limit) before the first run, with a notice. A failed pull falls back to bubblewrap with the reason. The image name is validated (no whitespace or control characters, no leading `-`).
+Chosen in this order (`task_shell::choose_image`):
+1. The image the user named in the setting.
+2. Else the **agent workbench's** image (`localhost/cortex-workbench:<hash>`, `workbench.rs`) when it is built: the code environment the person already set up (Node.js and npm, Python with its libraries, git, shell tools). It is looked for with `podman image exists`, never built or pulled here.
+3. Else `registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340380aec495eee8779858b6c636f588ba642329` (the multi-architecture index, read with `skopeo inspect` on 2026-12-17; the workbench's own base, about 190 MB), pulled once with `podman pull` (10-minute limit) when missing, with a notice. It has no build tools, so the first result in a task says once, in one sentence, that build tools are missing and names the two fixes: build the agent workbench (Settings → Agents → Agent workbench) or name an image (Settings → Tools → Container image for code task commands).
+
+A command that exits 127 (not found) in the container or under bubblewrap gets one `hint` line in its result: the tool is not in the image, do not retry, and the same two fixes. That keeps the model from looping on `npm`/`cargo` it cannot have. A failed pull falls back to bubblewrap with the reason. The image name is validated (no whitespace or control characters, no leading `-`). The workbench has no Rust toolchain: `cargo` still needs an image the user names.
 
 ### D8. The owner's rule: default plus a setting
 Two advanced settings in Ferramentas, saved with the code tasks' settings (`chat/code-tasks.json`):
 - "Rede dos comandos das tarefas": **follow the agent's setting** (default, stored as `agent`; offline unless the agent allows the network) or always on (`always`). The report says "rede configurável" without a default; the default keeps today's `SessionScope` rule.
-- "Imagem dos comandos das tarefas": the pinned image by default; any image the user names.
+- "Imagem dos comandos das tarefas": empty by default (automatic: the workbench's image when built, else the pinned Fedora); any image the user names.
 
 ### D9. Layers and files
 - `cortex-machines/src/task_shell.rs` (core crate, no Tauri): `TaskShell` spec, `podman_args`, `bwrap_args`, `check_mount_path`, `check_image`, `ensure_image` over a `Runner` trait, `DEFAULT_IMAGE`, `CACHE_VOLUME`. Separate file so R6.2's edits to the crate do not collide.
@@ -58,7 +63,7 @@ Approval does not change: `bash.run` keeps `ToolPolicy::Ask` and the composer's 
 
 ## Risks / Trade-offs
 
-- The default image has no compilers or git: commands that need them fail with "command not found" until the user names a richer image. Honest and visible; a Cortex task image is a follow-up.
+- Without the workbench built, the plain image has no compilers, Node.js or git: the task says so once and each not-found command carries a hint with the fix. The workbench has Node.js and Python but no Rust or C toolchain.
 - Git in the container reports no repository (D1 non-goal); the model is told in the tool description.
 - A shared cache volume is shared between tasks (one task's `cargo` registry is another's); the caches hold downloads, not the user's files.
 - `--userns=keep-id` + `--init` need Podman ≥ 4; older Podman fails and the error is shown.
@@ -85,3 +90,5 @@ A careful review of the diff by hand, checked with real runs on Podman 6.2.1 and
 ## Verification in the app
 
 On a private Xvfb with a throwaway profile, a code task (Claude Haiku 5.5) ran `echo hello > ~/x; echo exit=$?` and `echo inside > inside.txt && cat inside.txt`: the first printed `/nonexistent/x: No such file or directory`, `exit=1`; the second wrote `inside.txt` in the worktree (Changes (1)); no `x` appeared in the profile's or the owner's home. Run twice: with the host's Podman reachable (`isolation: container`, no notice) and, where the journey's private session bus kept `flatpak-spawn` from the host, under the fallback (`isolation: bubblewrap`, with the one-time sentence "Podman is not available, so this task's commands run under bubblewrap instead of a container."). No container was left.
+
+A second check after the image change, with the workbench image built (4.94 GB, 7 min 20 s): `node --version` printed v22.23.4 in the container, and `cargo --version` exited 127 with the hint naming the image and the fix. There was no build-tools notice, because the workbench was in use. The real Podman test covers the plain image's one-time notice.

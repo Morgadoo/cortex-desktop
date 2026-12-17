@@ -517,8 +517,8 @@ const SETTINGS: &[SettingDef] = &[
         },
     ),
     // Where a code task's commands run (R6.9): their network and their container image.
-    // Advanced: the defaults (the agent's network rule, a Fedora image pinned by digest) suit
-    // everyone; the owner's rule makes the other answers options.
+    // Advanced: the defaults (the agent's network rule; the agent workbench's image, else a
+    // Fedora pinned by digest) suit everyone; the owner's rule makes the other answers options.
     setting(
         "task-commands-network",
         Some(Tools),
@@ -536,9 +536,8 @@ const SETTINGS: &[SettingDef] = &[
         Advanced,
         "Container image for code task commands",
         "container podman image fedora sandbox isolation code tasks commands shell",
-        Text {
-            default: cortex_machines::task_shell::DEFAULT_IMAGE,
-        },
+        // Empty: the agent workbench's image when it is built, else a plain Fedora.
+        Text { default: "" },
     ),
     setting(
         "computer-use",
@@ -875,7 +874,7 @@ mod tests {
             matches!(find("always-allow-live-panels").value, Switch { default } if default == privacy.always_allow_live_panels && !default)
         );
         assert!(
-            matches!(find("task-commands-image").value, Text { default } if default == tasks.image())
+            matches!(find("task-commands-image").value, Text { default } if default.is_empty() && tasks.configured_image().is_none())
         );
         let network = serde_json::to_value(tasks.shell_network).unwrap();
         assert!(
