@@ -413,13 +413,21 @@ fn padding_is_neutral() {
 #[test]
 fn the_catalog_is_well_formed() {
     for e in CATALOG {
-        assert!(
-            e.files.iter().any(|f| f.name == "tokenizer.json"),
-            "{}",
-            e.id
-        );
+        // A retrieval model on llama-server needs only its GGUF, which holds its tokenizer.
+        if served_retrieval(e) {
+            assert_eq!(e.files.len(), 1, "{}", e.id);
+        } else {
+            assert!(
+                e.files.iter().any(|f| f.name == "tokenizer.json"),
+                "{}",
+                e.id
+            );
+        }
         match e.kind {
-            Kind::Chat => assert!(e.files.iter().any(|f| f.name == "model.gguf")),
+            Kind::Chat | Kind::Reranker => {
+                assert!(e.files.iter().any(|f| f.name == "model.gguf"))
+            }
+            Kind::Embedding if served_retrieval(e) => {}
             Kind::Speech | Kind::Embedding => assert!(
                 e.files.iter().any(|f| f.name == "model.safetensors")
                     && e.files.iter().any(|f| f.name == "config.json")
@@ -441,4 +449,11 @@ fn the_catalog_is_well_formed() {
     let dir = tempfile::tempdir().unwrap();
     assert!(list(dir.path()).iter().all(|v| !v.installed));
     assert!(models(dir.path()).is_empty());
+    // The defaults of semantic search are offered, and candle never loads them.
+    for id in [HARRIER, QWEN3_RERANKER] {
+        assert!(offered(id) && served_retrieval(entry(id).unwrap()), "{id}");
+    }
+    assert_eq!(entry(HARRIER).unwrap().kind, Kind::Embedding);
+    assert_eq!(entry(QWEN3_RERANKER).unwrap().kind, Kind::Reranker);
+    assert!(!served_retrieval(entry("minilm-l6").unwrap()));
 }

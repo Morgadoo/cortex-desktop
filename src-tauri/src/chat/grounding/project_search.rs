@@ -8,6 +8,10 @@
 //! section, and the active decisions (R4.4) one by one, by keywords. What was retracted (a card
 //! line that came from a chat that stopped sharing or from a withdrawn decision, the message a
 //! withdrawn decision was taken in) is not searched.
+//!
+//! The merged results are then reranked when a reranker runs on this computer (R5.6): they hold
+//! messages of chats kept on this computer, the notebook and decisions, none of which goes to a
+//! reranker elsewhere.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,7 +23,8 @@ use serde_json::{json, Value};
 
 use crate::chat::decision_log::retraction::{source_keys, Retracted};
 use crate::chat::decision_log::{stored, Log};
-use crate::chat::embeddings::{self, EmbeddingSettings};
+use crate::chat::embeddings::local::{LocalServer, Sidecars};
+use crate::chat::embeddings::{self, space, EmbeddingSettings};
 use crate::chat::error::ChatError;
 use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
 use crate::support::text::clip;
@@ -37,6 +42,9 @@ const EXCERPT_CHARS: usize = 400;
 const EMBED_PER_SEARCH: usize = 256;
 /// Chat documents the semantic ranking keeps, best first.
 const SEMANTIC_RESULTS: usize = 20;
+/// Fused results a reranker orders, and the characters of each it reads.
+const RERANK_POOL: usize = 24;
+const RERANK_CHARS: usize = 2_000;
 
 /// Where a document came from: what its citation points at.
 #[derive(Debug, Clone, PartialEq)]
@@ -291,20 +299,22 @@ fn excerpt(text: &str, query: &str) -> String {
 /// Whether the embedding model runs on this computer: the built-in one, or a server on this
 /// machine.
 fn embeds_here(settings: &EmbeddingSettings) -> bool {
-    settings.base_url == embeddings::BUILTIN
-        || url::Url::parse(&settings.base_url).is_ok_and(|u| {
-            matches!(
-                u.host_str(),
-                Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
-            )
-        })
+    embeddings::local::on_this_computer(&settings.base_url)
 }
 
-/// The vectors of a project's chat documents, by a hash of their text, for one model.
+/// The vectors of a project's chat documents, by a hash of their text, for one model at one
+/// width (files from before the width was kept read as 0, and are rebuilt).
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct VectorCache {
     model: String,
+    #[serde(default)]
+    dimension: usize,
     vectors: HashMap<String, Vec<f32>>,
+}
+
+/// Where every project's vectors are kept; the index's rebuild empties it.
+pub(in crate::chat::grounding) fn vectors_dir(config_dir: &Path) -> PathBuf {
+    chat_dir(config_dir).join("index").join("project-vectors")
 }
 
 fn cache_path(config_dir: &Path, project_id: &str) -> PathBuf {
@@ -318,10 +328,7 @@ fn cache_path(config_dir: &Path, project_id: &str) -> PathBuf {
             }
         })
         .collect();
-    chat_dir(config_dir)
-        .join("index")
-        .join("project-vectors")
-        .join(format!("{name}.json"))
+    vectors_dir(config_dir).join(format!("{name}.json"))
 }
 
 fn text_hash(text: &str) -> String {
@@ -334,19 +341,22 @@ fn text_hash(text: &str) -> String {
 
 /// Vectors for `docs` (`None` for those not embedded), from the cache and, for at most
 /// [`EMBED_PER_SEARCH`] new ones, the model. `allowed` says which documents may be sent to it.
-/// The cache keeps only the current documents' vectors.
+/// Every vector is `dimension` wide. The cache keeps only the current documents' vectors.
 async fn doc_vectors(
+    local: &dyn LocalServer,
     config_dir: &Path,
     settings: &EmbeddingSettings,
-    project_id: &str,
+    (project_id, dimension): (&str, usize),
     docs: &[Doc],
     allowed: &[bool],
 ) -> Result<Vec<Option<Vec<f32>>>, ChatError> {
     let path = cache_path(config_dir, project_id);
     let mut cache: VectorCache = read_json(&path)
-        .filter(|c: &VectorCache| c.model == settings.model)
+        .filter(|c: &VectorCache| c.model == settings.model && c.dimension == dimension)
         .unwrap_or_default();
     cache.model = settings.model.clone();
+    cache.dimension = dimension;
+    cache.vectors.retain(|_, v| v.len() == dimension);
     let hashes: Vec<String> = docs.iter().map(|d| text_hash(&d.text)).collect();
     let missing: Vec<usize> = (0..docs.len())
         .filter(|&i| allowed[i] && !cache.vectors.contains_key(&hashes[i]))
@@ -355,7 +365,12 @@ async fn doc_vectors(
     let before = cache.vectors.len();
     if !missing.is_empty() {
         let texts = missing.iter().map(|&i| docs[i].text.clone()).collect();
-        let vectors = embeddings::embed(settings, texts).await?;
+        let vectors = embeddings::embed_via(local, settings, texts).await?;
+        if vectors.iter().any(|v| v.len() != dimension) {
+            return Err(ChatError::Invalid(
+                "The embedding server changed the width of its vectors during the search.".into(),
+            ));
+        }
         for (i, v) in missing.iter().zip(vectors) {
             cache.vectors.insert(hashes[*i].clone(), v);
         }
@@ -373,17 +388,10 @@ async fn doc_vectors(
         .collect())
 }
 
-/// The chat documents ranked by meaning, or the reason that could not be done.
-async fn chat_semantic(
-    config_dir: &Path,
-    settings: &EmbeddingSettings,
-    project: &Project,
-    docs: &[Doc],
-    query: &str,
-) -> Result<Vec<usize>, ChatError> {
-    // A chat kept on this computer is not sent to an embedding server elsewhere (as its card
-    // is not sent to a cloud summariser).
-    let here = embeds_here(settings);
+/// Which documents may be sent to the embedding model: chat documents only, and none of a chat
+/// kept on this computer unless the model runs here too (as its card is not sent to a cloud
+/// summariser).
+fn sendable(config_dir: &Path, project: &Project, docs: &[Doc], here: bool) -> Vec<bool> {
     let local_chats: Vec<String> = crate::chat::index::list(config_dir)
         .into_iter()
         .filter(|s| s.project_id.as_deref() == Some(&project.id))
@@ -394,26 +402,89 @@ async fn chat_semantic(
         })
         .map(|s| s.id)
         .collect();
-    let allowed: Vec<bool> = docs
-        .iter()
+    docs.iter()
         .map(|d| match &d.origin {
             Origin::Card { chat, .. } | Origin::Message { chat, .. } => {
                 here || !local_chats.contains(chat)
             }
             Origin::Library { .. } | Origin::Notebook { .. } | Origin::Decision { .. } => false,
         })
-        .collect();
-    let vectors = doc_vectors(config_dir, settings, &project.id, docs, &allowed).await?;
-    let question = embeddings::embed(settings, vec![query.to_string()])
-        .await?
-        .pop()
-        .unwrap_or_default();
+        .collect()
+}
+
+/// The chat documents ranked by meaning, or the reason that could not be done. The query is
+/// embedded first: its width settles the index (rebuilt when the model or width changed).
+async fn chat_semantic(
+    local: &dyn LocalServer,
+    config_dir: &Path,
+    settings: &EmbeddingSettings,
+    project: &Project,
+    docs: &[Doc],
+    query: &str,
+) -> Result<Vec<usize>, ChatError> {
+    let allowed = sendable(config_dir, project, docs, embeds_here(settings));
+    let question = embeddings::embed_query_via(local, settings, query).await?;
+    space::settle(config_dir, &settings.model, question.len())?;
+    let vectors = doc_vectors(
+        local,
+        config_dir,
+        settings,
+        (&project.id, question.len()),
+        docs,
+        &allowed,
+    )
+    .await?;
     Ok(semantic_rank(&question, &vectors))
+}
+
+/// `ranked` reordered by a reranker on this computer, when one can run; else as it is. A
+/// reranker elsewhere is never sent project results.
+async fn rerank_here(
+    local: &dyn LocalServer,
+    settings: &EmbeddingSettings,
+    docs: &[Doc],
+    ranked: Vec<usize>,
+    query: &str,
+    note: &mut Option<String>,
+) -> Vec<usize> {
+    let reranker = match embeddings::resolve_reranker(local, settings).await {
+        Ok(Some(r)) if r.here() && ranked.len() > 1 => r,
+        Ok(_) => return ranked,
+        Err(e) => {
+            log::warn!("the reranker could not start: {e}");
+            note.get_or_insert_with(|| format!("Reranking could not run ({e})."));
+            return ranked;
+        }
+    };
+    let pool: Vec<usize> = ranked.iter().copied().take(RERANK_POOL).collect();
+    let texts: Vec<String> = pool
+        .iter()
+        .map(|&i| clip(&docs[i].text, RERANK_CHARS))
+        .collect();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    match embeddings::rerank_order(&reranker, query, &texts, RESULTS).await {
+        Ok(order) => order.into_iter().map(|(i, _)| pool[i]).collect(),
+        Err(e) => {
+            log::warn!("project reranking failed: {e}");
+            note.get_or_insert_with(|| format!("Reranking could not run ({e})."));
+            ranked
+        }
+    }
 }
 
 /// Searches the project the chat `except` belongs to; returns the best results and, when
 /// semantic search was wanted but could not run, a note saying so.
 pub(crate) async fn search(
+    config_dir: &Path,
+    project: &Project,
+    except: &str,
+    query: &str,
+) -> (Vec<Found>, Option<String>) {
+    search_via(&Sidecars, config_dir, project, except, query).await
+}
+
+async fn search_via(
+    local: &dyn LocalServer,
     config_dir: &Path,
     project: &Project,
     except: &str,
@@ -431,7 +502,7 @@ pub(crate) async fn search(
     let keyword = keyword_rank(&docs, query);
     let settings = embeddings::load(config_dir);
     let chats = if embeddings::ready(&settings) && !docs.is_empty() {
-        match chat_semantic(config_dir, &settings, project, &docs, query).await {
+        match chat_semantic(local, config_dir, &settings, project, &docs, query).await {
             // Meaning first, as in the libraries: it settles ties of common words.
             Ok(meaning) => fuse_ranks(&[meaning, keyword]),
             Err(e) => {
@@ -447,8 +518,14 @@ pub(crate) async fn search(
     };
     let mut library = Vec::new();
     if let Some(id) = &project.library_id {
-        let (passages, library_note) =
-            embeddings::search(config_dir, std::slice::from_ref(id), query, LIBRARY_RESULTS).await;
+        let (passages, library_note) = embeddings::search_via(
+            local,
+            config_dir,
+            std::slice::from_ref(id),
+            query,
+            LIBRARY_RESULTS,
+        )
+        .await;
         note = note.or(library_note);
         for p in passages {
             library.push(docs.len());
@@ -477,7 +554,9 @@ pub(crate) async fn search(
         .collect();
     docs.extend(decided);
     // One list per source, so each weighs the same.
-    let found = fuse_ranks(&[chats, library, notebook, decisions])
+    let fused = fuse_ranks(&[chats, library, notebook, decisions]);
+    let found = rerank_here(local, &settings, &docs, fused, query, &mut note)
+        .await
         .into_iter()
         .take(RESULTS)
         .map(|i| Found {

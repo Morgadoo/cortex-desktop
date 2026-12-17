@@ -14,6 +14,51 @@ use tokio::sync::watch;
 /// The context every model gets: long enough for tools and documents (report 05 §9: ≥ 32K).
 pub(crate) const CONTEXT: u32 = 32_768;
 
+/// What a server is started for: its context and the flags of its role.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Mode {
+    pub ctx: u32,
+    pub flags: &'static [&'static str],
+}
+
+impl Mode {
+    /// Chat: a long context, the model's own chat template.
+    pub(crate) const CHAT: Mode = Mode {
+        ctx: CONTEXT,
+        flags: &[],
+    };
+    /// Embeddings, always started on [`Placement::Cpu`] (report 05 §6.4): `--device none`, since
+    /// `--n-gpu-layers 0` alone still sends large batches to a Vulkan device, which made a
+    /// one-line query take 25 s instead of 0.3 s on an integrated GPU (measured, R5.6). An input
+    /// must fit in one micro-batch: project messages are
+    /// cut at 4 000 characters and passages are shorter, so 4 096 tokens holds any of them.
+    /// Last-token pooling is harrier's (its `1_Pooling/config.json`), stated, not left to the
+    /// conversion.
+    pub(crate) const EMBEDDING: Mode = Mode {
+        ctx: 4_096,
+        flags: &[
+            "--embedding",
+            "--pooling",
+            "last",
+            "--batch-size",
+            "4096",
+            "--ubatch-size",
+            "4096",
+        ],
+    };
+    /// Reranking; a query and a passage fit in one micro-batch.
+    pub(crate) const RERANKER: Mode = Mode {
+        ctx: 4_096,
+        flags: &[
+            "--reranking",
+            "--batch-size",
+            "4096",
+            "--ubatch-size",
+            "4096",
+        ],
+    };
+}
+
 /// Lines of the server's output kept for the error a failed start shows.
 const OUTPUT_LINES: usize = 40;
 
@@ -127,6 +172,7 @@ struct Launch {
     model_dir: PathBuf,
     model: String,
     placement: Placement,
+    mode: Mode,
 }
 
 impl Sidecar {
@@ -149,6 +195,19 @@ impl Sidecar {
         model: &str,
         placement: Placement,
     ) -> Result<Endpoint, ChatError> {
+        self.ensure_with(binary, model_dir, model, placement, Mode::CHAT)
+            .await
+    }
+
+    /// As [`Sidecar::ensure`], for a server started in `mode` (embeddings, reranking).
+    pub(crate) async fn ensure_with(
+        &self,
+        binary: &Path,
+        model_dir: &Path,
+        model: &str,
+        placement: Placement,
+        mode: Mode,
+    ) -> Result<Endpoint, ChatError> {
         let mut running = self.running.lock().await;
         let reusable = running.as_ref().is_some_and(|r| {
             r.model == model
@@ -165,6 +224,7 @@ impl Sidecar {
                 model_dir: model_dir.to_path_buf(),
                 model: model.to_string(),
                 placement,
+                mode,
             };
             let (status_tx, status_rx) = watch::channel(Status::Starting);
             let (stop_tx, stop_rx) = watch::channel(false);
@@ -450,7 +510,7 @@ fn args(launch: &Launch, port: u16) -> Vec<std::ffi::OsString> {
         "--port".into(),
         port.to_string().into(),
         "--ctx-size".into(),
-        CONTEXT.to_string().into(),
+        launch.mode.ctx.to_string().into(),
         "--parallel".into(),
         "1".into(),
         // The model's own chat template, which is what makes tool calls work.
@@ -465,6 +525,7 @@ fn args(launch: &Launch, port: u16) -> Vec<std::ffi::OsString> {
             out.push(arg.into());
         }
     }
+    out.extend(launch.mode.flags.iter().map(Into::into));
     let projector = launch.model_dir.join("mmproj.gguf");
     if projector.is_file() {
         out.push("--mmproj".into());

@@ -26,7 +26,9 @@ pub(in crate::chat) fn embed_texts(
     texts: &[String],
 ) -> Result<Vec<Vec<f32>>, ChatError> {
     use candle_transformers::models::bert;
-    if !installed(root, id) || entry(id).is_none_or(|e| e.kind != Kind::Embedding) {
+    if !installed(root, id)
+        || entry(id).is_none_or(|e| e.kind != Kind::Embedding || served_retrieval(e))
+    {
         return Err(ChatError::Invalid(format!(
             "Download {} first (Settings → Providers → Built-in models).",
             entry(id).map_or(id, |e| e.name)

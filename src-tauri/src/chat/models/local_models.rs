@@ -8,6 +8,8 @@
 //!   the app manages (`sidecar.rs`, binary from `runtime.rs`), with tools and a 32K context.
 //!   Where that binary cannot be had, candle serves them through a small OpenAI-compatible
 //!   endpoint on 127.0.0.1 (`server.rs`), without tools.
+//! - Retrieval (R5.6): harrier-oss-v1-0.6b turns text into vectors and Qwen3-Reranker-0.6B orders
+//!   search results, each on a `llama-server` of its own, on the processor. MiniLM stays on candle.
 //! - Speech: Whisper (tiny to large-v3-turbo) as the "Built-in" speech-to-text engine, for the
 //!   composer's microphone and for dictation anywhere.
 
@@ -30,6 +32,8 @@ pub enum Kind {
     Speech,
     /// Turns text into vectors, for semantic library search.
     Embedding,
+    /// Reads a question beside each passage found and scores how well it answers it.
+    Reranker,
 }
 
 /// A model that can be downloaded: its files on Hugging Face (`repo`, path) saved as names here.
@@ -76,6 +80,11 @@ impl ModelFile {
         }
     }
 }
+
+/// The default embedding model (report 05 §3.5: MIT, 69.0 on MMTEB v2, Portuguese, 1024 wide).
+pub(crate) const HARRIER: &str = "harrier-oss-v1-0.6b";
+/// The default reranker (report 05 §3.5: Apache-2.0, the safe default).
+pub(crate) const QWEN3_RERANKER: &str = "qwen3-reranker-0.6b";
 
 pub const CATALOG: &[Entry] = &[
     Entry {
@@ -196,6 +205,39 @@ pub const CATALOG: &[Entry] = &[
                 "sentence-transformers/all-MiniLM-L6-v2",
                 "tokenizer.json",
                 "tokenizer.json",
+            ),
+        ],
+    },
+    Entry {
+        id: HARRIER,
+        name: "Harrier 0.6B (embeddings)",
+        kind: Kind::Embedding,
+        size_mb: 640,
+        note: "Semantic search in Portuguese and 90+ other languages, on this computer.",
+        files: &[
+            // Microsoft publishes no GGUF; this Q8_0 conversion is the one report 05 §6.4
+            // budgets. The pin is Hugging Face's large-file record.
+            ModelFile::weights(
+                "mradermacher/harrier-oss-v1-0.6b-GGUF",
+                "harrier-oss-v1-0.6b.Q8_0.gguf",
+                "model.gguf",
+                "ba2c9408f82cfdb73aaf70aaea9f125f3fb24c5e76ce0efb469e1530e5ec53e4",
+            ),
+        ],
+    },
+    Entry {
+        id: QWEN3_RERANKER,
+        name: "Qwen3 Reranker 0.6B",
+        kind: Kind::Reranker,
+        size_mb: 640,
+        note: "Puts the passages that answer a question first, in library and project searches.",
+        files: &[
+            // llama.cpp's own conversion, with the rerank head and template.
+            ModelFile::weights(
+                "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+                "qwen3-reranker-0.6b-q8_0.gguf",
+                "model.gguf",
+                "22c9979ce4fbcdc5acdc310c6641c32797eff1aa980b8f7a2db8a8ea23429a48",
             ),
         ],
     },
@@ -382,6 +424,10 @@ struct LocalModels {
     sidecar: sidecar::Sidecar,
     /// Who has the graphics card: the chat model, and the other local models as they come.
     gpu: gpu::GpuMemory,
+    /// The retrieval models' own servers: a chat turn searches while its model runs, so they
+    /// cannot share the chat's.
+    embed_sidecar: sidecar::Sidecar,
+    rerank_sidecar: sidecar::Sidecar,
     /// Held while the runtime downloads, so two first messages fetch it once.
     runtime_fetch: tokio::sync::Mutex<()>,
 }
@@ -488,6 +534,55 @@ pub(crate) fn serving() -> Option<(String, String, String)> {
 /// Stops the local model server at once: the app is exiting.
 pub(crate) fn shutdown() {
     LOCAL_MODELS.sidecar.shutdown();
+    LOCAL_MODELS.embed_sidecar.shutdown();
+    LOCAL_MODELS.rerank_sidecar.shutdown();
+}
+
+/// Whether a model runs on `llama-server` for retrieval (a GGUF embedding model or a reranker),
+/// so candle never loads it and its download brings the runtime.
+pub(crate) fn served_retrieval(e: &Entry) -> bool {
+    matches!(e.kind, Kind::Embedding | Kind::Reranker)
+        && e.files.iter().any(|f| f.name == "model.gguf")
+}
+
+/// The server of a built-in retrieval model, started if needed: `None` when the model is not
+/// downloaded or this computer has no `llama-server` (nothing is fetched at search time).
+pub(crate) async fn serve_retrieval(id: &str) -> Result<Option<sidecar::Endpoint>, ChatError> {
+    let Some(e) = entry(id).filter(|e| served_retrieval(e)) else {
+        return Ok(None);
+    };
+    // No models folder (the CLI before start-up, tests): no model is downloaded.
+    let Ok(root) = root() else {
+        return Ok(None);
+    };
+    if !installed(&root, id) {
+        return Ok(None);
+    }
+    let Some(binary) = runtime::locate(&root) else {
+        return Ok(None);
+    };
+    let (sidecar, mode, owner): (&'static sidecar::Sidecar, _, _) = match e.kind {
+        Kind::Reranker => (
+            &LOCAL_MODELS.rerank_sidecar,
+            sidecar::Mode::RERANKER,
+            gpu::Owner::Reranker,
+        ),
+        _ => (
+            &LOCAL_MODELS.embed_sidecar,
+            sidecar::Mode::EMBEDDING,
+            gpu::Owner::Embedding,
+        ),
+    };
+    let dir = model_dir(&root, id)?;
+    // Registered with the card's manager (R5.5) so it knows every local model, but on the
+    // processor (report 05 §6.4): searching never takes the card from the chat model.
+    let request = gpu::Request::new(owner, id, 0, || sidecar.shutdown()).on_processor();
+    let loaded = gpu()
+        .load(request, |placement| {
+            sidecar.ensure_with(&binary, &dir, id, placement, mode)
+        })
+        .await?;
+    Ok(Some(loaded.value))
 }
 
 /// The graphics card's manager, for every part of the app that loads a local model (R5.5).

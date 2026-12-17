@@ -6,9 +6,9 @@
 //!
 //! ```ignore
 //! let gpu = crate::chat::local_models::gpu();
-//! let request = gpu::Request::new(gpu::Owner::Embedding, "harrier", 650, move || server.stop());
+//! let request = gpu::Request::new(gpu::Owner::Decisor, "laya", 900, move || server.stop());
 //! let loaded = gpu.load(request, |placement| start_server(placement)).await?;
-//! let _busy = gpu.pin(gpu::Owner::Embedding); // while indexing: never unloaded meanwhile
+//! let _busy = gpu.pin(gpu::Owner::Decisor); // while deciding: never unloaded meanwhile
 //! ```
 
 use crate::chat::error::ChatError;
@@ -30,10 +30,7 @@ pub(crate) const BUSY: &str = "Another chat is still answering with a different 
 
 /// Who puts a model on the card. Each has one slot: asking for another model replaces its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[allow(
-    dead_code,
-    reason = "R5.6, R5.7 and R7 load their models as these owners"
-)]
+#[allow(dead_code, reason = "R5.7 and R7 load their models as these owners")]
 pub(crate) enum Owner {
     /// The built-in chat model (`llama-server`, R5.2).
     Chat,
@@ -96,6 +93,9 @@ pub(crate) struct Request {
     /// How long after it is ready the model stays put unless pinned meanwhile: the time for the
     /// turn that asked for it to take its pin (see [`Request::reserved_for`]).
     pub reserve: std::time::Duration,
+    /// Asked for the processor by its owner, not for lack of room: never placed on the card and
+    /// never unloads another owner's model (see [`Request::on_processor`]).
+    pub processor: bool,
 }
 
 impl Request {
@@ -111,7 +111,16 @@ impl Request {
             vram_mb,
             unload: Arc::new(unload),
             reserve: std::time::Duration::ZERO,
+            processor: false,
         }
+    }
+
+    /// Runs on the processor whatever the card has free: the search models (report 05 §6.4),
+    /// registered so the manager knows every local model, without taking the card from anyone.
+    pub(crate) fn on_processor(mut self) -> Self {
+        self.processor = true;
+        self.vram_mb = 0;
+        self
     }
 
     /// Kept from other owners for `reserve` after it is ready, or until a pin takes over: a chat
@@ -254,6 +263,22 @@ fn plan(table: &Table, owner: Owner, model: &str, vram_mb: u64, card: Option<Vra
     }
 }
 
+/// A request for the processor: only the owner's own other model is replaced, and not while
+/// it is in use.
+fn on_processor(table: &Table, owner: Owner, model: &str) -> Plan {
+    let mut evict = Vec::new();
+    if table.holders.get(&owner).is_some_and(|h| h.model != model) {
+        if table.pinned(owner) {
+            return Plan::Busy;
+        }
+        evict.push(owner);
+    }
+    Plan::Load {
+        placement: Placement::Cpu,
+        evict,
+    }
+}
+
 /// The manager. One per app, in `LocalModels`; the tests make their own with a fake probe.
 pub(crate) struct GpuMemory {
     /// Held from the decision to the end of the load, so two loads never count the same free
@@ -318,19 +343,24 @@ impl GpuMemory {
         Fut: Future<Output = Result<T, ChatError>>,
     {
         let _one = self.order.lock().await;
-        let probe = self.probe.clone();
-        // `nvidia-smi` takes a moment: off the async threads.
-        let card = tokio::task::spawn_blocking(move || probe.read())
-            .await
-            .ok()
-            .flatten();
         let Request {
             owner,
             model,
             vram_mb,
             unload,
             reserve,
+            processor,
         } = request;
+        let probe = self.probe.clone();
+        // `nvidia-smi` takes a moment: off the async threads, and not read for the processor.
+        let card = if processor {
+            None
+        } else {
+            tokio::task::spawn_blocking(move || probe.read())
+                .await
+                .ok()
+                .flatten()
+        };
         // Decided, taken off the table and put on it in one go, so a turn's pin cannot slip in
         // between; the models leaving are stopped after, outside the lock.
         let (placement, gone, before) = {
@@ -340,12 +370,20 @@ impl GpuMemory {
                 .get(&owner)
                 .filter(|h| h.model == model)
                 .map(|h| (h.placement, h.since, h.notice));
-            let Plan::Load { placement, evict } = plan(&t, owner, &model, vram_mb, card) else {
+            let decided = if processor {
+                on_processor(&t, owner, &model)
+            } else {
+                plan(&t, owner, &model, vram_mb, card)
+            };
+            let Plan::Load { placement, evict } = decided else {
                 return Err(ChatError::Invalid(BUSY.into()));
             };
-            log::info!(
-                "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
-            );
+            // A search model asks at every search: said when it changes, not each time.
+            if !(processor && before.is_some()) {
+                log::info!(
+                    "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
+                );
+            }
             let gone: Vec<(Owner, Unload)> = evict
                 .iter()
                 .filter_map(|o| t.holders.remove(o).map(|h| (*o, h.unload)))
@@ -383,7 +421,7 @@ impl GpuMemory {
                 if let Some(h) = t.holders.get_mut(&owner) {
                     // Said once per move to the processor, not at every turn on it.
                     let moved = before.is_none_or(|(p, _, _)| p != Placement::Cpu);
-                    h.notice |= placed == Placement::Cpu && moved;
+                    h.notice |= placed == Placement::Cpu && moved && !processor;
                     h.placement = placed;
                     h.reserved_until =
                         (!reserve.is_zero()).then(|| std::time::Instant::now() + reserve);

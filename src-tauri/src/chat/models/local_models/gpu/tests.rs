@@ -462,3 +462,48 @@ async fn a_model_connected_for_a_turn_waits_for_its_pin() {
     assert_eq!(voice.unwrap(), Placement::Gpu);
     assert_eq!(card.unloaded(), [Owner::Chat]);
 }
+
+#[tokio::test]
+async fn search_models_on_the_processor_never_take_the_card() {
+    // No reading, where any card request would clear the card: still nothing moves.
+    let mut card = Card::new(RTX_500);
+    card.read = false;
+    let gpu = card.manager();
+    card.load(&gpu, Owner::Chat, "qwen3.5-4b", 3_500)
+        .await
+        .unwrap();
+    for (owner, model) in [
+        (Owner::Embedding, "harrier"),
+        (Owner::Reranker, "qwen3-reranker"),
+    ] {
+        let loaded = gpu
+            .load(card.request(owner, model, 650).on_processor(), |p| {
+                let card = card.clone();
+                async move { card.put(owner, 650, p) }
+            })
+            .await
+            .unwrap();
+        assert_eq!(loaded.placement, Placement::Cpu);
+        assert_eq!(gpu.placement(owner), Some((model.into(), Placement::Cpu)));
+    }
+    assert!(card.unloaded().is_empty(), "{:?}", card.unloaded());
+    assert_eq!(card.on_card(), [Owner::Chat]);
+    // Registered, so a chat model of any size may still take the whole card.
+    card.load(&gpu, Owner::Chat, "qwen3.5-9b", 3_700)
+        .await
+        .unwrap();
+    assert!(!card.unloaded().contains(&Owner::Embedding));
+    // A new search model replaces only its own owner's.
+    gpu.load(
+        card.request(Owner::Embedding, "minilm", 0).on_processor(),
+        |_| async { Ok(()) },
+    )
+    .await
+    .unwrap();
+    assert_eq!(card.unloaded(), [Owner::Chat, Owner::Embedding]);
+    assert!(gpu
+        .hold(Owner::Embedding, "minilm")
+        .unwrap()
+        .notice
+        .is_none());
+}

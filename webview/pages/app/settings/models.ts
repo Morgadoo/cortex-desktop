@@ -29,6 +29,7 @@ interface EmbeddingSettings {
 export async function embeddingCard(): Promise<HTMLElement> {
   let current = await invoke<EmbeddingSettings>('chat_embedding_settings');
   const PRESETS: [string, string, string][] = [
+    ['Built-in (Harrier, multilingual)', 'builtin', 'harrier-oss-v1-0.6b'],
     ['Built-in (MiniLM)', 'builtin', 'minilm-l6'],
     ['Ollama (this computer)', 'http://localhost:11434/v1', 'nomic-embed-text'],
     ['LM Studio (this computer)', 'http://localhost:1234/v1', 'text-embedding-nomic-embed-text-v1.5'],
@@ -62,6 +63,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
   const rerankModel = h('input', { class: 'input', value: current.rerankModel ?? '', placeholder: 'bge-reranker-v2-m3' });
   const rerankKey = h('input', { class: 'input', type: 'password', placeholder: current.hasRerankKey ? 'Saved in the keychain' : 'Not needed for local servers' });
   const RERANKERS: [string, string, string][] = [
+    ['Built-in (Qwen3 Reranker)', 'builtin', 'qwen3-reranker-0.6b'],
     ['llama.cpp (this computer)', 'http://localhost:8080/v1', 'bge-reranker-v2-m3'],
     ['Jina', 'https://api.jina.ai/v1', 'jina-reranker-v2-base-multilingual'],
     ['Cohere', 'https://api.cohere.com/v2', 'rerank-v3.5'],
@@ -333,7 +335,7 @@ export async function extractionCard(): Promise<HTMLElement> {
 export interface LocalModel {
   id: string;
   name: string;
-  kind: 'chat' | 'speech' | 'embedding';
+  kind: 'chat' | 'speech' | 'embedding' | 'reranker';
   sizeMb: number;
   note: string;
   installed: boolean;
@@ -379,7 +381,9 @@ export async function localModelsCard(): Promise<HTMLElement> {
                         ? `${m.name} is ready. Pick it in the model menu, under Built-in.`
                         : m.kind === 'embedding'
                           ? `${m.name} is ready. Choose Built-in under Semantic search.`
-                          : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
+                          : m.kind === 'reranker'
+                            ? `${m.name} is ready. Library and project searches now put the best passages first.`
+                            : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
                     ),
                   shown
                 );
@@ -409,7 +413,9 @@ export async function localModelsCard(): Promise<HTMLElement> {
       h('h4', {}, 'Speech-to-text (Whisper)'),
       list.filter((m) => m.kind === 'speech').map(row),
       h('h4', {}, 'Embeddings (semantic search)'),
-      list.filter((m) => m.kind === 'embedding').map(row)
+      list.filter((m) => m.kind === 'embedding').map(row),
+      h('h4', {}, 'Reranking (search order)'),
+      list.filter((m) => m.kind === 'reranker').map(row)
     );
   };
   void listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {

@@ -26,7 +26,8 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 2. ✅ Artefactos de teste dos agentes apagados da galeria do dono, com o acordo dele (6, 2026-12-16).
 3. ⏭️ Seguimentos da R4: a citação `[notebook: …]` da pesquisa ainda não é clicável; `read_chat` com intervalo de mensagens e caixa de pesquisa na página do projeto ficaram fora; a jornada `projects` não cobre acrescentar uma decisão (perfil sem chaveiro não escreve no cofre).
 4. ⏭️ Seguimentos da R5.2 (`llama-server-sidecar`): passo do pipeline de release que mete o `llama-server` fixado nos pacotes deb, rpm, macOS e Windows (até lá descarregam-no no primeiro uso); job object no Windows para não deixar o servidor órfão se a app for morta; os modelos por defeito da R5.1 entram no catálogo na R5.4.
-5. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
+5. ⏭️ Seguimentos da R5.6 (`embeddings-harrier-reranker`): o GGUF do harrier fixado é uma conversão da comunidade (`mradermacher`, Q8_0), a rever na R5.4; os servidores de pesquisa correm só no processador (`--device none`) e a R5.5 decide se algum vai para a placa e quando descarregar os que estão parados; harrier e o reranker correram na app com um `llama-server` real (descargas verificadas, pesquisa em português); com o computador carregado o reranker leva ~10 s para 3 passagens no processador, por isso o conjunto que reordena (k×4) pode precisar de ser mais pequeno; a ordenação de ferramentas por significado (`handlers/ranking.rs`) não usa a instrução de consulta do harrier.
+6. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 
 ## Feito
 
