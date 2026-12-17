@@ -11,10 +11,29 @@ pub(super) async fn independent_review(r: &Runner<'_>, prompt: &str) -> String {
     let reviewer = match reviewer_reference(r.config_dir, &r.request.model)
         .filter(|reference| r.gate.fallback_allowed(reference))
     {
-        Some(reference) => r.host.connect_model(&reference).await.ok(),
+        Some(reference) => r
+            .host
+            .connect_model(&reference)
+            .await
+            .ok()
+            .map(|m| (m, reference)),
         None => None,
     };
-    review_with(reviewer.as_ref().unwrap_or(r.model), prompt).await
+    let sent_to = reviewer
+        .as_ref()
+        .map_or(r.request.model.as_str(), |(_, reference)| {
+            reference.as_str()
+        });
+    crate::chat::connect::record_egress(
+        r.config_dir,
+        "review",
+        r.id,
+        Some(r.run),
+        sent_to,
+        &review_request(prompt),
+        Vec::new(),
+    );
+    review_with(reviewer.as_ref().map_or(r.model, |(m, _)| m), prompt).await
 }
 
 /// The Reviewer model from Settings, when one is set and it is not the chat's own model; else
@@ -28,15 +47,20 @@ pub(in crate::chat::turn::engine) fn reviewer_reference(
         .filter(|m| m != chat_model)
 }
 
+/// The review's request: only `prompt`, none of the chat.
+fn review_request(prompt: &str) -> rig_core::completion::CompletionRequest {
+    rig_core::completion::CompletionRequest::new(rig_core::completion::Message::user(
+        prompt.to_string(),
+    ))
+    .max_tokens(200u64)
+}
+
 /// One review: a fresh request holding only `prompt`, none of the chat, answered in one line.
 pub(in crate::chat::turn::engine) async fn review_with(
     model: &DynModel<Completion>,
     prompt: &str,
 ) -> String {
-    let review = rig_core::completion::CompletionRequest::new(rig_core::completion::Message::user(
-        prompt.to_string(),
-    ))
-    .max_tokens(200u64);
+    let review = review_request(prompt);
     match tokio::time::timeout(std::time::Duration::from_secs(60), model.call(review)).await {
         Ok(Ok(response)) if !response.text().trim().is_empty() => response
             .text()

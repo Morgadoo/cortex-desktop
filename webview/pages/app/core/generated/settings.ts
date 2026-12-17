@@ -39,6 +39,9 @@ export type SettingId =
   | "encrypt-data"
   | "classification-of-new-artifacts"
   | "apps-model-with-ligacoes"
+  | "activity-log"
+  | "activity-log-retention"
+  | "allowed-in-chats"
   | "always-allow-live-panels"
   | "storage-and-backups"
   | "new-chats-are-temporary"
@@ -63,7 +66,6 @@ export type SettingId =
   | "updates-and-diagnostics"
   | "update-channel"
   | "check-for-updates-at-start"
-  | "activity-log"
   | "reset"
   | "your-tools"
   | "hooks"
@@ -521,6 +523,43 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
+      id: "activity-log",
+      section: "privacy",
+      level: "advanced",
+      label: "Activity log",
+      keywords: "audit log export tool calls approvals history csv json lines cloud sent egress hash chain verify agent runs",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "activity-log-retention",
+      section: "privacy",
+      level: "advanced",
+      label: "Keep activity for",
+      keywords: "audit log retention days keep delete old entries forever year",
+      value: {
+        type: "choice",
+        options: [
+          "30",
+          "90",
+          "365",
+          "forever"
+        ],
+        default: "90"
+      }
+    },
+    {
+      id: "allowed-in-chats",
+      section: "privacy",
+      level: "advanced",
+      label: "Allowed in chats",
+      keywords: "always allow approve grant revoke permission tool chat without asking",
+      value: {
+        type: "group"
+      }
+    },
+    {
       id: "always-allow-live-panels",
       section: "privacy",
       level: "advanced",
@@ -780,16 +819,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       value: {
         type: "switch",
         default: true
-      }
-    },
-    {
-      id: "activity-log",
-      section: "updates",
-      level: "advanced",
-      label: "Activity log",
-      keywords: "audit log export tool calls approvals history csv",
-      value: {
-        type: "group"
       }
     },
     {

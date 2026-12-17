@@ -15,6 +15,7 @@ pub(super) enum Compaction {
 pub(super) async fn compact_if_needed(
     host: &dyn Host,
     model: &DynModel<Completion>,
+    reference: &str,
     conversation: &mut Conversation,
     window: u64,
     config_dir: &std::path::Path,
@@ -44,6 +45,15 @@ pub(super) async fn compact_if_needed(
         &transcript,
     );
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(1500u64);
+    crate::chat::connect::record_egress(
+        config_dir,
+        "compaction",
+        &id,
+        None,
+        reference,
+        &request,
+        Vec::new(),
+    );
     match tokio::time::timeout(std::time::Duration::from_secs(120), model.call(request)).await {
         Ok(Ok(response)) if !response.text().trim().is_empty() => {
             info!("compacted conversation {id} up to message {point}");

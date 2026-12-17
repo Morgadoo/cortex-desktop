@@ -53,6 +53,8 @@ pub trait Host: Send + Sync {
     ) -> ApprovalDecision {
         self.approve(tool, input, why.summary().as_deref()).await
     }
+    /// The agent the turn runs as, once it is known: its approvals name it in the activity log.
+    fn act_as(&self, _agent: Option<&str>) {}
     /// The turn starts (`Some`) or stops (`None`) waiting for the user, for its code task's
     /// status ("Precisa de ti"). [`Host::approve`] calls it around every approval card.
     fn waiting(&self, _why: Option<crate::chat::code::Waiting>) {}
@@ -76,11 +78,17 @@ pub struct TauriHost {
     /// The conversation whose turn this host runs, when it runs one: its approvals and events
     /// move its code task's status (`task_slots`).
     turn: Option<String>,
+    /// The agent the turn runs as ([`Host::act_as`]), for its approvals' entries.
+    agent: std::sync::Mutex<Option<String>>,
 }
 
 impl TauriHost {
     pub fn new(app: AppHandle) -> Self {
-        Self { app, turn: None }
+        Self {
+            app,
+            turn: None,
+            agent: Default::default(),
+        }
     }
 
     /// A host whose approval cards and status belong to `scope`: a chat, for an MCP server's
@@ -89,6 +97,7 @@ impl TauriHost {
         Self {
             app,
             turn: Some(scope.to_string()),
+            agent: Default::default(),
         }
     }
 
@@ -97,6 +106,7 @@ impl TauriHost {
         Self {
             app,
             turn: Some(request.conversation_id.clone()),
+            agent: Default::default(),
         }
     }
 }
@@ -146,16 +156,24 @@ impl Host for TauriHost {
     ) -> ApprovalDecision {
         // The card names its chat; the task waiting is told here, for its status.
         self.waiting(Some(crate::chat::code::Waiting::Approval));
+        let mut why = why.clone();
+        if why.agent.is_none() {
+            why.agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        }
         let decision = crate::chat::approval::request_approval_why(
             &self.app,
             tool,
             input,
-            why,
+            &why,
             self.turn.as_deref(),
         )
         .await;
         self.waiting(None);
         decision
+    }
+
+    fn act_as(&self, agent: Option<&str>) {
+        *self.agent.lock().unwrap_or_else(|e| e.into_inner()) = agent.map(str::to_string);
     }
 
     fn waiting(&self, why: Option<crate::chat::code::Waiting>) {

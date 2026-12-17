@@ -27,6 +27,8 @@ pub(crate) struct Why {
     pub always: Option<&'static str>,
     pub decisor: Option<RiskLevel>,
     pub untrusted: Option<ApprovalReason>,
+    /// The agent the chat runs as, by name, for the activity log.
+    pub agent: Option<String>,
 }
 
 impl Why {
@@ -106,37 +108,134 @@ pub(crate) async fn request_approval_why(
             "untrusted": untrusted,
         }),
     );
-    let decision = match tokio::time::timeout(APPROVAL_WAIT, rx).await {
-        Ok(Ok(decision)) => decision,
+    let asked = std::time::Instant::now();
+    let (decision, timed_out) = match tokio::time::timeout(APPROVAL_WAIT, rx).await {
+        Ok(Ok(decision)) => (decision, false),
+        // No answer in time (or the card went away): the call does not run, and nobody refused.
         _ => {
             approvals.cancel(&request_id);
             let _ = app.emit(
                 "tool:approval_resolved",
                 json!({ "request_id": request_id, "approved": false }),
             );
-            ApprovalDecision::Deny
+            (ApprovalDecision::Deny, true)
         }
     };
     if let Ok(dir) = crate::settings::get_config_dir(app) {
         crate::chat::audit::record(
             &dir,
-            crate::chat::audit::Entry {
-                at: chrono::Utc::now(),
-                kind: "approval".into(),
-                conversation: conversation.unwrap_or_default().to_string(),
-                agent: None,
-                tool: tool.name.clone(),
-                arguments: crate::chat::audit::short(&input.to_string()),
-                outcome: match decision {
-                    ApprovalDecision::Deny => "denied",
-                    ApprovalDecision::Once => "approved",
-                    ApprovalDecision::Always => "approved always",
-                }
-                .into(),
-                detail: why.summary().unwrap_or_default(),
-                millis: 0,
-            },
+            decided(
+                tool,
+                input,
+                why,
+                conversation,
+                decision,
+                timed_out,
+                asked.elapsed(),
+            ),
         );
     }
     decision
+}
+
+/// The activity log's entry for a card's answer: who decided (the person, or the clock), what,
+/// for which agent, and how long it waited. The arguments are masked with the call's vault
+/// secrets here; the log masks anything shaped like a key.
+pub(crate) fn decided(
+    tool: &ChatTool,
+    input: &Value,
+    why: &Why,
+    conversation: Option<&str>,
+    decision: ApprovalDecision,
+    timed_out: bool,
+    waited: Duration,
+) -> crate::chat::audit::Entry {
+    use crate::chat::audit::{Decider, Entry, Kind, Outcome};
+    let outcome = match decision {
+        _ if timed_out => Outcome::TimedOut,
+        ApprovalDecision::Deny => Outcome::Denied,
+        ApprovalDecision::Once => Outcome::Approved,
+        ApprovalDecision::Always => Outcome::ApprovedAlways,
+    };
+    Entry {
+        agent: why.agent.clone(),
+        arguments: crate::chat::vault::mask(&input.to_string(), &crate::chat::vault::current()),
+        detail: why.summary().unwrap_or_default(),
+        decider: Some(if timed_out {
+            Decider::Timeout
+        } else {
+            Decider::User
+        }),
+        millis: waited.as_millis() as u64,
+        ..Entry::new(
+            Kind::Approval,
+            outcome,
+            conversation.unwrap_or_default(),
+            &tool.name,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat::audit::{Decider, Kind, Outcome};
+
+    fn tool() -> ChatTool {
+        ChatTool {
+            name: "mail__send".into(),
+            description: String::new(),
+            parameters: Value::Null,
+            connector_id: Some("mail".into()),
+            tool_name: "send".into(),
+            read_only: false,
+        }
+    }
+
+    #[test]
+    fn a_timeout_is_recorded_as_timed_out_never_as_denied() {
+        let why = Why {
+            agent: Some("Researcher".into()),
+            ..Why::default()
+        };
+        let input = json!({ "to": "a@b.c" });
+        let e = decided(
+            &tool(),
+            &input,
+            &why,
+            Some("c1"),
+            ApprovalDecision::Deny,
+            true,
+            APPROVAL_WAIT,
+        );
+        assert_eq!(e.kind, Kind::Approval);
+        assert_eq!(e.outcome, Outcome::TimedOut);
+        assert_eq!(e.decider, Some(Decider::Timeout));
+        assert_eq!(e.agent.as_deref(), Some("Researcher"));
+        assert_eq!(e.conversation, "c1");
+
+        let e = decided(
+            &tool(),
+            &input,
+            &why,
+            Some("c1"),
+            ApprovalDecision::Deny,
+            false,
+            Duration::from_secs(3),
+        );
+        assert_eq!(
+            (e.outcome, e.decider),
+            (Outcome::Denied, Some(Decider::User))
+        );
+        let e = decided(
+            &tool(),
+            &input,
+            &why,
+            None,
+            ApprovalDecision::Always,
+            false,
+            Duration::ZERO,
+        );
+        assert_eq!(e.outcome, Outcome::ApprovedAlways);
+    }
 }

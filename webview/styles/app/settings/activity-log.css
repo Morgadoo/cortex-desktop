@@ -1,0 +1,23 @@
+/* ------------------------------------------------------------------ activity log (R6.11) */
+
+.activity-chain { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; font-size: var(--fs-sm); }
+.activity-chain.ok { color: var(--success); }
+.activity-chain.bad { color: var(--danger); font-weight: var(--fw-semibold); }
+.activity-dialog { display: flex; flex-direction: column; gap: var(--space-3); }
+.activity-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.activity-filters .input { flex: 1 1 160px; min-width: 0; }
+.activity-list { display: flex; flex-direction: column; max-height: 60vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.activity-list > .muted { padding: var(--space-4); }
+.activity-row { display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
+.activity-row:last-child { border-bottom: 0; }
+.activity-icon { flex: none; padding-top: 2px; color: var(--text-muted); }
+.activity-row.kind-egress .activity-icon { color: var(--warning); }
+.activity-row.kind-cleared .activity-icon, .activity-row.kind-retention .activity-icon { color: var(--danger); }
+.activity-main { min-width: 0; }
+.activity-head { display: flex; align-items: baseline; gap: var(--space-2); }
+.activity-outcome { font-size: var(--fs-xs); color: var(--text-muted); }
+.activity-outcome.outcome-error, .activity-outcome.outcome-failed, .activity-outcome.outcome-denied, .activity-outcome.outcome-timed_out { color: var(--danger); }
+.activity-what, .activity-detail { overflow-wrap: anywhere; }
+.activity-what { font-family: var(--font-mono); }
+.activity-meta { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.activity-grant-line { display: block; }

@@ -40,6 +40,7 @@ chat/follow-ups-queue.css
 settings/semantic-search-presets.css
 voice/voice-conversation.css
 settings/local-api.css
+settings/activity-log.css
 pages/scheduled-calendar.css
 ui/hidden-attribute-always.css
 chat/math-code-actions.css

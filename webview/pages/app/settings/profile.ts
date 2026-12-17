@@ -1,7 +1,7 @@
-/** Settings cards about the user and their data: profile, data, storage, sync, encryption, imports and the activity log. */
+/** Settings cards about the user and their data: profile, data, storage, sync, encryption and imports. */
 import { row } from './row';
 import { switchInput } from '../ui/ui';
-import { call, invoke, reported, shown } from '../core/call';
+import { call, invoke, reported } from '../core/call';
 import { api } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -15,6 +15,7 @@ import { sharedLinksCard } from '../canvas/share';
 import type { Cards } from './card';
 import { codeLinkCard } from './code-link';
 import { plural } from '../core/plural';
+import { openActivityLog } from './activity-log';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
@@ -124,52 +125,6 @@ export function importCodingSessions() {
       h('div', { class: 'dialog-actions' }, button({ variant: 'secondary', label: 'Cancel', onClick: close }), go)
     );
   });
-}
-
-/** The activity log (OpenBot's audit log): every tool call and approval, exported on demand. */
-export function activityLogCard(): HTMLElement {
-  const summary = h('p', { class: 'muted' }, 'Loading…');
-  const range = h('select', { class: 'input', 'aria-label': 'Period' }, h('option', { value: '30' }, 'Last 30 days'), h('option', { value: '7' }, 'Last 7 days'), h('option', { value: '0' }, 'Everything kept'));
-  const load = () =>
-    void invoke<{ count: number; since: string | null; approvals: number; denied: number; errors: number }>('chat_audit_summary')
-      .then((s) => {
-        summary.textContent = s.count
-          ? `${s.count} entries since ${new Date(s.since!).toLocaleDateString()}: ${s.count - s.approvals} tool calls (${s.errors} failed) and ${s.approvals} approval decisions (${s.denied} declined).`
-          : 'Nothing yet. Tool calls and approvals are recorded here as they happen.';
-      })
-      .catch((e) => (summary.textContent = String(e)));
-  const exportAs = (format: 'csv' | 'json') => async () => {
-    await call<boolean>('chat_export_audit', { format, days: Number(range.value) || null }).then((ok) => {
-      if (ok) toast('Activity log saved.');
-    }, shown);
-  };
-  const clearBtn = button({
-    variant: 'secondary',
-    label: 'Clear',
-    onClick: async () => {
-      if (!(await confirmDialog('Clear the activity log?', 'Every recorded tool call, approval and page read is removed from this computer.', 'Clear'))) return;
-      await call('chat_clear_audit').catch(shown);
-      load();
-    },
-  });
-  load();
-  return card(
-    h('h3', {}, 'Activity log'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Every tool the assistant used and every approval you gave or declined: when, in which chat, for which agent, and how it ended. Kept on this computer for a year, encrypted when encryption is on; secrets from the vault are masked.'
-    ),
-    summary,
-    h(
-      'div',
-      { class: 'card-actions' },
-      range,
-      button({ variant: 'secondary', icon: 'download', label: 'Export CSV', onClick: exportAs('csv') }),
-      button({ variant: 'secondary', icon: 'download', label: 'Export JSON', onClick: exportAs('json') }),
-      clearBtn
-    )
-  );
 }
 
 /** Storage, backups, anything damaged, and the conversations deleted in the last 30 days. */
@@ -351,7 +306,9 @@ function yourDataCard(): HTMLElement {
             // Already shown.
           }
         },
-      })
+      }),
+      // What the assistant did, for everyone: the log itself is an advanced setting (R6.11).
+      button({ variant: 'secondary', icon: 'list', label: 'Activity log', title: 'What the assistant did: tools, approvals, models and what was sent to the cloud', onClick: () => void openActivityLog() })
     )
   );
 }
@@ -365,7 +322,6 @@ export const profileCards = {
   'encrypt-data': encryptionCard,
   'sync-between-devices': syncCard,
   'shared-links': sharedLinksCard,
-  'activity-log': activityLogCard,
   // Claude Code and Codex sessions as Code chats: the action is on the Code home now.
   'import-coding-sessions': (ctx) => codeLinkCard(ctx, 'Import coding sessions', null),
   'i-m-a-programmer': programmerRow,

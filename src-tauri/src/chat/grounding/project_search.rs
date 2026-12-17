@@ -210,7 +210,12 @@ fn notebook_docs(config_dir: &Path, project: &Project, gate: &Gate) -> Vec<Doc> 
     };
     let envelope = &head.envelope;
     if gate
-        .pass(&envelope.title, envelope.classification, ())
+        .pass_artifact(
+            &envelope.id.to_string(),
+            &envelope.title,
+            envelope.classification,
+            (),
+        )
         .is_none()
     {
         return Vec::new();
@@ -565,7 +570,13 @@ async fn search_via(
     docs.extend(notes);
     // The decision log is an artifact too, with its own classification (R5.10).
     let decided = match stored::pick(store.list(), &project.id) {
-        Some(e) if gate.pass(&e.title, e.classification, ()).is_none() => Vec::new(),
+        Some(e)
+            if gate
+                .pass_artifact(&e.id.to_string(), &e.title, e.classification, ())
+                .is_none() =>
+        {
+            Vec::new()
+        }
         _ => decision_docs(&log),
     };
     let first = docs.len();

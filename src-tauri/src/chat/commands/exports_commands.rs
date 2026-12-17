@@ -3,7 +3,9 @@
 use super::*;
 use crate::chat::error::ChatError;
 
-/// Saves the activity log (the last `days`, or all) as CSV or JSON where the user chooses.
+/// Saves the activity log (the last `days`, or all) where the user chooses: as JSON Lines
+/// (`jsonl`: the chain's head first, then each entry as stored, so the hashes can be checked) or
+/// CSV for a spreadsheet.
 #[tauri::command]
 pub async fn chat_export_audit(
     app: AppHandle,
@@ -14,14 +16,12 @@ pub async fn chat_export_audit(
     let since = days
         .filter(|d| *d > 0)
         .map(|d| chrono::Utc::now() - chrono::Duration::days(d));
-    let entries = crate::chat::audit::entries(&config_dir(&app)?, since);
-    let (text, ext) = if format == "json" {
-        (
-            serde_json::to_string_pretty(&entries).map_err(|e| e.to_string())?,
-            "json",
-        )
-    } else {
+    let dir = config_dir(&app)?;
+    let (text, ext) = if format == "csv" {
+        let entries = crate::chat::audit::entries(&dir, since);
         (crate::chat::audit::to_csv(&entries), "csv")
+    } else {
+        (crate::chat::audit::to_jsonl(&dir, since), "jsonl")
     };
     let Some(target) =
         crate::support::dialogs::save_file(app.dialog().file().set_file_name(format!(

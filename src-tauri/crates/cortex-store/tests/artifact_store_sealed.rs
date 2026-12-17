@@ -96,6 +96,15 @@ fn the_store_is_sealed_by_default_and_whatever_the_switch_says() {
     let other = config.join("chat/knowledge.json");
     at_rest::write(&other, "plain notes").unwrap();
     assert_eq!(std::fs::read_to_string(&other).unwrap(), "plain notes");
+    // The activity log is sealed too, with the switch off (R6.11).
+    let audit = config.join("chat/audit/seg-00000001.jsonl");
+    std::fs::create_dir_all(audit.parent().unwrap()).unwrap();
+    at_rest::write(&audit, "the merger tool call").unwrap();
+    assert!(std::fs::read(&audit).unwrap().starts_with(at_rest::MAGIC));
+    assert_eq!(
+        at_rest::read_to_string(&audit).unwrap(),
+        "the merger tool call"
+    );
 
     // With the key, everything reads back, also after reopening the store.
     let store = ArtifactStore::open(store.root().to_path_buf(), StoreKind::Sealed);
@@ -119,6 +128,10 @@ fn the_store_is_sealed_by_default_and_whatever_the_switch_says() {
     at_rest::disable_files(config).unwrap();
     at_rest::hold(config, key);
     assert_eq!(std::fs::read_to_string(&other).unwrap(), "plain notes");
+    assert!(
+        std::fs::read(&audit).unwrap().starts_with(at_rest::MAGIC),
+        "turning the switch off keeps the activity log sealed"
+    );
     assert_sealed(&store, 6);
     assert_eq!(store.load(&created.id).unwrap().versions.len(), 2);
 
@@ -144,6 +157,12 @@ fn the_store_is_sealed_by_default_and_whatever_the_switch_says() {
         })
         .unwrap_err();
     assert!(err.is_locked(), "{err}");
+    let log = locked_dir.path().join("chat/audit/head.json");
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    assert!(
+        at_rest::write(&log, "{}").is_err(),
+        "without the key nothing reaches the activity log in the clear"
+    );
 
     // A plain store (a folder chosen for a Projeto, R4.6) is never sealed.
     let chosen = config.join("chat/artifact-store-plain-choice");

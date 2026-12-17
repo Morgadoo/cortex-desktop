@@ -54,6 +54,7 @@ impl TurnSteps<'_> {
             request,
             conversation,
             model,
+            model_ref,
             fallback,
             redactions,
             compaction_failed,
@@ -86,9 +87,16 @@ impl TurnSteps<'_> {
             });
         }
         if !*compaction_failed {
-            *compaction_failed =
-                compact_if_needed(host.as_ref(), model, conversation, window, config_dir).await
-                    == Compaction::Failed;
+            *compaction_failed = compact_if_needed(
+                host.as_ref(),
+                model,
+                model_ref,
+                conversation,
+                window,
+                config_dir,
+            )
+            .await
+                == Compaction::Failed;
         }
         let mut carried =
             context::request_messages(&conversation.messages, conversation.summary.as_ref());
@@ -180,10 +188,10 @@ impl Steps for TurnSteps<'_> {
             filter,
             run,
             calls: pending,
+            gate,
             ..
         } = self;
-        let (host, id, run) = (*host, *id, *run);
-        let (window, filter) = (*window, *filter);
+        let (host, id, run, window, filter) = (*host, *id, *run, *window, *filter);
         let config_dir = config_dir.as_path();
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff, as long as nothing reached the user yet.
@@ -193,6 +201,7 @@ impl Steps for TurnSteps<'_> {
         let mut thought_ms: Option<u32>;
         let response = loop {
             attempt += 1;
+            sent_out(config_dir, id, run, model_ref, &call, gate);
             let mut stream = model.stream(call.clone()).map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
@@ -538,6 +547,26 @@ async fn restore_point(config_dir: &std::path::Path, conversation: &Conversation
     }
 }
 
+/// What leaves for a model elsewhere, recorded before each attempt (R6.11).
+fn sent_out(
+    config_dir: &std::path::Path,
+    id: &str,
+    run: &str,
+    model_ref: &str,
+    call: &rig_core::completion::CompletionRequest,
+    gate: &Gate,
+) {
+    crate::chat::connect::record_egress(
+        config_dir,
+        "turn",
+        id,
+        Some(run),
+        model_ref,
+        call,
+        gate.sent(),
+    );
+}
+
 fn waits_on_user(
     call: &ToolCall,
     host: &Arc<dyn Host>,
@@ -549,7 +578,9 @@ fn waits_on_user(
     let name = call.function.name.as_str();
     name == ASK_USER
         || (agent.is_some_and(|a| agents::asks_first(a, name))
-            && !host.chat_state().session_allowed(id, name))
+            && !host
+                .config_dir()
+                .is_ok_and(|dir| crate::chat::grants::allowed(&dir, id, name)))
         || offered.iter().find(|t| t.name == name).is_some_and(|tool| {
             tool.connector_id.is_some()
                 && tools::needs_approval(

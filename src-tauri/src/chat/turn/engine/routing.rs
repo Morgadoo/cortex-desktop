@@ -230,7 +230,14 @@ pub(super) async fn auto_route(
     let mut cloud: Option<Arc<dyn crate::chat::decisor::cloud::CloudModel>> = None;
     if let Some(reference) = routing::cloud_reference(&dir, &state) {
         match host.connect_model(&reference).await {
-            Ok(model) => cloud = Some(Arc::new(model)),
+            Ok(model) => {
+                cloud = Some(Arc::new(crate::chat::decisor::cloud::Recorded {
+                    model,
+                    reference,
+                    config_dir: dir.clone(),
+                    conversation: request.conversation_id.clone(),
+                }))
+            }
             Err(e) => debug!("no cloud tier for the Decisor: {e}"),
         }
     }
@@ -411,4 +418,41 @@ pub(super) async fn classification_route_on(
     }
     // The turn's gate leaves the rest out, and the turn says so in a notice of its own.
     Ok(request)
+}
+
+/// The turn's route in the activity log (R6.11): the model, on this computer or not, the
+/// profile, the Decisor's reason and its decision id, and the agent the chat runs as, which the
+/// host also gives the turn's approvals.
+pub(super) fn record_route(
+    host: &dyn Host,
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    run: &str,
+    conversation: &Conversation,
+) {
+    use crate::chat::artifact_gate::{reader_of, Reader};
+    let agent = conversation
+        .agent_id
+        .as_deref()
+        .and_then(|a| crate::chat::agents::find(config_dir, a))
+        .map(|a| a.name);
+    host.act_as(agent.as_deref());
+    use crate::chat::audit::{Entry, Kind, ModelUse, Outcome};
+    let mut model = ModelUse::of(&request.model, reader_of(&request.model) == Reader::Here);
+    if let Some(route) = &request.route {
+        model.profile = Some(route.profile.clone());
+        model.reason = serde_json::to_value(route.reason)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string));
+        model.decision = route.decision.clone();
+    }
+    crate::chat::audit::record(
+        config_dir,
+        Entry {
+            agent,
+            model: Some(model),
+            run: Some(run.to_string()),
+            ..Entry::new(Kind::Route, Outcome::Ok, &request.conversation_id, "")
+        },
+    );
 }

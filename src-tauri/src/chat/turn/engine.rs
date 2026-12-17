@@ -319,6 +319,7 @@ async fn traced_turn(
     let id = request.conversation_id.as_str();
     let (mut conversation, named) = prepare_conversation(host, request, &config_dir).await?;
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
+    routing::record_route(host.as_ref(), &config_dir, request, run, &conversation);
 
     // Some "models" are not models: an ACP agent, or a coding agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
@@ -797,6 +798,8 @@ pub use tool_output::*;
 mod turn_parts;
 use turn_parts::*;
 
+#[cfg(test)]
+mod audit_tests;
 #[cfg(test)]
 mod classification_tests;
 #[cfg(test)]

@@ -1,0 +1,158 @@
+//! "Always allow" in a chat: the tools the person let run without asking in one conversation,
+//! kept until revoked (`chat/grants.json`), listed in Settings → Privacy, and recorded in the
+//! activity log when granted and revoked (R6.11).
+//!
+//! A grant answers the card that asked; it never silences what asks in every mode (destructive
+//! calls, the app's own data, sending and paying): the callers check those first.
+
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::chat::audit::{Entry, Kind, Outcome};
+use crate::support::error::StoreError;
+
+/// One grant.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Grant {
+    pub id: String,
+    pub conversation: String,
+    pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    pub at: DateTime<Utc>,
+}
+
+fn path(config_dir: &Path) -> PathBuf {
+    crate::chat::store::chat_dir(config_dir).join("grants.json")
+}
+
+/// Every grant, oldest first.
+pub(crate) fn list(config_dir: &Path) -> Vec<Grant> {
+    crate::chat::at_rest::read_to_string(path(config_dir))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn save(config_dir: &Path, grants: &[Grant]) -> Result<(), StoreError> {
+    let path = path(config_dir);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| StoreError::write(parent, e))?;
+    }
+    let text = serde_json::to_string_pretty(grants).map_err(|source| StoreError::Encode {
+        path: path.clone(),
+        source,
+    })?;
+    crate::chat::at_rest::write(&path, text).map_err(|e| StoreError::write(&path, e))
+}
+
+/// Whether `tool` is always allowed in `conversation`.
+pub(crate) fn allowed(config_dir: &Path, conversation: &str, tool: &str) -> bool {
+    list(config_dir)
+        .iter()
+        .any(|g| g.conversation == conversation && g.tool == tool)
+}
+
+/// Lets `tool` run without asking in `conversation` until revoked, and records it.
+pub(crate) fn grant(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>) {
+    let _one_writer = cortex_store::file_lock::hold(&path(config_dir));
+    let mut grants = list(config_dir);
+    if grants
+        .iter()
+        .any(|g| g.conversation == conversation && g.tool == tool)
+    {
+        return;
+    }
+    grants.push(Grant {
+        id: uuid::Uuid::new_v4().to_string(),
+        conversation: conversation.to_string(),
+        tool: tool.to_string(),
+        agent: agent.map(str::to_string),
+        at: Utc::now(),
+    });
+    if let Err(e) = save(config_dir, &grants) {
+        log::warn!("could not keep an \"Always allow\": {e}");
+        return;
+    }
+    crate::chat::audit::record(
+        config_dir,
+        Entry {
+            agent: agent.map(str::to_string),
+            ..Entry::new(Kind::Grant, Outcome::Granted, conversation, tool)
+        },
+    );
+}
+
+/// Takes grant `id` back and records it; the grants left.
+pub(crate) fn revoke(config_dir: &Path, id: &str) -> Result<Vec<Grant>, StoreError> {
+    let _one_writer = cortex_store::file_lock::hold(&path(config_dir));
+    let mut grants = list(config_dir);
+    let Some(i) = grants.iter().position(|g| g.id == id) else {
+        return Ok(grants);
+    };
+    let gone = grants.remove(i);
+    save(config_dir, &grants)?;
+    crate::chat::audit::record(
+        config_dir,
+        Entry {
+            agent: gone.agent.clone(),
+            ..Entry::new(
+                Kind::Revoke,
+                Outcome::Revoked,
+                &gone.conversation,
+                &gone.tool,
+            )
+        },
+    );
+    Ok(grants)
+}
+
+/// Drops the grants whose conversation is gone for good (no revoke entry: nothing can use them).
+pub(crate) fn forget_missing(config_dir: &Path, exists: impl Fn(&str) -> bool) -> Vec<Grant> {
+    let _one_writer = cortex_store::file_lock::hold(&path(config_dir));
+    let grants = list(config_dir);
+    let kept: Vec<Grant> = grants
+        .iter()
+        .filter(|g| exists(&g.conversation))
+        .cloned()
+        .collect();
+    if kept.len() != grants.len() {
+        if let Err(e) = save(config_dir, &kept) {
+            log::warn!("could not tidy the \"Always allow\" list: {e}");
+        }
+    }
+    kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grants_are_kept_listed_and_revoked() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!allowed(dir.path(), "c1", "send_email"));
+        grant(dir.path(), "c1", "send_email", Some("Mailer"));
+        grant(dir.path(), "c1", "send_email", Some("Mailer"));
+        // Kept on disk: a new read (as after a restart) still has it.
+        assert!(allowed(dir.path(), "c1", "send_email"));
+        assert!(!allowed(dir.path(), "c2", "send_email"), "one chat only");
+        let listed = list(dir.path());
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].agent.as_deref(), Some("Mailer"));
+
+        assert!(revoke(dir.path(), &listed[0].id).unwrap().is_empty());
+        assert!(!allowed(dir.path(), "c1", "send_email"));
+        let kinds: Vec<Kind> = crate::chat::audit::entries(dir.path(), None)
+            .iter()
+            .map(|e| e.kind)
+            .collect();
+        assert_eq!(kinds, [Kind::Grant, Kind::Revoke]);
+
+        grant(dir.path(), "gone", "x", None);
+        assert!(forget_missing(dir.path(), |c| c != "gone").is_empty());
+    }
+}

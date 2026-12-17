@@ -204,20 +204,26 @@ pub(super) fn call_at(
         // A call from another tool does not pass the chat's own record: it is logged here, so the
         // activity log shows every tool that ran.
         if depth > 0 {
+            use crate::chat::audit::{Entry, Kind, Outcome};
+            let ended = if result.is_ok() {
+                Outcome::Ok
+            } else {
+                Outcome::Error
+            };
             crate::chat::audit::record(
                 &config_dir,
-                crate::chat::audit::Entry {
-                    at: Utc::now(),
-                    kind: "tool".into(),
-                    conversation: String::new(),
-                    agent: None,
-                    tool: format!("{CONNECTOR}__{name} (called by a tool)"),
-                    arguments: crate::chat::audit::short(&args.to_string()),
-                    outcome: if result.is_ok() { "ok" } else { "error" }.into(),
-                    detail: crate::chat::audit::short(match &result {
-                        Ok(text) | Err(text) => text,
-                    }),
+                Entry {
+                    arguments: crate::chat::vault::mask(&args.to_string(), &shown),
+                    detail: match &result {
+                        Ok(text) | Err(text) => text.clone(),
+                    },
                     millis: started.elapsed().as_millis() as u64,
+                    ..Entry::new(
+                        Kind::Tool,
+                        ended,
+                        "",
+                        &format!("{CONNECTOR}__{name} (called by a tool)"),
+                    )
                 },
             );
         }
