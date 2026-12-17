@@ -12,3 +12,19 @@
 .agent-screen-head { display: flex; align-items: center; gap: var(--space-2); }
 .agent-screen-frame { aspect-ratio: 16 / 10; width: 100%; background: var(--bg-active); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
 .agent-screen-note { margin: 0; font-size: var(--fs-sm); }
+/* Who holds the machine (R6.6): the control bar, the marks of the agent's clicks and the review countdown over the screen. */
+.agent-control { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); font-size: var(--fs-sm); }
+.agent-control[hidden] { display: none; }
+.agent-control[data-control="person"] { border-color: var(--accent); background: var(--accent-soft); }
+.agent-control[data-control="paused"] { border-color: var(--warning); }
+.agent-control-state { flex: 1 1 auto; }
+.agent-control-actions { display: flex; gap: var(--space-2); }
+.agent-screen-stage { position: relative; }
+.agent-screen-layer { position: absolute; inset: 0; pointer-events: none; }
+.agent-mark { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid var(--accent); border-radius: var(--radius-pill); box-shadow: var(--shadow-sm); animation: agent-mark-in var(--dur) var(--ease); }
+.agent-mark-target { width: 40px; height: 40px; margin: -20px 0 0 -20px; border-color: var(--danger); }
+.agent-countdown { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow); pointer-events: auto; }
+@keyframes agent-mark-in { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .agent-mark { animation: none; } }
+/* The countdown when the agent's screen is not shown (pages/machine-control.ts). */
+.machine-countdown-bar { position: fixed; left: 50%; bottom: var(--space-6); transform: translateX(-50%); z-index: 61; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow); font-size: var(--fs-sm); }

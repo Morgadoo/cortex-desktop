@@ -3763,5 +3763,18 @@
  "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.": "No enviado: Privado está activado y este modelo no está en este ordenador. Usa el modelo local, o desactiva Privado.",
  "Use the local model": "Usar el modelo local",
  "Turn off Private": "Desactivar Privado",
- "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "Privado está activado y este modelo no está en este ordenador. Usa el modelo local, o desactiva Privado."
+ "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "Privado está activado y este modelo no está en este ordenador. Usa el modelo local, o desactiva Privado.",
+ "Control of the machine": "Control de la máquina",
+ "Give back": "Devolver",
+ "Take control": "Tomar el control",
+ "In an agent’s machine, a send, a submit or a payment waits this long with Cancel, and its target is marked on the screen.": "En la máquina de un agente, un envío o un pago espera este tiempo con Cancelar, y su objetivo se marca en la pantalla.",
+ "Pause before irreversible actions": "Pausa antes de acciones irreversibles",
+ "The agent has the machine.": "El agente tiene el control de la máquina.",
+ "The agent is paused.": "El agente está en pausa.",
+ "You have the machine. The agent waits.": "Tienes el control de la máquina. El agente espera.",
+ "Your keys and clicks reach the machine.": "Tus teclas y clics llegan a la máquina.",
+ "Irreversible action in {0} second": "{0, plural, one {Acción irreversible en # segundo} many {Acción irreversible en # segundos} other {Acción irreversible en # segundos}}",
+ "Irreversible action in {0} seconds": "{0, plural, one {Acción irreversible en # segundo} many {Acción irreversible en # segundos} other {Acción irreversible en # segundos}}",
+ "Paused {0} agent.": "{0, plural, one {# agente en pausa.} many {# agentes en pausa.} other {# agentes en pausa.}}",
+ "Paused {0} agents.": "{0, plural, one {# agente en pausa.} many {# agentes en pausa.} other {# agentes en pausa.}}"
 }

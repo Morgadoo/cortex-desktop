@@ -3763,5 +3763,18 @@
  "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.": "لم تُرسل: الوضع الخاص مفعّل وهذا النموذج ليس على هذا الحاسوب. استخدم النموذج المحلي، أو أوقف الوضع الخاص.",
  "Use the local model": "استخدام النموذج المحلي",
  "Turn off Private": "إيقاف الوضع الخاص",
- "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "الوضع الخاص مفعّل وهذا النموذج ليس على هذا الحاسوب. استخدم النموذج المحلي، أو أوقف الوضع الخاص."
+ "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "الوضع الخاص مفعّل وهذا النموذج ليس على هذا الحاسوب. استخدم النموذج المحلي، أو أوقف الوضع الخاص.",
+ "Control of the machine": "التحكم في الجهاز",
+ "Give back": "إعادة التحكم",
+ "Take control": "تولَّ التحكم",
+ "In an agent’s machine, a send, a submit or a payment waits this long with Cancel, and its target is marked on the screen.": "في جهاز الوكيل، ينتظر الإرسال أو التقديم أو الدفع هذه المدة مع زر الإلغاء، ويُعلَّم هدفه على الشاشة.",
+ "Pause before irreversible actions": "توقف قبل الإجراءات التي لا رجعة فيها",
+ "The agent has the machine.": "الوكيل يتحكم في الجهاز.",
+ "The agent is paused.": "الوكيل متوقف مؤقتًا.",
+ "You have the machine. The agent waits.": "أنت تتحكم في الجهاز. الوكيل ينتظر.",
+ "Your keys and clicks reach the machine.": "تصل ضغطاتك ونقراتك إلى الجهاز.",
+ "Irreversible action in {0} second": "{0, plural, zero {إجراء لا رجعة فيه الآن} one {إجراء لا رجعة فيه خلال ثانية واحدة} two {إجراء لا رجعة فيه خلال ثانيتين} few {إجراء لا رجعة فيه خلال # ثوانٍ} many {إجراء لا رجعة فيه خلال # ثانية} other {إجراء لا رجعة فيه خلال # ثانية}}",
+ "Irreversible action in {0} seconds": "{0, plural, zero {إجراء لا رجعة فيه الآن} one {إجراء لا رجعة فيه خلال ثانية واحدة} two {إجراء لا رجعة فيه خلال ثانيتين} few {إجراء لا رجعة فيه خلال # ثوانٍ} many {إجراء لا رجعة فيه خلال # ثانية} other {إجراء لا رجعة فيه خلال # ثانية}}",
+ "Paused {0} agent.": "{0, plural, zero {لم يتوقف أي وكيل.} one {أُوقف وكيل واحد مؤقتًا.} two {أُوقف وكيلان مؤقتًا.} few {أُوقف # وكلاء مؤقتًا.} many {أُوقف # وكيلًا مؤقتًا.} other {أُوقف # وكيل مؤقتًا.}}",
+ "Paused {0} agents.": "{0, plural, zero {لم يتوقف أي وكيل.} one {أُوقف وكيل واحد مؤقتًا.} two {أُوقف وكيلان مؤقتًا.} few {أُوقف # وكلاء مؤقتًا.} many {أُوقف # وكيلًا مؤقتًا.} other {أُوقف # وكيل مؤقتًا.}}"
 }
