@@ -318,6 +318,7 @@ fn holder(model: &str, mb: u64, since: u64) -> Holder {
         unload: Arc::new(|| {}),
         since,
         notice: false,
+        reserved_until: None,
     }
 }
 
@@ -436,4 +437,28 @@ fn a_turn_finds_the_built_in_model_by_the_id_it_was_connected_with() {
         crate::chat::providers::connect("llamacpp/qwen2.5-0.5b", &settings, Some("k".into()))
             .unwrap();
     assert_eq!(model.id(), Some("qwen2.5-0.5b"));
+}
+
+#[tokio::test]
+async fn a_model_connected_for_a_turn_waits_for_its_pin() {
+    let card = Card::new(RTX_500);
+    let gpu = card.manager();
+    let request = card
+        .request(Owner::Chat, "qwen3.5-4b", 3_500)
+        .reserved_for(Duration::from_secs(30));
+    let chat = card.clone();
+    gpu.load(request, |p| {
+        let chat = chat.clone();
+        async move { chat.put(Owner::Chat, 3_500, p) }
+    })
+    .await
+    .unwrap();
+    // Between the connection and the turn's pin, voice does not take the card.
+    let voice = card.load(&gpu, Owner::Voice, "qwen3.5-2b", 1_900).await;
+    assert_eq!(voice.unwrap(), Placement::Cpu);
+    // The turn pins it, ends, and the reservation is gone with the pin.
+    drop(gpu.hold(Owner::Chat, "qwen3.5-4b").unwrap());
+    let voice = card.load(&gpu, Owner::Voice, "qwen3.5-2b", 1_900).await;
+    assert_eq!(voice.unwrap(), Placement::Gpu);
+    assert_eq!(card.unloaded(), [Owner::Chat]);
 }

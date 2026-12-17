@@ -93,6 +93,9 @@ pub(crate) struct Request {
     pub model: String,
     pub vram_mb: u64,
     pub unload: Unload,
+    /// How long after it is ready the model stays put unless pinned meanwhile: the time for the
+    /// turn that asked for it to take its pin (see [`Request::reserved_for`]).
+    pub reserve: std::time::Duration,
 }
 
 impl Request {
@@ -107,7 +110,15 @@ impl Request {
             model: model.to_string(),
             vram_mb,
             unload: Arc::new(unload),
+            reserve: std::time::Duration::ZERO,
         }
+    }
+
+    /// Kept from other owners for `reserve` after it is ready, or until a pin takes over: a chat
+    /// model connected for a turn is not unloaded before the turn pins it.
+    pub(crate) fn reserved_for(mut self, reserve: std::time::Duration) -> Self {
+        self.reserve = reserve;
+        self
     }
 }
 
@@ -128,6 +139,8 @@ struct Holder {
     since: u64,
     /// It went to the processor for lack of room, and no turn has said so yet.
     notice: bool,
+    /// Not unloaded for another owner until then (the request's `reserve`).
+    reserved_until: Option<std::time::Instant>,
 }
 
 #[derive(Default)]
@@ -140,6 +153,15 @@ struct Table {
 impl Table {
     fn pinned(&self, owner: Owner) -> bool {
         self.pins.get(&owner).is_some_and(|n| *n > 0)
+    }
+
+    /// Pinned, or reserved for the turn that is about to pin it.
+    fn kept(&self, owner: Owner) -> bool {
+        self.pinned(owner)
+            || self.holders.get(&owner).is_some_and(|h| {
+                h.reserved_until
+                    .is_some_and(|t| t > std::time::Instant::now())
+            })
     }
 }
 
@@ -187,7 +209,7 @@ fn plan(table: &Table, owner: Owner, model: &str, vram_mb: u64, card: Option<Vra
         .map(|(o, h)| (*o, h))
         .collect();
     others.sort_by_key(|(o, h)| (o.rank(), h.since));
-    let movable = |o: Owner| !table.pinned(o) && o.rank() <= owner.rank();
+    let movable = |o: Owner| !table.kept(o) && o.rank() <= owner.rank();
     let all_movable = others.iter().all(|(o, _)| movable(*o));
     let alone = |mut evict: Vec<Owner>| {
         evict.extend(others.iter().map(|(o, _)| *o));
@@ -307,6 +329,7 @@ impl GpuMemory {
             model,
             vram_mb,
             unload,
+            reserve,
         } = request;
         // Decided, taken off the table and put on it in one go, so a turn's pin cannot slip in
         // between; the models leaving are stopped after, outside the lock.
@@ -337,6 +360,7 @@ impl GpuMemory {
                 unload,
                 since,
                 notice,
+                reserved_until: None,
             };
             t.holders.insert(owner, holder);
             (placement, gone, before)
@@ -361,6 +385,8 @@ impl GpuMemory {
                     let moved = before.is_none_or(|(p, _, _)| p != Placement::Cpu);
                     h.notice |= placed == Placement::Cpu && moved;
                     h.placement = placed;
+                    h.reserved_until =
+                        (!reserve.is_zero()).then(|| std::time::Instant::now() + reserve);
                 }
                 Ok(Loaded {
                     value,
@@ -399,6 +425,8 @@ impl GpuMemory {
         let notice = {
             let mut t = self.table();
             let h = t.holders.get_mut(&owner).filter(|h| h.model == model)?;
+            // The pin takes over from the reservation.
+            h.reserved_until = None;
             std::mem::take(&mut h.notice).then_some(NO_ROOM)
         };
         Some(Hold {

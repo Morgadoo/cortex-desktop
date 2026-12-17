@@ -321,7 +321,9 @@ pub(super) async fn serve(
         id,
         super::gpu::chat_estimate_mb(size_mb, projector_mb),
         unload,
-    );
+    )
+    // The turn that connected takes its pin within milliseconds; this only covers the gap.
+    .reserved_for(std::time::Duration::from_secs(30));
     let loaded = gpu
         .load(request, |placement| {
             sidecar.ensure(binary, dir, id, placement)
