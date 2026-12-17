@@ -57,9 +57,24 @@ Nothing here lets a model act. The panel is the person's own view; the bridge st
 
 ## Security review
 
-Done on the branch's diff with the review checklist (`/security-review` criteria: injection, authn/authz, exposure, input validation, resource exhaustion). Findings and fixes:
+Done on the branch's diff with the `/security-review` criteria (injection, authentication and authorization, exposure, input validation, resource exhaustion, secrets in logs). Fixed:
 
-- *(filled in after the review; see task 5.1)*
+- **Refusals were unbounded.** Any local process could keep handshaking with wrong tokens for the 30 s and fill the log. Now 16 refused handshakes end the session (`REFUSALS`, tested). Guessing was already hopeless (256-bit token).
+- **A side that stops reading could pin a session.** A write to the relay or to the socket waited forever, and the end signal is only seen between writes. Each write now has 10 s (`WRITE_LIMIT`).
+- **Killing `podman exec` left the relay in the machine** (measured on the R6.2 image: two `cat`s and an open VNC connection stayed after the exec client was killed). `Piped::end` now closes the relay's input and gives the exec 2 s to end before it is killed; the relay passes the end on and reaps its children (measured: nothing left, no zombies).
+
+Accepted, with the reason:
+
+- **CSP `ws://127.0.0.1:*`** lets the window open a WebSocket to any loopback port, not just the bridge's. The port is random, so it cannot be named; model output reaches the page only through `ui/markdown.ts`, and code running in the window already has IPC, which reaches further.
+- **The token is in the URL's query.** It never leaves the computer, works once and dies with the session; the refusal log names only the refusal's kind, never the URL.
+- **The machine→window direction is not filtered.** Besides pixels and the cursor, the machine can send its clipboard (a page can set it); noVNC drops it in view-only mode, and the extended clipboard is never turned on (D3).
+- **The session id in `chat_agent_machine_screen_close` is not checked against an owner.** It only removes a session; there is one window and every agent is the person's.
+
+Checked and fine: the agent id is validated before it reaches the URL or Podman; the relay is a fixed argv on the labelled container id (a machine recreated meanwhile makes the exec fail and the stream end); an unknown viewer message ends the stream rather than desynchronizing the filter; the viewer's buffered bytes are bounded (1 MiB messages, 1 MiB clipboard).
+
+## Real run
+
+On the host's rootless Podman with the R6.2 image (`98bb7e109bdf`, unchanged), from a private Xvfb: a test agent's machine (no network) started; "Mostrar ecrã" showed its Chromium live and followed `podman exec <id> xdotool …` typing two pages and opening a tab; clicks and keys on the panel changed nothing in the machine (same tab, same pointer); only one established loopback connection existed and no listener stayed open; "Esconder ecrã" removed the relay from the machine; "Parar" closed the panel; a `podman stop` from outside showed "A transmissão do ecrã terminou."; the machine, its volume and the agent were then removed in the app. The window's `Origin` on WebKitGTK is `tauri://localhost`, as assumed. A first build embedded a webview older than the panel (the webview bundle must be built before `cargo build`).
 
 ## Platforms
 
