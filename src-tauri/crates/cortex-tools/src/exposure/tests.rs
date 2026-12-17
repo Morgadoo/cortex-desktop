@@ -585,3 +585,60 @@ fn feeds_are_web_content_and_send_nothing() {
         Gate::Refuse(REFUSED_IN_RUN)
     );
 }
+
+#[test]
+fn a_machine_s_screen_is_web_content_and_its_clicks_can_send() {
+    let mut h = Harness::default();
+    let a = Scope::Conversation("a");
+    let write = || json!({ "path": "/tmp/notes.md", "content": "x" });
+    let reading = ToolDefinition {
+        read_only: Some(true),
+        ..ToolDefinition::default()
+    };
+    // A screenshot of the machine is never gated, and before it a file write runs.
+    assert_eq!(
+        h.gate_with(
+            "machine",
+            "computer",
+            reading,
+            json!({ "action": "screenshot" }),
+            a
+        ),
+        Gate::Allow
+    );
+    assert_eq!(h.gate("filesystem", "fs_write", write(), a), Gate::Allow);
+    // What it showed is untrusted, and not private: a write asks, naming the web.
+    h.record(
+        "machine",
+        "computer",
+        a,
+        json!("Screenshot attached (1280×800)."),
+    );
+    assert_eq!(
+        h.gate("filesystem", "fs_write", write(), a),
+        Gate::Ask(ApprovalReason {
+            kind: "untrusted_write",
+            sources: vec!["web"],
+            destination: None,
+        })
+    );
+    // Nothing private yet, so sending runs; once mail is read too, outbound tools ask.
+    assert_eq!(h.gate("email", "send_email", json!({}), a), Gate::Allow);
+    h.read_mail(a);
+    assert!(asks(&h.gate("email", "send_email", json!({}), a)));
+    // A click in the machine can submit what is on its screen: gated like any sender.
+    assert!(asks(&h.gate(
+        "machine",
+        "computer",
+        json!({ "action": "click", "intent": "click the field" }),
+        a
+    )));
+    // In a scheduled run that saw the machine and private data, sending is refused.
+    let run = Scope::Run("r");
+    h.record("machine", "computer", run, json!("Screenshot attached."));
+    h.record("filesystem", "fs_read", run, json!("private"));
+    assert_eq!(
+        h.gate("email", "send_email", json!({}), run),
+        Gate::Refuse(REFUSED_IN_RUN)
+    );
+}

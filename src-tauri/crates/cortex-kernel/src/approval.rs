@@ -198,14 +198,88 @@ pub fn auto_check_verdict(answer: &str) -> Option<String> {
     })
 }
 
+/// Where a call's effects land (report 07 §6.6): on the person's computer, or inside the
+/// agent's own sandboxed machine, where the damage stays contained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Effects {
+    #[default]
+    Host,
+    InsideMachine,
+}
+
+/// Extra words that mark a screen action inside a machine as irreversible: a form sent off, an
+/// order placed. Tool names never say "submit"; an action on a web page often does.
+const SUBMITS: &[&str] = &["submit", "order"];
+
+/// The machine action that starts the machine itself; it needs no stated intent.
+const START_MACHINE: &str = "start_machine";
+
+/// Whether a screen action inside a machine sends, submits or pays, by the words of the
+/// `intent` the model gave for it (R5.9's [`sends_or_pays`] lists, plus [`SUBMITS`]). The
+/// model may have read an injected page: this only adds cards, it never removes one.
+pub fn machine_outbound(input: &Value) -> Option<Outbound> {
+    let intent = input.get("intent").and_then(Value::as_str)?.to_lowercase();
+    let words: Vec<&str> = intent
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    // "submitting", "sends", "ordered" count; "postal" and "border" do not.
+    const ENDINGS: &[&str] = &["", "s", "es", "d", "ed", "ing", "ted", "ting"];
+    let named = |list: &[&str]| {
+        words.iter().any(|w| {
+            list.iter().any(|l| {
+                w.strip_prefix(l)
+                    .is_some_and(|rest| ENDINGS.contains(&rest))
+            })
+        })
+    };
+    if named(PAYS) {
+        Some(Outbound::Pays)
+    } else if named(SENDS) || named(SUBMITS) {
+        Some(Outbound::Sends)
+    } else {
+        None
+    }
+}
+
+/// Why an action inside a machine asks in every mode: it states that it sends or pays, or it
+/// states nothing at all (a model that does not say what it does gets no discount).
+pub fn machine_asks(input: &Value) -> Option<&'static str> {
+    if let Some(outbound) = machine_outbound(input) {
+        return Some(outbound.why());
+    }
+    let action = input.get("action").and_then(Value::as_str);
+    let intent = input
+        .get("intent")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    (action != Some(START_MACHINE) && intent.trim().is_empty())
+        .then_some("it does not say what it does")
+}
+
 /// Whether a call should wait for the user before it runs, under `mode`.
 pub fn needs_approval(tool: &ChatTool, input: &Value, mode: ApprovalMode) -> bool {
+    needs_approval_in(tool, input, mode, Effects::Host)
+}
+
+/// [`needs_approval`] for a call whose effects land in `effects`. Inside the agent's machine
+/// only Plan mode, risky patterns and [`machine_asks`] ask; everything else runs, since the
+/// damage stays inside the sandbox.
+pub fn needs_approval_in(
+    tool: &ChatTool,
+    input: &Value,
+    mode: ApprovalMode,
+    effects: Effects,
+) -> bool {
     if tool.read_only || tool.connector_id.is_none() || reads_only(tool, input) {
         return false;
     }
     if risk(tool, input).is_some() {
         // Smart-approve: what is hard to undo always asks, whatever the mode.
         return true;
+    }
+    if effects == Effects::InsideMachine {
+        return mode == ApprovalMode::Plan || machine_asks(input).is_some();
     }
     match mode {
         ApprovalMode::Ask | ApprovalMode::Unattended | ApprovalMode::Plan => true,
@@ -485,6 +559,55 @@ mod tests {
                 assert_eq!(with_decisor(base, None), Level::Ask);
             }
         }
+    }
+
+    #[test]
+    fn inside_the_machine_only_outbound_risky_or_unexplained_actions_ask() {
+        let computer = tool("computer", "computer");
+        let act = |action: &str, intent: &str| serde_json::json!({ "action": action, "intent": intent, "x": 1, "y": 2 });
+        let click = act("click", "click the name field");
+        let submit = act("click", "Submit the form");
+        let buy = act("click", "buy the ticket");
+        let post = act("key", "press Return to post the comment");
+        let shot = serde_json::json!({ "action": "screenshot" });
+        let bare = serde_json::json!({ "action": "click", "x": 1, "y": 2 });
+        let start = serde_json::json!({ "action": "start_machine" });
+        let rm =
+            serde_json::json!({ "action": "type", "intent": "type a command", "text": "rm -rf ~" });
+        let inside =
+            |input: &Value, mode| needs_approval_in(&computer, input, mode, Effects::InsideMachine);
+        for mode in MODES {
+            let plan = mode == ApprovalMode::Plan;
+            assert_eq!(inside(&click, mode), plan, "{mode:?}");
+            assert_eq!(inside(&start, mode), plan, "{mode:?}");
+            assert!(!inside(&shot, mode), "{mode:?}");
+            for asks in [&submit, &buy, &post, &bare, &rm] {
+                assert!(inside(asks, mode), "{mode:?} {asks}");
+            }
+        }
+        assert_eq!(machine_outbound(&buy), Some(Outbound::Pays));
+        assert_eq!(machine_outbound(&submit), Some(Outbound::Sends));
+        assert_eq!(
+            machine_outbound(&act("click", "ordering the list")),
+            Some(Outbound::Sends)
+        );
+        assert_eq!(machine_outbound(&click), None);
+        assert_eq!(machine_outbound(&act("type", "type the postal code")), None);
+        assert_eq!(
+            machine_outbound(&act("click", "submitting it")),
+            Some(Outbound::Sends)
+        );
+        assert_eq!(machine_asks(&bare), Some("it does not say what it does"));
+        assert_eq!(machine_asks(&start), None);
+        // The person's screen keeps its rules: a plain click asks in Ask mode.
+        assert!(needs_approval(&computer, &click, ApprovalMode::Ask));
+        assert!(!needs_approval(&computer, &click, ApprovalMode::Auto));
+        assert!(needs_approval_in(
+            &computer,
+            &click,
+            ApprovalMode::Ask,
+            Effects::Host
+        ));
     }
 
     #[test]
