@@ -3,7 +3,7 @@ import { invoke } from '../core/call';
 import { interfaceLanguage } from '../core/i18n';
 
 export interface SttSettings {
-  engine: 'provider' | 'builtin' | 'hex' | 'openai' | 'elevenlabs' | 'off';
+  engine: 'provider' | 'builtin' | 'openai' | 'elevenlabs' | 'off';
   baseUrl: string;
   model: string;
   language: string;

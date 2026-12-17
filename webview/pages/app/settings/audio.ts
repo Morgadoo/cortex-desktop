@@ -22,44 +22,9 @@ function builtinSpeechSelect(current: string, onChange: (v: string) => void): HT
   return sel;
 }
 
-interface HexModel {
-  id: string;
-  name: string;
-  installed: boolean;
-  verified: boolean;
-}
-interface HexStatus {
-  running: boolean;
-  version: string | null;
-  models: HexModel[];
-  problem: string | null;
-}
-
-/** Hex's model picker, with whether Hex is running; filled in once Hex answers. */
-function hexSpeechField(current: string, onChange: (v: string) => void): HTMLElement {
-  const sel = h('select', { class: 'input', 'aria-label': 'Hex model' }, h('option', { value: '' }, 'The best one downloaded in Hex'));
-  sel.addEventListener('change', () => onChange(sel.value));
-  const status = h('small', { class: 'field-hint' }, 'Looking for Hex…');
-  void invoke<HexStatus>('chat_hex_status')
-    .then((hex) => {
-      for (const m of hex.models) {
-        const ready = m.installed && m.verified;
-        sel.append(h('option', { value: m.id, selected: m.id === current, disabled: !ready }, ready ? m.name || m.id : `${m.name || m.id} (not downloaded)`));
-      }
-      status.textContent = hex.running
-        ? 'Hex is running. When it is closed, the built-in Whisper takes over.'
-        : hex.problem
-          ? `${hex.problem} Until it is, the built-in Whisper is used.`
-          : 'Hex is not running. Until it is, the built-in Whisper is used.';
-    })
-    .catch(() => (status.textContent = 'Hex could not be asked.'));
-  return h('div', { class: 'field' }, h('label', { class: 'field-label' }, 'Model'), sel, status);
-}
-
 const STT_ENGINES: [string, string][] = [
   ['provider', 'Your chat providers'],
   ['builtin', 'Built-in (on this computer)'],
-  ['hex', 'Hex (on this computer)'],
   ['openai', 'OpenAI-compatible server'],
   ['elevenlabs', 'ElevenLabs'],
   ['off', 'Off'],
@@ -122,12 +87,10 @@ async function audioForm() {
         'Engine',
         select(STT_ENGINES, s.stt.engine, (v) => {
           s.stt.engine = v as typeof s.stt.engine;
-          if ((v === 'builtin' && !s.stt.model.startsWith('whisper-')) || v === 'hex') s.stt.model = '';
+          if (v === 'builtin' && !s.stt.model.startsWith('whisper-')) s.stt.model = '';
           renderStt();
         })
       ),
-      s.stt.engine === 'hex' ? h('p', { class: 'muted small' }, 'Hex is a fast speech-to-text app (Parakeet and Whisper models) that runs on this computer. Install it from anoma.ly/hex and download a model there.') : null,
-      s.stt.engine === 'hex' ? hexSpeechField(s.stt.model, (v) => (s.stt.model = v)) : null,
       s.stt.engine === 'builtin'
         ? field(
             'Model',
@@ -379,7 +342,7 @@ function wakeWordCard(): HTMLElement {
     changed({ phrase: phrase.value.trim() || 'Hey Cortex' });
     toast('Saved.');
   });
-  const local = audioSettings?.stt.engine === 'builtin' || audioSettings?.stt.engine === 'hex' || (audioSettings?.stt.engine === 'openai' && /localhost|127\.0\.0\.1|\[::1\]/.test(audioSettings.stt.baseUrl ?? ''));
+  const local = audioSettings?.stt.engine === 'builtin' || (audioSettings?.stt.engine === 'openai' && /localhost|127\.0\.0\.1|\[::1\]/.test(audioSettings.stt.baseUrl ?? ''));
   return card(
     h('h3', {}, 'Wake word'),
     h(

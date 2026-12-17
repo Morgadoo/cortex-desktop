@@ -32,7 +32,7 @@ pub use storage::{
 use storage::{backup, index};
 pub mod models;
 pub use models::{
-    acp, agent_cli, agent_process, arena, artifact_gate, connect, decisor, image_reader, key_check,
+    acp, agent_cli, agent_process, artifact_gate, connect, decisor, image_reader, key_check,
     local_models, privacy, profiles, providers, router,
 };
 pub mod grounding;
@@ -51,11 +51,11 @@ pub use toolkit::{
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};
-pub use multimedia::{audio, hex, media, realtime_speech, recorder, successors, video};
+pub use multimedia::{audio, media, realtime_speech, recorder, successors, video};
 pub mod automation;
 pub use automation::{
-    agent_market, agents, evals, history, learning, lifecycle, org, plugins, pr_watch, run_results,
-    skill_catalog, skill_manifest, skills, tasks, workflows,
+    agents, evals, history, learning, lifecycle, org, pr_watch, run_results, skill_manifest,
+    skills, tasks, workflows,
 };
 pub mod integrations;
 pub use integrations::{api_server, discord, links, platform, share, slack, telegram};

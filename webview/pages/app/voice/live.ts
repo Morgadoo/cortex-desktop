@@ -3,7 +3,7 @@
  *
  * About once a second, the audio recorded so far is transcribed again and the text shown in
  * place of the last guess; the transcript taken when recording stops is still the one used. Only
- * engines on this computer are asked (the built-in Whisper, Hex, a local server), so a paid
+ * engines on this computer are asked (the built-in Whisper, a local server), so a paid
  * service is never called over and over. Guesses are marked `live`, so the built-in Whisper reads
  * only the audio there is rather than a padded 30-second window. Live updates stop at 30
  * seconds; the final transcript still covers everything. Nothing is asked until speech is heard,
@@ -26,7 +26,7 @@ const MAX_SECONDS = 30;
  * Rust decides the same for the dictation pill.
  */
 export function liveCapable(engine: string, baseUrl = ''): boolean {
-  if (engine === 'builtin' || engine === 'hex') return true;
+  if (engine === 'builtin') return true;
   return engine === 'openai' && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(baseUrl.trim());
 }
 

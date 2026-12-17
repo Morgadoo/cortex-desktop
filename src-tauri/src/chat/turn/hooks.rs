@@ -14,7 +14,7 @@
 //! A hook gets the event as JSON on its standard input, and `CORTEX_EVENT`, `CORTEX_TOOL` and
 //! `CORTEX_CONVERSATION` in its environment. The input also carries Claude Code's names for the same
 //! things (`hook_event_name`, `tool_name`, `tool_input`, `tool_response`, `session_id`, `cwd`), so
-//! hooks that come with a Claude plugin run as they are. It runs in the chat's folder when it has one, for at
+//! hooks written for Claude Code run as they are. It runs in the chat's folder when it has one, for at
 //! most 60 seconds, with the user's shell.
 
 use crate::chat::error::ChatError;
@@ -351,162 +351,9 @@ pub(in crate::chat::turn) async fn shape_text(
     Ok(text)
 }
 
-/// A Claude Code tool matcher (`Write|Edit`, `Bash`, `*`) as Cortex tool names.
-pub(in crate::chat::turn) fn claude_matcher(matcher: &str) -> String {
-    let mut out: Vec<&str> = Vec::new();
-    for part in matcher.split('|').map(str::trim) {
-        let mapped: &[&str] = match part {
-            "" | "*" | ".*" => return String::new(),
-            "Bash" => &["bash__run", "run_code"],
-            "Write" => &["filesystem__fs_write"],
-            "Edit" | "MultiEdit" => &["filesystem__fs_edit"],
-            "Read" => &["filesystem__fs_read"],
-            "Glob" | "Grep" | "LS" => &["filesystem__fs_search", "filesystem__list"],
-            "WebFetch" => &["browser__"],
-            "WebSearch" => &["web_search"],
-            "Task" => &["delegate"],
-            "TodoWrite" => &["update_plan"],
-            other => {
-                // `mcp__server__tool` is `server__tool` here (a server's id is its prefix).
-                let other = other.strip_prefix("mcp__").unwrap_or(other);
-                out.push(other);
-                continue;
-            }
-        };
-        out.extend_from_slice(mapped);
-    }
-    out.dedup();
-    out.join(", ")
-}
-
-/// Hooks from a Claude plugin's `hooks/hooks.json`, turned off until the user looks at them;
-/// also the events Cortex has no counterpart for. `${CLAUDE_PLUGIN_ROOT}` becomes `root`.
-pub(in crate::chat) fn from_claude(
-    config: &Value,
-    root: &Path,
-    source: &str,
-) -> (Vec<Hook>, Vec<String>) {
-    let root = root.to_string_lossy();
-    let mut hooks = Vec::new();
-    let mut skipped = Vec::new();
-    let events = config.get("hooks").unwrap_or(config);
-    for (event, groups) in events.as_object().into_iter().flatten() {
-        let ours = match event.as_str() {
-            "PreToolUse" => "before_tool",
-            "PostToolUse" => "after_tool",
-            "Stop" => "turn_end",
-            other => {
-                skipped.push(other.to_string());
-                continue;
-            }
-        };
-        for group in groups.as_array().into_iter().flatten() {
-            let matcher = if ours == "turn_end" {
-                String::new()
-            } else {
-                claude_matcher(group["matcher"].as_str().unwrap_or_default())
-            };
-            for hook in group["hooks"].as_array().into_iter().flatten() {
-                let Some(command) = hook["command"]
-                    .as_str()
-                    .filter(|_| hook["type"].as_str().unwrap_or("command") == "command")
-                else {
-                    continue;
-                };
-                hooks.push(Hook {
-                    event: ours.into(),
-                    matcher: matcher.clone(),
-                    command: command.replace("${CLAUDE_PLUGIN_ROOT}", &root),
-                    enabled: false,
-                    source: Some(source.to_string()),
-                    stop_on_failure: false,
-                });
-            }
-        }
-    }
-    skipped.sort();
-    skipped.dedup();
-    (hooks, skipped)
-}
-
-/// Replaces the hooks that came with `source` by `hooks`.
-pub(in crate::chat) fn replace_from(
-    config_dir: &Path,
-    source: &str,
-    hooks: Vec<Hook>,
-) -> Result<(), ChatError> {
-    let mut all: Vec<Hook> = load(config_dir)
-        .into_iter()
-        .filter(|h| h.source.as_deref() != Some(source))
-        .collect();
-    all.extend(hooks);
-    save(config_dir, &all)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn claude_plugin_hooks_map_to_ours() {
-        assert_eq!(
-            claude_matcher("Write|Edit|MultiEdit"),
-            "filesystem__fs_write, filesystem__fs_edit"
-        );
-        assert_eq!(claude_matcher("Bash"), "bash__run, run_code");
-        assert_eq!(claude_matcher("*"), "");
-        assert_eq!(
-            claude_matcher("mcp__github__create_issue"),
-            "github__create_issue"
-        );
-        let config = json!({"hooks": {
-            "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/scripts/guard.sh"}]}],
-            "PostToolUse": [{"matcher": "Write|Edit", "hooks": [{"type": "command", "command": "npx prettier --write"}, {"type": "prompt", "prompt": "x"}]}],
-            "Stop": [{"hooks": [{"type": "command", "command": "notify-send done"}]}],
-            "SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}]
-        }});
-        let (hooks, skipped) = from_claude(&config, Path::new("/data/plugins/kit"), "kit");
-        assert_eq!(skipped, ["SessionStart"]);
-        assert_eq!(hooks.len(), 3);
-        let before = hooks.iter().find(|h| h.event == "before_tool").unwrap();
-        assert_eq!(
-            before,
-            &Hook {
-                event: "before_tool".into(),
-                matcher: "bash__run, run_code".into(),
-                command: "/data/plugins/kit/scripts/guard.sh".into(),
-                enabled: false,
-                source: Some("kit".into()),
-                stop_on_failure: false
-            }
-        );
-        assert!(hooks
-            .iter()
-            .any(|h| h.event == "after_tool" && h.command == "npx prettier --write"));
-        assert!(hooks.iter().any(|h| h.event == "turn_end"));
-        let dir = tempfile::tempdir().unwrap();
-        save(
-            dir.path(),
-            &[Hook {
-                event: "turn_end".into(),
-                matcher: String::new(),
-                command: "mine".into(),
-                enabled: true,
-                source: None,
-                stop_on_failure: false,
-            }],
-        )
-        .unwrap();
-        replace_from(dir.path(), "kit", hooks.clone()).unwrap();
-        replace_from(dir.path(), "kit", vec![before.clone()]).unwrap();
-        let all = load(dir.path());
-        assert_eq!(
-            all.len(),
-            2,
-            "importing again replaces the plugin's hooks and keeps the user's"
-        );
-        assert_eq!(all[0].command, "mine");
-    }
 
     #[test]
     fn matchers() {

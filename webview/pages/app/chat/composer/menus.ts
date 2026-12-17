@@ -2,7 +2,6 @@
 import { emojiFor, findEmoji } from '../../ui/emoji';
 import { api } from '../../core/api';
 import { popover, toast } from '../../ui/overlay';
-import { openLeaderboard } from '../compare-view';
 import { skillUses } from '../history';
 import { showContext } from '../chat-settings';
 import { openChatSettings } from '../chat-settings';
@@ -497,8 +496,6 @@ const methods = {
       }
       case 'voice':
         return this.startVoice();
-      case 'leaderboard':
-        return void openLeaderboard();
       case 'clear':
         this.attachments = [];
         this.renderChips();

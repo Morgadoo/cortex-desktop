@@ -6,7 +6,6 @@ import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay'
 import { state } from '../core/state';
 import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
 import { call, callQuiet, invoke, reported, shown } from '../core/call';
-import { openSkillCatalog } from './skill-catalog';
 import { plural } from '../core/plural';
 
 // ---------------------------------------------------------------------------------------------
@@ -275,130 +274,6 @@ export class SkillsPage {
   private list = h('div', { class: 'skill-list' });
   private tabs: HTMLElement = h('div', { class: 'tabs' });
 
-  /**
-   * Claude plugins (or a marketplace of them): skills and commands become skills, subagents
-   * become agents, `.mcp.json` servers become tool servers under Connectors.
-   */
-  private async importPlugin(link: string | null) {
-    type Imported = { plugins: string[]; skills: string[]; agents: string[]; servers: string[]; hooks: number; skipped: string[] };
-    if (link) toast('Downloading…');
-    try {
-      const out = await call<Imported | null>('chat_import_plugin', { link });
-      if (!out) return;
-      await reported(this.load());
-      const parts = [
-        out.skills.length
-          ? plural(
-              out.skills.length,
-              { one: 'Added {0} skill ({1}).', other: 'Added {0} skills ({1}).' },
-              `${out.skills
-                .slice(0, 6)
-                .map((n) => `/${n}`)
-                .join(', ')}${out.skills.length > 6 ? '…' : ''}`
-            )
-          : '',
-        out.agents.length ? plural(out.agents.length, { one: 'Added {0} agent ({1}).', other: 'Added {0} agents ({1}).' }, out.agents.join(', ')) : '',
-        out.servers.length ? plural(out.servers.length, { one: 'Added the tool server {1} under Connectors.', other: 'Added {0} tool servers under Connectors: {1}.' }, out.servers.join(', ')) : '',
-        out.hooks ? plural(out.hooks, { one: 'Added {0} hook, turned off until you review it in Settings → Developer → Hooks.', other: 'Added {0} hooks, turned off until you review them in Settings → Developer → Hooks.' }) : '',
-      ].filter(Boolean);
-      void modal((close) =>
-        h(
-          'div',
-          { class: 'dialog-small' },
-          modalHeader(`Imported ${out.plugins.join(', ')}`, close, { flush: true }),
-          parts.length ? parts.map((part) => h('p', {}, part)) : h('p', {}, 'Nothing could be added from it.'),
-          out.skipped.length ? h('p', { class: 'muted small' }, `Left out: ${out.skipped.join('; ')}.`) : null,
-          h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), button({ variant: 'primary', label: 'Done', onClick: close }))
-        )
-      );
-    } catch {
-      // Already shown.
-    }
-  }
-
-  /**
-   * A marketplace (Osaurus's plugin registry): its plugins listed to tick and import. A link to a
-   * single plugin imports it at once.
-   */
-  private async openMarketplace(link: string) {
-    type Entry = { name: string; description: string; category: string; link: string | null };
-    let entries: Entry[] | null;
-    try {
-      entries = await call<Entry[] | null>('chat_plugin_marketplace', { link });
-    } catch {
-      return;
-    }
-    if (!entries) return void this.importPlugin(link);
-    if (!entries.length) return toast('That marketplace lists no plugins.', 'error');
-    const list = entries;
-    void modal((close) => {
-      const search = h('input', { class: 'input', placeholder: `Search ${list.length} plugins` });
-      const rows = h('div', { class: 'market-list' });
-      const chosen = new Set<string>();
-      const go = button({ variant: 'primary', label: 'Import', onClick: () => void run() });
-      const update = () => {
-        go.disabled = !chosen.size;
-        go.textContent = chosen.size ? `Import ${chosen.size}` : 'Import';
-      };
-      const render = () => {
-        const q = search.value.toLowerCase();
-        clear(
-          rows,
-          list
-            .filter((e) => !q || `${e.name} ${e.description} ${e.category}`.toLowerCase().includes(q))
-            .map((e) => {
-              const box = h('input', { type: 'checkbox', checked: chosen.has(e.name), disabled: !e.link });
-              box.addEventListener('change', () => {
-                if (box.checked) chosen.add(e.name);
-                else chosen.delete(e.name);
-                update();
-              });
-              return h(
-                'label',
-                { class: `market-row${e.link ? '' : ' disabled'}` },
-                box,
-                h(
-                  'span',
-                  { class: 'market-text' },
-                  h('strong', {}, e.name),
-                  e.category ? h('small', { class: 'muted' }, ` · ${e.category}`) : null,
-                  h('span', { class: 'muted small' }, e.description || (e.link ? '' : 'Its source is not on GitHub; it cannot be fetched from here.'))
-                )
-              );
-            })
-        );
-      };
-      const run = async () => {
-        const picked = list.filter((e) => chosen.has(e.name) && e.link);
-        close();
-        const done: string[] = [];
-        for (const e of picked) {
-          toast(`Importing ${e.name}…`);
-          try {
-            await invoke('chat_import_plugin', { link: e.link });
-            done.push(e.name);
-          } catch (err) {
-            toast(`${e.name}: ${String(err)}`, 'error');
-          }
-        }
-        await this.load();
-        if (done.length) toast(`Imported ${done.join(', ')}. Their skills are below, agents under Agents, tool servers under Connectors.`);
-      };
-      search.addEventListener('input', render);
-      render();
-      update();
-      setTimeout(() => search.focus());
-      return h(
-        'div',
-        { class: 'dialog-small wide' },
-        modalHeader('Plugins in this marketplace', close, { flush: true }),
-        search,
-        rows,
-        h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), button({ variant: 'secondary', label: 'Cancel', onClick: close }), go)
-      );
-    });
-  }
-
   constructor() {
     // Import a SKILL.md from this computer, or from a link (a skill's folder on GitHub).
     const importBtn = h('button', { class: 'btn btn-secondary' }, 'Import', icon('chevron', 14));
@@ -447,50 +322,6 @@ export class SkillsPage {
             },
             icon('link', 15),
             h('span', {}, 'From a link (GitHub)…')
-          ),
-          h(
-            'button',
-            {
-              class: 'menu-item',
-              on: {
-                click: () => {
-                  close();
-                  void openSkillCatalog(() => void this.load());
-                },
-              },
-            },
-            icon('globe', 15),
-            h('span', {}, 'Browse skill catalogues…')
-          ),
-          h('div', { class: 'menu-sep' }),
-          h(
-            'button',
-            {
-              class: 'menu-item',
-              on: {
-                click: () => {
-                  close();
-                  void this.importPlugin(null);
-                },
-              },
-            },
-            icon('folder', 15),
-            h('span', {}, 'Claude plugin from a folder…')
-          ),
-          h(
-            'button',
-            {
-              class: 'menu-item',
-              on: {
-                click: async () => {
-                  close();
-                  const link = await promptText('Import Claude plugins from GitHub', '', 'https://github.com/owner/repo (a plugin or a marketplace)');
-                  if (link) void this.openMarketplace(link);
-                },
-              },
-            },
-            icon('plug', 15),
-            h('span', {}, 'Claude plugins from GitHub…')
           )
         )
       );

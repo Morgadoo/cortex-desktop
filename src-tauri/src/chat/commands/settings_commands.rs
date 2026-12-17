@@ -316,14 +316,10 @@ pub async fn chat_save_api_server(
     app: AppHandle,
     settings: crate::chat::api_server::ApiServerSettings,
     regenerate_token: bool,
-    regenerate_widget_token: Option<bool>,
 ) -> Result<ApiServerView, String> {
     crate::chat::api_server::save(&config_dir(&app)?, &settings)?;
     if regenerate_token {
         crate::chat::api_server::token(true).await?;
-    }
-    if regenerate_widget_token == Some(true) {
-        crate::chat::api_server::widget_token(true).await?;
     }
     crate::chat::api_server::apply(&app).await;
     api_server_view(&app).await

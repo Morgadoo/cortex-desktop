@@ -1,11 +1,10 @@
-//! The models a turn can use: providers and their catalogues, profiles, routing, the Decisor, the built-in runtime, coding-agent back ends, and the arena.
+//! The models a turn can use: providers and their catalogues, profiles, routing, the Decisor, the built-in runtime, and coding-agent back ends.
 //!
 //! Each module is re-exported from `chat`, so it is also reachable as `crate::chat::<module>`.
 
 pub mod acp;
 pub mod agent_cli;
 pub mod agent_process;
-pub mod arena;
 pub mod artifact_gate;
 pub mod connect;
 pub mod decisor;
