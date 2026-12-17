@@ -182,16 +182,20 @@ export async function decisorModelCard(): Promise<HTMLElement> {
     { class: 'input select-sm', 'aria-label': 'Decisor model' },
     DECISOR_CHOICES.map((c) => h('option', { value: c.value, selected: view.decisor === c.value }, c.label))
   );
+  const line = h('p', { class: 'muted small', dataset: { decisorMissing: '' } });
+  const showNote = (v: ThisComputer) => {
+    const note = decisorNote(v);
+    line.textContent = note ?? '';
+    line.hidden = !note;
+  };
+  showNote(view);
   select.addEventListener('change', () => {
-    void call<ThisComputer>('chat_set_decisor_model', { choice: select.value as DecisorModel }).then(() => toast('Saved. The next decision uses it.'), shown);
+    void call<ThisComputer>('chat_set_decisor_model', { choice: select.value as DecisorModel }).then((v) => {
+      showNote(v);
+      toast('Saved. The next decision uses it.');
+    }, shown);
   });
-  const note = decisorNote(view);
-  return card(
-    h('h3', {}, 'Decisor model'),
-    h('p', { class: 'muted' }, 'The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.'),
-    select,
-    note ? h('p', { class: 'muted small', dataset: { decisorMissing: '' } }, note) : null
-  );
+  return card(h('h3', {}, 'Decisor model'), h('p', { class: 'muted' }, 'The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.'), select, line);
 }
 
 /**

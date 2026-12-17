@@ -523,7 +523,7 @@ pub const CATALOG: &[Entry] = &[
         name: "Laya (Decisor)",
         kind: Kind::Decision,
         size_mb: 449,
-        note: "Picks the profile, the privacy and the risk of an action in milliseconds, on the processor.",
+        note: "Picks the profile, spots personal data and judges the risk of an action, on the processor.",
         files: &[
             // ggml-org/Laya-GGUF @ 83d83a173ecc9a04c5360f3a051e82d498c19b69: llama.cpp's own
             // conversion of convaiinnovations/laya-multilingual (Apache-2.0, mmBERT-base 322M,
