@@ -6,8 +6,10 @@
 //! and `Origin` pass [`rfb::check_request`], then closes; if none comes in [`UNUSED`], the session
 //! ends. Behind the accepted connection, `podman exec -i` runs a byte relay to the VNC server on
 //! the machine's own loopback (see [`relay_args`]): no port of the machine is published and its
-//! network stays off. The viewer's bytes pass through [`rfb::ViewOnly`], so no input reaches the
-//! machine whatever the window sends.
+//! network stays off. The viewer's bytes pass through [`rfb::Filter`]: the person's keys and
+//! pointer reach the machine only while the backend's state says the person holds it (R6.6,
+//! [`super::control`]), read for every message; otherwise no input reaches the machine whatever
+//! the window sends, and a click or key while the agent acts pauses it.
 //!
 //! The stream ends when the window closes the socket or the panel ([`close`]), when the machine
 //! is stopped or destroyed ([`Streams::end_agent`], from the life cycle), or when the machine
@@ -19,7 +21,8 @@ use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use cortex_machines::rfb::{self, ViewOnly};
+use cortex_machines::policy::{self, Change};
+use cortex_machines::rfb::{self, Filter};
 use futures::{SinkExt, StreamExt};
 use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -31,6 +34,7 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 
+use super::control::Controls;
 use super::image::Runner;
 use super::lifecycle::Manager;
 use super::{MachineState, Machines};
@@ -172,6 +176,8 @@ pub(crate) async fn open(
         end,
         sessions: Arc::clone(&streams.sessions),
         session: session.clone(),
+        controls: manager.machines.controls.clone(),
+        agent: agent.to_string(),
     }));
     Ok(MachineScreenSession { url, session })
 }
@@ -185,6 +191,8 @@ struct Serve {
     end: watch::Receiver<()>,
     sessions: Arc<Mutex<HashMap<String, Session>>>,
     session: String,
+    controls: Controls,
+    agent: String,
 }
 
 fn config() -> WebSocketConfig {
@@ -204,6 +212,8 @@ async fn serve(s: Serve) {
         mut end,
         sessions,
         session,
+        controls,
+        agent,
     } = s;
     let deadline = tokio::time::sleep(UNUSED);
     tokio::pin!(deadline);
@@ -232,7 +242,15 @@ async fn serve(s: Serve) {
     // The token is spent: nothing else can connect.
     drop(listener);
     if let Some(ws) = ws {
-        pump(ws, relay.as_ref(), &args, &mut end).await;
+        let link = Link {
+            relay: relay.as_ref(),
+            args: &args,
+            controls: &controls,
+            agent: &agent,
+        };
+        pump(ws, link, &mut end).await;
+        // The person cannot act through a closed screen: a machine they held stays paused.
+        controls.apply(&agent, Change::StreamEnded);
     }
     lock(&sessions).remove(&session);
 }
@@ -261,15 +279,32 @@ async fn handshake(tcp: TcpStream, path: &str, token: &str) -> Option<WebSocketS
     tokio::time::timeout(HANDSHAKE, accept).await.ok()?.ok()
 }
 
-/// Copies the machine's screen to the viewer and the viewer's allowed bytes to the machine.
-async fn pump(
-    ws: WebSocketStream<TcpStream>,
-    relay: &dyn Runner,
-    args: &[OsString],
-    end: &mut watch::Receiver<()>,
-) {
+/// What the pump reaches: the relay's command, and the agent whose control state it follows.
+struct Link<'a> {
+    relay: &'a dyn Runner,
+    args: &'a [OsString],
+    controls: &'a Controls,
+    agent: &'a str,
+}
+
+/// Writes `bytes` to the machine, in [`WRITE_LIMIT`]; whether it went.
+async fn to_machine(input: &mut (impl AsyncWriteExt + Unpin), bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return true;
+    }
+    let written = tokio::time::timeout(WRITE_LIMIT, async {
+        input.write_all(bytes).await?;
+        input.flush().await
+    });
+    matches!(written.await, Ok(Ok(())))
+}
+
+/// Copies the machine's screen to the viewer and the viewer's allowed bytes to the machine. The
+/// person's input goes through only while the agent's state is [`policy::forwards_input`], read
+/// for each message; when the person's hold ends, what they held down is let go.
+async fn pump(ws: WebSocketStream<TcpStream>, link: Link<'_>, end: &mut watch::Receiver<()>) {
     let (mut tx, mut rx) = ws.split();
-    let mut piped = match relay.pipe(args).await {
+    let mut piped = match link.relay.pipe(link.args).await {
         Ok(piped) => piped,
         Err(e) => {
             log::warn!("Live screen: the relay did not start: {e}");
@@ -277,11 +312,23 @@ async fn pump(
             return;
         }
     };
-    let mut filter = ViewOnly::default();
+    let mut state = link.controls.subscribe(link.agent);
+    let mut holding = policy::forwards_input(state.borrow_and_update().control);
+    let mut filter = Filter::default();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
         tokio::select! {
             _ = end.changed() => break,
+            changed = state.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                let now = policy::forwards_input(state.borrow_and_update().control);
+                if holding && !now && !to_machine(&mut piped.input, &filter.release()).await {
+                    break;
+                }
+                holding = now;
+            },
             read = piped.output.read(&mut buf) => match read {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
@@ -292,28 +339,32 @@ async fn pump(
                 }
             },
             message = rx.next() => match message {
-                Some(Ok(Message::Binary(bytes))) => match filter.feed(&bytes) {
-                    Ok(out) if out.is_empty() => {}
-                    Ok(out) => {
-                        let written = tokio::time::timeout(WRITE_LIMIT, async {
-                            piped.input.write_all(&out).await?;
-                            piped.input.flush().await
-                        });
-                        if !matches!(written.await, Ok(Ok(()))) {
+                Some(Ok(Message::Binary(bytes))) => {
+                    // The state now, not when the last change was seen.
+                    let forward = policy::forwards_input(link.controls.control(link.agent));
+                    match filter.feed(&bytes, forward) {
+                        Ok(fed) => {
+                            if fed.input && !forward {
+                                link.controls.apply(link.agent, Change::PersonInput);
+                            }
+                            if !to_machine(&mut piped.input, &fed.out).await {
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            log::warn!("Live screen: ended the stream: {e}.");
                             break;
                         }
                     }
-                    Err(e) => {
-                        log::warn!("Live screen: ended the stream: {e}.");
-                        break;
-                    }
-                },
+                }
                 Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => {}
                 // Text, a close, an error or the end of the socket.
                 _ => break,
             },
         }
     }
+    // Nothing stays held in the machine after the stream.
+    let _ = to_machine(&mut piped.input, &filter.release()).await;
     let _ = tx.send(Message::Close(None)).await;
     let _ = tx.close().await;
     piped.end().await;

@@ -451,6 +451,21 @@ chats: Array<UsedChat>,
  */
 chatsLeftOut: number, sharing: ShareMode, };
 
+/**
+ * Who holds the machine.
+ */
+export type Control = "agent" | "person" | "paused";
+
+/**
+ * What the window hears about an agent's machine.
+ */
+export type ControlEvent = { "kind": "state", agent: string, control: Control, } | { "kind": "mark", agent: string, x: number, y: number, } | { "kind": "countdown", agent: string, id: number, seconds: number, x: number | null, y: number | null, } | { "kind": "countdownEnd", agent: string, id: number, };
+
+/**
+ * What the window asks.
+ */
+export type ControlRequest = "take" | "giveBack" | "pause" | "resume" | "cancel";
+
 export type Conversation = { running: boolean, 
 /**
  * What an answer had streamed when the app closed in the middle of it; continuing keeps it.

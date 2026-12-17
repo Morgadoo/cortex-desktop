@@ -5,9 +5,10 @@ import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
+import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
 import { row } from './row';
-import { agentNeedsLocalModel } from '../core/prefs';
+import { agentNeedsLocalModel, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
 import type { Classification, ShellNetwork, TaskSettings } from '../core/generated/ipc';
@@ -97,7 +98,7 @@ export async function workbenchCard(): Promise<HTMLElement> {
 }
 
 export async function computerCard(): Promise<HTMLElement> {
-  type Settings = { enabled: boolean; blockedApps: string[]; onlyApps: string[] };
+  type Settings = { enabled: boolean; blockedApps: string[]; onlyApps: string[]; reviewPause?: number | null };
   let current = await invoke<Settings>('chat_computer_settings');
   const save = (next: Partial<Settings>, said: string) => {
     current = { ...current, ...next };
@@ -127,8 +128,24 @@ export async function computerCard(): Promise<HTMLElement> {
     h('p', { class: 'muted small' }, 'Words matched in the title of the window in front. A click or keystroke there is refused, and the assistant asks you to do that step.'),
     blocked,
     h('label', { class: 'field-label' }, 'Only act in these apps'),
-    only
+    only,
+    showAdvanced.get() ? reviewPauseRow(current.reviewPause ?? REVIEW_DEFAULT, (seconds) => save({ reviewPause: seconds }, 'Saved.')) : null
   );
+}
+
+/** The review pause's length by default (the backend's `policy::REVIEW_DEFAULT`). */
+const REVIEW_DEFAULT = 4;
+
+/** How long an irreversible action in an agent's machine waits, with "Cancel" (R6.6): 3 to 5 s. */
+function reviewPauseRow(seconds: number, onChange: (seconds: number) => void): HTMLElement {
+  const now = Math.min(5, Math.max(3, seconds));
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'Pause before irreversible actions' },
+    [3, 4, 5].map((n) => h('option', { value: String(n), selected: n === now }, plural(n, { one: '{0} second', other: '{0} seconds' })))
+  );
+  select.addEventListener('change', () => onChange(Number(select.value)));
+  return row('Pause before irreversible actions', 'In an agent’s machine, a send, a submit or a payment waits this long with Cancel, and its target is marked on the screen.', select);
 }
 
 /**

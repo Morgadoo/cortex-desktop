@@ -645,7 +645,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "tools",
       level: "advanced",
       label: "Computer use",
-      keywords: "screen mouse keyboard screenshot click",
+      keywords: "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
       value: {
         type: "group"
       }

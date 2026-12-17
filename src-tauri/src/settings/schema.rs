@@ -583,7 +583,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Tools),
         Advanced,
         "Computer use",
-        "screen mouse keyboard screenshot click",
+        "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
         Group,
     ),
     setting(

@@ -1,7 +1,7 @@
 /**
  * The agent's machine on its page (R6.3): its state, the buttons that fit it (create, start,
- * stop, destroy), the image build's steps while it runs, the live screen while it runs (R6.5,
- * `agent-screen.ts`), and, under advanced options, whether the machine may reach the internet
+ * stop, destroy), the image build's steps while it runs, the live screen and the bar that takes
+ * the machine while it runs (R6.5 and R6.6, `agent-screen.ts`), and, under advanced options, whether the machine may reach the internet
  * and whether its screen opens by itself. Podman is asked when the section is drawn and after each
  * action, never in the background.
  */
@@ -34,7 +34,7 @@ export function agentMachine(id: string): HTMLElement {
   const actions = h('div', { class: 'agent-machine-actions' });
   const options = h('div', { class: 'agent-machine-options' });
   const screen = agentScreen(id, () => draw(current));
-  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.el, options);
+  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.bar, screen.el, options);
   let busy = false;
   let screenOpenedBefore = false;
 
@@ -47,7 +47,8 @@ export function agentMachine(id: string): HTMLElement {
     clear(badge, h('span', { class: `status-badge tone-${look.tone}` }, look.label));
     note.textContent = machineNote(now);
     progress.hidden = now.state !== 'building' || !progress.textContent;
-    // The live screen ends with the machine.
+    // The live screen and its control bar end with the machine.
+    screen.bar.hidden = !screenOffered(now);
     if (!screenOffered(now)) screen.close();
     else if (opensByItself(now, agentScreenOpensByItself.get(), screenOpenedBefore)) openScreen();
     const showScreen = screenOffered(now) && !screen.isOpen() ? button({ label: 'Show screen', icon: 'monitor', size: 'sm', onClick: openScreen }) : null;

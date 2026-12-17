@@ -1,11 +1,13 @@
-//! The rules of the agent's live screen (roadmap R6.5, report 07 §6.5 and §8), without sockets:
-//! who may open the stream ([`check_request`]) and what of the viewer's bytes may reach the
-//! machine ([`ViewOnly`]). The app runs the sockets (`toolkit/machines/stream.rs`).
+//! The rules of the agent's live screen (roadmap R6.5 and R6.6, report 07 §6.5 and §8), without
+//! sockets: who may open the stream ([`check_request`]) and what of the viewer's bytes may reach
+//! the machine ([`Filter`]). The app runs the sockets (`toolkit/machines/stream.rs`).
 //!
-//! The window's viewer (noVNC) promises view-only mode, but the bridge does not trust the
-//! window: it reads the RFB protocol (RFC 6143) the viewer sends and forwards only what a viewer
-//! needs to receive the screen. Input of any kind is dropped; a message it cannot read ends the
-//! stream, since an unknown message has no known length and cannot be skipped safely.
+//! The window's viewer (noVNC) cannot be trusted to keep its hands off: the bridge reads the RFB
+//! protocol (RFC 6143) the viewer sends and forwards only what a viewer needs to receive the
+//! screen, plus the person's keys and pointer while the person holds the machine (R6.6; the app
+//! asks [`crate::policy::forwards_input`] for each message). Clipboard, power and screen-size
+//! messages are dropped in every case; a message it cannot read ends the stream, since an unknown
+//! message has no known length and cannot be skipped safely.
 
 /// Why a WebSocket handshake was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,18 +103,42 @@ enum Stage {
 /// The viewer→machine filter of one stream. Feed it the bytes as they come, in any pieces; it
 /// returns what may go to the machine.
 #[derive(Debug)]
-pub struct ViewOnly {
+pub struct Filter {
     stage: Stage,
     pending: Vec<u8>,
+    /// Keys forwarded down and not yet up (keysyms).
+    keys: Vec<u32>,
+    /// The buttons forwarded down, and where the pointer was last forwarded.
+    buttons: u8,
+    at: (u16, u16),
 }
 
-impl Default for ViewOnly {
+impl Default for Filter {
     fn default() -> Self {
-        ViewOnly {
+        Filter {
             stage: Stage::Version,
             pending: Vec::new(),
+            keys: Vec::new(),
+            buttons: 0,
+            at: (0, 0),
         }
     }
+}
+
+/// What one [`Filter::feed`] gives.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Fed {
+    /// The bytes that may go to the machine.
+    pub out: Vec<u8>,
+    /// The person pressed a key, a button or the wheel (forwarded or not). A bare pointer move is
+    /// not input: the viewer sends one whenever the mouse crosses the screen.
+    pub input: bool,
+}
+
+/// A key or pointer message the person sent.
+enum Seen {
+    Key { down: bool, sym: u32 },
+    Pointer { buttons: u8, x: u16, y: u16 },
 }
 
 /// What to do with one whole message.
@@ -125,37 +151,81 @@ enum Step {
     Replace(usize, Vec<u8>),
 }
 
-impl ViewOnly {
+impl Filter {
     /// The bytes of `input` (after what came before) that may reach the machine, or why the
-    /// stream must end.
-    pub fn feed(&mut self, input: &[u8]) -> Result<Vec<u8>, RfbError> {
+    /// stream must end. `forward_input`: the person holds the machine, so their keys and pointer
+    /// go through too.
+    pub fn feed(&mut self, input: &[u8], forward_input: bool) -> Result<Fed, RfbError> {
         self.pending.extend_from_slice(input);
-        let mut out = Vec::new();
+        let mut fed = Fed::default();
         loop {
-            let step = self.step()?;
+            let (step, seen) = self.step()?;
+            if let Some(seen) = &seen {
+                fed.input |= match *seen {
+                    Seen::Key { down, .. } => down,
+                    Seen::Pointer { buttons, .. } => buttons != 0,
+                };
+            }
+            let step = match (step, seen) {
+                (Step::Drop(n), Some(seen)) if forward_input => {
+                    self.hold(seen);
+                    Step::Forward(n)
+                }
+                (step, _) => step,
+            };
             let used = match step {
                 Step::Wait => break,
                 Step::Forward(n) => {
-                    out.extend_from_slice(&self.pending[..n]);
+                    fed.out.extend_from_slice(&self.pending[..n]);
                     n
                 }
                 Step::Drop(n) => n,
                 Step::Replace(n, bytes) => {
-                    out.extend(bytes);
+                    fed.out.extend(bytes);
                     n
                 }
             };
             self.pending.drain(..used);
         }
-        Ok(out)
+        Ok(fed)
     }
 
-    fn step(&mut self) -> Result<Step, RfbError> {
+    /// Remembers what a forwarded key or pointer message holds down.
+    fn hold(&mut self, seen: Seen) {
+        match seen {
+            Seen::Key { down: true, sym } if !self.keys.contains(&sym) => self.keys.push(sym),
+            Seen::Key { down: true, .. } => {}
+            Seen::Key { down: false, sym } => self.keys.retain(|k| *k != sym),
+            Seen::Pointer { buttons, x, y } => {
+                self.buttons = buttons;
+                self.at = (x, y);
+            }
+        }
+    }
+
+    /// The messages that let go of every key and button forwarded and still down, so the person
+    /// giving the machine back never leaves one held inside it. Empty when nothing is held.
+    pub fn release(&mut self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for sym in self.keys.drain(..) {
+            out.extend([4, 0, 0, 0]);
+            out.extend(sym.to_be_bytes());
+        }
+        if self.buttons != 0 {
+            self.buttons = 0;
+            out.extend([5, 0]);
+            out.extend(self.at.0.to_be_bytes());
+            out.extend(self.at.1.to_be_bytes());
+        }
+        out
+    }
+
+    fn step(&mut self) -> Result<(Step, Option<Seen>), RfbError> {
         let b = &self.pending;
         match self.stage {
             Stage::Version => {
                 if b.len() < 12 {
-                    return Ok(Step::Wait);
+                    return Ok((Step::Wait, None));
                 }
                 let minor = match &b[..12] {
                     b"RFB 003.003\n" => 3,
@@ -168,25 +238,25 @@ impl ViewOnly {
                 } else {
                     Stage::ClientInit
                 };
-                Ok(Step::Forward(12))
+                Ok((Step::Forward(12), None))
             }
             Stage::Security => match b.first() {
-                None => Ok(Step::Wait),
+                None => Ok((Step::Wait, None)),
                 Some(1) => {
                     self.stage = Stage::ClientInit;
-                    Ok(Step::Forward(1))
+                    Ok((Step::Forward(1), None))
                 }
                 Some(&other) => Err(RfbError::Security(other)),
             },
             Stage::ClientInit => {
                 if b.is_empty() {
-                    return Ok(Step::Wait);
+                    return Ok((Step::Wait, None));
                 }
                 self.stage = Stage::Messages;
                 // Shared: the panel must never disconnect another viewer of the machine.
-                Ok(Step::Replace(1, vec![1]))
+                Ok((Step::Replace(1, vec![1]), None))
             }
-            Stage::Messages => message(b),
+            Stage::Messages => Ok((message(b)?, seen(b))),
         }
     }
 }
@@ -241,6 +311,7 @@ fn message(b: &[u8]) -> Result<Step, RfbError> {
             fixed(b, 9 + payload, true)
         }
         // KeyEvent, PointerEvent (fixed length: extended buttons are never turned on), XVP.
+        // Dropped here; [`Filter::feed`] forwards the first two while the person holds the machine.
         4 => fixed(b, 8, false),
         5 => fixed(b, 6, false),
         250 => fixed(b, 4, false),
@@ -272,6 +343,22 @@ fn message(b: &[u8]) -> Result<Step, RfbError> {
         other => return Err(RfbError::Unknown(other)),
     };
     Ok(step)
+}
+
+/// The key or pointer message at the start of `b`, once it has all arrived.
+fn seen(b: &[u8]) -> Option<Seen> {
+    match b.first()? {
+        4 if b.len() >= 8 => Some(Seen::Key {
+            down: b[1] != 0,
+            sym: u32::from_be_bytes([b[4], b[5], b[6], b[7]]),
+        }),
+        5 if b.len() >= 6 => Some(Seen::Pointer {
+            buttons: b[1],
+            x: u16::from_be_bytes([b[2], b[3]]),
+            y: u16::from_be_bytes([b[4], b[5]]),
+        }),
+        _ => None,
+    }
 }
 
 /// A message of `len` bytes, forwarded or dropped once it is all there.

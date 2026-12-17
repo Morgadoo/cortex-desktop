@@ -1,0 +1,384 @@
+//! Who holds each agent's machine while the app runs (roadmap R6.6, report 07 §6.5): the agent,
+//! the person ("Take control") or nobody ("Pause"). The rules are `cortex_machines::policy`'s;
+//! this keeps the state per agent, makes the agent's actions wait for it, runs the review pause
+//! before irreversible actions, and tells the window (`chat://machine-control`).
+//!
+//! The state is the backend's alone: the bridge (`stream.rs`) reads it for every message the
+//! viewer sends, so the person's keys and pointer reach the machine only while the window's
+//! "Take control" set it, whatever the window sends. It lives in [`Machines`] (no static) and
+//! is forgotten when the app quits; a stopped machine goes back to the agent.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use cortex_machines::policy::{self, AfterWait, Change, Control};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{broadcast, watch};
+use tokio::time::Instant;
+
+use super::Machines;
+
+/// The window's event.
+pub const EVENT: &str = "chat://machine-control";
+
+/// What the window hears about an agent's machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ControlEvent {
+    /// Who holds it now, and why (for the activity log; the window does not need it).
+    State {
+        agent: String,
+        control: Control,
+        #[serde(skip)]
+        #[cfg_attr(feature = "typescript", ts(skip))]
+        cause: &'static str,
+    },
+    /// The agent is about to click or move here (machine pixels).
+    Mark { agent: String, x: i32, y: i32 },
+    /// An irreversible action waits `seconds` before it runs, at this point if it has one.
+    Countdown {
+        agent: String,
+        id: u32,
+        seconds: u8,
+        x: Option<i32>,
+        y: Option<i32>,
+    },
+    /// The countdown is over: run, cancelled or stopped.
+    CountdownEnd { agent: String, id: u32 },
+}
+
+/// How the activity log names a change of who holds the machine.
+fn cause(change: Change) -> &'static str {
+    match change {
+        Change::Take => "take_control",
+        Change::GiveBack => "give_back",
+        Change::Pause => "pause",
+        Change::Resume => "resume",
+        Change::PersonInput => "pause_on_input",
+        Change::EscTwice => "pause_on_esc",
+        Change::StreamEnded => "pause_on_screen_closed",
+        Change::MachineStopped => "machine_stopped",
+    }
+}
+
+/// What the window asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ControlRequest {
+    Take,
+    GiveBack,
+    Pause,
+    Resume,
+    /// "Cancel" on the countdown.
+    Cancel,
+}
+
+/// One agent's state.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Snapshot {
+    pub(crate) control: Control,
+    /// How many times the person took the machine: an action compares it before and after.
+    taken: u64,
+    /// `taken` when the agent's last action ended: the person took the machine since the agent
+    /// last looked when it differs.
+    seen: u64,
+    countdown: Option<u32>,
+    cancelled: bool,
+    /// Actions of the agent waiting or counting down now, and when the last one ended.
+    busy: usize,
+    last_action: Option<Instant>,
+}
+
+impl Snapshot {
+    fn acting(&self) -> bool {
+        policy::acting(self.last_action.map(|t| t.elapsed()), self.busy > 0)
+    }
+}
+
+/// How a review pause ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Review {
+    Go,
+    /// "Cancel".
+    Cancelled,
+    /// The person paused the agent or took the machine meanwhile.
+    Stopped,
+}
+
+type Agents = Mutex<HashMap<String, Arc<watch::Sender<Snapshot>>>>;
+
+/// The machines' control states, in [`Machines`]. Cheap to clone: the bridge's task keeps one.
+#[derive(Clone)]
+pub(crate) struct Controls {
+    agents: Arc<Agents>,
+    events: broadcast::Sender<ControlEvent>,
+    forwarding: Arc<AtomicBool>,
+    countdowns: Arc<AtomicU32>,
+}
+
+impl Default for Controls {
+    fn default() -> Self {
+        Controls {
+            agents: Arc::default(),
+            // A slow window loses old events; the agent never waits for it.
+            events: broadcast::channel(64).0,
+            forwarding: Arc::default(),
+            countdowns: Arc::default(),
+        }
+    }
+}
+
+/// Counts an action as busy while it lives, then as the agent's last action.
+pub(crate) struct Busy(Arc<watch::Sender<Snapshot>>);
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.send_if_modified(|s| {
+            s.busy = s.busy.saturating_sub(1);
+            s.last_action = Some(Instant::now());
+            s.seen = s.taken;
+            false
+        });
+    }
+}
+
+impl Controls {
+    fn entry(&self, agent: &str) -> Arc<watch::Sender<Snapshot>> {
+        let mut agents = self.agents.lock().unwrap_or_else(|e| e.into_inner());
+        Arc::clone(
+            agents
+                .entry(agent.to_string())
+                .or_insert_with(|| Arc::new(watch::channel(Snapshot::default()).0)),
+        )
+    }
+
+    fn emit(&self, event: ControlEvent) {
+        // No receiver means no window listens yet: nothing to tell.
+        let _ = self.events.send(event);
+    }
+
+    /// Who holds `agent`'s machine.
+    pub(crate) fn control(&self, agent: &str) -> Control {
+        self.entry(agent).borrow().control
+    }
+
+    /// The state as it changes, for the bridge.
+    pub(crate) fn subscribe(&self, agent: &str) -> watch::Receiver<Snapshot> {
+        self.entry(agent).subscribe()
+    }
+
+    /// Applies `change` to `agent`'s machine; the state after it.
+    pub(crate) fn apply(&self, agent: &str, change: Change) -> Control {
+        let tx = self.entry(agent);
+        let mut after = Control::Agent;
+        let moved = tx.send_if_modified(|s| {
+            let next = policy::next(s.control, change, s.acting());
+            after = next;
+            if next == s.control {
+                return false;
+            }
+            if next == Control::Person {
+                s.taken += 1;
+            }
+            s.control = next;
+            true
+        });
+        if moved {
+            self.emit(ControlEvent::State {
+                agent: agent.to_string(),
+                control: after,
+                cause: cause(change),
+            });
+        }
+        after
+    }
+
+    /// The window's request for `agent`'s machine; who holds it after.
+    pub(crate) fn request(&self, agent: &str, request: ControlRequest) -> Control {
+        let change = match request {
+            ControlRequest::Take => Change::Take,
+            ControlRequest::GiveBack => Change::GiveBack,
+            ControlRequest::Pause => Change::Pause,
+            ControlRequest::Resume => Change::Resume,
+            ControlRequest::Cancel => {
+                self.entry(agent).send_if_modified(|s| {
+                    let cancel = s.countdown.is_some() && !s.cancelled;
+                    s.cancelled |= cancel;
+                    cancel
+                });
+                return self.control(agent);
+            }
+        };
+        self.apply(agent, change)
+    }
+
+    /// Esc twice: pauses every agent that is acting; the ones it paused.
+    pub(crate) fn pause_acting(&self) -> Vec<String> {
+        let agents: Vec<String> = self
+            .agents
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .cloned()
+            .collect();
+        agents
+            .into_iter()
+            .filter(|agent| {
+                let before = self.control(agent);
+                before == Control::Agent && self.apply(agent, Change::EscTwice) == Control::Paused
+            })
+            .collect()
+    }
+
+    /// How many times the person took `agent`'s machine so far.
+    pub(crate) fn taken(&self, agent: &str) -> u64 {
+        self.entry(agent).borrow().taken
+    }
+
+    /// Waits until the agent may act, at most `limit`; how its action goes on, and the guard that
+    /// counts it as acting meanwhile. The person held the machine if they took it since the
+    /// agent's last action ended (while this one waited, or before, while its approval card was
+    /// open): the agent's coordinates come from a screen it saw before.
+    pub(crate) async fn wait_turn(&self, agent: &str, limit: Duration) -> (AfterWait, Busy) {
+        let tx = self.entry(agent);
+        tx.send_if_modified(|s| {
+            s.busy += 1;
+            false
+        });
+        let busy = Busy(Arc::clone(&tx));
+        let mut rx = tx.subscribe();
+        let since = {
+            let s = rx.borrow_and_update();
+            if s.last_action.is_some() {
+                s.seen
+            } else {
+                s.taken - u64::from(s.control == Control::Person)
+            }
+        };
+        let free = tokio::time::timeout(limit, rx.wait_for(|s| policy::agent_may_act(s.control)))
+            .await
+            .is_ok_and(|r| r.is_ok());
+        let held = rx.borrow().taken != since;
+        (policy::after_wait(held, free), busy)
+    }
+
+    /// Shows where the agent is about to click.
+    pub(crate) fn mark(&self, agent: &str, (x, y): (i32, i32)) {
+        self.emit(ControlEvent::Mark {
+            agent: agent.to_string(),
+            x,
+            y,
+        });
+    }
+
+    /// The review pause before an irreversible action: `length`, unless the person cancels it,
+    /// pauses the agent or takes the machine first.
+    pub(crate) async fn review(
+        &self,
+        agent: &str,
+        at: Option<(i32, i32)>,
+        length: Duration,
+    ) -> Review {
+        let tx = self.entry(agent);
+        let id = self.countdowns.fetch_add(1, Ordering::Relaxed);
+        tx.send_modify(|s| {
+            s.countdown = Some(id);
+            s.cancelled = false;
+        });
+        self.emit(ControlEvent::Countdown {
+            agent: agent.to_string(),
+            id,
+            seconds: u8::try_from(length.as_secs()).unwrap_or(u8::MAX),
+            x: at.map(|p| p.0),
+            y: at.map(|p| p.1),
+        });
+        let mut rx = tx.subscribe();
+        let stop = rx.wait_for(|s| s.cancelled || !policy::agent_may_act(s.control));
+        let review = tokio::select! {
+            () = tokio::time::sleep(length) => Review::Go,
+            stopped = stop => match stopped.map(|s| s.cancelled) {
+                Ok(true) => Review::Cancelled,
+                Ok(false) => Review::Stopped,
+                Err(_) => Review::Go,
+            },
+        };
+        tx.send_modify(|s| {
+            s.countdown = None;
+            s.cancelled = false;
+        });
+        self.emit(ControlEvent::CountdownEnd {
+            agent: agent.to_string(),
+            id,
+        });
+        review
+    }
+
+    /// Sends the events to the window with `emit`, from the first call on (later calls do nothing).
+    pub(crate) fn forward(&self, emit: impl Fn(&ControlEvent) + Send + 'static) {
+        if self.forwarding.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let mut rx = self.events.subscribe();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(event) => emit(&event),
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn events(&self) -> broadcast::Receiver<ControlEvent> {
+        self.events.subscribe()
+    }
+}
+
+/// Starts sending `machines`' control events to the window of `app`, if there is one, and each
+/// change of who holds a machine to the activity log (R6.11) as a machine entry.
+pub(crate) fn forward_to(machines: &Machines, app: Option<&tauri::AppHandle>) {
+    use tauri::Emitter;
+    if let Some(app) = app {
+        let app = app.clone();
+        machines.controls.forward(move |event| {
+            let _ = app.emit(EVENT, event);
+            if let ControlEvent::State {
+                agent,
+                control,
+                cause,
+            } = event
+            {
+                if let Ok(dir) = crate::settings::get_config_dir(&app) {
+                    let input = serde_json::json!({ "action": cause, "control": control });
+                    crate::chat::audit::machine(&dir, "", agent, &input, None);
+                }
+            }
+        });
+    }
+}
+
+/// The window's request for agent `agent`'s machine.
+pub(crate) fn request(
+    machines: &Machines,
+    agent: &str,
+    request: Option<ControlRequest>,
+) -> Control {
+    match request {
+        Some(request) => machines.controls.request(agent, request),
+        None => machines.controls.control(agent),
+    }
+}
+
+/// Esc twice in the window: the agents it paused.
+pub(crate) fn pause_acting(machines: &Machines) -> Vec<String> {
+    machines.controls.pause_acting()
+}
+
+#[cfg(test)]
+mod tests;

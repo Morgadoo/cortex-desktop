@@ -6,10 +6,12 @@
 //! from inside a Flatpak or toolbox), [`parse`] reads what they print, and [`status`] turns that
 //! into one state and one next step. [`task_shell`] builds the isolated command line a code
 //! task's shell commands run with (R6.9), and [`rfb`] holds the rules of the agent's live screen
-//! (R6.5): who may open it and which viewer bytes may reach the machine.
+//! (R6.5): who may open it and which viewer bytes may reach the machine. [`policy`] decides who
+//! holds an agent's machine, the agent or the person, and the review pause (R6.6).
 
 pub mod detect;
 pub mod parse;
+pub mod policy;
 pub mod rfb;
 pub mod status;
 pub mod task_shell;
