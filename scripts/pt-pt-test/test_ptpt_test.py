@@ -93,6 +93,21 @@ class KitTest(unittest.TestCase):
         self.assertEqual(body["messages"][0], {"role": "system", "content": self.prompts["system"]})
         self.assertNotIn("sk-test", json.dumps(record))
 
+    def test_a_stopped_run_picks_up_where_it_left_off(self):
+        self.run_models("qwen3.5-9b")
+        path = self.out / "answers" / "qwen3.5-9b.json"
+        record = json.loads(path.read_text(encoding="utf-8"))
+        first = self.prompts["prompts"][0]["id"]
+        del record["answers"][first]
+        record["answers"][self.prompts["prompts"][1]["id"]] = "kept"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        FakeEndpoint.requests.clear()
+        self.run_models("qwen3.5-9b")
+        self.assertEqual(len(FakeEndpoint.requests), 1)  # only the missing answer
+        answers = json.loads(path.read_text(encoding="utf-8"))["answers"]
+        self.assertEqual(len(answers), len(self.prompts["prompts"]))
+        self.assertEqual(answers[self.prompts["prompts"][1]["id"]], "kept")
+
     def test_the_sheet_hides_the_models_and_the_key_maps_back(self):
         models = ["qwen3.5-9b", "gemma-4-12b", "amalia-9b"]
         self.run_models(*models)
@@ -141,6 +156,56 @@ class KitTest(unittest.TestCase):
         n = len(self.prompts["prompts"]) - 1
         self.assertEqual(totals["one"], {"scored": n, "total": 5 * n, "blank": 1})
         self.assertEqual(totals["two"], {"scored": n, "total": 2 * n, "blank": 1})
+
+    def test_markers_find_brazilian_portuguese(self):
+        text = (
+            "Você está fazendo isso na tela do celular? Me diga se o ônibus ou o trem chegou. "
+            "O time tomou café da manhã antes de ir ao banheiro; que legal! A equipe abriu o "
+            "aplicativo, pegou o registro do usuário e o número de contato pra ver o RG. "
+            "Isso é econômico. E aí, o tempo de cozimento?"
+        )
+        found = ptpt_test.find_markers(text)
+        for name in [
+            "você", "gerúndio", "tela", "celular", "próclise inicial", "ônibus", "trem",
+            "time (equipa)", "café da manhã", "banheiro", "legal (fixe)", "equipe", "aplicativo",
+            "registro", "usuário", "contato", "pra/pro", "RG/CPF/CLT", "acento ê/ô", "cozimento",
+            "e aí (olá)",
+        ]:
+            self.assertIn(name, found, name)
+        self.assertEqual(found["gerúndio"], ["está fazendo"])
+        self.assertEqual(found["acento ê/ô"], ["econômico"])
+
+    def test_markers_leave_european_portuguese_alone(self):
+        text = (
+            "Estás a pensar ir ao cinema? Abre as definições no ecrã do telemóvel e liga o "
+            "portátil. Diz-me se o autocarro ou o comboio chegou. A equipa tomou o pequeno-almoço "
+            "e foi à casa de banho. O contrato a termo tem um prazo legal; as cláusulas têm efeito "
+            "e vêm no anexo. Está lindo, sê bem-vindo. Se precisares, o MacBook Pro tem o registo "
+            "no arquivo. O estômago agradece uma refeição económica. Quando estou cansado, fico em "
+            "casa. Tempo de cozedura: 20 minutos. Põe a panela e aí deixa ferver."
+        )
+        self.assertEqual(ptpt_test.find_markers(text), {})
+
+    def test_markers_count_per_model(self):
+        answers = {
+            "br": {"a": "Você está fazendo tudo certo.", "b": "Abre o ecrã."},
+            "pt": {"a": "Estás a fazer tudo bem.", "b": "Abre o ecrã."},
+        }
+        counts = ptpt_test.count_markers(answers)
+        self.assertEqual(counts["br"]["total"], 2)
+        self.assertEqual(counts["br"]["flagged"], ["a"])
+        self.assertEqual(counts["br"]["words"], 8)
+        self.assertAlmostEqual(counts["br"]["per_1000"], 250.0)
+        self.assertEqual(counts["pt"]["total"], 0)
+        self.assertEqual(counts["pt"]["flagged"], [])
+
+    def test_the_markers_command_reads_the_answers(self):
+        self.run_models("one", "two")
+        out = self.out / "markers.json"
+        ptpt_test.main(["--out", str(self.out), "markers", "--json", str(out)])
+        counts = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(counts), ["one", "two"])
+        self.assertEqual(counts["one"]["answers"], len(self.prompts["prompts"]))
 
     def test_one_model_is_not_a_blind_test(self):
         self.run_models("only")
