@@ -18,4 +18,4 @@
 
 No new user-facing strings: the window shows nothing new until R6.3.
 
-- [ ] 4.1 The checks of CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, and `bash scripts/openspec.sh validate agent-machine-image --strict`
+- [x] 4.1 The checks of CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, and `bash scripts/openspec.sh validate agent-machine-image --strict`
