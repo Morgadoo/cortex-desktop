@@ -34,6 +34,8 @@
 .tool-row select { width: 110px; flex-shrink: 0; }
 .connector-actions { display: inline-flex; gap: 6px; }
 .connector .tool-list-foot { gap: 8px; flex-wrap: wrap; }
+/* Catalog setup: a connection error can hold long unbroken words (paths, type names). */
+.catalog-setup [role='status'] { overflow-wrap: anywhere; }
 .mail-server { display: grid; grid-template-columns: 1fr 96px 130px; gap: 10px; }
 /* Email setup: the provider buttons, and the list of other servers under Other. */
 .mail-providers { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

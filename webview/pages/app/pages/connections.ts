@@ -22,6 +22,8 @@ import { searchCard } from './connections/web-search';
 import { feedsCard } from './connections/feeds';
 import { discordCard, slackCard, telegramCard } from './connections/messengers';
 import { mcpCard, openApiCard } from './connections/custom';
+import { openCatalogSetup } from './connections/catalog-setup';
+import { serverFor } from './connections/catalog-servers';
 
 // ---------------------------------------------------------------------------------------------
 
@@ -206,23 +208,19 @@ export class ConnectionsPage {
     const action = installed ? h('span', { class: 'status-badge ok' }, 'Added') : h('button', { class: 'btn btn-secondary btn-sm' }, icon('plus', 14), 'Add');
     if (action instanceof HTMLButtonElement) {
       action.addEventListener('click', async () => {
+        // A self-hosted server needs its address and a token first.
+        if (entry.setup) {
+          if (await openCatalogSetup(entry)) {
+            this.tab = 'all';
+            this.renderTabs();
+            await reported(this.load());
+          }
+          return;
+        }
         action.disabled = true;
-        const id = entry.server_id ?? entry.id.replace(/^mcp-/, '');
         const signsIn = !entry.command && entry.auth !== 'none';
         try {
-          await call('save_mcp_server', {
-            server: entry.command
-              ? { id, display_name: entry.name, description: entry.description, transport: 'stdio', command: entry.command, args: entry.args ?? [], env: {}, secret_env: [] }
-              : {
-                  id,
-                  display_name: entry.name,
-                  description: entry.description,
-                  transport: 'http',
-                  url: entry.url,
-                  auth: signsIn ? { type: 'oauth', scopes: [] } : { type: 'none' },
-                  request_headers: {},
-                },
-          });
+          await call('save_mcp_server', { server: serverFor(entry, entry.url ?? '') });
           toast(signsIn ? `${entry.name} added. Connect it to sign in.` : `${entry.name} added.`);
           this.tab = 'all';
           this.renderTabs();

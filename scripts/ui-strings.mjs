@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 //
-// Collects the interface's English strings from the app page's source (and the quick-ask window's) into
+// Collects the interface's English strings from the app page's source (and the quick-ask window's,
+// and the Ligações catalog's names, descriptions and categories) into
 // src-tauri/i18n/catalog.json: the list the interface translations cover. Template literals
 // become `{0}`, `{1}`… in place of what they insert. Only the app's own text is listed, so the
 // page translates only text from this catalog and never what users wrote.
@@ -21,6 +22,13 @@ const strings = new Set()
 for (const file of sourceFiles(srcDir)) {
   for (const lit of literals(readFileSync(join(srcDir, file), 'utf8'))) for (const t of catalogText(lit)) strings.add(t)
 }
+
+// The Ligações catalog is data the page shows: its entries' names and descriptions, and the
+// category labels from the module that reads it.
+const shared = join(root, 'webview', 'shared')
+const catalog = JSON.parse(readFileSync(join(shared, 'connector-catalog.json'), 'utf8'))
+for (const entry of Object.values(catalog).flat()) for (const t of [entry.name, entry.description]) if (t) strings.add(t)
+for (const lit of literals(readFileSync(join(shared, 'connector-catalog.ts'), 'utf8'))) for (const t of catalogText(lit)) strings.add(t)
 
 const list = [...strings].sort((a, b) => a.localeCompare(b))
 const json = `${JSON.stringify(list, null, 1)}\n`
