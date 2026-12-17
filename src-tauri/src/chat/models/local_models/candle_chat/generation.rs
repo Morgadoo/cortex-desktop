@@ -6,13 +6,13 @@ use crate::chat::error::ChatError;
 // Chat models
 
 /// Tokens of context kept: the prompt is cut from the oldest messages to fit.
-pub(super) const CONTEXT: usize = 8_192;
+pub(in crate::chat::models) const CONTEXT: usize = 8_192;
 /// The longest answer, in tokens, unless asked for less.
 pub(super) const MAX_ANSWER: usize = 2_048;
 
 pub(super) enum Weights {
     /// Runs several requests at once.
-    Qwen2(crate::chat::batched_qwen2::ModelWeights),
+    Qwen2(super::batched_qwen2::ModelWeights),
     Llama(candle_transformers::models::quantized_llama::ModelWeights),
     Qwen3(candle_transformers::models::quantized_qwen3::ModelWeights),
 }
@@ -67,7 +67,7 @@ pub(super) struct Loaded {
 
 /// The model in memory. A fair lock: waiting requests run in the order they came.
 pub(super) fn loaded() -> &'static parking_lot::FairMutex<Option<Loaded>> {
-    &super::LOCAL_MODELS.loaded
+    &LOCAL_MODELS.candle.loaded
 }
 
 /// Frees a model's memory (when it is deleted).
@@ -101,7 +101,7 @@ pub(super) fn load(root: &Path, id: &str) -> Result<Loaded, ChatError> {
     let device = Device::Cpu;
     let weights = match arch.as_str() {
         "qwen2" => Weights::Qwen2(
-            crate::chat::batched_qwen2::ModelWeights::from_gguf(content, &mut file, &device)
+            super::batched_qwen2::ModelWeights::from_gguf(content, &mut file, &device)
                 .map_err(ChatError::internal)?,
         ),
         "llama" => Weights::Llama(
@@ -246,7 +246,7 @@ pub(super) struct Job {
 
 /// Requests waiting for the runtime, in arrival order.
 pub(super) fn pending() -> &'static (Mutex<std::collections::VecDeque<Job>>, std::sync::Condvar) {
-    &super::LOCAL_MODELS.pending
+    &LOCAL_MODELS.candle.pending
 }
 
 /// The runtime's thread: takes the oldest request and the others waiting for the same model (up

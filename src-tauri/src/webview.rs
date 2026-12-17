@@ -12,11 +12,14 @@ pub fn app_page_url() -> WebviewUrl {
 }
 
 /// The optional build features the window can see, as `window.cortexFeatures`, so it offers only
-/// what this build compiled (for example `media-extra`: video generation and animations).
+/// what this build compiled (`media-extra`: video generation and animations; `local-models`:
+/// candle's chat fallback and MiniLM).
 pub(crate) fn features_script() -> String {
     let features: &[&str] = &[
         #[cfg(feature = "media-extra")]
         "media-extra",
+        #[cfg(feature = "local-models")]
+        "local-models",
     ];
     format!(
         "window.cortexFeatures = {};",
@@ -179,6 +182,10 @@ mod tests {
         assert_eq!(
             script.contains("\"media-extra\""),
             cfg!(feature = "media-extra")
+        );
+        assert_eq!(
+            script.contains("\"local-models\""),
+            cfg!(feature = "local-models")
         );
         assert!(script.starts_with("window.cortexFeatures = ["));
     }

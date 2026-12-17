@@ -7,7 +7,6 @@ pub mod agent_cli;
 pub mod agent_process;
 pub mod arena;
 pub mod artifact_gate;
-pub mod batched_qwen2;
 pub mod connect;
 pub mod decisor;
 pub mod key_check;

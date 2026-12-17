@@ -565,9 +565,10 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
 /// The turn's system prompt: the persona, the user's instructions, project, memories, knowledge
 /// pages, skills, canvases and tool guidance, cut to fit the model's window. Records what was
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
-/// A built-in local model gets a short brief and no tools instead. Returns the prompt and the
-/// window it was fitted to.
+/// A built-in local model on candle (`local-models`) gets a short brief and no tools instead.
+/// Returns the prompt and the window it was fitted to.
 #[allow(clippy::too_many_arguments)] // the turn's parts the prompt is built from
+#[cfg_attr(not(feature = "local-models"), allow(clippy::ptr_arg))] // only candle clears tools
 fn system_prompt(
     state: &TurnState,
     run: &str,
@@ -657,8 +658,9 @@ fn system_prompt(
         },
         offered,
     );
-    // A built-in model on candle (processor only) gets a short brief and no tools, to answer in
+    // A built-in model on candle (`local-models`) gets a short brief and no tools, to answer in
     // seconds; on llama-server it has a 32K window and tool calls, so it gets what others get.
+    #[cfg(feature = "local-models")]
     if request.model.starts_with("local/") && !crate::chat::local_models::on_llama_server() {
         offered.clear();
         prompt.replace_all(

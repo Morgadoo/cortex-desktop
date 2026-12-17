@@ -27,7 +27,8 @@ pub enum ChatError {
 impl ChatError {
     /// The same failure, for another receiver (several jobs waiting on one run): the kind is kept,
     /// except that a storage error, which holds an I/O error that cannot be copied, travels as its
-    /// message.
+    /// message. Only candle's chat engine (`local-models`) shares one run among jobs.
+    #[cfg(feature = "local-models")]
     pub(in crate::chat) fn copy_for_another(&self) -> Self {
         match self {
             Self::Store(e) => Self::Internal(e.to_string()),

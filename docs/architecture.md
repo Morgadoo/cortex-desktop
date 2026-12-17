@@ -252,10 +252,12 @@ Its name goes in `chat/base/tool_names.rs` and `NAMES`, its schema in `turn/buil
 
 Extras that serve none of the four pillars sit behind a Cargo feature of the `cortex` crate, off
 by default (report 02 §5.4): `media-extra` compiles video generation (`multimedia/videogen.rs`)
-and animations (`multimedia/animation.rs`). The modules and each place that names them carry
+and animations (`multimedia/animation.rs`); `local-models` compiles candle's chat engine
+(`models/local_models/candle_chat/`, the fallback where `llama-server` cannot be had) and the
+MiniLM embedder (`local_models/embedding.rs`). Whisper stays on candle in every build. The modules and each place that names them carry
 `#[cfg(feature = "...")]`. The window learns the build's features from `window.cortexFeatures`
 (`webview.rs → features_script`, read by `core/features.ts`) and offers only what the build has.
-CI lints the build with each feature and runs its tests when its files change.
+CI lints one build with every feature and runs each feature's tests when its files change.
 
 ### A connector
 

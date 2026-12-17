@@ -271,8 +271,9 @@ async fn download_with(
             .await?;
         }
         if e.kind == Kind::Chat || served_retrieval(e) {
-            // Without the runtime the model still answers on candle, so a failure here is not
-            // the download's: it is tried again when the model is first used.
+            // The runtime is tried again when the model is first used (and with `local-models`
+            // an older model answers on candle without it), so a failure here is not the
+            // download's.
             if let Err(err) = runtime::obtain(root).await {
                 log::warn!("the local runtime could not be downloaded: {err}");
             }
@@ -292,7 +293,8 @@ async fn download_with(
 }
 
 pub(crate) fn remove(root: &Path, id: &str) -> Result<(), ChatError> {
-    unload(id);
+    #[cfg(feature = "local-models")]
+    super::candle_chat::unload(id);
     // A running server holds the file open (on Windows the folder could not be deleted).
     if super::LOCAL_MODELS.sidecar.stop_model(id) {
         super::gpu().release(super::gpu::Owner::Chat);

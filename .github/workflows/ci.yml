@@ -41,6 +41,7 @@ jobs:
       rust: ${{ steps.sort.outputs.rust }}
       live: ${{ steps.sort.outputs.live }}
       media: ${{ steps.sort.outputs.media }}
+      local: ${{ steps.sort.outputs.local }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,14 +55,14 @@ jobs:
         run: |
           # Everything runs when there is nothing reliable to compare with: a manual run, the
           # first push of a branch, or a base the checkout does not have.
-          all() { printf 'webview=true\nrust=true\nlive=true\nmedia=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
+          all() { printf 'webview=true\nrust=true\nlive=true\nmedia=true\nlocal=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
           [ "$EVENT" = workflow_dispatch ] && all
           case "$BASE" in ''|0000000000000000000000000000000000000000) all ;; esac
           git cat-file -e "$BASE^{commit}" 2>/dev/null || all
           files=$(git diff --name-only "$BASE" "$HEAD")
           printf 'Changed files:\n%s\n' "$files"
 
-          webview=false rust=false live=false media=false
+          webview=false rust=false live=false media=false local=false
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
@@ -81,9 +82,9 @@ jobs:
               src-tauri/i18n/*)
                 webview=true rust=true ;;
               # Code the live tests exercise: document extraction, embeddings, local models,
-              # retrieval, and dependency updates.
+              # retrieval, and dependency updates. The `local-models` feature's code is among them.
               src-tauri/src/chat/grounding/*|src-tauri/src/chat/models/local_models*|src-tauri/crates/cortex-retrieval/*|src-tauri/Cargo.toml|src-tauri/Cargo.lock)
-                rust=true live=true ;;
+                rust=true live=true local=true ;;
               # Compiled only with the `media-extra` feature: its tests run when it changes.
               src-tauri/src/chat/multimedia/videogen.rs|src-tauri/src/chat/multimedia/animation.rs)
                 rust=true media=true ;;
@@ -98,12 +99,12 @@ jobs:
                 ;;
               # Anything not listed above runs everything, so a new folder is never skipped silently.
               *)
-                webview=true rust=true live=true ;;
+                webview=true rust=true live=true local=true ;;
             esac
           done <<< "$files"
           # Master always runs the live tests of what it builds.
           [ "$EVENT" = push ] && [ "$rust" = true ] && live=true
-          printf 'webview=%s\nrust=%s\nlive=%s\nmedia=%s\n' "$webview" "$rust" "$live" "$media" | tee -a "$GITHUB_OUTPUT"
+          printf 'webview=%s\nrust=%s\nlive=%s\nmedia=%s\nlocal=%s\n' "$webview" "$rust" "$live" "$media" "$local" | tee -a "$GITHUB_OUTPUT"
 
   webview:
     name: Webview (types, format, lints, build, translations, tests)
@@ -172,12 +173,13 @@ jobs:
       - name: Lints
         working-directory: src-tauri
         run: cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings
-      # The default build leaves out `media-extra` (video generation, animations). A check build
-      # with it keeps that code compiling and lint-clean, tests included, without a second full
-      # build; its tests run only when its files change.
-      - name: Lints with the optional media-extra feature
+      # The default build leaves out `media-extra` (video generation, animations) and
+      # `local-models` (candle's chat fallback, MiniLM). One check build with both keeps that code
+      # compiling and lint-clean, tests included, without a second full build (the features are
+      # independent); their tests run only when their files change.
+      - name: Lints with the optional features
         working-directory: src-tauri
-        run: cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra --all-targets -- -D warnings
+        run: cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra,cortex/local-models --all-targets -- -D warnings
       - name: Unit and integration tests
         working-directory: src-tauri
         run: cargo test --workspace --features cortex/test-utils
@@ -185,6 +187,10 @@ jobs:
         if: needs.changes.outputs.media == 'true'
         working-directory: src-tauri
         run: cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- videogen animation media_extra build_features
+      - name: Tests of the local-models feature
+        if: needs.changes.outputs.local == 'true'
+        working-directory: src-tauri
+        run: cargo test -p cortex --features cortex/test-utils,cortex/local-models --lib -- local_models embeddings build_features
       - name: The interface's generated types match the Rust types
         run: bash scripts/generate-types.sh --check
       - name: The command list and permissions match the code
@@ -281,9 +287,10 @@ jobs:
         with:
           path: ~/cortex-test-models
           key: cortex-test-models-v1
+      # Built with `local-models`: the candle chat and MiniLM live tests exist only with it.
       - name: Download the models (with the app's own downloader)
         working-directory: src-tauri
-        run: cargo test --features test-utils --lib fetch_models_for_live_tests -- --ignored --nocapture
+        run: cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
       - name: A speech recording (whisper.cpp's sample, "ask not what your country can do for you")
         run: curl -sSfL -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
       - name: Wait for Qdrant and Tika
@@ -298,5 +305,5 @@ jobs:
         working-directory: src-tauri
         # One at a time: the batching test measures timing, and the models share the CPU.
         run: >-
-          cargo test --features test-utils --lib -- --ignored --nocapture --test-threads=1
+          cargo test --features test-utils,local-models --lib -- --ignored --nocapture --test-threads=1
           a_qdrant_server a_tika_server a_downloaded padding_is_neutral waiting_requests_are_batched

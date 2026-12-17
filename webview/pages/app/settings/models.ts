@@ -8,7 +8,7 @@ import { button, card, switchInput } from '../ui/ui';
 import { call, invoke, reported, shown } from '../core/call';
 import { reloadModels } from '../core/models';
 import { row } from './row';
-import { hasFeature } from '../core/features';
+import { builtinModelOffered, hasFeature } from '../core/features';
 
 /** A document reader's own name, put into sentences as it is. */
 const engineName = (engine: string) => (engine === 'tika' ? 'Tika' : 'Docling');
@@ -29,14 +29,17 @@ interface EmbeddingSettings {
 /** Semantic search for libraries: an OpenAI-compatible embedding model, fused with keyword search. */
 export async function embeddingCard(): Promise<HTMLElement> {
   let current = await invoke<EmbeddingSettings>('chat_embedding_settings');
-  const PRESETS: [string, string, string][] = [
-    ['Built-in (Harrier, multilingual)', 'builtin', 'harrier-oss-v1-0.6b'],
-    ['Built-in (MiniLM)', 'builtin', 'minilm-l6'],
-    ['Ollama (this computer)', 'http://localhost:11434/v1', 'nomic-embed-text'],
-    ['LM Studio (this computer)', 'http://localhost:1234/v1', 'text-embedding-nomic-embed-text-v1.5'],
-    ['OpenAI', 'https://api.openai.com/v1', 'text-embedding-3-small'],
-    ['Mistral', 'https://api.mistral.ai/v1', 'mistral-embed'],
-  ];
+  // MiniLM runs on candle, which only a build with `local-models` has for it (R8.7).
+  const PRESETS = (
+    [
+      ['Built-in (Harrier, multilingual)', 'builtin', 'harrier-oss-v1-0.6b'],
+      ['Built-in (MiniLM)', 'builtin', 'minilm-l6'],
+      ['Ollama (this computer)', 'http://localhost:11434/v1', 'nomic-embed-text'],
+      ['LM Studio (this computer)', 'http://localhost:1234/v1', 'text-embedding-nomic-embed-text-v1.5'],
+      ['OpenAI', 'https://api.openai.com/v1', 'text-embedding-3-small'],
+      ['Mistral', 'https://api.mistral.ai/v1', 'mistral-embed'],
+    ] as [string, string, string][]
+  ).filter(([, url, m]) => url !== 'builtin' || builtinModelOffered(m));
   const baseUrl = h('input', { class: 'input', value: current.baseUrl, placeholder: 'http://localhost:11434/v1, or builtin' });
   const model = h('input', { class: 'input', value: current.model, placeholder: 'nomic-embed-text' });
   const key = h('input', { class: 'input', type: 'password', placeholder: current.hasKey ? 'Saved in the keychain' : 'Not needed for local servers' });

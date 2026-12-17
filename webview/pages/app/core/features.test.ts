@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hasFeature, toolOffered } from './features';
+import { builtinModelOffered, hasFeature, toolOffered } from './features';
 
 const g = globalThis as { cortexFeatures?: unknown };
 
@@ -20,6 +20,20 @@ test('a build with media-extra offers them', () => {
     assert.equal(hasFeature('media-extra'), true);
     assert.equal(toolOffered('generate_video'), true);
     assert.equal(toolOffered('make_animation'), true);
+  } finally {
+    delete g.cortexFeatures;
+  }
+});
+
+test('MiniLM is offered only by a build with local-models', () => {
+  delete g.cortexFeatures;
+  assert.equal(hasFeature('local-models'), false);
+  assert.equal(builtinModelOffered('minilm-l6'), false);
+  assert.equal(builtinModelOffered('harrier-oss-v1-0.6b'), true);
+  g.cortexFeatures = ['local-models'];
+  try {
+    assert.equal(builtinModelOffered('minilm-l6'), true);
+    assert.equal(toolOffered('generate_video'), false);
   } finally {
     delete g.cortexFeatures;
   }
