@@ -24,4 +24,4 @@
 ## 5. Checks
 
 - [x] 5.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate remove-visual-extras --strict`; all pass
-- [ ] 5.2 Screenshots before and after (welcome, chat, settings, connections; light and dark) show no regression
+- [x] 5.2 Screenshots before and after (welcome, chat, settings, connections, voice; light and dark) show no regression; quick ask turns off with an empty field and back on with a shortcut
