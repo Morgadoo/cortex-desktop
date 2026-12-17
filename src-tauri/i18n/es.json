@@ -3881,5 +3881,8 @@
  "Wikipedia": "Wikipedia",
  "Agent machines’ network": "Red de las máquinas de los agentes",
  "Agent machines’ network: {0} requests blocked.": "Red de las máquinas de los agentes: {0} solicitudes bloqueadas.",
- "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.": "No puede acceder a ningún sitio desde ahora. Volver a activar la red se aplica la próxima vez que se inicie la máquina."
+ "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.": "No puede acceder a ningún sitio desde ahora. Volver a activar la red se aplica la próxima vez que se inicie la máquina.",
+ "Agent machine": "Máquina del agente",
+ "Asked about a blocked domain": "Preguntó por un dominio bloqueado",
+ "The agent {0} tried to reach {1}": "El agente {0} intentó acceder a {1}"
 }

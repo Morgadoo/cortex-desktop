@@ -3881,5 +3881,8 @@
  "Wikipedia": "ويكيبيديا",
  "Agent machines’ network": "شبكة أجهزة الوكلاء",
  "Agent machines’ network: {0} requests blocked.": "شبكة أجهزة الوكلاء: تم حظر {0} من الطلبات.",
- "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.": "لا يمكنه الوصول إلى أي موقع بدءًا من الآن. تُطبَّق إعادة تشغيل الشبكة في المرة القادمة التي يبدأ فيها الجهاز."
+ "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.": "لا يمكنه الوصول إلى أي موقع بدءًا من الآن. تُطبَّق إعادة تشغيل الشبكة في المرة القادمة التي يبدأ فيها الجهاز.",
+ "Agent machine": "جهاز الوكيل",
+ "Asked about a blocked domain": "سأل عن نطاق محظور",
+ "The agent {0} tried to reach {1}": "حاول الوكيل {0} الوصول إلى {1}"
 }
