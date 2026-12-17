@@ -364,7 +364,11 @@ pub(crate) fn forward_to(machines: &Machines, app: Option<&tauri::AppHandle>) {
 }
 
 /// The window's request for agent `agent`'s machine.
-pub(crate) fn request(machines: &Machines, agent: &str, request: Option<ControlRequest>) -> Control {
+pub(crate) fn request(
+    machines: &Machines,
+    agent: &str,
+    request: Option<ControlRequest>,
+) -> Control {
     match request {
         Some(request) => machines.controls.request(agent, request),
         None => machines.controls.control(agent),

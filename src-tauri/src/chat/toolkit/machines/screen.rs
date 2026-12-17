@@ -206,8 +206,8 @@ pub(crate) async fn run(
 
 /// The review pause the person set (Settings → Permissions → Computer use), or the default.
 fn review_pause() -> Duration {
-    let setting = crate::reporting::early_config_dir()
-        .and_then(|dir| computer::load(&dir).review_pause);
+    let setting =
+        crate::reporting::early_config_dir().and_then(|dir| computer::load(&dir).review_pause);
     policy::review_pause(setting)
 }
 

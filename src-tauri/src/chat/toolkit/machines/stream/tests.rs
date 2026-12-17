@@ -337,12 +337,22 @@ async fn input_reaches_the_machine_only_while_the_person_holds_it() {
     let mut input = KEY_A.to_vec();
     input.extend(CLICK);
 
-    assert!(reaches(&mut ws, &mut vnc, &input).await.is_empty(), "agent holds it");
+    assert!(
+        reaches(&mut ws, &mut vnc, &input).await.is_empty(),
+        "agent holds it"
+    );
     controls.request("agent-1", ControlRequest::Pause);
-    assert!(reaches(&mut ws, &mut vnc, &input).await.is_empty(), "paused");
+    assert!(
+        reaches(&mut ws, &mut vnc, &input).await.is_empty(),
+        "paused"
+    );
 
     controls.request("agent-1", ControlRequest::Take);
-    assert_eq!(reaches(&mut ws, &mut vnc, &input).await, input, "person holds it");
+    assert_eq!(
+        reaches(&mut ws, &mut vnc, &input).await,
+        input,
+        "person holds it"
+    );
 
     // Giving it back lets go of the key and the button, then drops input again.
     controls.request("agent-1", ControlRequest::GiveBack);
@@ -384,5 +394,8 @@ async fn closing_the_screen_while_holding_the_machine_pauses_the_agent() {
     .unwrap();
     // Stopping the machine gives it back to the agent.
     s.manager().stop("agent-1").await;
-    assert_eq!(s.machines.controls.control("agent-1"), policy::Control::Agent);
+    assert_eq!(
+        s.machines.controls.control("agent-1"),
+        policy::Control::Agent
+    );
 }

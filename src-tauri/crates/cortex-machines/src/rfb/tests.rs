@@ -241,7 +241,10 @@ fn keys_and_pointer_pass_only_in_control_mode() {
     input.extend(pointer(1, 10, 20));
     let dropped = f.feed(&input, false).unwrap();
     assert!(dropped.out.is_empty());
-    assert!(dropped.input, "the person's input is seen even when dropped");
+    assert!(
+        dropped.input,
+        "the person's input is seen even when dropped"
+    );
     let forwarded = f.feed(&input, true).unwrap();
     assert_eq!(forwarded.out, input);
     assert!(forwarded.input);

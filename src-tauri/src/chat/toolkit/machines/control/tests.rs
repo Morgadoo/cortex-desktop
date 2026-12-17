@@ -72,9 +72,9 @@ async fn the_review_pause_runs_out_or_is_cancelled() {
     );
     assert!(started.elapsed() >= Duration::from_secs(4));
     match events.recv().await.unwrap() {
-        ControlEvent::Countdown {
-            seconds, x, y, ..
-        } => assert_eq!((seconds, x, y), (4, Some(10), Some(20))),
+        ControlEvent::Countdown { seconds, x, y, .. } => {
+            assert_eq!((seconds, x, y), (4, Some(10), Some(20)))
+        }
         other => panic!("{other:?}"),
     }
     assert!(matches!(
@@ -137,7 +137,10 @@ async fn esc_twice_pauses_only_agents_that_act() {
         let (_, _busy) = idle.wait_turn("b2", LIMIT).await;
     }
     tokio::time::sleep(policy::ACTING + Duration::from_secs(1)).await;
-    assert!(idle.pause_acting().is_empty(), "an idle agent is left alone");
+    assert!(
+        idle.pause_acting().is_empty(),
+        "an idle agent is left alone"
+    );
     assert_eq!(idle.control("b2"), Control::Agent);
 }
 

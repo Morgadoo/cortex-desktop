@@ -180,9 +180,15 @@ async fn the_agent_waits_while_the_person_holds_its_machine_and_is_told() {
     let setup = Setup::new(Fake::new());
     setup.running("a1").await;
     let (screens, manager) = (Screens::default(), setup.manager());
-    run(&manager, "a1", &screens, "c", &json!({ "action": "screenshot" }))
-        .await
-        .unwrap();
+    run(
+        &manager,
+        "a1",
+        &screens,
+        "c",
+        &json!({ "action": "screenshot" }),
+    )
+    .await
+    .unwrap();
     let controls = &setup.machines.controls;
     controls.request("a1", ControlRequest::Take);
     let click = json!({ "action": "click", "x": 10, "y": 10, "intent": "click the field" });
@@ -205,13 +211,18 @@ async fn an_irreversible_action_waits_the_review_pause_and_can_be_cancelled() {
     let setup = Setup::new(Fake::new());
     setup.running("a1").await;
     let (screens, manager) = (Screens::default(), setup.manager());
-    run(&manager, "a1", &screens, "c", &json!({ "action": "screenshot" }))
-        .await
-        .unwrap();
+    run(
+        &manager,
+        "a1",
+        &screens,
+        "c",
+        &json!({ "action": "screenshot" }),
+    )
+    .await
+    .unwrap();
     let controls = &setup.machines.controls;
     let mut events = controls.events();
-    let submit =
-        json!({ "action": "click", "x": 30, "y": 40, "intent": "submit the form", "irreversible": true });
+    let submit = json!({ "action": "click", "x": 30, "y": 40, "intent": "submit the form", "irreversible": true });
     let person = async {
         tokio::time::sleep(Duration::from_secs(2)).await;
         assert_eq!(xdotools(&setup), 0, "it waits the pause");
@@ -223,11 +234,20 @@ async fn an_irreversible_action_waits_the_review_pause_and_can_be_cancelled() {
     // The point was marked, then the countdown showed it.
     assert_eq!(
         events.recv().await.unwrap(),
-        ControlEvent::Mark { agent: "a1".into(), x: 30, y: 40 }
+        ControlEvent::Mark {
+            agent: "a1".into(),
+            x: 30,
+            y: 40
+        }
     );
     assert!(matches!(
         events.recv().await.unwrap(),
-        ControlEvent::Countdown { seconds: 3..=5, x: Some(30), y: Some(40), .. }
+        ControlEvent::Countdown {
+            seconds: 3..=5,
+            x: Some(30),
+            y: Some(40),
+            ..
+        }
     ));
 
     // Not cancelled: it runs once the pause is over.
