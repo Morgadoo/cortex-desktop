@@ -101,7 +101,7 @@ pub(crate) fn set_enabled(config_dir: &Path, on: bool) -> Result<(), ChatError> 
 /// How to start Podman: itself, or on the host from inside a toolbox or distrobox container.
 /// The candidates and the check are `cortex_machines::detect`'s; the answer is kept for the
 /// life of the process, as checking starts Podman.
-fn podman_prefix() -> Option<&'static [OsString]> {
+pub(crate) fn podman_prefix() -> Option<&'static [OsString]> {
     static PREFIX: OnceLock<Option<Vec<OsString>>> = OnceLock::new();
     PREFIX
         .get_or_init(|| {
@@ -336,10 +336,7 @@ pub(in crate::chat::toolkit) async fn remove(name: &str) {
 
 /// Writes the run's environment as Podman reads it: one `KEY=value` a line. Values that span
 /// lines cannot be written so and are left out.
-pub(in crate::chat::toolkit) fn write_env_file(
-    path: &Path,
-    vars: &[(String, String)],
-) -> Result<(), ChatError> {
+pub(crate) fn write_env_file(path: &Path, vars: &[(String, String)]) -> Result<(), ChatError> {
     let text: String = vars
         .iter()
         .filter(|(k, v)| {

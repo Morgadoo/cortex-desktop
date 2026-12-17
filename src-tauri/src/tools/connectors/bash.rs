@@ -1,3 +1,9 @@
+//! The Shell connector: the model's `run` tool, a command in a folder of the session's scope. A
+//! code task's commands run isolated (`isolation`, R6.9); other sessions' run on this computer,
+//! as they always have, each behind the approval prompt.
+
+mod isolation;
+
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
 use crate::settings::load_account_settings;
@@ -9,8 +15,9 @@ use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
-use crate::tools::session_scope::SessionScope;
+use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot, SessionScope};
 use async_trait::async_trait;
+use cortex_machines::task_shell::Program;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -28,6 +35,11 @@ const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 pub struct BashConnector {
     enabled: RwLock<bool>,
     allowed_roots: RwLock<Vec<PathBuf>>,
+    /// Where a code task's isolated commands find their settings and caches; None when the
+    /// app's folders are unknown, and then a task's command does not run.
+    places: Option<isolation::Places>,
+    /// The one-time sentences already said, per worktree.
+    told: isolation::Told,
 }
 
 impl BashConnector {
@@ -35,18 +47,39 @@ impl BashConnector {
         Self {
             enabled: RwLock::new(enabled),
             allowed_roots: RwLock::new(allowed_roots),
+            places: None,
+            told: isolation::Told::default(),
         }
     }
 
     pub fn from_settings(app_handle: &AppHandle, account: &AccountId) -> Self {
+        use tauri::Manager;
         let (enabled, allowed_roots) = load_bash_settings(app_handle, account);
-        Self::new(enabled, allowed_roots)
+        let places = crate::settings::get_config_dir(app_handle)
+            .ok()
+            .zip(app_handle.path().app_cache_dir().ok())
+            .map(|(config_dir, cache_dir)| isolation::Places {
+                config_dir,
+                cache_dir,
+            });
+        Self {
+            places,
+            ..Self::new(enabled, allowed_roots)
+        }
     }
 
     /// The folders a command in `scope` may start in: the session's own that allow the shell,
     /// then the ones open to every chat when the account allows shell commands. The first is
     /// the default working directory, so a Code chat's commands start in its folder.
     fn shell_roots(&self, scope: &SessionScope) -> Vec<PathBuf> {
+        // A code task's commands run in its worktree and nowhere else: another folder would be
+        // a way out of the container.
+        if let Some(root) = task_root(scope) {
+            return Some(root.path.clone())
+                .filter(|path| path.exists())
+                .into_iter()
+                .collect();
+        }
         let mut roots: Vec<PathBuf> = scope
             .roots
             .iter()
@@ -67,6 +100,16 @@ impl BashConnector {
             );
         }
         roots
+    }
+
+    /// Whether a code task's commands may use the network: the session's rule, or always when
+    /// the user chose so in the code tasks' settings.
+    fn task_network(&self, scope: &SessionScope) -> bool {
+        scope.network == Network::Open
+            || self.places.as_ref().is_some_and(|places| {
+                crate::chat::code::load_settings(&places.config_dir).shell_network
+                    == crate::chat::code::ShellNetwork::Always
+            })
     }
 
     fn resolve_workdir(
@@ -118,6 +161,14 @@ impl BashConnector {
     }
 }
 
+/// The code task's worktree, when the session is a code task's (R3.2).
+fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
+    scope
+        .roots
+        .iter()
+        .find(|root| root.shell && root.origin == RootOrigin::Worktree)
+}
+
 fn load_bash_settings(app_handle: &AppHandle, account: &AccountId) -> (bool, Vec<PathBuf>) {
     let settings = load_account_settings(app_handle, account).unwrap_or_default();
     let roots = settings
@@ -154,6 +205,19 @@ fn bash_description(roots: &[String]) -> String {
          Use `workdir` to choose a starting directory under an allowed root; defaults to the first allowed root. \
          Returns exit code, stdout, and stderr.",
         format_allowed_roots_block(roots)
+    )
+}
+
+/// What a code task's commands are told about where they run.
+fn task_description(roots: &[String], network: bool) -> String {
+    format!(
+        "{} In this code task, commands run isolated, in a container (or bubblewrap) from a small \
+         Linux image: only this folder and the package caches under /cache are writable, there is \
+         no home folder, other folders of this computer are not there, and git cannot see the \
+         repository from inside (the app tracks the task's changes). The network is {}. A tool \
+         the image lacks is reported as not found.",
+        bash_description(roots),
+        if network { "on" } else { "off" }
     )
 }
 
@@ -198,7 +262,10 @@ impl Connector for BashConnector {
             policy: ToolPolicy::Ask,
             name: "run".into(),
             title: Some("Run Shell Command".into()),
-            description: bash_description(&roots),
+            description: match task_root(scope) {
+                Some(_) => task_description(&roots, self.task_network(scope)),
+                None => bash_description(&roots),
+            },
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -253,7 +320,10 @@ impl Connector for BashConnector {
         scope: &SessionScope,
     ) -> Result<Value, ToolError> {
         match tool_name {
-            "run" => self.run_command(input, &self.shell_roots(scope)).await,
+            "run" => match task_root(scope) {
+                Some(_) => self.run_task_command(input, scope).await,
+                None => self.run_command(input, &self.shell_roots(scope)).await,
+            },
             _ => Err(ToolError::UnknownTool(tool_name.into())),
         }
     }
@@ -269,31 +339,36 @@ impl Connector for BashConnector {
     }
 }
 
-impl BashConnector {
-    async fn run_command(&self, input: Value, roots: &[PathBuf]) -> Result<Value, ToolError> {
-        let script = input.get("script");
-        let command = input
-            .get("command")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim();
+/// What a `run` call asks for.
+struct Call {
+    /// The native skill adapter's argv (program and arguments), or None for a command line.
+    script: Option<(String, Vec<String>)>,
+    command: String,
+    timeout_ms: u64,
+    workdir: Option<String>,
+}
 
-        if command.is_empty() && script.is_none() {
-            return Err(ToolError::InvalidInput("command must not be empty".into()));
-        }
-
-        let timeout_ms = input
-            .get("timeout")
-            .and_then(Value::as_u64)
-            .unwrap_or(DEFAULT_TIMEOUT_MS)
-            .clamp(1, MAX_TIMEOUT_MS);
-
-        let workdir = input.get("workdir").and_then(Value::as_str);
-        let cwd = self.resolve_workdir(workdir, roots)?;
-
-        let mut process = if let Some(script) = script {
-            // The native skill adapter supplies argv, so skill arguments never become shell code.
-            // This is still the same permission-gated `run` operation.
+fn parse_call(input: &Value) -> Result<Call, ToolError> {
+    let script = input.get("script");
+    let command = input
+        .get("command")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if command.is_empty() && script.is_none() {
+        return Err(ToolError::InvalidInput("command must not be empty".into()));
+    }
+    let timeout_ms = input
+        .get("timeout")
+        .and_then(Value::as_u64)
+        .unwrap_or(DEFAULT_TIMEOUT_MS)
+        .clamp(1, MAX_TIMEOUT_MS);
+    let script = match script {
+        None => None,
+        // The native skill adapter supplies argv, so skill arguments never become shell code.
+        // This is still the same permission-gated `run` operation.
+        Some(script) => {
             let program = script
                 .get("program")
                 .and_then(Value::as_str)
@@ -315,92 +390,185 @@ impl BashConnector {
             let args = script
                 .get("args")
                 .and_then(Value::as_array)
-                .ok_or_else(|| ToolError::InvalidInput("Script arguments are required".into()))?;
-            let args = args
+                .ok_or_else(|| ToolError::InvalidInput("Script arguments are required".into()))?
                 .iter()
                 .map(|arg| {
-                    arg.as_str().ok_or_else(|| {
+                    arg.as_str().map(str::to_string).ok_or_else(|| {
                         ToolError::InvalidInput("Script arguments must be strings".into())
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut process = Command::new(program);
-            process.args(args);
-            process
-        } else {
-            #[cfg(windows)]
-            let mut process = Command::new("cmd");
-            #[cfg(windows)]
-            process.args(["/C", command]);
-            #[cfg(not(windows))]
-            let mut process = Command::new("sh");
-            #[cfg(not(windows))]
-            process.args(["-c", command]);
-            process
-        };
-        process.current_dir(&cwd);
-        #[cfg(not(windows))]
-        process.env("PATH", command_path::search_path().await);
-        // Vault secrets granted to the chat's agent, as environment variables.
-        process.envs(crate::chat::vault::current());
+            Some((program.to_string(), args))
+        }
+    };
+    Ok(Call {
+        script,
+        command,
+        timeout_ms,
+        workdir: input
+            .get("workdir")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+    })
+}
 
-        // Match Command::output's stdio defaults while retaining the process wrappers.
+/// The command on this computer, as every command ran before R6.9.
+async fn host_process(call: &Call, cwd: &Path) -> Command {
+    let mut process = if let Some((program, args)) = &call.script {
+        let mut process = Command::new(program);
+        process.args(args);
         process
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = background_command(process)
-            .spawn()
+    } else {
+        #[cfg(windows)]
+        let mut process = Command::new("cmd");
+        #[cfg(windows)]
+        process.args(["/C", &call.command]);
+        #[cfg(not(windows))]
+        let mut process = Command::new("sh");
+        #[cfg(not(windows))]
+        process.args(["-c", &call.command]);
+        process
+    };
+    process.current_dir(cwd);
+    #[cfg(not(windows))]
+    process.env("PATH", command_path::search_path().await);
+    // Vault secrets granted to the chat's agent, as environment variables.
+    process.envs(crate::chat::vault::current());
+    process
+}
+
+/// Runs `process` to its end or its time limit, stopping its whole process tree on a timeout.
+async fn execute(
+    mut process: Command,
+    timeout_ms: u64,
+) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), ToolError> {
+    // Match Command::output's stdio defaults while retaining the process wrappers.
+    process
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = background_command(process)
+        .spawn()
+        .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+    let mut stdout_pipe = child
+        .stdout()
+        .take()
+        .ok_or_else(|| ToolError::ExecutionFailed("stdout pipe unavailable".into()))?;
+    let mut stderr_pipe = child
+        .stderr()
+        .take()
+        .ok_or_else(|| ToolError::ExecutionFailed("stderr pipe unavailable".into()))?;
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    // Retain the wrapper so timeout and output errors can both stop the process tree.
+    let result = timeout(Duration::from_millis(timeout_ms), async {
+        tokio::try_join!(
+            child.wait(),
+            stdout_pipe.read_to_end(&mut stdout),
+            stderr_pipe.read_to_end(&mut stderr),
+        )
+    })
+    .await;
+    let result = match result {
+        Ok(Ok((status, _, _))) => Ok(status),
+        Ok(Err(error)) => Err(error.to_string()),
+        Err(_) => Err(format!("command timed out after {timeout_ms}ms")),
+    };
+    match result {
+        Ok(status) => Ok((status, stdout, stderr)),
+        Err(error) => {
+            Box::into_pin(child.kill()).await.map_err(|e| {
+                ToolError::ExecutionFailed(format!("{error}; failed to stop process tree: {e}"))
+            })?;
+            Err(ToolError::ExecutionFailed(error))
+        }
+    }
+}
+
+fn report(
+    call: &Call,
+    cwd: &Path,
+    (status, stdout, stderr): (std::process::ExitStatus, Vec<u8>, Vec<u8>),
+) -> Value {
+    let stdout = String::from_utf8_lossy(&stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&stderr).into_owned();
+    let (stdout, stdout_truncated) = truncate_output(stdout);
+    let (stderr, stderr_truncated) = truncate_output(stderr);
+    json!({
+        "command": if call.script.is_some() { "[bundled skill script]" } else { call.command.as_str() },
+        "workdir": cwd.display().to_string(),
+        "exit_code": status.code(),
+        "stdout": stdout,
+        "stderr": stderr,
+        "stdout_truncated": stdout_truncated,
+        "stderr_truncated": stderr_truncated,
+        "timed_out": false,
+    })
+}
+
+impl BashConnector {
+    async fn run_command(&self, input: Value, roots: &[PathBuf]) -> Result<Value, ToolError> {
+        let call = parse_call(&input)?;
+        let cwd = self.resolve_workdir(call.workdir.as_deref(), roots)?;
+        let ran = execute(host_process(&call, &cwd).await, call.timeout_ms).await?;
+        Ok(report(&call, &cwd, ran))
+    }
+
+    /// A code task's command: isolated on the best backend there is (R6.9).
+    async fn run_task_command(
+        &self,
+        input: Value,
+        scope: &SessionScope,
+    ) -> Result<Value, ToolError> {
+        let backends = tokio::task::spawn_blocking(isolation::Backends::detect)
+            .await
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-        let mut stdout_pipe = child
-            .stdout()
-            .take()
-            .ok_or_else(|| ToolError::ExecutionFailed("stdout pipe unavailable".into()))?;
-        let mut stderr_pipe = child
-            .stderr()
-            .take()
-            .ok_or_else(|| ToolError::ExecutionFailed("stderr pipe unavailable".into()))?;
-        let mut stdout = Vec::new();
-        let mut stderr = Vec::new();
-        // Retain the wrapper so timeout and output errors can both stop the process tree.
-        let result = timeout(Duration::from_millis(timeout_ms), async {
-            tokio::try_join!(
-                child.wait(),
-                stdout_pipe.read_to_end(&mut stdout),
-                stderr_pipe.read_to_end(&mut stderr),
-            )
-        })
-        .await;
-        let result = match result {
-            Ok(Ok((status, _, _))) => Ok(status),
-            Ok(Err(error)) => Err(error.to_string()),
-            Err(_) => Err(format!("command timed out after {timeout_ms}ms")),
-        };
-        let status = match result {
-            Ok(status) => status,
-            Err(error) => {
-                Box::into_pin(child.kill()).await.map_err(|e| {
-                    ToolError::ExecutionFailed(format!("{error}; failed to stop process tree: {e}"))
-                })?;
-                return Err(ToolError::ExecutionFailed(error));
-            }
-        };
+        self.run_task_command_with(input, scope, &backends).await
+    }
 
-        let stdout = String::from_utf8_lossy(&stdout).into_owned();
-        let stderr = String::from_utf8_lossy(&stderr).into_owned();
-        let (stdout, stdout_truncated) = truncate_output(stdout);
-        let (stderr, stderr_truncated) = truncate_output(stderr);
-
-        Ok(json!({
-            "command": if script.is_some() { "[bundled skill script]" } else { command },
-            "workdir": cwd.display().to_string(),
-            "exit_code": status.code(),
-            "stdout": stdout,
-            "stderr": stderr,
-            "stdout_truncated": stdout_truncated,
-            "stderr_truncated": stderr_truncated,
-            "timed_out": false,
-        }))
+    async fn run_task_command_with(
+        &self,
+        input: Value,
+        scope: &SessionScope,
+        backends: &isolation::Backends,
+    ) -> Result<Value, ToolError> {
+        let call = parse_call(&input)?;
+        let roots = self.shell_roots(scope);
+        let cwd = self.resolve_workdir(call.workdir.as_deref(), &roots)?;
+        let Some(places) = &self.places else {
+            return Err(ToolError::ExecutionFailed(
+                "Cortex's data folder is unknown, so this task's command was not run.".into(),
+            ));
+        };
+        let worktree = roots[0]
+            .canonicalize()
+            .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
+        let program = match &call.script {
+            Some((program, args)) => Program::Argv(program, args),
+            None => Program::Shell(&call.command),
+        };
+        let request = isolation::Request {
+            worktree: &worktree,
+            workdir: &cwd,
+            program,
+            network: self.task_network(scope),
+            timeout_secs: call.timeout_ms.div_ceil(1000),
+        };
+        let prepared = isolation::prepare(places, backends, &self.told, &request).await?;
+        let process = match prepared.command {
+            Some(command) => command,
+            None => host_process(&call, &cwd).await,
+        };
+        let ran = execute(process, call.timeout_ms).await;
+        if let Some(container) = &prepared.container {
+            container.finish(ran.is_err()).await;
+        }
+        let mut out = report(&call, &cwd, ran?);
+        out["isolation"] = prepared.isolation.as_str().into();
+        if !prepared.notices.is_empty() {
+            out["notice"] = prepared.notices.join(" ").into();
+        }
+        Ok(out)
     }
 }
 
@@ -586,5 +754,189 @@ mod tests {
         assert!(truncated);
         assert_eq!(output, "a".repeat(MAX_OUTPUT_BYTES - 1));
         assert_eq!(truncate_output("é🦀".into()), ("é🦀".into(), false));
+    }
+
+    fn task_scope(tree: &Path, network: Network) -> SessionScope {
+        SessionScope {
+            roots: vec![ScopedRoot {
+                path: tree.to_path_buf(),
+                write: true,
+                shell: true,
+                origin: RootOrigin::Worktree,
+            }],
+            network,
+            ..SessionScope::global()
+        }
+    }
+
+    fn with_places(connector: BashConnector, base: &Path) -> BashConnector {
+        BashConnector {
+            places: Some(isolation::Places {
+                config_dir: base.join("config"),
+                cache_dir: base.join("cache"),
+            }),
+            ..connector
+        }
+    }
+
+    /// A code task's commands run in its worktree only: the folders open to every chat are not
+    /// a way out of the container, and neither is `..`.
+    #[tokio::test]
+    async fn a_task_command_runs_only_in_its_worktree() {
+        let (tree, shared) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let connector = BashConnector::new(true, vec![shared.path().to_path_buf()]);
+        let scope = task_scope(tree.path(), Network::Off);
+        assert_eq!(
+            connector.shell_roots(&scope),
+            vec![tree.path().to_path_buf()]
+        );
+        for workdir in [shared.path().to_str().unwrap(), "..", "/"] {
+            let ran = connector
+                .invoke_in(
+                    "run",
+                    json!({ "command": "true", "workdir": workdir }),
+                    &scope,
+                )
+                .await;
+            assert!(
+                matches!(ran, Err(ToolError::AccessDenied(_))),
+                "{workdir}: {ran:?}"
+            );
+        }
+        // Without the app's folders a task's command does not run at all.
+        let ran = connector
+            .invoke_in("run", json!({ "command": "true" }), &scope)
+            .await;
+        assert!(matches!(ran, Err(ToolError::ExecutionFailed(m)) if m.contains("not run")));
+        let tools = connector.tools_in(&scope);
+        assert!(tools[0].description.contains("isolated"));
+        assert!(tools[0].description.contains("The network is off"));
+    }
+
+    /// The bubblewrap fallback through the connector: a write outside the worktree fails, the
+    /// home folder is not there, a write inside works. Skipped where bubblewrap cannot run.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_task_command_under_bubblewrap_writes_only_its_worktree() {
+        let Some(bwrap) = crate::chat::sandbox::bubblewrap() else {
+            return;
+        };
+        let base = tempfile::tempdir().unwrap();
+        let tree = tempfile::tempdir().unwrap();
+        let canonical = tree.path().canonicalize().unwrap();
+        let connector = with_places(BashConnector::new(false, Vec::new()), base.path());
+        let backends = isolation::Backends {
+            podman: None,
+            bwrap: Some(bwrap.clone()),
+        };
+        let home = std::env::var("HOME").unwrap();
+        let command = format!(
+            "echo in > inside.txt; echo x > ~/x || echo home-write-fails; \
+             ls {home} >/dev/null 2>&1 || echo home-hidden; echo $HOME; env"
+        );
+        let out = connector
+            .run_task_command_with(
+                json!({ "command": command }),
+                &task_scope(tree.path(), Network::Open),
+                &backends,
+            )
+            .await
+            .unwrap();
+        let stdout = out["stdout"].as_str().unwrap();
+        assert_eq!(out["isolation"], "bubblewrap");
+        assert!(stdout.contains("home-write-fails"), "{out}");
+        assert!(stdout.contains("home-hidden"), "{out}");
+        assert!(stdout.contains("/nonexistent"), "{out}");
+        assert!(!stdout.contains("API_KEY"), "{out}");
+        assert_eq!(
+            std::fs::read_to_string(canonical.join("inside.txt")).unwrap(),
+            "in\n"
+        );
+        let notice = out["notice"].as_str().unwrap();
+        assert!(notice.contains("bubblewrap") && notice.contains("network is off"));
+    }
+
+    /// The container through the connector, against the host's rootless Podman: a write outside
+    /// the worktree fails, one inside works, and a command past its limit leaves no container.
+    /// Skipped where Podman cannot be reached or the image is not already here (a test never
+    /// downloads one).
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_task_command_in_podman_writes_only_its_worktree() {
+        use cortex_machines::task_shell::{PrefixRunner, Runner, DEFAULT_IMAGE};
+        let Some(prefix) = crate::chat::workbench::podman_prefix() else {
+            return;
+        };
+        let runner = PrefixRunner(prefix);
+        let here = |args: &[&str]| {
+            runner
+                .podman(args, Duration::from_secs(30))
+                .is_ok_and(|f| f.ok)
+        };
+        if !here(&["image", "exists", DEFAULT_IMAGE]) {
+            return;
+        }
+        // Under the user's cache, so the host's Podman sees the same path from a toolbox.
+        let cache = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".cache");
+        let tree = tempfile::Builder::new()
+            .prefix("cortex-bash-test")
+            .tempdir_in(&cache)
+            .unwrap();
+        let base = tempfile::tempdir_in(&cache).unwrap();
+        let connector = with_places(BashConnector::new(false, Vec::new()), base.path());
+        let backends = isolation::Backends {
+            podman: Some(prefix.to_vec()),
+            bwrap: None,
+        };
+        let scope = task_scope(tree.path(), Network::Off);
+        let out = connector
+            .run_task_command_with(
+                json!({ "command": "echo in > inside.txt; echo x > ~/x || echo home-write-fails; echo y > /x || echo root-write-fails" }),
+                &scope,
+                &backends,
+            )
+            .await
+            .unwrap();
+        assert_eq!(out["isolation"], "container", "{out}");
+        let stdout = out["stdout"].as_str().unwrap();
+        assert!(
+            stdout.contains("home-write-fails") && stdout.contains("root-write-fails"),
+            "{out}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(tree.path().join("inside.txt")).unwrap(),
+            "in\n"
+        );
+        assert!(out.get("notice").is_none(), "{out}");
+        // Past its limit: the error, and the container is gone.
+        let late = connector
+            .run_task_command_with(
+                json!({ "command": "sleep 60", "timeout": 3000 }),
+                &scope,
+                &backends,
+            )
+            .await;
+        assert!(
+            matches!(&late, Err(ToolError::ExecutionFailed(m)) if m.contains("timed out")),
+            "{late:?}"
+        );
+        let list = std::process::Command::new(&prefix[0])
+            .args(&prefix[1..])
+            .args([
+                "ps",
+                "--all",
+                "--filter",
+                "name=cortex-task-",
+                "--format",
+                "{{.Names}}",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&list.stdout).trim(), "");
+        // Nothing of the environment files is left either.
+        let left = std::fs::read_dir(base.path().join("cache").join("task-shell"))
+            .map(|d| d.count())
+            .unwrap_or(0);
+        assert_eq!(left, 0);
     }
 }
