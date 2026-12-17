@@ -563,6 +563,17 @@ const SETTINGS: &[SettingDef] = &[
         "workbench container podman sandbox run code python gpu",
         Group,
     ),
+    // The agent wizard may put a description's unclear hints to the local model the app already
+    // serves (R6.7); never the cloud. The owner's rule: several valid behaviours, the user picks.
+    // Kept in the window's preferences (`cortex.agentNeedsLocalModel`) and sent with each request.
+    setting(
+        "agent-needs-local-model",
+        Some(Agents),
+        Advanced,
+        "Understand unclear agent descriptions with the local model",
+        "agent wizard new agent connections detect local model decisor private",
+        Switch { default: true },
+    ),
     setting(
         "vault",
         Some(Agents),

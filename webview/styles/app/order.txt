@@ -64,6 +64,7 @@ chat/question-pinned-while.css
 ui/frosted-panels-see.css
 chat/branch-s-pull.css
 pages/agents-organization-org.css
+pages/agent-wizard.css
 pages/welcome.css
 canvas/presentation.css
 ui/focus-ring.css

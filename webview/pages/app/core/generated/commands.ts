@@ -21,6 +21,7 @@ export type Command =
   | 'chat_agent_browser'
   | 'chat_agent_files'
   | 'chat_agent_market'
+  | 'chat_agent_needs'
   | 'chat_agent_notebook'
   | 'chat_agent_routing'
   | 'chat_agent_spend'

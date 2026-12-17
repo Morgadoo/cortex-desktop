@@ -49,6 +49,7 @@ export type SettingId =
   | "semantic-search"
   | "document-extraction"
   | "agent-workbench"
+  | "agent-needs-local-model"
   | "vault"
   | "quick-ask-shortcut"
   | "keyboard-shortcuts"
@@ -618,6 +619,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "workbench container podman sandbox run code python gpu",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "agent-needs-local-model",
+      section: "agents",
+      level: "advanced",
+      label: "Understand unclear agent descriptions with the local model",
+      keywords: "agent wizard new agent connections detect local model decisor private",
+      value: {
+        type: "switch",
+        default: true
       }
     },
     {

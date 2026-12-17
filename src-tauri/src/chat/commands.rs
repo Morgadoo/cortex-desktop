@@ -433,6 +433,7 @@ const TOOL_CHOICES: &[&str] = &[
     "web_search",
     "browser",
     "filesystem",
+    "email",
     "bash",
     "delegate",
     "update_plan",

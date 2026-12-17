@@ -2,7 +2,7 @@
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { confirmDialog, modal, toast } from '../ui/overlay';
+import { modal, toast } from '../ui/overlay';
 import { timeLabel } from '../core/clock';
 import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
@@ -11,13 +11,18 @@ import { TasksPage } from './tasks';
 import { agentPanel } from './agentpanel';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { openAgentMarket } from './agent-market';
-import { agentName, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
+import { agentWizard } from './agent-wizard';
+import { localTemplate } from './agent-templates';
+import { editTask } from './tasks';
+import { agentName, agentTasksNote, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { toolOffered } from '../core/features';
 
 /** Tools an agent can be given, by the name the engine matches; only those this build has. */
 const TOOL_CHOICES: { id: string; label: string }[] = [
+  { id: 'email', label: 'Email' },
+  { id: 'calendar_events', label: 'Calendar' },
   { id: 'web_search', label: 'Web search' },
   { id: 'browser', label: 'Read web pages' },
   { id: 'filesystem', label: 'Files' },
@@ -53,93 +58,9 @@ function reportsUnder(agents: Agent[], id: string): Set<string> {
   return out;
 }
 
-/** New agent: describe it in a sentence and the model drafts it, as in OpenBot. */
-export function newAgent(): Promise<void> {
-  return modal((close) => {
-    const text = h('textarea', { class: 'input textarea', rows: 4, placeholder: 'e.g. Every morning, check what my three competitors shipped and tell me what matters for us.' });
-    const error = h('p', { class: 'error-text' });
-    // The builder is a conversation (LobeHub): after the first draft, each message revises it,
-    // and the draft so far shows beside the exchange until it goes to the editor.
-    let current: Agent | null = null;
-    const log = h('div', { class: 'builder-log' });
-    const preview = h('div', { class: 'builder-preview' });
-    const review = button({
-      variant: 'primary',
-      label: 'Review and save',
-      onClick: () => {
-        if (current) {
-          close();
-          void editAgent(null, current);
-        }
-      },
-    });
-    review.hidden = true;
-    const showDraft = (agent: Agent) => {
-      clear(
-        preview,
-        h('div', { class: 'builder-head' }, avatar(agent), h('div', {}, h('strong', {}, agent.name), h('div', { class: 'muted small' }, agent.description))),
-        h('p', { class: 'builder-instructions' }, agent.instructions),
-        agent.tools.length
-          ? h(
-              'div',
-              { class: 'builder-tags' },
-              agent.tools.map((t) => h('span', { class: 'tag' }, t))
-            )
-          : null
-      );
-    };
-    const draft = button({
-      variant: 'primary',
-      icon: 'sparkle',
-      label: 'Draft agent',
-      onClick: async () => {
-        const said = text.value.trim();
-        if (!said) return text.focus();
-        draft.disabled = true;
-        draft.replaceChildren(h('span', { class: 'dots' }), current ? 'Revising…' : 'Drafting…');
-        error.textContent = '';
-        try {
-          const agent = await api.draftAgent(said, current);
-          log.append(h('div', { class: 'builder-msg user' }, said), h('div', { class: 'builder-msg' }, current ? `Revised: ${agent.name}.` : `Drafted ${agent.name}. Ask for changes, or review and save it.`));
-          log.scrollTop = log.scrollHeight;
-          current = agent;
-          showDraft(agent);
-          text.value = '';
-          text.rows = 2;
-          text.placeholder = 'Ask for a change, e.g. “make it check Hacker News too” or “shorter reports”';
-          review.hidden = false;
-        } catch (e) {
-          error.textContent = String(e);
-        } finally {
-          draft.disabled = false;
-          draft.replaceChildren(icon('sparkle', 15), current ? 'Revise' : 'Draft agent');
-          // Once there is a draft, saving it is the main action.
-          if (current) draft.className = 'btn btn-secondary';
-        }
-      },
-    });
-    const blank = button({
-      variant: 'secondary',
-      label: 'Start from scratch',
-      onClick: () => {
-        close();
-        void editAgent(null);
-      },
-    });
-    text.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) draft.click();
-    });
-    setTimeout(() => text.focus());
-    return h(
-      'div',
-      { class: 'dialog-small wide agent-editor' },
-      modalHeader('New agent', close, { flush: true }),
-      h('p', { class: 'muted' }, 'Describe what the agent should do. Then ask for changes until it is right, and review its name, instructions and tools before saving.'),
-      h('div', { class: 'builder' }, h('div', { class: 'builder-chat' }, log, text), preview),
-      error,
-      h('div', { class: 'dialog-actions' }, blank, h('span', { class: 'spacer' }), review, draft)
-    );
-  }, false);
+/** New agent: the three-step wizard (R6.7), with the full form one click away under "Advanced". */
+export function newAgent(template?: Agent): Promise<void> {
+  return agentWizard((preset) => void editAgent(null, preset), template);
 }
 
 export function editAgent(existing: Agent | null, preset?: Agent): Promise<void> {
@@ -154,7 +75,7 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
       'select',
       { class: 'input' },
       h('option', { value: '' }, 'Nobody (top level)'),
-      ...state.agents.filter((a) => a.id !== existing?.id && !under.has(a.id)).map((a) => h('option', { value: a.id, selected: (existing?.reportsTo ?? '') === a.id }, a.title ? `${a.name} [${a.title}]` : a.name))
+      ...state.agents.filter((a) => a.id !== existing?.id && !under.has(a.id)).map((a) => h('option', { value: a.id, selected: (existing?.reportsTo ?? '') === a.id }, a.title ? `${a.name} · ${a.title}` : a.name))
     );
     const description = h('input', { class: 'input', value: base?.description ?? '', placeholder: 'What this agent is for, in one line' });
     const instructions = h('textarea', { class: 'input textarea', rows: 7, placeholder: 'Who the agent is, how it works and what it must never do.' });
@@ -305,6 +226,27 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
         ['debate', 'Debate: answer, then respond to each other'],
       ].map(([v, l]) => h('option', { value: v, selected: (base?.groupMode || 'parallel') === v }, l))
     );
+    // When it runs: its scheduled tasks, added from here or from its page.
+    const schedules = h('div', { class: 'agent-schedules' });
+    const paintSchedules = async () => {
+      if (!existing) {
+        clear(schedules, h('small', { class: 'muted' }, 'Add a schedule from the agent’s page once it is created, or create it with New agent.'));
+        return;
+      }
+      const mine = (await api.tasks().catch(() => [])).filter((t) => t.agentId === existing.id);
+      clear(
+        schedules,
+        mine.length ? mine.map((t) => h('div', { class: 'agent-schedule' }, icon('clock', 14), h('span', { class: 'run-title' }, t.title), h('span', { class: 'muted' }, t.schedule))) : h('small', { class: 'muted' }, 'Only when you ask.'),
+        button({
+          size: 'sm',
+          variant: 'subtle',
+          icon: 'plus',
+          label: 'Add a schedule',
+          onClick: () => void editTask(null, () => void paintSchedules(), { agentId: existing.id, title: existing.name, prompt: existing.description }),
+        })
+      );
+    };
+    void paintSchedules();
     const error = h('p', { class: 'error-text' });
     const save = async () => {
       try {
@@ -351,8 +293,9 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
             class: 'btn btn-danger',
             on: {
               click: async () => {
-                if (!(await confirmDialog('Delete agent?', `${existing.name} and its settings will be removed. Its conversations stay.`))) return;
-                state.agents = await api.deleteAgent(existing.id);
+                const choice = await confirmDeleteAgent(existing);
+                if (!choice) return;
+                state.agents = await api.deleteAgent(existing.id, choice.keepTasks);
                 changed();
                 close();
                 navigate({ kind: 'page', page: 'agents' });
@@ -366,63 +309,67 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
       'div',
       { class: 'dialog-small wide agent-editor' },
       modalHeader(existing ? `Edit ${existing.name}` : 'New agent', close, { flush: true }),
-      h(
-        'div',
-        { class: 'freq-row' },
-        h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name),
-        h('div', { class: 'grow' }, h('label', { class: 'field-label', title: 'Its role in the team, shown next to its name. It sets its responsibilities: the agent takes on what the role owns.' }, 'Title'), titleInput),
-        h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput)
-      ),
-      h('label', { class: 'field-label' }, 'Description'),
+      // What everyone needs (report 03 n.º 18); the rest is under "Advanced".
+      h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Avatar'), avatarInput)),
+      h('label', { class: 'field-label' }, 'What it does'),
       description,
-      h('label', { class: 'field-label', title: 'Its manager in your organization of agents' }, 'Reports to'),
-      reportsTo,
       h('label', { class: 'field-label' }, 'Instructions'),
       instructions,
-      h(
-        'div',
-        { class: 'freq-row' },
-        h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Model'), model),
-        h('div', { class: 'grow' }, h('label', { class: 'field-label', title: 'Used when the main model fails: a provider down, a plan out of credit' }, 'Backup model'), fallback)
-      ),
-      h('label', { class: 'field-label' }, 'Monthly budget (US dollars)'),
-      budget,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'All tools'), h('small', { class: 'muted' }, 'Click a tool to cycle: allowed, ask first, blocked. Turn off to block what you do not pick.')), allTools),
       toolGrid,
-      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Think longer'), h('small', { class: 'muted' }, 'Use extended reasoning by default, where the model supports it.')), think),
+      h('label', { class: 'field-label' }, 'When it runs'),
+      schedules,
       h(
-        'div',
-        { class: 'setting-row' },
-        h('div', {}, h('strong', {}, 'Internet for its code'), h('small', { class: 'muted' }, 'Its code runs in an environment of its own, kept across its chats. Allow the network there to install packages (pip, npm) or download data.')),
-        codeNetwork
-      ),
-      h(
-        'div',
-        { class: 'setting-row' },
+        'details',
+        { class: 'agent-advanced' },
+        h('summary', {}, 'Advanced'),
+        h('label', { class: 'field-label', title: 'Its role in the team, shown next to its name. It sets its responsibilities: the agent takes on what the role owns.' }, 'Title'),
+        titleInput,
+        h('label', { class: 'field-label', title: 'Its manager in your organization of agents' }, 'Reports to'),
+        reportsTo,
         h(
           'div',
-          {},
-          h('strong', {}, 'Builds its own team'),
-          h(
-            'small',
-            { class: 'muted' },
-            'A manager agent: it can create agents under it, each with a name, personality, rules, model and tools of its own, then change or remove them. It can only give tools it has, and only change agents under it.'
-          )
+          { class: 'freq-row' },
+          h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Model'), model),
+          h('div', { class: 'grow' }, h('label', { class: 'field-label', title: 'Used when the main model fails: a provider down, a plan out of credit' }, 'Backup model'), fallback)
         ),
-        manages
+        h('label', { class: 'field-label' }, 'Monthly budget (US dollars)'),
+        budget,
+        h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Think longer'), h('small', { class: 'muted' }, 'Use extended reasoning by default, where the model supports it.')), think),
+        h(
+          'div',
+          { class: 'setting-row' },
+          h('div', {}, h('strong', {}, 'Internet for its code'), h('small', { class: 'muted' }, 'Its code runs in an environment of its own, kept across its chats. Allow the network there to install packages (pip, npm) or download data.')),
+          codeNetwork
+        ),
+        h(
+          'div',
+          { class: 'setting-row' },
+          h(
+            'div',
+            {},
+            h('strong', {}, 'Builds its own team'),
+            h(
+              'small',
+              { class: 'muted' },
+              'A manager agent: it can create agents under it, each with a name, personality, rules, model and tools of its own, then change or remove them. It can only give tools it has, and only change agents under it.'
+            )
+          ),
+          manages
+        ),
+        h('label', { class: 'field-label', title: 'Added to your newest message on every request, so long chats do not drift from it' }, 'Reminder on every turn'),
+        reminder,
+        h('label', { class: 'field-label' }, 'Conversation starters (one a line)'),
+        starters,
+        h('label', { class: 'field-label', title: 'The agent searches these before answering and cites what it uses' }, 'Libraries'),
+        libraryList,
+        h('label', { class: 'field-label', title: 'Given to its shell commands, code and your own tools as environment variables; the model sees only the names' }, 'Secrets from the vault'),
+        secretList,
+        h('label', { class: 'field-label', title: 'Pick members to make this agent a group: it hands each request to them, in the order picked, then answers from what they report' }, 'Group members (optional)'),
+        memberList,
+        h('label', { class: 'field-label' }, 'How the members work'),
+        groupMode
       ),
-      h('label', { class: 'field-label', title: 'Added to your newest message on every request, so long chats do not drift from it' }, 'Reminder on every turn'),
-      reminder,
-      h('label', { class: 'field-label' }, 'Conversation starters (one a line)'),
-      starters,
-      h('label', { class: 'field-label', title: 'The agent searches these before answering and cites what it uses' }, 'Libraries'),
-      libraryList,
-      h('label', { class: 'field-label', title: 'Given to its shell commands, code and your own tools as environment variables; the model sees only the names' }, 'Secrets from the vault'),
-      secretList,
-      h('label', { class: 'field-label', title: 'Pick members to make this agent a group: it hands each request to them, in the order picked, then answers from what they report' }, 'Group members (optional)'),
-      memberList,
-      h('label', { class: 'field-label' }, 'How the members work'),
-      groupMode,
       error,
       h(
         'div',
@@ -445,6 +392,48 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
       )
     );
   }, false);
+}
+
+/**
+ * Asks before deleting an agent. Its scheduled tasks go with it by default (they would run as an
+ * agent that no longer exists); a checkbox keeps them, the owner's rule for a choice with two
+ * valid answers. `null` when cancelled.
+ */
+async function confirmDeleteAgent(agent: Agent): Promise<{ keepTasks: boolean } | null> {
+  const tasks = (await api.tasks().catch(() => [])).filter((t) => t.agentId === agent.id).length;
+  const keep = h('input', { type: 'checkbox' });
+  let ok = false;
+  await modal(
+    (close) =>
+      h(
+        'div',
+        { class: 'dialog-small' },
+        h('h2', {}, 'Delete agent?'),
+        h('p', { class: 'muted' }, `${agent.name} and its settings will be removed. Its conversations stay.`),
+        tasks ? h('p', { class: 'muted' }, agentTasksNote(tasks)) : null,
+        tasks ? h('label', { class: 'agent-delete-keep' }, keep, h('span', {}, 'Keep its scheduled tasks')) : null,
+        h(
+          'div',
+          { class: 'dialog-actions' },
+          h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'),
+          h(
+            'button',
+            {
+              class: 'btn btn-danger',
+              on: {
+                click: () => {
+                  ok = true;
+                  close();
+                },
+              },
+            },
+            'Delete'
+          )
+        )
+      ),
+    false
+  );
+  return ok ? { keepTasks: keep.checked } : null;
 }
 
 /** The workforce: every agent, what each is doing, and ready-made ones to add. */
@@ -510,14 +499,16 @@ export class AgentsPage {
     void api.agentTemplates().then((templates) => {
       clear(
         this.templates,
-        templates.map((t) =>
-          h(
-            'button',
-            { class: 'agent-card template', on: { click: () => void editAgent(null, t) } },
-            h('div', { class: 'agent-card-head' }, avatar(t, 'large'), h('div', {}, h('strong', {}, t.name), h('small', { class: 'muted' }, t.description))),
-            h('span', { class: 'btn btn-link btn-sm' }, icon('plus', 14), 'Add')
+        templates
+          .map(localTemplate)
+          .map((t) =>
+            h(
+              'button',
+              { class: 'agent-card template', on: { click: () => void newAgent(t) } },
+              h('div', { class: 'agent-card-head' }, avatar(t, 'large'), h('div', {}, h('strong', {}, t.name), h('small', { class: 'muted' }, t.description))),
+              h('span', { class: 'btn btn-link btn-sm' }, icon('plus', 14), 'Add')
+            )
           )
-        )
       );
     });
     void reloadAgents();
@@ -557,13 +548,13 @@ export class AgentsPage {
               {},
               h('strong', {}, ...agentName(agent), agent.members?.length ? h('span', { class: 'tag' }, `Group · ${agent.members.length}`) : null, agent.canManageAgents ? h('span', { class: 'tag' }, `Manages ${team}`) : null),
               h('small', { class: 'muted' }, agent.description || 'No description'),
-              boss ? h('small', { class: 'muted agent-reports-to' }, icon('forward', 12), `Reports to ${boss.title ? `${boss.name} [${boss.title}]` : boss.name}`) : null
+              boss ? h('small', { class: 'muted agent-reports-to' }, icon('forward', 12), `Reports to ${boss.title ? `${boss.name} · ${boss.title}` : boss.name}`) : null
             )
           ),
           h(
             'div',
             { class: 'agent-card-foot' },
-            h('span', { class: `status-badge ${busy ? 'warn' : 'ok'}` }, busy ? 'Working' : 'Idle'),
+            h('span', { class: `status-badge${busy ? ' warn' : ''}` }, busy ? 'Working' : 'Idle'),
             h('span', { class: 'muted' }, plural(runs.length, { one: '{0} conversation', other: '{0} conversations' })),
             spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,
             unread ? h('span', { class: 'badge' }, `${unread} new`) : null
@@ -653,7 +644,7 @@ export class AgentPage {
       clear(this.head, h('h1', {}, 'Agent not found'));
       return;
     }
-    const chat = h('button', { class: 'btn btn-primary' }, icon('chat', 16), `Chat with ${agent.name}`);
+    const chat = h('button', { class: 'btn btn-primary', title: `Chat with ${agent.name}` }, icon('chat', 16), 'Chat');
     chat.addEventListener('click', () => this.onChat(agent.id));
     const edit = h('button', { class: 'btn btn-secondary' }, icon('edit', 15), 'Edit');
     edit.addEventListener('click', () => void editAgent(agent));
@@ -701,7 +692,7 @@ export class AgentPage {
       stat(s && s.cost > 0 ? `$${s.cost.toFixed(2)}` : '$0', agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month'),
       agent.model
         ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
-        : stat('Composer’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
+        : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
     );
     const runs = state.conversations.filter((c) => c.agentId === this.id).slice(0, 12);
     clear(
