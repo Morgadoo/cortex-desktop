@@ -23,7 +23,7 @@ use crate::chat::error::ChatError;
 use crate::chat::store::chat_dir;
 
 /// The files of the build context, in the order they are hashed: the recipe and what it copies.
-const FILES: [(&str, &str); 3] = [
+const FILES: [(&str, &str); 4] = [
     (
         "Containerfile",
         include_str!("../../../../assets/desktop/Containerfile"),
@@ -35,6 +35,10 @@ const FILES: [(&str, &str); 3] = [
     (
         "browser.sh",
         include_str!("../../../../assets/desktop/browser.sh"),
+    ),
+    (
+        "net-relay.py",
+        include_str!("../../../../assets/desktop/net-relay.py"),
     ),
 ];
 
@@ -283,6 +287,11 @@ impl Runner for Podman {
 /// Where the build context and its log are written.
 pub(super) fn context_dir(config_dir: &Path) -> PathBuf {
     chat_dir(config_dir).join("machines").join("image")
+}
+
+/// The machines' relay folders (R6.12), one per agent, each mounted into its machine.
+pub(super) fn net_root(config_dir: &Path) -> PathBuf {
+    chat_dir(config_dir).join("machines").join("net")
 }
 
 fn exists_args(tag: &str) -> Vec<OsString> {

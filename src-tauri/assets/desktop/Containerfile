@@ -8,6 +8,10 @@
 # tools the agent's screen is driven and read with: xdotool, ImageMagick's `import`, xprop and
 # wmctrl. Fedora 44, as the workbench, so the two share their base layers. No secrets and no
 # keys: the agent's loop runs on the host.
+#
+# The machine has no network of its own (R6.12): `net-relay.py` joins programs that use the
+# proxy at 127.0.0.1:3128 to the app's proxy, through a socket in /run/cortex-net. It runs on
+# the python3 that Chromium's packages already bring.
 FROM registry.fedoraproject.org/fedora:44
 
 RUN dnf -y install --setopt=install_weak_deps=False \
@@ -23,6 +27,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
 
 COPY --chmod=0755 start-desktop.sh /usr/local/bin/cortex-desktop
 COPY --chmod=0755 browser.sh /usr/local/bin/cortex-browser
+COPY --chmod=0755 net-relay.py /usr/local/bin/cortex-net-relay
 
 ENV LANG=C.UTF-8 \
     DISPLAY=:1 \

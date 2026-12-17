@@ -2,27 +2,45 @@
 //! agent drives and the person watches. Finding the engine is `cortex_machines`'s; this folder is
 //! the part that runs it: the machines' image ([`image`]), their life cycle ([`lifecycle`]), the
 //! screen an agent drives inside its machine ([`screen`]), the live view of that screen the
-//! person watches ([`stream`]) and who holds the machine, the agent or the person ([`control`]).
+//! person watches ([`stream`]), who holds the machine, the agent or the person ([`control`]),
+//! and the proxy that is a machine's only way out ([`proxy`], R6.12).
 
 pub mod control;
 pub mod image;
 pub mod lifecycle;
+pub mod proxy;
 pub mod screen;
 pub mod stream;
 
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
+use cortex_machines::egress::MachineNetwork;
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// An agent's machine settings (`Agent.machine`): present when the agent has a machine.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct MachineConfig {
-    /// The machine may reach the internet. Off for a new machine (decision C8: in R6 a machine
-    /// starts without network); applies the next time it starts.
+    /// How the machine reaches the network, always through the app's proxy (R6.12). A new
+    /// machine has approved domains only, and none yet (decision C8). Leaving or entering
+    /// "none" applies the next time it starts; the rest at the next request.
+    #[serde(default, deserialize_with = "network_mode")]
+    #[schemars(with = "String")]
+    pub network: MachineNetwork,
+    /// The approved domains, each `example.com` or `*.example.com` (`cortex_machines::allowlist`).
     #[serde(default)]
-    pub network: bool,
+    pub domains: Vec<String>,
+}
+
+/// Reads the mode, and R6.3's switch as it was stored (`true`: approved domains, so still none
+/// reachable; `false`: no network). Anything else reads as no network. No migration: the
+/// project has no users yet, and this only keeps an old file readable.
+fn network_mode<'de, D: Deserializer<'de>>(d: D) -> Result<MachineNetwork, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Bool(true) => MachineNetwork::Approved,
+        other => serde_json::from_value(other).unwrap_or(MachineNetwork::None),
+    })
 }
 
 /// Where an agent's machine stands, as its page shows it.
@@ -40,6 +58,46 @@ pub enum MachineState {
     Running,
     Error {
         message: String,
+    },
+}
+
+/// An agent machine's network as its page shows it (R6.12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct MachineNetView {
+    pub mode: MachineNetwork,
+    /// The approved domains.
+    pub domains: Vec<String>,
+    /// Refused recently while the machine runs, newest first.
+    pub blocked: Vec<String>,
+    /// Allowed until the machine stops.
+    pub allowed_once: Vec<String>,
+}
+
+/// A change to an agent's approved domains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum DomainAction {
+    /// Onto the list ("Permitir sempre", "Adicionar", a preset).
+    Add,
+    /// Off the list.
+    Remove,
+    /// Until the machine stops ("Permitir uma vez").
+    Once,
+}
+
+/// What a change to the list did: the domain in its written form, or why it was refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "outcome")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum DomainChange {
+    Done {
+        domain: String,
+    },
+    Refused {
+        reason: cortex_machines::allowlist::EntryError,
     },
 }
 
@@ -64,6 +122,8 @@ pub struct Machines {
     streams: stream::Streams,
     /// Who holds each machine (R6.6).
     controls: control::Controls,
+    /// Each running machine's proxy (R6.12).
+    pub(crate) net: proxy::Net,
 }
 
 impl Machines {

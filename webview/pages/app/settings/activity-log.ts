@@ -15,7 +15,7 @@ import { button, card, modalHeader } from '../ui/ui';
 import { row } from './row';
 import type { Cards } from './card';
 
-type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine';
+type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine' | 'machine_network';
 type Retention = '30' | '90' | '365' | 'forever';
 type Problem = 'edited' | 'broken_link' | 'missing_segment' | 'missing_tail' | 'damaged' | 'no_head';
 
@@ -86,6 +86,7 @@ const KIND_ICON: Record<Kind, string> = {
   retention: 'clock',
   rebuilt: 'reset',
   machine: 'monitor',
+  machine_network: 'globe',
 };
 
 const KIND_LABEL: Record<Kind, string> = {
@@ -101,6 +102,7 @@ const KIND_LABEL: Record<Kind, string> = {
   retention: 'Old entries removed',
   rebuilt: 'Index rebuilt',
   machine: 'In the agent’s machine',
+  machine_network: 'Agent machine’s network',
 };
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -210,6 +212,8 @@ function what(e: Entry): string {
       return [e.model?.model, e.tool, e.bytes !== undefined ? size(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
     case 'route':
       return [e.model?.model, e.model?.profile, e.model?.reason].filter(Boolean).join(' · ');
+    case 'machine_network':
+      return [e.tool, e.arguments, e.detail, e.bytes ? size(e.bytes) : ''].filter(Boolean).join(' · ');
     case 'cleared':
     case 'retention':
     case 'rebuilt':

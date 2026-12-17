@@ -364,3 +364,18 @@ async fn machine_image_builds_for_real() {
     println!("{} ({steps} steps)", image_tag());
     assert!(Podman.succeeds(&exists_args(&image_tag())).await);
 }
+
+#[test]
+fn the_machine_reaches_out_only_through_its_relay_and_chromium_keeps_its_sandbox() {
+    assert!(text("Containerfile")
+        .contains("COPY --chmod=0755 net-relay.py /usr/local/bin/cortex-net-relay"));
+    assert!(text("start-desktop.sh").contains("cortex-net-relay &"));
+    let relay = text("net-relay.py");
+    assert!(relay.contains("/run/cortex-net/pool.sock") && relay.contains("\"127.0.0.1\", PORT"));
+    let browser = text("browser.sh");
+    assert!(browser.contains("--proxy-server=$CORTEX_PROXY"));
+    // `--no-sandbox` only in the branch for a host without user namespaces.
+    let launch = browser.split("exec chromium-browser").nth(1).unwrap();
+    assert!(!launch.contains("--no-sandbox"));
+    assert!(browser.contains("if ! unshare -U true"));
+}
