@@ -3884,5 +3884,14 @@
  "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.": "لا يمكنه الوصول إلى أي موقع بدءًا من الآن. تُطبَّق إعادة تشغيل الشبكة في المرة القادمة التي يبدأ فيها الجهاز.",
  "Agent machine": "جهاز الوكيل",
  "Asked about a blocked domain": "سأل عن نطاق محظور",
- "The agent {0} tried to reach {1}": "حاول الوكيل {0} الوصول إلى {1}"
+ "The agent {0} tried to reach {1}": "حاول الوكيل {0} الوصول إلى {1}",
+ "{0} is ready. Automatic, privacy and approvals now decide with it.": "{0} جاهز. يقرّر الوضع التلقائي والخصوصية والموافقات به الآن.",
+ "Decisor": "المُقرِّر",
+ "decisor laya decision router routing privacy risk approval local model generative off": "المقرر laya قرار توجيه خصوصية مخاطر موافقة نموذج محلي توليدي إيقاف",
+ "Decisor model": "نموذج المُقرِّر",
+ "Laya (recommended)": "Laya (مُوصى به)",
+ "Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.": "لم يُنزَّل Laya بعد. نزّله من النماذج المدمجة، ضمن المُقرِّر؛ وحتى ذلك الحين يقرّر نموذج الدردشة المحلي.",
+ "Saved. The next decision uses it.": "تم الحفظ. يستخدمه القرار التالي.",
+ "The local chat model": "نموذج الدردشة المحلي",
+ "The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.": "النموذج الصغير الذي يختار الملف الشخصي في الوضع التلقائي، ويبحث عن البيانات الشخصية، ويقدّر خطورة الإجراء. يعمل دائمًا على هذا الحاسوب."
 }

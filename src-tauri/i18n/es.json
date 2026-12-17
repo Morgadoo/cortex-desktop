@@ -3884,5 +3884,14 @@
  "It cannot reach any site, starting now. Turning the network back on applies the next time the machine starts.": "No puede acceder a ningún sitio desde ahora. Volver a activar la red se aplica la próxima vez que se inicie la máquina.",
  "Agent machine": "Máquina del agente",
  "Asked about a blocked domain": "Preguntó por un dominio bloqueado",
- "The agent {0} tried to reach {1}": "El agente {0} intentó acceder a {1}"
+ "The agent {0} tried to reach {1}": "El agente {0} intentó acceder a {1}",
+ "{0} is ready. Automatic, privacy and approvals now decide with it.": "{0} está listo. El modo automático, la privacidad y las aprobaciones deciden ahora con él.",
+ "Decisor": "Decisor",
+ "decisor laya decision router routing privacy risk approval local model generative off": "decisor laya decisión enrutamiento privacidad riesgo aprobación modelo local generativo desactivado",
+ "Decisor model": "Modelo del Decisor",
+ "Laya (recommended)": "Laya (recomendado)",
+ "Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.": "Laya aún no está descargado. Descárgalo en Modelos integrados, en Decisor; hasta entonces decide el modelo de chat local.",
+ "Saved. The next decision uses it.": "Guardado. La próxima decisión ya lo usa.",
+ "The local chat model": "El modelo de chat local",
+ "The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.": "El modelo pequeño que elige el perfil en el modo automático, busca datos personales y valora el riesgo de una acción. Siempre se ejecuta en este ordenador."
 }

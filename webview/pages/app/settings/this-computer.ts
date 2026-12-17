@@ -10,10 +10,10 @@ import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { button, card } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
-import type { Profile, ProfileVerdict, ThisComputer } from '../core/generated/ipc';
+import type { DecisorModel, Profile, ProfileVerdict, ThisComputer } from '../core/generated/ipc';
 import { reloadModels } from '../core/models';
 import { PROFILE_LABEL, PROFILES } from '../core/profiles';
-import { cardParts, deviceInUse, deviceName, deviceOptions, downloadQuestion, howChosen, memoryLine, modelChoices, offersDownload, processorParts, testLines, VERDICT, verdictNote } from '../core/this-computer';
+import { cardParts, DECISOR_CHOICES, decisorNote, deviceInUse, deviceName, deviceOptions, downloadQuestion, howChosen, memoryLine, modelChoices, offersDownload, processorParts, testLines, VERDICT, verdictNote } from '../core/this-computer';
 
 const TONE_ICON = { ok: 'check', slow: 'check', maybe: 'check', no: 'close' } as const;
 
@@ -168,6 +168,29 @@ export async function localDeviceCard(): Promise<HTMLElement> {
     h('h3', {}, 'Device for local models'),
     h('p', { class: 'muted' }, 'Where the built-in models run. Automatic takes a graphics card when there is one, integrated graphics only when the short test shows they are faster, and the processor otherwise.'),
     select
+  );
+}
+
+/**
+ * Advanced (R5.11): the Decisor's local model on this computer. Laya by default; the local chat
+ * model is R5.7's reader; off leaves the rules and, outside Private, the cloud.
+ */
+export async function decisorModelCard(): Promise<HTMLElement> {
+  const view = await invoke<ThisComputer>('chat_this_computer');
+  const select = h(
+    'select',
+    { class: 'input select-sm', 'aria-label': 'Decisor model' },
+    DECISOR_CHOICES.map((c) => h('option', { value: c.value, selected: view.decisor === c.value }, c.label))
+  );
+  select.addEventListener('change', () => {
+    void call<ThisComputer>('chat_set_decisor_model', { choice: select.value as DecisorModel }).then(() => toast('Saved. The next decision uses it.'), shown);
+  });
+  const note = decisorNote(view);
+  return card(
+    h('h3', {}, 'Decisor model'),
+    h('p', { class: 'muted' }, 'The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.'),
+    select,
+    note ? h('p', { class: 'muted small', dataset: { decisorMissing: '' } }, note) : null
   );
 }
 

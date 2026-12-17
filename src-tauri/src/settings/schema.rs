@@ -357,6 +357,19 @@ const SETTINGS: &[SettingDef] = &[
         "local model fast balanced smart alternative gemma qwen minicpm hardware table private",
         Group,
     ),
+    // R5.11: the Decisor's local model, per computer. Laya by default; the owner's rule keeps
+    // R5.7's generative reader and "off" one choice away. Saved with `chat_set_decisor_model`.
+    setting(
+        "decisor-model",
+        Some(Model),
+        Advanced,
+        "Decisor model",
+        "decisor laya decision router routing privacy risk approval local model generative off",
+        Choice {
+            options: &["laya", "generative", "off"],
+            default: Some("laya"),
+        },
+    ),
     setting(
         "backup-model",
         Some(Model),
@@ -972,6 +985,28 @@ mod tests {
             Classification::Restricted,
         ];
         assert_eq!(options, levels.map(name));
+        // R5.11: "Modelo do Decisor", by its stored names.
+        use crate::chat::local_models::device::DecisorModel;
+        let Choice { options, default } = find("decisor-model").value else {
+            panic!("the Decisor's model is a choice");
+        };
+        let stored = |m: DecisorModel| serde_json::to_value(m).unwrap();
+        assert_eq!(
+            default.map(serde_json::Value::from),
+            Some(stored(DecisorModel::default()))
+        );
+        let all = [
+            DecisorModel::Laya,
+            DecisorModel::Generative,
+            DecisorModel::Off,
+        ];
+        assert_eq!(
+            options
+                .iter()
+                .map(|o| serde_json::Value::from(*o))
+                .collect::<Vec<_>>(),
+            all.map(stored)
+        );
     }
 
     /// The canonical vision: Básico has four sections (Perfil, Aparência, Modelo, Privacidade e
