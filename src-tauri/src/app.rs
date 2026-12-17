@@ -47,10 +47,8 @@ pub fn run() {
         .run(on_event);
 }
 
-/// What runs before Tauri: moving and unlocking data, and the command-line modes, which exit.
+/// What runs before Tauri: unlocking data, and the command-line modes, which exit.
 fn before_any_window() {
-    // Lumo Desktop's folders move to the new identifier before anything opens them.
-    crate::rename_migration::migrate_folders();
     // Encrypted data is unlocked with the keychain's key before anything reads it.
     crate::chat::at_rest::unlock_at_start();
     // The key that signs the tools the assistant wrote, when there are any.

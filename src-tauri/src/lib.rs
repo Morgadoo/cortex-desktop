@@ -9,7 +9,6 @@ mod main_window;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod microphone;
 mod quick_ask;
-mod rename_migration;
 mod reporting;
 mod reset;
 mod schedules;

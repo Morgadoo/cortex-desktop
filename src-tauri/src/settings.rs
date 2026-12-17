@@ -11,10 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-pub const KEYCHAIN_SERVICE: &str = crate::rename_migration::ID;
-/// Lumo Desktop's keychain service; secrets still there move over when first read.
-#[cfg(not(windows))]
-pub const LEGACY_KEYCHAIN_SERVICE: &str = crate::rename_migration::LEGACY_ID;
+/// The bundle identifier; matches `identifier` in tauri.conf.json and names the app's folders.
+pub const APP_ID: &str = "io.github.morgadoo.cortex-desktop";
+pub const KEYCHAIN_SERVICE: &str = APP_ID;
 
 /// The quick-ask shortcut of a new install. Not Ctrl+L, the default before: browsers and GTK file
 /// dialogs use that for "go to the address", and a global shortcut takes it from them.
@@ -221,6 +220,14 @@ pub fn account_config_dir(app_handle: &AppHandle, account: &AccountId) -> Result
 mod tests {
     use super::{AccountSettings, AppSettings, DeviceSettings, DEFAULT_SEARCH_SHORTCUT};
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+
+    #[test]
+    fn the_identifier_matches_the_tauri_config() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["identifier"], super::APP_ID);
+        assert_eq!(super::KEYCHAIN_SERVICE, super::APP_ID);
+    }
 
     #[test]
     fn the_default_shortcut_is_one_the_hotkey_parser_reads() {
