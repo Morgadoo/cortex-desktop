@@ -240,6 +240,15 @@ Its name goes in `chat/base/tool_names.rs` and `NAMES`, its schema in `turn/buil
 `turn/engine/handlers.rs` when it needs the turn's state). Add a turn test in
 `turn/engine/turn_tests.rs`.
 
+### An optional build feature
+
+Extras that serve none of the four pillars sit behind a Cargo feature of the `cortex` crate, off
+by default (report 02 §5.4): `media-extra` compiles video generation (`multimedia/videogen.rs`)
+and animations (`multimedia/animation.rs`). The modules and each place that names them carry
+`#[cfg(feature = "...")]`. The window learns the build's features from `window.cortexFeatures`
+(`webview.rs → features_script`, read by `core/features.ts`) and offers only what the build has.
+CI lints the build with each feature and runs its tests when its files change.
+
 ### A connector
 
 A type implementing `cortex_tools::registry::Connector` (re-exported as `tools::registry`),

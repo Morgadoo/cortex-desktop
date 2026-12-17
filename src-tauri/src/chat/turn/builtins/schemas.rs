@@ -427,8 +427,11 @@ fn other_tools(bench: &crate::chat::workbench::Bench, state: &TurnState, out: &m
     out.extend(crate::chat::webpage::act_definition());
     let providers = state.providers();
     out.extend(crate::chat::media::definition(&providers));
-    out.extend(crate::chat::videogen::definition(&providers));
-    out.push(crate::chat::animation::definition());
+    #[cfg(feature = "media-extra")]
+    {
+        out.extend(crate::chat::videogen::definition(&providers));
+        out.push(crate::chat::animation::definition());
+    }
 }
 
 /// Looking back at its own runs: traces, a run, usage and failures.

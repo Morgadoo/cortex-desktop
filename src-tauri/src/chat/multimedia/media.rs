@@ -229,8 +229,15 @@ pub(in crate::chat) fn models(config_dir: &Path) -> MediaModels {
         speech_vendors: vendors(SPEECH_DEFAULTS),
         voice_vendors: vendors(VOICE_DEFAULTS),
         image_server: file.image_server.clone(),
+        #[cfg(feature = "media-extra")]
         video_model: crate::chat::videogen::video_model(&file),
+        #[cfg(feature = "media-extra")]
         video_vendors: crate::chat::videogen::vendors(&file),
+        // Without `media-extra` there is no video model to choose; the window hides the field.
+        #[cfg(not(feature = "media-extra"))]
+        video_model: None,
+        #[cfg(not(feature = "media-extra"))]
+        video_vendors: Vec::new(),
     }
 }
 

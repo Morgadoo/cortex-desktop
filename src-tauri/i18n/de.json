@@ -3451,5 +3451,6 @@
  "Paste a feed address.": "Füge eine Feed-Adresse ein.",
  "Read feeds": "Feeds gelesen",
  "Read the RSS and Atom feeds you subscribed to": "Die RSS- und Atom-Feeds lesen, die du abonniert hast",
- "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "RSS- und Atom-Feeds, die der Assistent für dich lesen und zusammenfassen kann, in einem Chat oder einer geplanten Aufgabe. Ein Feed wird nur abgerufen, wenn du ihn hinzufügst und wenn der Assistent ihn liest."
+ "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "RSS- und Atom-Feeds, die der Assistent für dich lesen und zusammenfassen kann, in einem Chat oder einer geplanten Aufgabe. Ein Feed wird nur abgerufen, wenn du ihn hinzufügst und wenn der Assistent ihn liest.",
+ "The assistant creates images with the image model; the microphone in the composer transcribes with the speech model; the speaker under an answer reads it with the read-aloud model.": "Der Assistent erstellt Bilder mit dem Bildmodell; das Mikrofon im Eingabefeld transkribiert mit dem Sprachmodell; der Lautsprecher unter einer Antwort liest sie mit dem Vorlesemodell vor."
 }

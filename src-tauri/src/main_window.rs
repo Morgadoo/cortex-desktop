@@ -15,8 +15,9 @@ pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
         .prevent_overflow()
         .center()
         .initialization_script(format!(
-            "window.cortexVersion = {};",
+            "window.cortexVersion = {}; {}",
             serde_json::to_string(&app.package_info().version.to_string())?,
+            webview::features_script(),
         ));
     let window = builder
         .disable_drag_drop_handler()

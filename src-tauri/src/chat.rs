@@ -48,7 +48,9 @@ pub use toolkit::{
     terminal, webpage, workbench,
 };
 pub mod multimedia;
-pub use multimedia::{animation, audio, hex, media, recorder, video, videogen};
+#[cfg(feature = "media-extra")]
+pub use multimedia::{animation, videogen};
+pub use multimedia::{audio, hex, media, recorder, video};
 pub mod automation;
 pub use automation::{
     agent_market, agents, evals, history, learning, lifecycle, org, plugins, pr_watch,

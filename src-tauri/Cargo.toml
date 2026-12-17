@@ -144,6 +144,9 @@ ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
 
 [features]
 test-utils = []
+# Video generation (`generate_video`) and code animations (`make_animation`): off by default,
+# as report 02 §5.4 wants the extras out of the simple build (R8.8).
+media-extra = []
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
 typescript = ["dep:ts-rs", "cortex-artifacts/typescript", "cortex-kernel/typescript", "cortex-store/typescript"]
 

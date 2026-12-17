@@ -29,7 +29,9 @@ fn table() -> HashMap<&'static str, Handler> {
     t.insert(crate::chat::webpage::BROWSER_ACT, on_browser_act);
     t.insert(crate::chat::webpage::BROWSER_VIEW, on_browser_view);
     t.insert(media::GENERATE_IMAGE, on_generate_image);
+    #[cfg(feature = "media-extra")]
     t.insert(crate::chat::animation::MAKE_ANIMATION, on_make_animation);
+    #[cfg(feature = "media-extra")]
     t.insert(crate::chat::videogen::GENERATE_VIDEO, on_generate_video);
     t.insert(builtins::NOTIFY, on_notify);
     t.insert(READ_TOOL_OUTPUT, on_read_tool_output);

@@ -447,7 +447,9 @@ const TOOL_CHOICES: &[&str] = &[
     "knowledge_search",
     "notify",
     "generate_image",
+    #[cfg(feature = "media-extra")]
     "generate_video",
+    #[cfg(feature = "media-extra")]
     "make_animation",
     "browser_view",
     "browser_act",

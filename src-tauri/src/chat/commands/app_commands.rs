@@ -57,8 +57,9 @@ pub fn chat_open_chat_window(app: AppHandle, id: String) -> Result<(), String> {
     .inner_size(900.0, 780.0)
     .min_inner_size(480.0, 420.0)
     .initialization_script(format!(
-        "window.__CORTEX_SOLO_CHAT = {};",
-        serde_json::to_string(&id).map_err(|e| e.to_string())?
+        "window.__CORTEX_SOLO_CHAT = {}; {}",
+        serde_json::to_string(&id).map_err(|e| e.to_string())?,
+        crate::webview::features_script(),
     ))
     .disable_drag_drop_handler()
     .on_navigation(move |url| crate::webview::handle_navigation(&handle, url))

@@ -3451,5 +3451,6 @@
  "Paste a feed address.": "الصق عنوان خلاصة.",
  "Read feeds": "قرأ الخلاصات",
  "Read the RSS and Atom feeds you subscribed to": "قراءة خلاصات RSS وAtom التي اشتركت فيها",
- "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "خلاصات RSS وAtom التي يستطيع المساعد قراءتها وتلخيصها لك، في محادثة أو مهمة مجدولة. لا تُجلب الخلاصة إلا عند إضافتها وعندما يقرؤها المساعد."
+ "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "خلاصات RSS وAtom التي يستطيع المساعد قراءتها وتلخيصها لك، في محادثة أو مهمة مجدولة. لا تُجلب الخلاصة إلا عند إضافتها وعندما يقرؤها المساعد.",
+ "The assistant creates images with the image model; the microphone in the composer transcribes with the speech model; the speaker under an answer reads it with the read-aloud model.": "يُنشئ المساعد الصور بنموذج الصور؛ ويحوّل الميكروفون في منطقة الكتابة الكلام إلى نص بنموذج الكلام، ويقرأ مكبّر الصوت أسفل الرد بنموذج القراءة بصوت عالٍ."
 }
