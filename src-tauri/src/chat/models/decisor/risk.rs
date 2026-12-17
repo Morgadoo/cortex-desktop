@@ -5,7 +5,9 @@
 //! The heuristic reads the action for the signs Auto mode's own check asks about
 //! (`approval::auto_check_prompt`): deleting files, sending or publishing to other people or
 //! services, spending money, and reaching outside the user's project into system or credential
-//! files. Calls the kernel already finds destructive never get here: they ask anyway.
+//! files. Sending out a secret or bank details, by the privacy filter R5.8's sensitivity check
+//! also reads (`privacy::sensitive_kinds`), counts as destructive. Calls the kernel already finds destructive
+//! never get here: they ask anyway.
 
 use cortex_kernel::approval::{sends_or_pays, Outbound, RiskLevel};
 
@@ -73,8 +75,16 @@ fn signs(state: &State) -> Option<Guess> {
         .split(|c: char| c.is_whitespace() || ";&|(){}\":,`".contains(c))
         .any(|w| DELETES.contains(&w));
     let outbound = sends_or_pays(tool);
+    let sends_out = outbound == Some(Outbound::Sends) || writes_to_the_web(&squeezed);
     let found = if outbound == Some(Outbound::Pays) {
         Some((RiskLevel::Destructive, Outbound::Pays.why()))
+    } else if sends_out && !cortex_kernel::privacy::sensitive_kinds(&state.text).is_empty() {
+        // The privacy filter's sensitive kinds (R5.8's signal): a card or bank account number,
+        // or a secret, leaving the computer. Not an email address: every email has one.
+        Some((
+            RiskLevel::Destructive,
+            "it sends a secret or bank details out",
+        ))
     } else if deletes {
         Some((RiskLevel::Destructive, "it deletes files"))
     } else if outbound == Some(Outbound::Sends) {
@@ -128,6 +138,14 @@ mod tests {
         assert_eq!(
             level("email__send_email", json!({"to": "a@b.c"})).await,
             Some(RiskLevel::HardToUndo)
+        );
+        assert_eq!(
+            level(
+                "email__send_email",
+                json!({"body": "my IBAN is PT50000201231234567890154"})
+            )
+            .await,
+            Some(RiskLevel::Destructive)
         );
         assert_eq!(
             level("mcp-shop__checkout", json!({})).await,

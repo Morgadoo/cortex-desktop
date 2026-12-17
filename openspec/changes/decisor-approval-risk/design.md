@@ -27,14 +27,14 @@
 
 ### D2. The question (layer 1, `models/decisor/risk.rs`)
 
-`impl Choice for RiskLevel` with id `action_risk`, threshold 0.75 for a tier's confidence, and a heuristic that reads the action text (tool name and input) for the criteria Auto mode's check already lists (`approval::auto_check_prompt`): deleting files (`rm`, `rmdir`, `unlink`, `shred` as words of a command; the kernel's list has only the recursive forms), sending or publishing to other people or services (a tool name with send, reply, forward, post, publish; `git push`; a web request that is not GET), spending money (pay, purchase, checkout, transfer), and touching things outside the user's project (system and credential paths: `/etc/`, `~/.ssh`, `.gnupg`, shell profiles, `/usr/`, `/boot/`). A signal answers 0.9 on its level; with none the heuristic says nothing and the local tier is asked. In its own file so R5.8's edits to `heuristics.rs` and `router.rs` do not collide.
+`impl Choice for RiskLevel` with id `action_risk`, threshold 0.75 for a tier's confidence, and a heuristic that reads the action text (tool name and input) for the criteria Auto mode's check already lists (`approval::auto_check_prompt`): deleting files (`rm`, `rmdir`, `unlink`, `shred` as words of a command; the kernel's list has only the recursive forms), sending or publishing to other people or services (a tool name with send, reply, forward, post, publish; `git push`; a web request that is not GET), spending money (pay, purchase, checkout, transfer), and touching things outside the user's project (system and credential paths: `/etc/`, `~/.ssh`, `.gnupg`, shell profiles, `/usr/`, `/boot/`). A send or a web write whose text holds a card or bank account number or a secret (`privacy::sensitive_kinds`, the filter R5.8's sensitivity check reads) is destructive. A signal answers 0.9 on its level; with none the heuristic says nothing and the local tier is asked. In its own file so R5.8's edits to `heuristics.rs` and `router.rs` do not collide.
 
 ### D3. Asking it (layer 2, `turn/approval_risk.rs`)
 
 `assess(base, tool, input, mode, config_dir, record) -> Assessed { level, decisor: Option<RiskLevel> }`:
 
 1. If `base == Ask`, the call is read-only (`needs_approval(tool, input, Ask)` is false), or the mode is Plan, Unattended or Autonomous, return `base` without asking: nothing to raise, or nobody to ask.
-2. Build `Decisor::new().with_local(SidecarSource)`, recording to the config folder unless the chat is temporary. No cloud model.
+2. Use R5.8's guard Decisor (`routing::deciders(dir, None, record).guard`: heuristics and the sidecar's local model, recording unless the chat is temporary). No cloud model.
 3. `tokio::time::timeout(400 ms, decisor.ask::<RiskLevel>(state))`. A timeout, `Tier::None`, or any failure inside the tiers gives no score.
 4. Return `with_decisor(base, score)` and the raised level.
 

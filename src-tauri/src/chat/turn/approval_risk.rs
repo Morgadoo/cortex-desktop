@@ -32,14 +32,13 @@ pub(in crate::chat::turn) struct Assessed {
     pub decisor: Option<RiskLevel>,
 }
 
-/// The Decisor approvals use: heuristics, and the local model only if one is already being
-/// served. Its decisions go to its log (a hash of the action, never the text) unless the chat
-/// is temporary.
+/// The Decisor approvals use: R5.8's guard (heuristics, and the local model only if one is
+/// already being served; never the cloud). Its decisions go to its log (a hash of the action,
+/// never the text) unless the chat is temporary.
 pub(in crate::chat::turn) fn decisor(config_dir: Option<&Path>, record: bool) -> Arc<Decisor> {
-    let decisor = Decisor::new().with_local(Arc::new(SidecarSource));
-    Arc::new(match config_dir.filter(|_| record) {
-        Some(dir) => decisor.recording_to(dir),
-        None => decisor,
+    Arc::new(match config_dir {
+        Some(dir) => decisor::routing::deciders(dir, None, record).guard,
+        None => Decisor::new().with_local(Arc::new(SidecarSource)),
     })
 }
 
