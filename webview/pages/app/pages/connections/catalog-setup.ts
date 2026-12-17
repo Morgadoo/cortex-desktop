@@ -1,7 +1,8 @@
 /**
  * Adding a self-hosted catalog entry (Home Assistant, Gitea, Forgejo): the dialog that asks for the
  * server's address and a token, saves the server, and connects so the token reaches the keychain.
- * A failed connection is shown here and the server stays listed, to connect again later.
+ * The connector forgets a token that did not connect, so a server that fails is removed again: the
+ * dialog stays open to fix the address or token, and Add stays available.
  */
 import { api, newId } from '../../core/api';
 import { call } from '../../core/call';
@@ -9,7 +10,7 @@ import { h } from '../../ui/h';
 import { modal } from '../../ui/overlay';
 import { dialogActions, field, modalHeader } from '../../ui/ui';
 import type { ConnectorCatalogEntry } from '../../../../shared/connector-catalog';
-import { connectorId, credentialsFor, serverFor, TOKEN_HINTS, webAddress } from './catalog-servers';
+import { connectorId, credentialsFor, serverFor, serverId, TOKEN_HINTS, webAddress } from './catalog-servers';
 
 /** Opens the dialog; resolves when it closes, with whether the server was saved. */
 export function openCatalogSetup(entry: ConnectorCatalogEntry): Promise<boolean> {
@@ -40,17 +41,20 @@ export function openCatalogSetup(entry: ConnectorCatalogEntry): Promise<boolean>
       add.disabled = true;
       cancel.textContent = 'Stop';
       status.textContent = 'Connecting…';
+      let added = false;
       try {
         await call('save_mcp_server', { server: serverFor(entry, url) });
-        saved = true;
+        added = true;
         await api.connectConnector(connectorId(entry), attempt, credentialsFor(entry, token.value.trim()));
+        saved = true;
         close();
       } catch (e) {
-        status.textContent = saved ? `${entry.name} was added but did not connect: ${String(e)}` : String(e);
+        if (added) await api.removeMcpServer(serverId(entry)).catch(() => undefined);
+        status.textContent = `Could not connect to ${entry.name}: ${String(e)}`;
       } finally {
         attempt = null;
         add.disabled = false;
-        cancel.textContent = saved ? 'Close' : 'Cancel';
+        cancel.textContent = 'Cancel';
       }
     });
     return h(

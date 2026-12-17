@@ -10,7 +10,7 @@ The Ligações catalog SHALL offer Home Assistant (its built-in MCP Server integ
 
 ### Requirement: Adding a self-hosted server asks for its address and token
 
-Adding a catalog entry that needs an address and a token SHALL open a dialog with the address pre-filled and editable and a token field. Confirming SHALL save the server with that address and send the token to the system keychain; the token SHALL NOT be written to the catalog or to the server's settings. A failed connection SHALL be shown in the dialog, and the server SHALL stay in the list.
+Adding a catalog entry that needs an address and a token SHALL open a dialog with the address pre-filled and editable and a token field. Confirming SHALL save the server with that address and send the token to the system keychain; the token SHALL NOT be written to the catalog or to the server's settings. A failed connection SHALL be shown in the dialog, which stays open, and the server SHALL NOT be kept, so the entry can be added again.
 
 #### Scenario: Adding Home Assistant
 - **WHEN** the user presses Add on Home Assistant, keeps `http://homeassistant.local:8123/api/mcp` and enters a token
@@ -22,7 +22,7 @@ Adding a catalog entry that needs an address and a token SHALL open a dialog wit
 
 #### Scenario: The server cannot be reached
 - **WHEN** the connection fails after the user confirms
-- **THEN** the dialog shows why and stays open, and the server is listed so the user can connect again
+- **THEN** the dialog shows why and stays open, the server is not kept, and the entry's Add button is still available
 
 #### Scenario: An address that is not a web address
 - **WHEN** the user enters an address that is not an `http` or `https` URL

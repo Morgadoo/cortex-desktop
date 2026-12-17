@@ -45,7 +45,7 @@ An entry with `setup` has no `url`, so `catalog.rs` does not count it as a catal
 
 ### D3. The dialog
 
-**Add** on an entry with `setup` opens a small dialog (`connections/catalog-setup.ts`, page layer): the entry's description, **Server address** (pre-filled), **Access token** (password field, "Kept in the system keychain." plus the entry's hint), **Cancel** and **Add and connect**. `serverFor(entry, address)` builds the saved server: HTTP with `{ type: 'token', scheme: 'Bearer' }` at the address, or stdio with `env: { [addressEnv]: address }` and `secret_env: [tokenEnv]`; `credentialsFor(entry, token)` builds `{ token }` or `{ env: { [tokenEnv]: token } }`. The dialog saves the server, then connects with the credentials so the token goes to the keychain; a failed connection (server unreachable, program not installed, token refused) shows the error in the dialog, which stays open, and the server stays in the list to retry. Entries without `setup` keep today's one-click Add.
+**Add** on an entry with `setup` opens a small dialog (`connections/catalog-setup.ts`, page layer): the entry's description, **Server address** (pre-filled), **Access token** (password field, "Kept in the system keychain." plus the entry's hint), **Cancel** and **Add and connect**. `connections/catalog-servers.ts` (page layer, no DOM, so it is unit-tested) holds `serverFor(entry, address)`, which builds the saved server: HTTP with `{ type: 'token', scheme: 'Bearer' }` at the address, or stdio with `env: { [addressEnv]: address }` and `secret_env: [tokenEnv]`; `credentialsFor(entry, token)` builds `{ token }` or `{ env: { [tokenEnv]: token } }`. The dialog saves the server, then connects with the credentials so the token goes to the keychain; a failed connection (server unreachable, program not installed, token refused) shows the error in the dialog, which stays open, and the server is removed again. The connector forgets credentials that did not connect (`registry.rs`, `connect_attempt`), so a server kept after a failure would have no token and no way to enter one from its row; removing it keeps the entry's Add available. Entries without `setup` keep today's one-click Add, which now builds its server through `serverFor` too.
 
 The address must parse as an `http:` or `https:` URL. No setting is added: there is one sensible behaviour, and the address and token are what the user types.
 
@@ -55,10 +55,11 @@ A new category **Home** (`home`) holds Home Assistant; Gitea and Forgejo go in *
 
 ### Layers, platforms, safety
 
-`catalog-setup.ts` is in the page layer and imports only `ui/` and `core/`. Nothing runs until the user presses **Add and connect**; then the app connects to the address the user typed, or starts the program they installed, as any MCP server they add by hand. Each tool call goes through the normal approval gate. Linux, macOS and Windows alike (the local servers publish builds for all three).
+`catalog-setup.ts` and `catalog-servers.ts` are in the page layer and import only `ui/`, `core/` and `shared/`. Nothing runs until the user presses **Add and connect**; then the app connects to the address the user typed, or starts the program they installed, as any MCP server they add by hand. Each tool call goes through the normal approval gate. Linux, macOS and Windows alike (the local servers publish builds for all three).
 
 ## Risks / Trade-offs
 
 - `homeassistant.local` resolves only where mDNS works. Mitigation: the address is editable and the hint names where to copy the URL (Settings → System → AI).
 - A community Forgejo server could stop being maintained. Mitigation: it is marked as community in its description; it is easy to remove.
-- Verification: a light local Gitea or Forgejo test instance needs the `gitea-mcp`/`forgejo-mcp` program running on this computer.
+- Verification: a local Gitea or Forgejo test instance is only useful with the `gitea-mcp`/`forgejo-mcp` program running on the computer that runs the app. Where that program may not be run, the check is that each entry fills the form and saves the expected server, and that a failed connection is reported in the dialog.
+- The icons are simple drawings in each project's colour, not the projects' logos, to avoid logo licensing questions.

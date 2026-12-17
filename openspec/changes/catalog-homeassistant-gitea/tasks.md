@@ -11,6 +11,6 @@
 
 ## 3. Checks
 
-- [ ] 3.1 App check on a private Xvfb with a fresh HOME and a mock keyring: each entry's dialog fills the form; connecting to a real or test server, or why not; screenshots
-- [ ] 3.2 Plan row R8.12 and `track.md`
+- [x] 3.1 App check on a private Xvfb with a fresh HOME and a mock keyring: each entry's dialog fills the form; connecting to a real or test server, or why not; screenshots
+- [x] 3.2 Plan row R8.12 and `track.md`
 - [ ] 3.3 Run the checks in CONTRIBUTING.md "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate catalog-homeassistant-gitea --strict`; all pass
