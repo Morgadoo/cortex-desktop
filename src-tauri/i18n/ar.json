@@ -1129,7 +1129,7 @@
  "Model profiles": "ملفات النماذج",
  "Model settings for this chat": "إعدادات النموذج لهذه المحادثة",
  "Model: {0}": "النموذج: {0}",
- "Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models appear in the model menu under Built-in; Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.": "نماذج تعمل داخل Cortex على هذا الكمبيوتر: لا حاجة إلى تثبيت، ولا إلى حساب، وتعمل دون اتصال بالإنترنت بعد تنزيلها (من Hugging Face). تظهر نماذج الدردشة في قائمة النماذج ضمن «مدمج»، وتحوّل نماذج Whisper الميكروفون والإملاء الصوتي إلى نص عندما تستخدم الإعدادات ← النموذج «مدمج» لتحويل الكلام إلى نص.",
+ "Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models run on llama.cpp, which comes with Cortex or is downloaded from its GitHub release with the first chat model; they appear in the model menu under Built-in. Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.": "نماذج تعمل داخل Cortex على هذا الكمبيوتر: لا حاجة إلى تثبيت، ولا إلى حساب، وتعمل دون اتصال بالإنترنت بعد تنزيلها (من Hugging Face). تعمل نماذج الدردشة على llama.cpp، الذي يأتي مع Cortex أو يُنزَّل من إصداره على GitHub مع أول نموذج دردشة، وتظهر في قائمة النماذج ضمن «مدمج». وتحوّل نماذج Whisper الميكروفون والإملاء الصوتي إلى نص عندما تستخدم الإعدادات ← النموذج «مدمج» لتحويل الكلام إلى نص.",
  "Mon": "إث",
  "Monday": "الاثنين",
  "Month": "شهر",

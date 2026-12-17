@@ -1,7 +1,9 @@
-//! Downloading the built-in models' weights, with progress, cancelling and removal.
+//! Downloading the built-in models' files and the local runtime: resumed after a cut, checked
+//! against a pinned SHA-256, with progress, cancelling and removal.
 
 use super::*;
 use crate::chat::error::ChatError;
+use sha2::Digest as _;
 
 // Downloads
 
@@ -19,6 +21,10 @@ pub(crate) fn cancel(id: &str) {
     }
 }
 
+fn is_cancelled(id: &str) -> bool {
+    cancelled().lock().is_ok_and(|c| c.iter().any(|x| x == id))
+}
+
 /// Where a file comes from. `CORTEX_MODELS_URL` points at a mirror with the same layout.
 pub(super) fn file_url(repo: &str, path: &str) -> String {
     let base =
@@ -26,13 +32,121 @@ pub(super) fn file_url(repo: &str, path: &str) -> String {
     format!("{}/{repo}/resolve/main/{path}", base.trim_end_matches('/'))
 }
 
-/// Downloads a model's files, reporting `(bytes done, bytes in all)` as it goes.
+/// The partial file a download of `dest` writes to; kept when it stops, so the next one resumes.
+pub(super) fn part_of(dest: &Path) -> PathBuf {
+    let mut name = dest.file_name().unwrap_or_default().to_os_string();
+    name.push(".part");
+    dest.with_file_name(name)
+}
+
+/// The SHA-256 of what a file holds so far, to go on hashing where a resumed download starts.
+async fn hash_so_far(path: &Path) -> Result<sha2::Sha256, ChatError> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut hasher = sha2::Sha256::new();
+        let mut file = std::fs::File::open(&path)?;
+        std::io::copy(&mut file, &mut hasher)?;
+        Ok::<_, std::io::Error>(hasher)
+    })
+    .await
+    .map_err(ChatError::internal)?
+    .map_err(ChatError::internal)
+}
+
+/// Fetches `url` into `dest`, through `<dest>.part`: resumes a part left by an earlier attempt
+/// when the server honours ranges, and, when `sha256` is given, refuses (and deletes) a file that
+/// does not match it. `on_bytes` hears every byte counted, those resumed included; `stop` is
+/// asked between chunks and keeps the part for next time.
+pub(super) async fn fetch_verified(
+    client: &reqwest::Client,
+    url: &str,
+    dest: &Path,
+    sha256: Option<&str>,
+    mut on_bytes: impl FnMut(u64),
+    stop: impl Fn() -> bool,
+) -> Result<(), ChatError> {
+    use futures::StreamExt as _;
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let part = part_of(dest);
+    let mut have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    let response = loop {
+        let mut request = client.get(url);
+        if have > 0 {
+            request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|err| ChatError::Invalid(format!("The download failed: {err}")))?;
+        if response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && have > 0 {
+            // The part is as long as the file, or longer: start again from nothing.
+            let _ = std::fs::remove_file(&part);
+            have = 0;
+            continue;
+        }
+        break response;
+    };
+    let status = response.status();
+    if !status.is_success() {
+        return Err(ChatError::Invalid(format!(
+            "The server answered {status} for {name}."
+        )));
+    }
+    let resumed = have > 0
+        && status == reqwest::StatusCode::PARTIAL_CONTENT
+        && response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .is_none_or(|v| v.starts_with(&format!("bytes {have}-")));
+    let (mut out, mut hasher) = if resumed {
+        let hasher = hash_so_far(&part).await?;
+        on_bytes(have);
+        let out = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&part)
+            .map_err(ChatError::internal)?;
+        (out, hasher)
+    } else {
+        // A server that ignores the range sends the whole file: it replaces the part.
+        let out = std::fs::File::create(&part).map_err(ChatError::internal)?;
+        (out, sha2::Sha256::new())
+    };
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        if stop() {
+            return Err(ChatError::Invalid("Download cancelled.".into()));
+        }
+        let chunk =
+            chunk.map_err(|err| ChatError::Invalid(format!("The download stopped: {err}")))?;
+        out.write_all(&chunk).map_err(ChatError::internal)?;
+        hasher.update(&chunk);
+        on_bytes(chunk.len() as u64);
+    }
+    out.flush().map_err(ChatError::internal)?;
+    drop(out);
+    if let Some(expected) = sha256 {
+        let got = format!("{:x}", hasher.finalize());
+        if !got.eq_ignore_ascii_case(expected) {
+            let _ = std::fs::remove_file(&part);
+            return Err(ChatError::Invalid(format!(
+                "{name} did not match its checksum, so it was deleted. Try the download again."
+            )));
+        }
+    }
+    std::fs::rename(&part, dest).map_err(ChatError::internal)
+}
+
+/// Downloads a model's files, reporting `(bytes done, bytes in all)` as it goes. A chat model
+/// also brings the runtime it runs on, when this copy of Cortex does not include it.
 pub(crate) async fn download(
     root: &Path,
     id: &str,
     mut progress: impl FnMut(u64, u64),
 ) -> Result<(), ChatError> {
-    use futures::StreamExt as _;
     let e = entry(id)
         .ok_or_else(|| format!("Unknown model `{id}`."))
         .map_err(ChatError::Invalid)?;
@@ -54,13 +168,14 @@ pub(crate) async fn download(
         std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(20))
+            .user_agent(crate::support::http::USER_AGENT)
             .build()
             .map_err(ChatError::internal)?;
         // Sizes first, for one progress bar over all files.
         let mut sizes = Vec::new();
-        for (repo, path, _) in e.files {
+        for f in e.files {
             let head = client
-                .head(file_url(repo, path))
+                .head(file_url(f.repo, f.path))
                 .send()
                 .await
                 .map_err(|err| ChatError::Invalid(format!("Hugging Face did not answer: {err}")))?;
@@ -74,8 +189,9 @@ pub(crate) async fn download(
         }
         let total: u64 = sizes.iter().sum();
         let mut done = 0u64;
-        for (i, (repo, path, name)) in e.files.iter().enumerate() {
-            let target = dir.join(name);
+        let mut last = std::time::Instant::now();
+        for (i, f) in e.files.iter().enumerate() {
+            let target = dir.join(f.name);
             if target.exists()
                 && std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0) == sizes[i]
                 && sizes[i] > 0
@@ -84,39 +200,28 @@ pub(crate) async fn download(
                 progress(done, total);
                 continue;
             }
-            let r = client
-                .get(file_url(repo, path))
-                .send()
-                .await
-                .map_err(|err| ChatError::Invalid(format!("The download failed: {err}")))?;
-            if !r.status().is_success() {
-                return Err(ChatError::Invalid(format!(
-                    "Hugging Face answered {} for {path}.",
-                    r.status()
-                )));
+            fetch_verified(
+                &client,
+                &file_url(f.repo, f.path),
+                &target,
+                f.sha256,
+                |n| {
+                    done += n;
+                    if last.elapsed().as_millis() > 250 {
+                        last = std::time::Instant::now();
+                        progress(done, total);
+                    }
+                },
+                || is_cancelled(id),
+            )
+            .await?;
+        }
+        if e.kind == Kind::Chat {
+            // Without the runtime the model still answers on candle, so a failure here is not
+            // the download's: it is tried again when the model is first used.
+            if let Err(err) = runtime::obtain(root).await {
+                log::warn!("the local runtime could not be downloaded: {err}");
             }
-            let part = dir.join(format!("{name}.part"));
-            let mut out = std::fs::File::create(&part).map_err(ChatError::internal)?;
-            let mut stream = r.bytes_stream();
-            let mut last = std::time::Instant::now();
-            while let Some(chunk) = stream.next().await {
-                if cancelled().lock().is_ok_and(|c| c.iter().any(|x| x == id)) {
-                    drop(out);
-                    let _ = std::fs::remove_file(&part);
-                    return Err(ChatError::Invalid("Download cancelled.".into()));
-                }
-                let chunk = chunk
-                    .map_err(|err| ChatError::Invalid(format!("The download stopped: {err}")))?;
-                out.write_all(&chunk).map_err(ChatError::internal)?;
-                done += chunk.len() as u64;
-                if last.elapsed().as_millis() > 250 {
-                    last = std::time::Instant::now();
-                    progress(done, total);
-                }
-            }
-            out.flush().map_err(ChatError::internal)?;
-            drop(out);
-            std::fs::rename(&part, &target).map_err(ChatError::internal)?;
         }
         std::fs::write(dir.join(".complete"), b"").map_err(ChatError::internal)?;
         progress(total, total);
@@ -134,9 +239,14 @@ pub(crate) async fn download(
 
 pub(crate) fn remove(root: &Path, id: &str) -> Result<(), ChatError> {
     unload(id);
+    // A running server holds the file open (on Windows the folder could not be deleted).
+    super::LOCAL_MODELS.sidecar.stop_model(id);
     match std::fs::remove_dir_all(model_dir(root, id)?) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(ChatError::Invalid(e.to_string())),
     }
 }
+
+#[cfg(test)]
+mod tests;

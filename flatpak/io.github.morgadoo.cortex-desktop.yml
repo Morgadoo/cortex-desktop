@@ -34,6 +34,26 @@ finish-args:
 modules:
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
 
+  # llama.cpp's llama-server (Vulkan build), which runs the built-in chat models (decision B6).
+  # The prebuilt release, pinned like the app's own download: the URLs and checksums must match
+  # src-tauri/src/chat/models/local_models/llama-release.json (a test checks). It finds its
+  # libraries next to itself (RUNPATH $ORIGIN); Vulkan, OpenSSL and libgomp come from the runtime.
+  - name: llama-cpp
+    buildsystem: simple
+    sources:
+      - type: archive
+        only-arches: [x86_64]
+        url: https://github.com/ggml-org/llama.cpp/releases/download/b13382/llama-b13382-bin-ubuntu-vulkan-x64.tar.gz
+        sha256: 45a3af69cde594e4eceaa78af1a5d927158ae13d42344e200c80c0388c61190b
+      - type: archive
+        only-arches: [aarch64]
+        url: https://github.com/ggml-org/llama.cpp/releases/download/b13382/llama-b13382-bin-ubuntu-vulkan-arm64.tar.gz
+        sha256: 3dad044768884aaf8167c40a5016670d3765b992823388dc6f54cf5d3a72ed9c
+    build-commands:
+      - install -d /app/lib/cortex-desktop/llama.cpp
+      - cp -a llama-server lib*.so* /app/lib/cortex-desktop/llama.cpp/
+      - install -Dm644 LICENSE /app/share/licenses/io.github.morgadoo.cortex-desktop/llama.cpp-LICENSE
+
   - name: cortex
     buildsystem: simple
     sources:

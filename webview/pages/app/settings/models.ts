@@ -428,7 +428,7 @@ export async function localModelsCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models appear in the model menu under Built-in; Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.'
+      'Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models run on llama.cpp, which comes with Cortex or is downloaded from its GitHub release with the first chat model; they appear in the model menu under Built-in. Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.'
     ),
     body
   );

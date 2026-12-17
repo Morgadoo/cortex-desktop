@@ -1129,7 +1129,7 @@
  "Model profiles": "Perfiles de modelo",
  "Model settings for this chat": "Ajustes del modelo para este chat",
  "Model: {0}": "Modelo: {0}",
- "Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models appear in the model menu under Built-in; Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.": "Modelos que se ejecutan dentro de Cortex, en este equipo: no hay nada que instalar, no hace falta cuenta y funcionan sin conexión una vez descargados (desde Hugging Face). Los modelos de chat aparecen en el menú de modelos, en Integrado; los modelos Whisper transcriben el micrófono y el dictado cuando Configuración → Modelo usa Integrado para voz a texto.",
+ "Models that run inside Cortex, on this computer: nothing to install, no account, and they work offline once downloaded (from Hugging Face). Chat models run on llama.cpp, which comes with Cortex or is downloaded from its GitHub release with the first chat model; they appear in the model menu under Built-in. Whisper models transcribe the microphone and dictation when Settings → Model uses Built-in for speech to text.": "Modelos que se ejecutan dentro de Cortex, en este equipo: no hay nada que instalar, no hace falta cuenta y funcionan sin conexión una vez descargados (desde Hugging Face). Los modelos de chat se ejecutan en llama.cpp, que viene con Cortex o se descarga de su versión en GitHub con el primer modelo de chat; aparecen en el menú de modelos, en Integrado. Los modelos Whisper transcriben el micrófono y el dictado cuando Configuración → Modelo usa Integrado para voz a texto.",
  "Mon": "lun",
  "Monday": "lunes",
  "Month": "Mes",

@@ -362,5 +362,7 @@ fn on_event(app: &AppHandle, event: tauri::RunEvent) {
         if let Some(state) = app.try_state::<chat::ChatState>() {
             state.part::<chat::terminal::Terminals>().stop_all();
         }
+        // So does the local model server.
+        chat::local_models::shutdown();
     }
 }

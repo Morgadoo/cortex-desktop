@@ -413,13 +413,29 @@ fn padding_is_neutral() {
 #[test]
 fn the_catalog_is_well_formed() {
     for e in CATALOG {
-        assert!(e.files.iter().any(|f| f.2 == "tokenizer.json"), "{}", e.id);
+        assert!(
+            e.files.iter().any(|f| f.name == "tokenizer.json"),
+            "{}",
+            e.id
+        );
         match e.kind {
-            Kind::Chat => assert!(e.files.iter().any(|f| f.2 == "model.gguf")),
+            Kind::Chat => assert!(e.files.iter().any(|f| f.name == "model.gguf")),
             Kind::Speech | Kind::Embedding => assert!(
-                e.files.iter().any(|f| f.2 == "model.safetensors")
-                    && e.files.iter().any(|f| f.2 == "config.json")
+                e.files.iter().any(|f| f.name == "model.safetensors")
+                    && e.files.iter().any(|f| f.name == "config.json")
             ),
+        }
+        // Every weight file is pinned by its SHA-256; a wrong download is refused.
+        for f in e.files {
+            let weights = f.name.ends_with(".gguf") || f.name.ends_with(".safetensors");
+            assert_eq!(weights, f.sha256.is_some(), "{} {}", e.id, f.name);
+            if let Some(sum) = f.sha256 {
+                assert!(
+                    sum.len() == 64 && sum.chars().all(|c| c.is_ascii_hexdigit()),
+                    "{}",
+                    e.id
+                );
+            }
         }
     }
     let dir = tempfile::tempdir().unwrap();

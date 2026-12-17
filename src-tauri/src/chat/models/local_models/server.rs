@@ -1,4 +1,5 @@
-//! The endpoint the engine talks to: OpenAI's chat completions, on 127.0.0.1 only.
+//! The endpoint the engine talks to: OpenAI's chat completions, on 127.0.0.1 only; candle's
+//! own, or the managed `llama-server` when it is on this computer.
 
 use super::*;
 use crate::chat::error::ChatError;
@@ -275,11 +276,25 @@ pub(in crate::chat::models) async fn connect(
             entry(id).map_or(id, |e| e.name)
         )));
     }
-    let port = endpoint().await?;
+    // llama-server when its binary can be had (bundled, or downloaded now: the user is talking
+    // to a built-in model), else candle. A server that fails to start is an error, not hidden.
+    let (port, key) = match super::runtime::obtain(&root).await {
+        Ok(binary) => {
+            let served = super::LOCAL_MODELS
+                .sidecar
+                .ensure(&binary, &model_dir(&root, id)?, id)
+                .await?;
+            (served.port, Some(served.key))
+        }
+        Err(e) => {
+            log::warn!("no llama-server here, so {id} runs on candle: {e}");
+            (endpoint().await?, None)
+        }
+    };
     let settings = crate::chat::providers::ProviderSettings {
         enabled: true,
         base_url: Some(format!("http://127.0.0.1:{port}/v1")),
         ..Default::default()
     };
-    crate::chat::providers::connect(&format!("llamacpp/{id}"), &settings, None)
+    crate::chat::providers::connect(&format!("llamacpp/{id}"), &settings, key)
 }
