@@ -1,0 +1,216 @@
+/**
+ * The Activity page (R6.18): one calm list of what needs the person, what is working and what is
+ * done, across agent runs, scheduled runs and code tasks (`activity-model.ts` decides which row
+ * goes where). It redraws on the state's changes, which the existing events drive; the scheduled
+ * tasks join the state here (`watchActivity`). A 30-second tick only rewrites elapsed times.
+ */
+import { api } from '../core/api';
+import { call } from '../core/call';
+import type { GalleryItem } from '../core/generated/ipc';
+import { changed, navigate, state } from '../core/state';
+import { approveFromActivity } from '../core/prefs';
+import { daysAgo, timeLabel } from '../core/clock';
+import { plural } from '../core/plural';
+import { readableName } from '../core/model-list';
+import { libraryView } from '../core/library';
+import { wantOrigin } from '../canvas/gallery-model';
+import { openArtifact } from '../canvas/artifact-panel';
+import { activityOf } from '../chat/code-status';
+import { listen } from '../../../shared/tauri';
+import { clear, h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { activityList, needsYouCount, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
+
+/** What the model reads, from the state. */
+function activityInput(): ActivityInput {
+  return {
+    approvals: state.approvals,
+    live: state.live,
+    conversations: state.conversations,
+    agents: state.agents,
+    tasks: state.scheduledTasks,
+    codeTasks: state.codeTasks.map((task) => ({ task, activity: activityOf(task, state.taskStatus) })),
+    approveInline: approveFromActivity.get(),
+  };
+}
+
+/** The badge's number, for the sidebar. */
+export function needsYouNow(): number {
+  return needsYouCount(activityInput());
+}
+
+async function loadScheduled() {
+  state.scheduledTasks = await api.tasks().catch(() => state.scheduledTasks);
+  changed();
+}
+
+/**
+ * Puts the scheduled tasks in the state and keeps them current: when a run pauses, resumes or
+ * ends (`chat://scheduled-runs`), and when a turn of a scheduled run's chat starts or ends.
+ */
+export function watchActivity() {
+  void loadScheduled();
+  void listen('chat://scheduled-runs', () => void loadScheduled());
+  void listen<{ type: string; conversationId: string }>('chat://event', (event) => {
+    if (event.type !== 'started' && event.type !== 'done' && event.type !== 'error') return;
+    const chat = state.conversations.find((c) => c.id === event.conversationId);
+    // A run of a task the window has not seen yet starts in a chat it does not know either.
+    if (!chat || chat.taskId) void loadScheduled();
+  });
+}
+
+const SOURCE: Record<RowSource, { label: string; icon: string }> = {
+  chat: { label: 'Chat', icon: 'chat' },
+  agent: { label: 'Agent run', icon: 'user' },
+  scheduled: { label: 'Scheduled run', icon: 'clock' },
+  code: { label: 'Code task', icon: 'code' },
+};
+
+const PLACE: Record<RowPlace, string> = {
+  computer: 'On this computer',
+  machine: 'On the agent’s machine',
+  worktree: 'In a code worktree',
+};
+
+const STATUS: Record<RowKind, string> = {
+  approval: 'Waiting for your approval',
+  paused: 'Paused: waiting for your approval',
+  question: 'Waiting for your answer',
+  failed: 'The last run failed',
+  review: 'Ready for your review',
+  running: 'Working',
+  queued: 'Queued',
+  finished: 'Finished',
+};
+
+/** How long a row has worked, in whole minutes or hours. */
+function elapsed(at: number, now = Date.now()): string {
+  if (!at) return 'Working';
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return 'Just started';
+  if (minutes < 60) return plural(minutes, { one: 'Working for {0} minute', other: 'Working for {0} minutes' });
+  return plural(Math.floor(minutes / 60), { one: 'Working for {0} hour', other: 'Working for {0} hours' });
+}
+
+function modelName(ref: string): string {
+  const model = state.models.find((m) => m.reference === ref);
+  return model ? readableName(model) : (ref.split('/').pop() ?? ref);
+}
+
+/** Opens what a row is about: its chat (where the card or the review is). */
+function openRow(row: ActivityRow) {
+  if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
+}
+
+/** The run's report (R6.8): the newest document of that agent's run of that task, else the agent's results. */
+async function openReport(row: ActivityRow) {
+  const items = await call<GalleryItem[]>('chat_gallery').catch(() => [] as GalleryItem[]);
+  const report = items.filter((i) => i.agentRun && i.agentRun.taskId === row.taskId && i.agentRun.agentId === row.agentId && i.artifactType === 'document').sort((a, b) => b.modified.localeCompare(a.modified))[0];
+  if (report && (await openArtifact(report.id))) return;
+  wantOrigin(`agent:${row.agentId ?? ''}`);
+  navigate(libraryView('artifacts'));
+}
+
+async function approve(row: ActivityRow, button: HTMLButtonElement) {
+  if (!row.requestId) return;
+  button.disabled = true;
+  try {
+    // The person pressed Approve on this very request, so it is answered for its own chat.
+    await api.respondApproval(row.requestId, row.conversationId, true);
+  } catch {
+    // Already shown; the request still waits.
+    button.disabled = false;
+    return;
+  }
+  state.approvals = state.approvals.filter((a) => a.request_id !== row.requestId);
+  changed();
+}
+
+function actionButton(row: ActivityRow): HTMLElement {
+  const run = (e: MouseEvent) => {
+    e.stopPropagation();
+    if (row.action === 'approve') void approve(row, e.currentTarget as HTMLButtonElement);
+    else if (row.action === 'report') void openReport(row);
+    else if (row.action === 'pr' && row.prUrl) window.open(row.prUrl, '_blank', 'noopener');
+    else openRow(row);
+  };
+  const label = { approve: 'Approve', review: 'Review', open: 'Open', report: 'Report', pr: 'Pull request' }[row.action];
+  const primary = row.action === 'approve' || row.action === 'review';
+  return h('button', { class: `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`, on: { click: run } }, label);
+}
+
+function rowEl(row: ActivityRow): HTMLElement {
+  const source = SOURCE[row.source];
+  const confidential = row.title === null && row.conversationId !== null && state.conversations.find((c) => c.id === row.conversationId)?.confidential;
+  const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
+  const status =
+    row.kind === 'running'
+      ? h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at))
+      : row.kind === 'finished'
+        ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
+        : h('span', {}, STATUS[row.kind]);
+  return h(
+    'div',
+    { class: `activity-row ${row.kind}`, 'data-activity': row.key, role: 'button', tabindex: 0, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
+    h('span', { class: 'activity-icon', title: source.label }, icon(source.icon, 16)),
+    h(
+      'div',
+      { class: 'activity-text' },
+      h('div', { class: 'activity-title' }, h('strong', { class: row.title ? 'no-translate' : '' }, title), h('span', { class: 'activity-source muted' }, source.label)),
+      h('div', { class: 'activity-detail' }, row.detail ? h('span', {}, row.detail) : confidential && row.kind === 'approval' ? h('span', {}, 'Needs your approval') : status),
+      h('div', { class: 'activity-meta muted' }, h('span', {}, PLACE[row.place]), row.model ? h('span', { class: 'no-translate' }, modelName(row.model)) : null, row.detail ? status : null)
+    ),
+    actionButton(row)
+  );
+}
+
+function group(heading: string, empty: string, rows: ActivityRow[], extra?: HTMLElement | null): HTMLElement {
+  return h(
+    'section',
+    { class: 'activity-group' },
+    h('h2', { class: 'activity-heading' }, h('span', {}, heading), rows.length ? h('span', { class: 'activity-count' }, String(rows.length)) : null),
+    rows.length ? h('div', { class: 'activity-rows' }, rows.map(rowEl)) : h('p', { class: 'muted activity-empty' }, empty),
+    extra ?? null
+  );
+}
+
+export class ActivityPage {
+  readonly el = h('div', { class: 'page activity-page' });
+  readonly key = 'page:activity';
+  private body = h('div', { class: 'activity-groups' });
+  private more = false;
+  private tick: number | null = null;
+
+  constructor() {
+    this.el.append(
+      h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Activity'), h('p', { class: 'muted' }, 'What needs you, what is working and what is done, across your agents, scheduled tasks and code tasks.'))),
+      this.body
+    );
+    void loadScheduled();
+    this.update();
+  }
+
+  update() {
+    const groups = activityList(activityInput(), Date.now());
+    const done = this.more ? [...groups.done, ...groups.older] : groups.done;
+    const more = !this.more && groups.older.length ? h('button', { class: 'btn btn-link btn-sm', on: { click: () => ((this.more = true), this.update()) } }, 'Show more') : null;
+    clear(this.body, group('Needs you', 'Nothing needs you right now.', groups.needsYou), group('Working', 'Nothing is running.', groups.working), group('Done', 'Nothing finished in the last 7 days.', done, more));
+    this.ticking(groups.working.length > 0);
+  }
+
+  /** Rewrites the elapsed times every 30 seconds while something works; reads no data. */
+  private ticking(on: boolean) {
+    if (on && this.tick === null) {
+      this.tick = window.setInterval(() => {
+        for (const el of this.el.querySelectorAll<HTMLElement>('.activity-elapsed')) el.textContent = elapsed(Number(el.dataset.started));
+      }, 30_000);
+    } else if (!on && this.tick !== null) {
+      window.clearInterval(this.tick);
+      this.tick = null;
+    }
+  }
+
+  dispose() {
+    this.ticking(false);
+  }
+}

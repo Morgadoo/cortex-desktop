@@ -8,7 +8,7 @@ import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
 import { row } from './row';
-import { agentNeedsLocalModel, showAdvanced } from '../core/prefs';
+import { agentNeedsLocalModel, approveFromActivity, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
 import type { Classification, ShellNetwork, TaskSettings } from '../core/generated/ipc';
@@ -489,6 +489,18 @@ function agentNeedsRow(): HTMLElement {
 }
 
 /**
+ * Whether the Activity list approves simple steps from its row (R6.18). A preference of this
+ * window; irreversible steps open their card either way.
+ */
+function approveFromActivityRow(): HTMLElement {
+  return row(
+    'Approve simple steps from the Activity list',
+    'A step that is easy to undo shows Approve in its row. Off: every step opens its card in its chat. Steps that are hard to undo always open their card.',
+    switchInput(approveFromActivity.get(), (v) => void approveFromActivity.set(v))
+  );
+}
+
+/**
  * How many code tasks' turns run at once (R3.3); more wait in a queue and start as others finish.
  * The backend keeps it between 1 and 10 and enforces it.
  */
@@ -576,6 +588,7 @@ export const permissionCards = {
   'restore-points': restorePointsCard,
   'agent-workbench': workbenchCard,
   'agent-needs-local-model': agentNeedsRow,
+  'approve-from-activity': approveFromActivityRow,
   vault: vaultCard,
   'your-tools': scriptToolsCard,
   hooks: hooksCard,

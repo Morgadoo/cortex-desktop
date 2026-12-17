@@ -84,6 +84,7 @@ export function openSearch() {
       { label: 'Add MCP server', icon: 'plus', run: () => openConnections('custom') },
       { label: 'File libraries', icon: 'library', run: () => openLibrary('files') },
       { label: 'Workflows', icon: 'workflow', run: () => openLibrary('workflows') },
+      { label: 'Activity', icon: 'checklist', run: () => navigate({ kind: 'page', page: 'activity' }) },
       { label: 'Scheduled', icon: 'clock', run: () => navigate({ kind: 'page', page: 'scheduled' }) },
       { label: 'Artifacts', icon: 'grid', run: () => openLibrary('artifacts') },
       { label: 'Settings', icon: 'settings', keys: 'Ctrl+,', run: () => void openSettings() },

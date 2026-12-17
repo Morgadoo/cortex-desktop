@@ -75,3 +75,4 @@ chat/deliverables.css
 chat/route-reason.css
 pages/containers-connection.css
 pages/agent-machine.css
+pages/activity.css

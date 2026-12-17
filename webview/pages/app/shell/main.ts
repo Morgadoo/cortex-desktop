@@ -49,6 +49,7 @@ import { reconcileTasks } from '../chat/task-pr';
 import type { CodeTaskStatus } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
+import { ActivityPage, watchActivity } from '../pages/activity';
 import { RepoBoardPage } from '../pages/repo-board';
 import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
@@ -145,6 +146,8 @@ function pageView(page: Page, tab: LibraryTab, scope: LibraryScope): View {
       return new ChatsPage();
     case 'scheduled':
       return new TasksPage();
+    case 'activity':
+      return new ActivityPage();
     case 'projects':
       return new ProjectsPage();
     case 'library':
@@ -399,6 +402,8 @@ async function start() {
   void reconcileTasks();
   state.skills = await api.skills().catch(() => []);
   await reloadAgents().catch(() => undefined);
+  // The Activity list's scheduled tasks, kept current by their events (R6.18).
+  if (!SOLO_CHAT) watchActivity();
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
   await reported(reloadModels()).catch(shown);
