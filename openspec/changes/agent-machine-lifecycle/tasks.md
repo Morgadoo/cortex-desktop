@@ -21,7 +21,7 @@
 
 ## 4. Real run
 
-- [ ] 4.1 In the app on an own Xvnc/Xvfb with a fresh HOME: create an agent, create and start its machine on the host's Podman, see it running, refusal of a third, stop, destroy; screenshots; remove every test container and volume; keep the R6.2 image; log host changes
+- [x] 4.1 In the app on an own Xvnc/Xvfb with a fresh HOME: create an agent, create and start its machine on the host's Podman, see it running, refusal of a third, stop, destroy; screenshots; remove every test container and volume; keep the R6.2 image; log host changes
 
 ## 5. Checks
 
