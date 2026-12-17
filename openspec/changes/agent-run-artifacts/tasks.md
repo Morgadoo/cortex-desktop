@@ -26,4 +26,4 @@
 
 ## 5. Checks
 
-- [ ] 5.1 CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, `bash scripts/openspec.sh validate agent-run-artifacts --strict`
+- [x] 5.1 CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, `bash scripts/openspec.sh validate agent-run-artifacts --strict`

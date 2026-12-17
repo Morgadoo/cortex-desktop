@@ -110,16 +110,12 @@ pub(in crate::chat) async fn run_task(
         .as_ref()
         .and_then(|c| c.messages.last())
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
-    tasks::record(
-        &config_dir,
-        &task.id,
-        &id,
-        if answered {
-            tasks::TaskStatus::Ok
-        } else {
-            tasks::TaskStatus::Failed
-        },
-    );
+    let status = if answered {
+        tasks::TaskStatus::Ok
+    } else {
+        tasks::TaskStatus::Failed
+    };
+    tasks::record(&config_dir, &task.id, &id, status);
     if let (Some(agent), Some(chat)) = (agent.as_ref(), finished.as_ref()) {
         crate::chat::run_results::record(
             &config_dir,
@@ -141,11 +137,6 @@ pub(in crate::chat) async fn run_task(
         .and_then(|c| c.messages.last())
         .map(crate::chat::context::message_text)
         .unwrap_or_default();
-    let status = if answered {
-        tasks::TaskStatus::Ok
-    } else {
-        tasks::TaskStatus::Failed
-    };
     tasks::notify_webhook(&task, &id, status, &answer).await;
     notify(
         &app,
