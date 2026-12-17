@@ -193,6 +193,15 @@ fn effects_of(tool: &ChatTool, target: &Target) -> Effects {
     }
 }
 
+/// Why a call inside the agent's machine asks in every mode, if it does (it sends, pays or does
+/// not say what it does); `None` for reads and for calls on the person's computer.
+fn machine_asks(tool: &ChatTool, input: &Value, effects: Effects) -> Option<&'static str> {
+    if effects != Effects::InsideMachine || reads_only(tool, input) {
+        return None;
+    }
+    cortex_kernel::approval::machine_asks(input)
+}
+
 /// One `computer` call on `agent`'s machine: `start_machine` starts it (under the limit of two),
 /// anything else runs on its screen. Never the person's screen, whatever happens.
 async fn on_machine(
@@ -406,11 +415,7 @@ pub(in crate::chat::turn) async fn execute_with(
     let effects = effects_of(tool, target);
     let needs_approval =
         |tool: &ChatTool, input: &Value, mode| needs_approval_in(tool, input, mode, effects);
-    let in_machine = || {
-        (effects == Effects::InsideMachine && !reads_only(tool, &input))
-            .then(|| cortex_kernel::approval::machine_asks(&input))
-            .flatten()
-    };
+    let in_machine = || machine_asks(tool, &input, effects);
     if mode == ApprovalMode::Plan && needs_approval(tool, &input, mode) {
         return Outcome {
             text: "Plan mode: nothing is changed yet. Do not retry; finish your investigation and \
