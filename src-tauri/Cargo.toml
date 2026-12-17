@@ -4,6 +4,7 @@ members = [
     ".",
     "crates/cortex-artifacts",
     "crates/cortex-kernel",
+    "crates/cortex-machines",
     "crates/cortex-retrieval",
     "crates/cortex-sandbox",
     "crates/cortex-store",
@@ -27,6 +28,7 @@ tokio = "1.43.0"
 url = "2.5.4"
 cortex-artifacts = { path = "crates/cortex-artifacts" }
 cortex-kernel = { path = "crates/cortex-kernel" }
+cortex-machines = { path = "crates/cortex-machines" }
 cortex-retrieval = { path = "crates/cortex-retrieval" }
 cortex-sandbox = { path = "crates/cortex-sandbox" }
 cortex-store = { path = "crates/cortex-store" }
@@ -134,6 +136,7 @@ docx-rs = { version = "0.4.22", default-features = false }
 lopdf = { version = "0.44", default-features = false }
 cortex-artifacts = { workspace = true }
 cortex-kernel = { workspace = true }
+cortex-machines = { workspace = true }
 cortex-retrieval = { workspace = true }
 cortex-sandbox = { workspace = true }
 cortex-store = { workspace = true }
@@ -148,7 +151,7 @@ test-utils = []
 # as report 02 §5.4 wants the extras out of the simple build (R8.8).
 media-extra = []
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
-typescript = ["dep:ts-rs", "cortex-artifacts/typescript", "cortex-kernel/typescript", "cortex-store/typescript"]
+typescript = ["dep:ts-rs", "cortex-artifacts/typescript", "cortex-kernel/typescript", "cortex-machines/typescript", "cortex-store/typescript"]
 
 [lints]
 workspace = true

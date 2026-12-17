@@ -343,6 +343,19 @@ lastRun: LastRun | null, };
 export type Comment = { at: string, text: string, };
 
 /**
+ * The Ligação's status.
+ */
+export type ContainersStatus = { state: State, engine: Engine | null, version: string | null, rootless: boolean | null, via: Via | null, 
+/**
+ * The API socket that answered.
+ */
+socket: string | null, next: NextStep, os: Os, 
+/**
+ * The preference it was found with.
+ */
+preference: Preference, };
+
+/**
  * A full SHA-256, written `sha256:<64 lower-case hex>`.
  */
 export type ContentHash = string;
@@ -574,6 +587,11 @@ export type DocumentFormat = "docx" | "pdf";
  * The text encoding of a text source; UTF-8 is the only one.
  */
 export type Encoding = "utf-8";
+
+/**
+ * A container engine.
+ */
+export type Engine = "podman" | "docker";
 
 /**
  * The manifest of one artifact: `artifact.json`.
@@ -907,6 +925,11 @@ export type ModelView = {
 reference: string, vendor: string, providerLabel: string, id: string, name: string, reasoning: boolean, tools: boolean, contextWindow: number | null, };
 
 /**
+ * The one thing to do next. The window words it; the app never does it for the person.
+ */
+export type NextStep = "verify" | "startDockerService" | "openDockerDesktop" | "startPodmanMachine" | "startPodmanSocket" | "joinDockerGroup" | "installLinux" | "installMacos" | "installWindows" | "flatpakAccess";
+
+/**
  * One version, as the notebook's history shows it.
  */
 export type NotebookVersion = { 
@@ -953,6 +976,11 @@ export type Origin = { chatId?: LocalId, projectId?: LocalId, codeTaskId?: Local
  * The repository of the code task in `code_task_id`.
  */
 repoId?: LocalId, agentRunId?: LocalId, };
+
+/**
+ * The operating system, for the next step's wording.
+ */
+export type Os = "linux" | "macos" | "windows";
 
 /**
  * Who owns an artifact: `user:` or `group:`.
@@ -1014,6 +1042,11 @@ unpushed: number, };
 export type PrRoute = "forge" | "browser" | "local";
 
 export type PrState = "open" | "draft" | "merged" | "closed";
+
+/**
+ * Which engine to use when both are there: the setting "Motor de contentores".
+ */
+export type Preference = "auto" | "podman" | "docker";
 
 /**
  * What the window is told after an export.
@@ -1500,6 +1533,11 @@ sourceId?: Uuid7, };
 export type Speed = "fast" | "low" | "think" | "deep";
 
 /**
+ * The engine's state.
+ */
+export type State = "ready" | "notRunning" | "notInstalled";
+
+/**
  * How the stored data is doing, for Settings.
  */
 export type StorageHealth = { conversations: number, damaged: Array<Damaged>, trash: number, 
@@ -1779,6 +1817,11 @@ kind: 'answer' | 'prompt',
  * 0-based position of the showing branch.
  */
 current: number, total: number, };
+
+/**
+ * How the engine was reached.
+ */
+export type Via = "socket" | "cli" | "host";
 
 export type Visibility = "private" | "project" | "organization";
 

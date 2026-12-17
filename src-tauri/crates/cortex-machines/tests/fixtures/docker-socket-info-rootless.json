@@ -1,0 +1,1 @@
+{"ServerVersion":"27.4.1","OperatingSystem":"Ubuntu 24.04.1 LTS","SecurityOptions":["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]}

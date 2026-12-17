@@ -32,6 +32,24 @@ pub async fn chat_workbench_build(
     Ok(crate::chat::workbench::build(&bench(&app), &config_dir(&app)?).await)
 }
 
+/// The Ligação "Podman / Docker": detects the container engine now. Called only when
+/// Ligações opens or the person presses "Verificar", never at app start.
+#[tauri::command]
+pub async fn chat_containers_status(
+    app: AppHandle,
+) -> Result<cortex_machines::status::ContainersStatus, String> {
+    crate::tools::connectors::containers::status(&config_dir(&app)?).await
+}
+
+/// Saves which engine to prefer ("Motor de contentores", advanced).
+#[tauri::command]
+pub fn chat_containers_set_preference(
+    app: AppHandle,
+    preference: cortex_machines::Preference,
+) -> Result<(), String> {
+    crate::tools::connectors::containers::set_preference(&config_dir(&app)?, preference)
+}
+
 #[tauri::command]
 pub fn chat_functions(app: AppHandle) -> Result<Vec<crate::chat::functions::Function>, String> {
     Ok(crate::chat::functions::list(&config_dir(&app)?))
