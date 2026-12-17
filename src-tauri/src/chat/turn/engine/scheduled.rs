@@ -1,12 +1,19 @@
-//! A scheduled task's run: its chat, model and tools, and what is recorded and notified.
+//! A scheduled task's run: its chat, model and tools, and what is recorded and notified. A run
+//! under an agent also leaves its report in the artifact store (R6.8, `run_results`).
 
 use super::*;
 
-/// Runs a scheduled task: a new unread conversation with the task's prompt, under its agent.
-pub(in crate::chat) async fn run_task(app: AppHandle, task: tasks::Task) {
+/// Runs a scheduled task: a new unread conversation with the task's prompt, under its agent;
+/// `trigger` says what started it.
+pub(in crate::chat) async fn run_task(
+    app: AppHandle,
+    task: tasks::Task,
+    trigger: cortex_artifacts::RunTrigger,
+) {
     let Ok(config_dir) = config_dir(&app) else {
         return;
     };
+    let started = Utc::now();
     let agent = task
         .agent_id
         .as_deref()
@@ -51,6 +58,8 @@ pub(in crate::chat) async fn run_task(app: AppHandle, task: tasks::Task) {
             id
         }
     };
+    // Where the run's own messages start, for its report.
+    let before = store::load_conversation(&config_dir, &id).map_or(0, |c| c.messages.len());
     let prompt = tasks::run_prompt(&task);
     let text = if task.reply_in.as_deref() == Some(id.as_str()) {
         format!("(Scheduled follow-up: {}) {}", task.title, prompt)
@@ -111,6 +120,22 @@ pub(in crate::chat) async fn run_task(app: AppHandle, task: tasks::Task) {
             tasks::TaskStatus::Failed
         },
     );
+    if let (Some(agent), Some(chat)) = (agent.as_ref(), finished.as_ref()) {
+        crate::chat::run_results::record(
+            &config_dir,
+            &crate::chat::run_results::Run {
+                agent,
+                task: &task,
+                trigger,
+                chat_id: &id,
+                started,
+                ended: Utc::now(),
+                messages: chat.messages.get(before..).unwrap_or_default(),
+                finished: answered,
+                confidential: chat.confidential,
+            },
+        );
+    }
     let answer = finished
         .as_ref()
         .and_then(|c| c.messages.last())

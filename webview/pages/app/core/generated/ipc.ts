@@ -93,7 +93,17 @@ reportsTo?: string,
  * Its machine (R6.3): set when the agent has one. Written only by the machine commands
  * (`agents::machine`); saving the agent keeps whatever is stored.
  */
-machine?: MachineConfig, createdAt: string, };
+machine?: MachineConfig, 
+/**
+ * The classification its runs' results get (R6.8); `None`: the person's default for new
+ * artifacts.
+ */
+resultsClassification?: Classification, 
+/**
+ * Its runs keep the text files they write as artifacts, besides the report (R6.8). Off: the
+ * report only.
+ */
+keepRunFiles?: boolean, createdAt: string, };
 
 /**
  * What the wizard offers on its second and third steps.
@@ -103,6 +113,20 @@ export type AgentNeeds = { needs: Array<Need>,
  * The schedule the text implies; none when it implies none.
  */
 schedule: Frequency | null, };
+
+/**
+ * The run of a Cortex agent that made an artifact (`prov:wasGeneratedBy`): which agent, which
+ * run of which task, how it was started and when.
+ */
+export type AgentRun = { agentId: LocalId, 
+/**
+ * The agent's name when it ran.
+ */
+agentName: string, runId: LocalId, 
+/**
+ * The scheduled task that ran.
+ */
+taskId?: LocalId, trigger: RunTrigger, startedAt: Timestamp, endedAt: Timestamp, };
 
 /**
  * The session one of the task's chats has with one external agent.
@@ -719,7 +743,11 @@ imported: string | null,
 /**
  * Which models may read it (R5.10).
  */
-classification: Classification, };
+classification: Classification, 
+/**
+ * The agent run that made it (R6.8), as its origin recorded it.
+ */
+agentRun: AgentRun | null, };
 
 /**
  * One graphics card as detected. `None` is "não detetado".
@@ -1064,7 +1092,11 @@ export type Origin = { chatId?: LocalId, projectId?: LocalId, codeTaskId?: Local
 /**
  * The repository of the code task in `code_task_id`.
  */
-repoId?: LocalId, agentRunId?: LocalId, };
+repoId?: LocalId, 
+/**
+ * The agent run that made it (R6.8).
+ */
+agentRun?: AgentRun, };
 
 /**
  * The operating system, for the next step's wording.
@@ -1499,6 +1531,11 @@ export type RunEnd = "changes" | "noChanges" | "failed";
  * Where a sub-agent's run stands, as the page and the delegating model see it.
  */
 export type RunStatus = "running" | "done" | "failed";
+
+/**
+ * How an agent run was started.
+ */
+export type RunTrigger = "schedule" | "manual" | "folder" | "feed" | "api";
 
 /**
  * The value of `$schema`: a URN, so no editor or validator ever fetches anything.

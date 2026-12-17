@@ -517,7 +517,9 @@ async fn run_task(
     );
     let app = ctx.app.clone();
     let title = task.title.clone();
-    tauri::async_runtime::spawn(async move { crate::chat::engine::run_task(app, task).await });
+    tauri::async_runtime::spawn(async move {
+        crate::chat::engine::run_task(app, task, cortex_artifacts::RunTrigger::Api).await
+    });
     (
         StatusCode::ACCEPTED,
         Json(json!({ "started": true, "task": title })),

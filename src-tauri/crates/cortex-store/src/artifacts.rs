@@ -360,6 +360,12 @@ impl ArtifactStore {
         self.rewrite_manifest(id, |e| e.classification = classification)
     }
 
+    /// Sets the artifact's `subtype` (R6.8: a run's report is a `run-report` document). The
+    /// manifest changes; the versions do not.
+    pub fn set_subtype(&self, id: &Uuid7, subtype: Option<Slug>) -> Result<Envelope, StoreError> {
+        self.rewrite_manifest(id, |e| e.subtype = subtype)
+    }
+
     /// Records what an app asks for (`capabilities.requested`). A grant given for an earlier
     /// request stays only for what is still requested.
     pub fn request_capabilities(

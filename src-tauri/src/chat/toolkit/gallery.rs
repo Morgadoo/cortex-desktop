@@ -5,10 +5,11 @@
 //! head's source file (a short excerpt for the card and the search). An artifact made in a code
 //! task's chat carries the task and its repository (R3.11), named from the Código pillar's own
 //! files, so the card can say "Task X · repo" and the gallery can filter by them; one imported
-//! from a file (R4.7) carries the file's name. Internal types (memories…) belong to their own
-//! Library tabs and are not listed; skills are (R8.25), for the window's Skills filter only, with
-//! the file or link they were imported from, and are deleted from Competências, not here. Only the gallery's Delete,
-//! after the person confirms it, reaches [`delete`]; no tool of the model does.
+//! from a file (R4.7) carries the file's name, and one a run of an agent made, the run (R6.8).
+//! Internal types (memories…) belong to their own Library tabs and are not listed; skills are
+//! (R8.25), for the window's Skills filter only, with the file or link they were imported from,
+//! and are deleted from Competências, not here. Only the gallery's Delete, after the person
+//! confirms it, reaches [`delete`]; no tool of the model does.
 //!
 //! The cards' miniatures (`gallery-previews`) are drawn by the window from [`preview_sources`]:
 //! the start of each head's source, read and decrypted here, in memory, for the cards on screen.
@@ -62,6 +63,8 @@ pub struct GalleryItem {
     pub imported: Option<String>,
     /// Which models may read it (R5.10).
     pub classification: cortex_artifacts::Classification,
+    /// The agent run that made it (R6.8), as its origin recorded it.
+    pub agent_run: Option<cortex_artifacts::AgentRun>,
 }
 
 /// The code task an artifact was made in, as the gallery and the task's deliverables show it.
@@ -287,6 +290,7 @@ fn item(
         task: tasks.origin(envelope, files),
         imported: imported_from(envelope),
         classification: envelope.classification,
+        agent_run: origin.and_then(|o| o.agent_run.clone()),
     }
 }
 

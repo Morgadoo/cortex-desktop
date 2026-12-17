@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use cortex_artifacts::RunTrigger;
 
 /// Starts the scheduler loop.
 pub fn start(app: AppHandle) {
@@ -52,7 +53,7 @@ pub fn start(app: AppHandle) {
                     info!("running scheduled task {}", task.title);
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {
-                        crate::chat::engine::run_task(app, task).await
+                        crate::chat::engine::run_task(app, task, RunTrigger::Schedule).await
                     });
                 }
                 // The kernel's maintenance jobs: lifecycle and regression checks daily, evals
@@ -70,7 +71,8 @@ pub fn start(app: AppHandle) {
                     },
                     move |task| {
                         tauri::async_runtime::spawn(async move {
-                            crate::chat::engine::run_task(review_app, task).await
+                            crate::chat::engine::run_task(review_app, task, RunTrigger::Schedule)
+                                .await
                         });
                     },
                 );
@@ -78,7 +80,7 @@ pub fn start(app: AppHandle) {
                     info!("new files started task {}", task.title);
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {
-                        crate::chat::engine::run_task(app, task).await
+                        crate::chat::engine::run_task(app, task, RunTrigger::Folder).await
                     });
                 }
                 // Feeds: every 10 minutes (the first tick is right after start).
@@ -87,7 +89,7 @@ pub fn start(app: AppHandle) {
                         info!("new feed items started task {}", task.title);
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move {
-                            crate::chat::engine::run_task(app, task).await
+                            crate::chat::engine::run_task(app, task, RunTrigger::Feed).await
                         });
                     }
                 }
@@ -111,7 +113,9 @@ pub(in crate::chat) fn run_now(app: &AppHandle, id: &str) -> Result<(), ChatErro
         TaskStatus::Running,
     );
     let app = app.clone();
-    tauri::async_runtime::spawn(async move { crate::chat::engine::run_task(app, task).await });
+    tauri::async_runtime::spawn(async move {
+        crate::chat::engine::run_task(app, task, RunTrigger::Manual).await
+    });
     Ok(())
 }
 

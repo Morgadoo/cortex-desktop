@@ -279,9 +279,9 @@ pub(super) async fn mcp_call(ctx: &Ctx, name: &str, args: &Value) -> Value {
             );
             let title = task.title.clone();
             let app = ctx.app.clone();
-            tauri::async_runtime::spawn(
-                async move { crate::chat::engine::run_task(app, task).await },
-            );
+            tauri::async_runtime::spawn(async move {
+                crate::chat::engine::run_task(app, task, cortex_artifacts::RunTrigger::Api).await
+            });
             tool_text(
                 format!("Started “{title}”. Its result will be a new conversation in Cortex."),
                 false,
