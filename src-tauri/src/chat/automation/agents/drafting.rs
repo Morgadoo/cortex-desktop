@@ -3,14 +3,31 @@
 use super::*;
 use crate::chat::error::ChatError;
 
+/// What language the agent's text is written in: the interface's, with the name the title
+/// prompt uses (`title_language`), and Portuguese in the European variety addressing the user
+/// as "tu", as the interface does; the description's own language when the interface's is unknown.
+fn language_rule(ui_language: Option<&str>) -> String {
+    let Some(name) = ui_language.and_then(crate::chat::engine::title_language) else {
+        return "Write the name, title, description and instructions in the description's language.".into();
+    };
+    let tu = if name == "European Portuguese" {
+        " (Portugal, not Brazil), addressing the user as \"tu\", never \"você\""
+    } else {
+        ""
+    };
+    format!("Write the name, title, description and instructions in {name}{tu}.")
+}
+
 /// The instruction that turns a one-line description into an agent.
 pub(in crate::chat) fn draft_prompt(
     description: &str,
     tools: &[&str],
     skills: &[String],
+    ui_language: Option<&str>,
 ) -> String {
+    let language = language_rule(ui_language);
     format!(
-        "Design an AI agent from this description:\n\n{description}\n\nReply with only a JSON object, \
+        "Design an AI agent from this description:\n\n{description}\n\n{language} Reply with only a JSON object, \
          no prose and no code fence, with these fields:\n\
          - name: 1 to 3 words\n\
          - title: its job title in 1 to 4 words (\"3D Artist\", \"QA Lead\"): the role that sets its responsibilities\n\
@@ -30,14 +47,16 @@ pub(in crate::chat) fn refine_prompt(
     request: &str,
     tools: &[&str],
     skills: &[String],
+    ui_language: Option<&str>,
 ) -> String {
+    let language = language_rule(ui_language);
     let now = serde_json::json!({
         "name": current.name, "title": current.title, "avatar": current.avatar, "description": current.description,
         "instructions": current.instructions, "tools": current.tools, "skills": current.skills, "think": current.think,
     });
     format!(
         "Here is an AI agent's definition as JSON:\n{now}\n\nRevise it as the user asks: {request}\n\
-         Keep what they did not ask to change. Reply with only the full JSON object, no prose and no \
+         Keep what they did not ask to change. {language} Reply with only the full JSON object, no prose and no \
          code fence, with the same fields; tools must come from {tools:?} and skills from {skills:?}."
     )
 }
@@ -116,4 +135,38 @@ pub(in crate::chat) fn parse_draft(
         created_at: Utc::now(),
         name,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_portuguese_interface_asks_for_european_portuguese_with_tu() {
+        let prompt = draft_prompt(
+            "lê os meus emails todas as manhãs",
+            &["email"],
+            &[],
+            Some("pt"),
+        );
+        assert!(
+            prompt.contains("in European Portuguese (Portugal, not Brazil)"),
+            "{prompt}"
+        );
+        assert!(
+            prompt.contains("addressing the user as \"tu\", never \"você\""),
+            "{prompt}"
+        );
+        let refine = refine_prompt(&Agent::default(), "mais curto", &[], &[], Some("pt-PT"));
+        assert!(refine.contains("addressing the user as \"tu\""), "{refine}");
+    }
+
+    #[test]
+    fn other_languages_name_the_language_and_unknown_follows_the_description() {
+        let fr = draft_prompt("lis mes e-mails", &[], &[], Some("fr"));
+        assert!(fr.contains("in French."), "{fr}");
+        assert!(!fr.contains("tu\""), "{fr}");
+        let none = draft_prompt("read my email", &[], &[], None);
+        assert!(none.contains("in the description's language"), "{none}");
+    }
 }

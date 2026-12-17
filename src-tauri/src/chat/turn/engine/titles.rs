@@ -80,7 +80,7 @@ pub(in crate::chat) fn fallback_title(conversation: &Conversation) -> String {
 
 /// The English name of an interface language, for the title prompt; `None` for a code Cortex
 /// has no name for. Portuguese is the European variety, as the interface's translation is.
-pub(in crate::chat::turn) fn title_language(code: &str) -> Option<&'static str> {
+pub(in crate::chat) fn title_language(code: &str) -> Option<&'static str> {
     let base = code.split(['-', '_']).next().unwrap_or_default();
     Some(match base.to_ascii_lowercase().as_str() {
         "en" => "English",
