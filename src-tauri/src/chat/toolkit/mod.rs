@@ -9,6 +9,7 @@ pub mod computer;
 pub mod document_export;
 pub mod gallery;
 pub mod machines;
+pub(crate) mod mcp_views;
 pub mod office_import;
 pub mod openapi;
 pub mod outputs;

@@ -21,6 +21,7 @@ use crate::chat::artifacts::{ArtifactStore, Create, Save};
 use crate::chat::toolkit::canvas_edits::{self, Edit};
 use crate::support::error::StoreError;
 
+pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
 mod frames;
 mod snapshot;

@@ -190,9 +190,58 @@ fn fifty_calls_an_hour() {
 }
 
 #[test]
-fn only_model_can_be_asked_for() {
+fn model_and_ligacoes_can_be_asked_for_and_nothing_else() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path(), &[]);
-    assert!(request(dir.path(), &app.id, &["connection:gmail".into()]).is_err());
+    // R6.10: a Ligação is a capability an app can ask for now.
+    request(dir.path(), &app.id, &["connection:gmail".into(), "model".into()]).unwrap();
     assert!(request(dir.path(), &app.id, &["storage".into()]).is_err());
+    assert!(request(dir.path(), &app.id, &["network".into()]).is_err());
+    assert!(request(dir.path(), &app.id, &["connection:".into()]).is_err());
+}
+
+/// Turns the advanced setting "Apps may use the model and Ligações together" on or off.
+fn allow_both(dir: &Path, on: bool) {
+    let mut privacy = crate::chat::privacy::load(dir);
+    privacy.apps_model_with_connections = on;
+    crate::chat::privacy::save(dir, &privacy).unwrap();
+}
+
+/// An approved app that declares `model` and the Ligação `news`, with `classification`.
+fn both(dir: &Path, classification: Classification) -> Canvas {
+    let app = make_app(dir, &["model", "connection:news"]);
+    let id: Uuid7 = app.id.parse().unwrap();
+    ArtifactStore::local(dir)
+        .set_classification(&id, classification)
+        .unwrap();
+    grant(dir, &app.id).unwrap();
+    app
+}
+
+#[tokio::test]
+async fn b13_off_refuses_and_on_allows() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = both(dir.path(), Classification::Internal);
+    let fake = Fake::new(Some(CLOUD_RAPIDO), Some(HERE));
+    allow_both(dir.path(), false);
+    let err = call(dir.path(), &fake, &app.id).await.unwrap_err();
+    assert!(err.to_string().contains(NEEDS_ADVANCED));
+    assert!(fake.sent().is_empty());
+    allow_both(dir.path(), true);
+    let answer = call(dir.path(), &fake, &app.id).await.unwrap();
+    assert!(matches!(answer, AppAnswer::Answered { ref model, .. } if model == CLOUD_RAPIDO));
+}
+
+#[tokio::test]
+async fn b13_on_still_keeps_a_confidential_app_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = both(dir.path(), Classification::Confidential);
+    allow_both(dir.path(), true);
+    let fake = Fake::new(Some(CLOUD_RAPIDO), Some(HERE));
+    let answer = call(dir.path(), &fake, &app.id).await.unwrap();
+    assert!(matches!(answer, AppAnswer::Answered { ref model, .. } if model == HERE));
+    assert!(fake.sent().iter().all(|(m, _)| m == HERE), "nothing went to the cloud");
+    let no_local = Fake::new(Some(CLOUD_RAPIDO), None);
+    assert!(call(dir.path(), &no_local, &app.id).await.is_err());
+    assert!(no_local.sent().is_empty());
 }

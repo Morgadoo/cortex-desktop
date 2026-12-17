@@ -40,7 +40,7 @@ pub(in crate::chat::turn) fn definitions_from(
 }
 
 /// The canvas tool's `capabilities`: what an app may ask the host for (R5.10).
-const APP_CAPABILITIES: &str = "kind app only: what the app may ask the host for. model: the app asks the fast model for text (summarise, classify, rewrite) with window.parent.postMessage({jsonrpc:'2.0', id:1, method:'sampling/createMessage', params:{messages:[{role:'user', content:{type:'text', text:'…'}}], maxTokens:500}}, '*') and gets back a message event whose data is {jsonrpc:'2.0', id:1, result:{content:{type:'text', text:'…'}}} or {error:{message}}. The user approves it the first time; it works where the app runs inside the chat or its panel, not in its own window. Omit when the app needs no model.";
+const APP_CAPABILITIES: &str = "kind app only: what the app may ask the host for. model: the app asks the fast model for text (summarise, classify, rewrite) with window.parent.postMessage({jsonrpc:'2.0', id:1, method:'sampling/createMessage', params:{messages:[{role:'user', content:{type:'text', text:'…'}}], maxTokens:500}}, '*') and gets back a message event whose data is {jsonrpc:'2.0', id:1, result:{content:{type:'text', text:'…'}}} or {error:{message}}. connection:<server>: live data from a connected MCP server (its id, the part after `mcp-` in your tool names); the app calls one of its tools with window.parent.postMessage({jsonrpc:'2.0', id:2, method:'tools/call', params:{connection:'<server>', name:'<tool>', arguments:{…}}}, '*') and gets {jsonrpc:'2.0', id:2, result:{content:[{type:'text', text:'…'}], structuredContent?}} or {error:{message}}; call it again to refresh. The user approves each one the first time, and calls that change something ask every time; model and a connection together are refused unless the user turned that on. Both work where the app runs inside the chat or its panel, not in its own window. Omit when the app needs neither.";
 
 /// Working on the request: web search, the plan, sub-agents, canvases and scheduled tasks.
 fn work_tools(out: &mut Vec<ChatTool>) {
@@ -159,7 +159,7 @@ fn work_tools(out: &mut Vec<ChatTool>) {
                         "required": ["op"]
                     }
                 },
-                "file": { "type": "string", "description": "With `edits` on a multi-file app: the file to change (style.css)." }, "capabilities": { "type": "array", "items": { "type": "string", "enum": ["model"] }, "description": APP_CAPABILITIES },
+                "file": { "type": "string", "description": "With `edits` on a multi-file app: the file to change (style.css)." }, "capabilities": { "type": "array", "items": { "type": "string", "pattern": "^(model|connection:[A-Za-z0-9._-]+)$" }, "description": APP_CAPABILITIES },
                 "files": {
                     "type": "array",
                     "description": "For a bigger app instead of `content`: its files, index.html first, linked with relative paths (style.css, js/app.js). Send every file when creating or rewriting the app; to change one, use `edits` with `file`.",

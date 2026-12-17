@@ -27,6 +27,8 @@ mod knowledge_commands;
 pub(crate) use knowledge_commands::*;
 mod libraries_commands;
 pub use libraries_commands::*;
+mod mcp_apps_commands;
+pub(crate) use mcp_apps_commands::*;
 mod decision_commands;
 pub(crate) use decision_commands::*;
 mod notebook_commands;

@@ -4,8 +4,9 @@
 //!
 //! - Undeclared: refused without asking. Declared but not granted for the app's head version:
 //!   the bridge asks the person, then [`grant`] records it for that version only.
-//! - An app that also asks for a Ligação is refused (decision B13: the two together need
-//!   advanced mode, which R6.10 builds).
+//! - An app that also asks for a Ligação is refused unless the advanced setting "Apps may use
+//!   the model and Ligações together" is on (decision B13, R6.10); its classification applies
+//!   either way.
 //! - The text the app sends goes through the artifact gate as the app's content: a confidential
 //!   app is answered by a model on this computer, or not at all. No tools, no backup model.
 //! - At most [`PER_HOUR`] calls an hour per app, [`MAX_CHARS`] characters in and [`MAX_TOKENS`]
@@ -32,9 +33,8 @@ pub(crate) const MAX_CHARS: usize = 16_000;
 /// Tokens an answer may take.
 pub(crate) const MAX_TOKENS: u64 = 4_000;
 
-/// Said when the app asked for `model` together with a Ligação.
-pub(crate) const NEEDS_ADVANCED: &str =
-    "This app asks for the model and a Ligação together, which needs advanced mode.";
+/// Said when the app asked for `model` together with a Ligação and the setting is off.
+pub(crate) const NEEDS_ADVANCED: &str = "This app asks for the model and a Ligação together, which needs the advanced setting “Apps may use the model and Ligações together”.";
 /// Said when the app never declared `model`.
 pub(crate) const UNDECLARED: &str = "This app did not ask to use a model.";
 
@@ -134,7 +134,8 @@ fn app(store: &ArtifactStore, id: &str) -> Result<Envelope, ChatError> {
     Ok(envelope)
 }
 
-/// Records what app `id` asks for, from the `canvas` tool: only `model` for now.
+/// Records what app `id` asks for, from the `canvas` tool: `model` and `connection:<server>`
+/// (an MCP server's id, R6.10).
 pub(in crate::chat) fn request(
     config_dir: &Path,
     id: &str,
@@ -143,13 +144,14 @@ pub(in crate::chat) fn request(
     let mut wanted = Vec::new();
     for a in asked {
         match Capability::try_from(a.clone()) {
-            Ok(Capability::Model) if !wanted.contains(&Capability::Model) => {
-                wanted.push(Capability::Model)
+            Ok(c @ (Capability::Model | Capability::Connection(_))) => {
+                if !wanted.contains(&c) {
+                    wanted.push(c)
+                }
             }
-            Ok(Capability::Model) => {}
             _ => {
                 return Err(ChatError::Invalid(format!(
-                    "`{a}` is not a capability an app can ask for; use `model`."
+                    "`{a}` is not a capability an app can ask for; use `model` or `connection:<server>`."
                 )))
             }
         }
@@ -204,7 +206,7 @@ pub(in crate::chat) async fn ask(
             .iter()
             .any(|c| matches!(c, Capability::Connection(_)))
     });
-    if connects {
+    if connects && !crate::chat::privacy::load(config_dir).apps_model_with_connections {
         return Err(ChatError::Invalid(NEEDS_ADVANCED.into()));
     }
     if !granted(&envelope) {

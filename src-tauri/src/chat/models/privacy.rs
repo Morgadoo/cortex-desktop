@@ -22,6 +22,9 @@ pub struct PrivacySettings {
     /// otherwise in the advanced setting "Classification of new artifacts".
     #[schemars(with = "String")]
     pub default_classification: cortex_artifacts::Classification,
+    /// A mini app may use the model and Ligações together (decision B13, R6.10): off unless the
+    /// person turned on the advanced setting, after its warning.
+    pub apps_model_with_connections: bool,
 }
 
 const PRIVACY_FILE: SettingsFile<PrivacySettings> = SettingsFile::sealed("chat/privacy.json");

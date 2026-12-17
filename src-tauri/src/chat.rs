@@ -47,6 +47,7 @@ pub use toolkit::{
     openapi, outputs, presentation, project_folder, proposals, sandbox, script_tools, sheets,
     terminal, webpage, workbench,
 };
+pub(crate) use toolkit::mcp_views;
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};
@@ -65,6 +66,7 @@ pub use ui::ui_language;
 pub mod turn;
 use turn::deferred;
 use turn::scope;
+pub(crate) use turn::app_calls;
 pub use turn::{
     builtins, context, engine, external_turn, headless_host, hooks, host, prompt, subagents,
     task_slots, tools,
