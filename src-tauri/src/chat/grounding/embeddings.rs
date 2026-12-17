@@ -5,18 +5,15 @@
 //! clause"). With an embedding model set up, both rank the passages and reciprocal rank fusion
 //! merges them. Without one, or when it fails, keyword search answers alone.
 //!
-//! Any OpenAI-compatible `/embeddings` endpoint works: OpenAI, Mistral, Ollama, LM Studio,
-//! llama.cpp, vLLM, LocalAI. Passage vectors are cached next to each document's text, keyed by
-//! model, so documents are embedded once. The key lives in the keychain (`embeddings`).
+//! The default model is built in (`base_url` = `builtin`): harrier-oss-v1-0.6b, multilingual,
+//! on a `llama-server` the app manages (R5.6, report 05 §9 phase 3); MiniLM, on candle, is the
+//! other built-in one. Any OpenAI-compatible `/embeddings` endpoint works too: OpenAI, Mistral,
+//! Ollama, LM Studio, llama.cpp, vLLM, LocalAI; its key lives in the keychain (`embeddings`).
+//! Passage vectors are cached next to each document's text, keyed by model and checked against
+//! the index's model and width (`space.rs`), so documents are embedded once and widths never mix.
 //!
-//! A reranker, when set up, reads the question beside each candidate passage and orders them by
-//! how well they answer it (Open WebUI's and Onyx's reranking step). Any server with the Cohere
-//! and Jina `/rerank` API works: Cohere, Jina, Voyage, llama.cpp's server, vLLM, Infinity, and
-//! Hugging Face TEI. Its key is `rerank` in the keychain.
-//!
-//! The model can also be built in (`base_url` = `builtin`, model = a built-in embedding model's
-//! id): a sentence-transformer that runs inside Cortex, so semantic search works offline with
-//! nothing to install.
+//! A reranker then orders the candidates by how well they answer (`rerank.rs`): the built-in
+//! Qwen3-Reranker-0.6B once downloaded, or a server the user set.
 //!
 //! Where the vectors are searched (Open WebUI's choice of vector database): on this computer,
 //! from the per-document cache (the default; nothing to run), or in a Qdrant server, local or
@@ -35,26 +32,35 @@ use serde::{Deserialize, Serialize};
 use crate::chat::libraries::{self, Passage};
 use crate::chat::store::write_json;
 
+pub(crate) mod local;
+mod rerank;
+pub(crate) mod space;
+
+use local::{LocalServer, Sidecars};
+#[cfg(test)]
+use rerank::{parse_rerank, rerank};
+
 pub const SECRET: &str = "embeddings";
 pub const RERANK_SECRET: &str = "rerank";
 pub const QDRANT_SECRET: &str = "qdrant";
-/// `base_url` for the embedding models built into Cortex.
+/// `base_url` (and `rerank_url`) for the models built into Cortex.
 pub const BUILTIN: &str = "builtin";
 /// Passages sent per request.
 const BATCH: usize = 64;
 /// Reciprocal rank fusion's damping constant; 60 is the usual choice.
 const RRF_K: f64 = 60.0;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EmbeddingSettings {
     pub enabled: bool,
-    /// The server's base URL, ending in `/v1`.
+    /// The server's base URL, ending in `/v1`, or `builtin`.
     pub base_url: String,
     pub model: String,
     /// Whether a key is saved in the keychain (never the key itself).
     pub has_key: bool,
-    /// The reranker's base URL (ending in `/v1` where the API has it); off when empty.
+    /// The reranker's base URL (ending in `/v1` where the API has it), or `builtin`; off when
+    /// empty.
     pub rerank_url: String,
     pub rerank_model: String,
     pub has_rerank_key: bool,
@@ -63,6 +69,25 @@ pub struct EmbeddingSettings {
     /// The Qdrant server, e.g. `http://localhost:6333`.
     pub qdrant_url: String,
     pub has_qdrant_key: bool,
+}
+
+impl Default for EmbeddingSettings {
+    /// The built-in harrier and Qwen3 reranker (the canonical vision's local models), with
+    /// semantic search off until the user turns it on: a new install sends nothing anywhere.
+    fn default() -> Self {
+        EmbeddingSettings {
+            enabled: false,
+            base_url: BUILTIN.into(),
+            model: crate::chat::local_models::HARRIER.into(),
+            has_key: false,
+            rerank_url: BUILTIN.into(),
+            rerank_model: crate::chat::local_models::QWEN3_RERANKER.into(),
+            has_rerank_key: false,
+            vector_store: "local".into(),
+            qdrant_url: String::new(),
+            has_qdrant_key: false,
+        }
+    }
 }
 
 impl EmbeddingSettings {
@@ -115,20 +140,77 @@ pub(in crate::chat) async fn embed(
     settings: &EmbeddingSettings,
     texts: Vec<String>,
 ) -> Result<Vec<Vec<f32>>, ChatError> {
-    if settings.base_url == BUILTIN {
+    embed_via(&Sidecars, settings, texts).await
+}
+
+/// [`embed`] with built-in served models reached through `local`. Every answer has one vector
+/// per text, all of one width, or it is an error: a ragged batch is never stored.
+pub(in crate::chat) async fn embed_via(
+    local: &dyn LocalServer,
+    settings: &EmbeddingSettings,
+    texts: Vec<String>,
+) -> Result<Vec<Vec<f32>>, ChatError> {
+    if texts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let n = texts.len();
+    let vectors = if settings.base_url == BUILTIN && local::served(&settings.model) {
+        let Some(served) = local.endpoint(&settings.model).await? else {
+            return Err(ChatError::Invalid(format!(
+                "Download {} first (Settings → Providers → Built-in models).",
+                crate::chat::local_models::entry(&settings.model)
+                    .map_or(settings.model.as_str(), |e| e.name)
+            )));
+        };
+        openai_embed(&served.base_url, served.key, &settings.model, texts).await?
+    } else if settings.base_url == BUILTIN {
         let root = crate::chat::local_models::root()?;
         let model = settings.model.clone();
-        return tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             crate::chat::local_models::embed_texts(&root, &model, &texts)
         })
         .await
         .map_err(ChatError::internal)?
         .map_err(String::from)
-        .map_err(ChatError::Invalid);
+        .map_err(ChatError::Invalid)?
+    } else {
+        openai_embed(&settings.base_url, key().await?, &settings.model, texts).await?
+    };
+    if vectors.len() != n {
+        return Err(ChatError::Invalid(format!(
+            "The embedding server returned {} vectors for {n} passages.",
+            vectors.len()
+        )));
     }
-    let config = OpenAIConfig::with_key(&dialects::OPENAI, key().await?)
-        .with_base_url(settings.base_url.clone());
-    let model = config.client().embedding(settings.model.clone(), None);
+    space::width(&vectors)?;
+    Ok(vectors)
+}
+
+/// The vector of a search query: harrier's get its retrieval instruction.
+pub(in crate::chat) async fn embed_query_via(
+    local: &dyn LocalServer,
+    settings: &EmbeddingSettings,
+    query: &str,
+) -> Result<Vec<f32>, ChatError> {
+    Ok(embed_via(
+        local,
+        settings,
+        vec![local::query_text(&settings.model, query)],
+    )
+    .await?
+    .pop()
+    .unwrap_or_default())
+}
+
+/// Vectors from an OpenAI-compatible `/embeddings` endpoint at `base_url`.
+async fn openai_embed(
+    base_url: &str,
+    key: String,
+    model: &str,
+    texts: Vec<String>,
+) -> Result<Vec<Vec<f32>>, ChatError> {
+    let config = OpenAIConfig::with_key(&dialects::OPENAI, key).with_base_url(base_url.to_string());
+    let model = config.client().embedding(model.to_string(), None);
     let mut out = Vec::with_capacity(texts.len());
     for chunk in texts.chunks(BATCH) {
         let response = tokio::time::timeout(
@@ -157,10 +239,13 @@ pub(in crate::chat) async fn embed(
     Ok(out)
 }
 
-/// A document's passage vectors, for one model.
+/// A document's passage vectors, for one model at one width.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Cached {
     pub model: String,
+    /// Files from before the width was kept read as 0, and are embedded again.
+    #[serde(default)]
+    pub dimension: usize,
     pub vectors: Vec<Vec<f32>>,
 }
 
@@ -173,29 +258,37 @@ fn cache_path(doc_dir: &Path, document_id: &str, model: &str) -> PathBuf {
     doc_dir.join(format!("{document_id}.{tag}.vec.json"))
 }
 
+/// A document's cached vectors, when they are `model`'s, `dimension` wide, one per passage.
 pub(in crate::chat::grounding) fn read_cache(
     doc_dir: &Path,
     document_id: &str,
     model: &str,
     passages: usize,
+    dimension: usize,
 ) -> Option<Vec<Vec<f32>>> {
     let cached: Cached = serde_json::from_str(
         &crate::chat::at_rest::read_to_string(cache_path(doc_dir, document_id, model)).ok()?,
     )
     .ok()?;
-    (cached.model == model && cached.vectors.len() == passages).then_some(cached.vectors)
+    (cached.model == model
+        && cached.dimension == dimension
+        && cached.vectors.len() == passages
+        && cached.vectors.iter().all(|v| v.len() == dimension))
+    .then_some(cached.vectors)
 }
 
 fn write_cache(
     doc_dir: &Path,
     document_id: &str,
     model: &str,
+    dimension: usize,
     vectors: Vec<Vec<f32>>,
 ) -> Result<(), ChatError> {
     write_json(
         &cache_path(doc_dir, document_id, model),
         &Cached {
             model: model.into(),
+            dimension,
             vectors,
         },
     )
@@ -251,53 +344,104 @@ pub(in crate::chat::grounding) fn fuse(lists: &[Vec<Passage>], k: usize) -> Vec<
 }
 
 /// Embeds every passage of the given libraries not cached yet; returns how many were embedded.
+/// The width comes from the index when it is this model's, else from a one-word probe.
 pub(crate) async fn index(
     config_dir: &Path,
     settings: &EmbeddingSettings,
     only: &[String],
 ) -> Result<usize, ChatError> {
-    let mut done = 0;
-    for library in libraries::list(config_dir)
-        .into_iter()
-        .filter(|l| only.is_empty() || only.contains(&l.id))
-    {
-        let doc_dir = libraries::docs_dir(config_dir, &library.id)?;
-        for document in &library.documents {
-            let Ok(text) =
-                crate::chat::at_rest::read_to_string(doc_dir.join(format!("{}.txt", document.id)))
-            else {
-                continue;
-            };
-            let passages = libraries::passages(&text);
-            if passages.is_empty()
-                || read_cache(&doc_dir, &document.id, &settings.model, passages.len()).is_some()
-            {
-                continue;
-            }
-            let vectors = embed(settings, passages.clone()).await?;
-            done += vectors.len();
-            write_cache(&doc_dir, &document.id, &settings.model, vectors)?;
+    let dimension = match space::dimension_of(config_dir, &settings.model) {
+        Some(d) => d,
+        None => {
+            let d = space::width(&embed(settings, vec!["index".into()]).await?)?;
+            space::settle(config_dir, &settings.model, d)?;
+            d
         }
+    };
+    index_at(&Sidecars, config_dir, settings, only, dimension).await
+}
+
+/// [`index`] at a known width. A batch of another width means the server's model changed under
+/// the same name: the index is rebuilt at the new width, once.
+async fn index_at(
+    local: &dyn LocalServer,
+    config_dir: &Path,
+    settings: &EmbeddingSettings,
+    only: &[String],
+    mut dimension: usize,
+) -> Result<usize, ChatError> {
+    let mut done = 0;
+    'attempt: for attempt in 0..2 {
+        for library in libraries::list(config_dir)
+            .into_iter()
+            .filter(|l| only.is_empty() || only.contains(&l.id))
+        {
+            let doc_dir = libraries::docs_dir(config_dir, &library.id)?;
+            for document in &library.documents {
+                let Ok(text) = crate::chat::at_rest::read_to_string(
+                    doc_dir.join(format!("{}.txt", document.id)),
+                ) else {
+                    continue;
+                };
+                let passages = libraries::passages(&text);
+                if passages.is_empty()
+                    || read_cache(
+                        &doc_dir,
+                        &document.id,
+                        &settings.model,
+                        passages.len(),
+                        dimension,
+                    )
+                    .is_some()
+                {
+                    continue;
+                }
+                let vectors = embed_via(local, settings, passages.clone()).await?;
+                let width = space::width(&vectors)?;
+                if width != dimension {
+                    if attempt > 0 {
+                        return Err(ChatError::Invalid(
+                            "The embedding server keeps changing the width of its vectors.".into(),
+                        ));
+                    }
+                    space::settle(config_dir, &settings.model, width)?;
+                    dimension = width;
+                    done = 0;
+                    continue 'attempt;
+                }
+                done += vectors.len();
+                write_cache(&doc_dir, &document.id, &settings.model, dimension, vectors)?;
+            }
+        }
+        break;
     }
     if settings.uses_qdrant() {
-        qdrant::sync(config_dir, settings).await?;
+        qdrant::sync(config_dir, settings, dimension).await?;
     }
     Ok(done)
 }
 
-/// The passages closest in meaning to `query`, best first.
+/// The passages closest in meaning to `query`, best first. The query is embedded first: its
+/// width settles the index (rebuilt when the model or the width changed) before any cache is read.
 async fn semantic(
+    local: &dyn LocalServer,
     config_dir: &Path,
     settings: &EmbeddingSettings,
     only: &[String],
     query: &str,
     k: usize,
 ) -> Result<Vec<Passage>, ChatError> {
-    index(config_dir, settings, only).await?;
-    let question = embed(settings, vec![query.to_string()])
-        .await?
-        .pop()
-        .unwrap_or_default();
+    let question = embed_query_via(local, settings, query).await?;
+    let dimension = question.len();
+    space::settle(config_dir, &settings.model, dimension)?;
+    index_at(local, config_dir, settings, only, dimension).await?;
+    // A batch of another width rebuilt the index: the question no longer matches it.
+    let dimension = space::dimension_of(config_dir, &settings.model).unwrap_or(dimension);
+    if question.len() != dimension {
+        return Err(ChatError::Invalid(
+            "The embedding server changed the width of its vectors during the search.".into(),
+        ));
+    }
     if settings.uses_qdrant() {
         return qdrant::search(config_dir, settings, only, &question, k).await;
     }
@@ -314,8 +458,13 @@ async fn semantic(
                 continue;
             };
             let passages = libraries::passages(&text);
-            let Some(vectors) = read_cache(&doc_dir, &document.id, &settings.model, passages.len())
-            else {
+            let Some(vectors) = read_cache(
+                &doc_dir,
+                &document.id,
+                &settings.model,
+                passages.len(),
+                dimension,
+            ) else {
                 continue;
             };
             for (i, (passage, vector)) in passages.into_iter().zip(vectors).enumerate() {
@@ -337,54 +486,59 @@ async fn semantic(
     Ok(scored.into_iter().take(k).map(|(_, p)| p).collect())
 }
 
-/// Library search: hybrid when semantic search is set up, keyword-only otherwise. The note says
-/// when semantic search was wanted but could not run.
+/// Library search: hybrid when semantic search is set up, keyword-only otherwise, then
+/// reranked when a reranker can run. The note says when semantic search or reranking was
+/// wanted but could not run.
 pub(crate) async fn search(
     config_dir: &Path,
     only: &[String],
     query: &str,
     k: usize,
 ) -> (Vec<Passage>, Option<String>) {
+    search_via(&Sidecars, config_dir, only, query, k).await
+}
+
+pub(in crate::chat::grounding) async fn search_via(
+    local: &dyn LocalServer,
+    config_dir: &Path,
+    only: &[String],
+    query: &str,
+    k: usize,
+) -> (Vec<Passage>, Option<String>) {
     let settings = load(config_dir);
-    let reranking = !settings.rerank_url.is_empty() && !settings.rerank_model.is_empty();
+    let mut note = None;
+    let reranker = rerank::resolve(local, &settings).await.unwrap_or_else(|e| {
+        log::warn!("the reranker could not start: {e}");
+        note = Some(format!(
+            "Reranking could not run ({e}); these are in search order."
+        ));
+        None
+    });
     // A reranker gets a wider pool to choose from.
-    let pool = if reranking { k * 4 } else { k };
+    let pool = if reranker.is_some() { k * 4 } else { k };
     let keyword = libraries::search(config_dir, only, query, pool * 3);
-    let (candidates, mut note) = if !ready(&settings) {
-        (keyword.into_iter().take(pool).collect::<Vec<_>>(), None)
+    let candidates = if !ready(&settings) {
+        keyword.into_iter().take(pool).collect::<Vec<_>>()
     } else {
-        match semantic(config_dir, &settings, only, query, pool * 3).await {
+        match semantic(local, config_dir, &settings, only, query, pool * 3).await {
             // Meaning first: it decides ties, which come from a passage that only shares
             // common words with the question.
-            Ok(meaning) => (fuse(&[meaning, keyword], pool), None),
+            Ok(meaning) => fuse(&[meaning, keyword], pool),
             Err(e) => {
                 log::warn!("semantic search failed, keyword search only: {e}");
-                (
-                    keyword.into_iter().take(pool).collect(),
-                    Some(format!(
-                        "Semantic search could not run ({e}); these are keyword matches."
-                    )),
-                )
+                note = Some(format!(
+                    "Semantic search could not run ({e}); these are keyword matches."
+                ));
+                keyword.into_iter().take(pool).collect()
             }
         }
     };
-    if !reranking || candidates.len() <= 1 {
+    let Some(reranker) = reranker.filter(|_| candidates.len() > 1) else {
         return (candidates.into_iter().take(k).collect(), note);
-    }
-    let key = rerank_key().await.unwrap_or_default();
-    match rerank(&settings, &key, query, &candidates, k).await {
-        Ok(order) => (
-            order
-                .into_iter()
-                .filter_map(|(i, score)| {
-                    candidates.get(i).cloned().map(|p| Passage {
-                        score: (score * 1000.0).round() / 1000.0,
-                        ..p
-                    })
-                })
-                .collect(),
-            note,
-        ),
+    };
+    let texts: Vec<&str> = candidates.iter().map(|p| p.text.as_str()).collect();
+    match rerank::order(&reranker, query, &texts, k).await {
+        Ok(order) => (rerank::apply(&candidates, order), note),
         Err(e) => {
             log::warn!("reranking failed: {e}");
             note.get_or_insert_with(|| {
@@ -395,91 +549,13 @@ pub(crate) async fn search(
     }
 }
 
-async fn rerank_key() -> Result<String, ChatError> {
-    Ok(crate::chat::secrets::local()?
-        .load(RERANK_SECRET)
-        .await
-        .map_err(ChatError::Invalid)?
-        .unwrap_or_default())
-}
-
-/// The candidates' order by the reranker: `(index, relevance)`, best first, at most `k`.
-pub(in crate::chat::grounding) async fn rerank(
-    settings: &EmbeddingSettings,
-    key: &str,
-    query: &str,
-    candidates: &[Passage],
-    k: usize,
-) -> Result<Vec<(usize, f64)>, ChatError> {
-    let client = crate::support::http::client(std::time::Duration::from_secs(30))
-        .map_err(ChatError::Invalid)?;
-    let documents: Vec<&str> = candidates.iter().map(|p| p.text.as_str()).collect();
-    let url = format!("{}/rerank", settings.rerank_url.trim_end_matches('/'));
-    let mut request = client.post(&url).json(&serde_json::json!({
-        "model": settings.rerank_model,
-        "query": query,
-        "documents": documents,
-        // Hugging Face TEI reads `texts`.
-        "texts": documents,
-        "top_n": k,
-    }));
-    if !key.is_empty() {
-        request = request.bearer_auth(key);
-    }
-    let response = request.send().await.map_err(ChatError::internal)?;
-    let status = response.status();
-    let body: serde_json::Value = response.json().await.map_err(|e| {
-        ChatError::Invalid(format!("the reranker answered {status} without JSON: {e}"))
-    })?;
-    if !status.is_success() {
-        return Err(ChatError::Invalid(format!(
-            "the reranker answered {status}: {}",
-            body.get("error")
-                .or_else(|| body.get("message"))
-                .map_or_else(|| body.to_string(), |e| e.to_string())
-                .chars()
-                .take(200)
-                .collect::<String>()
-        )));
-    }
-    parse_rerank(&body, candidates.len(), k)
-}
-
-/// Reads `{"results": [{"index", "relevance_score"}]}` (Cohere, Jina, llama.cpp, vLLM) or
-/// `[{"index", "score"}]` (TEI).
-fn parse_rerank(
-    body: &serde_json::Value,
-    n: usize,
-    k: usize,
-) -> Result<Vec<(usize, f64)>, ChatError> {
-    let items = body
-        .get("results")
-        .or_else(|| body.get("data"))
-        .unwrap_or(body)
-        .as_array()
-        .ok_or_else(|| ChatError::Invalid("the reranker's answer has no results".into()))?;
-    let mut out: Vec<(usize, f64)> = items
-        .iter()
-        .filter_map(|r| {
-            let index = r.get("index")?.as_u64()? as usize;
-            let score = r
-                .get("relevance_score")
-                .or_else(|| r.get("score"))?
-                .as_f64()?;
-            (index < n).then_some((index, score))
-        })
-        .collect();
-    if out.is_empty() {
-        return Err(ChatError::Invalid("the reranker returned no scores".into()));
-    }
-    out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    out.dedup_by_key(|(i, _)| *i);
-    out.truncate(k);
-    Ok(out)
-}
+pub(in crate::chat::grounding) use rerank::{order as rerank_order, resolve as resolve_reranker};
 
 /// Qdrant as the vector store, over its REST API.
 pub mod qdrant;
+
+#[cfg(test)]
+pub(in crate::chat::grounding) mod retrieval_tests;
 
 #[cfg(test)]
 mod tests {
@@ -588,22 +664,27 @@ mod tests {
             dir.path(),
             "doc",
             "nomic-embed-text:v1.5",
+            2,
             vec![vec![0.1, 0.2], vec![0.3, 0.4]],
         )
         .unwrap();
         assert_eq!(
-            read_cache(dir.path(), "doc", "nomic-embed-text:v1.5", 2)
+            read_cache(dir.path(), "doc", "nomic-embed-text:v1.5", 2, 2)
                 .unwrap()
                 .len(),
             2
         );
         assert!(
-            read_cache(dir.path(), "doc", "nomic-embed-text:v1.5", 3).is_none(),
+            read_cache(dir.path(), "doc", "nomic-embed-text:v1.5", 3, 2).is_none(),
             "a changed document is embedded again"
         );
         assert!(
-            read_cache(dir.path(), "doc", "other-model", 2).is_none(),
+            read_cache(dir.path(), "doc", "other-model", 2, 2).is_none(),
             "each model has its own vectors"
+        );
+        assert!(
+            read_cache(dir.path(), "doc", "nomic-embed-text:v1.5", 2, 3).is_none(),
+            "vectors of another width are never read"
         );
     }
 

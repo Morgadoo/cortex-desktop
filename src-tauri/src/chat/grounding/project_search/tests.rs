@@ -393,3 +393,90 @@ async fn a_withdrawn_decision_takes_its_message_and_the_lines_citing_it() {
         .iter()
         .any(|f| matches!(f.origin, Origin::Decision { .. })));
 }
+
+#[tokio::test]
+async fn a_reranker_on_this_computer_reorders_the_results() {
+    use crate::chat::embeddings::retrieval_tests::{harrier, Fake};
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let fake = Fake::start(true).await;
+    // The reranker prefers the message that says when it was booked.
+    let plain = found(dir.path(), &project("p"), "apartment").await;
+    assert_ne!(plain[0].cite(), "[chat:aaaaaaaa#3]", "{plain:?}");
+    *fake.prefer.lock().unwrap() = "Booked".into();
+    embeddings::save(
+        dir.path(),
+        &EmbeddingSettings {
+            enabled: false,
+            ..EmbeddingSettings::default()
+        },
+    )
+    .unwrap();
+    let (results, note) = search_via(&fake, dir.path(), &project("p"), ME, "apartment").await;
+    assert_eq!(note, None);
+    assert_eq!(results[0].cite(), "[chat:aaaaaaaa#3]", "{results:?}");
+    let bodies = fake.reranks.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 1);
+    // With harrier on too, chats are ranked by meaning first, then reranked: still A's booking first.
+    harrier(dir.path(), embeddings::BUILTIN);
+    let (results, note) = search_via(&fake, dir.path(), &project("p"), ME, "apartment").await;
+    assert_eq!(note, None);
+    assert_eq!(results[0].cite(), "[chat:aaaaaaaa#3]", "{results:?}");
+}
+
+#[tokio::test]
+async fn project_results_never_go_to_a_reranker_elsewhere() {
+    use crate::chat::embeddings::retrieval_tests::Fake;
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let plain: Vec<String> = found(dir.path(), &project("p"), "apartment")
+        .await
+        .iter()
+        .map(Found::cite)
+        .collect();
+    embeddings::save(
+        dir.path(),
+        &EmbeddingSettings {
+            rerank_url: "https://reranker.invalid/v1".into(),
+            rerank_model: "rerank-v3.5".into(),
+            ..EmbeddingSettings::default()
+        },
+    )
+    .unwrap();
+    let fake = Fake::start(true).await;
+    let (results, note) = search_via(&fake, dir.path(), &project("p"), ME, "apartment").await;
+    assert_eq!(note, None, "nothing was tried");
+    assert_eq!(results.iter().map(Found::cite).collect::<Vec<_>>(), plain);
+    assert!(fake.reranks.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_chat_kept_here_is_sent_only_to_an_embedding_model_here() {
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    // B runs on a built-in model: its messages stay on this computer.
+    let mut b = chat(
+        B,
+        "p",
+        "Orçamento",
+        &["The apartment budget?", "Up to 900 euros a month."],
+    );
+    b.model = Some("local/qwen2.5-0.5b".into());
+    save_conversation(dir.path(), &b).unwrap();
+    let p = project("p");
+    let docs = chat_docs(dir.path(), &p, ME, &Retracted::of(Vec::new(), None));
+    let of = |chat_id: &str, allowed: &[bool]| {
+        docs.iter()
+            .zip(allowed)
+            .filter(|(d, _)| matches!(&d.origin, Origin::Message { chat, .. } if chat == chat_id))
+            .map(|(_, ok)| *ok)
+            .collect::<Vec<_>>()
+    };
+    let remote = sendable(dir.path(), &p, &docs, false);
+    assert!(!of(B, &remote).is_empty() && of(B, &remote).iter().all(|ok| !ok));
+    assert!(of(A, &remote).iter().all(|ok| *ok));
+    let here = sendable(dir.path(), &p, &docs, true);
+    assert!(of(B, &here).iter().all(|ok| *ok));
+    // The built-in models count as here.
+    assert!(embeds_here(&EmbeddingSettings::default()));
+}

@@ -87,8 +87,9 @@ fn failed(what: &str, status: u16, body: &Value) -> String {
     )
 }
 
-/// Creates the collection for `width`-wide vectors unless it is there; a collection made for
-/// another width is an error (the model changed under the same name).
+/// Creates the collection for `width`-wide vectors unless it is there. One made for another
+/// width (the model changed under the same name) is dropped and made again: it is Cortex's own,
+/// named for the model, and the vectors it held are rebuilt from the local cache (R5.6).
 async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Result<(), ChatError> {
     let (status, body) = call(
         settings,
@@ -102,12 +103,25 @@ async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Resul
             .pointer("/result/config/params/vectors/size")
             .and_then(Value::as_u64)
             .unwrap_or(0) as usize;
-        if size != 0 && size != width {
-            return Err(ChatError::Invalid(format!("Qdrant's collection {name} holds {size}-wide vectors, but the model makes {width}-wide ones. Delete the collection in Qdrant to start over.")));
+        if size == 0 || size == width {
+            return Ok(());
         }
-        return Ok(());
-    }
-    if status != 404 {
+        log::info!("Qdrant's {name} holds {size}-wide vectors, the model makes {width}: rebuilt");
+        let (status, body) = call(
+            settings,
+            reqwest::Method::DELETE,
+            &format!("/collections/{name}"),
+            None,
+        )
+        .await?;
+        if status != 200 {
+            return Err(ChatError::Invalid(failed(
+                "drop the collection",
+                status,
+                &body,
+            )));
+        }
+    } else if status != 404 {
         return Err(ChatError::Invalid(failed(
             "read the collection",
             status,
@@ -142,7 +156,7 @@ async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Resul
 }
 
 /// What is in Qdrant, as Cortex last left it: per collection, `library/document/passages`.
-fn marker_path(config_dir: &Path) -> std::path::PathBuf {
+pub(in crate::chat::grounding) fn marker_path(config_dir: &Path) -> std::path::PathBuf {
     crate::chat::store::chat_dir(config_dir).join("qdrant-sync.json")
 }
 
@@ -158,6 +172,7 @@ fn read_marker(config_dir: &Path) -> Marker {
 pub(in crate::chat::grounding) async fn sync(
     config_dir: &Path,
     settings: &EmbeddingSettings,
+    dimension: usize,
 ) -> Result<(), ChatError> {
     let name = collection(&settings.model);
     let mut marker = read_marker(config_dir);
@@ -180,8 +195,13 @@ pub(in crate::chat::grounding) async fn sync(
                 continue;
             };
             let passages = libraries::passages(&text);
-            let Some(vectors) = read_cache(&doc_dir, &document.id, &settings.model, passages.len())
-            else {
+            let Some(vectors) = read_cache(
+                &doc_dir,
+                &document.id,
+                &settings.model,
+                passages.len(),
+                dimension,
+            ) else {
                 continue;
             };
             let stamp = format!("{}/{}/{}", library.id, document.id, passages.len());

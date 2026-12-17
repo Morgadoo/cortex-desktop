@@ -2,16 +2,16 @@
 
 ## 1. Catalog and servers
 
-- [ ] 1.1 `local_models.rs`: `Kind::Reranker`; `harrier-oss-v1-0.6b` and `qwen3-reranker-0.6b` entries with pinned SHA-256; candle refuses served models; `serve_retrieval`; two more sidecars, stopped on exit and on delete; the download of a served retrieval model fetches the runtime (D1, D2)
-- [ ] 1.2 `sidecar.rs`: `Mode` and `ensure_with`; tests of the arguments per mode; the catalog test covers served retrieval entries
+- [x] 1.1 `local_models.rs`: `Kind::Reranker`; `harrier-oss-v1-0.6b` and `qwen3-reranker-0.6b` entries with pinned SHA-256; candle refuses served models; `serve_retrieval`; two more sidecars, stopped on exit and on delete; the download of a served retrieval model fetches the runtime (D1, D2)
+- [x] 1.2 `sidecar.rs`: `Mode` and `ensure_with`; tests of the arguments per mode; the catalog test covers served retrieval entries
 
 ## 2. Retrieval
 
-- [ ] 2.1 `embeddings/local.rs`: the `LocalServer` seam and `Sidecars`; `embed_via` for served built-in models; width checks; harrier's query instruction; new defaults (D3, D4)
-- [ ] 2.2 `embeddings/space.rs`: `vectors.json`, `settle` and the rebuild; `dimension` in each cache; `semantic`, `index` and `qdrant` use it (D5)
-- [ ] 2.3 `embeddings/rerank.rs`: resolving the reranker (built-in or URL), the llama.cpp request shape, silent fallback without one (D4)
-- [ ] 2.4 `project_search.rs`: the space check and the width filter on its cache; reranking with a local reranker only (D6)
-- [ ] 2.5 Tests: dimension stored and rebuild on change; no mixed widths; rerank order against a fake server; fallback with no reranker; privacy (local embedding and reranking rules); Portuguese semantic search with fixed vectors (D9)
+- [x] 2.1 `embeddings/local.rs`: the `LocalServer` seam and `Sidecars`; `embed_via` for served built-in models; width checks; harrier's query instruction; new defaults (D3, D4)
+- [x] 2.2 `embeddings/space.rs`: `vectors.json`, `settle` and the rebuild; `dimension` in each cache; `semantic`, `index` and `qdrant` use it (D5)
+- [x] 2.3 `embeddings/rerank.rs`: resolving the reranker (built-in or URL), the llama.cpp request shape, silent fallback without one (D4)
+- [x] 2.4 `project_search.rs`: the space check and the width filter on its cache; reranking with a local reranker only (D6)
+- [x] 2.5 Tests: dimension stored and rebuild on change; no mixed widths; rerank order against a fake server; fallback with no reranker; privacy (local embedding and reranking rules); Portuguese semantic search with fixed vectors (D9)
 
 ## 3. Interface
 
