@@ -37,6 +37,16 @@ export const STAY_HERE_ERRORS = [
 ];
 
 /**
+ * What the backend says when an image read outside a turn (a library's OCR, a recording turned
+ * into a skill) has to stay on this computer and no model here reads images
+ * (`models/image_reader.rs`). Listed so the error is translated.
+ */
+export const IMAGE_STAYS_ERRORS = [
+  'Not read: Private keeps images on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model, or turn off Private.',
+  'Not read: this image is confidential and stays on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model.',
+];
+
+/**
  * The notice before a reply when a cloud model answered without the confidential artifacts the
  * turn would have read (R5.10, `artifact_gate::left_out`): one sentence for one artifact, one for
  * several (`{0}` is the quoted titles, joined). Listed so the notice is translated by its pattern.

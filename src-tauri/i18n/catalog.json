@@ -2128,6 +2128,8 @@
  "Not detected",
  "Not installed",
  "Not needed for local servers",
+ "Not read: Private keeps images on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model, or turn off Private.",
+ "Not read: this image is confidential and stays on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model.",
  "Not running",
  "Not running.",
  "Not saved: {0}",

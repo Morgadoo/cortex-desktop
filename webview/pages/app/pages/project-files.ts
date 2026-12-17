@@ -13,7 +13,7 @@
  */
 import { api, type Project } from '../core/api';
 import { call, invoke, reported, shown } from '../core/call';
-import { sentence } from '../core/i18n';
+import { sentence, translate } from '../core/i18n';
 import { artifactProject, openLibrary } from '../core/library';
 import { plural } from '../core/plural';
 import { newSource, parseLink, SOURCE_ICONS, sourceLabel, type ProjectSource, type ProjectSourceKind, withSource } from '../core/project-sources';
@@ -202,7 +202,7 @@ function referenceFiles(ctx: PanelContext, count: (n: number) => void): HTMLElem
         // Gets the project's library, or makes it now that a file is coming.
         const lib = await call<ProjectLibrary>('chat_project_library', { projectId: ctx.projectId });
         const result = await call<{ errors: string[] } | null>('chat_add_documents', { id: lib.id });
-        if (result?.errors.length) toast(result.errors.join(' '), 'error');
+        if (result?.errors.length) toast(result.errors.map((e) => translate(e) ?? e).join(' '), 'error');
         // The project now names its library.
         state.projects = await api.projects();
         await load();
