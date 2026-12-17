@@ -26,3 +26,29 @@ export function daysAgo(at: string | number | Date, now: Date = new Date()): str
   if (days === 1) return 'Yesterday';
   return plural(days, { one: '{0} day ago', other: '{0} days ago' });
 }
+
+/** "Monday at 09:00", one whole sentence per weekday (Sunday first, as `Date.getDay` counts). */
+const WEEKDAY_AT: ((time: string) => string)[] = [
+  (time) => `Sunday at ${time}`,
+  (time) => `Monday at ${time}`,
+  (time) => `Tuesday at ${time}`,
+  (time) => `Wednesday at ${time}`,
+  (time) => `Thursday at ${time}`,
+  (time) => `Friday at ${time}`,
+  (time) => `Saturday at ${time}`,
+];
+
+/**
+ * A time still to come, in words (a task's next run): "Today at 18:00", "Tomorrow at 09:00", the
+ * weekday within the coming week, else the day and month, each with the time.
+ */
+export function nextRunLabel(at: string | number | Date, now: Date = new Date()): string {
+  const when = new Date(at);
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((day(when) - day(now)) / 86_400_000);
+  const time = timeLabel(when);
+  if (days <= 0) return `Today at ${time}`;
+  if (days === 1) return `Tomorrow at ${time}`;
+  if (days < 7) return WEEKDAY_AT[when.getDay()]!(time);
+  return `On ${when.toLocaleDateString([], { day: 'numeric', month: 'numeric' })} at ${time}`;
+}

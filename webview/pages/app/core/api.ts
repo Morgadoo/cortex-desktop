@@ -21,6 +21,7 @@ import type {
   Decision,
   DecisionsView,
   Frequency,
+  RunPolicy,
   Instructions,
   Memories,
   Memory,
@@ -61,6 +62,7 @@ export type {
   Decision,
   DecisionsView,
   Frequency,
+  RunPolicy,
   Instructions,
   Memories,
   Memory,
@@ -235,7 +237,7 @@ export const api = {
   deleteAgent: (id: string, keepTasks = false) => call<Agent[]>('chat_delete_agent', { id, keepTasks }),
 
   tasks: () => call<Task[]>('chat_list_tasks'),
-  saveTask: (task: Omit<Task, 'schedule'>) => call<Task[]>('chat_save_task', { task }),
+  saveTask: (task: Omit<Task, 'schedule' | 'needsYou'>) => call<Task[]>('chat_save_task', { task }),
   deleteTask: (id: string) => call<Task[]>('chat_delete_task', { id }),
   runTask: (id: string) => call<void>('chat_run_task', { id }),
 

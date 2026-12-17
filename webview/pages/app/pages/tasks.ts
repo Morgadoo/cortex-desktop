@@ -1,12 +1,15 @@
 /** Scheduled tasks: the list, its tabs and the task editor. */
 import { api, newId, type Frequency, type Task } from '../core/api';
+import { DEFAULT_POLICY, runOptions } from './task-run-options';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { timeLabel } from '../core/clock';
+import { nextRunLabel, timeLabel } from '../core/clock';
 import { navigate, state } from '../core/state';
 import { button, modalHeader } from '../ui/ui';
-import { choice } from '../core/prefs';
+import { choice, showAdvanced } from '../core/prefs';
+import { plural } from '../core/plural';
+import { listen } from '../../../shared/tauri';
 import { call, invoke, reported } from '../core/call';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -36,9 +39,16 @@ const SUGGESTIONS: { title: string; prompt: string; frequency: Frequency }[] = [
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function when(iso: string | null): string {
-  if (!iso) return '';
-  return new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** "Every few hours" runs on divisors of 24, so its times repeat every day (`HOUR_STEPS`). */
+const HOUR_STEPS = [1, 2, 3, 4, 6, 8, 12];
+/** Monday to Friday, the days "Weekdays" saves. */
+const WEEKDAYS = [0, 1, 2, 3, 4];
+/** What the Repeat menu offers: the frequencies, and Weekdays, a weekly task on Monday to Friday. */
+type RepeatKind = Frequency['kind'] | 'weekdays';
+
+/** Which Repeat entry a frequency opens as. */
+function repeatOf(f: Frequency): RepeatKind {
+  return f.kind === 'weekly' && f.days.length === WEEKDAYS.length && WEEKDAYS.every((d) => f.days.includes(d)) ? 'weekdays' : f.kind;
 }
 
 /** The editor for a new or existing task; `preset` fills a new one. */
@@ -49,11 +59,20 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
     const prompt = h('textarea', { class: 'input textarea', rows: 5, placeholder: 'What should run each time? Write it so it stands alone.' });
     prompt.value = base?.prompt ?? '';
     const freq = base?.frequency ?? { kind: 'weekly', days: [0], time: '09:00' };
+    // Cron is for those who asked for advanced options, or a task that already uses it.
+    const kinds: RepeatKind[] = ['once', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly', 'newFiles', 'newFeedItems'];
+    if (showAdvanced.get() || freq.kind === 'cron') kinds.push('cron');
     const kind = h(
       'select',
       { class: 'input' },
-      (['once', 'daily', 'weekly', 'monthly', 'yearly', 'cron', 'newFiles', 'newFeedItems'] as const).map((k) => h('option', { value: k, selected: freq.kind === k }, FREQUENCY_NAMES[k]))
+      kinds.map((k) => h('option', { value: k, selected: repeatOf(freq) === k }, FREQUENCY_NAMES[k]))
     );
+    const every = h(
+      'select',
+      { class: 'input' },
+      HOUR_STEPS.map((n) => h('option', { value: String(n), selected: freq.kind === 'hourly' ? freq.every === n : n === 2 }, plural(n, { one: 'Every hour', other: 'Every {0} hours' })))
+    );
+    const minute = h('input', { class: 'input', type: 'number', min: 0, max: 59, value: String(freq.kind === 'hourly' ? freq.minute : 0) });
     const time = h('input', { class: 'input', type: 'time', value: 'time' in freq ? freq.time : '09:00' });
     // Event trigger: a folder to watch.
     let folder = freq.kind === 'newFiles' ? freq.folder : '';
@@ -105,6 +124,9 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
         extra,
         kind.value === 'once' ? h('div', {}, h('label', { class: 'field-label' }, 'Date'), date) : null,
         kind.value === 'weekly' ? h('div', {}, h('label', { class: 'field-label' }, 'Days'), dayPicker) : null,
+        kind.value === 'hourly'
+          ? h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'How often'), every), h('div', {}, h('label', { class: 'field-label' }, 'Minutes past the hour'), minute))
+          : null,
         kind.value === 'monthly' ? h('div', {}, h('label', { class: 'field-label' }, 'Day of the month'), dayOfMonth) : null,
         kind.value === 'yearly' ? h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Month'), month), h('div', {}, h('label', { class: 'field-label' }, 'Day'), dayOfMonth)) : null,
         kind.value === 'newFiles'
@@ -123,7 +145,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
           ? h('div', {}, h('label', { class: 'field-label' }, 'Cron expression'), cron, h('small', { class: 'muted' }, 'Minute, hour, day of the month, month, day of the week, in your time zone. 30 9 * * 1-5 is 9:30 on weekdays.'))
           : null
       );
-      timeField.hidden = kind.value === 'newFiles' || kind.value === 'newFeedItems' || kind.value === 'cron';
+      timeField.hidden = kind.value === 'newFiles' || kind.value === 'newFeedItems' || kind.value === 'cron' || kind.value === 'hourly';
     };
     kind.addEventListener('change', renderExtra);
     renderExtra();
@@ -134,6 +156,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       state.agents.map((a) => h('option', { value: a.id, selected: base?.agentId === a.id }, `${a.avatar} ${a.name}`))
     );
     const allowChanges = h('input', { type: 'checkbox', class: 'switch', checked: base?.allowChanges ?? false });
+    const policy = runOptions(base?.policy ?? DEFAULT_POLICY);
     const webhook = h('input', { class: 'input', type: 'url', value: base?.webhook ?? '', placeholder: 'Optional: https://hooks.slack.com/… or any address that takes a JSON POST' });
     const error = h('p', { class: 'error-text' });
     const save = async () => {
@@ -151,19 +174,23 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       const frequency: Frequency =
         kind.value === 'cron'
           ? { kind: 'cron', expression: cron.value.trim() }
-          : kind.value === 'newFiles'
-            ? { kind: 'newFiles', folder }
-            : kind.value === 'newFeedItems'
-              ? { kind: 'newFeedItems', url: feed.value.trim() }
-              : kind.value === 'once'
-                ? { kind: 'once', date: date.value, time: t }
-                : kind.value === 'daily'
-                  ? { kind: 'daily', time: t }
-                  : kind.value === 'monthly'
-                    ? { kind: 'monthly', day: Number(dayOfMonth.value) || 1, time: t }
-                    : kind.value === 'yearly'
-                      ? { kind: 'yearly', month: Number(month.value) || 1, day: Number(dayOfMonth.value) || 1, time: t }
-                      : { kind: 'weekly', days: [...days].sort(), time: t };
+          : kind.value === 'hourly'
+            ? { kind: 'hourly', every: Number(every.value) || 1, minute: Math.min(59, Math.max(0, Number(minute.value) || 0)) }
+            : kind.value === 'weekdays'
+              ? { kind: 'weekly', days: WEEKDAYS, time: t }
+              : kind.value === 'newFiles'
+                ? { kind: 'newFiles', folder }
+                : kind.value === 'newFeedItems'
+                  ? { kind: 'newFeedItems', url: feed.value.trim() }
+                  : kind.value === 'once'
+                    ? { kind: 'once', date: date.value, time: t }
+                    : kind.value === 'daily'
+                      ? { kind: 'daily', time: t }
+                      : kind.value === 'monthly'
+                        ? { kind: 'monthly', day: Number(dayOfMonth.value) || 1, time: t }
+                        : kind.value === 'yearly'
+                          ? { kind: 'yearly', month: Number(month.value) || 1, day: Number(dayOfMonth.value) || 1, time: t }
+                          : { kind: 'weekly', days: [...days].sort(), time: t };
       try {
         onSaved(
           await api.saveTask({
@@ -176,6 +203,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
             enabled: existing?.enabled ?? true,
             allowChanges: allowChanges.checked,
             webhook: webhook.value.trim() || undefined,
+            policy: policy.read(),
             createdAt: existing?.createdAt ?? new Date().toISOString(),
             lastRun: existing?.lastRun ?? null,
             lastConversation: existing?.lastConversation ?? null,
@@ -204,7 +232,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       agent,
       h('label', { class: 'field-label', title: 'Gets a JSON POST with the task, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message' }, 'Tell a webhook when it finishes'),
       webhook,
-      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: runs only read and report.')), allowChanges),
+      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
+      showAdvanced.get() ? policy.el : null,
       error,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, existing ? 'Save' : 'Schedule'))
     );
@@ -245,6 +274,10 @@ export class TasksPage {
       this.calendar.el
     );
     void this.load();
+    // A run paused for approval, or answered: its row says so (R6.19).
+    void listen('chat://scheduled-runs', () => {
+      if (this.el.isConnected) void this.load();
+    });
   }
 
   async load() {
@@ -339,11 +372,16 @@ export class TasksPage {
         toggle.checked = !toggle.checked;
       }
     });
-    const run = h('button', { class: 'icon-btn small', title: 'Run now' }, icon('send', 15));
+    const run = h('button', { class: 'btn btn-secondary btn-sm' }, icon('send', 14), 'Run now');
     run.addEventListener('click', async (e) => {
       e.stopPropagation();
-      await api.runTask(t.id);
-      toast(`Running “${t.title}”. It will appear in your conversations.`);
+      try {
+        await reported(api.runTask(t.id));
+        toast(`Running “${t.title}”. It will appear in your conversations.`);
+        void this.load();
+      } catch {
+        // Already shown (for one, "This task is already running.").
+      }
     });
     const remove = h('button', { class: 'icon-btn small', title: 'Delete' }, icon('trash', 15));
     remove.addEventListener('click', async (e) => {
@@ -378,9 +416,28 @@ export class TasksPage {
               },
             },
           },
-          t.lastStatus === 'failed' ? 'Last run failed' : t.lastStatus === 'running' ? 'Running…' : 'Last result'
+          t.lastStatus === 'failed' ? 'Last run failed' : t.lastStatus === 'timed_out' ? 'Nobody answered in time' : t.lastStatus === 'running' ? 'Running…' : 'Last result'
         )
       : null;
+    // Paused for approval: the card waits in its chat (R6.19).
+    const paused = t.needsYou;
+    const needsYou = paused
+      ? h(
+          'button',
+          {
+            class: 'btn btn-primary btn-sm',
+            title: `Asks to use ${paused.tool}`,
+            on: {
+              click: (e: MouseEvent) => {
+                e.stopPropagation();
+                navigate({ kind: 'chat', id: paused.conversationId });
+              },
+            },
+          },
+          'Needs you: open'
+        )
+      : null;
+    const missed = t.lastStatus === 'skipped' ? h('span', { class: 'badge' }, 'Missed while the computer was off') : null;
     return h(
       'div',
       { class: 'task-row', on: { click: () => void editTask(t, (tasks) => this.set(tasks)) } },
@@ -389,8 +446,11 @@ export class TasksPage {
         'div',
         { class: 'task-text' },
         h('strong', {}, t.title),
-        h('span', { class: 'muted' }, `${t.schedule}${t.nextRun ? ` · next ${when(t.nextRun)}` : ''}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`)
+        h('span', { class: 'muted' }, `${t.schedule}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`),
+        t.nextRun && t.enabled ? h('span', { class: 'muted task-next' }, h('span', {}, 'Next run:'), ' ', h('span', {}, nextRunLabel(t.nextRun))) : null
       ),
+      missed,
+      needsYou,
       comments,
       last,
       run,
@@ -462,9 +522,11 @@ export class TasksPage {
 }
 
 /** How often, as the task form's menu words it. */
-const FREQUENCY_NAMES: Record<Frequency['kind'], string> = {
+const FREQUENCY_NAMES: Record<RepeatKind, string> = {
   once: 'Once',
+  hourly: 'Every few hours',
   daily: 'Daily',
+  weekdays: 'Weekdays (Monday to Friday)',
   weekly: 'Weekly',
   monthly: 'Monthly',
   yearly: 'Yearly',
@@ -480,6 +542,8 @@ function describe(f: Frequency): string {
       return `Once on ${f.date} at ${f.time}`;
     case 'daily':
       return `Every day at ${f.time}`;
+    case 'hourly':
+      return plural(f.every, { one: 'Hourly at minute {1}', other: 'Every {0} hours at minute {1}' }, f.minute);
     case 'weekly':
       return `Every ${f.days.map((d) => names[d]).join(', ')} at ${f.time}`;
     case 'monthly':

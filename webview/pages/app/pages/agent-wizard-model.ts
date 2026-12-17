@@ -35,7 +35,7 @@ export interface WizardDeps {
   /** Opens a connection's own set-up on top of the wizard; resolves when it is closed. */
   connect(connection: Connection): Promise<void>;
   saveAgent(agent: Agent): Promise<unknown>;
-  saveTask(task: Omit<Task, 'schedule'>): Promise<unknown>;
+  saveTask(task: Omit<Task, 'schedule' | 'needsYou'>): Promise<unknown>;
   newId(): string;
   now(): string;
   draftWaitMs?: number;
