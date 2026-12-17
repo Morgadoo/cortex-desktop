@@ -4,7 +4,8 @@
  * and the bridge (`app-bridge.ts`, `view-protocol.ts`) speaks the MCP Apps protocol with it.
  *
  * The window learns which tools have an interface from `chat_mcp_view_tools`, once and again
- * whenever the connectors change.
+ * whenever the connectors change (`connectors:changed`) or one of them does (`connector:changed`,
+ * which is what adding a server announces).
  */
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -46,7 +47,9 @@ export function watchViewTools() {
   if (loaded) return;
   loaded = true;
   void load();
+  // The set of connectors moved, or one of them did (a server added, connected or removed).
   void listen('connectors:changed', () => void load());
+  void listen('connector:changed', () => void load());
 }
 
 /** Whether a step is a finished, successful call of a tool with an interface. */

@@ -33,5 +33,5 @@
 ## 6. Review, app check and checks
 
 - [x] 6.1 Security review (origin and source, frame escape, call loops, exfiltration through tool arguments, confused deputy); fixes; "Revisão de segurança" in the design
-- [ ] 6.2 App check on an own Xvfb with claude-haiku-5-5: a local MCP test server with a view and a feed tool; a mini app panel with live data; screenshots; test artifacts deleted
-- [ ] 6.3 Run the checks of CONTRIBUTING.md "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate mcp-apps-bridge --strict`
+- [x] 6.2 App check on an own Xvfb with claude-haiku-5-5: a local MCP test server with a view and a feed tool; a mini app panel with live data; screenshots; test artifacts deleted
+- [x] 6.3 Run the checks of CONTRIBUTING.md "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate mcp-apps-bridge --strict`
