@@ -46,23 +46,24 @@ pub(crate) struct ProfileDefault {
     pub billions: f64,
 }
 
-/// The default local model of each profile. PROVISIONAL until decision C4, the blind European
-/// Portuguese test only the owner can judge (kit in `scripts/pt-pt-test/`). Chosen from the speeds
-/// measured on the owner's PC (`docs/modelos-locais-medicoes.md`, report 05 §5.4) and report 05
-/// §7.3: Rápido 39 tok/s on a 4 GB card, Equilibrado 12, Inteligente 16 (a mixture of experts,
-/// faster than the 9B). They are the hardware table's row for this PC (`Tier::Ram32`, a test ties
-/// the two); without a stored detection they steer the choice among the models already here.
-pub(crate) const fn provisional_default(profile: Profile) -> ProfileDefault {
+/// The default local model of each profile. Rápido and Inteligente come from the speeds measured
+/// on the owner's PC (`docs/modelos-locais-medicoes.md`, report 05 §5.4 and §7.3): 39 tok/s on a
+/// 4 GB card, and 16 for a mixture of experts. Equilibrado is Gemma 4 12B since decision C4: it
+/// wrote the best European Portuguese of the models that read images, in an automated blind test
+/// (`scripts/pt-pt-test/`), ahead of Qwen3.5-9B, which stays the faster alternative. They are the
+/// hardware table's row for this PC (`Tier::Ram32`, a test ties the two); without a stored
+/// detection they steer the choice among the models already here.
+pub(crate) const fn profile_default(profile: Profile) -> ProfileDefault {
     match profile {
         // Qwen3.5-4B.
         Profile::Fast => ProfileDefault {
             family: "qwen3.5",
             billions: 4.0,
         },
-        // Qwen3.5-9B.
+        // Gemma 4 12B.
         Profile::Balanced => ProfileDefault {
-            family: "qwen3.5",
-            billions: 9.0,
+            family: "gemma4",
+            billions: 12.0,
         },
         // Gemma 4 26B-A4B.
         Profile::Smart => ProfileDefault {

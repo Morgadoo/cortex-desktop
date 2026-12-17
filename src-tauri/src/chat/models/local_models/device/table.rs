@@ -62,7 +62,8 @@ const SHORT: u32 = 16_384;
 /// (Apple ≥ 64 GB) is not offered yet (a 35 GB file in two parts), so Qwen3.6-35B-A3B takes its
 /// place; and LFM3-1.7B, the 16 GB Rápido alternative, waits for its licence to be checked (§3.7).
 /// The 4 and 8 GB rows have a shorter context, so the KV cache leaves the system room (§3.7).
-/// The 32 GB row is R5.1's provisional defaults, still provisional until decision C4.
+/// The 32 GB row is this PC's: R5.1's measured defaults, with Equilibrado decided by C4 (the
+/// European Portuguese test): Gemma 4 12B first, Qwen3.5-9B, faster, as the alternative.
 const TABLE: &[Row] = &[
     Row {
         tier: Tier::Ram4,
@@ -90,7 +91,7 @@ const TABLE: &[Row] = &[
     Row {
         tier: Tier::Ram32,
         fast: &[Q4],
-        balanced: &[Q9],
+        balanced: &[G12, Q9],
         smart: &[G26, Q36],
         context: LONG,
     },

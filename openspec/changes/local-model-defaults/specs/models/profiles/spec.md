@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
-### Requirement: Privado prefers the provisional default models
-With "Privado (no computador)" on and no model chosen by the user for a profile, the profile SHALL use an installed model that matches its provisional default (Rápido Qwen3.5-4B, Equilibrado Qwen3.5-9B, Inteligente Gemma 4 26B-A4B, provisional until decision C4), and otherwise choose by size.
+### Requirement: Privado prefers the default models
+With "Privado (no computador)" on and no model chosen by the user for a profile, the profile SHALL use an installed model that matches its default (Rápido Qwen3.5-4B, Equilibrado Gemma 4 12B since decision C4, Inteligente Gemma 4 26B-A4B), and otherwise choose by size.
 
-#### Scenario: The provisional default wins over size
-- **WHEN** Privado is on and the computer has qwen3.5:2b, qwen3.5:4b, qwen3.5:9b, a 14B model and gemma4:26b
-- **THEN** Rápido uses qwen3.5:4b, Equilibrado qwen3.5:9b and Inteligente gemma4:26b
+#### Scenario: The default wins over size
+- **WHEN** Privado is on and the computer has qwen3.5:2b, qwen3.5:4b, qwen3.5:9b, gemma4:12b, a 14B model and gemma4:26b
+- **THEN** Rápido uses qwen3.5:4b, Equilibrado gemma4:12b and Inteligente gemma4:26b
 
 #### Scenario: Without the default, size decides
 - **WHEN** Privado is on and no installed model matches a profile's default

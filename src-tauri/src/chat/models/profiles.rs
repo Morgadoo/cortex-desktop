@@ -253,10 +253,10 @@ pub(crate) fn size(id: &str) -> Option<f64> {
         .find_map(|w| w.strip_suffix('b').and_then(|n| n.parse::<f64>().ok()))
 }
 
-/// Whether the local model `id` is `profile`'s provisional default, however its server names it:
+/// Whether the local model `id` is `profile`'s default, however its server names it:
 /// `qwen3.5:4b`, `Qwen3.5-4B-Q4_K_M` and `unsloth/qwen3.5-4b-gguf` are all Rápido's.
 fn is_default(profile: Profile, id: &str) -> bool {
-    let default = crate::chat::local_models::provisional_default(profile);
+    let default = crate::chat::local_models::profile_default(profile);
     same_model(id, default.family, default.billions)
 }
 
@@ -271,7 +271,7 @@ fn same_model(id: &str, family: &str, billions: f64) -> bool {
 }
 
 /// The model `profile` uses with Privado on, among `models` (those on this computer): the user's
-/// choice, else the profile's provisional default if it is there, else by size: the smallest for
+/// choice, else the profile's default if it is there, else by size: the smallest for
 /// Rápido, the largest for Inteligente, the middle one for Equilibrado. Never a cloud model.
 pub fn pick_local(
     profile: Profile,

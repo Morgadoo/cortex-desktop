@@ -467,7 +467,7 @@ A coluna "medido" vem da secção 5.4 (melhor configuração de cada dispositivo
 
 ### 5.4 Medições neste PC (16/12/2026)
 
-Resumo em tabela, com os defeitos provisórios que saem daqui: [`docs/modelos-locais-medicoes.md`](../modelos-locais-medicoes.md).
+Resumo em tabela, com os defeitos que saem daqui e o teste de português europeu que decidiu o Equilibrado (C4): [`docs/modelos-locais-medicoes.md`](../modelos-locais-medicoes.md).
 
 #### Método
 
