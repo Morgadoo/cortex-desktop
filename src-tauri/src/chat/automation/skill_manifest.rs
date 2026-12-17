@@ -166,26 +166,33 @@ pub(crate) fn forget(config_dir: &Path, name: &str) {
 
 /// Each skill's classification, by name. A skill missing here (built in, or saved before skills
 /// had artifacts) counts as `internal`, which any model may read.
-pub(crate) fn classifications(config_dir: &Path) -> HashMap<String, Classification> {
-    let mut out = HashMap::new();
-    for envelope in ArtifactStore::local(config_dir)
-        .list()
+pub(crate) type Classes = HashMap<String, Classification>;
+
+/// [`Classes`] from the store's envelopes; the oldest artifact of a name wins, as in [`pick`].
+pub(crate) fn classes_of(envelopes: impl IntoIterator<Item = Envelope>) -> Classes {
+    let mut skills: Vec<Envelope> = envelopes
         .into_iter()
         .filter(|e| e.artifact_type == ArtifactType::Skill)
-    {
-        out.entry(envelope.title.clone())
-            .or_insert(envelope.classification);
+        .collect();
+    skills.sort_by(|a, b| a.created_at.at().cmp(&b.created_at.at()));
+    let mut out = HashMap::new();
+    for envelope in skills {
+        out.entry(envelope.title).or_insert(envelope.classification);
     }
     out
+}
+
+/// [`Classes`] read from the store.
+pub(crate) fn classifications(config_dir: &Path) -> Classes {
+    classes_of(ArtifactStore::local(config_dir).list())
 }
 
 /// Whether the model behind `gate` may read a skill, by name: one it may not is not even listed
 /// to it (R5.10).
 pub(crate) fn readable_by<'g>(
-    config_dir: &Path,
+    classes: Classes,
     gate: &'g crate::chat::artifact_gate::Gate,
 ) -> impl Fn(&str) -> bool + 'g {
-    let classes = classifications(config_dir);
     move |name| gate.admits(classes.get(name).copied().unwrap_or_default())
 }
 

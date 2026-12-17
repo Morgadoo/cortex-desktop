@@ -188,9 +188,11 @@ pub(super) async fn use_skill(
 ) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     // A skill is an artifact (R8.25): one this model may not read is neither loaded nor offered.
-    let readable = crate::chat::skill_manifest::readable_by(config_dir, gate);
+    let classes = crate::chat::skill_manifest::classifications(config_dir);
+    let class = classes.clone();
+    let readable = crate::chat::skill_manifest::readable_by(classes, gate);
     if let Some(skill) = skills::find(config_dir, &str_arg("name")) {
-        let class = crate::chat::skill_manifest::classification(config_dir, &skill.name);
+        let class = class.get(&skill.name).copied().unwrap_or_default();
         // Loading it is reading it: the gate marks a confidential read here.
         if gate.pass(&skill.name, class, ()).is_none() {
             return err(gate.sentence().unwrap_or_default());

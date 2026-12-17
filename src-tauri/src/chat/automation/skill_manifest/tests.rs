@@ -145,7 +145,7 @@ async fn the_gate_keeps_a_confidential_skill_from_a_cloud_model() {
     assert!(refused.text.contains("salaries"), "{}", refused.text);
     assert!(!refused.text.contains("Pay grid"));
     // Nor is it named to that model, while the others are.
-    let lets = readable_by(dir.path(), &cloud);
+    let lets = readable_by(classifications(dir.path()), &cloud);
     assert!(!lets("salaries"));
     assert!(lets("open-notes"));
     assert!(lets("write-email"));
@@ -171,5 +171,5 @@ async fn the_gate_keeps_a_confidential_skill_from_a_cloud_model() {
     assert!(!loaded.is_error, "{}", loaded.text);
     assert!(loaded.text.contains("Pay grid"));
     assert!(here.read_confidential());
-    assert!(readable_by(dir.path(), &here)("salaries"));
+    assert!(readable_by(classifications(dir.path()), &here)("salaries"));
 }
