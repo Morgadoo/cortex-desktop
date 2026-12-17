@@ -55,6 +55,8 @@ The NPU is never in the chain. `device::automatic(chain, failed, measured)` retu
 
 Each device carries the `llama-server` name when `--list-devices` gave one (matched by card name), else `None` (llama-server's own automatic choice); the processor is `none`.
 
+When the bundled `llama-server` listed its devices, a card it did not list is left out of the chain: it cannot use it (found in the app check: inside a container with no NVIDIA Vulkan driver, `nvidia-smi` sees the RTX 500 but `llama-server` lists only the Intel card, and a test "on the RTX" ran on the Intel card). With no list (no runtime yet), every detected card stays.
+
 ### D4. Verdicts per profile
 
 Each profile has a short ladder of candidate models: its R5.1 provisional default, then the smaller ones the canonical view names for weak computers (Rápido 4B → 2B → 0.8B; Equilibrado 9B → 4B; Inteligente Gemma 4 26B-A4B only). Sizes are the Q4_K_M files measured in report 05 (0.53, 1.3, 2.7, 5.7, 17.0 GB); Gemma's speed uses its 4B active parameters. R5.4 replaces the ladder with the hardware table.
