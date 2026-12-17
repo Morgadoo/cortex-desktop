@@ -43,6 +43,16 @@ pub trait Host: Send + Sync {
         input: &Value,
         reason: Option<&str>,
     ) -> ApprovalDecision;
+    /// [`Host::approve`] with every reason the card can show: the Decisor's, and the untrusted
+    /// content the chat has read. A host without a card gets them as one English line.
+    async fn approve_why(
+        &self,
+        tool: &ChatTool,
+        input: &Value,
+        why: &crate::chat::approval::Why,
+    ) -> ApprovalDecision {
+        self.approve(tool, input, why.summary().as_deref()).await
+    }
     /// The turn starts (`Some`) or stops (`None`) waiting for the user, for its code task's
     /// status ("Precisa de ti"). [`Host::approve`] calls it around every approval card.
     fn waiting(&self, _why: Option<crate::chat::code::Waiting>) {}
@@ -115,13 +125,23 @@ impl Host for TauriHost {
         input: &Value,
         reason: Option<&str>,
     ) -> ApprovalDecision {
+        let why = crate::chat::approval::Why::note(reason);
+        self.approve_why(tool, input, &why).await
+    }
+
+    async fn approve_why(
+        &self,
+        tool: &ChatTool,
+        input: &Value,
+        why: &crate::chat::approval::Why,
+    ) -> ApprovalDecision {
         // The card names its chat; the task waiting is told here, for its status.
         self.waiting(Some(crate::chat::code::Waiting::Approval));
-        let decision = crate::chat::tools::request_approval_because(
+        let decision = crate::chat::approval::request_approval_why(
             &self.app,
             tool,
             input,
-            reason,
+            why,
             self.turn.as_deref(),
         )
         .await;

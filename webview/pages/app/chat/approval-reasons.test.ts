@@ -1,0 +1,37 @@
+/**
+ * The approval card says why it asks: the Decisor's sentence when it raised the ask, and a line
+ * about untrusted content when the conversation read some.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { RiskLevel } from '../core/api';
+import { decisorSentence, reasonLines } from './approval-reasons';
+
+const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
+
+test("a raised ask shows the Decisor's sentence for its level", () => {
+  assert.deepEqual(reasonLines({ reason: decisor('hard_to_undo'), untrusted: null }), [{ style: 'risk', text: 'The Decisor asks first: this may be hard to undo.' }]);
+  assert.equal(reasonLines({ reason: decisor('destructive') })[0]?.text, 'The Decisor asks first: this may be destructive or irreversible.');
+  assert.equal(decisorSentence('beyond'), 'The Decisor asks first: this may go beyond what you asked.');
+  // Never the backend's free text: only the fixed, translated sentences.
+  assert.equal(decisorSentence(undefined), 'The Decisor asks first: this may go beyond what you asked.');
+});
+
+test('a mode card says when the conversation read untrusted content', () => {
+  const lines = reasonLines({ reason: decisor('beyond'), untrusted: { kind: 'untrusted_content', sources: ['web', 'mail'] } });
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1]?.text, 'This conversation has read content from web, mail, so the call needs your approval.');
+  assert.deepEqual(
+    reasonLines({ reason: null, untrusted: { kind: 'untrusted_write', sources: ['shell'] } }).map((l) => l.text),
+    ['This conversation has read content from shell, so the call needs your approval.']
+  );
+});
+
+test("the registry's own card keeps its reason, and a card without one says nothing", () => {
+  assert.deepEqual(
+    reasonLines({ reason: { kind: 'untrusted_content', sources: ['web'] } }).map((l) => l.style),
+    ['note']
+  );
+  assert.deepEqual(reasonLines({ reason: { kind: 'risky', sources: [], detail: 'it deletes something' } }), [{ style: 'risk', text: 'This asks even in the current mode: it deletes something.' }]);
+  assert.deepEqual(reasonLines({ reason: null }), []);
+});

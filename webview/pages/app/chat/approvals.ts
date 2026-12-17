@@ -10,6 +10,7 @@ import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { CONNECTOR_LABELS, REQUESTS, humanize, toolLabel } from './tool-labels';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
+import { reasonLines } from './approval-reasons';
 
 export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
   const answer = (text: string) => {
@@ -71,19 +72,14 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
     state.approvals = state.approvals.filter((a) => a.request_id !== request.request_id);
     changed();
   };
-  const reason =
-    request.reason?.kind === 'auto'
-      ? h('p', { class: 'approval-risk auto' }, icon('sparkle', 14), `Auto checked this and wants your OK: ${request.reason.detail ?? 'it goes beyond what you asked'}.`)
-      : request.reason?.kind === 'risky'
-        ? h('p', { class: 'approval-risk' }, icon('shield', 14), `This asks even in the current mode: ${request.reason.detail ?? 'it is hard to undo'}.`)
-        : request.reason
-          ? h('p', { class: 'muted' }, `This conversation has read content from ${request.reason.sources.join(', ') || 'an untrusted source'}, so the call needs your approval.`)
-          : null;
+  const reasons = reasonLines(request).map((line) =>
+    line.style === 'note' ? h('p', { class: 'muted' }, line.text) : h('p', { class: `approval-risk${line.style === 'auto' ? ' auto' : ''}` }, icon(line.style === 'auto' ? 'sparkle' : 'shield', 14), line.text)
+  );
   const card = h(
     'div',
     { class: 'approval-card', 'data-conversation': request.conversation_id ?? '' },
     h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking)),
-    reason,
+    ...reasons,
     request.tool_name === 'start' && request.connector_id === 'terminal'
       ? h('pre', { class: 'step-pre' }, h('code', {}, `$ ${String((request.input as { command?: unknown }).command ?? '')}`))
       : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
