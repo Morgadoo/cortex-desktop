@@ -2362,7 +2362,6 @@
  "too many requests; try again shortly": "طلبات كثيرة جدًا؛ حاول مرة أخرى بعد قليل",
  "tool-toggle{0}": "tool-toggle{0}",
  "transparent 1px {0}px": "transparent 1px {0}px",
- "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts",
  "u0000{0}u0000": "u0000{0}u0000",
  "update upgrade new version startup": "تحديث ترقية إصدار جديد بدء التشغيل",
  "updates stable preview beta pre-release releases upgrade version": "تحديثات مستقر معاينة تجريبي إصدار تجريبي إصدارات ترقية إصدار",
@@ -2377,7 +2376,6 @@
  "writing a file": "كتابة ملف",
  "xAI": "xAI",
  "xai/grok-imagine-image, openai/gpt-image-1": "xai/grok-imagine-image, openai/gpt-image-1",
- "xai/grok-tts, openai/gpt-4o-mini-tts": "xai/grok-tts, openai/gpt-4o-mini-tts",
  "xapp-… (App-Level Token, connections:write)": "xapp-… (رمز مميز على مستوى التطبيق، connections:write)",
  "xoxb-… (Bot User OAuth Token)": "xoxb-… (رمز OAuth لمستخدم البوت)",
  "your default": "الافتراضي الخاص بك",
@@ -3695,5 +3693,11 @@
  "Started by": "بدأه",
  "the local API": "واجهة API المحلية",
  "Tools it used": "الأدوات التي استخدمها",
- "What it was asked": "ما طُلب منه"
+ "What it was asked": "ما طُلب منه",
+ "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini",
+ "xai/grok-tts, openai/gpt-realtime-2.1-mini": "xai/grok-tts, openai/gpt-realtime-2.1-mini",
+ "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word.": "لأصوات OpenAI الفورية. اتركه فارغًا للقراءة بلكنة البرتغال عندما تكون الواجهة بالبرتغالية. ما تكتبه هنا يحل محل تلك اللكنة؛ يقرأ الصوت دائمًا كلمة بكلمة.",
+ "Speak calmly, with a Lisbon accent.": "تحدّث بهدوء، بلكنة لشبونة.",
+ "Voice instructions": "تعليمات الصوت",
+ "accent read aloud realtime voice style portugal brazil pronunciation tts": "لكنة القراءة بصوت عال فوري صوت أسلوب البرتغال البرازيل نطق tts"
 }

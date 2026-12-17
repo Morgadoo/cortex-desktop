@@ -73,6 +73,9 @@ pub struct TtsSettings {
     /// Read every new answer aloud when it finishes.
     pub auto_play: bool,
     pub has_key: bool,
+    /// For realtime voices: replaces the accent part of the app's instructions (advanced
+    /// setting); empty keeps the app's (pt-PT for a Portuguese interface).
+    pub instructions: String,
 }
 
 impl Default for TtsSettings {
@@ -85,6 +88,7 @@ impl Default for TtsSettings {
             speed: 1.0,
             auto_play: false,
             has_key: false,
+            instructions: String::new(),
         }
     }
 }
@@ -99,7 +103,41 @@ pub struct AudioSettings {
 const AUDIO_FILE: SettingsFile<AudioSettings> = SettingsFile::sealed("chat/audio.json");
 
 pub(crate) fn load(config_dir: &Path) -> AudioSettings {
-    AUDIO_FILE.load(config_dir)
+    let mut settings = AUDIO_FILE.load(config_dir);
+    replace_retired(&mut settings.tts);
+    settings
+}
+
+/// A saved model OpenAI retires on 2027-01-06 becomes its successor, so reading aloud keeps
+/// working and the next save writes the new name. Not on a server on this computer, where
+/// `tts-1` is an alias of the local model (Kokoro-FastAPI, Speaches, LocalAI).
+fn replace_retired(tts: &mut TtsSettings) {
+    if tts.engine == "openai"
+        && crate::chat::realtime_speech::is_retired(&tts.model)
+        && !on_this_computer(&tts.base_url)
+    {
+        tts.model = crate::chat::realtime_speech::DEFAULT_MODEL.into();
+    }
+}
+
+/// Whether `url` points at `localhost`, `127.0.0.1` or `[::1]`.
+fn on_this_computer(url: &str) -> bool {
+    let url = url.trim();
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+        .unwrap_or("");
+    ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+        rest.strip_prefix(host)
+            .is_some_and(|after| after.is_empty() || after.starts_with([':', '/']))
+    })
+}
+
+/// Whether `url` is OpenAI's own API, where an unset model may be filled in.
+fn is_openai(url: &str) -> bool {
+    let url = url.trim();
+    url.strip_prefix("https://api.openai.com")
+        .is_some_and(|after| after.is_empty() || after.starts_with('/'))
 }
 
 pub(crate) fn save(config_dir: &Path, settings: &AudioSettings) -> Result<(), ChatError> {
@@ -114,17 +152,7 @@ pub(crate) fn save(config_dir: &Path, settings: &AudioSettings) -> Result<(), Ch
 pub(in crate::chat) fn live_capable(stt: &SttSettings) -> bool {
     match stt.engine.as_str() {
         "builtin" | "hex" => true,
-        "openai" => {
-            let url = stt.base_url.trim();
-            let rest = url
-                .strip_prefix("http://")
-                .or_else(|| url.strip_prefix("https://"))
-                .unwrap_or("");
-            ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
-                rest.strip_prefix(host)
-                    .is_some_and(|after| after.is_empty() || after.starts_with([':', '/']))
-            })
-        }
+        "openai" => on_this_computer(&stt.base_url),
         _ => false,
     }
 }
@@ -148,15 +176,21 @@ pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
         &mut s.tts.base_url,
         &mut s.tts.model,
         &mut s.tts.voice,
+        &mut s.tts.instructions,
     ] {
         *field = field.trim().to_string();
     }
+    s.tts.instructions = crate::support::text::clip(
+        std::mem::take(&mut s.tts.instructions),
+        crate::chat::realtime_speech::MAX_INSTRUCTIONS,
+    );
     s.stt.base_url = s.stt.base_url.trim_end_matches('/').to_string();
     s.tts.base_url = s.tts.base_url.trim_end_matches('/').to_string();
     s.stt.language = crate::support::text::clip(s.stt.language.to_lowercase(), 5);
     if !(0.25..=4.0).contains(&s.tts.speed) {
         s.tts.speed = 1.0;
     }
+    replace_retired(&mut s.tts);
     s
 }
 
@@ -164,9 +198,10 @@ pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
 /// the well-known ones.
 pub(in crate::chat) fn known_voices(engine: &str) -> Vec<(String, String)> {
     let names: &[&str] = match engine {
+        // `marin` and `cedar` first: OpenAI's best, and the only ones its realtime voice adds.
         "openai" | "provider" => &[
-            "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
-            "verse",
+            "marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx",
+            "sage", "shimmer", "verse",
         ],
         "xai" => &["eve", "ara", "rex", "sal", "leo"],
         _ => &[],
@@ -198,13 +233,16 @@ fn http() -> reqwest::Client {
 }
 
 /// Reads `text` (already prose) aloud with the chosen engine. `Ok(None)` means the page speaks it
-/// itself (the `browser` engine).
+/// itself (the `browser` engine). `ui_language` is the interface's, for a realtime voice's accent.
 pub(in crate::chat) async fn speak(
     config_dir: &Path,
     text: &str,
     settings: &TtsSettings,
+    ui_language: Option<&str>,
 ) -> Result<Option<(Vec<u8>, String)>, ChatError> {
     let speed = (settings.speed - 1.0).abs() > f32::EPSILON;
+    let instructions =
+        crate::chat::realtime_speech::instructions(ui_language, &settings.instructions);
     let audio = match settings.engine.as_str() {
         "off" => {
             return Err(ChatError::Invalid(
@@ -212,7 +250,17 @@ pub(in crate::chat) async fn speak(
             ))
         }
         "browser" => return Ok(None),
-        "provider" => return crate::chat::media::speak(config_dir, text).await.map(Some),
+        "provider" => {
+            return crate::chat::media::speak(
+                config_dir,
+                text,
+                &settings.voice,
+                settings.speed,
+                &instructions,
+            )
+            .await
+            .map(Some)
+        }
         "openai" | "xai" => {
             let key = secret(TTS_SECRET).await?.unwrap_or_default();
             let xai = settings.engine == "xai";
@@ -222,7 +270,7 @@ pub(in crate::chat) async fn speak(
                 } else {
                     &dialects::OPENAI
                 },
-                key,
+                key.clone(),
             );
             if !settings.base_url.is_empty() {
                 config = config.with_base_url(if xai {
@@ -235,18 +283,24 @@ pub(in crate::chat) async fn speak(
                     "Set the text-to-speech server's base URL in Settings → Audio.".into(),
                 ));
             }
-            // No guessed model for an OpenAI-compatible server: each serves its own (`tts-1`,
-            // the old guess, is retired by OpenAI on 2027-01-06 and most other servers never had
-            // it), so a missing one is asked for instead of failing at the server.
-            let model = if !settings.model.is_empty() {
-                settings.model.clone()
-            } else if xai {
-                "grok-tts".into()
-            } else {
-                return Err(ChatError::Invalid(
-                    "Set the text-to-speech model in Settings → Audio.".into(),
-                ));
-            };
+            let model = model_for(settings).ok_or_else(|| {
+                ChatError::Invalid("Set the text-to-speech model in Settings → Audio.".into())
+            })?;
+            if !xai && crate::chat::realtime_speech::is_realtime(&model) {
+                return crate::chat::realtime_speech::speak(
+                    &crate::chat::realtime_speech::Reading {
+                        base_url: &settings.base_url,
+                        key: &key,
+                        model: &model,
+                        voice: &settings.voice,
+                        speed: settings.speed,
+                        instructions: &instructions,
+                    },
+                    text,
+                )
+                .await
+                .map(|audio| Some((audio, "audio/wav".into())));
+            }
             let voice = if settings.voice.is_empty() {
                 if xai {
                     "eve"
@@ -268,57 +322,7 @@ pub(in crate::chat) async fn speak(
                 .map_err(ChatError::internal)?
                 .audio
         }
-        "elevenlabs" => {
-            let key = secret(TTS_SECRET).await?.ok_or_else(|| {
-                ChatError::Invalid("Add your ElevenLabs API key in Settings → Audio.".into())
-            })?;
-            if settings.voice.is_empty() {
-                return Err(ChatError::Invalid(
-                    "Choose an ElevenLabs voice in Settings → Audio.".into(),
-                ));
-            }
-            let base = if settings.base_url.is_empty() {
-                ELEVENLABS
-            } else {
-                settings.base_url.as_str()
-            };
-            let model = if settings.model.is_empty() {
-                "eleven_multilingual_v2"
-            } else {
-                settings.model.as_str()
-            };
-            let mut body = json!({ "text": text, "model_id": model });
-            if speed {
-                body["voice_settings"] = json!({ "speed": settings.speed.clamp(0.7, 1.2) });
-            }
-            let response = http()
-                .post(format!(
-                    "{base}/v1/text-to-speech/{}?output_format=mp3_44100_128",
-                    settings.voice
-                ))
-                .header("xi-api-key", key)
-                .json(&body)
-                .send()
-                .await
-                .map_err(ChatError::internal)?;
-            if !response.status().is_success() {
-                return Err(ChatError::Invalid(format!(
-                    "ElevenLabs: {}",
-                    response
-                        .text()
-                        .await
-                        .unwrap_or_default()
-                        .chars()
-                        .take(300)
-                        .collect::<String>()
-                )));
-            }
-            response
-                .bytes()
-                .await
-                .map_err(ChatError::internal)?
-                .to_vec()
-        }
+        "elevenlabs" => elevenlabs_speech(text, settings).await?,
         other => {
             return Err(ChatError::Invalid(format!(
                 "Unknown text-to-speech engine `{other}`."
@@ -332,6 +336,73 @@ pub(in crate::chat) async fn speak(
     }
     let mime = mime_of(&audio).to_string();
     Ok(Some((audio, mime)))
+}
+
+/// The model for the `openai` and `xai` engines. Nothing is guessed for an OpenAI-compatible
+/// server other than OpenAI's own: each serves its own models, so a missing one is asked for.
+fn model_for(settings: &TtsSettings) -> Option<String> {
+    if !settings.model.is_empty() {
+        Some(settings.model.clone())
+    } else if settings.engine == "xai" {
+        Some("grok-tts".into())
+    } else if is_openai(&settings.base_url) {
+        Some(crate::chat::realtime_speech::DEFAULT_MODEL.into())
+    } else {
+        None
+    }
+}
+
+/// ElevenLabs, called directly (rig has no ElevenLabs model); returns MP3.
+async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>, ChatError> {
+    let key = secret(TTS_SECRET).await?.ok_or_else(|| {
+        ChatError::Invalid("Add your ElevenLabs API key in Settings → Audio.".into())
+    })?;
+    if settings.voice.is_empty() {
+        return Err(ChatError::Invalid(
+            "Choose an ElevenLabs voice in Settings → Audio.".into(),
+        ));
+    }
+    let base = if settings.base_url.is_empty() {
+        ELEVENLABS
+    } else {
+        settings.base_url.as_str()
+    };
+    let model = if settings.model.is_empty() {
+        "eleven_multilingual_v2"
+    } else {
+        settings.model.as_str()
+    };
+    let mut body = json!({ "text": text, "model_id": model });
+    if (settings.speed - 1.0).abs() > f32::EPSILON {
+        body["voice_settings"] = json!({ "speed": settings.speed.clamp(0.7, 1.2) });
+    }
+    let response = http()
+        .post(format!(
+            "{base}/v1/text-to-speech/{}?output_format=mp3_44100_128",
+            settings.voice
+        ))
+        .header("xi-api-key", key)
+        .json(&body)
+        .send()
+        .await
+        .map_err(ChatError::internal)?;
+    if !response.status().is_success() {
+        return Err(ChatError::Invalid(format!(
+            "ElevenLabs: {}",
+            response
+                .text()
+                .await
+                .unwrap_or_default()
+                .chars()
+                .take(300)
+                .collect::<String>()
+        )));
+    }
+    Ok(response
+        .bytes()
+        .await
+        .map_err(ChatError::internal)?
+        .to_vec())
 }
 
 /// Transcribes recorded speech with the chosen engine. `live` marks a guess made while the
@@ -586,6 +657,84 @@ mod tests {
         save(dir.path(), &s).unwrap();
         assert_eq!(load(dir.path()), s);
         assert!(known_voices("openai").iter().any(|(id, _)| id == "nova"));
+        assert_eq!(known_voices("provider")[0].0, "marin");
         assert_eq!(mime_of(b"RIFF...."), "audio/wav");
+    }
+
+    fn openai_tts(base_url: &str, model: &str) -> TtsSettings {
+        TtsSettings {
+            engine: "openai".into(),
+            base_url: base_url.into(),
+            model: model.into(),
+            ..TtsSettings::default()
+        }
+    }
+
+    /// R7.0: a saved retired model moves to its successor, on load and on save, except where a
+    /// local server uses the old name as an alias; the person's own choice stays.
+    #[test]
+    fn a_saved_retired_model_moves_to_its_successor() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = AudioSettings {
+            tts: openai_tts("https://api.openai.com/v1", "tts-1"),
+            ..AudioSettings::default()
+        };
+        AUDIO_FILE.save(dir.path(), &s).unwrap();
+        assert_eq!(load(dir.path()).tts.model, "gpt-realtime-2.1-mini");
+        for retired in ["tts-1-hd", "gpt-4o-mini-tts", "gpt-4o-mini-tts-2025-03-20"] {
+            s.tts = openai_tts("https://gateway.example/v1", retired);
+            assert_eq!(
+                normalize(s.clone()).tts.model,
+                "gpt-realtime-2.1-mini",
+                "{retired}"
+            );
+        }
+        for (base, model) in [
+            ("http://localhost:8880/v1", "tts-1"),
+            ("http://127.0.0.1:8000/v1", "gpt-4o-mini-tts"),
+            ("https://api.openai.com/v1", "gpt-realtime-2.1"),
+            ("http://localhost:8880/v1", "kokoro"),
+        ] {
+            s.tts = openai_tts(base, model);
+            assert_eq!(normalize(s.clone()).tts.model, model, "{base} {model}");
+        }
+    }
+
+    /// R7.0: the default model where the app fills one in, and nowhere else.
+    #[test]
+    fn the_default_model_is_filled_in_only_at_openai() {
+        assert_eq!(
+            model_for(&openai_tts("https://api.openai.com/v1", "")).as_deref(),
+            Some("gpt-realtime-2.1-mini")
+        );
+        assert_eq!(model_for(&openai_tts("http://localhost:8880/v1", "")), None);
+        assert_eq!(
+            model_for(&openai_tts("https://api.openai.com.evil.example/v1", "")),
+            None
+        );
+        assert_eq!(
+            model_for(&openai_tts("http://localhost:8880/v1", "kokoro")).as_deref(),
+            Some("kokoro")
+        );
+        let xai = TtsSettings {
+            engine: "xai".into(),
+            ..TtsSettings::default()
+        };
+        assert_eq!(model_for(&xai).as_deref(), Some("grok-tts"));
+    }
+
+    #[test]
+    fn voice_instructions_are_trimmed_and_capped() {
+        let s = normalize(AudioSettings {
+            tts: TtsSettings {
+                instructions: format!("  {}  ", "a".repeat(2000)),
+                ..TtsSettings::default()
+            },
+            ..AudioSettings::default()
+        });
+        assert_eq!(
+            s.tts.instructions.chars().count(),
+            crate::chat::realtime_speech::MAX_INSTRUCTIONS
+        );
     }
 }

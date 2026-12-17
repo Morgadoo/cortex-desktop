@@ -2362,7 +2362,6 @@
  "too many requests; try again shortly": "demasiadas solicitudes; vuelve a intentarlo en breve",
  "tool-toggle{0}": "tool-toggle{0}",
  "transparent 1px {0}px": "transparent 1px {0}px",
- "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts",
  "u0000{0}u0000": "u0000{0}u0000",
  "update upgrade new version startup": "actualizar actualización nueva versión inicio",
  "updates stable preview beta pre-release releases upgrade version": "actualizaciones estable preview beta versión preliminar versiones actualizar versión",
@@ -2377,7 +2376,6 @@
  "writing a file": "escribiendo un archivo",
  "xAI": "xAI",
  "xai/grok-imagine-image, openai/gpt-image-1": "xai/grok-imagine-image, openai/gpt-image-1",
- "xai/grok-tts, openai/gpt-4o-mini-tts": "xai/grok-tts, openai/gpt-4o-mini-tts",
  "xapp-… (App-Level Token, connections:write)": "xapp-… (Token de nivel de aplicación, connections:write)",
  "xoxb-… (Bot User OAuth Token)": "xoxb-… (Token OAuth de usuario del bot)",
  "your default": "tu predeterminado",
@@ -3695,5 +3693,11 @@
  "Started by": "Iniciado por",
  "the local API": "la API local",
  "Tools it used": "Herramientas que usó",
- "What it was asked": "Lo que se le pidió"
+ "What it was asked": "Lo que se le pidió",
+ "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini",
+ "xai/grok-tts, openai/gpt-realtime-2.1-mini": "xai/grok-tts, openai/gpt-realtime-2.1-mini",
+ "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word.": "Para las voces en tiempo real de OpenAI. Déjalo vacío para leer con acento de Portugal cuando la interfaz está en portugués. Lo que escribas aquí sustituye ese acento; la voz siempre lee palabra por palabra.",
+ "Speak calmly, with a Lisbon accent.": "Habla con calma, con acento de Lisboa.",
+ "Voice instructions": "Instrucciones de la voz",
+ "accent read aloud realtime voice style portugal brazil pronunciation tts": "acento leer en voz alta tiempo real voz estilo portugal brasil pronunciación tts"
 }

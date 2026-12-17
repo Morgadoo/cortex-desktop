@@ -389,6 +389,15 @@ const SETTINGS: &[SettingDef] = &[
         "pause silence turn hands-free call talk",
         Group,
     ),
+    // R7.0: the realtime voice's accent, pt-PT for a Portuguese interface unless written here.
+    setting(
+        "voice-instructions",
+        Some(Model),
+        Advanced,
+        "Voice instructions",
+        "accent read aloud realtime voice style portugal brazil pronunciation tts",
+        Group,
+    ),
     setting(
         "wake-word",
         Some(Model),

@@ -17,7 +17,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
 | ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1, R6.2, R6.3, R6.7, R6.9 e R6.10. A decorrer R6.4 e R6.8. Faltam R6.5 e R6.6, e os pacotes novos R6.11 (registo auditável), R6.12 (lista de domínios, C8) e R6.13 (snapshots, C10). |
-| ⏳ | **R7.0 `tts-default-replace`** | — | Urgente: o `tts-1` acaba a 6/1/2027 (A2). |
+| ⏳ | **R7.0 `tts-default-replace`** | `feat/tts-default-replace` | Urgente: o `tts-1` acaba a 6/1/2027 (A2). O sucessor que a OpenAI indica, `gpt-realtime-2.1-mini`, só fala pela API Realtime (WebSocket); a app passa a usá-lo, com sotaque de Portugal quando a interface está em português. Encontrado ao verificar, fica para pacotes próprios: a OpenAI desliga `whisper-1`, `gpt-4o-transcribe` e `gpt-4o-mini-transcribe` a 26/2/2027 (sucessores `gpt-transcribe` e `gpt-live-transcribe`), e o `gpt-image-1`, que ainda é o modelo de imagem por defeito, já foi desligado a 23/10/2026. |
 | ⏳ | **C4 e R5.1** | `feat/ptpt-default-model` | O dono delegou a escolha. Faz-se por avaliação automática às cegas. |
 | ⏳ | **Avisos da GPL-3.0** | `feat/gpl-attribution-notice` | Ficheiro NOTICE e avisos legais no "Acerca de". O dono delegou a questão da atribuição. |
 | ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. R8.12 está a ser verificado. |
@@ -210,7 +210,7 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 - **R0, o que ficou para depois:**
   - A interface em português ainda tratava o utilizador por "você": resolvido no branch `i18n/pt-tu` (Sonnet pelo gateway, revisto por mim; 14 propostas erradas descartadas, onde "seu" era de terceiros).
   - Os modelos servidos pelo gateway não estavam no catálogo e contavam como "não raciocinam". Resolvido em R5.1: usam a entrada do catálogo do fabricante com o mesmo id (Sonnet, Haiku, qwen3.8).
-  - A OpenAI desliga `tts-1`, `tts-1-hd` e `gpt-4o-mini-tts` a 6/1/2027. A R0 deixou de adivinhar `tts-1`; o "ler em voz alta" com o fornecedor OpenAI deixa de funcionar nessa data. A voz local chega em R7.
+  - A OpenAI desliga `tts-1`, `tts-1-hd` e `gpt-4o-mini-tts` a 6/1/2027. A R0 deixou de adivinhar `tts-1`; a R7.0 troca-o pelo `gpt-realtime-2.1-mini`, pela API Realtime. A voz local chega no resto da R7.
   - A pílula de aprovação continua no Chat: os modos de aprovação controlam todas as ferramentas. Decidir em R2 (Básico/Avançado).
   - Os pedidos de pasta dos worktrees ainda vão para as permissões globais: resolve-se em `R1.4`.
 - **Permissões guardadas pelo dono:** as definições têm uma pasta antiga gravada com `%20` (anterior à R0). Fica como está; a R0 só corrige escolhas novas.

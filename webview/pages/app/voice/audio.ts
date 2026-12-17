@@ -1,5 +1,6 @@
 /** Audio: speech-to-text for voice input and text-to-speech for reading answers aloud. */
 import { invoke } from '../core/call';
+import { interfaceLanguage } from '../core/i18n';
 
 export interface SttSettings {
   engine: 'provider' | 'builtin' | 'hex' | 'openai' | 'elevenlabs' | 'off';
@@ -18,6 +19,8 @@ export interface TtsSettings {
   speed: number;
   autoPlay: boolean;
   hasKey: boolean;
+  /** For realtime voices: replaces the accent part of the app's instructions; empty keeps it. */
+  instructions: string;
 }
 
 export interface AudioView {
@@ -109,7 +112,7 @@ let fallbackNoticeShown = false;
 export async function speakText(text: string): Promise<Playback> {
   let out: SpeechOut;
   try {
-    out = await invoke<SpeechOut>('chat_speak', { text });
+    out = await invoke<SpeechOut>('chat_speak', { text, uiLanguage: interfaceLanguage() });
   } catch (e) {
     if (!('speechSynthesis' in window)) throw new Error(`Reading aloud failed: ${shortError(e)}. Settings → Audio chooses another voice.`);
     // Keep talking: the system voice stands in, and the reason is shown once.

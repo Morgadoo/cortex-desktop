@@ -8,6 +8,7 @@ pub mod animation;
 pub mod audio;
 pub mod hex;
 pub mod media;
+pub mod realtime_speech;
 pub mod recorder;
 pub mod video;
 #[cfg(feature = "media-extra")]

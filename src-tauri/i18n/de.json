@@ -2362,7 +2362,6 @@
  "too many requests; try again shortly": "zu viele Anfragen; bitte gleich noch einmal versuchen",
  "tool-toggle{0}": "tool-toggle{0}",
  "transparent 1px {0}px": "transparent 1px {0}px",
- "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-4o-mini-tts",
  "u0000{0}u0000": "u0000{0}u0000",
  "update upgrade new version startup": "update aktualisierung upgrade neue version start",
  "updates stable preview beta pre-release releases upgrade version": "updates stabil vorschau beta vorabversion releases upgrade version",
@@ -2377,7 +2376,6 @@
  "writing a file": "schreibt eine Datei",
  "xAI": "xAI",
  "xai/grok-imagine-image, openai/gpt-image-1": "xai/grok-imagine-image, openai/gpt-image-1",
- "xai/grok-tts, openai/gpt-4o-mini-tts": "xai/grok-tts, openai/gpt-4o-mini-tts",
  "xapp-… (App-Level Token, connections:write)": "xapp-… (App-Level-Token, connections:write)",
  "xoxb-… (Bot User OAuth Token)": "xoxb-… (Bot User OAuth Token)",
  "your default": "dein Standard",
@@ -3695,5 +3693,11 @@
  "Started by": "Gestartet durch",
  "the local API": "die lokale API",
  "Tools it used": "Verwendete Werkzeuge",
- "What it was asked": "Was verlangt wurde"
+ "What it was asked": "Was verlangt wurde",
+ "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini": "kokoro  ·  voxtral-mini-tts-latest  ·  gpt-realtime-2.1-mini",
+ "xai/grok-tts, openai/gpt-realtime-2.1-mini": "xai/grok-tts, openai/gpt-realtime-2.1-mini",
+ "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word.": "Für die Echtzeit-Stimmen von OpenAI. Leer lassen, um mit dem Akzent Portugals zu lesen, wenn die Oberfläche auf Portugiesisch ist. Was du hier schreibst, ersetzt diesen Akzent; die Stimme liest immer Wort für Wort.",
+ "Speak calmly, with a Lisbon accent.": "Sprich ruhig, mit Lissabonner Akzent.",
+ "Voice instructions": "Anweisungen für die Stimme",
+ "accent read aloud realtime voice style portugal brazil pronunciation tts": "Akzent vorlesen Echtzeit Stimme Stil Portugal Brasilien Aussprache tts"
 }
