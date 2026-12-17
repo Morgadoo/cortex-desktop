@@ -1,12 +1,12 @@
 /**
  * The Artefactos gallery (R2.12, report 09 §9.2) as plain data: how each artifact type is named
  * and drawn, the type filter with its counts, search, sort by date, where an artifact came from
- * (a chat, a project, or a code task and its repository, R3.11), the filter by repository or
- * task, the Create row's types in simple and advanced mode, the delete question, and (gallery-previews)
+ * (a chat, a project, a code task and its repository, R3.11, or an agent's run, R6.8), the filter
+ * by repository, task or agent, the Create row's types in simple and advanced mode, the delete question, and (gallery-previews)
  * what each card's miniature draws, its time line and the remembered grid/list view. No DOM here, so
  * the rules are unit-tested; `gallery.ts` draws what this module says.
  */
-import type { ArtifactType, GalleryItem, PreviewSource, TaskOrigin } from '../core/generated/ipc';
+import type { AgentRun, ArtifactType, GalleryItem, PreviewSource, TaskOrigin } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { choice } from '../core/prefs';
 
@@ -103,8 +103,20 @@ export function taskLabel(task: TaskOrigin): string {
   return task.repoName ? `Task ${task.title} · ${task.repoName}` : `Task ${task.title}`;
 }
 
-/** Where an artifact came from, as a whole sentence: "From the chat Shop plans, in Renovation", "Imported from budget.xlsx". */
-export function sourceLabel(item: GalleryItem, chats: readonly ChatRef[], projects: readonly ProjectRef[]): string {
+/** An agent as the gallery needs it to name the runs an artifact came from. */
+export interface AgentRef {
+  id: string;
+  name: string;
+}
+
+/** The agent of a run, by its name now, else the name it had when it ran (it may be gone). */
+function runAgentName(run: AgentRun, agents: readonly AgentRef[]): string {
+  return agents.find((a) => a.id === run.agentId)?.name || run.agentName;
+}
+
+/** Where an artifact came from, as a whole sentence: "From the chat Shop plans, in Renovation", "Imported from budget.xlsx", "From a run of the agent News". */
+export function sourceLabel(item: GalleryItem, chats: readonly ChatRef[], projects: readonly ProjectRef[], agents: readonly AgentRef[] = []): string {
+  if (item.agentRun) return `From a run of the agent ${runAgentName(item.agentRun, agents)}`;
   if (item.task) return taskLabel(item.task);
   if (!item.chatId) {
     const project = projects.find((p) => p.id === item.projectId);
@@ -120,8 +132,11 @@ export function sourceLabel(item: GalleryItem, chats: readonly ChatRef[], projec
 
 export type GallerySort = 'newest' | 'oldest';
 
-/** The Origin filter's value: every artifact, a repository's (`repo:<id>`) or a task's (`task:<id>`). */
-export type OriginFilter = 'all' | `repo:${string}` | `task:${string}`;
+/**
+ * The Origin filter's value: every artifact, a repository's (`repo:<id>`), a task's (`task:<id>`),
+ * every agent run's (`agents`) or one agent's runs (`agent:<id>`, R6.8).
+ */
+export type OriginFilter = 'all' | `repo:${string}` | `task:${string}` | 'agents' | `agent:${string}`;
 
 /** A repository in the Origin filter, with its tasks that made artifacts. */
 export interface OriginChoice {
@@ -147,9 +162,34 @@ export function originChoices(items: readonly GalleryItem[]): OriginChoice[] {
   return [...repos.values()].sort(byName).map((r) => ({ ...r, tasks: r.tasks.sort(byName) }));
 }
 
-/** Whether `item` came from the repository or task `origin` names. */
+/** The agents whose runs made artifacts, by name; empty when none came from a run. */
+export function agentChoices(items: readonly GalleryItem[], agents: readonly AgentRef[] = []): { value: OriginFilter; name: string }[] {
+  const out = new Map<string, string>();
+  for (const { agentRun } of items) if (agentRun && !out.has(agentRun.agentId)) out.set(agentRun.agentId, runAgentName(agentRun, agents));
+  return [...out].map(([id, name]) => ({ value: `agent:${id}` as OriginFilter, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The Origin filter the next gallery opens with, set by the agent page's Results (R6.8) and
+ * taken once, so a gallery opened another way starts with every origin.
+ */
+let wanted: OriginFilter | null = null;
+
+export function wantOrigin(origin: OriginFilter) {
+  wanted = origin;
+}
+
+export function takeWantedOrigin(): OriginFilter | null {
+  const origin = wanted;
+  wanted = null;
+  return origin;
+}
+
+/** Whether `item` came from the repository, task or agent `origin` names. */
 function fromOrigin(item: GalleryItem, origin: OriginFilter): boolean {
   if (origin === 'all') return true;
+  if (origin === 'agents') return !!item.agentRun;
+  if (origin.startsWith('agent:')) return origin === `agent:${item.agentRun?.agentId ?? ''}` && !!item.agentRun;
   if (!item.task) return false;
   return origin.startsWith('task:') ? origin === `task:${item.task.id}` : origin === `repo:${item.task.repoId ?? ''}`;
 }

@@ -3673,5 +3673,15 @@
  "Read the licence": "Lire la licence",
  "Source code": "Code source",
  "This is free software: you may share and change it under the terms of the GNU General Public License, version 3.": "Ce programme est un logiciel libre : vous pouvez le partager et le modifier selon les termes de la GNU General Public License, version 3.",
- "This program comes with ABSOLUTELY NO WARRANTY.": "Ce programme est fourni SANS AUCUNE GARANTIE."
+ "This program comes with ABSOLUTELY NO WARRANTY.": "Ce programme est fourni SANS AUCUNE GARANTIE.",
+ "Agent runs": "Exécutions d’agents",
+ "All agent runs": "Toutes les exécutions d’agents",
+ "As for new artifacts": "Comme pour les nouveaux artefacts",
+ "Classification of its results": "Classification de ses résultats",
+ "Confidential and Restricted results stay on this computer: only a model here reads them.": "Les résultats Confidentiels et Restreints restent sur cet ordinateur : seul un modèle d’ici les lit.",
+ "Each run of its tasks saves a report in Artifacts. Turn this on to also keep the text files a run writes there.": "Chaque exécution de ses tâches enregistre un rapport dans Artefacts. Activez cette option pour y garder aussi les fichiers texte qu’une exécution écrit.",
+ "From a run of the agent {0}": "D’une exécution de l’agent {0}",
+ "Keep the files its runs write": "Garder les fichiers écrits par ses exécutions",
+ "Results": "Résultats",
+ "What its runs made: their reports, in Artifacts": "Ce que ses exécutions ont produit : leurs rapports, dans Artefacts"
 }

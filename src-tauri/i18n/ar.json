@@ -3673,5 +3673,15 @@
  "Read the licence": "قراءة الترخيص",
  "Source code": "الشيفرة المصدرية",
  "This is free software: you may share and change it under the terms of the GNU General Public License, version 3.": "هذا برنامج حر: يمكنك مشاركته وتعديله وفق شروط رخصة GNU العمومية العامة، الإصدار 3.",
- "This program comes with ABSOLUTELY NO WARRANTY.": "يأتي هذا البرنامج دون أي ضمان على الإطلاق."
+ "This program comes with ABSOLUTELY NO WARRANTY.": "يأتي هذا البرنامج دون أي ضمان على الإطلاق.",
+ "Agent runs": "تشغيلات الوكلاء",
+ "All agent runs": "كل تشغيلات الوكلاء",
+ "As for new artifacts": "كما في العناصر المنشأة الجديدة",
+ "Classification of its results": "تصنيف نتائجه",
+ "Confidential and Restricted results stay on this computer: only a model here reads them.": "تبقى النتائج السرية والمقيدة على هذا الحاسوب: لا يقرؤها إلا نموذج يعمل هنا.",
+ "Each run of its tasks saves a report in Artifacts. Turn this on to also keep the text files a run writes there.": "كل تشغيل لمهامه يحفظ تقريرًا في العناصر المنشأة. فعّل هذا للاحتفاظ هناك أيضًا بالملفات النصية التي يكتبها التشغيل.",
+ "From a run of the agent {0}": "من تشغيل للوكيل {0}",
+ "Keep the files its runs write": "الاحتفاظ بالملفات التي تكتبها تشغيلاته",
+ "Results": "النتائج",
+ "What its runs made: their reports, in Artifacts": "ما أنتجته تشغيلاته: تقاريرها، في العناصر المنشأة"
 }
