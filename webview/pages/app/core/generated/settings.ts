@@ -61,7 +61,6 @@ export type SettingId =
   | "activity-log"
   | "reset"
   | "your-tools"
-  | "functions"
   | "hooks"
   | "local-api"
   | "acp-agents"
@@ -745,17 +744,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "developer",
       level: "advanced",
       label: "Your tools",
-      keywords: "custom tools python javascript script",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "functions",
-      section: "developer",
-      level: "advanced",
-      label: "Functions",
-      keywords: "functions filters pipes inlet outlet redact block pii model from code",
+      keywords: "custom tools script javascript write own tool mcp",
       value: {
         type: "group"
       }
@@ -765,7 +754,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "developer",
       level: "advanced",
       label: "Hooks",
-      keywords: "hooks before after tool call command script block turn end",
+      keywords: "hooks before after tool call command script block turn end message answer filter redact pii functions",
       value: {
         type: "group"
       }

@@ -77,7 +77,6 @@ pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
     if let Ok(root) = crate::chat::local_models::root() {
         models.extend(crate::chat::local_models::models(&root));
     }
-    models.extend(crate::chat::functions::models(&dir));
     // The profiles, once there is a model for them to use.
     let profiles = crate::chat::profiles::model_views();
     if models.iter().any(|m| {

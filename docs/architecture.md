@@ -54,7 +54,7 @@ Folders sit in layers. A module may use its own layer and the layers below it, n
 | 0 | `storage/` | Conversations and their index, backups, versions, sync, encryption at rest, the vault and keychain, traces, uploads, imports |
 | 1 | `models/` | Providers and their catalogues, connecting to a model, routing (Automático through the Decisor, `decisor/routing.rs`, with the rule that keeps personal data off cloud models in a private or local setup), the artifact gate (`artifact_gate.rs`: an artifact's classification decides which models read it, asked by every path from an artifact to a model), the built-in runtime, coding-agent back ends, the privacy filter, the arena |
 | 1 | `grounding/` | Memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, calendars |
-| 1 | `toolkit/` | The code sandbox and workbench, written and custom tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs |
+| 1 | `toolkit/` | The code sandbox and workbench, script tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs |
 | 1 | `multimedia/` | Images, speech, video, animation, recording |
 | 1 | `ui/` | The interface's translations |
 | 2 | `turn/` | One turn: the engine and its tool handlers, the `Host` seam, tool dispatch and built-ins, sub-agents, hooks, context and prompt |
@@ -120,7 +120,7 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`) |
 | `chat/audio.json` | `multimedia/audio.rs` |
 | `chat/privacy.json`, `arena.json`, `acp-agents.json`, `decisor-log.json` | `models/` (`decisor-log.json`: the Decisor's decisions, their corrections and its calibration; a hash of each state, never its text) |
-| `chat/hooks.json`, `functions.json`, `tool-outputs/` | `turn/` |
+| `chat/hooks.json`, `tool-outputs/` | `turn/` |
 | `chat/slack.json`, `discord.json`, `telegram.json`, `api-server.json` | `integrations/` |
 | `chat/audit/`, `page-reads/`, `recent-files.json` | `storage/` |
 | OS keychain, service `io.github.morgadoo.cortex-desktop` | `tools/auth.rs`; the local profile's store is `storage/secrets.rs` |

@@ -112,6 +112,15 @@ pub(crate) async fn run_turn_on(
             }
         });
     }
+    // The user's answer hooks see the finished answer, and can rewrite it before it is kept for
+    // good (and before the turn_end hooks read it).
+    if matches!(outcome, Ok(false)) {
+        if let Ok(dir) = host.config_dir() {
+            if crate::chat::hooks::any_for(&dir, "after_answer") {
+                shape_answer(&dir, &id).await;
+            }
+        }
+    }
     if let Ok(cancelled) = outcome {
         // The user's turn_end hooks, without holding up the next message.
         if let Ok(dir) = host.config_dir() {
@@ -151,14 +160,6 @@ pub(crate) async fn run_turn_on(
                     )
                     .await;
                 });
-            }
-        }
-    }
-    // Filters see the finished answer too, and can rewrite it before it is shown for good.
-    if matches!(outcome, Ok(false)) {
-        if let Ok(dir) = host.config_dir() {
-            if crate::chat::functions::has_filters(&dir) {
-                filter_answer(&bench(&host), &dir, &id).await;
             }
         }
     }
@@ -232,12 +233,8 @@ async fn cancelled(cancel: &mut watch::Receiver<bool>) {
     }
 }
 
-/// Runs the outlet filters over the last answer; a changed answer replaces it.
-async fn filter_answer(
-    bench: &crate::chat::workbench::Bench,
-    config_dir: &std::path::Path,
-    id: &str,
-) {
+/// Runs the `after_answer` hooks over the last answer; a changed answer replaces it.
+async fn shape_answer(config_dir: &std::path::Path, id: &str) {
     use rig_core::completion::message::AssistantContent;
     let Ok(mut c) = store::load_conversation(config_dir, id) else {
         return;
@@ -268,7 +265,11 @@ async fn filter_answer(
         return;
     }
     let model = c.model.clone().unwrap_or_default();
-    match crate::chat::functions::apply(bench, config_dir, id, "outlet", &model, &text).await {
+    let workdir = c.workdir.clone();
+    let workdir = workdir.as_deref().map(std::path::Path::new);
+    match crate::chat::hooks::shape_text(config_dir, id, "after_answer", &model, &text, workdir)
+        .await
+    {
         Ok(changed) if changed != text => {
             if let Some(last) = c.messages.last_mut() {
                 *last = Message::assistant(changed);
@@ -311,7 +312,7 @@ pub(crate) async fn turn(
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
-    mut cancel: watch::Receiver<bool>,
+    cancel: watch::Receiver<bool>,
     run: &str,
 ) -> Result<bool, ChatError> {
     let config_dir = host.config_dir()?;
@@ -319,12 +320,7 @@ async fn traced_turn(
     let (mut conversation, named) = prepare_conversation(host, request, &config_dir).await?;
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
 
-    // Some "models" are not models: a pipe (a function of the user's), an ACP agent, or a coding
-    // agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
-    if let Some(pipe) = crate::chat::functions::find_pipe(&config_dir, &request.model) {
-        return answer_with_pipe(host, request, &config_dir, conversation, &mut cancel, &pipe)
-            .await;
-    }
+    // Some "models" are not models: an ACP agent, or a coding agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
         let cancelled = crate::chat::external_turn::run(
             host,
@@ -468,7 +464,7 @@ fn turn_scope(
 }
 
 /// The conversation with the user's message in it, saved before the answer starts: what the
-/// user's filters made of the message, the partial answer a restart left (kept when continuing),
+/// user's message hooks made of the message, the partial answer a restart left (kept when continuing),
 /// and, for a new chat, its first message standing in as the title. Also whether it already had a
 /// title of its own.
 async fn prepare_conversation(
@@ -480,16 +476,17 @@ async fn prepare_conversation(
     let id = request.conversation_id.as_str();
     let mut conversation = open_conversation(&config_dir, request);
     conversation.model = Some(request.model.clone());
-    // Filters see the message first: they can rewrite it or refuse it.
+    // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
-    if !text.is_empty() && crate::chat::functions::has_filters(&config_dir) {
-        text = crate::chat::functions::apply(
-            &bench(host),
+    if !text.is_empty() && crate::chat::hooks::any_for(&config_dir, "before_send") {
+        let workdir = conversation.workdir.clone();
+        text = crate::chat::hooks::shape_text(
             &config_dir,
             id,
-            "inlet",
+            "before_send",
             &request.model,
             &text,
+            workdir.as_deref().map(std::path::Path::new),
         )
         .await
         .map_err(|reason| ChatError::Invalid(format!("Not sent. {reason}")))?;

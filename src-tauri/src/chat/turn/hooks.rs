@@ -5,6 +5,11 @@
 //!   printed is the reason the model is told. Any other code lets the call go ahead.
 //! - `after_tool` runs after a tool call; what it prints is added to the result the model reads.
 //! - `turn_end` runs when a reply finishes (to notify, format code, run tests…).
+//! - `before_send` sees the user's message before it is sent and `after_answer` the finished
+//!   answer before it is kept (what Functions' filters did, R8.3): what the hook prints replaces
+//!   the text, nothing keeps it, and exit code 2 or `{"block": "why"}` refuses it. A hook that
+//!   fails is skipped unless the user chose to stop on failure (a privacy hook that breaks should
+//!   not let the text through).
 //!
 //! A hook gets the event as JSON on its standard input, and `CORTEX_EVENT`, `CORTEX_TOOL` and
 //! `CORTEX_CONVERSATION` in its environment. The input also carries Claude Code's names for the same
@@ -21,7 +26,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::AsyncWriteExt;
 
-pub const EVENTS: &[&str] = &["before_tool", "after_tool", "turn_end"];
+pub const EVENTS: &[&str] = &[
+    "before_tool",
+    "after_tool",
+    "turn_end",
+    "before_send",
+    "after_answer",
+];
 const TIMEOUT_SECS: u64 = 60;
 /// Characters of a hook's output kept.
 const MAX_OUTPUT: usize = 4_000;
@@ -40,6 +51,10 @@ pub struct Hook {
     /// The plugin a hook came with; importing the plugin again replaces its hooks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// For `before_send` and `after_answer`: when the hook fails, refuse the text rather than
+    /// skip the hook. Off by default, as filters were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_on_failure: bool,
 }
 
 fn enabled() -> bool {
@@ -246,6 +261,96 @@ pub(in crate::chat::turn) async fn turn_end(
     }
 }
 
+/// What a message or answer hook decided about a text.
+#[derive(Debug, PartialEq)]
+pub(in crate::chat::turn) enum Verdict {
+    Keep,
+    Replace(String),
+    Block(String),
+}
+
+/// A message or answer hook's output when it exited with 0: nothing keeps the text,
+/// `{"block": ...}` refuses it, `{"text": ...}` or plain text replaces it.
+pub(in crate::chat::turn) fn verdict(output: &str) -> Verdict {
+    let out = output.trim();
+    if out.is_empty() {
+        return Verdict::Keep;
+    }
+    if out.starts_with('{') {
+        if let Ok(v) = serde_json::from_str::<Value>(out) {
+            if let Some(reason) = v.get("block").and_then(Value::as_str) {
+                return Verdict::Block(reason.to_string());
+            }
+            if let Some(text) = v.get("text").and_then(Value::as_str) {
+                return Verdict::Replace(text.to_string());
+            }
+        }
+    }
+    Verdict::Replace(output.trim_end().to_string())
+}
+
+/// Whether any enabled hook runs at `event`: a turn skips the work around them when none does.
+pub(in crate::chat::turn) fn any_for(config_dir: &Path, event: &str) -> bool {
+    load(config_dir)
+        .iter()
+        .any(|h| h.enabled && h.event == event)
+}
+
+/// Why a message or answer hook refused a text, in words for the user.
+#[derive(Debug, PartialEq)]
+pub(in crate::chat::turn) struct Refused(pub(in crate::chat::turn) String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Passes a text through the enabled hooks of `event` (`before_send` or `after_answer`), each on
+/// what the one before left. `Err` is why a hook refused it.
+pub(in crate::chat::turn) async fn shape_text(
+    config_dir: &Path,
+    conversation_id: &str,
+    event: &str,
+    model: &str,
+    text: &str,
+    workdir: Option<&Path>,
+) -> Result<String, Refused> {
+    let mut text = text.to_string();
+    for hook in load(config_dir)
+        .iter()
+        .filter(|h| h.enabled && h.event == event)
+    {
+        let input = json!({ "event": event, "conversationId": conversation_id, "text": text, "model": model, "workdir": workdir, "session_id": conversation_id, "cwd": workdir });
+        let ran = run_command(&hook.command, &input, workdir).await;
+        match ran.code {
+            Some(0) => match verdict(&ran.output) {
+                Verdict::Keep => {}
+                Verdict::Replace(t) => text = t,
+                Verdict::Block(reason) => return Err(Refused(reason)),
+            },
+            Some(2) => {
+                return Err(Refused(if ran.output.is_empty() {
+                    "A hook refused it.".to_string()
+                } else {
+                    ran.output
+                }))
+            }
+            code => {
+                log::warn!("a {event} hook failed ({code:?}): {}", ran.output);
+                if hook.stop_on_failure {
+                    return Err(Refused(format!(
+                        "The hook `{}` failed: {}",
+                        crate::support::text::clip(&hook.command, 80),
+                        ran.output
+                    )));
+                }
+            }
+        }
+    }
+    Ok(text)
+}
+
 /// A Claude Code tool matcher (`Write|Edit`, `Bash`, `*`) as Cortex tool names.
 pub(in crate::chat::turn) fn claude_matcher(matcher: &str) -> String {
     let mut out: Vec<&str> = Vec::new();
@@ -314,6 +419,7 @@ pub(in crate::chat) fn from_claude(
                     command: command.replace("${CLAUDE_PLUGIN_ROOT}", &root),
                     enabled: false,
                     source: Some(source.to_string()),
+                    stop_on_failure: false,
                 });
             }
         }
@@ -370,7 +476,8 @@ mod tests {
                 matcher: "bash__run, run_code".into(),
                 command: "/data/plugins/kit/scripts/guard.sh".into(),
                 enabled: false,
-                source: Some("kit".into())
+                source: Some("kit".into()),
+                stop_on_failure: false
             }
         );
         assert!(hooks
@@ -386,6 +493,7 @@ mod tests {
                 command: "mine".into(),
                 enabled: true,
                 source: None,
+                stop_on_failure: false,
             }],
         )
         .unwrap();
@@ -419,12 +527,12 @@ mod tests {
             &dir,
             &[
                 // Blocks deleting commands, says why.
-                Hook { event: "before_tool".into(), matcher: "run_code".into(), command: r#"grep -q 'rm -rf' && { echo "No recursive deletes here."; exit 2; } || exit 0"#.into(), enabled: true, source: None },
+                Hook { event: "before_tool".into(), matcher: "run_code".into(), command: r#"grep -q 'rm -rf' && { echo "No recursive deletes here."; exit 2; } || exit 0"#.into(), enabled: true, source: None, stop_on_failure: false },
                 // A broken hook does not block.
-                Hook { event: "before_tool".into(), matcher: String::new(), command: "exit 1".into(), enabled: true, source: None },
-                Hook { event: "after_tool".into(), matcher: String::new(), command: "echo \"checked $CORTEX_TOOL\"".into(), enabled: true, source: None },
-                Hook { event: "after_tool".into(), matcher: String::new(), command: "echo off".into(), enabled: false, source: None },
-                Hook { event: "turn_end".into(), matcher: String::new(), command: format!("cat >> '{}'", log.display()), enabled: true, source: None },
+                Hook { event: "before_tool".into(), matcher: String::new(), command: "exit 1".into(), enabled: true, source: None, stop_on_failure: false },
+                Hook { event: "after_tool".into(), matcher: String::new(), command: "echo \"checked $CORTEX_TOOL\"".into(), enabled: true, source: None, stop_on_failure: false },
+                Hook { event: "after_tool".into(), matcher: String::new(), command: "echo off".into(), enabled: false, source: None, stop_on_failure: false },
+                Hook { event: "turn_end".into(), matcher: String::new(), command: format!("cat >> '{}'", log.display()), enabled: true, source: None, stop_on_failure: false },
             ],
         )
         .unwrap();
@@ -462,10 +570,137 @@ mod tests {
                 matcher: String::new(),
                 command: "x".into(),
                 enabled: true,
-                source: None
+                source: None,
+                stop_on_failure: false,
             }]
         )
         .is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hook_output_becomes_a_verdict() {
+        assert_eq!(verdict("  \n"), Verdict::Keep);
+        assert_eq!(
+            verdict("Hello [email]"),
+            Verdict::Replace("Hello [email]".into())
+        );
+        assert_eq!(
+            verdict(r#"{"block": "No customer numbers here."}"#),
+            Verdict::Block("No customer numbers here.".into())
+        );
+        assert_eq!(
+            verdict(r#"{"text": "new"}"#),
+            Verdict::Replace("new".into())
+        );
+        // JSON without those keys is just text.
+        assert_eq!(
+            verdict(r#"{"a": 1}"#),
+            Verdict::Replace(r#"{"a": 1}"#.into())
+        );
+    }
+
+    fn text_hook(event: &str, command: &str, stop_on_failure: bool) -> Hook {
+        Hook {
+            event: event.into(),
+            matcher: String::new(),
+            command: command.into(),
+            enabled: true,
+            source: None,
+            stop_on_failure,
+        }
+    }
+
+    /// The plan's check for R8.3: a hook does what a Function filter did. It redacts a message
+    /// before it is sent, refuses one, rewrites an answer, and a broken one is skipped unless the
+    /// user chose to stop.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_hook_does_what_a_filter_did() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        // Takes e-mail addresses out, as a filter did: the text is in the event JSON on stdin.
+        let text = r#"sed -n 's/.*"text":"\([^"]*\)".*/\1/p'"#;
+        let redact = format!("{text} | sed 's/[^ ]*@[^ ]*/[email]/g'");
+        let refuse =
+            r#"grep -q 'CUST-' && { echo "No customer numbers here."; exit 2; } || exit 0"#;
+        save(
+            dir,
+            &[
+                text_hook("before_send", &redact, false),
+                text_hook("before_send", refuse, false),
+                text_hook("before_send", "exit 1", false),
+                text_hook("after_answer", r#"echo '{"text": "Rewritten."}'"#, false),
+            ],
+        )
+        .unwrap();
+        assert!(any_for(dir, "before_send") && !any_for(dir, "turn_end"));
+        assert_eq!(
+            shape_text(
+                dir,
+                "c1",
+                "before_send",
+                "m",
+                "write to ana@example.com",
+                None
+            )
+            .await,
+            Ok("write to [email]".to_string()),
+            "redacted, and the broken hook was skipped"
+        );
+        assert_eq!(
+            shape_text(dir, "c1", "before_send", "m", "CUST-42", None).await,
+            Err(Refused("No customer numbers here.".to_string()))
+        );
+        assert_eq!(
+            shape_text(dir, "c1", "after_answer", "m", "Hi.", None).await,
+            Ok("Rewritten.".to_string())
+        );
+        // The hooks chain: each sees what the one before left.
+        save(
+            dir,
+            &[
+                text_hook("after_answer", "echo first", false),
+                text_hook("after_answer", &format!("{text} | sed 's/$/!/'"), false),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            shape_text(dir, "c1", "after_answer", "m", "a", None).await,
+            Ok("first!".to_string())
+        );
+        // A refusal by JSON.
+        save(
+            dir,
+            &[text_hook(
+                "before_send",
+                r#"echo '{"block": "Not today."}'"#,
+                false,
+            )],
+        )
+        .unwrap();
+        assert_eq!(
+            shape_text(dir, "c1", "before_send", "m", "hi", None).await,
+            Err(Refused("Not today.".to_string()))
+        );
+        // A broken hook the user marked "stop" refuses the text, naming the hook.
+        save(dir, &[text_hook("before_send", "exit 1", true)]).unwrap();
+        let err = shape_text(dir, "c1", "before_send", "m", "hi", None)
+            .await
+            .unwrap_err();
+        assert!(err.0.contains("exit 1"), "{err}");
+        // Turned off, it does nothing.
+        save(
+            dir,
+            &[Hook {
+                enabled: false,
+                ..text_hook("before_send", "exit 2", true)
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            shape_text(dir, "c1", "before_send", "m", "hi", None).await,
+            Ok("hi".to_string())
+        );
     }
 }

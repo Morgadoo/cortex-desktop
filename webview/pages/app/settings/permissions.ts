@@ -5,7 +5,7 @@ import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
-import { customToolsCard, functionsCard, hooksCard } from './tools';
+import { hooksCard, scriptToolsCard } from './tools';
 import { row } from './row';
 import { agentNeedsLocalModel } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
@@ -438,8 +438,7 @@ export const permissionCards = {
   'agent-workbench': workbenchCard,
   'agent-needs-local-model': agentNeedsRow,
   vault: vaultCard,
-  'your-tools': customToolsCard,
-  functions: functionsCard,
+  'your-tools': scriptToolsCard,
   hooks: hooksCard,
 } satisfies Cards;
 

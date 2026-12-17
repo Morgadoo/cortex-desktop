@@ -131,10 +131,9 @@ pub(in crate::chat::turn) fn available(
 }
 
 /// Tools that are not registry connectors but run behind the registry's gate: the user's own
-/// tools, computer use, OpenAPI tool servers, and `feeds_read`.
+/// script tools, computer use, OpenAPI tool servers, and `feeds_read`.
 fn is_external(connector_id: &str) -> bool {
-    connector_id == crate::chat::custom_tools::CONNECTOR
-        || connector_id == crate::chat::tasks::feeds::CONNECTOR
+    connector_id == crate::chat::tasks::feeds::CONNECTOR
         || connector_id == crate::chat::script_tools::CONNECTOR
         || connector_id == crate::chat::computer::CONNECTOR
         || connector_id.starts_with(crate::chat::openapi::PREFIX)
@@ -184,7 +183,6 @@ async fn execute_external(
     let definition = external_definition(tool, &input);
     let config_dir = host.config_dir().ok();
     let screens = host.chat_state().part::<crate::chat::computer::Screens>();
-    let bench = host.chat_state().part::<crate::chat::workbench::Bench>();
     // The registry takes the connector's errors as text; the work inside is typed.
     let run = |input: Value| async move {
         let result: Result<String, ChatError> = async move {
@@ -207,18 +205,7 @@ async fn execute_external(
             if connector_id == crate::chat::tasks::feeds::CONNECTOR {
                 return crate::chat::tasks::feeds::run(&config_dir, &input).await;
             }
-            if connector_id == crate::chat::custom_tools::CONNECTOR {
-                crate::chat::custom_tools::run(
-                    &bench,
-                    &config_dir,
-                    conversation_id,
-                    &tool.tool_name,
-                    &input,
-                )
-                .await
-            } else {
-                crate::chat::openapi::call(&config_dir, tool, &input).await
-            }
+            crate::chat::openapi::call(&config_dir, tool, &input).await
         }
         .await;
         result.map_err(String::from)

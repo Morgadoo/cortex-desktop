@@ -277,7 +277,7 @@ pub async fn chat_export_diagnostics(app: AppHandle) -> Result<bool, String> {
             "libraries": crate::chat::libraries::list(&dir).len(),
             "agents": crate::chat::agents::load(&dir).len(),
             "tasks": crate::chat::tasks::load(&dir).len(),
-            "customTools": crate::chat::custom_tools::list(&dir).len(),
+            "scriptTools": crate::chat::script_tools::list(&dir).len(),
         },
         "features": {
             "semanticSearch": crate::chat::embeddings::ready(&crate::chat::embeddings::load(&dir)),

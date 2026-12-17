@@ -365,9 +365,7 @@ pub(super) async fn classification_route_on(
         return Ok(request);
     }
     let dir = host.config_dir()?;
-    if crate::chat::functions::find_pipe(&dir, &request.model).is_some()
-        || crate::chat::external_turn::External::find(&dir, &request.model).is_some()
-    {
+    if crate::chat::external_turn::External::find(&dir, &request.model).is_some() {
         return Ok(request);
     }
     let conversation = store::load_conversation(&dir, &request.conversation_id).ok();

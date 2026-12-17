@@ -659,15 +659,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Developer),
         Advanced,
         "Your tools",
-        "custom tools python javascript script",
-        Group,
-    ),
-    setting(
-        "functions",
-        Some(Developer),
-        Advanced,
-        "Functions",
-        "functions filters pipes inlet outlet redact block pii model from code",
+        "custom tools script javascript write own tool mcp",
         Group,
     ),
     setting(
@@ -675,7 +667,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Developer),
         Advanced,
         "Hooks",
-        "hooks before after tool call command script block turn end",
+        "hooks before after tool call command script block turn end message answer filter redact pii functions",
         Group,
     ),
     setting(

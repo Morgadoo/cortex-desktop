@@ -184,13 +184,7 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
         'div',
         { class: 'error-card notice' },
         icon('shield', 16),
-        h(
-          'div',
-          { class: 'grow' },
-          h('strong', {}, 'Not sent'),
-          h('div', {}, live.error.slice('Not sent. '.length)),
-          h('p', { class: 'hint' }, 'A filter under Settings → Developer → Functions stopped this message. Change it and send again.')
-        )
+        h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), h('div', {}, live.error.slice('Not sent. '.length)), h('p', { class: 'hint' }, 'A hook under Settings → Developer → Hooks stopped this message. Change it and send again.'))
       ),
     ];
   }

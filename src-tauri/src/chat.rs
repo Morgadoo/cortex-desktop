@@ -43,9 +43,9 @@ pub use grounding::{
 use grounding::{favicon, preview};
 pub mod toolkit;
 pub use toolkit::{
-    canvas, canvas_edits, code, computer, custom_tools, document_export, gallery, machines,
-    office_import, openapi, outputs, presentation, project_folder, proposals, sandbox,
-    script_tools, sheets, terminal, webpage, workbench,
+    canvas, canvas_edits, code, computer, document_export, gallery, machines, office_import,
+    openapi, outputs, presentation, project_folder, proposals, sandbox, script_tools, sheets,
+    terminal, webpage, workbench,
 };
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
@@ -66,8 +66,8 @@ pub mod turn;
 use turn::deferred;
 use turn::scope;
 pub use turn::{
-    builtins, context, engine, external_turn, functions, headless_host, hooks, host, prompt,
-    subagents, task_slots, tools,
+    builtins, context, engine, external_turn, headless_host, hooks, host, prompt, subagents,
+    task_slots, tools,
 };
 mod state;
 pub use state::ChatState;
