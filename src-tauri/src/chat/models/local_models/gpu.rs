@@ -378,9 +378,12 @@ impl GpuMemory {
             let Plan::Load { placement, evict } = decided else {
                 return Err(ChatError::Invalid(BUSY.into()));
             };
-            log::info!(
-                "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
-            );
+            // A search model asks at every search: said when it changes, not each time.
+            if !(processor && before.is_some()) {
+                log::info!(
+                    "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
+                );
+            }
             let gone: Vec<(Owner, Unload)> = evict
                 .iter()
                 .filter_map(|o| t.holders.remove(o).map(|h| (*o, h.unload)))
