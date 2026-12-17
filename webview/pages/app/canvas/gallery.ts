@@ -65,7 +65,7 @@ import { fromTemplate, TEMPLATES, type TemplateId } from './templates';
 
 let describedBy = 0;
 
-/** A type's name in the interface language, for an option that also holds a count. */
+/** A name in the interface language, for an option that also holds a count or a group's label. */
 const typeName = (label: string) => translate(label) ?? label;
 
 /** Told when the row made an artifact here (a template, an imported file), to open it. */
@@ -353,7 +353,8 @@ export class GalleryPage {
       agents.length
         ? h(
             'optgroup',
-            { label: 'Agent runs' },
+            // A label is an attribute, which the page's translation does not reach.
+            { label: typeName('Agent runs') },
             h('option', { value: 'agents' }, 'All agent runs'),
             agents.map((a) => h('option', { value: a.value }, a.name))
           )
