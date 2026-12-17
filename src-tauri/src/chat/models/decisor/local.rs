@@ -22,6 +22,7 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 
 use super::{prompt_body, Guess, Question, State, PREAMBLE};
+use crate::chat::error::ChatError;
 
 /// The prefill the option number follows; `=` is followed by a digit, unlike `: `.
 const PREFILL: &str = "answer=";
@@ -85,7 +86,7 @@ pub(crate) struct LocalTier {
 }
 
 impl LocalTier {
-    pub fn new(source: Arc<dyn LocalSource>) -> Self {
+    pub(crate) fn new(source: Arc<dyn LocalSource>) -> Self {
         LocalTier {
             source,
             ids: Mutex::new(HashMap::new()),
@@ -94,7 +95,7 @@ impl LocalTier {
 
     /// The model's answer, or `None` when there is no server, it fails, or its read is not
     /// reliable. Why is logged at debug level: falling through is normal.
-    pub async fn guess(&self, state: &State, question: &Question) -> Option<Guess> {
+    pub(crate) async fn guess(&self, state: &State, question: &Question) -> Option<Guess> {
         let endpoint = self.source.endpoint().await?;
         match self.read(&endpoint, state, question).await {
             Ok(guess) => Some(guess),
@@ -110,8 +111,8 @@ impl LocalTier {
         endpoint: &LocalEndpoint,
         state: &State,
         question: &Question,
-    ) -> Result<Guess, String> {
-        let client = crate::support::http::client(TIMEOUT)?;
+    ) -> Result<Guess, ChatError> {
+        let client = crate::support::http::client(TIMEOUT).map_err(ChatError::internal)?;
         let root = root_url(&endpoint.base_url);
         let ids = self
             .option_ids(&client, endpoint, &root, question.options.len())
@@ -144,7 +145,7 @@ impl LocalTier {
         endpoint: &LocalEndpoint,
         root: &str,
         n: usize,
-    ) -> Result<Vec<u32>, String> {
+    ) -> Result<Vec<u32>, ChatError> {
         let key = (root.to_string(), endpoint.model.clone(), n);
         if let Some((at, ids)) = self.ids.lock().ok().and_then(|c| c.get(&key).cloned()) {
             if at.elapsed() < IDS_MAX_AGE {
@@ -158,7 +159,11 @@ impl LocalTier {
             let tokens = tokenize(client, endpoint, &url, &format!("{PREFILL}{i}")).await?;
             match tokens.split_last() {
                 Some((last, head)) if head == prefix.as_slice() => ids.push(*last),
-                _ => return Err(format!("option {i} is not a single token on this model")),
+                _ => {
+                    return Err(unreliable(format!(
+                        "option {i} is not a single token on this model"
+                    )))
+                }
             }
         }
         if let Ok(mut cache) = self.ids.lock() {
@@ -179,16 +184,16 @@ async fn send(
     endpoint: &LocalEndpoint,
     url: &str,
     body: &Value,
-) -> Result<Value, String> {
+) -> Result<Value, ChatError> {
     let mut request = client.post(url).json(body);
     if let Some(key) = endpoint.key.as_deref().filter(|k| !k.is_empty()) {
         request = request.bearer_auth(key);
     }
-    let response = request.send().await.map_err(|e| e.to_string())?;
+    let response = request.send().await.map_err(ChatError::internal)?;
     if !response.status().is_success() {
-        return Err(format!("{url} answered {}", response.status()));
+        return Err(unreliable(format!("{url} answered {}", response.status())));
     }
-    response.json().await.map_err(|e| e.to_string())
+    response.json().await.map_err(ChatError::internal)
 }
 
 async fn tokenize(
@@ -196,18 +201,18 @@ async fn tokenize(
     endpoint: &LocalEndpoint,
     url: &str,
     text: &str,
-) -> Result<Vec<u32>, String> {
+) -> Result<Vec<u32>, ChatError> {
     let body = json!({ "content": text, "add_special": false, "parse_special": false });
     let reply = send(client, endpoint, url, &body).await?;
     reply["tokens"]
         .as_array()
-        .ok_or("no tokens in the tokenizer's reply")?
+        .ok_or_else(|| unreliable("no tokens in the tokenizer's reply"))?
         .iter()
         .map(|t| {
             t.as_u64()
                 .or_else(|| t["id"].as_u64())
                 .and_then(|id| u32::try_from(id).ok())
-                .ok_or_else(|| "a token without an id".to_string())
+                .ok_or_else(|| unreliable("a token without an id"))
         })
         .collect()
 }
@@ -244,7 +249,7 @@ pub(crate) fn grammar(n: usize) -> String {
 /// The options' probabilities from the first token's alternatives, matched by token id and
 /// renormalised over the options. An option not listed counts as 0. Refused when the server
 /// lists no ids or the options hold less than `MIN_OPTION_MASS`.
-pub(crate) fn read_options(reply: &Value, ids: &[u32]) -> Result<Vec<f64>, String> {
+pub(crate) fn read_options(reply: &Value, ids: &[u32]) -> Result<Vec<f64>, ChatError> {
     let first = &reply["choices"][0]["logprobs"]["content"][0];
     let mut by_id: HashMap<u64, f64> = HashMap::new();
     let listed = first["top_logprobs"]
@@ -258,7 +263,9 @@ pub(crate) fn read_options(reply: &Value, ids: &[u32]) -> Result<Vec<f64>, Strin
         }
     }
     if by_id.is_empty() {
-        return Err("the server lists no token ids with its probabilities".into());
+        return Err(unreliable(
+            "the server lists no token ids with its probabilities",
+        ));
     }
     let raw: Vec<f64> = ids
         .iter()
@@ -266,10 +273,15 @@ pub(crate) fn read_options(reply: &Value, ids: &[u32]) -> Result<Vec<f64>, Strin
         .collect();
     let mass: f64 = raw.iter().sum();
     if mass < MIN_OPTION_MASS {
-        return Err(format!(
+        return Err(unreliable(format!(
             "the options hold only {:.0}% of the probability",
             mass * 100.0
-        ));
+        )));
     }
     Ok(raw.iter().map(|p| p / mass).collect())
+}
+
+/// Why a read is refused: not a fault, the tier just has no trustworthy answer.
+fn unreliable(why: impl Into<String>) -> ChatError {
+    ChatError::Invalid(why.into())
 }

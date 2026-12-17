@@ -13,6 +13,8 @@ use rig_core::completion::CompletionRequest;
 use rig_core::operation::Completion;
 use rig_core::DynModel;
 
+use crate::chat::error::ChatError;
+
 use super::{normalise, prompt_body, Guess, Question, State, PREAMBLE};
 
 /// The one cloud model the Decisor uses.
@@ -29,17 +31,17 @@ pub(crate) fn model_reference(vendor: &str) -> String {
 /// A model that answers a prompt with text.
 #[async_trait]
 pub(crate) trait CloudModel: Send + Sync {
-    async fn ask(&self, prompt: String) -> Result<String, String>;
+    async fn ask(&self, prompt: String) -> Result<String, ChatError>;
 }
 
 #[async_trait]
 impl CloudModel for DynModel<Completion> {
-    async fn ask(&self, prompt: String) -> Result<String, String> {
+    async fn ask(&self, prompt: String) -> Result<String, ChatError> {
         let request = CompletionRequest::new(Message::user(prompt)).max_tokens(MAX_TOKENS);
         self.call(request)
             .await
             .map(|r| r.text())
-            .map_err(|e| e.to_string())
+            .map_err(ChatError::internal)
     }
 }
 

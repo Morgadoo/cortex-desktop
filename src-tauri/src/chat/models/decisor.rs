@@ -34,7 +34,7 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub fn text(text: impl Into<String>) -> Self {
+    pub(crate) fn text(text: impl Into<String>) -> Self {
         State {
             text: text.into(),
             images: 0,
@@ -55,7 +55,7 @@ pub(crate) enum Tier {
 
 impl Tier {
     /// The tier's name in calibration keys.
-    pub fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Tier::Heuristic => "heuristic",
             Tier::Local => "local",
@@ -65,7 +65,7 @@ impl Tier {
     }
 
     /// Whether the tier's numbers come from a model, and so are calibrated.
-    pub fn is_model(self) -> bool {
+    pub(crate) fn is_model(self) -> bool {
         matches!(self, Tier::Local | Tier::Cloud)
     }
 }
@@ -151,16 +151,16 @@ impl Decision {
         decision
     }
 
-    pub fn chosen_name(&self) -> &str {
+    pub(crate) fn chosen_name(&self) -> &str {
         &self.options[self.chosen]
     }
 
-    pub fn top(&self) -> f64 {
+    pub(crate) fn top(&self) -> f64 {
         self.probabilities[self.chosen]
     }
 
     /// `{option: probability}`.
-    pub fn by_option(&self) -> BTreeMap<String, f64> {
+    pub(crate) fn by_option(&self) -> BTreeMap<String, f64> {
         self.options
             .iter()
             .cloned()
@@ -240,31 +240,31 @@ pub(crate) struct Decisor {
 }
 
 impl Decisor {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Decisor::default()
     }
 
     /// Adds the local tier, on whatever server `source` names when asked.
-    pub fn with_local(mut self, source: Arc<dyn local::LocalSource>) -> Self {
+    pub(crate) fn with_local(mut self, source: Arc<dyn local::LocalSource>) -> Self {
         self.local = Some(local::LocalTier::new(source));
         self
     }
 
     /// Adds the cloud tier. Only a model from a provider the user set up, and only when the
     /// state may leave the computer: that is the caller's call (R5.8).
-    pub fn with_cloud(mut self, model: Arc<dyn cloud::CloudModel>) -> Self {
+    pub(crate) fn with_cloud(mut self, model: Arc<dyn cloud::CloudModel>) -> Self {
         self.cloud = Some(model);
         self
     }
 
     /// Reads the calibration from, and records every decision to, the log under `config_dir`.
-    pub fn recording_to(mut self, config_dir: impl Into<PathBuf>) -> Self {
+    pub(crate) fn recording_to(mut self, config_dir: impl Into<PathBuf>) -> Self {
         self.store = Some(config_dir.into());
         self
     }
 
     /// One answer per question, in order.
-    pub async fn decide(&self, state: &State, questions: &[Question]) -> Vec<Decision> {
+    pub(crate) async fn decide(&self, state: &State, questions: &[Question]) -> Vec<Decision> {
         let calibration = self
             .store
             .as_deref()
@@ -282,7 +282,7 @@ impl Decisor {
     }
 
     /// The typed form of [`Decisor::decide`] for one question.
-    pub async fn ask<C: Choice>(&self, state: &State) -> Answer<C> {
+    pub(crate) async fn ask<C: Choice>(&self, state: &State) -> Answer<C> {
         let decision = self
             .decide(state, &[C::question()])
             .await

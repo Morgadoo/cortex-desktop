@@ -30,4 +30,4 @@
 
 ## 6. Checks
 
-- [ ] 6.1 No new user-facing strings (nothing to translate); run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate decisor-core --strict`; all pass
+- [x] 6.1 No new user-facing strings (nothing to translate); run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate decisor-core --strict`; all pass

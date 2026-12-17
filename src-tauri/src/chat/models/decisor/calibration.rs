@@ -79,7 +79,7 @@ fn bias_key(tier: Tier, question: &str) -> String {
 
 impl Calibration {
     /// The corrected probabilities of a model tier's answer to `question`.
-    pub fn apply(&self, tier: Tier, question: &Question, raw: &[f64]) -> Vec<f64> {
+    pub(crate) fn apply(&self, tier: Tier, question: &Question, raw: &[f64]) -> Vec<f64> {
         let t = self.temperature(tier, raw.len());
         let biases = self.biases.get(&bias_key(tier, &question.id));
         let bias: Vec<f64> = question
@@ -98,7 +98,7 @@ impl Calibration {
     }
 
     /// Whether a confident answer with top probability `top` may act without asking.
-    pub fn may_act(&self, question: &str, top: f64) -> bool {
+    pub(crate) fn may_act(&self, question: &str, top: f64) -> bool {
         match self.automation.get(question) {
             None => true,
             Some(Automation::At(threshold)) => top >= *threshold,

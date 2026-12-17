@@ -159,7 +159,7 @@ impl FakeCloud {
 
 #[async_trait]
 impl CloudModel for FakeCloud {
-    async fn ask(&self, prompt: String) -> Result<String, String> {
+    async fn ask(&self, prompt: String) -> Result<String, crate::chat::error::ChatError> {
         assert!(
             prompt.contains("JSON object"),
             "the cloud is asked for JSON"
