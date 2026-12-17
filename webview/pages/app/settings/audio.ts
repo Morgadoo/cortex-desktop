@@ -158,7 +158,7 @@ async function audioForm() {
       s.stt.engine === 'openai' || s.stt.engine === 'elevenlabs'
         ? field(
             'Model',
-            text(s.stt.model, s.stt.engine === 'elevenlabs' ? 'scribe_v1' : 'whisper-1  ·  gpt-4o-mini-transcribe  ·  whisper-large-v3-turbo', (v) => (s.stt.model = v))
+            text(s.stt.model, s.stt.engine === 'elevenlabs' ? 'scribe_v1' : 'gpt-transcribe  ·  whisper-large-v3-turbo', (v) => (s.stt.model = v))
           )
         : null,
       s.stt.engine !== 'off' && s.stt.engine !== 'provider'
