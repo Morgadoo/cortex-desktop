@@ -21,10 +21,10 @@
 
 ## 4. In the app
 
-- [ ] 4.1 On :99 with a fresh home and Haiku 5.5: a file deletion asks in Full auto; a Decisor-raised ask shows its sentence; screenshots
+- [x] 4.1 On :99 with a fresh home and Haiku 5.5: a file deletion asks in Full auto; a Decisor-raised ask shows its sentence; screenshots
 
 ## 5. Review and checks
 
 - [x] 5.1 Security review of the diff (caching, the confirmed flag, mode shortcuts, always-allowed); write the findings under "Revisão de segurança" in design.md and fix what it finds
 - [x] 5.2 track.md and the plan row R5.9 in progress
-- [ ] 5.3 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate decisor-approval-risk --strict`; all pass
+- [x] 5.3 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate decisor-approval-risk --strict`; all pass
