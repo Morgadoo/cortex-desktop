@@ -241,26 +241,18 @@ fn podman_list_is_read() {
     assert_eq!(found[0].state, MachineState::Running);
     assert_eq!(found[0].image, "localhost/cortex-desktop:0744e949165e");
     assert!(found[1].network);
-    assert!(matches!(found[1].state, MachineState::Error { .. }));
+    assert_eq!(found[1].state, MachineState::Stopped);
     assert_eq!(parse_list("").unwrap(), []);
     assert!(parse_list("not json").is_err());
 }
 
 #[test]
-fn how_a_container_ended_sets_its_state() {
-    assert_eq!(state_of("exited", 0), MachineState::Stopped);
-    assert_eq!(state_of("exited", 143), MachineState::Stopped);
-    assert_eq!(state_of("created", 0), MachineState::Stopped);
-    assert_eq!(
-        state_of("exited", 1),
-        MachineState::Error {
-            message: "The machine stopped by itself (exit code 1).".into()
-        }
-    );
-    assert!(matches!(
-        state_of("removing", 0),
-        MachineState::Error { .. }
-    ));
+fn podman_states_map_to_the_page() {
+    assert_eq!(state_of("running"), MachineState::Running);
+    assert_eq!(state_of("created"), MachineState::Stopped);
+    // `podman stop` leaves the image's screen with exit code 139: still a stop, not an error.
+    assert_eq!(state_of("exited"), MachineState::Stopped);
+    assert!(matches!(state_of("removing"), MachineState::Error { .. }));
 }
 
 #[tokio::test]

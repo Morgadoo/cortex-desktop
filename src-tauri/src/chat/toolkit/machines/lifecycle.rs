@@ -121,16 +121,14 @@ pub(crate) struct Found {
     pub image: String,
 }
 
-/// Podman's container state, and how a stopped one exited, as the page's state.
-fn state_of(state: &str, exit_code: i64) -> MachineState {
+/// Podman's container state as the page's state. How a container exited does not say whether
+/// it crashed: the image's screen ends with 139 when `podman stop` stops it (measured on the
+/// R6.2 image), so every exit reads as stopped; telling a crash apart is the live screen's
+/// (R6.5) job.
+fn state_of(state: &str) -> MachineState {
     match state {
         "running" | "paused" => MachineState::Running,
-        "created" | "configured" | "stopped" => MachineState::Stopped,
-        // 0 is a clean end; 137 and 143 are the signals `podman stop` sends.
-        "exited" if matches!(exit_code, 0 | 137 | 143) => MachineState::Stopped,
-        "exited" => MachineState::Error {
-            message: format!("The machine stopped by itself (exit code {exit_code})."),
-        },
+        "created" | "configured" | "exited" | "stopped" => MachineState::Stopped,
         other => MachineState::Error {
             message: format!("Podman says the machine is {other}."),
         },
@@ -152,10 +150,7 @@ pub(crate) fn parse_list(json: &str) -> Result<Vec<Found>, ChatError> {
                 id: row["Id"].as_str()?.to_string(),
                 name: row["Names"][0].as_str().unwrap_or_default().to_string(),
                 agent: label(AGENT_LABEL)?,
-                state: state_of(
-                    row["State"].as_str().unwrap_or_default(),
-                    row["ExitCode"].as_i64().unwrap_or_default(),
-                ),
+                state: state_of(row["State"].as_str().unwrap_or_default()),
                 network: label(NETWORK_LABEL).as_deref() == Some("on"),
                 image: label(IMAGE_LABEL).unwrap_or_default(),
             })

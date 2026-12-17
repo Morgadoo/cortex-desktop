@@ -145,7 +145,7 @@ impl Runner for Fake {
                 let c = find(&mut containers, &last)
                     .ok_or(ChatError::Internal("no such container".into()))?;
                 c.state = "exited";
-                c.exit = 143;
+                c.exit = 139;
                 Ok(last)
             }
             "rm" => {
