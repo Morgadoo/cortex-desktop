@@ -280,10 +280,15 @@ pub(in crate::chat::models) async fn connect(
     // to a built-in model), else candle. A server that fails to start is an error, not hidden.
     let (port, key) = match super::runtime::obtain(&root).await {
         Ok(binary) => {
-            let served = super::LOCAL_MODELS
-                .sidecar
-                .ensure(&binary, &model_dir(&root, id)?, id)
-                .await?;
+            let served = serve(
+                super::gpu(),
+                &super::LOCAL_MODELS.sidecar,
+                || super::LOCAL_MODELS.sidecar.shutdown(),
+                &binary,
+                &model_dir(&root, id)?,
+                id,
+            )
+            .await?;
             (served.port, Some(served.key))
         }
         Err(e) => {
@@ -297,4 +302,33 @@ pub(in crate::chat::models) async fn connect(
         ..Default::default()
     };
     crate::chat::providers::connect(&format!("llamacpp/{id}"), &settings, key)
+}
+
+/// The chat model's server, through the graphics card's manager (R5.5): the models it would not
+/// fit beside are unloaded first, and when the card has no room it runs on the processor.
+pub(super) async fn serve(
+    gpu: &super::gpu::GpuMemory,
+    sidecar: &super::sidecar::Sidecar,
+    unload: impl Fn() + Send + Sync + 'static,
+    binary: &Path,
+    dir: &Path,
+    id: &str,
+) -> Result<super::sidecar::Endpoint, ChatError> {
+    let projector_mb = std::fs::metadata(dir.join("mmproj.gguf")).map_or(0, |m| m.len() >> 20);
+    let size_mb = entry(id).map_or(0, |e| e.size_mb);
+    let request = super::gpu::Request::new(
+        super::gpu::Owner::Chat,
+        id,
+        super::gpu::chat_estimate_mb(size_mb, projector_mb),
+        unload,
+    )
+    // The turn that connected takes its pin within milliseconds; this only covers the gap.
+    .reserved_for(std::time::Duration::from_secs(30));
+    let loaded = gpu
+        .load(request, |placement| {
+            sidecar.ensure(binary, dir, id, placement)
+        })
+        .await?;
+    log::info!("built-in model {id} runs on {:?}", loaded.placement);
+    Ok(loaded.value)
 }

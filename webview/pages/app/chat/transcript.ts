@@ -517,6 +517,15 @@ export function segmentParts(parts: Part[]): Segment[] {
   return out;
 }
 
+/**
+ * Sentences the backend writes in English, listed so the string catalog carries them and the window shows them
+ * translated (a Rust test in `local_models/gpu/tests.rs` checks the wording matches).
+ */
+export const BACKEND_NOTICES = [
+  'The graphics card has no room for this model now, so it runs on the processor and answers more slowly.',
+  'Another chat is still answering with a different model on this computer. Try again when it finishes.',
+] as const;
+
 /** One part shown on its own. A text part is drawn whole; the live turn draws its text block by block. */
 export function renderStandalone(part: Part, live: boolean, conversationId: string): HTMLElement {
   if (part.kind === 'text') return h('div', { class: 'markdown' }, markdown(part.text));

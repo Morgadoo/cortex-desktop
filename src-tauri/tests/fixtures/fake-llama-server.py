@@ -2,7 +2,9 @@
 """A stand-in for llama.cpp's llama-server, for the sidecar's tests.
 
 Takes the same --host and --port, reads the key from LLAMA_API_KEY, answers GET /health,
-wants the key on /v1/*, and exits with status 3 on POST /crash. It writes its arguments and
+wants the key on /v1/*, and exits with status 3 on POST /crash. With a file named `oom` beside
+its --model, it fails to start as llama.cpp does when the graphics card is full, unless it was
+told to stay off the card (--device none). It writes its arguments and
 the LLAMA_* variables it was given to record.jsonl next to its --model (one JSON object per
 start), so each test reads its own.
 """
@@ -24,6 +26,12 @@ if model:
     with open(os.path.join(os.path.dirname(model), "record.jsonl"), "a", encoding="utf-8") as f:
         env = {k: v for k, v in os.environ.items() if k.startswith("LLAMA_")}
         f.write(json.dumps({"pid": os.getpid(), "args": sys.argv[1:], "env": env}) + "\n")
+
+
+if model and os.path.exists(os.path.join(os.path.dirname(model), "oom")) and arg("--device") != "none":
+    print("ggml_vulkan: Device memory allocation of size 3221225472 failed.", file=sys.stderr)
+    print("ggml_vulkan: vk::Device::allocateMemory: ErrorOutOfDeviceMemory", file=sys.stderr)
+    sys.exit(1)
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -240,7 +240,9 @@ pub(crate) async fn download(
 pub(crate) fn remove(root: &Path, id: &str) -> Result<(), ChatError> {
     unload(id);
     // A running server holds the file open (on Windows the folder could not be deleted).
-    super::LOCAL_MODELS.sidecar.stop_model(id);
+    if super::LOCAL_MODELS.sidecar.stop_model(id) {
+        super::gpu().release(super::gpu::Owner::Chat);
+    }
     match std::fs::remove_dir_all(model_dir(root, id)?) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

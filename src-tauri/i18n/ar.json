@@ -3395,5 +3395,7 @@
  "What this project decided. Every chat in the project follows the decisions in force.": "ما قرره هذا المشروع. كل محادثات المشروع تتبع القرارات النافذة.",
  "Withdraw": "سحب",
  "Withdraw this decision?": "سحب هذا القرار؟",
- "Withdrawn": "مسحوب"
+ "Withdrawn": "مسحوب",
+ "Another chat is still answering with a different model on this computer. Try again when it finishes.": "لا تزال محادثة أخرى تجيب باستخدام نموذج مختلف على هذا الحاسوب. حاول مرة أخرى عندما تنتهي.",
+ "The graphics card has no room for this model now, so it runs on the processor and answers more slowly.": "لا تتوفر في بطاقة الرسومات مساحة لهذا النموذج الآن، لذا يعمل على المعالج ويجيب بشكل أبطأ."
 }

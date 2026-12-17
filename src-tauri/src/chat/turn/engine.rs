@@ -405,9 +405,6 @@ async fn traced_turn(
     let filter = privacy::load(&config_dir).enabled
         && providers::split_reference(&request.model)
             .is_some_and(|(vendor, _)| privacy::is_cloud(vendor));
-    // Checked before every step, not only the first: tool results can fill the window within one
-    // turn. A failed summary is not retried in the same turn, so it costs one call at most.
-    let compaction_failed = false;
     let max_steps = request.max_steps.unwrap_or(MAX_STEPS).max(1);
 
     let mut steps = TurnSteps {
@@ -415,11 +412,14 @@ async fn traced_turn(
         request,
         cancel,
         conversation,
+        gpu: crate::chat::local_models::turn_hold(model.id()),
         model,
         model_ref,
         fallback,
         redactions: privacy::Redactions::default(),
-        compaction_failed,
+        // Checked before every step: tool results can fill the window within one turn. A
+        // failed summary is not retried in the same turn, so it costs one call at most.
+        compaction_failed: false,
         system,
         offered,
         defer,
