@@ -50,7 +50,9 @@ pub(crate) fn chat_restore_version(
 
 /// The user's eval suites and their cases: the user owns them; no tool writes them.
 #[tauri::command]
-pub(crate) fn chat_eval_suites(app: AppHandle) -> Result<Vec<crate::chat::evals::SuiteView>, String> {
+pub(crate) fn chat_eval_suites(
+    app: AppHandle,
+) -> Result<Vec<crate::chat::evals::SuiteView>, String> {
     Ok(crate::chat::evals::suite_views(&config_dir(&app)?))
 }
 
@@ -93,7 +95,9 @@ pub(crate) fn chat_set_artifact_critical(
 }
 
 #[tauri::command]
-pub(crate) fn chat_knowledge_pages(app: AppHandle) -> Result<Vec<crate::chat::knowledge::Page>, String> {
+pub(crate) fn chat_knowledge_pages(
+    app: AppHandle,
+) -> Result<Vec<crate::chat::knowledge::Page>, String> {
     Ok(crate::chat::knowledge::load(&config_dir(&app)?))
 }
 
@@ -222,13 +226,20 @@ pub(crate) fn chat_get_instructions(app: AppHandle) -> Result<Instructions, Stri
 }
 
 #[tauri::command]
-pub(crate) fn chat_save_instructions(app: AppHandle, instructions: Instructions) -> Result<(), String> {
+pub(crate) fn chat_save_instructions(
+    app: AppHandle,
+    instructions: Instructions,
+) -> Result<(), String> {
     store::save_instructions(&config_dir(&app)?, &instructions).map_err(String::from)
 }
 
 /// Every version's answer at a branch point, to compare them.
 #[tauri::command]
-pub(crate) fn chat_version_texts(app: AppHandle, id: String, from: usize) -> Result<Vec<String>, String> {
+pub(crate) fn chat_version_texts(
+    app: AppHandle,
+    id: String,
+    from: usize,
+) -> Result<Vec<String>, String> {
     store::version_texts(&store::load_conversation(&config_dir(&app)?, &id)?, from)
         .map_err(String::from)
 }
@@ -481,7 +492,11 @@ pub(crate) async fn chat_skill_add_files(
 
 /// A skill's supporting file, as text.
 #[tauri::command]
-pub(crate) fn chat_skill_read_file(app: AppHandle, name: String, path: String) -> Result<String, String> {
+pub(crate) fn chat_skill_read_file(
+    app: AppHandle,
+    name: String,
+    path: String,
+) -> Result<String, String> {
     crate::chat::skills::read_file(&config_dir(&app)?, &name, &path).map_err(String::from)
 }
 
