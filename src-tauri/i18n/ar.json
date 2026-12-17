@@ -2319,7 +2319,6 @@
  "reset start over connectors tools configuration danger": "إعادة ضبط البدء من جديد موصلات أدوات إعداد خطر",
  "running a command": "جارٍ تشغيل أمر",
  "running this code": "جارٍ تشغيل هذا الكود",
- "screen mouse keyboard screenshot click": "شاشة فأرة لوحة مفاتيح لقطة شاشة نقر",
  "searchAll": "searchAll",
  "secrets tokens api keys passwords agents environment variables keychain": "أسرار رموز مفاتيح API كلمات مرور وكلاء متغيرات البيئة سلسلة المفاتيح",
  "sending a web request": "إرسال طلب ويب",
