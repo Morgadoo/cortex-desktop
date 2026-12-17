@@ -7,6 +7,10 @@ When an agent has a machine, the app SHALL offer it the `computer` tool aimed at
 - **WHEN** an agent with a running machine takes a screenshot and clicks
 - **THEN** both run as `podman exec` on that machine's container and nothing is captured from or sent to the person's screen
 
+#### Scenario: An agent whose tool list predates its machine
+- **WHEN** an agent with a machine has a tool list that does not name `computer`
+- **THEN** it is still offered `computer` aimed at its machine
+
 #### Scenario: The machine is not running
 - **WHEN** an agent with a stopped machine calls `computer`
 - **THEN** nothing runs, the result says in one sentence that the machine is not running and tells the model to offer to start it, and the person's screen is not used
@@ -27,7 +31,7 @@ An action inside the agent's own machine SHALL run without an approval card in e
 - **THEN** the click runs without a card
 
 #### Scenario: Submitting a form
-- **WHEN** the action's intent is "submit the form" or "buy the ticket"
+- **WHEN** the action's intent is "submit the form" or "buy the ticket", or the action is marked irreversible whatever the language of its intent
 - **THEN** it asks in every mode, and a scheduled run refuses it
 
 #### Scenario: Plan mode
