@@ -296,6 +296,7 @@ impl Runner<'_> {
                     self.id,
                     self.scope,
                     self.reads.as_ref(),
+                    &self.screen_target(),
                 )
                 .await
             }
@@ -303,9 +304,14 @@ impl Runner<'_> {
                 let mode = agents::mode_for(self.agent, name, self.request.approval);
                 // Auto: what Ask mode would confirm gets a quick check against the request.
                 let mut checked = false;
+                // Inside the agent's machine, what Ask would not confirm needs no check either.
+                let effects = match tool.connector_id.as_deref() {
+                    Some(crate::chat::computer::CONNECTOR) => self.screen_target().effects(),
+                    _ => cortex_kernel::approval::Effects::Host,
+                };
                 if mode == ApprovalMode::Auto
                     && tools::risk_here(Some(self.config_dir), tool, &arguments).is_none()
-                    && tools::needs_approval(tool, &arguments, ApprovalMode::Ask)
+                    && tools::needs_approval_in(tool, &arguments, ApprovalMode::Ask, effects)
                 {
                     if let Some(reason) = self.auto_check(name, &arguments).await {
                         if self.host.approve(tool, &arguments, Some(&reason)).await
@@ -325,6 +331,7 @@ impl Runner<'_> {
                     self.id,
                     self.scope,
                     self.reads.as_ref(),
+                    &self.screen_target(),
                 )
                 .await
             }
@@ -334,6 +341,14 @@ impl Runner<'_> {
 }
 
 impl Runner<'_> {
+    /// Whose screen `computer` reaches in this turn: the agent's machine when it has one, and
+    /// then never the person's screen.
+    fn screen_target(&self) -> crate::chat::computer::Target {
+        crate::chat::computer::Target::of_agent(
+            self.agent.map(|a| (a.id.as_str(), a.machine.is_some())),
+        )
+    }
+
     /// Background commands in the session's folder; starting one asks like any shell command.
     pub(super) async fn terminal(&self, name: &str, arguments: &Value) -> tools::Outcome {
         let fail = |text: &str| tools::Outcome::err(text);

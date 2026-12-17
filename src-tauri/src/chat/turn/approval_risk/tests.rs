@@ -209,6 +209,7 @@ async fn run(
         &SessionScope::global(),
         None,
         false,
+        &crate::chat::computer::Target::Host,
     )
     .await
 }

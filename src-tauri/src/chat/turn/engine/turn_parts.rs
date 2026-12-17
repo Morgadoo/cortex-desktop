@@ -319,7 +319,11 @@ pub(super) fn tools_for_turn(
     if !conversation.temporary {
         offered.push(crate::chat::proposals::definition());
     }
-    if state.computer().enabled {
+    // An agent with a machine uses its machine's screen (R6.4), whether or not computer use on
+    // the person's screen is on; everyone else gets the person's screen only when it is on.
+    if agent.is_some_and(|a| a.machine.is_some()) {
+        offered.push(crate::chat::machines::screen::definition());
+    } else if state.computer().enabled {
         offered.push(crate::chat::computer::definition());
     }
     if conversation.project_id.is_some() {
