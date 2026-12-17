@@ -6,6 +6,7 @@ import { clear, h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { toast } from '../../ui/overlay';
 import { state } from '../../core/state';
+import { showAdvanced } from '../../core/prefs';
 import { button, card, switchInput } from '../../ui/ui';
 import { call, invoke } from '../../core/call';
 
@@ -16,20 +17,69 @@ interface TelegramSettings {
   pairedNames: string[];
   pairingCode: string | null;
   allowChanges: boolean;
+  /** Send approval cards to the paired accounts (R6.21). */
+  approvals: boolean;
+  /** Let irreversible calls be approved from the phone too. */
+  approveIrreversible: boolean;
   botName?: string | null;
   hasToken: boolean;
+}
+
+type TelegramPatch = Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; approvals: boolean; approveIrreversible: boolean; openPairing: boolean; unpair: number }>;
+
+/**
+ * Advanced: approve or refuse an agent's request from the phone (R6.21). Off by default; irreversible
+ * calls stay in the app unless the second switch, with its warning, is on.
+ */
+function approvalRows(s: TelegramSettings, update: (patch: TelegramPatch) => void): HTMLElement[] {
+  const rows = [
+    h(
+      'div',
+      { class: 'setting-row' },
+      h(
+        'div',
+        {},
+        h('strong', {}, 'Ask for approval through the messenger'),
+        h(
+          'small',
+          { class: 'muted' },
+          'When an agent waits for your approval, your bot sends you a message with Approve and Refuse. It names the agent, the task and the tool, never what the tool would receive; for confidential chats and with Private on, only the agent.'
+        )
+      ),
+      switchInput(s.approvals, (v) => update({ approvals: v }))
+    ),
+  ];
+  if (s.approvals) {
+    rows.push(
+      h(
+        'div',
+        { class: 'setting-row' },
+        h(
+          'div',
+          {},
+          h('strong', {}, 'Allow irreversible actions from the messenger'),
+          h('small', { class: 'muted' }, 'Off: deleting, sending, paying and submitting are approved in the app only.'),
+          s.approveIrreversible ? h('small', { class: 'warn-text', role: 'alert' }, 'Anyone holding your unlocked phone could approve an action that cannot be undone.') : null
+        ),
+        switchInput(s.approveIrreversible, (v) => update({ approveIrreversible: v }))
+      )
+    );
+  }
+  return rows;
 }
 
 /** Talk to your assistant or an agent from Telegram on your phone, through a bot of your own. */
 export async function telegramCard(): Promise<HTMLElement> {
   const body = h('div', {});
   let s = await invoke<TelegramSettings>('chat_telegram');
-  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: number }>) => {
+  const update = async (patch: TelegramPatch) => {
     try {
       s = await call<TelegramSettings>('chat_save_telegram', {
         enabled: patch.enabled ?? s.enabled,
         agentId: patch.agentId !== undefined ? patch.agentId : s.agentId,
         allowChanges: patch.allowChanges ?? s.allowChanges,
+        approvals: patch.approvals ?? s.approvals,
+        approveIrreversible: patch.approveIrreversible ?? s.approveIrreversible,
         openPairing: patch.openPairing ?? false,
         unpair: patch.unpair ?? null,
       });
@@ -99,6 +149,7 @@ export async function telegramCard(): Promise<HTMLElement> {
             s.pairingCode
               ? h('p', {}, 'Send this to your bot from your phone: ', h('code', { class: 'pair-code' }, `/pair ${s.pairingCode}`))
               : button({ variant: 'secondary', icon: 'plus', label: 'Pair my phone', onClick: () => void update({ openPairing: true }) }),
+            ...(showAdvanced.get() ? approvalRows(s, (patch) => void update(patch)) : []),
           ]
         : null
     );

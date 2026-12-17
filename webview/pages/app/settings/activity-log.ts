@@ -53,6 +53,9 @@ interface Entry {
   detail: string;
   millis: number;
   decider?: 'user' | 'timeout';
+  /** Where an approval was decided (R6.21), and which messenger chat decided it. */
+  channel?: 'app' | 'telegram';
+  by?: string;
   model?: { model: string; provider: string; local: boolean; profile?: string; reason?: string; decision?: string };
   messages?: number;
   bytes?: number;
@@ -241,6 +244,7 @@ function entryRow(e: Entry): HTMLElement {
         { class: 'muted small activity-meta' },
         h('span', {}, new Date(e.at).toLocaleString()),
         chat ? h('span', { class: 'no-translate' }, chat) : null,
+        e.channel === 'telegram' ? h('span', { title: e.by ?? '' }, 'From Telegram') : null,
         e.agent ? h('span', { class: 'no-translate' }, e.agent) : null,
         h('span', { class: 'no-translate' }, `#${e.seq}`)
       )
