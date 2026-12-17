@@ -7,6 +7,7 @@ export const CONNECTOR_LABELS: Record<string, string> = {
   browser: 'Web',
   email: 'Email',
   tool_results: 'Saved output',
+  computer: 'Screen',
 };
 
 export const CONNECTOR_ICONS: Record<string, string> = {
@@ -15,6 +16,7 @@ export const CONNECTOR_ICONS: Record<string, string> = {
   sandbox: 'terminal',
   terminal: 'terminal',
   browser: 'globe',
+  computer: 'monitor',
 };
 
 /** Past-tense labels for the built-in tools, as a timeline reads them. */
@@ -47,6 +49,35 @@ const ACTIONS: Record<string, string> = {
   search_library: 'Searched your libraries',
   search_project: 'Searched the project',
   feeds_read: 'Read feeds',
+  computer: 'Used the screen',
+  computer__computer: 'Used the screen',
+  run_code: 'Ran code',
+  run_script: 'Ran a script',
+  browser_view: 'Looked at a page',
+  browser_act: 'Used a page',
+  generate_image: 'Made an image',
+  generate_video: 'Made a video',
+  make_animation: 'Made an animation',
+  read_document: 'Read a document',
+  search_chats: 'Searched chats',
+  read_chat: 'Read a chat',
+  propose_decision: 'Proposed a decision',
+  notify: 'Sent a notification',
+  calendar_events: 'Read the calendar',
+  find_contact: 'Looked up a contact',
+  memory_search: 'Searched memory',
+  query_traces: 'Read run traces',
+  get_run: 'Read a run',
+  usage_stats: 'Read usage',
+  failure_summary: 'Summarized failures',
+  context_status: 'Checked the context',
+  read_tool_output: 'Read saved output',
+  unload_tools: 'Put tools away',
+  create_tool: 'Made a tool',
+  promote_tool: 'Kept a tool',
+  retire_tool: 'Retired a tool',
+  propose_change: 'Proposed a change',
+  request_capability: 'Asked for a capability',
 };
 
 const BUILTIN_ICONS: Record<string, string> = {
@@ -76,17 +107,28 @@ const BUILTIN_ICONS: Record<string, string> = {
   browser_view: 'globe',
   browser_act: 'globe',
   feeds_read: 'globe',
-};
-
-/** What an approval card asks to allow. */
-export const REQUESTS: Record<string, string> = {
-  filesystem__fs_write: 'writing a file',
-  filesystem__fs_edit: 'editing a file',
-  bash__run: 'running a command',
-  sandbox__run_code: 'running this code',
-  terminal__start: 'starting a background command',
-  browser__fetch: 'sending a web request',
-  browser__navigate: 'opening a page',
+  computer: 'monitor',
+  run_script: 'terminal',
+  read_document: 'file',
+  search_chats: 'chat',
+  read_chat: 'chat',
+  propose_decision: 'check',
+  notify: 'info',
+  calendar_events: 'calendar',
+  find_contact: 'user',
+  memory_search: 'book',
+  query_traces: 'list',
+  get_run: 'list',
+  usage_stats: 'list',
+  failure_summary: 'list',
+  context_status: 'context',
+  read_tool_output: 'file',
+  unload_tools: 'tool',
+  create_tool: 'tool',
+  promote_tool: 'tool',
+  retire_tool: 'tool',
+  propose_change: 'edit',
+  request_capability: 'key',
 };
 
 export function humanize(name: string): string {
