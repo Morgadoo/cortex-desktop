@@ -661,9 +661,8 @@ fn system_prompt(
         },
         offered,
     );
-    // A built-in model on candle runs on this computer's processor: it gets a short brief and no
-    // tools, so it starts answering in seconds rather than reading thousands of tokens of tool
-    // manuals. On llama-server it has a 32K window and tool calls, so it gets what others get.
+    // A built-in model on candle (processor only) gets a short brief and no tools, to answer in
+    // seconds; on llama-server it has a 32K window and tool calls, so it gets what others get.
     if request.model.starts_with("local/") && !crate::chat::local_models::on_llama_server() {
         offered.clear();
         prompt.replace_all(

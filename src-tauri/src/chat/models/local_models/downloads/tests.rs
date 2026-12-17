@@ -63,6 +63,10 @@ fn served(ranges: bool) -> Served {
     }
 }
 
+fn client() -> reqwest::Client {
+    crate::support::http::client(std::time::Duration::from_secs(10)).unwrap()
+}
+
 fn sha(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
@@ -74,7 +78,7 @@ async fn a_file_with_the_right_checksum_is_kept() {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("model.gguf");
     let mut counted = 0;
-    let client = reqwest::Client::new();
+    let client = client();
     fetch_verified(
         &client,
         &url,
@@ -97,7 +101,7 @@ async fn a_bad_checksum_is_refused_and_nothing_is_left() {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("model.gguf");
     let wrong = sha(b"something else");
-    let client = reqwest::Client::new();
+    let client = client();
     let err = fetch_verified(&client, &url, &dest, Some(&wrong), |_| {}, || false)
         .await
         .unwrap_err();
@@ -118,7 +122,7 @@ async fn a_cut_download_resumes_where_it_stopped() {
     // An earlier attempt stopped after 70 000 bytes.
     std::fs::write(part_of(&dest), &s.body[..70_000]).unwrap();
     let mut counted = 0;
-    let client = reqwest::Client::new();
+    let client = client();
     fetch_verified(
         &client,
         &url,
@@ -144,7 +148,7 @@ async fn a_server_without_ranges_sends_it_all_again() {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("model.gguf");
     std::fs::write(part_of(&dest), b"stale bytes from somewhere").unwrap();
-    let client = reqwest::Client::new();
+    let client = client();
     fetch_verified(&client, &url, &dest, Some(&sha(&s.body)), |_| {}, || false)
         .await
         .unwrap();
@@ -158,7 +162,7 @@ async fn a_part_as_long_as_the_file_starts_over() {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("model.gguf");
     std::fs::write(part_of(&dest), vec![0u8; s.body.len()]).unwrap();
-    let client = reqwest::Client::new();
+    let client = client();
     fetch_verified(&client, &url, &dest, Some(&sha(&s.body)), |_| {}, || false)
         .await
         .unwrap();
@@ -172,7 +176,7 @@ async fn cancelling_keeps_the_part_for_next_time() {
     let url = serve(s.clone()).await;
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("model.gguf");
-    let client = reqwest::Client::new();
+    let client = client();
     let err = fetch_verified(&client, &url, &dest, None, |_| {}, || true)
         .await
         .unwrap_err();

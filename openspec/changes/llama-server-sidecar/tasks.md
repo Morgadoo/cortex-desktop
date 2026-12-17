@@ -22,5 +22,5 @@
 
 ## 5. Checks
 
-- [ ] 5.1 In the running app on :99 (fresh HOME, private D-Bus, Secret Service mock): download Qwen 2.5 0.5B into the test home, Privado on, a local chat answers and a tool call works; no `llama-server` left after quitting; screenshots; delete the downloads
+- [x] 5.1 In the running app on :99 (fresh HOME, private D-Bus, Secret Service mock): download Qwen 2.5 0.5B into the test home, Privado on, a local chat answers and a tool call works; no `llama-server` left after quitting; screenshots; delete the downloads
 - [ ] 5.2 The checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate llama-server-sidecar --strict`

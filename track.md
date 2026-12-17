@@ -24,7 +24,8 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 1. ⏭️ Seguimentos da R3: o cartão de aprovação do chat ainda não diz que o chat leu conteúdo não confiável (desde a R3.12 responde também à porta de conteúdo não confiável); passos da checklist que precisam de resposta em streaming, `multitask` e `adapt` por correr com modelo; o selo de modo ainda aparece no Chat (03 n.º 13); botão "enviar saída ao agente" para processos que o utilizador arranca; passos comuns de "parar o trabalho da tarefa" ainda duplicados entre arquivar e limpar; o quadro conta as alterações da última execução (edições à mão só aparecem depois da próxima).
 2. ✅ Artefactos de teste dos agentes apagados da galeria do dono, com o acordo dele (6, 2026-12-16).
 3. ⏭️ Seguimentos da R4: a citação `[notebook: …]` da pesquisa ainda não é clicável; `read_chat` com intervalo de mensagens e caixa de pesquisa na página do projeto ficaram fora; a jornada `projects` não cobre acrescentar uma decisão (perfil sem chaveiro não escreve no cofre).
-4. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
+4. ⏭️ Seguimentos da R5.2 (`llama-server-sidecar`): passo do pipeline de release que mete o `llama-server` fixado nos pacotes deb, rpm, macOS e Windows (até lá descarregam-no no primeiro uso); job object no Windows para não deixar o servidor órfão se a app for morta; os modelos por defeito da R5.1 entram no catálogo na R5.4.
+5. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 
 ## Feito
 

@@ -99,6 +99,10 @@ The sidecar runs no command a model or a user chooses: the binary is either the 
 - `runtime` tests: the release URL is the pinned GitHub one for each pinned platform and nothing else; the Flatpak manifest matches the pins; unpacking a tar.gz with a path outside the folder is refused; lookup order.
 - The app on :99 with a real `llama-server` and Qwen 2.5 0.5B: a local chat answers and a tool call works.
 
+### D8. R5.1's provisional defaults (follow-up, not in this change)
+
+R5.1 (merged while this change was in progress) fixed provisional defaults per profile (`local_models::provisional_default`: Qwen3.5-4B, Qwen3.5-9B, Gemma 4 26B-A4B) and made `pick_local` prefer an installed model that matches them. None of them is in `CATALOG`, since candle could not load them. With this change a `local/<id>` model runs on `llama-server`, so these families can run once they are in the catalogue. Adding them is left to **R5.4 `hardware-profile-catalog`**, which owns the catalogue and its per-hardware tiers, because it needs: their GGUF files and SHA-256 pins (2.5–16 GB, which cannot be downloaded and checked here), the `mmproj` for Equilibrado, and a guard so that candle is not offered as the fallback for architectures it cannot load (a `needs_llama_server` flag on the entry). The download path (`download` → `fetch_verified`, the runtime fetched with the first chat model) and the run path (`connect` → `Sidecar::ensure`) need no change for them.
+
 ## Risks / Trade-offs
 
 - [The prebuilt build needs `libssl.so.3`, `libgomp.so.1` and `libvulkan.so.1`] → present on the GNOME runtime and current distributions; when missing, the start fails with the loader's message, logged and shown, and the chat falls back to candle on the next try only if the binary is absent; a broken binary is reported, not hidden.

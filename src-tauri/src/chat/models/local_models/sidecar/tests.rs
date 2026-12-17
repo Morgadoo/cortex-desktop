@@ -53,9 +53,12 @@ fn alive(pid: u32) -> bool {
     unsafe { libc::kill(pid as i32, 0) == 0 }
 }
 
+fn client() -> reqwest::Client {
+    crate::support::http::client(Duration::from_secs(10)).unwrap()
+}
+
 async fn status_with(endpoint: &Endpoint, key: Option<&str>, path: &str) -> u16 {
-    let mut request =
-        reqwest::Client::new().get(format!("http://127.0.0.1:{}{path}", endpoint.port));
+    let mut request = client().get(format!("http://127.0.0.1:{}{path}", endpoint.port));
     if let Some(key) = key {
         request = request.bearer_auth(key);
     }
@@ -172,7 +175,7 @@ async fn after_a_crash_it_comes_back_with_a_new_port_and_key() {
     let sidecar = quick();
     let first = sidecar.ensure(&binary, &model, "a").await.unwrap();
     let pid = sidecar.pid().unwrap();
-    let _ = reqwest::Client::new()
+    let _ = client()
         .post(format!("http://127.0.0.1:{}/crash", first.port))
         .send()
         .await;
