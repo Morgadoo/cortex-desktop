@@ -7,7 +7,7 @@ Defines the built-in local runtime for chat: the `llama-server` process the app 
 ## Requirements
 
 ### Requirement: Built-in chat models run on a managed llama-server
-When a built-in chat model (`local/<id>`) is used and the `llama-server` binary is available, the app SHALL start `llama-server` with that model, wait until its health check answers, and send the model's requests to it. Only one model SHALL run at a time: using another model SHALL stop the running server and start one with the new model. When the binary cannot be found or obtained, the app SHALL use the candle runtime as before.
+When a built-in chat model (`local/<id>`) is used and the `llama-server` binary is available, the app SHALL start `llama-server` with that model, wait until its health check answers, and send the model's requests to it. Only one model SHALL run at a time: using another model SHALL stop the running server and start one with the new model. When the binary cannot be had, a build with `local-models` SHALL use candle; one without SHALL stop the turn with the reason.
 
 #### Scenario: First message to a built-in model
 - **WHEN** the user sends a message to `local/qwen2.5-0.5b` and no server is running
@@ -18,8 +18,12 @@ When a built-in chat model (`local/<id>`) is used and the `llama-server` binary 
 - **THEN** the first server is stopped and a new one runs `qwen2.5-1.5b`
 
 #### Scenario: No binary and no network
-- **WHEN** the binary is not bundled, not downloaded, and the download fails
+- **WHEN** the binary is not bundled, not downloaded, the download fails, and the build has `local-models`
 - **THEN** the message is answered by the candle runtime and the failure is logged
+
+#### Scenario: No binary in the default build
+- **WHEN** the binary cannot be had, `qwen2.5-0.5b` is downloaded, and the build has no `local-models`
+- **THEN** the model is not in the chat list, and a turn that names it stops saying it runs only on llama.cpp's server, with the reason
 
 ### Requirement: Only the app can reach the server
 The server SHALL listen on 127.0.0.1 only, on a free port chosen at each start, and SHALL require an API key generated at random for each start. The key SHALL be passed to the process in its environment, not in its arguments. The process SHALL NOT inherit any `LLAMA_*` variable from the app's environment, and SHALL run without its web interface and in offline mode.
@@ -59,7 +63,7 @@ A built-in chat model running on `llama-server` SHALL be listed with tool suppor
 - **THEN** the model is offered the tools and its tool call runs through the usual approval
 
 #### Scenario: The candle fallback
-- **WHEN** a built-in chat model runs on candle
+- **WHEN** a built-in chat model runs on candle, in a build with `local-models`
 - **THEN** it keeps the short brief, no tools and its 8K window
 
 ### Requirement: The Flatpak includes the binary
@@ -90,3 +94,21 @@ A model download SHALL resume an interrupted file from where it stopped when the
 #### Scenario: A bad file
 - **WHEN** a downloaded weight file's SHA-256 differs from the catalogue's
 - **THEN** the file is deleted, the model is not marked installed, and the user sees that the file did not match
+
+### Requirement: Candle's chat engine is a build feature
+Candle's chat engine (model loading, generation, its request queue and its loopback endpoint) and the MiniLM embedder SHALL be compiled only when the build enables the Cargo feature `local-models`, which SHALL be off by default. The app SHALL build, pass its lints and pass its tests both with and without the feature, and the window SHALL learn whether the build has it from `window.cortexFeatures`.
+
+#### Scenario: The default build
+- **WHEN** the app is built without `local-models`
+- **THEN** `window.cortexFeatures` does not name `local-models`, and no candle endpoint is opened for chat
+
+#### Scenario: A build with the feature
+- **WHEN** the app is built with `--features local-models`
+- **THEN** `window.cortexFeatures` names `local-models`, and an older built-in model answers on candle where `llama-server` cannot be had
+
+### Requirement: Built-in speech-to-text is in every build
+Whisper, the "Built-in" speech-to-text engine of the composer's microphone and of dictation, SHALL be compiled into every build, with or without `local-models`, and its models SHALL be offered under Built-in models.
+
+#### Scenario: Dictation in the default build
+- **WHEN** the app is built without `local-models` and a Whisper model is downloaded
+- **THEN** dictation is offered with the Built-in engine, and recorded speech is transcribed on this computer

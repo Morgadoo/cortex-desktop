@@ -99,12 +99,69 @@ The first time an app version asks for text, the app SHALL ask the person to all
 - **THEN** the person is asked again
 
 ### Requirement: The app's classification applies to its model calls
-An app's model calls SHALL follow its own classification: a confidential or restricted app SHALL be answered only by a model on this computer, or get an error when there is none. An app that also asks for a Ligação SHALL be refused the model until advanced mode allows both together.
+An app's model calls SHALL follow its own classification: a confidential or restricted app SHALL be answered only by a model on this computer, or get an error when there is none. An app that also asks for a Ligação SHALL be refused the model unless the advanced setting "Apps may use the model and Ligações together" is on; the setting SHALL be off by default and SHALL warn before it is turned on, and with it on the app's classification SHALL still decide which model answers.
 
 #### Scenario: A confidential app
 - **WHEN** a confidential app asks for text and Rápido is a cloud model
 - **THEN** a model on this computer answers, or the app gets an error and nothing leaves the computer
 
 #### Scenario: Model and a Ligação
-- **WHEN** an app declares both `model` and a `connection:` capability
-- **THEN** its model calls are refused with a message that this needs advanced mode
+- **WHEN** an app declares both `model` and a `connection:` capability and the advanced setting is off
+- **THEN** its model calls are refused with a message that this needs the advanced setting
+
+#### Scenario: Model and a Ligação with the setting on
+- **WHEN** the advanced setting is on and an approved app that declares both asks for text
+- **THEN** the model answers, under the app's classification
+
+#### Scenario: Turning the setting on
+- **WHEN** the person turns the setting on
+- **THEN** the app first warns that text from a Ligação can carry instructions, and the setting changes only if the person confirms
+
+### Requirement: The bridge answers only frames it made
+The host bridge SHALL answer a message only when it comes from the window of a frame the app made for a mini app or a server's view and still shows, and when its origin is the opaque origin of a sandboxed frame; it SHALL know which app or server speaks from that frame, never from the message, and SHALL reply to that window only.
+
+#### Scenario: Another window
+- **WHEN** a message in the bridge's shape comes from a window the bridge did not register
+- **THEN** it is ignored and nothing is called
+
+#### Scenario: A frame with a real origin
+- **WHEN** a registered frame's message arrives with an origin other than `null`
+- **THEN** it is ignored
+
+#### Scenario: A frame taken off the page
+- **WHEN** a frame was removed and its window still sends a message
+- **THEN** it is ignored
+
+### Requirement: Mini apps may use the Ligações they declared
+A mini app that declares `connection:<server>` for an MCP server SHALL be able to call that server's tools with JSON-RPC `tools/call` through the host bridge. The host SHALL refuse a Ligação the app did not declare without asking, SHALL ask the person before the first call of each Ligação for the app's current version, and SHALL ask again for a new version. The iframe's `sandbox` attribute and the app's content security policy SHALL stay as they are.
+
+#### Scenario: Undeclared Ligação
+- **WHEN** an app that declared `connection:news` calls a tool of `calendar`
+- **THEN** it gets an error, the person is not asked and no server is called
+
+#### Scenario: Not yet allowed
+- **WHEN** an app calls a declared Ligação the person has not allowed for this version
+- **THEN** no tool runs until the person allows it, and refusing returns an error to the app
+
+#### Scenario: A new version
+- **WHEN** an allowed app is changed into a new version and calls the Ligação
+- **THEN** the person is asked again
+
+#### Scenario: Live data
+- **WHEN** an allowed app reads a feed through its Ligação and the feed changes
+- **THEN** the app shows the new items the next time it reads, without being rebuilt
+
+### Requirement: An app's calls pass the model's gate
+Every call a mini app makes to a Ligação SHALL pass the same approval rules, per-tool policy, untrusted-content gate and approval card as the model's calls, in the strictest approval mode, under the app's own scope. An app SHALL make at most 30 calls a minute and 300 an hour, with arguments of at most 16 KB. Every call of a confidential or restricted app SHALL ask the person.
+
+#### Scenario: A call that changes something
+- **WHEN** an allowed app calls a tool that is not read-only
+- **THEN** the person sees an approval card for that call, as for the model's
+
+#### Scenario: A confidential app
+- **WHEN** a confidential app calls a read-only tool of an allowed Ligação
+- **THEN** the person sees an approval card with the call's arguments before anything is sent
+
+#### Scenario: A call loop
+- **WHEN** an allowed app calls tools more than 30 times in a minute
+- **THEN** the further calls are refused until the minute passes

@@ -111,3 +111,20 @@ Para alterar uma decisão, basta indicar o número e a escolha, por exemplo "A3:
 | E1 | Condições de uso regular da API de preços da DGEG | DGEG |
 | E2 | Partilhar cópias de páginas de terceiros dentro de uma organização | Parecer jurídico |
 | E3 | Licença do OpenSCAD ("GPL-2.0 ou posterior" ou só 2.0) | Ler os cabeçalhos do código; posso fazê-lo eu |
+
+---
+
+## Registo de alterações e cumprimento (desde 17/12/2026)
+
+Uma auditoria de alinhamento, feita a 17/12/2026, encontrou decisões aceites que mudaram durante a implementação sem ficarem registadas aqui. Esta tabela regista cada uma e diz o que se faz a seguir.
+
+| # | O que foi decidido | O que aconteceu | A seguir |
+|---|---|---|---|
+| A2 | Trocar já o `tts-1` | A app deixou de escolher o `tts-1` por adivinhação, mas não ganhou um substituto | Pacote **R7.0** `tts-default-replace`, urgente: o `tts-1` acaba a 6/1/2027 |
+| B6 | Incluir o `llama-server` na app | Só o Flatpak o traz. Nas outras versões é descarregado no primeiro uso (R5.2) | Pacote **R5.12** `bundle-llama-server` |
+| C4 | Fazer um teste curto em PT-PT | O dono delegou a escolha a 17/12/2026. Faz-se por avaliação automática às cegas (juiz automático e contagem de marcas do Brasil), não por um humano | O resultado fica em `docs/modelos-locais-medicoes.md` |
+| C8 | Lista de domínios, vazia no início | A R6.3 fez um interruptor de rede, desligado por defeito. Ligado quer dizer internet aberta, a opção não recomendada | Pacote **R6.12** `machine-domain-allowlist`. Até lá, o interruptor avisa que dá internet aberta |
+| C10 | Snapshots só do disco | Ainda não existem e ficaram sem pacote | Pacote **R6.13** `machine-disk-snapshots` |
+| Cânone §3 | O Decisor local é o Laya | A R5.7 usa um modelo generativo com gramática | Pacote **R5.11** `decisor-laya` |
+| D1 | Revogar a chave e fechar os alertas | **Feito** a 17/12/2026: o dono revogou a chave e os alertas #1 e #2 foram fechados como revogados | — |
+| Lumo | Atribuição (pergunta legal) | O dono delegou a 17/12/2026. Fica tratada com um ficheiro NOTICE e os avisos legais da GPL-3.0 no "Acerca de". Não é um parecer jurídico | — |
