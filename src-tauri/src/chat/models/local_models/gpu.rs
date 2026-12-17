@@ -1,0 +1,523 @@
+//! The graphics card's memory, one owner at a time (report 05 §6.4, decision C5). Every part of
+//! the app that loads a local model (the chat model, embeddings, the reranker, the Decisor,
+//! voice) asks here first. Requests are taken one at a time; before a model goes on the card,
+//! the models it would not fit beside are unloaded, never one in use and never one of a higher
+//! rank; when the card has no room, the model runs on the processor and the person is told.
+//!
+//! ```ignore
+//! let gpu = crate::chat::local_models::gpu();
+//! let request = gpu::Request::new(gpu::Owner::Embedding, "harrier", 650, move || server.stop());
+//! let loaded = gpu.load(request, |placement| start_server(placement)).await?;
+//! let _busy = gpu.pin(gpu::Owner::Embedding); // while indexing: never unloaded meanwhile
+//! ```
+
+use crate::chat::error::ChatError;
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+/// Card memory left free beside the models: the low end of llama.cpp's `--fit-target` range, so
+/// the desktop and a model's growing buffers keep some room.
+const MARGIN_MB: u64 = 512;
+
+/// Shown in the conversation when a model runs on the processor because the card had no room.
+/// The window translates it: `BACKEND_NOTICES` in `webview/pages/app/chat/transcript.ts`.
+pub(crate) const NO_ROOM: &str = "The graphics card has no room for this model now, so it runs on the processor and answers more slowly.";
+
+/// The error when a chat asks for a different built-in model while another chat is answering.
+pub(crate) const BUSY: &str = "Another chat is still answering with a different model on this computer. Try again when it finishes.";
+
+/// Who puts a model on the card. Each has one slot: asking for another model replaces its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[allow(dead_code, reason = "R5.6, R5.7 and R7 load their models as these owners")]
+pub(crate) enum Owner {
+    /// The built-in chat model (`llama-server`, R5.2).
+    Chat,
+    /// Embeddings for search (R5.6).
+    Embedding,
+    /// The reranker for search (R5.6).
+    Reranker,
+    /// The Decisor's small model, Laya (R5.7).
+    Decisor,
+    /// Speech to text in voice mode (R7).
+    Speech,
+    /// The fast conversation model of voice mode (R7).
+    Voice,
+}
+
+impl Owner {
+    /// Who may unload whom: a model is unloaded only for one of the same rank or higher.
+    fn rank(self) -> u8 {
+        match self {
+            // Report 05 §6.4 runs them on the processor beside a chat model.
+            Owner::Embedding | Owner::Reranker => 0,
+            Owner::Decisor => 1,
+            Owner::Chat => 2,
+            // Voice mode takes the card; text answers meanwhile run on the processor (C5).
+            Owner::Speech | Owner::Voice => 3,
+        }
+    }
+}
+
+/// Where a model is loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Placement {
+    /// On the graphics card, as much of it as fits, when this computer has one.
+    Gpu,
+    /// On the processor only (`llama-server --device none`).
+    Cpu,
+}
+
+/// The card's memory, in MiB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Vram {
+    pub total_mb: u64,
+    pub free_mb: u64,
+}
+
+/// Reads the card's memory; `None` when this computer does not say (macOS, Intel cards).
+pub(crate) trait Probe: Send + Sync {
+    fn read(&self) -> Option<Vram>;
+}
+
+/// Stops an owner's model at once.
+pub(crate) type Unload = Arc<dyn Fn() + Send + Sync>;
+
+/// A model to load: whose, which, its estimated card memory, and how to unload it.
+pub(crate) struct Request {
+    pub owner: Owner,
+    pub model: String,
+    pub vram_mb: u64,
+    pub unload: Unload,
+}
+
+impl Request {
+    pub(crate) fn new(
+        owner: Owner,
+        model: &str,
+        vram_mb: u64,
+        unload: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        Request {
+            owner,
+            model: model.to_string(),
+            vram_mb,
+            unload: Arc::new(unload),
+        }
+    }
+}
+
+/// What the loader gave back, and where the model ended up.
+#[derive(Debug)]
+pub(crate) struct Loaded<T> {
+    pub value: T,
+    pub placement: Placement,
+}
+
+/// A model loaded through the manager.
+struct Holder {
+    model: String,
+    vram_mb: u64,
+    placement: Placement,
+    unload: Unload,
+    /// Load order: among models of one rank, the oldest goes first.
+    since: u64,
+    /// It went to the processor for lack of room, and no turn has said so yet.
+    notice: bool,
+}
+
+#[derive(Default)]
+struct Table {
+    holders: HashMap<Owner, Holder>,
+    pins: HashMap<Owner, usize>,
+    loads: u64,
+}
+
+impl Table {
+    fn pinned(&self, owner: Owner) -> bool {
+        self.pins.get(&owner).is_some_and(|n| *n > 0)
+    }
+}
+
+/// What to do with a request.
+#[derive(Debug, PartialEq)]
+enum Plan {
+    /// Unload these, then load there.
+    Load {
+        placement: Placement,
+        evict: Vec<Owner>,
+    },
+    /// The owner's own model is in use and another was asked for.
+    Busy,
+}
+
+/// The rule (design D3): keep the owner's model if it is already on the card; never touch a
+/// pinned one; share when it fits; else unload the movable models, lowest rank and oldest
+/// first, until it fits; else alone on the card if everything else may go; else the processor.
+fn plan(table: &Table, owner: Owner, model: &str, vram_mb: u64, card: Option<Vram>) -> Plan {
+    let own = table.holders.get(&owner);
+    let mut evict = Vec::new();
+    match own {
+        Some(h) if h.model == model && h.placement == Placement::Gpu => {
+            return Plan::Load {
+                placement: Placement::Gpu,
+                evict,
+            }
+        }
+        Some(h) if h.model != model => {
+            if table.pinned(owner) {
+                return Plan::Busy;
+            }
+            evict.push(owner);
+        }
+        _ => {}
+    }
+    // The owner's model being replaced gives its memory back.
+    let freed = own
+        .filter(|h| h.placement == Placement::Gpu)
+        .map_or(0, |h| h.vram_mb);
+    let mut others: Vec<(Owner, &Holder)> = table
+        .holders
+        .iter()
+        .filter(|(o, h)| **o != owner && h.placement == Placement::Gpu)
+        .map(|(o, h)| (*o, h))
+        .collect();
+    others.sort_by_key(|(o, h)| (o.rank(), h.since));
+    let movable = |o: Owner| !table.pinned(o) && o.rank() <= owner.rank();
+    let all_movable = others.iter().all(|(o, _)| movable(*o));
+    let alone = |mut evict: Vec<Owner>| {
+        evict.extend(others.iter().map(|(o, _)| *o));
+        Plan::Load {
+            placement: Placement::Gpu,
+            evict,
+        }
+    };
+    let processor = |evict| Plan::Load {
+        placement: Placement::Cpu,
+        evict,
+    };
+    // No reading: nothing shares the card.
+    let Some(card) = card else {
+        return if all_movable {
+            alone(evict)
+        } else {
+            processor(evict)
+        };
+    };
+    let need = vram_mb + MARGIN_MB;
+    let mut free = card.free_mb + freed;
+    let mut extra = Vec::new();
+    for (o, h) in others.iter().filter(|(o, _)| movable(*o)) {
+        if free >= need {
+            break;
+        }
+        free += h.vram_mb;
+        extra.push(*o);
+    }
+    if free >= need {
+        evict.extend(extra);
+        Plan::Load {
+            placement: Placement::Gpu,
+            evict,
+        }
+    } else if all_movable {
+        // Larger than the card: it runs partly on it (`--fit`), with the card to itself.
+        alone(evict)
+    } else {
+        processor(evict)
+    }
+}
+
+/// The manager. One per app, in `LocalModels`; the tests make their own with a fake probe.
+pub(crate) struct GpuMemory {
+    /// Held from the decision to the end of the load, so two loads never count the same free
+    /// memory.
+    order: tokio::sync::Mutex<()>,
+    table: Arc<Mutex<Table>>,
+    probe: Arc<dyn Probe>,
+}
+
+impl Default for GpuMemory {
+    fn default() -> Self {
+        GpuMemory::new(Arc::new(SystemProbe))
+    }
+}
+
+/// While it lives, the owner's model is not unloaded.
+pub(crate) struct Pin {
+    owner: Owner,
+    table: Arc<Mutex<Table>>,
+}
+
+impl Drop for Pin {
+    fn drop(&mut self) {
+        if let Ok(mut t) = self.table.lock() {
+            if let Some(n) = t.pins.get_mut(&self.owner) {
+                *n = n.saturating_sub(1);
+            }
+        }
+    }
+}
+
+/// What a chat turn keeps while it runs: the pin, and the notice to show once.
+pub(crate) struct Hold {
+    _pin: Pin,
+    pub notice: Option<&'static str>,
+}
+
+impl GpuMemory {
+    pub(crate) fn new(probe: Arc<dyn Probe>) -> Self {
+        GpuMemory {
+            order: tokio::sync::Mutex::new(()),
+            table: Arc::new(Mutex::new(Table::default())),
+            probe,
+        }
+    }
+
+    fn table(&self) -> std::sync::MutexGuard<'_, Table> {
+        // A panic while holding it leaves plain data, still usable.
+        self.table.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Loads `request`'s model with `loader`, which must honour the placement it is given: decides
+    /// where, unloads who must go, runs the loader, and when the card runs out of memory runs it
+    /// again on the processor. Requests wait for one another.
+    pub(crate) async fn load<T, F, Fut>(
+        &self,
+        request: Request,
+        mut loader: F,
+    ) -> Result<Loaded<T>, ChatError>
+    where
+        F: FnMut(Placement) -> Fut,
+        Fut: Future<Output = Result<T, ChatError>>,
+    {
+        let _one = self.order.lock().await;
+        let probe = self.probe.clone();
+        // `nvidia-smi` takes a moment: off the async threads.
+        let card = tokio::task::spawn_blocking(move || probe.read())
+            .await
+            .ok()
+            .flatten();
+        let Request {
+            owner,
+            model,
+            vram_mb,
+            unload,
+        } = request;
+        let (decided, before) = {
+            let t = self.table();
+            let before = t
+                .holders
+                .get(&owner)
+                .filter(|h| h.model == model)
+                .map(|h| (h.placement, h.since, h.notice));
+            (plan(&t, owner, &model, vram_mb, card), before)
+        };
+        let Plan::Load { placement, evict } = decided else {
+            return Err(ChatError::Invalid(BUSY.into()));
+        };
+        log::info!(
+            "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
+        );
+        self.unload(&evict);
+        {
+            let mut t = self.table();
+            t.loads += 1;
+            let since = before.map_or(t.loads, |(_, since, _)| since);
+            let notice = before.is_some_and(|(_, _, n)| n);
+            t.holders.insert(
+                owner,
+                Holder {
+                    model: model.clone(),
+                    vram_mb,
+                    placement,
+                    unload,
+                    since,
+                    notice,
+                },
+            );
+        }
+        let result = match loader(placement).await {
+            Err(e) if placement == Placement::Gpu && out_of_memory(&e.to_string()) => {
+                log::warn!("{model} ran out of graphics card memory; loading it on the processor");
+                self.set_placement(owner, Placement::Cpu);
+                loader(Placement::Cpu).await.map(|v| (v, Placement::Cpu))
+            }
+            other => other.map(|v| (v, placement)),
+        };
+        let mut t = self.table();
+        match result {
+            Ok((value, placed)) => {
+                if let Some(h) = t.holders.get_mut(&owner) {
+                    // Said once per move to the processor, not at every turn on it.
+                    let moved = before.is_none_or(|(p, _, _)| p != Placement::Cpu);
+                    h.notice |= placed == Placement::Cpu && moved;
+                    h.placement = placed;
+                }
+                Ok(Loaded {
+                    value,
+                    placement: placed,
+                })
+            }
+            Err(e) => {
+                t.holders.remove(&owner);
+                Err(e)
+            }
+        }
+    }
+
+    fn set_placement(&self, owner: Owner, placement: Placement) {
+        if let Some(h) = self.table().holders.get_mut(&owner) {
+            h.placement = placement;
+        }
+    }
+
+    /// Takes the owners' slots and stops their models, outside the table's lock.
+    fn unload(&self, owners: &[Owner]) {
+        let gone: Vec<(Owner, Unload)> = {
+            let mut t = self.table();
+            owners
+                .iter()
+                .filter_map(|o| t.holders.remove(o).map(|h| (*o, h.unload)))
+                .collect()
+        };
+        for (owner, unload) in gone {
+            log::info!("graphics card: unloading the {owner:?} model");
+            unload();
+        }
+    }
+
+    /// Keeps the owner's model loaded while the pin lives.
+    pub(crate) fn pin(&self, owner: Owner) -> Pin {
+        *self.table().pins.entry(owner).or_default() += 1;
+        Pin {
+            owner,
+            table: self.table.clone(),
+        }
+    }
+
+    /// The owner stopped its model by itself (it was deleted, or its server ended).
+    pub(crate) fn release(&self, owner: Owner) {
+        self.table().holders.remove(&owner);
+    }
+
+    /// A pin on the owner's slot if it holds `model`, with the notice it has not shown yet.
+    pub(crate) fn hold(&self, owner: Owner, model: &str) -> Option<Hold> {
+        let notice = {
+            let mut t = self.table();
+            let h = t.holders.get_mut(&owner).filter(|h| h.model == model)?;
+            std::mem::take(&mut h.notice).then_some(NO_ROOM)
+        };
+        Some(Hold {
+            _pin: self.pin(owner),
+            notice,
+        })
+    }
+
+    /// Where the owner's model is, if it has one loaded.
+    #[cfg(test)]
+    pub(crate) fn placement(&self, owner: Owner) -> Option<(String, Placement)> {
+        self.table()
+            .holders
+            .get(&owner)
+            .map(|h| (h.model.clone(), h.placement))
+    }
+}
+
+/// Whether a load's error says the card ran out of memory (llama.cpp's CUDA, Vulkan and Metal
+/// back ends word it differently).
+pub(crate) fn out_of_memory(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    [
+        "out of memory",
+        "outofdevicememory",
+        "failed to allocate",
+        "unable to allocate",
+        "insufficient memory",
+    ]
+    .iter()
+    .any(|sign| text.contains(sign))
+}
+
+/// The card memory a chat model needs: its weights, a 32K context and buffers, and its image
+/// projector. Errs high (report 05 §6.4 measured 3.5 GB for Rápido's 2.74 GB of weights at 8K),
+/// which only makes sharing rarer; R5.4 brings measured sizes.
+pub(crate) fn chat_estimate_mb(size_mb: u32, projector_mb: u64) -> u64 {
+    let size = u64::from(size_mb);
+    size + size / 4 + 512 + projector_mb
+}
+
+/// What the system says about its cards: Linux's amdgpu driver in sysfs, and `nvidia-smi` on
+/// Linux and Windows. The card with the most memory is the one counted.
+pub(crate) struct SystemProbe;
+
+impl Probe for SystemProbe {
+    fn read(&self) -> Option<Vram> {
+        let mut cards = sysfs_cards(Path::new("/sys/class/drm"));
+        cards.extend(nvidia_smi().map_or_else(Vec::new, |out| parse_nvidia_smi(&out)));
+        cards.into_iter().max_by_key(|c| c.total_mb)
+    }
+}
+
+/// Each `card<N>` under `drm` that reports `mem_info_vram_total` and `_used` (bytes).
+fn sysfs_cards(drm: &Path) -> Vec<Vram> {
+    let read =
+        |path: &Path| -> Option<u64> { std::fs::read_to_string(path).ok()?.trim().parse().ok() };
+    let Ok(entries) = std::fs::read_dir(drm) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("card") && !name.contains('-')
+        })
+        .filter_map(|e| {
+            let device = e.path().join("device");
+            let total = read(&device.join("mem_info_vram_total"))?;
+            let used = read(&device.join("mem_info_vram_used"))?;
+            Some(Vram {
+                total_mb: total >> 20,
+                free_mb: total.saturating_sub(used) >> 20,
+            })
+        })
+        .collect()
+}
+
+/// `nvidia-smi`'s total and free memory per card, when the tool is there and answers.
+fn nvidia_smi() -> Option<String> {
+    let mut cmd = std::process::Command::new("nvidia-smi");
+    cmd.args([
+        "--query-gpu=memory.total,memory.free",
+        "--format=csv,noheader,nounits",
+    ])
+    .stdin(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        // No console window.
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Lines of `total, free` in MiB.
+fn parse_nvidia_smi(text: &str) -> Vec<Vram> {
+    text.lines()
+        .filter_map(|line| {
+            let (total, free) = line.split_once(',')?;
+            Some(Vram {
+                total_mb: total.trim().parse().ok()?,
+                free_mb: free.trim().parse().ok()?,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

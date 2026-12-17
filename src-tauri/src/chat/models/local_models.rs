@@ -380,6 +380,8 @@ struct LocalModels {
     speech: Mutex<Option<speech::Speech>>,
     /// The `llama-server` the chat models run on, when this computer has its binary.
     sidecar: sidecar::Sidecar,
+    /// Who has the graphics card: the chat model, and the other local models as they come.
+    gpu: gpu::GpuMemory,
     /// Held while the runtime downloads, so two first messages fetch it once.
     runtime_fetch: tokio::sync::Mutex<()>,
 }
@@ -488,9 +490,21 @@ pub(crate) fn shutdown() {
     LOCAL_MODELS.sidecar.shutdown();
 }
 
+/// The graphics card's manager, for every part of the app that loads a local model (R5.5).
+pub(crate) fn gpu() -> &'static gpu::GpuMemory {
+    &LOCAL_MODELS.gpu
+}
+
+/// For a chat turn whose model is `model_id`: keeps the built-in chat model on its device until
+/// the turn ends, with the notice to show if it moved to the processor. `None` for other models.
+pub(crate) fn turn_hold(model_id: Option<&str>) -> Option<gpu::Hold> {
+    LOCAL_MODELS.gpu.hold(gpu::Owner::Chat, model_id?)
+}
+
 mod downloads;
 mod embedding;
 mod generation;
+pub(crate) mod gpu;
 mod runtime;
 mod server;
 mod sidecar;

@@ -3395,5 +3395,7 @@
  "What this project decided. Every chat in the project follows the decisions in force.": "O que este projeto decidiu. Todas as conversas do projeto seguem as decisões em vigor.",
  "Withdraw": "Retirar",
  "Withdraw this decision?": "Retirar esta decisão?",
- "Withdrawn": "Retirada"
+ "Withdrawn": "Retirada",
+ "Another chat is still answering with a different model on this computer. Try again when it finishes.": "Outro chat ainda está a responder com um modelo diferente neste computador. Tenta outra vez quando terminar.",
+ "The graphics card has no room for this model now, so it runs on the processor and answers more slowly.": "A placa gráfica não tem espaço para este modelo agora, por isso corre no processador e responde mais devagar."
 }
