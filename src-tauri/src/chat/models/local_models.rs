@@ -472,6 +472,17 @@ pub(crate) fn on_llama_server() -> bool {
     root().is_ok_and(|r| runtime::locate(&r).is_some())
 }
 
+/// The built-in model `llama-server` is serving now, its base URL and its key, without starting
+/// one (the Decisor's local tier reads it; R5.7).
+pub(crate) fn serving() -> Option<(String, String, String)> {
+    let (model, endpoint) = LOCAL_MODELS.sidecar.serving()?;
+    Some((
+        model,
+        format!("http://127.0.0.1:{}/v1", endpoint.port),
+        endpoint.key,
+    ))
+}
+
 /// Stops the local model server at once: the app is exiting.
 pub(crate) fn shutdown() {
     LOCAL_MODELS.sidecar.shutdown();

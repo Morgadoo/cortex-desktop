@@ -17,6 +17,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
 | ⏳ | **R5** | branches `feat/<nome>` | A começar. Na R5.7 (`decisor-core`) usar as notas da análise de `edgelesssys/privatemode-decisions` (MIT): os 9 erros de `AGENTS.md` e a calibração de `decisions/calibration.py`. O dono decidiu não integrar o Privatemode como fornecedor. |
+| ⏳ | **R5.7 `decisor-core`** | `feat/decisor-core` | O Decisor em três níveis (heurísticas, modelo local no `llama-server` com probabilidades do primeiro token, Haiku 5.5), calibração a partir das correções e registo local cifrado. Ainda sem ligação ao encaminhamento nem às aprovações (R5.8, R5.9). Calibração portada de `privatemode-decisions` (MIT, aviso em `THIRD-PARTY-NOTICES.md`). |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir

@@ -119,7 +119,7 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `chat/sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
 | `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`) |
 | `chat/audio.json` | `multimedia/audio.rs` |
-| `chat/privacy.json`, `arena.json`, `acp-agents.json` | `models/` |
+| `chat/privacy.json`, `arena.json`, `acp-agents.json`, `decisor-log.json` | `models/` (`decisor-log.json`: the Decisor's decisions, their corrections and its calibration; a hash of each state, never its text) |
 | `chat/hooks.json`, `functions.json`, `tool-outputs/` | `turn/` |
 | `chat/slack.json`, `discord.json`, `telegram.json`, `api-server.json` | `integrations/` |
 | `chat/audit/`, `page-reads/`, `recent-files.json` | `storage/` |
