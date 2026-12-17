@@ -1207,6 +1207,33 @@ export type Retention = { policy?: Slug, until?: Timestamp, };
 export type RevertTo = { "kind": "head" } | { "kind": "base" } | { "kind": "point", n: number, };
 
 /**
+ * How Automático chose the model of one reply (R5.8), and the person's correction.
+ */
+export type RouteNote = { 
+/**
+ * The profile that answered: `fast`, `balanced` or `smart`.
+ */
+profile: string, 
+/**
+ * The concrete model, `vendor/model`.
+ */
+model: string, reason: RouteReason, 
+/**
+ * The mode decision's id in the Decisor log; none in a temporary chat.
+ */
+decision?: string, 
+/**
+ * The profile the person said should have answered.
+ */
+corrected?: string, };
+
+/**
+ * Why Automático chose a reply's profile, as the window names it: a signal in the message, or
+ * what the chosen profile is for when a decision model chose it.
+ */
+export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private";
+
+/**
  * How a task's run ended.
  */
 export type RunEnd = "changes" | "noChanges" | "failed";
@@ -1520,7 +1547,11 @@ role: 'user' | 'assistant', parts: Array<Part>,
 /**
  * Index of the turn's last message, which ratings and timestamps key on.
  */
-index: number, time: string | null, rating: number, };
+index: number, time: string | null, rating: number, 
+/**
+ * How Automático chose this reply's model.
+ */
+route?: RouteNote, };
 
 /**
  * Tokens spent in a conversation, as providers reported them.

@@ -50,6 +50,10 @@ pub struct Turn {
     pub index: usize,
     pub time: Option<DateTime<Utc>>,
     pub rating: i8,
+    /// How Automático chose this reply's model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub route: Option<RouteNote>,
 }
 
 #[derive(Debug, Clone, Serialize)]

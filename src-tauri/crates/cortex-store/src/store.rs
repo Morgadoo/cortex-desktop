@@ -134,6 +134,9 @@ pub struct Conversation {
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
+    /// How Automático chose the model of the reply starting at that index (R5.8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<(usize, RouteNote)>,
     /// Tools loaded on demand with `find_tools`, kept for the rest of the conversation.
     #[serde(default)]
     pub loaded_tools: Vec<String>,
@@ -152,6 +155,54 @@ pub struct Conversation {
     /// receives from them.
     #[serde(default = "yes")]
     pub share_with_project: bool,
+}
+
+/// Why Automático chose a reply's profile, as the window names it: a signal in the message, or
+/// what the chosen profile is for when a decision model chose it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum RouteReason {
+    /// A short or simple question.
+    Simple,
+    /// Everyday writing, summing up, explaining.
+    Everyday,
+    /// A hard question.
+    Hard,
+    Code,
+    Attachment,
+    Image,
+    Long,
+    /// Several questions at once.
+    Questions,
+    /// It asks for analysis or design.
+    Analysis,
+    /// The model on this computer might not answer it well.
+    Escalated,
+    /// It has personal data, which stays on this computer.
+    Sensitive,
+    /// Privado keeps it on this computer.
+    Private,
+}
+
+/// How Automático chose the model of one reply (R5.8), and the person's correction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct RouteNote {
+    /// The profile that answered: `fast`, `balanced` or `smart`.
+    pub profile: String,
+    /// The concrete model, `vendor/model`.
+    pub model: String,
+    pub reason: RouteReason,
+    /// The mode decision's id in the Decisor log; none in a temporary chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub decision: Option<String>,
+    /// The profile the person said should have answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub corrected: Option<String>,
 }
 
 fn yes() -> bool {
@@ -186,6 +237,7 @@ impl Conversation {
             times: Vec::new(),
             thought: Vec::new(),
             notices: Vec::new(),
+            routes: Vec::new(),
             loaded_tools: Vec::new(),
             params: ChatParams::default(),
             ratings: Vec::new(),
