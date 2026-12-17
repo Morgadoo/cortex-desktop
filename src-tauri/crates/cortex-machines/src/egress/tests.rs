@@ -212,6 +212,15 @@ fn resolved_addresses_must_all_be_public_and_not_this_computer() {
     assert_eq!(check_addresses(&[public], &[public]), Err(Refusal::Private));
     let mapped: IpAddr = "::ffff:93.184.215.14".parse().unwrap();
     assert_eq!(check_addresses(&[mapped], &[public]), Err(Refusal::Private));
+    // A device on this computer's IPv6 network has a public address too: refused.
+    let mine: IpAddr = "2a01:4f8:1:2::10".parse().unwrap();
+    let nas: IpAddr = "2a01:4f8:1:2:aaaa::99".parse().unwrap();
+    let away: IpAddr = "2a01:4f8:1:3::99".parse().unwrap();
+    assert_eq!(check_addresses(&[nas], &[mine]), Err(Refusal::Private));
+    assert_eq!(check_addresses(&[away], &[mine]), Ok(()));
+    // This computer's loopback and link-local addresses do not block public IPv4 in IPv6 form.
+    let own = ["::1".parse().unwrap(), "fe80::1".parse().unwrap()];
+    assert_eq!(check_addresses(&[mapped], &own), Ok(()));
 }
 
 #[test]

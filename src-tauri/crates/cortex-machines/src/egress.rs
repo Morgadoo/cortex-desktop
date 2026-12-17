@@ -399,26 +399,37 @@ pub fn check(
     }
 }
 
-/// Whether every address a name resolved to may be reached: none private and none this
-/// computer's own. One bad answer refuses the name, so a resolver that mixes a public and a
-/// private answer (DNS rebinding) gets nothing.
+/// Whether every address a name resolved to may be reached: none private, none this computer's
+/// own, and none on the same IPv6 network (/64) as one of this computer's addresses, where the
+/// person's other devices have public addresses too. One bad answer refuses the name, so a
+/// resolver that mixes a public and a private answer (DNS rebinding) gets nothing.
 pub fn check_addresses(addresses: &[IpAddr], own: &[IpAddr]) -> Result<(), Refusal> {
     if addresses.is_empty() {
         return Err(Refusal::Unresolved);
     }
-    if addresses.iter().any(|ip| {
-        is_private(*ip) || own.contains(ip) || canonical(*ip).is_some_and(|v4| own.contains(&v4))
-    }) {
+    if addresses
+        .iter()
+        .any(|ip| is_private(*ip) || own.iter().any(|o| near(canonical(*ip), canonical(*o))))
+    {
         return Err(Refusal::Private);
     }
     Ok(())
 }
 
-/// An IPv4-mapped IPv6 address as its IPv4 address.
-fn canonical(ip: IpAddr) -> Option<IpAddr> {
+/// The same IPv4 address, or the same IPv6 /64 network.
+fn near(ip: IpAddr, own: IpAddr) -> bool {
+    match (ip, own) {
+        (IpAddr::V4(a), IpAddr::V4(b)) => a == b,
+        (IpAddr::V6(a), IpAddr::V6(b)) => a.segments()[..4] == b.segments()[..4],
+        _ => false,
+    }
+}
+
+/// An IPv4-mapped IPv6 address as its IPv4 address; any other as it is.
+fn canonical(ip: IpAddr) -> IpAddr {
     match ip {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4),
-        IpAddr::V4(_) => None,
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        IpAddr::V4(_) => ip,
     }
 }
 
