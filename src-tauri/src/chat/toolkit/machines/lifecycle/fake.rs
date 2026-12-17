@@ -21,6 +21,9 @@ pub(crate) struct Fake {
     pub(crate) containers: Mutex<Vec<Container>>,
     pub(crate) volumes: Mutex<Vec<(String, String)>>,
     pub(crate) calls: Mutex<Vec<Vec<String>>>,
+    /// The machine's end of each relay `pipe` started (R6.5): what the test reads is what
+    /// reached the machine's VNC; what it writes is the machine's screen.
+    pub(crate) vnc: Mutex<Vec<tokio::io::DuplexStream>>,
 }
 
 impl Fake {
@@ -31,6 +34,7 @@ impl Fake {
             containers: Mutex::new(Vec::new()),
             volumes: Mutex::new(Vec::new()),
             calls: Mutex::new(Vec::new()),
+            vnc: Mutex::new(Vec::new()),
         }
     }
 
@@ -222,5 +226,28 @@ impl Runner for Fake {
             .push(args.iter().map(|a| a.to_string_lossy().into()).collect());
         line("STEP 1/1: FROM fedora");
         true
+    }
+
+    /// An exec on a running machine, with in-memory pipes in place of the process.
+    async fn pipe(&self, args: &[OsString]) -> Result<image::Piped, ChatError> {
+        let a: Vec<String> = args.iter().map(|a| a.to_string_lossy().into()).collect();
+        self.calls.lock().unwrap().push(a.clone());
+        let running = self
+            .containers
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.id == a[2] && c.state == "running");
+        if a[0] != "exec" || !running {
+            return Err(ChatError::Internal("container state improper".into()));
+        }
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        self.vnc.lock().unwrap().push(theirs);
+        let (output, input) = tokio::io::split(ours);
+        Ok(image::Piped {
+            input: Box::new(input),
+            output: Box::new(output),
+            child: None,
+        })
     }
 }

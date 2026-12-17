@@ -23,6 +23,8 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_agent_machine_create,
         crate::chat::commands::chat_agent_machine_destroy,
         crate::chat::commands::chat_agent_machine_network,
+        crate::chat::commands::chat_agent_machine_screen,
+        crate::chat::commands::chat_agent_machine_screen_close,
         crate::chat::commands::chat_agent_machine_start,
         crate::chat::commands::chat_agent_machine_stop,
         crate::chat::commands::chat_agent_market,

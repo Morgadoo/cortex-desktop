@@ -914,6 +914,15 @@ export type MachineImageEvent = { "kind": "step", step: number, total: number, i
 export type MachineImageStatus = { "state": "unavailable" } | { "state": "missing" } | { "state": "building" } | { "state": "ready" } | { "state": "failed", error: string, };
 
 /**
+ * Where the panel connects, and the session's id to close it with.
+ */
+export type MachineScreenSession = { 
+/**
+ * `ws://127.0.0.1:<port>/machine/<agent>?token=<token>`.
+ */
+url: string, session: string, };
+
+/**
  * What starting a machine did: started (or failed, in `state`), or refused because the limit
  * of running machines is reached, naming the agents whose machines run.
  */
