@@ -47,7 +47,7 @@ A pipe is a model made of code. Models come from providers in Ligações: a loca
 
 - lists every script tool (`chat_script_tools`, a small view: name, description, status, whether it came from a chat, its network hosts), the assistant's and the user's;
 - has **New tool** / **Edit**: name, description, input schema, test arguments, network hosts (optional) and the JavaScript `function main(args)`. **Save** calls `chat_write_script_tool`, which runs `script_tools::create` (a candidate, tested once on the test arguments with no access) and, if the test ran, `script_tools::promote`. The user has just seen the script, its description and the hosts, which is what a promotion card shows, so saving is the approval. A failing test leaves a candidate, never offered, and shows the error;
-- **Retire** calls `chat_retire_script_tool` (`script_tools::retire`: hidden, restorable from History).
+- **Retire** calls `chat_retire_script_tool` (`script_tools::retire`: hidden until promoted again).
 
 The new glue is `toolkit/script_tools/by_hand.rs` (layer: toolkit, as the rest of `script_tools`), `pub(crate)` items only. Python, Bash, or a tool that needs the computer's programs: the card points to an MCP server in Ligações, since script tools cannot start programs by design.
 

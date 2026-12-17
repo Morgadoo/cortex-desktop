@@ -131,8 +131,8 @@ fails if one does not exist, and runs them all. CI runs it on every push ("The k
   app's `TurnSteps` implements one step: stream a model call, run the tools it called. The step's work
   stays in the app because it calls about 40 app modules, and a crate cannot depend back on the app
   (phase 3).
-- **Python and Bash custom tools keep bubblewrap.** WebAssembly runs JavaScript here; plain JavaScript
-  custom tools now run in it (`custom_tools::runs_in_wasm`), on every system.
+- **Custom tools became script tools (R8.3).** The user's own tools are now script tools written on
+  the "Your tools" card, in this runtime; Python and Bash tools go through an MCP server.
 
 ### How each kernel tool stands now
 
@@ -553,9 +553,9 @@ What was built:
 Tested end to end in `turn_tests.rs`: written in one chat, approved, offered and run in another; declined
 and never offered.
 
-Custom tools: plain JavaScript ones (no Node modules, process or files) now run in this runtime, in
-program mode, on every system (`custom_tools::runs_in_wasm`). Python, Bash and Node-dependent JavaScript
-keep bubblewrap, now with a memory cap, because WebAssembly runs only the interpreter built here. A known
+Custom tools: since R8.3 the user's own tools are script tools, so they run only in this runtime;
+`run_code` keeps bubblewrap for Python, Bash and Node, with a memory cap, because WebAssembly runs only
+the interpreter built here. A known
 cost: the first sandbox call in a debug build waits about 15 s while the component compiles (release
 builds compile it far faster).
 
