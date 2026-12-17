@@ -4,7 +4,6 @@
  * The choice is a per-device preference kept in localStorage, like the theme.
  */
 
-import { createShaderBackdrop, renderShaderPreview, type ShaderBackdrop } from './backdropgl';
 import { json, textPref } from '../core/prefs';
 import { callQuiet } from '../core/call';
 import { readableOn } from './contrast';
@@ -203,7 +202,6 @@ export function applyAppearance() {
   ];
   for (const [name, value] of set) root.style.setProperty(name, value);
   applyReadability(root, dark, surface.borderStrong);
-  shaderBackdrop?.recolor();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -287,8 +285,7 @@ export function setBackground(id: string) {
 // ---------------------------------------------------------------------------------------------
 // Backdrop (OpenBot): a picture behind the conversation, under a veil that keeps text readable.
 
-/** `shader` backdrops are drawn live with WebGL (backdropgl.ts); their `css` is only the tile's preview. */
-export const BACKDROPS: { id: string; label: string; css: string; shader?: boolean }[] = [
+export const BACKDROPS: { id: string; label: string; css: string }[] = [
   { id: 'none', label: 'None', css: '' },
   {
     id: 'liquid',
@@ -298,12 +295,6 @@ export const BACKDROPS: { id: string; label: string; css: string; shader?: boole
   { id: 'dusk', label: 'Dusk', css: 'radial-gradient(1200px 700px at 15% 10%, rgba(139,109,255,.35), transparent 60%), radial-gradient(900px 600px at 90% 90%, rgba(255,120,90,.28), transparent 60%)' },
   { id: 'aurora', label: 'Aurora', css: 'radial-gradient(1000px 600px at 80% 0%, rgba(52,211,153,.30), transparent 60%), radial-gradient(900px 700px at 0% 100%, rgba(56,132,255,.30), transparent 60%)' },
   { id: 'paper', label: 'Paper', css: 'repeating-linear-gradient(0deg, rgba(127,127,127,.06) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, rgba(127,127,127,.06) 0 1px, transparent 1px 28px)' },
-  {
-    id: 'nebula',
-    label: 'Nebula',
-    shader: true,
-    css: 'radial-gradient(60% 70% at 25% 30%, rgba(120,90,255,.55), transparent 70%), radial-gradient(55% 60% at 75% 70%, rgba(204,41,5,.45), transparent 70%), radial-gradient(50% 55% at 70% 20%, rgba(5,115,122,.45), transparent 70%)',
-  },
   { id: 'custom', label: 'Your picture', css: '' },
 ];
 
@@ -312,17 +303,12 @@ const PREVIEW_WINDOW = { width: 1280, height: 800 };
 
 /**
  * The CSS background of a backdrop's tile in Settings: the backdrop in miniature, as it would sit
- * behind a whole window. Gradient sizes become shares of the window, the paper's grid shrinks, the
- * Nebula is a still frame of its shader, and your picture shows under its veil. Empty for none,
- * and for your picture before one is chosen.
+ * behind a whole window. Gradient sizes become shares of the window, the paper's grid shrinks, and
+ * your picture shows under its veil. Empty for none, and for your picture before one is chosen.
  */
 export function backdropPreview(id: string): string {
   const preset = BACKDROPS.find((b) => b.id === id);
   if (!preset) return '';
-  if (preset.shader) {
-    const url = renderShaderPreview(340, 136);
-    return url ? `url("${url}") center / cover no-repeat` : preset.css;
-  }
   if (id === 'custom') {
     const image = read(BACKDROP_IMAGE_KEY);
     if (!image) return '';
@@ -336,35 +322,6 @@ export function backdropPreview(id: string): string {
       // A repeating pattern's spacing ("transparent 1px 28px"), shrunk with the window.
       .replace(/transparent 1px (\d+)px/g, (_, gap: string) => `transparent 1px ${Math.max(4, Math.round(Number(gap) * 0.22))}px`)
   );
-}
-
-/** The live canvas of a shader backdrop, kept across view changes; see `backdropLayer`. */
-let shaderCanvas: HTMLCanvasElement | null = null;
-let shaderBackdrop: ShaderBackdrop | null = null;
-
-/** The element `main` must keep as its first child while a shader backdrop is on, or null. */
-export function backdropLayer(): HTMLCanvasElement | null {
-  return shaderCanvas;
-}
-
-function setShaderBackdrop(main: HTMLElement, on: boolean) {
-  if (!on) {
-    shaderBackdrop?.destroy();
-    shaderBackdrop = null;
-    shaderCanvas?.remove();
-    shaderCanvas = null;
-    return;
-  }
-  if (!shaderCanvas) {
-    const canvas = document.createElement('canvas');
-    canvas.className = 'backdrop-canvas';
-    canvas.setAttribute('aria-hidden', 'true');
-    shaderBackdrop = createShaderBackdrop(canvas);
-    // Without WebGL the page's own background stays.
-    if (!shaderBackdrop) return;
-    shaderCanvas = canvas;
-  }
-  if (shaderCanvas.parentElement !== main) main.prepend(shaderCanvas);
 }
 
 const BACKDROP_KEY = 'cortex.backdrop';
@@ -388,10 +345,9 @@ export function applyBackdrop() {
   const id = storedBackdrop();
   const image = id === 'custom' ? read(BACKDROP_IMAGE_KEY) : null;
   const preset = BACKDROPS.find((b) => b.id === id);
-  const layer = id === 'custom' ? (image ? `url("${image}") center / cover no-repeat` : '') : preset?.shader ? '' : (preset?.css ?? '');
+  const layer = id === 'custom' ? (image ? `url("${image}") center / cover no-repeat` : '') : (preset?.css ?? '');
   document.documentElement.dataset.material = storedMaterial();
-  setShaderBackdrop(main, Boolean(preset?.shader));
-  main.classList.toggle('has-backdrop', Boolean(layer) || Boolean(shaderBackdrop));
+  main.classList.toggle('has-backdrop', Boolean(layer));
   main.style.setProperty('--backdrop', layer || 'none');
   main.style.setProperty('--backdrop-veil', String(id === 'custom' ? backdropVeil() : 0));
 }

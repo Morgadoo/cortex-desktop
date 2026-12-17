@@ -3,8 +3,6 @@
 .main.has-backdrop::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--backdrop-veil,0);z-index:0;pointer-events:none}
 .main.has-backdrop > *{position:relative;z-index:1}
 .main.has-backdrop .chat, .main.has-backdrop .home, .main.has-backdrop .chat-scroll{background:transparent}
-/* A live shader backdrop (backdropgl.ts): drawn at half size and stretched, under the content. */
-.main.has-backdrop > canvas.backdrop-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:block}
 .backdrop-thumb{display:flex;align-items:center;justify-content:center;color:var(--text-muted);height:76px}
 .backdrop-thumb-main{position:absolute;inset:0 0 0 28%}
 /* The message box in a backdrop tile's sketch: tinted glass, so the backdrop shows through it. */
