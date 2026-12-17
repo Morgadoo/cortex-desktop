@@ -2,7 +2,7 @@
 
 ### Requirement: Hooks shape messages and answers
 
-Hooks SHALL support the events `before_send`, on the user's message before it is sent, and `after_answer`, on a finished answer before it is kept, in addition to `before_tool`, `after_tool` and `turn_end`. Such a hook SHALL get the event as JSON on its standard input with the text and the model. When it exits with 0, printing nothing SHALL keep the text, printed text (or `{"text": ...}`) SHALL replace it, and `{"block": "why"}` SHALL refuse it with that reason. Exit code 2 SHALL refuse it with what it printed as the reason. Several hooks SHALL run in order, each on the text the previous one left.
+Hooks SHALL support the events `before_send` (the user's message before it is sent) and `after_answer` (a finished answer before it is kept). Such a hook SHALL get the event as JSON on its standard input. Exiting with 0, printing nothing SHALL keep the text, printed text (or `{"text": ...}`) SHALL replace it, and `{"block": "why"}` SHALL refuse it. Exit code 2 SHALL refuse it too. Several hooks SHALL run in order, each on the previous one's text.
 
 #### Scenario: A hook takes personal data out of a message
 
@@ -49,7 +49,7 @@ The app SHALL NOT offer Functions: no Functions card in settings, no `fn/` model
 
 ### Requirement: The user's own tools are script tools
 
-Tools the user writes by hand SHALL be script tools: JavaScript with `function main(args)`, run in the WebAssembly sandbox with only the network hosts the user listed. Saving a tool from the "Your tools" card SHALL test it once with no access and, when the test runs, promote it with the hosts the user typed, since the user saw the script on the card. A tool whose test fails SHALL stay a candidate that is not offered to the model. The card SHALL list the assistant's script tools too, and SHALL let the user retire any of them. Calls to script tools SHALL pass the approval gate as before. The app SHALL NOT offer `tool__` tools from `chat/tools/`.
+Tools the user writes by hand SHALL be script tools: JavaScript with `function main(args)` in the WebAssembly sandbox, with only the network hosts the user listed. Saving from the "Your tools" card SHALL test the tool with no access and, when the test runs, promote it, since the user saw the script. A tool whose test fails SHALL stay a candidate, not offered. Calls SHALL pass the approval gate as before.
 
 #### Scenario: A hand-written tool is offered
 
@@ -60,6 +60,15 @@ Tools the user writes by hand SHALL be script tools: JavaScript with `function m
 
 - **WHEN** the user saves a tool whose test throws an error
 - **THEN** the card shows the error and the tool is not offered to the model
+
+### Requirement: The Your tools card manages every script tool
+
+The card SHALL list the assistant's script tools and the user's, and SHALL let the user retire any of them. The app SHALL NOT offer `tool__` tools from `chat/tools/`.
+
+#### Scenario: Retiring a tool
+
+- **WHEN** the user retires a script tool from the card
+- **THEN** it is no longer offered to the model
 
 #### Scenario: Old custom tools are gone
 
