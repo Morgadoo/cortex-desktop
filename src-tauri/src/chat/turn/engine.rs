@@ -600,7 +600,7 @@ fn system_prompt(
     let all_pages = state.pages();
     let mut pages = (*all_pages).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
-    let mut skill_list = (*state.skills()).clone();
+    let mut skill_list = state.skills_readable_by(gate);
     if let Some(agent) = agent.as_ref().filter(|a| !a.skills.is_empty()) {
         skill_list.retain(|s| agent.skills.contains(&s.name));
     }

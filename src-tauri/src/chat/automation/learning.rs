@@ -158,7 +158,13 @@ pub(crate) fn keep(config_dir: &Path, agent: &str, skill: &LearnedSkill) -> Resu
         "{}\n\n(Learned by {agent} from its own work; review before relying on it.)",
         skill.body
     );
-    crate::chat::skills::save(config_dir, &skill.name, &skill.description, &body)?;
+    crate::chat::skills::save_from(
+        config_dir,
+        &skill.name,
+        &skill.description,
+        &body,
+        &crate::chat::skills::SkillSource::Learned,
+    )?;
     // A candidate until the user turns it on (and, with evals, until it measures up).
     crate::chat::traces::register(
         config_dir,

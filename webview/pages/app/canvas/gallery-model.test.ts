@@ -17,6 +17,7 @@ import {
   GALLERY_KINDS,
   galleryView,
   gridOf,
+  isSkill,
   kindCounts,
   typeOptions,
   kindLabel,
@@ -93,6 +94,23 @@ test('the type filter lists only the types the user has, with counts', () => {
     kindCounts([]).map((c) => c.kind),
     ['all']
   );
+});
+
+test('skills are listed only under their own Type choice, with where they came from', () => {
+  const skill = item('report-skill', { artifactType: 'skill', title: 'weekly-report', chatId: 'c2', modified: '2026-12-13T09:00:00Z' });
+  const linked = item('link-skill', { artifactType: 'skill', title: 'tidy', imported: 'https://example.com/s/SKILL.md' });
+  const all = [...ITEMS, skill, linked];
+  assert.ok(isSkill(skill) && !isSkill(ITEMS[0]!));
+  const counts = kindCounts(all).map((c) => [c.kind, c.label, c.count]);
+  assert.deepEqual(counts[0], ['all', 'All', 5]);
+  assert.deepEqual(counts[counts.length - 1], ['skill', 'Skills', 2]);
+  const ids = (kind: 'all' | 'skill') => filterGallery(all, { kind, query: '', sort: 'newest' }).map((i) => i.id);
+  assert.ok(!ids('all').includes('report-skill'));
+  assert.deepEqual(ids('skill'), ['report-skill', 'link-skill']);
+  assert.equal(sourceLabel(skill, CHATS, PROJECTS), 'From the chat Team');
+  assert.equal(sourceLabel(linked, CHATS, PROJECTS), 'Imported from https://example.com/s/SKILL.md');
+  // Without skills the filter is as before: no Skills choice.
+  assert.ok(!kindCounts(ITEMS).some((c) => c.kind === 'skill'));
 });
 
 test('the Type select offers All types and each type with its count, and nothing in an empty gallery', () => {

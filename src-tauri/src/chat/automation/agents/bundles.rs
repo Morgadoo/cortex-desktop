@@ -106,7 +106,13 @@ pub(crate) fn install(config_dir: &Path, bundle: Bundle) -> Result<Agent, ChatEr
         .iter()
         .filter(|s| !have.iter().any(|h| h.name == s.name))
     {
-        crate::chat::skills::save(config_dir, &skill.name, &skill.description, &skill.body)?;
+        crate::chat::skills::save_from(
+            config_dir,
+            &skill.name,
+            &skill.description,
+            &skill.body,
+            &crate::chat::skills::SkillSource::File(agent.name.clone()),
+        )?;
     }
     save(config_dir, agent.clone())?;
     if !bundle.notebook.trim().is_empty() {

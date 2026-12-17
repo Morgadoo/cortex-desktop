@@ -96,7 +96,7 @@ pub(crate) async fn run_gated(
         FIND_CONTACT => find_contact(config_dir, args).await,
         SEARCH_LIBRARY => search_library(config_dir, args).await,
         UPDATE_PLAN => update_plan(config_dir, args).await,
-        USE_SKILL => use_skill(config_dir, args).await,
+        USE_SKILL => use_skill(config_dir, args, gate).await,
         _ => err(format!("Unknown built-in tool {name}.")),
     }
 }

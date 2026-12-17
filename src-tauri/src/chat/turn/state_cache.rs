@@ -262,6 +262,24 @@ impl TurnState<'_> {
         canvas::oldest_first(canvases)
     }
 
+    /// The skills the model behind `gate` may read (R8.25, R5.10): one it may not is not even
+    /// named to it. Classifications come from the cached envelopes, so an unchanged turn reads
+    /// no manifest for them.
+    pub(crate) fn skills_readable_by(
+        &self,
+        gate: &crate::chat::artifact_gate::Gate,
+    ) -> Vec<skills::Skill> {
+        let store = ArtifactStore::local(self.dir);
+        let envelopes = self.envelopes(&store).into_iter().map(|(_, e)| e);
+        let readable = crate::chat::skill_manifest::readable_by(
+            crate::chat::skill_manifest::classes_of(envelopes),
+            gate,
+        );
+        let mut list = (*self.skills()).clone();
+        list.retain(|s| readable(&s.name));
+        list
+    }
+
     /// Every artifact's envelope, each read once and kept by itself (the same entries
     /// [`Self::canvases_for`] keeps), with its manifest.
     fn envelopes(&self, store: &ArtifactStore) -> Vec<(PathBuf, cortex_artifacts::Envelope)> {

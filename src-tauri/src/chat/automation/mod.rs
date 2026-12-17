@@ -12,6 +12,7 @@ pub mod org;
 pub mod plugins;
 pub mod pr_watch;
 pub mod skill_catalog;
+pub mod skill_manifest;
 pub mod skills;
 pub mod tasks;
 pub mod workflows;

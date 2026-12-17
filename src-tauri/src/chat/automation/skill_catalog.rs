@@ -287,7 +287,15 @@ pub(crate) async fn install(
     .await?;
     let (name, description, body) = crate::chat::skills::parse(&text)
         .ok_or_else(|| ChatError::Invalid("That skill has no name and description.".into()))?;
-    crate::chat::skills::save(config_dir, &name, &description, &body)?;
+    crate::chat::skills::save_from(
+        config_dir,
+        &name,
+        &description,
+        &body,
+        &crate::chat::skills::SkillSource::Link(format!(
+            "https://github.com/{repo}/tree/{branch}/{folder}"
+        )),
+    )?;
     // Its scripts, references and templates: listed by GitHub's API, fetched from raw files.
     let api =
         std::env::var("CORTEX_GITHUB_API").unwrap_or_else(|_| "https://api.github.com".into());

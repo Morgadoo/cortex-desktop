@@ -196,6 +196,7 @@ export function editSkill(skill: Skill | null, onSaved: (skills: Skill[]) => voi
       { class: 'dialog-small wide skill-editor' },
       modalHeader(draft ? 'Review the recorded skill' : skill ? (builtin ? `Customize ${skill.name}` : `Edit ${skill.name}`) : 'New skill', close, { flush: true }),
       builtin ? h('p', { class: 'hint' }, 'Built-in skills are read-only. Saving creates your own copy with the same name, which takes its place.') : null,
+      skill && !builtin && !draft ? originLine(skill.name) : null,
       h('label', { class: 'field-label' }, 'Name'),
       name,
       h('label', { class: 'field-label' }, 'Description'),
@@ -217,6 +218,23 @@ export function editSkill(skill: Skill | null, onSaved: (skills: Skill[]) => voi
       )
     );
   });
+}
+
+/** Where a skill came from (R8.25), read from its artifact: filled in once known, empty before its first save with a manifest. */
+function originLine(name: string): HTMLElement {
+  const line = h('p', { class: 'muted small skill-origin' });
+  void api
+    .skillOrigin(name)
+    .then((o) => {
+      if (!o) return;
+      if (o.by === 'imported' && o.imported) line.textContent = `Imported from ${o.imported}`;
+      else if (o.by === 'assistant') {
+        const chat = o.chatId ? state.conversations.find((c) => c.id === o.chatId) : undefined;
+        line.textContent = chat ? `Saved by the assistant in the chat ${chat.title || 'Untitled chat'}` : o.chatId ? 'Saved by the assistant in a deleted chat' : 'Saved by the assistant';
+      } else line.textContent = 'Written by you';
+    })
+    .catch(() => {});
+  return line;
 }
 
 /** A skill's supporting file, editable when it is text. */

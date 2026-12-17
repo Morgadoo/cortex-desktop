@@ -3572,5 +3572,10 @@
  "Prepare the user for meetings. Read upcoming events with calendar_events, look up attendees with find_contact and earlier chats with search_chats, and research companies with web_search. Write a short brief per meeting: who, why, open questions, and three things to say. Cite sources.": "Preparas al usuario para sus reuniones. Lee los próximos eventos con calendar_events, busca a los asistentes con find_contact y las conversaciones anteriores con search_chats, e investiga las empresas con web_search. Escribe un resumen breve por reunión: quién, por qué, preguntas abiertas y tres cosas que decir. Cita las fuentes.",
  "It also deletes its {0} scheduled tasks.": "{0, plural, one {También elimina su tarea programada.} many {También elimina sus # de tareas programadas.} other {También elimina sus # tareas programadas.}}",
  "It also deletes its scheduled task.": "También elimina su tarea programada.",
- "Keep its scheduled tasks": "Conservar sus tareas programadas"
+ "Keep its scheduled tasks": "Conservar sus tareas programadas",
+ "Edit in Skills": "Editar en Habilidades",
+ "Saved by the assistant in a deleted chat": "Guardada por el asistente en un chat eliminado",
+ "Saved by the assistant in the chat {0}": "Guardada por el asistente en el chat {0}",
+ "Skill": "Habilidad",
+ "This skill is no longer in Skills.": "Esta habilidad ya no está en Habilidades."
 }

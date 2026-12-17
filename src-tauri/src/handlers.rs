@@ -296,6 +296,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_skill_add_files,
         crate::chat::commands::chat_skill_catalog,
         crate::chat::commands::chat_skill_history,
+        crate::chat::commands::chat_skill_origin,
         crate::chat::commands::chat_skill_read_file,
         crate::chat::commands::chat_skill_remove_file,
         crate::chat::commands::chat_skill_write_file,

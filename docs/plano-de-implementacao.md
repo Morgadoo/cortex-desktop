@@ -350,7 +350,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R8.22 `data-charts-artifact` | Dados e gráficos | `webview/pages/app/canvas/` | 09 §14 R8; 10 §6.2 R8 | R2.13 | L | Gráfico a partir de um CSV; a especificação é a fonte | `[ ]` |
 | R8.23 `page-artifact` | Tipo Página | `webview/pages/app/canvas/` | 09 §14 R8 | R2.13 | M | Criar e exportar uma página | `[ ]` |
 | R8.24 `sheet-formulas` | Folha com fórmulas (IronCalc), pacote opcional (B11) | `src-tauri/src/chat/toolkit/sheets.rs`, `webview/pages/app/canvas/` | 09 §14 R8 | R2.13 | L | Fórmulas recalculam; exportar XLSX mantém-nas | `[ ]` |
-| R8.25 `skills-manifest` | Competências com manifesto no envelope | `src-tauri/src/chat/automation/` | 09 §14 R8, §6.7 | R2.11 | S | Uma competência aparece no armazém com origem | `[ ]` |
+| R8.25 `skills-manifest` | Competências com manifesto no envelope | `src-tauri/src/chat/automation/` | 09 §14 R8, §6.7 | R2.11 | S | Uma competência aparece no armazém com origem | `[~]` |
 | R8.26 `ro-crate-export` | Exportar tudo como RO-Crate | módulo `artifacts` | 09 §14 R8, §6.2 | R2.11 | M | Teste do pacote; abrir fora do Cortex | `[ ]` |
 | R8.27 `domains-reorg` | Reorganizar `chat/` em `domains/` por pilar. **Série:** um PR por pasta (`domains-reorg-<pasta>`), cada um só com movimentos | `src-tauri/src/chat/`, `scripts/check-layers.py` | 02 §5.2, §5.4 f7 | R3, R4, R6 | L | `check-layers.py` adaptado passa | `[ ]` |
 | R8.28 `split-knowledge-commands` | Partir `knowledge_commands.rs` por domínio | `src-tauri/src/chat/commands/` | 02 §5.1 n.º 5 | — | M | `generate-commands.py --check` passa | `[ ]` |

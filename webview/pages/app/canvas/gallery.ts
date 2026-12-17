@@ -38,6 +38,7 @@ import {
   deleteBody,
   filterGallery,
   type GalleryItem,
+  isSkill,
   type GallerySort,
   type GalleryView,
   galleryView,
@@ -56,6 +57,8 @@ import { openChanges } from '../chat/changes';
 import { closePanel, openPanelId, setPanelHost } from './side-panel';
 import { classificationBadge, classificationItems, setClassification } from './classification';
 import { importOffice, pickOfficeFile } from './office-import';
+import { api } from '../core/api';
+import { editSkill } from '../pages/skills';
 import { fromTemplate, TEMPLATES, type TemplateId } from './templates';
 
 let describedBy = 0;
@@ -254,14 +257,26 @@ export class GalleryPage {
 
   private async load() {
     try {
-      const items = await invoke<GalleryItem[]>('chat_gallery');
+      // Skills come along for the Type filter's Skills choice (R8.25); a project's tab has none.
+      const items = await invoke<GalleryItem[]>('chat_gallery', { skills: !this.project });
       this.items = this.project ? items.filter((i) => artifactProject(i, state.conversations) === this.project) : items;
     } catch (e) {
       reportError(e);
     }
     this.loaded = true;
-    this.options.onCount?.(this.items.length);
+    this.options.onCount?.(this.made());
     this.render();
+  }
+
+  private empty(): HTMLElement {
+    return this.project
+      ? emptyState('grid', 'No artifacts in this project yet', 'Ask for a document, a sheet or an app in one of this project’s chats and it shows here.')
+      : emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.');
+  }
+
+  /** How many artifacts the person made: skills are not counted. */
+  private made(): number {
+    return this.items.filter((i) => !isSkill(i)).length;
   }
 
   private sourceOf = (item: GalleryItem) => sourceLabel(item, state.conversations, state.projects);
@@ -298,12 +313,7 @@ export class GalleryPage {
       this.originSelect.hidden = true;
       clear(this.typeSelect);
       clear(this.count);
-      clear(
-        this.grid,
-        this.project
-          ? emptyState('grid', 'No artifacts in this project yet', 'Ask for a document, a sheet or an app in one of this project’s chats and it shows here.')
-          : emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.')
-      );
+      clear(this.grid, this.empty());
       return;
     }
     if (!types.some((t) => t.value === this.kind)) this.kind = 'all';
@@ -317,7 +327,9 @@ export class GalleryPage {
     const started = performance.now();
     const shown = filterGallery(this.items, { kind: this.kind, query: this.query, sort: this.sort, origin: this.origin, sourceOf: this.sourceOf });
     this.count.textContent = shownCount(shown.length);
-    clear(this.grid, shown.length ? shown.map((item) => (this.view === 'list' ? this.row(item) : this.card(item))) : h('p', { class: 'muted empty-line' }, 'No artifact matches.'));
+    // Only skills, under All types: the gallery is as empty as one without them.
+    const none = this.kind === 'all' && !this.query && !this.made() ? this.empty() : h('p', { class: 'muted empty-line' }, 'No artifact matches.');
+    clear(this.grid, shown.length ? shown.map((item) => (this.view === 'list' ? this.row(item) : this.card(item))) : none);
     if (perfOn) logInfo(`[Cortex perf] gallery: ${shown.length} cards drawn in ${Math.round(performance.now() - started)} ms (${this.view})`);
   }
 
@@ -348,7 +360,7 @@ export class GalleryPage {
 
   /** Export and More, for a card and a row. */
   private actions(item: GalleryItem, cls: string): HTMLElement {
-    const exportBtn = iconButton({ icon: 'download', title: 'Export', size: 'sm', onClick: () => void exportArtifactMenu(exportBtn, item.id) });
+    const exportBtn = isSkill(item) ? null : iconButton({ icon: 'download', title: 'Export', size: 'sm', onClick: () => void exportArtifactMenu(exportBtn!, item.id) });
     const more = iconButton({ icon: 'more', title: 'More actions', size: 'sm', onClick: () => this.moreMenu(more, item) });
     return h('div', { class: cls }, exportBtn, more);
   }
@@ -412,6 +424,7 @@ export class GalleryPage {
   }
 
   private async open(item: GalleryItem) {
+    if (isSkill(item)) return this.openSkill(item);
     if (!(await openArtifact(item.id))) {
       toast('This artifact could not be opened.', 'error');
       return;
@@ -420,6 +433,13 @@ export class GalleryPage {
     item.opened = new Date().toISOString();
     const time = this.grid.querySelector(`[data-id="${CSS.escape(item.id)}"] .gallery-time`);
     if (time) time.textContent = this.time(item);
+  }
+
+  /** A skill opens in its editor, where it is changed or deleted (Competências owns it). */
+  private async openSkill(item: GalleryItem) {
+    const skill = (await api.skills()).find((s) => s.name === item.title && s.origin === 'user');
+    if (!skill) return void toast('This skill is no longer in Skills.', 'error');
+    await editSkill(skill, () => void this.reload());
   }
 
   private moreMenu(anchor: HTMLElement, item: GalleryItem) {
@@ -453,7 +473,7 @@ export class GalleryPage {
           (c) => void this.classify(item, c)
         ),
         h('div', { class: 'menu-sep' }),
-        entry('trash', 'Delete', () => void this.remove(item), true)
+        isSkill(item) ? entry('skill', 'Edit in Skills', () => void this.openSkill(item)) : entry('trash', 'Delete', () => void this.remove(item), true)
       ),
       'below',
       { focus: true }
@@ -488,7 +508,7 @@ export class GalleryPage {
     if (openPanelId() === item.id) closePanel();
     this.items = this.items.filter((i) => i.id !== item.id);
     this.render();
-    this.options.onCount?.(this.items.length);
+    this.options.onCount?.(this.made());
     this.changed();
     toast('Artifact deleted.');
   }

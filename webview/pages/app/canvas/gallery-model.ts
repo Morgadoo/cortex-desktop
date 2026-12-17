@@ -41,7 +41,18 @@ export const GALLERY_KINDS: readonly KindDef[] = [
 
 const OTHER: KindDef = { type: 'document', label: 'Artifact', many: 'Artifacts', icon: 'file' };
 
+/**
+ * Skills (R8.25): in the store with their origin, but managed in Competências. The gallery lists
+ * them only under their own choice of the Type filter, never under All types.
+ */
+export const SKILL_KIND: KindDef = { type: 'skill', label: 'Skill', many: 'Skills', icon: 'skill' };
+
+export function isSkill(item: { artifactType: ArtifactType }): boolean {
+  return item.artifactType === 'skill';
+}
+
 export function kindDef(type: ArtifactType): KindDef {
+  if (type === 'skill') return SKILL_KIND;
   return GALLERY_KINDS.find((k) => k.type === type) ?? { ...OTHER, type };
 }
 
@@ -52,13 +63,15 @@ export function kindLabel(type: ArtifactType): string {
 
 export type KindFilter = 'all' | ArtifactType;
 
-/** The type filter: All, then each type the user has, in the gallery's order, with counts. */
+/** The type filter: All (every type but skills), then each type the user has, in the gallery's order, then Skills, with counts. */
 export function kindCounts(items: readonly GalleryItem[]): { kind: KindFilter; label: string; icon: string; count: number }[] {
-  const present = GALLERY_KINDS.filter((k) => items.some((i) => i.artifactType === k.type));
-  const extra = [...new Set(items.map((i) => i.artifactType))].filter((t) => !GALLERY_KINDS.some((k) => k.type === t)).map(kindDef);
+  const made = items.filter((i) => !isSkill(i));
+  const present = GALLERY_KINDS.filter((k) => made.some((i) => i.artifactType === k.type));
+  const extra = [...new Set(made.map((i) => i.artifactType))].filter((t) => !GALLERY_KINDS.some((k) => k.type === t)).map(kindDef);
+  const skills = items.length - made.length ? [SKILL_KIND] : [];
   return [
-    { kind: 'all' as KindFilter, label: 'All', icon: 'grid', count: items.length },
-    ...[...present, ...extra].map((k) => ({ kind: k.type as KindFilter, label: k.many, icon: k.icon, count: items.filter((i) => i.artifactType === k.type).length })),
+    { kind: 'all' as KindFilter, label: 'All', icon: 'grid', count: made.length },
+    ...[...present, ...extra, ...skills].map((k) => ({ kind: k.type as KindFilter, label: k.many, icon: k.icon, count: items.filter((i) => i.artifactType === k.type).length })),
   ];
 }
 
@@ -154,7 +167,7 @@ export function filterGallery(items: readonly GalleryItem[], c: { kind: KindFilt
   const words = fold(c.query).split(/\s+/).filter(Boolean);
   const time = (i: GalleryItem) => Date.parse(i.modified) || 0;
   return items
-    .filter((i) => c.kind === 'all' || i.artifactType === c.kind)
+    .filter((i) => (c.kind === 'all' ? !isSkill(i) : i.artifactType === c.kind))
     .filter((i) => fromOrigin(i, c.origin ?? 'all'))
     .filter((i) => {
       if (!words.length) return true;

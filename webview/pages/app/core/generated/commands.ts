@@ -298,6 +298,7 @@ export type Command =
   | 'chat_skill_add_files'
   | 'chat_skill_catalog'
   | 'chat_skill_history'
+  | 'chat_skill_origin'
   | 'chat_skill_read_file'
   | 'chat_skill_remove_file'
   | 'chat_skill_write_file'

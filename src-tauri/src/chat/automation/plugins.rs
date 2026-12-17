@@ -699,7 +699,13 @@ pub(crate) fn install(
         {
             name = slug(&format!("{}-{}", plugin.name, skill.name));
         }
-        crate::chat::skills::save(config_dir, &name, &skill.description, &skill.body)?;
+        crate::chat::skills::save_from(
+            config_dir,
+            &name,
+            &skill.description,
+            &skill.body,
+            &crate::chat::skills::SkillSource::File(plugin.name.clone()),
+        )?;
         for (rel, bytes) in &skill.files {
             if let Err(e) = crate::chat::skills::add_file(config_dir, &name, rel, bytes) {
                 out.skipped.push(format!("{rel} in skill {name} ({e})"));
