@@ -31,6 +31,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) scope: crate::tools::session_scope::SessionScope,
     /// Whether this turn already made (or tried) its restore point (see [`restore_point`]).
     pub(super) checkpointed: bool,
+    /// A built-in model keeps its place on the graphics card until the turn ends (R5.5).
+    pub(super) gpu: Option<crate::chat::local_models::gpu::Hold>,
 }
 
 impl TurnSteps<'_> {
@@ -135,6 +137,10 @@ impl TurnSteps<'_> {
 #[async_trait::async_trait]
 impl Steps for TurnSteps<'_> {
     async fn call_model(&mut self, step: usize, last: bool) -> Result<Reply, String> {
+        // The built-in model moved to the processor for lack of card memory: said once.
+        if let Some(text) = self.gpu.as_mut().and_then(|g| g.notice.take()) {
+            note(self.host, self.id, &mut self.conversation, text.to_string());
+        }
         let call = self.prepare_request(last).await?;
         let TurnSteps {
             host,
@@ -422,6 +428,11 @@ fn note_fallback(
         "{}; continuing with {label}.",
         crate::chat::context::brief_error(error)
     );
+    note(host, id, conversation, text);
+}
+
+/// A line in the conversation, saved with it and shown in the window.
+fn note(host: &Arc<dyn Host>, id: &str, conversation: &mut store::Conversation, text: String) {
     conversation
         .notices
         .push((conversation.messages.len(), text.clone()));
