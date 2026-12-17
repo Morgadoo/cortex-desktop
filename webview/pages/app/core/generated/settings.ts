@@ -385,11 +385,11 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       value: {
         type: "choice",
         options: [
-          "laya",
           "generative",
+          "laya",
           "off"
         ],
-        default: "laya"
+        default: "generative"
       }
     },
     {

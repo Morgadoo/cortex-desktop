@@ -178,7 +178,8 @@ foram 27, com 26 certas. O Laya deu 42 de 72 em quatro passagens, com 3 e 8 *thr
 
 **O que isto diz.**
 
-- **O Laya sem afinação não bate a R5.7 em acerto** (42 contra 53 de 72). Só ganha em `sensitive`.
+- **O Laya sem afinação não bate a R5.7 em acerto** (42 contra 53 de 72 aqui; 42 contra 64 na
+  segunda medição, sem tempos esgotados). Nesta passagem só ganhou em `sensitive`; na segunda não.
   O critério do plano ("bate com as da R5.7 ou melhor") **não se cumpre no acerto**; cumpre-se na
   latência (8 vezes mais rápido), na memória (0,5 contra 4,9 GB) e na cobertura (responde sempre;
   o leitor generativo só existe quando há um modelo de chat a correr, e não respondeu a 14).
@@ -193,9 +194,36 @@ foram 27, com 26 certas. O Laya deu 42 de 72 em quatro passagens, com 3 e 8 *thr
 - **Kev-4B** foi o mais certeiro (54 de 72; 31 de 32 nas seguras), em inglês nas perguntas e
   português nos estados, a 3 s por decisão. Fica fora da app nesta mudança (design D7).
 
-**Decisão (R5.11):** o Laya é o defeito, como pede o cânone, com o leitor generativo como recurso e
-a definição avançada "Modelo do Decisor" (Laya, modelo de chat local, desligado). Os números acima
-ficam para o dono decidir se o defeito muda: ver o relatório do pacote.
+### Cascata Laya + modelo local (segunda medição, 17/12/2026)
 
-Ficheiros transferidos para a medição (Laya, Qwen3.5-4B, Kev-4B e o `llama-server`, no
+**Porquê outra medição.** Na primeira, com o limite da app (10 s por pedido) e o PC muito ocupado,
+o leitor generativo ficou sem resposta em muitos casos por esgotar o tempo: os 53 certos mediam a
+carga, não o leitor. Esta passagem usa um limite de 120 s (só no teste), para a carga mudar a
+latência e não as respostas. Mesmos servidores e argumentos; *load average* entre 5 e 17.
+
+**A cascata:** o Laya responde sozinho quando a probabilidade da sua escolha chega ao limiar; senão
+pergunta-se ao leitor generativo (e fica a resposta do Laya se este não responder). As perguntas de
+dados pessoais (`sensitive`) vão sempre ao leitor generativo, e uma resposta abaixo de 0,7 conta como
+"tem dados pessoais". A latência de um caso que cai é a soma dos dois.
+
+| Leitor | Certas (de 72) | Sem resposta | Laya sozinho | p50 | p95 |
+|---|---|---|---|---|---|
+| Generativo R5.7 (Qwen3.5-4B) | **64** | 0 | — | 5,2 s | 10,9 s |
+| Laya | 42 | 0 | 72 | 0,5 s | 1,1 s |
+| Cascata, limiar 0,50 | 58 | 0 | 28 | 4,9 s | 10,9 s |
+| Cascata, limiar 0,60 | 59 | 0 | 19 | 5,0 s | 10,9 s |
+| Cascata, limiar 0,75 | 63 | 0 | 6 | 5,4 s | 10,9 s |
+| Cascata, limiar 0,90 | 63 | 0 | 1 | 5,4 s | 10,9 s |
+
+Por pergunta, o leitor generativo acertou 17 de 20 em `mode`, 15 de 16 em `escalate`, **20 de 20**
+em `sensitive` e 12 de 16 em `action_risk`. Com o limite da app, 5 % dos pedidos dele passam dos
+10 s neste PC ocupado (p95 10,9 s).
+
+**Decisão (R5.11):** nenhum limiar da cascata chega aos 64 do leitor generativo sozinho, e onde
+chega perto (63) o Laya só decide 1 a 6 casos, sem poupar tempo. O defeito de "Modelo do Decisor" é
+**o modelo de chat local** (o leitor da R5.7); o Laya fica como opção avançada "mais rápido, menos
+certo", e "Desligado" como terceira. A cascata não entra na app. Seguimento: Kev-4B (54 de 72 na
+primeira medição; só inglês, 3 GB), ou um Laya afinado com o registo de decisões.
+
+Ficheiros transferidos para as duas medições (Laya, Qwen3.5-4B, Kev-4B e o `llama-server`, no
 *scratchpad*) apagados no fim.

@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
-### Requirement: The local tier prefers a native decision model
-When Laya is downloaded and "Modelo do Decisor" is Laya (the default), the local tier SHALL answer through `/v1/systemone` on Laya's own `llama-server` on the processor, reading each option's probability by its name. A decision SHALL never wait for that server to start: until it is ready, the generative reader on the served chat model SHALL answer. A reply without every option SHALL give no answer.
+### Requirement: The local tier can use a native decision model
+When Laya is downloaded and "Modelo do Decisor" is Laya, the local tier SHALL answer through `/v1/systemone` on Laya's own `llama-server` on the processor, reading each option's probability by its name. A decision SHALL never wait for that server to start: until it is ready, the generative reader on the served chat model SHALL answer. A reply without every option SHALL give no answer.
 
 #### Scenario: Laya answers
-- **WHEN** Laya's server is ready and a question is asked
+- **WHEN** the setting is Laya, Laya's server is ready and a question is asked
 - **THEN** the local tier sends one `choice` question to `/v1/systemone` and returns its probabilities in the question's option order, with tier local
 
 #### Scenario: Laya is not ready yet
-- **WHEN** Laya is downloaded but its server has not started
+- **WHEN** the setting is Laya and Laya is downloaded but its server has not started
 - **THEN** the server is started in the background, and this decision uses the served chat model's generative reader, or no local answer if none is served
 
 #### Scenario: Laya is not downloaded
@@ -16,14 +16,14 @@ When Laya is downloaded and "Modelo do Decisor" is Laya (the default), the local
 - **THEN** nothing is downloaded or started, and the generative reader is used
 
 ### Requirement: The person chooses the Decisor's local model
-An advanced setting "Modelo do Decisor", kept per computer, SHALL offer Laya (default), the generative model and off. The generative choice SHALL use only the generative reader; off SHALL skip the local tier, leaving the heuristics and, where the caller allows it, the cloud tier.
+An advanced setting "Modelo do Decisor", kept per computer, SHALL offer the local chat model (default, the generative reader, which was right more often on the measured test set), Laya (faster, less accurate) and off. The generative choice SHALL use only the generative reader; off SHALL skip the local tier, leaving the heuristics and, where the caller allows it, the cloud tier.
 
 #### Scenario: Off
 - **WHEN** the setting is off
 - **THEN** no local model is asked, and decisions come from the heuristics or the cloud tier
 
-#### Scenario: Generative
-- **WHEN** the setting is generative and Laya's server could run
+#### Scenario: Default
+- **WHEN** nothing was chosen and Laya's server could run
 - **THEN** Laya is not started and the served chat model answers through the grammar reader
 
 ### Requirement: The local tier never leaves this computer

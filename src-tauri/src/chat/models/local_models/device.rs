@@ -28,15 +28,16 @@ pub enum GpuVendor {
     Other,
 }
 
-/// The Decisor's local model on this computer (R5.11, "Modelo do Decisor"): Laya by default,
-/// R5.7's generative reader on the served chat model, or no local model at all.
+/// The Decisor's local model on this computer (R5.11, "Modelo do Decisor"): R5.7's generative
+/// reader on the served chat model by default, Laya (faster, less accurate; measured in
+/// `docs/modelos-locais-medicoes.md`), or no local model at all.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum DecisorModel {
     #[default]
-    Laya,
     Generative,
+    Laya,
     Off,
 }
 

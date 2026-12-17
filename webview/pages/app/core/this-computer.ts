@@ -130,10 +130,10 @@ export function offerLabel(m: HereModel): string {
   }
 }
 
-/** The choices of "Modelo do Decisor" (R5.11), Laya first: it is the default. */
+/** The choices of "Modelo do Decisor" (R5.11), the default first: it was right more often. */
 export const DECISOR_CHOICES: { value: DecisorModel; label: string }[] = [
-  { value: 'laya', label: 'Laya (recommended)' },
-  { value: 'generative', label: 'The local chat model' },
+  { value: 'generative', label: 'The local chat model (recommended)' },
+  { value: 'laya', label: 'Laya (faster, less accurate)' },
   { value: 'off', label: 'Off' },
 ];
 

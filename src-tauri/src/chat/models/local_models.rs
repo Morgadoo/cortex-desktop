@@ -316,7 +316,8 @@ pub(crate) async fn serve_retrieval(id: &str) -> Result<Option<sidecar::Endpoint
     Ok(Some(loaded.value))
 }
 
-/// "Modelo do Decisor" on this computer (R5.11): Laya unless the person chose otherwise.
+/// "Modelo do Decisor" on this computer (R5.11): the local chat model unless the person chose
+/// Laya or off.
 pub(crate) fn decisor_model() -> device::DecisorModel {
     root().map_or_else(|_| Default::default(), |r| device::load(&r).decisor)
 }

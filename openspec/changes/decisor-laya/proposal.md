@@ -12,8 +12,8 @@ Laya was checked against current sources on 2026-12-17:
 ## What Changes
 
 - Laya multilingual joins the built-in model catalogue as a new kind, **Decision**, pinned by revision, SHA-256 and size, downloadable from Built-in models like the retrieval models.
-- The Decisor's local tier gains a second reader: `/v1/systemone` on a `llama-server` of its own that serves Laya on the processor. The R5.7 reader (grammar and first-token log probabilities on the chat model already served) stays, as the fallback.
-- An advanced setting **"Modelo do Decisor"** (per computer): Laya (default), the generative model (R5.7's reader only), or off (no local tier). In five languages.
+- The Decisor's local tier gains a second reader: `/v1/systemone` on a `llama-server` of its own that serves Laya on the processor. The R5.7 reader (grammar and first-token log probabilities on the chat model already served) stays, as the default and as Laya's fallback.
+- An advanced setting **"Modelo do Decisor"** (per computer): the local chat model (default, R5.7's reader), Laya ("faster, less accurate"), or off (no local tier). In five languages. The default follows the measurement (design D9): Laya and a Laya-first cascade were both right less often than R5.7's reader.
 - The local tier refuses any address that is not on this computer, so with Privado (#135) on no decision text can leave through it.
 - A labelled test set of decisions and an ignored measuring test that compares Laya with R5.7's reader on it; the results go to `docs/modelos-locais-medicoes.md`.
 

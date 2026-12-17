@@ -32,12 +32,12 @@ The endpoint carries which API it speaks: `LocalEndpoint { base_url, key, model,
 
 ### D4. Which reader: the setting "Modelo do Decisor"
 
-The owner's rule (several valid behaviours: a default and a setting). Per computer, stored in `models/device.json` beside the device and the profile choices (`Stored.decisor`), because the model is downloaded per computer:
+The owner's rule (several valid behaviours: a default and a setting); the default comes from the measurement (D9). Per computer, stored in `models/device.json` beside the device and the profile choices (`Stored.decisor`), because the model is downloaded per computer:
 
 | Setting | `SidecarSource` gives |
 |---|---|
-| **Laya** (default) | Laya's server when ready; else the served chat model through R5.7's reader (while Laya starts, or when it is not downloaded) |
-| Generative | the served chat model through R5.7's reader (R5.7's behaviour) |
+| Generative (default, D9) | the served chat model through R5.7's reader (R5.7's behaviour) |
+| Laya | Laya's server when ready; else the served chat model through R5.7's reader (while Laya starts, or when it is not downloaded) |
 | Off | nothing: the local tier is skipped; heuristics and, where the caller allows, the cloud remain |
 
 `ThisComputer` carries the setting and whether Laya is downloaded; `chat_set_decisor_model` saves it. The advanced card "Decisor model" (Settings → Modelo, advanced, schema id `decisor-model`, a `Choice` of `laya`/`generative`/`off`) shows the three choices and, when Laya is not downloaded, says where to download it. Strings in five languages.
@@ -48,7 +48,7 @@ The local tier SHALL send nothing off this computer. `LocalTier::guess` refuses 
 
 ### D6. Same questions, calibration and log
 
-The questions are the existing `Choice` types; Laya reads their English text and option descriptions. Laya's answers come back as `Tier::Local` and go through the same calibration (`local/<n>` temperature, per-question bias) and the same log. Trade-off: when the setting changes, the fitted local calibration was learnt from the other reader. Accepted: Laya is the default and the fallback only answers while Laya starts, and the calibration refits from every new label; a separate key per reader can come with more labels.
+The questions are the existing `Choice` types; Laya reads their English text and option descriptions. Laya's answers come back as `Tier::Local` and go through the same calibration (`local/<n>` temperature, per-question bias) and the same log. Trade-off: when the setting changes, the fitted local calibration was learnt from the other reader. Accepted: one reader answers almost all the time for a given setting, and the calibration refits from every new label; a separate key per reader can come with more labels.
 
 ### D7. Kev-4B: measured, not shipped
 
@@ -58,9 +58,11 @@ Kev-4B is Apache-2.0 and runs on the same endpoint, but its card says English on
 
 `decisor/testset.json`: labelled states for the app's questions (`mode`, `escalate`, `sensitive`, `action_risk`), mostly European Portuguese, some English, each with the option its author expects. The labels are the author's judgement, not a user's. A normal test checks the set is well formed (every question known, every label an option). An `#[ignore]` test, `measure_local_readers`, runs the model tier alone (no heuristics) against the servers named by environment variables, and prints per question: accuracy, agreement between the readers, and latency p50/p95. Results and the load on the PC during the run go to `docs/modelos-locais-medicoes.md`.
 
-### D9. What the measurement found (2026-12-17)
+### D9. What the measurement found, and the default (2026-12-17)
 
-On the 72 labelled states, Laya zero-shot got 42 right, R5.7's reader on Qwen3.5-4B 53 (14 without an answer) and Kev-4B 54. Laya was 8 times faster (0.8 s p50 on a busy PC, against 6.5 s) and used 0.5 GB against 4.9 GB. So the plan's check ("match R5.7 or better") holds for latency, memory and coverage but **not for accuracy**. Laya stays the default because the canon names it and R5.7's reader only exists while a chat model is being served; the setting puts R5.7 back in one step, and the numbers are in `docs/modelos-locais-medicoes.md` for the owner to decide. Kev-4B is the strongest candidate for a later tier.
+On the 72 labelled states, with a request timeout long enough that a busy computer slows the readers without dropping answers: R5.7's reader on Qwen3.5-4B got **64** right (p50 5.2 s), Laya **42** (p50 0.5 s). A cascade (Laya alone when its top probability reaches a threshold, else R5.7's reader; personal-data questions always to R5.7's reader, an unsure answer there counted as personal) got 58 at 0.50 (Laya alone on 28 of 72), 59 at 0.60 (19), 63 at 0.75 and 0.90 (6 and 1). No threshold reaches R5.7's reader alone, and where the cascade is close Laya handles almost nothing, so it saves no time (p50 5.4 s). An earlier run with the app's 10 s timeout on a busier computer gave R5.7 only 53 because of timeouts; that number measured the load, not the reader.
+
+So the **default is the local chat model** (R5.7's reader), and Laya is the advanced choice "faster, less accurate". The table in D4 still holds for the Laya choice; with the default, Laya is never started. The cascade is not shipped. Kev-4B (54 of 72 in an earlier run, English only, 3 GB) is a follow-up.
 
 ## Approval and sandbox
 
@@ -72,8 +74,8 @@ The same `llama-server` binary on Linux, macOS and Windows, on the processor; th
 
 ## Risks / Trade-offs
 
-- [Laya's zero-shot quality on the app's own questions is unknown] → measured (D8) before it is the default; calibration from the log corrects it over time; the setting puts back R5.7's reader.
-- [Another ~0.5 GB of RAM while the app runs] → only once Laya is downloaded and a decision asked for it; measured.
+- [Laya's zero-shot quality on the app's own questions] → measured (D8, D9): lower than R5.7's reader, so it is an advanced choice, not the default.
+- [Another ~0.5 GB of RAM while the app runs] → only once Laya is downloaded and chosen; measured.
 - [The first decisions after start use the fallback] → by design (D2), so no caller waits.
 - [State cut at 6,000 characters] → the routing questions read the message; a longer one is hard anyway and the heuristic marks it Inteligente first.
 

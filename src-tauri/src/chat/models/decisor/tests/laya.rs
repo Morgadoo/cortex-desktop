@@ -184,8 +184,7 @@ fn picked(
 }
 
 #[test]
-fn laya_is_the_default_and_the_generative_model_its_fallback() {
-    assert_eq!(DecisorModel::default(), DecisorModel::Laya);
+fn laya_falls_back_to_the_generative_model() {
     let laya = at("http://127.0.0.1:1", Api::SystemOne);
     let chat = at("http://127.0.0.1:2/v1", Api::Grammar);
 
@@ -202,7 +201,9 @@ fn laya_is_the_default_and_the_generative_model_its_fallback() {
 }
 
 #[test]
-fn generative_never_asks_for_laya_and_off_asks_nothing() {
+fn generative_is_the_default_never_asks_for_laya_and_off_asks_nothing() {
+    // The measured default (R5.11 D9): R5.7's reader was right more often than Laya.
+    assert_eq!(DecisorModel::default(), DecisorModel::Generative);
     let laya = at("http://127.0.0.1:1", Api::SystemOne);
     let chat = at("http://127.0.0.1:2/v1", Api::Grammar);
     // Asking for Laya would start its server: "generative" must not.
@@ -229,7 +230,7 @@ fn the_setting_is_kept_per_computer() {
     use crate::chat::local_models::device::{self, Stored};
     let dir = tempfile::tempdir().unwrap();
     let models = dir.path().join("models");
-    assert_eq!(device::load(&models).decisor, DecisorModel::Laya);
+    assert_eq!(device::load(&models).decisor, DecisorModel::Generative);
     let stored = Stored {
         decisor: DecisorModel::Off,
         ..Default::default()

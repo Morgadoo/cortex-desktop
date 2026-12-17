@@ -357,8 +357,9 @@ const SETTINGS: &[SettingDef] = &[
         "local model fast balanced smart alternative gemma qwen minicpm hardware table private",
         Group,
     ),
-    // R5.11: the Decisor's local model, per computer. Laya by default; the owner's rule keeps
-    // R5.7's generative reader and "off" one choice away. Saved with `chat_set_decisor_model`.
+    // R5.11: the Decisor's local model, per computer. The local chat model (R5.7's reader) by
+    // default, as measured; Laya, faster and less accurate, and "off" one choice away (the
+    // owner's rule). Saved with `chat_set_decisor_model`.
     setting(
         "decisor-model",
         Some(Model),
@@ -366,8 +367,8 @@ const SETTINGS: &[SettingDef] = &[
         "Decisor model",
         "decisor laya decision router routing privacy risk approval local model generative off",
         Choice {
-            options: &["laya", "generative", "off"],
-            default: Some("laya"),
+            options: &["generative", "laya", "off"],
+            default: Some("generative"),
         },
     ),
     setting(
@@ -996,8 +997,8 @@ mod tests {
             Some(stored(DecisorModel::default()))
         );
         let all = [
-            DecisorModel::Laya,
             DecisorModel::Generative,
+            DecisorModel::Laya,
             DecisorModel::Off,
         ];
         assert_eq!(

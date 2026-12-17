@@ -388,7 +388,7 @@ export async function localModelsCard(): Promise<HTMLElement> {
                           : m.kind === 'reranker'
                             ? `${m.name} is ready. Library and project searches now put the best passages first.`
                             : m.kind === 'decision'
-                              ? `${m.name} is ready. Automatic, privacy and approvals now decide with it.`
+                              ? `${m.name} is ready. Choose it under Decisor model to decide faster.`
                               : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
                     ),
                   shown

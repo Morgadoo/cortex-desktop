@@ -3885,13 +3885,13 @@
  "Agent machine": "Machine de l’agent",
  "Asked about a blocked domain": "A demandé pour un domaine bloqué",
  "The agent {0} tried to reach {1}": "L’agent {0} a tenté d’accéder à {1}",
- "{0} is ready. Automatic, privacy and approvals now decide with it.": "{0} est prêt. Le mode automatique, la confidentialité et les approbations décident désormais avec lui.",
  "Decisor": "Décideur",
  "decisor laya decision router routing privacy risk approval local model generative off": "décideur laya décision routage confidentialité risque approbation modèle local génératif désactivé",
  "Decisor model": "Modèle du Décideur",
- "Laya (recommended)": "Laya (recommandé)",
  "Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.": "Laya n’est pas encore téléchargé. Téléchargez-le dans Modèles intégrés, sous Décideur ; d’ici là, c’est le modèle de chat local qui décide.",
  "Saved. The next decision uses it.": "Enregistré. La prochaine décision l’utilise.",
- "The local chat model": "Le modèle de chat local",
- "The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.": "Le petit modèle qui choisit le profil en mode automatique, repère les données personnelles et évalue le risque d’une action. Il s’exécute toujours sur cet ordinateur."
+ "The small model that picks the profile in Automatic, checks for personal data and judges the risk of an action. It always runs on this computer.": "Le petit modèle qui choisit le profil en mode automatique, repère les données personnelles et évalue le risque d’une action. Il s’exécute toujours sur cet ordinateur.",
+ "The local chat model (recommended)": "Le modèle de chat local (recommandé)",
+ "Laya (faster, less accurate)": "Laya (plus rapide, moins précis)",
+ "{0} is ready. Choose it under Decisor model to decide faster.": "{0} est prêt. Choisissez-le dans Modèle du Décideur pour décider plus vite."
 }

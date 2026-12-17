@@ -17,7 +17,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
 | ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.11. A decorrer R6.19 e R6.21 (linhas abaixo). Faltam R6.12 (lista de domínios, C8), R6.13 (snapshots, C10), R6.14–R6.18 e R6.20. |
-| ⏳ | **R5.11** `decisor-laya` | branch `feat/decisor-laya` | Laya no nível local do Decisor (`/v1/systemone`), recurso generativo da R5.7, definição "Modelo do Decisor". Medido: 8× mais rápido, mas 42 contra 53 de 72 certas; o dono decide o defeito. |
+| ⏳ | **R5.11** `decisor-laya` | branch `feat/decisor-laya` | Laya no nível local do Decisor (`/v1/systemone`) e definição "Modelo do Decisor". Medido: o Laya acerta 42 de 72, a R5.7 64, a cascata 58–63; o defeito é o modelo de chat local e o Laya fica opção avançada. |
 | ⏳ | **R6.19** `schedule-run-policy` | a decorrer | Agenda com "Correr agora", uma vez, de hora a hora, diária ou cron; uma execução falhada corre uma vez ao abrir; pausa e aviso quando precisa de aprovação. |
 | ⏳ | **R6.21** `needs-you-messenger` | a decorrer | Aprovar ou recusar um pedido do agente pelo mensageiro (Telegram), com o mesmo registo. |
 | ⏳ | **R8.2** `remove-markets-arena` | `feat/remove-markets-arena` | Mercado de agentes, catálogo de competências, importação de plugins, arena, widget web e Hex apagados; o servidor local da API fica. "N variantes" = N tarefas de código em paralelo (nada usava a arena). Ficheiros destas funcionalidades ficam no disco (sem migrações). |
