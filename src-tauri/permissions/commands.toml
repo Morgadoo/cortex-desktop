@@ -452,6 +452,8 @@ commands.allow = [
   "chat_functions",
   "chat_get_hooks",
   "chat_get_privacy",
+  "chat_machine_image_build",
+  "chat_machine_image_status",
   "chat_openapi_servers",
   "chat_refresh_openapi_server",
   "chat_save_computer_settings",

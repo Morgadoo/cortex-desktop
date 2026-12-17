@@ -32,6 +32,37 @@ pub async fn chat_workbench_build(
     Ok(crate::chat::workbench::build(&bench(&app), &config_dir(&app)?).await)
 }
 
+/// The agent machines' image (machines/image.rs), in the app's state.
+fn machine_image(app: &AppHandle) -> std::sync::Arc<crate::chat::machines::image::MachineImage> {
+    app.state::<ChatState>()
+        .part::<crate::chat::machines::image::MachineImage>()
+}
+
+/// Whether the agent machines' image is built. Asks Podman, so only on request.
+#[tauri::command]
+pub(crate) async fn chat_machine_image_status(
+    app: AppHandle,
+) -> Result<crate::chat::machines::image::ImageStatus, String> {
+    Ok(crate::chat::machines::image::status(&machine_image(&app)).await)
+}
+
+/// Builds the agent machines' image if it is missing (about a gigabyte the first time, so only
+/// when the person asks for a machine), with each step as the event `chat://machine-image`.
+#[tauri::command]
+pub(crate) async fn chat_machine_image_build(
+    app: AppHandle,
+) -> Result<crate::chat::machines::image::ImageStatus, String> {
+    use tauri::Emitter;
+    let dir = config_dir(&app)?;
+    let window = app.clone();
+    Ok(
+        crate::chat::machines::image::build(&machine_image(&app), &dir, &mut |event| {
+            let _ = window.emit("chat://machine-image", &event);
+        })
+        .await,
+    )
+}
+
 /// The Ligação "Podman / Docker": detects the container engine now. Called only when
 /// Ligações opens or the person presses "Verificar", never at app start.
 #[tauri::command]

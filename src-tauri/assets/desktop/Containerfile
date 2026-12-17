@@ -1,0 +1,35 @@
+# The agent's machine (roadmap R6.2, report 07 §5.1, decision C7): the image every agent machine
+# runs. Built on this computer only when the person asks for a machine; a change to this file or
+# to a file it copies makes a new image (its tag is a hash of them, `toolkit/machines/image.rs`).
+#
+# One X display served over VNC by TigerVNC's Xvnc (X server and VNC server in one process, so
+# `xdotool` works without /dev/uinput), openbox for predictable windows (no panel: Fedora 44 has
+# no tint2; windows are switched with xdotool or wmctrl), Chromium as the main app, and the
+# tools the agent's screen is driven and read with: xdotool, ImageMagick's `import`, xprop and
+# wmctrl. Fedora 44, as the workbench, so the two share their base layers. No secrets and no
+# keys: the agent's loop runs on the host.
+FROM registry.fedoraproject.org/fedora:44
+
+RUN dnf -y install --setopt=install_weak_deps=False \
+        tigervnc-server-minimal openbox xterm \
+        chromium \
+        xdotool ImageMagick xprop wmctrl \
+        dejavu-sans-fonts dejavu-sans-mono-fonts dejavu-serif-fonts google-noto-sans-fonts \
+        procps-ng \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf /var/log/dnf* \
+    && mkdir -m 1777 -p /tmp/.X11-unix \
+    && useradd --create-home --uid 1000 --shell /bin/bash agent
+
+COPY --chmod=0755 start-desktop.sh /usr/local/bin/cortex-desktop
+COPY --chmod=0755 browser.sh /usr/local/bin/cortex-browser
+
+ENV LANG=C.UTF-8 \
+    DISPLAY=:1 \
+    HOME=/home/agent
+
+USER agent
+WORKDIR /home/agent
+LABEL org.cortex.machine="1"
+
+CMD ["/usr/local/bin/cortex-desktop"]

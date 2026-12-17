@@ -118,8 +118,9 @@ fn podman_prefix() -> Option<&'static [OsString]> {
         .as_deref()
 }
 
-/// A Podman command, or None where Podman cannot be reached.
-fn podman() -> Option<tokio::process::Command> {
+/// A Podman command, or None where Podman cannot be reached. The agents' machines build their
+/// image with it too (`machines::image`).
+pub(in crate::chat::toolkit) fn podman() -> Option<tokio::process::Command> {
     let prefix = podman_prefix()?;
     let mut c = tokio::process::Command::new(&prefix[0]);
     c.args(&prefix[1..]).stdin(Stdio::null());
