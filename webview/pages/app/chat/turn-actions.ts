@@ -22,6 +22,7 @@ import { actionsButton, openAnswerActions } from './answer-actions';
 import { citedChats, openCitation, resolveChat, type CitationTarget } from './chat-citations';
 import { decisionButton, linkDecisionCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
+import { routePill } from './route-pill';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
 export const bookmarked = new Map<string, Set<number>>();
@@ -569,6 +570,11 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     { class: 'turn-actions' },
     branch,
     visible('turn', showAdvanced.get()).map((id) => entries[id]()),
+    // Why Automático chose this reply's model (R5.8): quiet in simple mode.
+    routePill(conversation, turn, showAdvanced.get(), () => {
+      changed();
+      viewCache.chat?.refresh(false);
+    }),
     h('span', { class: 'spacer' }),
     h('span', { class: 'turn-time' }, timeLabel(turn.time))
   );

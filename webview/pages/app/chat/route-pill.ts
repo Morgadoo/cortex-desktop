@@ -1,0 +1,64 @@
+/**
+ * Draws the reason by a reply Automático routed (`route-reason.ts`) and its "Should have used"
+ * popover, whose choice goes to the Decisor's log through `chat_correct_route`.
+ */
+import type { Conversation, Turn } from '../core/api';
+import type { Profile } from '../core/generated/ipc';
+import { call, reported } from '../core/call';
+import { h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { popover, toast } from '../ui/overlay';
+import { routeView, type RouteView } from './route-reason';
+
+/** The reason pill (advanced) or info button (simple) for `turn`, or null without a route. */
+export function routePill(conversation: Conversation, turn: Turn, advanced: boolean, onChange: () => void): HTMLElement | null {
+  const view = routeView(turn.route, advanced);
+  if (!view) return null;
+  const button =
+    view.kind === 'pill'
+      ? h(
+          'button',
+          { class: 'route-pill', title: 'Why this model?', 'aria-haspopup': 'dialog' },
+          icon('sparkle', 13),
+          h('span', { class: 'route-profile' }, view.label),
+          h('span', { class: 'route-sep', 'aria-hidden': 'true' }, '—'),
+          h('span', { class: 'route-why' }, view.reason)
+        )
+      : h('button', { class: 'icon-btn small route-info', title: 'Why this model?', 'aria-label': 'Why this model?', 'aria-haspopup': 'dialog' }, icon('info', 15));
+  button.addEventListener('click', () => openReason(button, conversation, turn, view, onChange));
+  return button;
+}
+
+function openReason(anchor: HTMLElement, conversation: Conversation, turn: Turn, view: RouteView, onChange: () => void) {
+  const pick = async (profile: Profile) => {
+    close();
+    try {
+      await reported(call<string | null>('chat_correct_route', { id: conversation.id, index: turn.index, profile }));
+    } catch {
+      return;
+    }
+    if (turn.route) turn.route.corrected = profile;
+    toast('Thanks. Automatic will learn from this.');
+    onChange();
+  };
+  const close = popover(
+    anchor,
+    h(
+      'div',
+      { class: 'menu route-card' },
+      h(
+        'div',
+        { class: 'route-card-head' },
+        h('span', { class: 'route-card-title' }, 'Automatic chose'),
+        h('strong', { class: 'route-profile' }, view.label),
+        h('span', { class: 'route-sep', 'aria-hidden': 'true' }, '—'),
+        h('span', { class: 'route-why' }, view.reason)
+      ),
+      h('div', { class: 'menu-heading' }, 'Should have used'),
+      view.options.map((o) => h('button', { class: `menu-item${o.chosen ? ' selected' : ''}`, 'aria-pressed': String(o.chosen), on: { click: () => void pick(o.profile) } }, h('span', {}, o.label), o.chosen ? icon('check', 15) : null)),
+      h('small', { class: 'route-card-note' }, 'Your answer stays on this computer and teaches Automatic.')
+    ),
+    'above',
+    { focus: true }
+  );
+}

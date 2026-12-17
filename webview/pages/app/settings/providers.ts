@@ -64,7 +64,7 @@ export async function reviewModelCard(): Promise<HTMLElement> {
   );
 }
 
-/** Auto (Onyx's model router): a fast and a strong model, picked per message. */
+/** Automático's pins (advanced): models that stand in for its Rápido and Inteligente choices. */
 export async function autoModelCard(): Promise<HTMLElement> {
   const [fast, strong] = await invoke<[string | null, string | null]>('chat_router_models').catch(() => [null, null] as [null, null]);
   const choices = state.models.filter((m) => m.reference !== 'auto/router');
@@ -81,17 +81,17 @@ export async function autoModelCard(): Promise<HTMLElement> {
     void call('chat_set_router_models', { fast: fastSel.value || null, strong: strongSel.value || null })
       .then(async () => {
         await reported(reloadModels());
-        toast(fastSel.value && strongSel.value ? 'Auto is in the model picker.' : 'Saved. Choose both for Auto to appear.');
+        toast('Saved.');
       })
       .catch(shown);
   fastSel.addEventListener('change', save);
   strongSel.addEventListener('change', save);
   return card(
-    h('h3', {}, 'Auto model'),
+    h('h3', {}, 'Automatic: fast and strong models'),
     h(
       'p',
       { class: 'muted' },
-      'With both set, "Auto" in the model picker sends each message to one of them: the strong model for code, analysis and design, long or attached input, images or several questions at once, and the fast one for everything else. The chat says which it chose and why.'
+      'Automatic in the model picker picks Fast, Balanced or Smart for each message and shows why by the reply. Set these to use other models for its fast and strong choices; with Private on, only models on this computer are used.'
     ),
     row('Fast model', 'Quick questions, small talk, short rewrites.', fastSel),
     row('Strong model', 'Code, analysis, planning, long documents.', strongSel)
