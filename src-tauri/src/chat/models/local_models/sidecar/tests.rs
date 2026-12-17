@@ -83,6 +83,7 @@ fn the_arguments_bind_to_this_computer_with_a_long_context_and_tools() {
         binary: PathBuf::from("llama-server"),
         model_dir: dir.path().to_path_buf(),
         model: "qwen2.5-0.5b".into(),
+        placement: Placement::Gpu,
     };
     let text = |a: Vec<std::ffi::OsString>| {
         a.iter()
@@ -99,6 +100,15 @@ fn the_arguments_bind_to_this_computer_with_a_long_context_and_tools() {
     assert!(plain.contains("--alias qwen2.5-0.5b"));
     assert!(!plain.contains("--mmproj"));
     assert!(!plain.contains("api-key"), "the key is never an argument");
+    assert!(
+        !plain.contains("--device"),
+        "on the card, llama.cpp fits the layers itself"
+    );
+    let processor = Launch {
+        placement: Placement::Cpu,
+        ..launch.clone()
+    };
+    assert!(text(args(&processor, 4242)).contains("--device none --n-gpu-layers 0"));
     std::fs::write(dir.path().join("mmproj.gguf"), b"").unwrap();
     let vision = text(args(&launch, 4242));
     assert!(vision.contains(&format!(
@@ -122,7 +132,10 @@ async fn it_starts_answers_its_health_check_and_wants_the_key() {
     let binary = fake(dir.path());
     let model = model_dir(dir.path(), "a");
     let sidecar = quick();
-    let endpoint = sidecar.ensure(&binary, &model, "a").await.unwrap();
+    let endpoint = sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap();
     assert_eq!(status_with(&endpoint, None, "/health").await, 200);
     assert_eq!(status_with(&endpoint, None, "/v1/models").await, 401);
     assert_eq!(
@@ -136,7 +149,10 @@ async fn it_starts_answers_its_health_check_and_wants_the_key() {
     // Asked again, the same server.
     let pid = sidecar.pid().unwrap();
     assert_eq!(
-        sidecar.ensure(&binary, &model, "a").await.unwrap(),
+        sidecar
+            .ensure(&binary, &model, "a", Placement::Gpu)
+            .await
+            .unwrap(),
         endpoint
     );
     assert_eq!(sidecar.pid(), Some(pid));
@@ -154,7 +170,10 @@ async fn the_key_travels_in_the_environment_and_the_users_llama_variables_do_not
     let binary = fake(dir.path());
     let model = model_dir(dir.path(), "a");
     let sidecar = quick();
-    let endpoint = sidecar.ensure(&binary, &model, "a").await.unwrap();
+    let endpoint = sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap();
     let record = &records(&model)[0];
     assert_eq!(
         record["env"],
@@ -173,7 +192,10 @@ async fn after_a_crash_it_comes_back_with_a_new_port_and_key() {
     let binary = fake(dir.path());
     let model = model_dir(dir.path(), "a");
     let sidecar = quick();
-    let first = sidecar.ensure(&binary, &model, "a").await.unwrap();
+    let first = sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap();
     let pid = sidecar.pid().unwrap();
     let _ = client()
         .post(format!("http://127.0.0.1:{}/crash", first.port))
@@ -181,7 +203,10 @@ async fn after_a_crash_it_comes_back_with_a_new_port_and_key() {
         .await;
     let new_pid = next_pid(&sidecar, pid).await;
     assert!(!alive(pid));
-    let second = sidecar.ensure(&binary, &model, "a").await.unwrap();
+    let second = sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap();
     assert_eq!(sidecar.pid(), Some(new_pid));
     assert_ne!(second.key, first.key);
     assert_eq!(
@@ -213,11 +238,17 @@ async fn a_server_that_keeps_crashing_is_given_up_with_its_output() {
     }
     let model = model_dir(dir.path(), "a");
     let sidecar = quick();
-    let err = sidecar.ensure(&binary, &model, "a").await.unwrap_err();
+    let err = sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap_err();
     assert!(err.to_string().contains("cannot load the model"), "{err}");
     assert_eq!(sidecar.pid(), None);
     // The next request tries afresh, and fails the same way.
-    assert!(sidecar.ensure(&binary, &model, "a").await.is_err());
+    assert!(sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .is_err());
 }
 
 #[cfg(unix)]
@@ -227,7 +258,10 @@ async fn stopping_leaves_no_process() {
     let binary = fake(dir.path());
     let model = model_dir(dir.path(), "a");
     let sidecar = quick();
-    sidecar.ensure(&binary, &model, "a").await.unwrap();
+    sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap();
     let pid = sidecar.pid().unwrap();
     assert!(alive(pid));
     sidecar.stop().await;
@@ -242,7 +276,10 @@ async fn the_exit_hook_kills_it_at_once() {
     let binary = fake(dir.path());
     let model = model_dir(dir.path(), "a");
     let sidecar = quick();
-    sidecar.ensure(&binary, &model, "a").await.unwrap();
+    sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap();
     let pid = sidecar.pid().unwrap();
     sidecar.shutdown();
     assert!(!alive(pid));
@@ -260,7 +297,10 @@ async fn dropping_the_sidecar_kills_the_server() {
     let model = model_dir(dir.path(), "a");
     let pid = {
         let sidecar = quick();
-        sidecar.ensure(&binary, &model, "a").await.unwrap();
+        sidecar
+            .ensure(&binary, &model, "a", Placement::Gpu)
+            .await
+            .unwrap();
         sidecar.pid().unwrap()
     };
     assert!(!alive(pid));
@@ -273,9 +313,15 @@ async fn another_model_replaces_the_running_one() {
     let binary = fake(dir.path());
     let (a, b) = (model_dir(dir.path(), "a"), model_dir(dir.path(), "b"));
     let sidecar = quick();
-    sidecar.ensure(&binary, &a, "a").await.unwrap();
+    sidecar
+        .ensure(&binary, &a, "a", Placement::Gpu)
+        .await
+        .unwrap();
     let first = sidecar.pid().unwrap();
-    let endpoint = sidecar.ensure(&binary, &b, "b").await.unwrap();
+    let endpoint = sidecar
+        .ensure(&binary, &b, "b", Placement::Gpu)
+        .await
+        .unwrap();
     assert!(!alive(first));
     assert_ne!(sidecar.pid(), Some(first));
     assert_eq!(records(&b).len(), 1);
@@ -286,8 +332,81 @@ async fn another_model_replaces_the_running_one() {
     // Deleting a model that is not running leaves the server alone; deleting the running one
     // stops it.
     let pid = sidecar.pid().unwrap();
-    sidecar.stop_model("a");
+    assert!(!sidecar.stop_model("a"));
     assert!(alive(pid));
-    sidecar.stop_model("b");
+    assert!(sidecar.stop_model("b"));
     assert!(!alive(pid));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn out_of_card_memory_is_given_up_at_once_and_the_processor_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = fake(dir.path());
+    let model = model_dir(dir.path(), "a");
+    std::fs::write(model.join("oom"), b"").unwrap();
+    let sidecar = quick();
+    let err = sidecar
+        .ensure(&binary, &model, "a", Placement::Gpu)
+        .await
+        .unwrap_err();
+    assert!(super::super::gpu::out_of_memory(&err.to_string()), "{err}");
+    assert_eq!(records(&model).len(), 1, "not tried again on the card");
+    sidecar
+        .ensure(&binary, &model, "a", Placement::Cpu)
+        .await
+        .unwrap();
+    let args = records(&model)[1]["args"].to_string();
+    assert!(
+        args.contains(r#""--device","none","--n-gpu-layers","0""#),
+        "{args}"
+    );
+}
+
+/// A card that always reads as empty, so the manager tries it first.
+struct EmptyCard;
+
+impl super::super::gpu::Probe for EmptyCard {
+    fn read(&self) -> Option<super::super::gpu::Vram> {
+        Some(super::super::gpu::Vram {
+            total_mb: 4_000,
+            free_mb: 4_000,
+        })
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_chat_model_falls_back_to_the_processor_through_the_manager() {
+    use super::super::gpu::{GpuMemory, Owner, NO_ROOM};
+    let dir = tempfile::tempdir().unwrap();
+    let binary = fake(dir.path());
+    let model = model_dir(dir.path(), "a");
+    std::fs::write(model.join("oom"), b"").unwrap();
+    let sidecar = Arc::new(quick());
+    let gpu = GpuMemory::new(Arc::new(EmptyCard));
+    let unload = {
+        let sidecar = sidecar.clone();
+        move || sidecar.shutdown()
+    };
+    let endpoint = super::super::server::serve(&gpu, &sidecar, unload, &binary, &model, "a")
+        .await
+        .unwrap();
+    assert_eq!(
+        status_with(&endpoint, Some(&endpoint.key), "/v1/models").await,
+        200
+    );
+    assert_eq!(
+        gpu.placement(Owner::Chat),
+        Some(("a".into(), Placement::Cpu))
+    );
+    // The first turn says so; it keeps the model until it ends.
+    let turn = gpu.hold(Owner::Chat, "a").unwrap();
+    assert_eq!(turn.notice, Some(NO_ROOM));
+    let starts = records(&model);
+    assert_eq!(starts.len(), 2);
+    assert!(!starts[0]["args"].to_string().contains("--device"));
+    assert!(starts[1]["args"]
+        .to_string()
+        .contains(r#""--device","none""#));
 }

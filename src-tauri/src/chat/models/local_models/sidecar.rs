@@ -3,6 +3,7 @@
 //! for each start), checked for health before use, started again with back-off after a crash,
 //! and never left running after the app.
 
+use super::gpu::Placement;
 use crate::chat::error::ChatError;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -92,6 +93,7 @@ type Slot = Arc<Mutex<Option<Proc>>>;
 /// A server's supervisor and the handles to end it.
 struct Running {
     model: String,
+    placement: Placement,
     status: watch::Receiver<Status>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -124,6 +126,7 @@ struct Launch {
     binary: PathBuf,
     model_dir: PathBuf,
     model: String,
+    placement: Placement,
 }
 
 impl Sidecar {
@@ -137,16 +140,20 @@ impl Sidecar {
     }
 
     /// A ready server for `model` (its folder holds `model.gguf`, and `mmproj.gguf` when it reads
-    /// images): the one running, else a new one, stopping a server for another model first.
+    /// images) on `placement`: the one running, else a new one, stopping the server first when it
+    /// runs another model or on the other device. The graphics card's manager decides where.
     pub(crate) async fn ensure(
         &self,
         binary: &Path,
         model_dir: &Path,
         model: &str,
+        placement: Placement,
     ) -> Result<Endpoint, ChatError> {
         let mut running = self.running.lock().await;
         let reusable = running.as_ref().is_some_and(|r| {
-            r.model == model && !matches!(*r.status.borrow(), Status::Failed(_) | Status::Stopped)
+            r.model == model
+                && r.placement == placement
+                && !matches!(*r.status.borrow(), Status::Failed(_) | Status::Stopped)
         });
         if !reusable {
             if let Some(old) = running.take() {
@@ -157,6 +164,7 @@ impl Sidecar {
                 binary: binary.to_path_buf(),
                 model_dir: model_dir.to_path_buf(),
                 model: model.to_string(),
+                placement,
             };
             let (status_tx, status_rx) = watch::channel(Status::Starting);
             let (stop_tx, stop_rx) = watch::channel(false);
@@ -172,6 +180,7 @@ impl Sidecar {
             }
             *running = Some(Running {
                 model: model.to_string(),
+                placement,
                 status: status_rx,
                 task,
             });
@@ -227,8 +236,8 @@ impl Sidecar {
         drop(gone);
     }
 
-    /// Kills the server if it runs `model`.
-    pub(crate) fn stop_model(&self, model: &str) {
+    /// Kills the server if it runs `model`; says whether it did.
+    pub(crate) fn stop_model(&self, model: &str) -> bool {
         let runs = self
             .current
             .lock()
@@ -236,6 +245,7 @@ impl Sidecar {
         if runs {
             self.shutdown();
         }
+        runs
     }
 
     /// The model being served now and how to reach it, without starting, stopping or waiting
@@ -295,7 +305,8 @@ async fn supervise(
             "local model server for {} failed ({crashes} in a row): {why}",
             launch.model
         );
-        if crashes >= timing.max_crashes {
+        // Out of card memory fails the same way each time: the manager moves it to the processor.
+        if crashes >= timing.max_crashes || super::gpu::out_of_memory(&why) {
             let _ = status.send(Status::Failed(why));
             if let Ok(mut s) = slot.lock() {
                 s.take();
@@ -400,6 +411,10 @@ async fn start(
             }
             Health::Exited => {
                 last = format!("The local model server stopped while starting.\n{output}");
+                // Out of card memory is not a lost port: another try fails the same way.
+                if super::gpu::out_of_memory(&output) {
+                    break;
+                }
             }
         }
     }
@@ -444,6 +459,12 @@ fn args(launch: &Launch, port: u16) -> Vec<std::ffi::OsString> {
         // The server never downloads anything itself.
         "--offline".into(),
     ];
+    if launch.placement == Placement::Cpu {
+        // The processor only: the card is another model's, or had no room.
+        for arg in ["--device", "none", "--n-gpu-layers", "0"] {
+            out.push(arg.into());
+        }
+    }
     let projector = launch.model_dir.join("mmproj.gguf");
     if projector.is_file() {
         out.push("--mmproj".into());
