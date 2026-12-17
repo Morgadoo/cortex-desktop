@@ -5,6 +5,7 @@
  * The Export menu is a list per type: later packages add entries with `addExport` (Word and PDF
  * for documents, R2.15; a presentation's, R2.16) without touching the header.
  */
+import type { Classification } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 
 /** The artifact types the panel opens: the canvas kinds the store keeps. */
@@ -27,6 +28,8 @@ export interface Artifact {
   /** A code file's language; absent for other types. */
   language?: string;
   versions: ArtifactVersion[];
+  /** Which models may read it (R5.10). */
+  classification?: Classification;
 }
 
 export type View = 'view' | 'source';

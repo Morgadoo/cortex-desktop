@@ -256,14 +256,17 @@ function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
   area.focus();
 }
 
-function translateButton(turn: Turn): HTMLElement {
+function translateButton(turn: Turn, conversationId: string): HTMLElement {
   const button = h('button', { class: 'icon-btn small', title: 'Translate' }, icon('globe', 16));
-  button.addEventListener('click', () => openTranslate(button, turn));
+  button.addEventListener('click', () => openTranslate(button, turn, conversationId));
   return button;
 }
 
-/** Translates an answer below itself (LibreChat, LobeHub); the conversation keeps the original. */
-function openTranslate(anchor: HTMLElement, turn: Turn) {
+/**
+ * Translates an answer below itself (LibreChat, LobeHub); the conversation keeps the original.
+ * `conversationId` lets the backend keep a confidential chat's answer off cloud models (R5.10).
+ */
+function openTranslate(anchor: HTMLElement, turn: Turn, conversationId: string) {
   const show = async (language: string) => {
     const host = anchor.closest('.turn');
     if (!host || !state.model) return;
@@ -271,7 +274,7 @@ function openTranslate(anchor: HTMLElement, turn: Turn) {
     const box = h('div', { class: 'translation' }, h('div', { class: 'translation-head' }, icon('globe', 14), `Translating into ${language}…`));
     host.querySelector('.turn-actions')?.before(box);
     try {
-      const text = await call<string>('chat_translate', { model: state.model, text: textOf(turn.parts), language });
+      const text = await call<string>('chat_translate', { model: state.model, text: textOf(turn.parts), language, conversationId });
       clear(
         box,
         h('div', { class: 'translation-head' }, icon('globe', 14), language, h('span', { class: 'spacer' }), h('button', { class: 'link-btn', on: { click: () => box.remove() } }, 'Hide')),
@@ -353,8 +356,9 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     if (!el) return;
     const area = h('textarea', { class: 'input textarea edit-area', rows: 3 });
     // Attached files stay attached; only the message itself is edited.
-    const attached = (text.match(/\n*<attachment name="[^"]*">[\s\S]*?<\/attachment>/g) ?? []).join('');
-    area.value = text.replace(/\n*<attachment name="[^"]*">[\s\S]*?<\/attachment>/g, '').trim();
+    const attachedPattern = /\n*(?:<attachment name="[^"]*">[\s\S]*?<\/attachment>|<(?:artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="[^"]*")?\s*\/>)/g;
+    const attached = (text.match(attachedPattern) ?? []).join('');
+    area.value = text.replace(attachedPattern, '').trim();
     const full = () => `${area.value.trim()}${attached}`;
     const save = async () => {
       if (!state.model) return void toast('Choose a model first.', 'error');
@@ -559,7 +563,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     decision: () => decisionButton(conversation, turn),
     edit: () => editAnswerButton(turn, conversation.id),
     branch: () => (isLast ? null : branchHereButton(turn, conversation.id)),
-    translate: () => translateButton(turn),
+    translate: () => translateButton(turn, conversation.id),
     actions: () => actionsButton(turn, isLast),
     'read-aloud': () => readAloudButton(textOf(turn.parts)),
     more: () => moreActionsButton(conversation, turn, isLast),
@@ -610,7 +614,7 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
       decision: () => (conversation.projectId ? entry('check', 'Mark as decision', () => void markDecision(conversation, turn)) : null),
       edit: () => entry('edit', 'Edit answer', () => editAnswer(more, turn, conversation.id)),
       branch: () => (isLast ? null : entry('branch', 'Branch from here…', () => openBranchHere(more, turn, conversation.id))),
-      translate: () => entry('globe', 'Translate…', () => openTranslate(more, turn)),
+      translate: () => entry('globe', 'Translate…', () => openTranslate(more, turn, conversation.id)),
       actions: () => entry('bolt', 'Ask about this answer…', () => openAnswerActions(more, turn, isLast)),
       'read-aloud': () =>
         entry('speaker', 'Read aloud', () => {

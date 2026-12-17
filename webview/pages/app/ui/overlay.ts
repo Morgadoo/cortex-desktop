@@ -91,8 +91,11 @@ export function promptText(title: string, value = '', placeholder = ''): Promise
   }).then(() => result);
 }
 
-/** Asks before an action; `body` may be several sentences, each its own paragraph (and translation). */
-export function confirmDialog(title: string, body: string | string[], action = 'Delete', danger = true): Promise<boolean> {
+/**
+ * Asks before an action; `body` may be several sentences, each its own paragraph (and
+ * translation). `cancel` names the button that says no ("Don't allow" for a permission).
+ */
+export function confirmDialog(title: string, body: string | string[], action = 'Delete', danger = true, cancel = 'Cancel'): Promise<boolean> {
   let ok = false;
   return modal((close) =>
     h(
@@ -103,7 +106,7 @@ export function confirmDialog(title: string, body: string | string[], action = '
       h(
         'div',
         { class: 'dialog-actions' },
-        h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'),
+        h('button', { class: 'btn btn-secondary', on: { click: close } }, cancel),
         h(
           'button',
           {

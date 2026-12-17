@@ -8,7 +8,8 @@ import { escapeHtml } from '../core/format';
 import { loadChanges, openChanges, openFiles, openDebug } from './changes';
 import { openTerminal } from './terminal';
 import { environmentItems, loadEnvironment } from './task-environment';
-import type { TaskEnvironmentView } from '../core/generated/ipc';
+import type { Classification, TaskEnvironmentView } from '../core/generated/ipc';
+import { staysHere } from '../canvas/classification';
 import { call, invoke, shown } from '../core/call';
 import { followUpRow } from './turn-end';
 import { conversationMenu } from './conversation-menu';
@@ -40,6 +41,19 @@ import { showContext } from './chat-settings';
 import { showAdvanced } from '../core/prefs';
 import { visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
+
+/**
+ * "Ask about this": the selection as a quote, unless it comes from a confidential or restricted
+ * artifact (R5.10), whose words must not go into the message: then the artifact's reference.
+ */
+async function askAbout(quote: string, artifactId: string | null) {
+  if (artifactId) {
+    const canvas = await invoke<{ title: string; classification?: Classification }>('chat_get_canvas', { id: artifactId }).catch(() => null);
+    // Unknown: the safe side, the reference (the backend reads it as the classification allows).
+    if (!canvas || staysHere(canvas.classification)) return composer.askAboutArtifact(artifactId, canvas?.title ?? '');
+  }
+  composer.setQuote(quote);
+}
 
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
@@ -98,7 +112,7 @@ export class ChatView {
       this.jump.classList.toggle('visible', distance > 300);
     });
     this.jump.addEventListener('click', () => this.scrollToBottom(true));
-    enableAskAboutSelection(this.scroller, (quote) => composer.setQuote(quote));
+    enableAskAboutSelection(this.scroller, (quote, artifactId) => void askAbout(quote, artifactId));
     // Coding sessions read like Vibe Code: "Send a message".
     composer.attach(id, state.conversations.find((c) => c.id === id)?.workdir ? 'Send a message' : 'Type / for quick access');
     this.bottom.append(this.jump, this.overlay, composer.el, h('div', { class: 'disclaimer' }, 'AI can make mistakes. Check answers.'));
@@ -242,6 +256,7 @@ export class ChatView {
         }
         const text = textOf(t.parts)
           .replace(/<attachment[\s\S]*?<\/attachment>/g, '')
+          .replace(/<(?:artifact|chat) id="[^"]*"(?: title="[^"]*")?\s*\/>/g, '')
           .replace(/\s+/g, ' ')
           .trim();
         items.push(

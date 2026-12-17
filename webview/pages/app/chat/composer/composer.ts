@@ -51,6 +51,22 @@ export interface Attachment {
   image?: { mediaType: string; data: string };
   /** A file from disk (not a chat, page or canvas), kept in the recent files once sent. */
   file?: boolean;
+  /**
+   * An artifact or a chat mentioned with `#` (R5.10, design D4): the message carries a reference,
+   * never the text, which the backend fills in for each request as the classification allows.
+   */
+  ref?: { tag: RefTag; id: string; title: string };
+}
+
+/** What a sent message may refer to by id (read by `turn/engine/mentions.rs`). */
+export enum RefTag {
+  Artifact = 'artifact',
+  Chat = 'chat',
+}
+
+/** The reference to `id` that a sent message carries: `<artifact id="…" title="…"/>`. */
+export function reference(tag: RefTag, id: string, title: string): string {
+  return `<${tag} id="${id}" title="${title.replace(/"/g, '')}"/>`;
 }
 
 export function userParts(text: string, images: { mediaType: string; data: string }[]): Part[] {
@@ -327,6 +343,10 @@ export class Composer {
     // Large files go to the Uploads library to be searched (Settings → Privacy & permissions → Uploaded files).
     const searched: string[] = [];
     for (const file of this.attachments.filter((a) => !a.image)) {
+      if (file.ref) {
+        text += `\n\n${reference(file.ref.tag, file.ref.id, file.ref.title)}`;
+        continue;
+      }
       if (searchInstead(file.text.length)) {
         try {
           await invoke<string>('chat_upload_to_library', { name: file.name, text: file.text });

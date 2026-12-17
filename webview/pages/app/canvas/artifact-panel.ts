@@ -32,6 +32,7 @@ import { presentationView } from './presentation';
 import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
 import { closePanel, hasPanel, openSidePanel } from './side-panel';
+import { classificationBadge, classificationItems, setClassification } from './classification';
 
 const api = {
   get: (id: string) => invoke<Artifact>('chat_get_canvas', { id }),
@@ -163,7 +164,7 @@ function editBody(s: Shown): HTMLElement {
     }
   });
   queueMicrotask(() => area.focus());
-  return h('div', { class: 'panel-body artifact-body kind-document editing' }, h('div', { class: 'doc-source' }, h('div', { class: 'doc-source-tools' }, markdownToolbar(area, changed), improveButton(area, changed)), area));
+  return h('div', { class: 'panel-body artifact-body kind-document editing' }, h('div', { class: 'doc-source' }, h('div', { class: 'doc-source-tools' }, markdownToolbar(area, changed), improveButton(area, changed, s.artifact.id)), area));
 }
 
 /** Runs an Export entry: its own `run`, or one of the ways the panel knows. */
@@ -298,6 +299,39 @@ interface EditControls {
   view: (view: View) => void;
 }
 
+/** The header's "More" menu: the artifact's classification (R5.10). */
+function moreMenu(s: Shown, redraw: () => void): HTMLElement {
+  const trigger = iconButton({
+    icon: 'more',
+    title: 'More actions',
+    size: 'sm',
+    onClick: () => {
+      const close = popover(
+        trigger,
+        h(
+          'div',
+          { class: 'menu' },
+          classificationItems(
+            s.artifact.classification,
+            () => close(),
+            (c) =>
+              void setClassification(s.artifact.id, c).then(async (done) => {
+                if (!done) return;
+                // Only the classification changed (no new version): the rest on screen stays as it is.
+                const fresh = await api.get(s.artifact.id).catch(() => null);
+                s.artifact = { ...s.artifact, classification: fresh?.classification ?? c };
+                redraw();
+              })
+          )
+        ),
+        'below',
+        { focus: true }
+      );
+    },
+  });
+  return trigger;
+}
+
 /** The panel's header: the same for every type. While editing, Cancel and Save take Export's place. */
 function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
   const model = headerModel(s.artifact, s.at);
@@ -361,7 +395,14 @@ function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
     'div',
     { class: 'panel-head artifact-head' },
     close,
-    h('div', { class: 'artifact-heading' }, h('strong', { class: 'panel-title canvas-title' }, model.title), h('span', { class: 'artifact-type muted' }, model.typeLabel)),
+    h(
+      'div',
+      { class: 'artifact-heading' },
+      h('strong', { class: 'panel-title canvas-title' }, model.title),
+      h('span', { class: 'artifact-type muted' }, model.typeLabel)
+    ),
+    // Its own item in the header (a shield, named by its tooltip), so it never covers the rest.
+    classificationBadge(s.artifact.classification, true),
     version,
     views,
     appTools,
@@ -371,6 +412,7 @@ function header(s: Shown, redraw: () => void, ctl: EditControls): HTMLElement {
           // A document's current version can be edited with formatting (not in a review or an older version).
           model.kind === 'document' && s.mode !== 'review' && s.at === s.artifact.versions.length - 1 ? iconButton({ icon: 'edit', title: 'Edit', size: 'sm', onClick: ctl.start }) : null,
           exportMenu(model.exports, s),
+          moreMenu(s, redraw),
         ])
   );
 }

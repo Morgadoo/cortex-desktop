@@ -9,8 +9,9 @@ import { compareModels, modelName, send, toolsOff, setCompareModels } from '../s
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
-import { Composer, IMAGE_TYPES, readImage } from './composer';
+import { Composer, IMAGE_TYPES, RefTag, readImage } from './composer';
 import { call, invoke, reported } from '../../core/call';
+import { translate } from '../../core/i18n';
 import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
 import { openArtifact } from '../../canvas/artifact-panel';
 
@@ -59,6 +60,22 @@ const methods = {
   setQuote(this: Composer, text: string) {
     this.quote = text;
     this.renderChips();
+    this.focus();
+  },
+
+  /**
+   * "Ask about this" on a confidential or restricted artifact (R5.10): the selected words must not
+   * go into the message, so it carries the artifact's reference and a short note instead.
+   */
+  askAboutArtifact(this: Composer, id: string, title: string) {
+    if (!this.attachments.some((a) => a.ref?.id === id)) this.attachments.push({ name: `Canvas: ${title || 'Untitled'}`, text: '', ref: { tag: RefTag.Artifact, id, title } });
+    // The person sees it in the box and in the message, so it is in the interface language.
+    const english = '(about the part you selected)';
+    const note = translate(english) ?? english;
+    const typed = this.textarea.value.trim();
+    if (!typed.includes(note)) this.textarea.value = typed ? `${note} ${typed}` : `${note} `;
+    this.renderChips();
+    this.renderBar();
     this.focus();
   },
 
@@ -282,7 +299,7 @@ const methods = {
       extra,
       this.attachments.map((file, i) =>
         chip({
-          leading: file.image ? h('img', { class: 'chip-thumb', src: `data:${file.image.mediaType};base64,${file.image.data}`, alt: '' }) : icon('file', 14),
+          leading: file.image ? h('img', { class: 'chip-thumb', src: `data:${file.image.mediaType};base64,${file.image.data}`, alt: '' }) : icon(file.ref ? (file.ref.tag === RefTag.Chat ? 'chat' : 'grid') : 'file', 14),
           label: file.name,
           onRemove: () => {
             this.attachments.splice(i, 1);

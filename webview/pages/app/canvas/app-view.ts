@@ -1,8 +1,29 @@
-/** A mini app as the page shows it: its sandboxed frame, its code view, its own window. */
+/**
+ * A mini app as the page shows it: its sandboxed frame, its code view, its own window. Each frame
+ * is registered with the model bridge (`app-bridge.ts`, R5.10), which answers the app's requests
+ * for the Rápido model when the person allows it.
+ */
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { call, shown } from '../core/call';
+import { confirmDialog } from '../ui/overlay';
+import { call, invoke, shown } from '../core/call';
 import { appFiles, appUrl } from './app-files';
+import { type AppAnswer, AppBridge } from './app-bridge';
+
+/** The main window's one bridge, listening from the first app frame on. */
+let bridge: AppBridge | null = null;
+
+function appBridge(): AppBridge {
+  if (bridge) return bridge;
+  const made = new AppBridge({
+    appModel: (id, text, maxTokens) => invoke<AppAnswer>('chat_app_model', { id, text, maxTokens }),
+    grant: (id) => invoke<void>('chat_app_grant', { id }),
+    ask: (title) => confirmDialog('Let this app use the model?', [`“${title}” wants to ask the Rápido model for text.`, 'What it sends can include the data in the app.'], 'Allow', false, 'Don’t allow'),
+  });
+  window.addEventListener('message', (event) => void made.handle(event));
+  bridge = made;
+  return made;
+}
 
 /** Opens an app in a window of its own, beside the main one. */
 export function openAppWindow(id: string) {
@@ -14,12 +35,14 @@ export function openAppWindow(id: string) {
  * `allow-popups`: a new window could carry the app's data to an outside address.
  */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
-  return h('iframe', {
+  const frame = h('iframe', {
     class: 'app-frame',
     src: appUrl(id, version),
     sandbox: 'allow-scripts allow-forms allow-modals',
     title: 'Mini app',
   });
+  appBridge().register(frame, id);
+  return frame;
 }
 
 export interface AppInfo {

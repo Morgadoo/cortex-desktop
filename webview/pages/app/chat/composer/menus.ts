@@ -11,7 +11,7 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { navigate, state } from '../../core/state';
 import { openModelPicker } from './pickers';
-import { Composer, SLASH_COMMANDS } from './composer';
+import { Composer, RefTag, SLASH_COMMANDS } from './composer';
 import { call, invoke, shown } from '../../core/call';
 
 const methods = {
@@ -401,23 +401,28 @@ const methods = {
       if (emoji && word) this.replaceBeforeCaret(word[0].length, `${emoji} `);
       return this.focus();
     }
-    if (name.startsWith('page:') || name.startsWith('canvas:')) {
-      const page = name.startsWith('page:');
-      const id = name.slice(name.indexOf(':') + 1);
+    if (name.startsWith('canvas:')) {
+      // An artifact goes by reference (R5.10, design D4): its text is read for each request, as
+      // its classification allows, and never stored in the message.
+      const id = name.slice(7);
       this.dropHashWord();
-      const load = page
-        ? invoke<{ id: string; title: string; body: string }[]>('chat_knowledge_pages').then((pages) => {
-            const p = pages.find((x) => x.id === id);
-            if (!p) throw new Error('That page is gone.');
-            return { name: `Page: ${p.title || 'Untitled'}`, text: `# ${p.title}\n\n${p.body}` };
-          })
-        : invoke<{ title: string; kind: string; versions: { content: string }[] }>('chat_get_canvas', { id }).then((c) => ({
-            name: `Canvas: ${c.title || 'Untitled'}`,
-            text: `${c.title} (${c.kind})\n\n${c.versions[c.versions.length - 1]?.content ?? ''}`,
-          }));
-      void load
-        .then((a) => {
-          this.attachments.push(a);
+      void invoke<{ title: string }>('chat_get_canvas', { id })
+        .then((c) => {
+          if (!this.attachments.some((a) => a.ref?.id === id)) this.attachments.push({ name: `Canvas: ${c.title || 'Untitled'}`, text: '', ref: { tag: RefTag.Artifact, id, title: c.title } });
+          this.renderChips();
+          this.renderBar();
+        })
+        .catch((e) => toast(String(e instanceof Error ? e.message : e), 'error'));
+      return this.focus();
+    }
+    if (name.startsWith('page:')) {
+      const id = name.slice(5);
+      this.dropHashWord();
+      void invoke<{ id: string; title: string; body: string }[]>('chat_knowledge_pages')
+        .then((pages) => {
+          const p = pages.find((x) => x.id === id);
+          if (!p) throw new Error('That page is gone.');
+          this.attachments.push({ name: `Page: ${p.title || 'Untitled'}`, text: `# ${p.title}\n\n${p.body}` });
           this.renderChips();
           this.renderBar();
         })
@@ -425,16 +430,14 @@ const methods = {
       return this.focus();
     }
     if (name.startsWith('chat:')) {
+      // Another chat goes by reference too (R5.10): the backend reads it for each request, and
+      // leaves out a chat that read confidential content when the model is not on this computer.
       const chat = state.conversations.find((c) => c.id === name.slice(5));
       this.dropHashWord();
-      if (chat) {
-        void call<string>('chat_conversation_text', { id: chat.id })
-          .then((text) => {
-            this.attachments.push({ name: `Chat: ${chat.title || 'Untitled'}`, text });
-            this.renderChips();
-            this.renderBar();
-          })
-          .catch(shown);
+      if (chat && !this.attachments.some((a) => a.ref?.id === chat.id)) {
+        this.attachments.push({ name: `Chat: ${chat.title || 'Untitled'}`, text: '', ref: { tag: RefTag.Chat, id: chat.id, title: chat.title } });
+        this.renderChips();
+        this.renderBar();
       }
       return this.focus();
     }
