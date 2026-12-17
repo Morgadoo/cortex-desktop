@@ -1,0 +1,11 @@
+/* Why Automático chose a reply's model (R5.8): a quiet pill by the reply's actions, and its card. */
+.route-pill { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); padding: 2px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text-muted); font-size: var(--fs-sm); background: transparent; }
+.route-pill:hover { background: var(--bg-hover); color: var(--text-secondary); }
+.route-pill .route-profile { color: var(--text-secondary); font-weight: var(--fw-medium); }
+.route-info { color: var(--text-muted); }
+.route-sep { color: var(--text-muted); }
+.route-card { min-width: 240px; max-width: 320px; }
+.route-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); padding: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
+.route-card-title { color: var(--text-muted); }
+.route-card-note { display: block; padding: var(--space-2) var(--space-3); color: var(--text-muted); font-size: var(--fs-xs); }
+.route-pill .route-corrected { color: var(--accent); }

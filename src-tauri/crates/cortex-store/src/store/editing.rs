@@ -190,6 +190,7 @@ pub fn branch_copy(
             shift_all(&mut conversation.bookmarks, end, len);
             shift_all(&mut conversation.thought, end, len);
             shift_all(&mut conversation.notices, end, len);
+            shift_all(&mut conversation.routes, end, len);
             conversation.branches.retain(|v| v.start() < end);
             conversation.versions = None;
             if conversation.summary.as_ref().is_some_and(|s| s.upto > end) {
@@ -304,6 +305,7 @@ pub fn delete_exchanges(
         shift_all(&mut conversation.bookmarks, start, end);
         shift_all(&mut conversation.thought, start, end);
         shift_all(&mut conversation.notices, start, end);
+        shift_all(&mut conversation.routes, start, end);
         conversation
             .branches
             .retain(|v| !(start..end).contains(&v.start()));
@@ -472,6 +474,7 @@ pub fn select_version(
     conversation.times.retain(|(i, _)| *i < start);
     conversation.thought.retain(|(i, _)| *i < start);
     conversation.notices.retain(|(i, _)| *i < start);
+    conversation.routes.retain(|(i, _)| *i < start);
     conversation.ratings.retain(|(i, _)| *i < start);
     if conversation
         .summary

@@ -14,6 +14,9 @@ import { modelGroups, readableName } from '../../core/model-list';
 import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
 import { switchInput } from '../../ui/ui';
 
+/** Automático's model reference (`router.rs`). */
+const AUTO = 'auto/router';
+
 /**
  * "Add a folder…": the chat open in the composer may read the folder, and no other chat. A chat
  * not sent yet takes it with its first message. Folders for every chat are set in Settings →
@@ -63,7 +66,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
   const pick = (reference: string) => {
     state.model = reference;
     // A profile carries its own thinking level; a leftover one from a pinned model would ride along.
-    if (profileOf(reference)) state.speed = 'fast';
+    if (profileOf(reference) || reference === AUTO) state.speed = 'fast';
     void api.setDefaultModel(reference);
     close();
     onPick();
@@ -98,6 +101,14 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
         h('span', { class: 'mode-check' }, current === p ? icon('check', 16) : null)
       );
     });
+    // Automático: the Decisor picks one of the three profiles for each message (R5.8).
+    const autoOn = state.model === AUTO;
+    const autoRow = h(
+      'button',
+      { class: `menu-item rich mode-item profile-item${autoOn ? ' selected' : ''}`, on: { click: () => pick(AUTO) } },
+      h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, 'Automatic')), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
+      h('span', { class: 'mode-check' }, autoOn ? icon('check', 16) : null)
+    );
     const privateSwitch = switchInput(
       privateOn,
       (on) => {
@@ -126,6 +137,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
     );
     clear(
       body,
+      autoRow,
       ...rows,
       h('div', { class: 'menu-sep' }),
       privateRow,
@@ -236,6 +248,6 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
     'above'
   );
   // A pinned model opens on the full list, where it is; a profile on the profiles.
-  if (showAdvanced.get() && state.model && !profileOf(state.model)) renderAll();
+  if (showAdvanced.get() && state.model && !profileOf(state.model) && state.model !== AUTO) renderAll();
   else renderProfiles();
 }

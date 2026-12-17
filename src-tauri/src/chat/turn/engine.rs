@@ -79,7 +79,7 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
-    let request = match auto_route(host.as_ref(), request) {
+    let request = match auto_route(host.as_ref(), request).await {
         Ok(r) => r,
         Err(message) => {
             host.chat_state().finish(&id);

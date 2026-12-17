@@ -108,6 +108,7 @@ pub(super) async fn message_agent(
             folders: Vec::new(),
             connectors: None,
             route_note: None,
+            route: None,
             tools_off: Vec::new(),
             max_steps: None,
             only_tools: None,
@@ -195,50 +196,58 @@ pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) ->
     request
 }
 
-/// The Auto model: picks the fast or the strong model for this message and says which.
-pub(super) fn auto_route(
+/// Automático: the Decisor picks the profile and the model for this message (R5.8), the privacy
+/// rule keeps personal data on this computer in a private or local setup, and the reply keeps
+/// the reason. Any other model or profile is used as chosen: nothing is asked or logged.
+pub(super) async fn auto_route(
     host: &dyn Host,
     mut request: TurnRequest,
 ) -> Result<TurnRequest, ChatError> {
+    use crate::chat::decisor::routing::{self, AppRungs, Mode};
+    use crate::chat::decisor::Choice;
     if request.model != crate::chat::router::AUTO {
         return Ok(request);
     }
     let dir = host.config_dir()?;
-    let (fast, strong) = crate::chat::router::models(&providers::load(&dir)).ok_or_else(|| {
-        ChatError::Invalid(
-            "Choose Auto's fast and strong models under Settings → Providers & models first."
-                .into(),
-        )
-    })?;
+    let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
     // Regenerating: the message being answered again decides.
     let text = if request.text.trim().is_empty() {
-        store::load_conversation(&dir, &request.conversation_id)
-            .ok()
-            .and_then(|c| store::last_prompt(&c).and_then(|i| c.messages.get(i).cloned()))
-            .map(|m| match m {
-                Message::User { content } => content
-                    .iter()
-                    .filter_map(|c| {
-                        if let rig_core::completion::message::UserContent::Text(t) = c {
-                            Some(t.text.clone())
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-                _ => String::new(),
-            })
+        conversation
+            .as_ref()
+            .and_then(|c| store::last_prompt(c).and_then(|i| c.messages.get(i)))
+            .map(crate::chat::context::message_text)
             .unwrap_or_default()
     } else {
         request.text.clone()
     };
-    let route = crate::chat::router::route(&text, request.images.len());
-    request.model = if route.strong { strong } else { fast };
-    let name = providers::split_reference(&request.model)
-        .map_or(request.model.as_str(), |(_, m)| m)
-        .to_string();
-    request.route_note = Some(format!("Auto chose {name}: {}.", route.reason));
+    let temporary = request.temporary || conversation.as_ref().is_some_and(|c| c.temporary);
+    let state = crate::chat::decisor::State {
+        text,
+        images: request.images.len(),
+    };
+    // The cloud tier only when the Decisor may send this text out (design D3).
+    let mut cloud: Option<Arc<dyn crate::chat::decisor::cloud::CloudModel>> = None;
+    if let Some(reference) = routing::cloud_reference(&dir, &state) {
+        match host.connect_model(&reference).await {
+            Ok(model) => cloud = Some(Arc::new(model)),
+            Err(e) => debug!("no cloud tier for the Decisor: {e}"),
+        }
+    }
+    let deciders = routing::deciders(&dir, cloud, !temporary);
+    let routed = routing::route(&deciders, &AppRungs::new(&dir), &state).await?;
+    info!(
+        "Automático chose {} ({:?}): {:?}",
+        routed.model, routed.profile, routed.reason
+    );
+    request.speed = request.speed.max(profile_speed(routed.profile));
+    request.route = Some(crate::chat::store::RouteNote {
+        profile: Mode::of(routed.profile).name().into(),
+        model: routed.model.clone(),
+        reason: routed.reason,
+        decision: routed.decision,
+        corrected: None,
+    });
+    request.model = routed.model;
     Ok(request)
 }
 

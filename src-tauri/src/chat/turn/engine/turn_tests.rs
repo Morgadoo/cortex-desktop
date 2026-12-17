@@ -31,6 +31,7 @@ fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         folders: Vec::new(),
         connectors: None,
         route_note: None,
+        route: None,
         tools_off: Vec::new(),
         max_steps: None,
         only_tools: None,
@@ -2011,6 +2012,51 @@ async fn the_profile_sets_a_thinking_floor() {
     let plain = request("Hi", ApprovalMode::Ask);
     let routed = profile_route(host.as_ref(), plain).await.unwrap();
     assert_eq!((routed.model.as_str(), routed.speed), (MODEL, Speed::Fast));
+}
+
+/// R5.8: a model or a profile the person picked is used as chosen; the Decisor is not asked
+/// and nothing is logged.
+#[tokio::test]
+async fn an_explicit_choice_is_not_routed() {
+    let host = gateway_host();
+    for model in [MODEL, "profile/smart", "openai/claude-sonnet-5-5"] {
+        let mut chosen = request("Faz uma análise do mercado", ApprovalMode::Ask);
+        chosen.model = model.into();
+        let routed = auto_route(host.as_ref(), chosen).await.unwrap();
+        assert_eq!(routed.model, model);
+        assert!(routed.route.is_none());
+    }
+    assert!(!host.dir.path().join("chat/decisor-log.json").exists());
+}
+
+/// R5.8: on Automático, the Decisor picks the profile's model, the reply keeps the reason, and
+/// the decision is in the log.
+#[tokio::test]
+async fn automatico_routes_and_the_reply_keeps_the_reason() {
+    let host = gateway_host();
+    let mut auto = request("Qual é a capital de Portugal?", ApprovalMode::Ask);
+    auto.model = crate::chat::router::AUTO.into();
+    let routed = auto_route(host.as_ref(), auto).await.unwrap();
+    assert_eq!(routed.model, "openai/claude-haiku-5-5");
+    let route = routed.route.clone().expect("a route");
+    assert_eq!(route.profile, "fast");
+    assert_eq!(route.reason, crate::chat::store::RouteReason::Simple);
+    assert!(route.decision.is_some());
+    assert_eq!(run(&host, &routed).await, Ok(false));
+    let conversation = saved(&host);
+    assert_eq!(conversation.routes, vec![(1, route.clone())]);
+    let turns = crate::chat::store::turns(&conversation);
+    assert_eq!(turns.last().unwrap().route.as_ref(), Some(&route));
+    let log = crate::chat::decisor::log::load(host.dir.path());
+    assert!(log.entries.iter().any(|e| e.question == "mode"));
+
+    // A temporary chat is routed but not logged.
+    let mut temporary = request("Olá", ApprovalMode::Ask);
+    temporary.conversation_id = "chat-2".into();
+    temporary.temporary = true;
+    temporary.model = crate::chat::router::AUTO.into();
+    let routed = auto_route(host.as_ref(), temporary).await.unwrap();
+    assert!(routed.route.unwrap().decision.is_none());
 }
 
 /// A code task's chat gets a restore point before the first step of a turn that may edit files,

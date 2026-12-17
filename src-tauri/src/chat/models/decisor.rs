@@ -7,8 +7,9 @@
 //! from labelled decisions (`calibration.rs`), and every decision can be logged on this computer
 //! (`log.rs`) so later corrections refine it.
 //!
-//! Nothing in the app calls it yet: routing and the "why" in the interface come with R5.8,
-//! approvals with R5.9. Until then only its tests use it, hence the dead-code allowance.
+//! Automático routes with it (`routing.rs`, R5.8); approvals come with R5.9. Parts only R5.9 or
+//! the tests use yet (`Effort`, `decide` on untyped questions, `may_act`) keep the dead-code
+//! allowance until then.
 #![cfg_attr(not(test), allow(dead_code))]
 
 pub(crate) mod calibration;
@@ -16,6 +17,7 @@ pub(crate) mod cloud;
 pub(crate) mod heuristics;
 pub(crate) mod local;
 pub(crate) mod log;
+pub(crate) mod routing;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

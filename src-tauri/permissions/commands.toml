@@ -159,6 +159,7 @@ commands.allow = [
   "chat_complete_prompt",
   "chat_context_breakdown",
   "chat_conversation_text",
+  "chat_correct_route",
   "chat_delete_conversation",
   "chat_delete_exchange",
   "chat_delete_exchanges",

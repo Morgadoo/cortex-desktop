@@ -275,6 +275,29 @@ pub fn chat_rate_reason(
     store::save_conversation(&dir, &conversation).map_err(String::from)
 }
 
+/// "Should have used …" by a reply Automático routed: `profile` is `fast`, `balanced` or
+/// `smart`. Teaches the Decisor; returns `corrected` or `confirmed`, or nothing when the
+/// decision was not logged (a temporary chat).
+#[tauri::command]
+pub(crate) fn chat_correct_route(
+    app: AppHandle,
+    id: String,
+    index: usize,
+    profile: String,
+) -> Result<Option<String>, String> {
+    let dir = config_dir(&app)?;
+    let mut conversation = store::load_conversation(&dir, &id)?;
+    let kind = crate::chat::decisor::routing::correct(&dir, &mut conversation, index, &profile)?;
+    store::save_conversation(&dir, &conversation)?;
+    Ok(kind.map(|k| {
+        match k {
+            crate::chat::decisor::log::LabelKind::Confirmed => "confirmed",
+            crate::chat::decisor::log::LabelKind::Corrected => "corrected",
+        }
+        .into()
+    }))
+}
+
 #[tauri::command]
 pub fn chat_restore_conversation(app: AppHandle, id: String) -> Result<(), String> {
     crate::chat::backup::restore(&config_dir(&app)?, &id).map_err(String::from)
