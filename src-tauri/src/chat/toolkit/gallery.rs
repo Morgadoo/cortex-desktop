@@ -736,7 +736,10 @@ mod tests {
         );
         set_classification(d, &skill.id, cortex_artifacts::Classification::Confidential).unwrap();
         assert_eq!(
-            crate::chat::skill_manifest::classification(d, "weekly-report"),
+            crate::chat::skill_manifest::classifications(d)
+                .get("weekly-report")
+                .copied()
+                .unwrap_or_default(),
             cortex_artifacts::Classification::Confidential
         );
         assert!(delete(d, &skill.id).is_err());

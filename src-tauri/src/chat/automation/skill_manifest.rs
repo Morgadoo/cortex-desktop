@@ -174,7 +174,7 @@ pub(crate) fn classes_of(envelopes: impl IntoIterator<Item = Envelope>) -> Class
         .into_iter()
         .filter(|e| e.artifact_type == ArtifactType::Skill)
         .collect();
-    skills.sort_by(|a, b| a.created_at.at().cmp(&b.created_at.at()));
+    skills.sort_by_key(|e| e.created_at.at());
     let mut out = HashMap::new();
     for envelope in skills {
         out.entry(envelope.title).or_insert(envelope.classification);
@@ -194,12 +194,6 @@ pub(crate) fn readable_by<'g>(
     gate: &'g crate::chat::artifact_gate::Gate,
 ) -> impl Fn(&str) -> bool + 'g {
     move |name| gate.admits(classes.get(name).copied().unwrap_or_default())
-}
-
-/// Skill `name`'s classification (see [`classifications`]).
-pub(crate) fn classification(config_dir: &Path, name: &str) -> Classification {
-    pick(ArtifactStore::local(config_dir).list(), name)
-        .map_or(Classification::Internal, |e| e.classification)
 }
 
 /// Who made a skill, as Competências says it.

@@ -20,4 +20,4 @@
 ## 4. Checks
 
 - [x] 4.1 App check on a private Xvfb with claude-haiku-5-5: the assistant saves a skill; it shows in the gallery under Skills with its origin; screenshots; the test skill deleted afterwards
-- [ ] 4.2 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate skills-manifest --strict`; all pass
+- [x] 4.2 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate skills-manifest --strict`; all pass

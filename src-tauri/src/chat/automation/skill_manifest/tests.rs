@@ -109,12 +109,18 @@ fn a_new_skill_takes_the_default_classification() {
     crate::chat::privacy::save(dir.path(), &privacy).unwrap();
     skills::save(dir.path(), "payroll", "d", "b").unwrap();
     assert_eq!(
-        classification(dir.path(), "payroll"),
+        classifications(dir.path())
+            .get("payroll")
+            .copied()
+            .unwrap_or_default(),
         Classification::Confidential
     );
     // A skill with no artifact (built in, or saved before R8.25) counts as internal.
     assert_eq!(
-        classification(dir.path(), "write-email"),
+        classifications(dir.path())
+            .get("write-email")
+            .copied()
+            .unwrap_or_default(),
         Classification::Internal
     );
 }

@@ -37,7 +37,7 @@ Alternative: write `artifact.json` inside `skills/<name>/` (rejected: it would n
 
 ### D3. Classification and the gate
 
-A new skill artifact takes `privacy::new_artifacts` (the user's default for new artifacts, R5.10). `skill_manifest::classification(config_dir, name)` reads it; a skill with no artifact yet (saved before this change, or built-in) counts as `internal`, which any model may read, as today.
+A new skill artifact takes `privacy::new_artifacts` (the user's default for new artifacts, R5.10). `skill_manifest::classifications` reads them (a turn reads them from its cached envelopes); a skill with no artifact yet (saved before this change, or built-in) counts as `internal`, which any model may read, as today.
 
 - `use_skill` runs with the turn's gate (`run_gated`): a skill the gate refuses is not loaded and the model is told the sentence the gate gives.
 - The prompt's list of skills (`engine.rs`, `skill_list`) leaves out skills the gate refuses, so a model elsewhere does not even read their description.
