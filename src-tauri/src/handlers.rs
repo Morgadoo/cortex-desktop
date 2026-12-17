@@ -62,6 +62,8 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_code_runs_allowed,
         crate::chat::commands::chat_complete_prompt,
         crate::chat::commands::chat_computer_settings,
+        crate::chat::commands::chat_containers_set_preference,
+        crate::chat::commands::chat_containers_status,
         crate::chat::commands::chat_context_breakdown,
         crate::chat::commands::chat_conversation_text,
         crate::chat::commands::chat_copy_artifact_to_repo,

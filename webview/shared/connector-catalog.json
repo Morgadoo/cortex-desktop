@@ -23,6 +23,14 @@
       "iconSrc": "images/connectors/email.svg",
       "name": "Email (IMAP/SMTP)",
       "description": "Search, read and send email through any IMAP/SMTP server: your own, a provider's, or Proton Mail Bridge on this device."
+    },
+    {
+      "id": "containers",
+      "category": "device",
+      "icon": "📦",
+      "iconSrc": "images/connectors/containers.svg",
+      "name": "Podman / Docker",
+      "description": "The container engine that agents' machines run in. Status only: it gives the assistant no tools."
     }
   ],
   "featured": [

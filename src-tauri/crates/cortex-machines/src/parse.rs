@@ -151,6 +151,19 @@ pub fn failure(code: Option<i32>, stderr: &str) -> Failure {
     }
 }
 
+/// Whether a failure's text says the engine is there but does not answer (a stopped daemon or
+/// machine), as opposed to anything else going wrong on the way to it.
+pub fn says_not_running(stderr: &str) -> bool {
+    [
+        "Cannot connect",
+        "Is the docker daemon running",
+        "podman machine",
+        "connection refused",
+    ]
+    .iter()
+    .any(|m| stderr.contains(m))
+}
+
 /// An HTTP/1.x response's body, when its status is 200.
 pub fn http_ok_body(raw: &[u8]) -> Option<&str> {
     let text = std::str::from_utf8(raw).ok()?;
@@ -222,6 +235,8 @@ mod tests {
         assert_eq!(failure(Some(125), MACHINE_STOPPED), Failure::NotRunning);
         assert_eq!(failure(Some(1), SPAWN_MISSING), Failure::Missing);
         assert_eq!(failure(Some(127), ""), Failure::Missing);
+        assert!(says_not_running(DOCKER_DOWN_ERR) && says_not_running(MACHINE_STOPPED));
+        assert!(!says_not_running(SPAWN_MISSING));
         assert_eq!(cli_version("Error: something"), None);
         assert_eq!(cli_version(""), None);
     }

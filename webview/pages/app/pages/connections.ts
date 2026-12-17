@@ -17,6 +17,7 @@ import { button, card, emptyState, segmented } from '../ui/ui';
 import { call, reported, shown } from '../core/call';
 import { openEmailSetup } from './email-setup';
 import { calendarCard } from './connections/calendars';
+import { containersCard } from './connections/containers';
 import { searchCard } from './connections/web-search';
 import { feedsCard } from './connections/feeds';
 import { discordCard, slackCard, telegramCard } from './connections/messengers';
@@ -111,7 +112,7 @@ export class ConnectionsPage {
       });
       const calendars = h('div', {});
       into.append(h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)), this.tabs, this.list, calendars);
-      clear(calendars, await cards(calendarCard));
+      clear(calendars, await cards(containersCard, calendarCard));
       return;
     }
     const drawn = group === 'web-search' ? await cards(searchCard, feedsCard) : group === 'messengers' ? await cards(telegramCard, slackCard, discordCard) : await cards(() => mcpCard(() => void this.load()), openApiCard);
@@ -412,6 +413,8 @@ export class ConnectionsPage {
   /** Follows the view: a link, back or forward, or a group's tab may name another group. */
   update() {
     if (state.view === this.view && showAdvanced.get() === this.advanced) return;
+    // Apps holds a card with an advanced setting (Podman / Docker): draw it again.
+    if (showAdvanced.get() !== this.advanced) this.drawn.delete('apps');
     this.view = state.view;
     this.advanced = showAdvanced.get();
     const group = groupOf(state.view);

@@ -439,6 +439,8 @@ description = "Tools (src/chat/commands/tools_commands.rs)"
 commands.allow = [
   "chat_add_openapi_server",
   "chat_computer_settings",
+  "chat_containers_set_preference",
+  "chat_containers_status",
   "chat_custom_tools",
   "chat_delete_custom_tool",
   "chat_delete_function",

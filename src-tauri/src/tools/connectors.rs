@@ -1,5 +1,6 @@
 pub mod bash;
 pub mod browser;
+pub(crate) mod containers;
 pub mod email;
 pub mod filesystem;
 pub mod mcp;

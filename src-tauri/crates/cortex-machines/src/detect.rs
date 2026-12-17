@@ -15,8 +15,9 @@ use std::time::{Duration, Instant};
 use crate::parse::{self, Failure};
 use crate::{Engine, Preference, Via};
 
-/// How long a socket may take to answer.
-const SOCKET_LIMIT: Duration = Duration::from_secs(2);
+/// How long a socket may take to answer. A socket-activated Podman starts its service on the
+/// first request after it idled out, which took over 2 seconds on a busy computer.
+const SOCKET_LIMIT: Duration = Duration::from_secs(8);
 /// How long a command may take (the host bridge and a cold Podman are slow).
 const CLI_LIMIT: Duration = Duration::from_secs(5);
 
@@ -341,7 +342,7 @@ fn run(prefix: &[OsString], args: &[&str], limit: Duration) -> std::io::Result<R
     let reader = |pipe: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
             let mut text = String::new();
-            if let Some(mut p) = pipe {
+            if let Some(p) = pipe {
                 let _ = p.take(1 << 20).read_to_string(&mut text);
             }
             text
@@ -398,8 +399,13 @@ fn probe_cli(asked: Engine, via: Via, prefix: &[OsString]) -> Outcome {
                 socket: None,
             });
         }
-    } else if read.is_none() && parse::failure(ran.code, &ran.stderr) == Failure::Missing {
-        return Outcome::Absent;
+    } else if read.is_none() {
+        // Through the host bridge, a failure that is not the engine's own may be the bridge's
+        // (no portal, no such program on the host): nothing is known to be installed.
+        let missing = parse::failure(ran.code, &ran.stderr) == Failure::Missing;
+        if missing || (via == Via::Host && !parse::says_not_running(&ran.stderr)) {
+            return Outcome::Absent;
+        }
     }
     Outcome::NotRunning {
         engine,
@@ -550,6 +556,32 @@ mod tests {
                 socket: Some(path),
             })
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failing_bridge_is_not_an_engine() {
+        let failing = |stderr: &str| os(&["sh", "-c", &format!("echo '{stderr}' >&2; exit 1")]);
+        let no_portal = failing("Portal call failed: no session bus");
+        assert_eq!(
+            probe_cli(Engine::Docker, Via::Host, &no_portal),
+            Outcome::Absent
+        );
+        // The same failure from a command that is here: installed, not working.
+        assert!(matches!(
+            probe_cli(Engine::Docker, Via::Cli, &no_portal),
+            Outcome::NotRunning { .. }
+        ));
+        let stopped =
+            failing("Cannot connect to the Docker daemon at unix:///var/run/docker.sock.");
+        assert!(matches!(
+            probe_cli(Engine::Docker, Via::Host, &stopped),
+            Outcome::NotRunning {
+                engine: Engine::Docker,
+                via: Via::Host,
+                ..
+            }
+        ));
     }
 
     #[cfg(unix)]

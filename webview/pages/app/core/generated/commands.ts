@@ -64,6 +64,8 @@ export type Command =
   | 'chat_code_runs_allowed'
   | 'chat_complete_prompt'
   | 'chat_computer_settings'
+  | 'chat_containers_set_preference'
+  | 'chat_containers_status'
   | 'chat_context_breakdown'
   | 'chat_conversation_text'
   | 'chat_copy_artifact_to_repo'

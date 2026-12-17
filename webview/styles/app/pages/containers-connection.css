@@ -1,0 +1,11 @@
+/* The Ligação "Podman / Docker" (pages/connections/containers.ts). */
+.containers-status { display: flex; flex-direction: column; gap: var(--space-2); }
+.containers-head { display: flex; align-items: center; gap: var(--space-2); }
+.containers-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--fs-sm); }
+.containers-facts dt { color: var(--text-muted); }
+.containers-facts dd { margin: 0; overflow-wrap: anywhere; }
+.containers-next { margin: 0; }
+.containers-command { display: flex; align-items: center; gap: var(--space-2); }
+.containers-command code { flex: 1; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--bg-code); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.containers-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.containers-preference { margin-top: var(--space-3); max-width: 360px; }

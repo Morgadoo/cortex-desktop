@@ -9,16 +9,16 @@
 
 ## 2. Workbench and computer use
 
-- [ ] 2.1 `workbench.rs` takes its candidates and check from the crate, with its `OnceLock` kept (D3)
-- [ ] 2.2 `Screen` trait and `HostScreen` in `computer.rs`; `run` through `run_on` (D4); existing tests green
+- [x] 2.1 `workbench.rs` takes its candidates and check from the crate, with its `OnceLock` kept (D3)
+- [x] 2.2 `Screen` trait and `HostScreen` in `computer.rs`; `run` through `run_on` (D4); existing tests green
 
 ## 3. The Ligação
 
-- [ ] 3.1 `tools/connectors/containers.rs`: preference file, blocking detection; commands `chat_containers_status`, `chat_containers_set_preference`; generated commands and types
-- [ ] 3.2 `core/containers.ts` (view model) with `containers.test.ts`; `pages/connections/containers.ts` card in Apps; advanced setting; styles on tokens; catalog entry
-- [ ] 3.3 `node scripts/ui-strings.mjs`; translations in pt ("tu"), es, fr, de, ar; `npm run check:i18n`
+- [x] 3.1 `tools/connectors/containers.rs`: preference file, blocking detection; commands `chat_containers_status`, `chat_containers_set_preference`; generated commands and types
+- [x] 3.2 `core/containers.ts` (view model) with `containers.test.ts`; `pages/connections/containers.ts` card in Apps; advanced setting; styles on tokens; catalog entry
+- [x] 3.3 `node scripts/ui-strings.mjs`; translations in pt ("tu"), es, fr, de, ar; `npm run check:i18n`
 
 ## 4. Checks
 
-- [ ] 4.1 App check on a private Xvfb (fresh HOME, private D-Bus, keyring mock): the card's status in the toolbox, the socket path, Verificar; screenshots
+- [x] 4.1 App check on a private Xvfb (fresh HOME, private D-Bus, keyring mock): the card's status in the toolbox, the socket path, Verificar; screenshots
 - [ ] 4.2 The checks of CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate containers-connection --strict`
