@@ -9,6 +9,8 @@ pub struct FakeState {
     pub forgot: AtomicUsize,
     pub dropped_sessions: AtomicUsize,
     pub last_mode: Mutex<Option<Interactive>>,
+    /// The tools called, in order.
+    pub invoked: Mutex<Vec<String>>,
 }
 
 impl FakeState {
@@ -18,6 +20,10 @@ impl FakeState {
 
     pub fn dropped_session_count(&self) -> usize {
         self.dropped_sessions.load(Ordering::SeqCst)
+    }
+
+    pub fn invoked(&self) -> Vec<String> {
+        self.invoked.lock().unwrap().clone()
     }
 }
 
@@ -41,6 +47,10 @@ pub struct FakeConnector {
     pub declared: ToolPolicy,
     /// Appended to every tool's description, for a server that changes its tools.
     pub revision: Arc<Mutex<String>>,
+    /// Each tool's interface metadata (MCP Apps), by tool name.
+    pub ui: HashMap<String, ToolUi>,
+    /// The interfaces it serves, by `ui://` address.
+    pub interfaces: HashMap<String, String>,
     pub state: Arc<FakeState>,
 }
 
@@ -61,6 +71,8 @@ impl FakeConnector {
             read_only: false,
             declared: ToolPolicy::AutoApprove,
             revision: Arc::default(),
+            ui: HashMap::new(),
+            interfaces: HashMap::new(),
             state: Arc::new(FakeState::default()),
         }
     }
@@ -110,6 +122,15 @@ impl FakeConnector {
         self
     }
 
+    /// Gives tool `name` interface metadata, and serves `html` at its resource when it has one.
+    pub fn with_ui(mut self, name: &str, ui: ToolUi, html: &str) -> Self {
+        if let Some(uri) = &ui.resource_uri {
+            self.interfaces.insert(uri.clone(), html.to_string());
+        }
+        self.ui.insert(name.to_string(), ui);
+        self
+    }
+
     pub fn invoking(self, results: Vec<Result<Value, ToolError>>) -> Self {
         *self.invoke_result.lock().unwrap() = results;
         self
@@ -150,6 +171,7 @@ impl Connector for FakeConnector {
                 description: format!("{name}{}", self.revision.lock().unwrap()),
                 policy: self.declared,
                 read_only: self.read_only.then_some(true),
+                ui: self.ui.get(name).cloned(),
                 ..Default::default()
             })
             .collect()
@@ -163,8 +185,16 @@ impl Connector for FakeConnector {
         self.vetted
     }
 
-    async fn invoke(&self, _tool_name: &str, _input: Value) -> Result<Value, ToolError> {
+    async fn invoke(&self, tool_name: &str, _input: Value) -> Result<Value, ToolError> {
+        self.state.invoked.lock().unwrap().push(tool_name.to_string());
         next(&self.invoke_result, Ok(Value::Null))
+    }
+
+    async fn ui_resource(&self, uri: &str) -> Result<String, ToolError> {
+        self.interfaces
+            .get(uri)
+            .cloned()
+            .ok_or_else(|| ToolError::AccessDenied(format!("no interface at {uri}")))
     }
 
     fn as_credentialed(&self) -> Option<&dyn Credentialed> {

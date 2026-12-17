@@ -120,6 +120,13 @@ impl Connector for ConnectorHandle {
         }
         self.inner.read_resource(uri).await
     }
+
+    async fn ui_resource(&self, uri: &str) -> Result<String, ToolError> {
+        if self.is_retired() {
+            return Err(ToolError::Retired);
+        }
+        self.inner.ui_resource(uri).await
+    }
 }
 
 #[derive(Default)]

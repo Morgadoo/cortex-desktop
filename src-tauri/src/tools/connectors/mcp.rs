@@ -5,6 +5,7 @@ mod environment;
 mod migrations;
 mod sign_in;
 mod tool_cache;
+mod ui;
 mod vetting;
 
 pub use config::{
@@ -272,7 +273,7 @@ impl McpConnector {
         // serve() uses initialize, which the 2026-07-28 protocol removed.
         let mut config = ClientConfig::default();
         config.protocol_version = ProtocolVersion::LATEST_WITH_INITIALIZE;
-        config
+        ui::advertise(config)
     }
 
     fn http_transport_config(
@@ -718,6 +719,10 @@ impl Connector for McpConnector {
         let value =
             serde_json::to_value(result).map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
         Ok(resource_text(&value))
+    }
+
+    async fn ui_resource(&self, uri: &str) -> Result<String, ToolError> {
+        self.interface(uri).await
     }
 }
 

@@ -9,7 +9,7 @@ pub mod testing;
 
 pub use connector::{
     ApprovalDecision, ApprovalGate, Capabilities, Connector, ConnectorDescriptor,
-    ConnectorManifest, Credentialed, RegistryHost, Session, ToolDefinition,
+    ConnectorManifest, Credentialed, RegistryHost, Session, ToolDefinition, ToolUi,
 };
 
 use super::error::{AuthError, ConnectError, ToolError};
@@ -363,6 +363,30 @@ impl ToolRegistry {
     pub fn get_manifest(&self, connector_id: &str) -> Option<ConnectorManifest> {
         self.get(connector_id)
             .map(|connector| self.manifest_of(&connector, None))
+    }
+
+    /// Tool `tool_name` of connector `connector_id` as the connector describes it, wherever it
+    /// is offered (the model's and an interface's tools alike).
+    pub fn tool(&self, connector_id: &str, tool_name: &str) -> Option<ToolDefinition> {
+        self.get(connector_id)?
+            .tools()
+            .into_iter()
+            .find(|tool| tool.name == tool_name)
+    }
+
+    /// The HTML of the interface at `uri`, which one of `connector_id`'s own tools names. Refused
+    /// like a call: an unknown, switched-off or blocked connector is not asked.
+    pub async fn ui_resource(&self, connector_id: &str, uri: &str) -> Result<String, ToolError> {
+        let connector = self
+            .get(connector_id)
+            .ok_or_else(|| ToolError::UnknownConnector(connector_id.into()))?;
+        if !self.is_connector_enabled(connector_id) {
+            return Err(ToolError::ConnectorDisabled);
+        }
+        if let Readiness::Blocked { reason } = connector.readiness() {
+            return Err(ToolError::NotReady(reason));
+        }
+        connector.ui_resource(uri).await
     }
 
     /// Obtains credentials where the connector has any, then opens a session where it has one.

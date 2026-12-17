@@ -48,6 +48,7 @@ impl Connector for EchoConnector {
                 read_only: Some(true),
                 open_world: None,
                 policy: ToolPolicy::AutoApprove,
+                ui: None,
             },
             ToolDefinition {
                 name: ASK_TOOL.to_string(),
@@ -57,6 +58,7 @@ impl Connector for EchoConnector {
                 read_only: Some(true),
                 open_world: None,
                 policy: ToolPolicy::Ask,
+                ui: None,
             },
         ]
     }
