@@ -313,6 +313,7 @@ async fn speak_realtime(
     model: &str,
     text: &str,
     voice: &str,
+    speed: f32,
     instructions: &str,
 ) -> Result<Vec<u8>, ChatError> {
     let (settings, key) = provider(config_dir, "openai").await?;
@@ -334,7 +335,7 @@ async fn speak_realtime(
             key: &key,
             model,
             voice,
-            speed: 1.0,
+            speed,
             instructions,
         },
         text,
@@ -513,12 +514,13 @@ pub(in crate::chat) fn speakable(markdown: &str) -> String {
 }
 
 /// Reads `text` aloud with the chosen voice model; returns the audio and its media type. `voice`
-/// is the one chosen in Settings → Audio (empty for the default); `instructions` go to a realtime
-/// voice only.
+/// is the one chosen in Settings → Audio (empty for the default); `speed` and `instructions` go
+/// to a realtime voice only.
 pub(in crate::chat::multimedia) async fn speak(
     config_dir: &Path,
     text: &str,
     voice: &str,
+    speed: f32,
     instructions: &str,
 ) -> Result<(Vec<u8>, String), ChatError> {
     let reference = voice_model(&providers::load(config_dir)).ok_or_else(|| {
@@ -533,7 +535,7 @@ pub(in crate::chat::multimedia) async fn speak(
         return Err(ChatError::Invalid("There is nothing to read.".into()));
     }
     if vendor == "openai" && crate::chat::realtime_speech::is_realtime(model) {
-        let audio = speak_realtime(config_dir, model, &text, voice, instructions).await?;
+        let audio = speak_realtime(config_dir, model, &text, voice, speed, instructions).await?;
         return Ok((audio, "audio/wav".into()));
     }
     let (client, model) = connect(config_dir, &reference).await?;

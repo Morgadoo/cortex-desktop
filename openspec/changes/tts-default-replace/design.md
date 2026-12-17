@@ -39,7 +39,7 @@ New module `chat/multimedia/realtime_speech.rs` (layer 1, `multimedia/`, like `a
 3. Send the text as a user `message` with `input_text`, then `response.create` repeating the instructions (so they hold even if the session's were changed).
 4. Collect `response.output_audio.delta` until `response.done`; `error`, a status other than `completed`, a closed socket or 120 s fail the reading. The PCM is wrapped in a 44-byte WAV header and returned as `audio/wav`.
 
-The key never appears in errors or logs. Approval and sandboxing: nothing new runs or reads files; it is the same call the person already set up, over another transport.
+The key never appears in errors or logs; the log gets only the length of the audio and the model. The provider engine passes the speed from Settings → Audio too (it was ignored before). Approval and sandboxing: nothing new runs or reads files; it is the same call the person already set up, over another transport.
 
 ### D3. Defaults and retired names
 

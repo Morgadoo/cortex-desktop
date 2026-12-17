@@ -251,9 +251,15 @@ pub(in crate::chat) async fn speak(
         }
         "browser" => return Ok(None),
         "provider" => {
-            return crate::chat::media::speak(config_dir, text, &settings.voice, &instructions)
-                .await
-                .map(Some)
+            return crate::chat::media::speak(
+                config_dir,
+                text,
+                &settings.voice,
+                settings.speed,
+                &instructions,
+            )
+            .await
+            .map(Some)
         }
         "openai" | "xai" => {
             let key = secret(TTS_SECRET).await?.unwrap_or_default();

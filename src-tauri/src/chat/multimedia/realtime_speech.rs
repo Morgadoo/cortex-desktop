@@ -226,6 +226,12 @@ async fn session(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError
                         "The voice service sent back no audio.".into(),
                     ));
                 }
+                // Sizes only: the text and the key stay out of the log.
+                log::info!(
+                    "read aloud: {} ms of audio from {}",
+                    pcm.len() as u64 * 1000 / (u64::from(SAMPLE_RATE) * 2),
+                    reading.model
+                );
                 return Ok(wav(&pcm));
             }
             _ => {}

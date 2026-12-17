@@ -3698,5 +3698,6 @@
  "xai/grok-tts, openai/gpt-realtime-2.1-mini": "xai/grok-tts, openai/gpt-realtime-2.1-mini",
  "For OpenAI's realtime voices. Leave empty to read with a Portugal accent when the interface is in Portuguese. What you write here replaces that accent; the voice always reads word for word.": "Para as vozes em tempo real da OpenAI. Deixa em branco para ler com sotaque de Portugal quando a interface está em português. O que escreveres aqui substitui esse sotaque; a voz lê sempre palavra por palavra.",
  "Speak calmly, with a Lisbon accent.": "Fala com calma, com sotaque de Lisboa.",
- "Voice instructions": "Instruções da voz"
+ "Voice instructions": "Instruções da voz",
+ "accent read aloud realtime voice style portugal brazil pronunciation tts": "sotaque ler em voz alta tempo real voz estilo portugal brasil pronúncia tts"
 }
