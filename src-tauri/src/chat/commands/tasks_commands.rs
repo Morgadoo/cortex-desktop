@@ -135,3 +135,62 @@ pub fn chat_task_comment(
     crate::chat::tasks::comment(&config_dir(&app)?, &id, text.as_deref(), remove)
         .map_err(String::from)
 }
+
+/// The feed subscriptions, for Ligações → Web search.
+#[tauri::command]
+pub(crate) fn chat_feeds(
+    app: AppHandle,
+) -> Result<crate::chat::tasks::feeds::FeedSettings, String> {
+    Ok(crate::chat::tasks::feeds::feed_settings(&config_dir(&app)?))
+}
+
+/// Subscribes to a feed: its address is fetched once, now, to check it and read its title.
+#[tauri::command]
+pub(crate) async fn chat_add_feed(
+    app: AppHandle,
+    url: String,
+) -> Result<crate::chat::tasks::feeds::FeedSettings, String> {
+    crate::chat::tasks::feeds::add_feed(&config_dir(&app)?, &url)
+        .await
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub(crate) fn chat_remove_feed(
+    app: AppHandle,
+    url: String,
+) -> Result<crate::chat::tasks::feeds::FeedSettings, String> {
+    crate::chat::tasks::feeds::remove_feed(&config_dir(&app)?, &url).map_err(String::from)
+}
+
+/// Whether reading an item marks it read (an advanced option; off by default).
+#[tauri::command]
+pub(crate) fn chat_set_feed_options(
+    app: AppHandle,
+    mark_on_read: bool,
+) -> Result<crate::chat::tasks::feeds::FeedSettings, String> {
+    crate::chat::tasks::feeds::set_mark_on_read(&config_dir(&app)?, mark_on_read)
+        .map_err(String::from)
+}
+
+/// What an OPML import added, and the subscriptions after it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OpmlImport {
+    added: usize,
+    settings: crate::chat::tasks::feeds::FeedSettings,
+}
+
+/// Adds the feeds of an OPML file's text; nothing is fetched.
+#[tauri::command]
+pub(crate) fn chat_import_opml(app: AppHandle, text: String) -> Result<OpmlImport, String> {
+    let (settings, added) =
+        crate::chat::tasks::feeds::import_opml(&config_dir(&app)?, &text).map_err(String::from)?;
+    Ok(OpmlImport { added, settings })
+}
+
+/// The subscriptions as an OPML document, for the window to save.
+#[tauri::command]
+pub(crate) fn chat_export_opml(app: AppHandle) -> Result<String, String> {
+    Ok(crate::chat::tasks::feeds::export_opml(&config_dir(&app)?))
+}

@@ -32,7 +32,7 @@ export function openConnections(group?: ConnectionGroup): void {
  */
 const GROUP_WORDS: Record<ConnectionGroup, readonly string[]> = {
   apps: ['connections', 'connectors', 'ligações', 'apps', 'calendars', 'calendar', 'ics', 'ical', 'contacts', 'vcard', 'vcf', 'google', 'proton', 'outlook', 'icloud', 'schedule', 'agenda', 'email', 'imap'],
-  'web-search': ['web', 'search', 'searxng', 'brave', 'tavily', 'engine', 'internet'],
+  'web-search': ['web', 'search', 'searxng', 'brave', 'tavily', 'engine', 'internet', 'rss', 'atom', 'feeds', 'opml'],
   messengers: ['messengers', 'telegram', 'slack', 'discord', 'bot', 'phone', 'mobile', 'channel', 'message', 'remote'],
   custom: ['custom', 'mcp', 'context', 'protocol', 'servers', 'openapi', 'swagger', 'rest', 'api', 'tool'],
 };

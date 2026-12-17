@@ -113,6 +113,8 @@ test('the settings search sends a search for a connection to its group', () => {
   assert.equal(connectionGroupFor('disc'), 'messengers');
   assert.equal(connectionGroupFor('web search'), 'web-search');
   assert.equal(connectionGroupFor('brave'), 'web-search');
+  assert.equal(connectionGroupFor('rss'), 'web-search');
+  assert.equal(connectionGroupFor('OPML'), 'web-search');
   assert.equal(connectionGroupFor('calendar'), 'apps');
   assert.equal(connectionGroupFor('connectors'), 'apps');
   for (const unrelated of ['', '  ', 'theme', 'vim keys', 'language', 'a', 'telegram theme']) assert.equal(connectionGroupFor(unrelated), null, unrelated);

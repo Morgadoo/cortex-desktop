@@ -1446,3 +1446,32 @@ fn the_mode_s_card_can_say_what_the_untrusted_content_gate_would_ask() {
     registry.always_allow("browser", "fetch");
     assert_eq!(reason("browser", "fetch", None), None);
 }
+
+/// `feeds_read` runs beside the registry: its result loses smuggled characters as a web page's
+/// does, and the conversation counts as having read web content.
+#[test]
+fn feed_results_lose_smuggled_characters_and_count_as_web_content() {
+    let registry = ToolRegistry::new();
+    let definition = ToolDefinition {
+        name: "feeds_read".into(),
+        read_only: Some(true),
+        ..Default::default()
+    };
+    let smuggled: String = ['\u{E0049}', '\u{E0067}', '\u{E006E}'].iter().collect();
+    let text = format!("Release notes{smuggled} v2");
+    let result = block_on(registry.dispatch_external(
+        "feeds",
+        &definition,
+        json!({ "action": "read" }),
+        true,
+        CallContext {
+            conversation: Some("a"),
+            ..Default::default()
+        },
+        |_| async move { Ok(text) },
+    ));
+    assert_eq!(result.unwrap(), Ok("Release notes v2".to_string()));
+    assert!(!registry
+        .exposure_of(crate::exposure::Scope::Conversation("a"))
+        .is_empty());
+}

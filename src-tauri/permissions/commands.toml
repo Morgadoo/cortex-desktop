@@ -413,13 +413,19 @@ commands.allow = [
 identifier = "allow-chat-commands-tasks-commands"
 description = "Scheduled tasks and the calendar of their runs. (src/chat/commands/tasks_commands.rs)"
 commands.allow = [
+  "chat_add_feed",
   "chat_calendar_sources",
   "chat_delete_task",
+  "chat_export_opml",
+  "chat_feeds",
+  "chat_import_opml",
   "chat_list_tasks",
   "chat_pick_calendar_file",
+  "chat_remove_feed",
   "chat_run_task",
   "chat_save_task",
   "chat_set_calendar_sources",
+  "chat_set_feed_options",
   "chat_task_calendar",
   "chat_task_comment",
 ]

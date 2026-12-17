@@ -3439,5 +3439,17 @@
  "Where it runs:": "Où ça tourne :",
  "Where the built-in models run. Automatic takes a graphics card when there is one, integrated graphics only when the short test shows they are faster, and the processor otherwise.": "Où tournent les modèles intégrés. Automatique prend la carte graphique quand il y en a une, le graphique intégré seulement quand le test court montre qu'il est plus rapide, et le processeur sinon.",
  "{0} threads": "{0, plural, one {# thread} many {# de threads} other {# threads}}",
- "(chosen automatically)": "(choisi automatiquement)"
+ "(chosen automatically)": "(choisi automatiquement)",
+ "Added {0} feeds.": "{0, plural, one {# flux ajouté.} many {# de flux ajoutés.} other {# flux ajoutés.}}",
+ "Added 1 feed.": "1 flux ajouté.",
+ "Export OPML…": "Exporter en OPML…",
+ "Feed address, e.g. https://github.com/owner/project/releases.atom": "Adresse du flux, par ex. https://github.com/owner/project/releases.atom",
+ "Feeds": "Flux",
+ "Import OPML…": "Importer un OPML…",
+ "Mark items read once the assistant has read them": "Marquer les éléments comme lus une fois que l'assistant les a lus",
+ "Off: items are marked read only when you ask the assistant to.": "Désactivé : les éléments ne sont marqués comme lus que lorsque vous le demandez à l'assistant.",
+ "Paste a feed address.": "Collez l'adresse d'un flux.",
+ "Read feeds": "A lu des flux",
+ "Read the RSS and Atom feeds you subscribed to": "Lire les flux RSS et Atom auxquels vous êtes abonné",
+ "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "Flux RSS et Atom que l'assistant peut lire et résumer pour vous, dans un chat ou une tâche planifiée. Un flux n'est récupéré que lorsque vous l'ajoutez et lorsque l'assistant le lit."
 }

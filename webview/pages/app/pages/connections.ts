@@ -18,6 +18,7 @@ import { call, reported, shown } from '../core/call';
 import { openEmailSetup } from './email-setup';
 import { calendarCard } from './connections/calendars';
 import { searchCard } from './connections/web-search';
+import { feedsCard } from './connections/feeds';
 import { discordCard, slackCard, telegramCard } from './connections/messengers';
 import { mcpCard, openApiCard } from './connections/custom';
 
@@ -113,7 +114,7 @@ export class ConnectionsPage {
       clear(calendars, await cards(calendarCard));
       return;
     }
-    const drawn = group === 'web-search' ? await cards(searchCard) : group === 'messengers' ? await cards(telegramCard, slackCard, discordCard) : await cards(() => mcpCard(() => void this.load()), openApiCard);
+    const drawn = group === 'web-search' ? await cards(searchCard, feedsCard) : group === 'messengers' ? await cards(telegramCard, slackCard, discordCard) : await cards(() => mcpCard(() => void this.load()), openApiCard);
     into.append(...drawn);
   }
 

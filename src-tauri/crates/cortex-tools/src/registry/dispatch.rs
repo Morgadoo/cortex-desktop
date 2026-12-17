@@ -2,6 +2,13 @@
 
 use super::*;
 
+/// Connectors whose results anyone can write and that reach the model as they are: mail, web
+/// pages, feeds and MCP servers. Their results lose the hidden characters that can smuggle whole
+/// messages, whether they run in the registry or beside it (`dispatch_external`).
+fn strips_smuggled(connector_id: &str) -> bool {
+    matches!(connector_id, "email" | "browser" | "feeds") || connector_id.starts_with("mcp-")
+}
+
 impl ToolRegistry {
     #[cfg(any(feature = "test-utils", test))]
     pub async fn dispatch(
@@ -125,7 +132,7 @@ impl ToolRegistry {
             .await
             .map_err(|error| error.bounded_for_model(MAX_PREVIEW_BYTES))
             .map(|mut value| {
-                if matches!(connector_id, "email" | "browser") || connector_id.starts_with("mcp-") {
+                if strips_smuggled(connector_id) {
                     hidden_text::strip_smuggled(&mut value);
                 }
                 value
@@ -398,7 +405,14 @@ impl ToolRegistry {
             &context,
         )
         .await?;
-        let result = run(input).await;
+        let mut result = run(input).await;
+        if strips_smuggled(connector_id) {
+            if let Ok(text) = &mut result {
+                let mut value = Value::String(std::mem::take(text));
+                hidden_text::strip_smuggled(&mut value);
+                *text = value.as_str().unwrap_or_default().to_string();
+            }
+        }
         let shown = Value::String(match &result {
             Ok(text) | Err(text) => text.clone(),
         });

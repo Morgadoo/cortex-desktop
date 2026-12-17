@@ -452,6 +452,7 @@ const TOOL_CHOICES: &[&str] = &[
     "browser_view",
     "browser_act",
     "message_agent",
+    "feeds_read",
 ];
 
 /// Tokens and cost across all conversations this calendar month, for the usage gauge.

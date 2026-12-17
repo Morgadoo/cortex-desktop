@@ -3439,5 +3439,17 @@
  "Where it runs:": "Onde corre:",
  "Where the built-in models run. Automatic takes a graphics card when there is one, integrated graphics only when the short test shows they are faster, and the processor otherwise.": "Onde correm os modelos integrados. Automático usa a placa gráfica quando existe, a placa integrada só quando o teste curto mostra que é mais rápida, e o processador nos outros casos.",
  "{0} threads": "{0, plural, one {# thread} many {# de threads} other {# threads}}",
- "(chosen automatically)": "(escolhido automaticamente)"
+ "(chosen automatically)": "(escolhido automaticamente)",
+ "Added {0} feeds.": "{0, plural, one {Foi acrescentado # feed.} many {Foram acrescentados # de feeds.} other {Foram acrescentados # feeds.}}",
+ "Added 1 feed.": "Foi acrescentado 1 feed.",
+ "Export OPML…": "Exportar OPML…",
+ "Feed address, e.g. https://github.com/owner/project/releases.atom": "Endereço do feed, por exemplo https://github.com/owner/project/releases.atom",
+ "Feeds": "Feeds",
+ "Import OPML…": "Importar OPML…",
+ "Mark items read once the assistant has read them": "Marcar os itens como lidos depois de o assistente os ler",
+ "Off: items are marked read only when you ask the assistant to.": "Desligado: os itens só ficam marcados como lidos quando pedes ao assistente.",
+ "Paste a feed address.": "Cola o endereço de um feed.",
+ "Read feeds": "Leu feeds",
+ "Read the RSS and Atom feeds you subscribed to": "Ler os feeds RSS e Atom que subscreveste",
+ "RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.": "Feeds RSS e Atom que o assistente pode ler e resumir para ti, num chat ou numa tarefa agendada. Um feed só é obtido quando o acrescentas e quando o assistente o lê."
 }
