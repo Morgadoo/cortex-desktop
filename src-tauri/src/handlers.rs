@@ -19,6 +19,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_agent_browser,
         crate::chat::commands::chat_agent_files,
         crate::chat::commands::chat_agent_market,
+        crate::chat::commands::chat_agent_needs,
         crate::chat::commands::chat_agent_notebook,
         crate::chat::commands::chat_agent_routing,
         crate::chat::commands::chat_agent_spend,

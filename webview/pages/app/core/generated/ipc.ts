@@ -91,6 +91,15 @@ canManageAgents?: boolean,
 reportsTo?: string, createdAt: string, };
 
 /**
+ * What the wizard offers on its second and third steps.
+ */
+export type AgentNeeds = { needs: Array<Need>, 
+/**
+ * The schedule the text implies; none when it implies none.
+ */
+schedule: Frequency | null, };
+
+/**
  * The session one of the task's chats has with one external agent.
  */
 export type AgentSession = { 
@@ -341,6 +350,11 @@ export type CodeTaskStatus = { taskId: string, activity: TaskActivity,
 lastRun: LastRun | null, };
 
 export type Comment = { at: string, text: string, };
+
+/**
+ * A connection an agent can need, as the wizard offers it.
+ */
+export type Connection = "email" | "calendar" | "web" | "files";
 
 /**
  * The Ligação's status.
@@ -953,6 +967,15 @@ export type ModelView = {
  * `vendor/model`.
  */
 reference: string, vendor: string, providerLabel: string, id: string, name: string, reasoning: boolean, tools: boolean, contextWindow: number | null, };
+
+/**
+ * One connection the description needs, and whether that is sure or only a suggestion.
+ */
+export type Need = { connection: Connection, 
+/**
+ * Said in so many words, by a tool it has, or confirmed by the Decisor; a suggestion if not.
+ */
+sure: boolean, };
 
 /**
  * The one thing to do next. The window words it; the app never does it for the person.

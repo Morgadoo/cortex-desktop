@@ -200,12 +200,15 @@ pub(in crate::chat) fn mode_for(
 mod budget;
 mod bundles;
 mod drafting;
+mod needs;
 mod notebook;
 mod team;
 mod templates;
 pub use budget::*;
 pub use bundles::*;
 pub(in crate::chat) use drafting::*;
+pub use needs::AgentNeeds;
+pub(in crate::chat) use needs::{local_decisor, needs};
 pub use notebook::*;
 pub use team::*;
 pub(in crate::chat) use templates::*;

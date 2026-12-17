@@ -265,6 +265,18 @@ pub fn chat_subagent_transcript(
     ))
 }
 
+/// What a described agent needs: the connections to offer and the schedule its text implies
+/// (R6.7). Hints are put to a local model only when `ask_local` and one is already served.
+#[tauri::command]
+pub async fn chat_agent_needs(
+    description: String,
+    tools: Vec<String>,
+    ask_local: bool,
+) -> crate::chat::agents::AgentNeeds {
+    let decisor = ask_local.then(crate::chat::agents::local_decisor);
+    crate::chat::agents::needs(&description, &tools, decisor.as_ref()).await
+}
+
 /// Drafts an agent from a description, with the default model.
 #[tauri::command]
 pub async fn chat_draft_agent(
