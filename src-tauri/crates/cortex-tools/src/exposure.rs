@@ -11,6 +11,9 @@
 //! request, written by whoever runs the server. So do the server's own hints, which is why its
 //! tools are treated as able to send data whatever they claim.
 //!
+//! The screen of an agent's machine (connector `machine`) counts as web content: what a page
+//! shows there can carry an injected instruction like any page the browser fetched.
+//!
 //! Hidden characters in what an outbound tool would send (see [`hidden_text`]) need approval
 //! whatever the conversation has read, since they can carry data the user can't see.
 //!
@@ -131,7 +134,9 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
             ..private
         },
         // `feeds` is `feeds_read`: items from the RSS and Atom feeds the user subscribed to.
-        ("browser" | "feeds", _) => Exposure {
+        // `machine` is an agent's machine (R6.4): its screen shows web pages anyone wrote, and
+        // none of the user's data.
+        ("browser" | "feeds" | "machine", _) => Exposure {
             web: true,
             ..Default::default()
         },
@@ -165,7 +170,7 @@ fn sends_data(
         // Requests go only to feed addresses the user subscribed to, with nothing the model wrote.
         ("feeds", _) => false,
         // A screenshot sends nothing; a click or keystroke can submit anything on screen.
-        ("computer", _) => !read_only,
+        ("computer" | "machine", _) => !read_only,
         // A tool the assistant wrote reaches the network only when the user granted it hosts.
         ("script", _) => !read_only,
         (id, _) if id.starts_with("mcp-") => !vetted || !read_only || open_world,

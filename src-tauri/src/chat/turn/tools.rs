@@ -11,10 +11,13 @@ use crate::chat::page_reads;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
-use cortex_kernel::approval::Level;
 pub use cortex_kernel::approval::{
-    auto_check_prompt, auto_check_verdict, needs_approval, reads_only, risk, ApprovalMode,
+    auto_check_prompt, auto_check_verdict, needs_approval, needs_approval_in, reads_only, risk,
+    ApprovalMode,
 };
+use cortex_kernel::approval::{Effects, Level};
+
+use crate::chat::computer::Target;
 
 use super::approval_risk;
 
@@ -157,8 +160,9 @@ fn untrusted_reason(
     tool: &ChatTool,
     input: &Value,
     context: &CallContext<'_>,
+    target: &Target,
 ) -> Option<cortex_tools::exposure::ApprovalReason> {
-    let connector_id = tool.connector_id.as_deref()?;
+    let connector_id = gate_id(tool.connector_id.as_deref()?, target);
     let external = is_external(connector_id).then(|| external_definition(tool, input));
     host.registry().untrusted_reason(
         connector_id,
@@ -167,6 +171,73 @@ fn untrusted_reason(
         input,
         context,
     )
+}
+
+/// The connector a call meets the registry's gate as: computer use on an agent's machine is
+/// [`MACHINE_GATE`](crate::chat::computer::MACHINE_GATE), whose screen is web content.
+fn gate_id<'a>(connector_id: &'a str, target: &Target) -> &'a str {
+    match target {
+        Target::Machine { .. } if connector_id == crate::chat::computer::CONNECTOR => {
+            crate::chat::computer::MACHINE_GATE
+        }
+        _ => connector_id,
+    }
+}
+
+/// Where a call's effects land: inside the agent's machine for its `computer` calls.
+fn effects_of(tool: &ChatTool, target: &Target) -> Effects {
+    if tool.connector_id.as_deref() == Some(crate::chat::computer::CONNECTOR) {
+        target.effects()
+    } else {
+        Effects::Host
+    }
+}
+
+/// Why a call inside the agent's machine asks in every mode, if it does (it sends, pays or does
+/// not say what it does); `None` for reads and for calls on the person's computer.
+fn machine_asks(tool: &ChatTool, input: &Value, effects: Effects) -> Option<&'static str> {
+    if effects != Effects::InsideMachine || reads_only(tool, input) {
+        return None;
+    }
+    cortex_kernel::approval::machine_asks(input)
+}
+
+/// One `computer` call on `agent`'s machine: `start_machine` starts it (under the limit of two),
+/// anything else runs on its screen. Never the person's screen, whatever happens.
+async fn on_machine(
+    host: &dyn Host,
+    agent: &str,
+    conversation_id: &str,
+    input: &Value,
+) -> Result<String, ChatError> {
+    use crate::chat::machines::{image::MachineImage, lifecycle::Manager, screen};
+    use crate::chat::machines::{MachineStart, MachineState, Machines};
+    let config_dir = host.config_dir()?;
+    let state = host.chat_state();
+    let (machines, image) = (state.part::<Machines>(), state.part::<MachineImage>());
+    let manager = Manager::podman(&machines, &image, &config_dir);
+    if input.get("action").and_then(Value::as_str) != Some(screen::START) {
+        let screens = state.part::<crate::chat::computer::Screens>();
+        return screen::run(&manager, agent, &screens, conversation_id, input).await;
+    }
+    match crate::chat::agents::machine::start(&config_dir, &manager, agent, &mut |_| {}).await? {
+        MachineStart::Done {
+            state: MachineState::Running,
+        } => Ok("The machine is running. Take a screenshot to see it.".into()),
+        MachineStart::Done {
+            state: MachineState::Error { message },
+        } => Err(ChatError::Invalid(format!(
+            "The machine did not start: {message}"
+        ))),
+        MachineStart::Done { state } => Err(ChatError::Invalid(format!(
+            "The machine did not start (it is {state:?})."
+        ))),
+        MachineStart::Refused { running } => Err(ChatError::Invalid(format!(
+            "Two machines already run ({}), the most at once. Tell the user, who can stop one \
+             from its agent's page.",
+            running.join(", ")
+        ))),
+    }
 }
 
 /// Runs an [external](is_external) tool through the registry's per-tool policy and
@@ -178,6 +249,7 @@ async fn execute_external(
     input: Value,
     approved: bool,
     context: CallContext<'_>,
+    target: &Target,
 ) -> Outcome {
     let connector_id = tool.connector_id.as_deref().unwrap_or_default();
     let conversation_id = context.conversation.unwrap_or_default();
@@ -188,7 +260,14 @@ async fn execute_external(
     let run = |input: Value| async move {
         let result: Result<String, ChatError> = async move {
             if connector_id == crate::chat::computer::CONNECTOR {
-                return crate::chat::computer::run(&screens, conversation_id, &input).await;
+                return match target {
+                    Target::Host => {
+                        crate::chat::computer::run(&screens, conversation_id, &input).await
+                    }
+                    Target::Machine { agent } => {
+                        on_machine(host, agent, conversation_id, &input).await
+                    }
+                };
             }
             let config_dir = config_dir.ok_or_else(|| {
                 ChatError::Invalid("The app's data folder is not available.".into())
@@ -213,7 +292,14 @@ async fn execute_external(
     };
     match host
         .registry()
-        .dispatch_external(connector_id, &definition, input, approved, context, run)
+        .dispatch_external(
+            gate_id(connector_id, target),
+            &definition,
+            input,
+            approved,
+            context,
+            run,
+        )
         .await
     {
         Ok(Ok(text)) => Outcome {
@@ -231,7 +317,8 @@ async fn execute_external(
 /// Runs a connector tool call. `ask_user` is the engine's, not this function's. A page the
 /// `browser` connector read is recorded for `reads` (none in a temporary chat). `asked` says the
 /// user approved this call on a card a moment ago (Auto's check, an agent's policy), so the
-/// Decisor adds no second card for it.
+/// Decisor adds no second card for it. `target` is whose screen `computer` reaches: the
+/// turn's agent's machine when it has one.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::chat::turn) async fn execute(
     host: &dyn Host,
@@ -242,6 +329,7 @@ pub(in crate::chat::turn) async fn execute(
     conversation_id: &str,
     scope: &SessionScope,
     reads: Option<&page_reads::Session>,
+    target: &Target,
 ) -> Outcome {
     let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), reads.is_some());
     execute_with(
@@ -255,6 +343,7 @@ pub(in crate::chat::turn) async fn execute(
         scope,
         reads,
         false,
+        target,
     )
     .await
 }
@@ -280,6 +369,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
         &SessionScope::global(),
         None,
         frame_always,
+        &Target::Host,
     )
     .await
 }
@@ -297,6 +387,7 @@ pub(in crate::chat::turn) async fn execute_with(
     scope: &SessionScope,
     reads: Option<&page_reads::Session>,
     frame_always: bool,
+    target: &Target,
 ) -> Outcome {
     // A written tool's effect is read now, not when the turn began: access granted mid-turn
     // makes it change something from that call on.
@@ -319,6 +410,12 @@ pub(in crate::chat::turn) async fn execute_with(
     let Some(connector_id) = tool.connector_id.as_deref() else {
         return Outcome::err("This tool is handled by the app.");
     };
+    // Inside the agent's own machine fewer calls ask (report 07 §6.6); what sends, pays or says
+    // nothing about itself asks everywhere, with its reason on the card.
+    let effects = effects_of(tool, target);
+    let needs_approval =
+        |tool: &ChatTool, input: &Value, mode| needs_approval_in(tool, input, mode, effects);
+    let in_machine = || machine_asks(tool, &input, effects);
     if mode == ApprovalMode::Plan && needs_approval(tool, &input, mode) {
         return Outcome {
             text: "Plan mode: nothing is changed yet. Do not retry; finish your investigation and \
@@ -336,9 +433,9 @@ pub(in crate::chat::turn) async fn execute_with(
         };
     }
     let config_dir = host.config_dir().ok();
-    let always = always_asks(config_dir.as_deref(), tool, &input);
+    let always = always_asks(config_dir.as_deref(), tool, &input).or_else(in_machine);
     if mode == ApprovalMode::Autonomous {
-        if let Some(why) = risk_here(config_dir.as_deref(), tool, &input) {
+        if let Some(why) = risk_here(config_dir.as_deref(), tool, &input).or_else(in_machine) {
             return Outcome {
                 text: format!(
                     "This call was not made: {why}, and nobody is watching this scheduled run to \
@@ -369,7 +466,7 @@ pub(in crate::chat::turn) async fn execute_with(
     };
     let approved = if asks {
         // The card says what the untrusted-content gate would ask, since this yes answers it.
-        let shown = untrusted_reason(host, tool, &input, &context);
+        let shown = untrusted_reason(host, tool, &input, &context, target);
         let why = crate::chat::approval::Why {
             note: None,
             always,
@@ -389,13 +486,13 @@ pub(in crate::chat::turn) async fn execute_with(
         }
         // The user said yes to this call, and to the untrusted-content gate's question as the
         // card put it. If the chat read more while the card was up, the gate asks on its own.
-        context.confirmed = untrusted_reason(host, tool, &input, &context) == shown;
+        context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
         true
     } else {
         mode_approves(tool, mode)
     };
     if is_external(connector_id) {
-        return execute_external(host, tool, input, approved, context).await;
+        return execute_external(host, tool, input, approved, context, target).await;
     }
     match host
         .registry()
@@ -483,6 +580,9 @@ pub(crate) fn registry_connectors(
         .map(|c| c as std::sync::Arc<dyn crate::tools::registry::Connector>)
         .collect()
 }
+
+#[cfg(test)]
+mod machine_tests;
 
 #[cfg(test)]
 mod tests {

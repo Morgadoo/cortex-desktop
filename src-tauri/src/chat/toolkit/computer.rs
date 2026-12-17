@@ -11,9 +11,9 @@
 //! with `ydotool` (and `wtype` for typing when ydotool is missing) on Wayland; on macOS
 //! `screencapture` and `cliclick`. When one is missing the tool says what to install.
 //!
-//! The screen is reached through [`Screen`]: today only [`HostScreen`], the user's own. An
-//! agent's machine (R6.4) brings another, and everything above it (the per-app rules, the
-//! scaling of coordinates, the screenshot after each action) stays the same.
+//! The screen is reached through [`Screen`]: [`HostScreen`], the user's own, or an agent's
+//! machine (`machines::screen`, R6.4), chosen by the call's [`Target`]. Everything above it (the
+//! per-app rules, the scaling of coordinates, the screenshot after each action) is the same.
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -33,6 +33,39 @@ pub const CONNECTOR: &str = "computer";
 pub const TOOL: &str = "computer";
 /// Screenshots wider than this are scaled down for the model.
 pub const MAX_WIDTH: u32 = 1280;
+/// How calls on an agent's machine meet the registry's gate: a connector of their own, whose
+/// screen counts as web content (`cortex_tools::exposure`), and whose "Always allow" is not the
+/// person's screen's.
+pub(crate) const MACHINE_GATE: &str = "machine";
+
+/// Whose screen a call reaches (report 07 §6.1): the person's own, or the agent's machine. An
+/// agent with a machine only ever gets [`Target::Machine`]; nothing turns it back into `Host`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) enum Target {
+    #[default]
+    Host,
+    Machine {
+        agent: String,
+    },
+}
+
+impl Target {
+    /// The target of an agent's calls: its machine when it has one (`machine` set).
+    pub(crate) fn of_agent(agent: Option<(&str, bool)>) -> Self {
+        match agent {
+            Some((id, true)) => Target::Machine { agent: id.into() },
+            _ => Target::Host,
+        }
+    }
+
+    /// Where a `computer` call's effects land, for the approval rules.
+    pub(crate) fn effects(&self) -> cortex_kernel::approval::Effects {
+        match self {
+            Target::Host => cortex_kernel::approval::Effects::Host,
+            Target::Machine { .. } => cortex_kernel::approval::Effects::InsideMachine,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
@@ -511,11 +544,107 @@ fn takes_point(action: &str, input: &Value) -> bool {
         || (action == "scroll" && input.get("x").is_some())
 }
 
-/// One action on the user's own screen; `at` is set for the actions that take a point.
-async fn act(action: &str, at: Option<(i64, i64)>, input: &Value) -> Result<String, ChatError> {
+/// What an action did, for the model, once it ran.
+pub(in crate::chat::toolkit) fn done_text(
+    action: &str,
+    at: Option<(i64, i64)>,
+    input: &Value,
+) -> String {
+    let text = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or_default();
+    match (action, at) {
+        ("type", _) => format!("Typed {} characters.", text("text").chars().count()),
+        ("key", _) => format!("Pressed {}.", text("keys")),
+        ("scroll", _) => format!(
+            "Scrolled {} {} steps.",
+            if text("direction") == "up" {
+                "up"
+            } else {
+                "down"
+            },
+            scroll_amount(input)
+        ),
+        (_, Some((x, y))) => format!("{action} at {x},{y} (screen pixels)."),
+        (_, None) => format!("Done: {action}."),
+    }
+}
+
+fn scroll_amount(input: &Value) -> u64 {
+    input
+        .get("amount")
+        .and_then(Value::as_u64)
+        .unwrap_or(3)
+        .clamp(1, 20)
+}
+
+/// The xdotool argument lists for one action on an X11 screen: the person's own, or an agent's
+/// machine (run there through `podman exec`). Text and keys are single arguments after `--`, so
+/// nothing the model writes is read as an option.
+pub(crate) fn xdotool_plan(
+    action: &str,
+    at: Option<(i64, i64)>,
+    input: &Value,
+) -> Result<Vec<Vec<String>>, ChatError> {
+    let owned = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
+    let text = |k: &str| {
+        input
+            .get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
     let at_point =
         || at.ok_or_else(|| ChatError::Invalid("Give x and y from the latest screenshot.".into()));
-    let mac = cfg!(target_os = "macos");
+    Ok(match action {
+        "click" | "double_click" | "right_click" | "move" => {
+            let (x, y) = at_point()?;
+            let mut cmd = owned(&["mousemove", "--sync", &x.to_string(), &y.to_string()]);
+            match action {
+                "click" => cmd.extend(owned(&["click", "1"])),
+                "double_click" => cmd.extend(owned(&["click", "--repeat", "2", "1"])),
+                "right_click" => cmd.extend(owned(&["click", "3"])),
+                _ => {}
+            }
+            vec![cmd]
+        }
+        "type" => {
+            let t = text("text");
+            if t.is_empty() {
+                return Err(ChatError::Invalid("Give the text to type.".into()));
+            }
+            vec![owned(&["type", "--delay", "12", "--", &t])]
+        }
+        "key" => {
+            let keys = text("keys");
+            if keys.is_empty() {
+                return Err(ChatError::Invalid("Give the keys, like ctrl+s.".into()));
+            }
+            vec![owned(&["key", "--", &keys])]
+        }
+        "scroll" => {
+            let mut plan = Vec::new();
+            if let Some((x, y)) = at {
+                plan.push(owned(&[
+                    "mousemove",
+                    "--sync",
+                    &x.to_string(),
+                    &y.to_string(),
+                ]));
+            }
+            let button = if text("direction") == "up" { "4" } else { "5" };
+            plan.push(owned(&[
+                "click",
+                "--repeat",
+                &scroll_amount(input).to_string(),
+                button,
+            ]));
+            plan
+        }
+        other => return Err(ChatError::Invalid(format!("Unknown action {other}."))),
+    })
+}
+
+/// One action on the user's own screen; `at` is set for the actions that take a point.
+async fn act(action: &str, at: Option<(i64, i64)>, input: &Value) -> Result<String, ChatError> {
     let text = |k: &str| {
         input
             .get(k)
@@ -536,88 +665,48 @@ async fn act(action: &str, at: Option<(i64, i64)>, input: &Value) -> Result<Stri
             None => format!("Done: {action}."),
         });
     }
+    if !cfg!(target_os = "macos") {
+        for cmd in xdotool_plan(action, at, input)? {
+            let args: Vec<&str> = cmd.iter().map(String::as_str).collect();
+            output("xdotool", &args).await?;
+        }
+        return Ok(done_text(action, at, input));
+    }
     match action {
         "click" | "double_click" | "right_click" | "move" => {
-            let (x, y) = at_point()?;
-            if mac {
-                let verb = match action {
-                    "click" => "c",
-                    "double_click" => "dc",
-                    "right_click" => "rc",
-                    _ => "m",
-                };
-                output("cliclick", &[&format!("{verb}:{x},{y}")]).await?;
-            } else {
-                let (xs, ys) = (x.to_string(), y.to_string());
-                let mut args = vec!["mousemove", "--sync", xs.as_str(), ys.as_str()];
-                match action {
-                    "click" => args.extend(["click", "1"]),
-                    "double_click" => args.extend(["click", "--repeat", "2", "1"]),
-                    "right_click" => args.extend(["click", "3"]),
-                    _ => {}
-                }
-                output("xdotool", &args).await?;
-            }
-            Ok(format!("{action} at {x},{y} (screen pixels)."))
+            let (x, y) = at.ok_or_else(|| {
+                ChatError::Invalid("Give x and y from the latest screenshot.".into())
+            })?;
+            let verb = match action {
+                "click" => "c",
+                "double_click" => "dc",
+                "right_click" => "rc",
+                _ => "m",
+            };
+            output("cliclick", &[&format!("{verb}:{x},{y}")]).await?;
         }
         "type" => {
             let t = text("text");
             if t.is_empty() {
                 return Err(ChatError::Invalid("Give the text to type.".into()));
             }
-            if mac {
-                output("cliclick", &[&format!("t:{t}")]).await?;
-            } else {
-                output("xdotool", &["type", "--delay", "12", "--", &t]).await?;
-            }
-            Ok(format!("Typed {} characters.", t.chars().count()))
+            output("cliclick", &[&format!("t:{t}")]).await?;
         }
         "key" => {
             let keys = text("keys");
             if keys.is_empty() {
                 return Err(ChatError::Invalid("Give the keys, like ctrl+s.".into()));
             }
-            if mac {
-                output("cliclick", &[&format!("kp:{}", keys.to_lowercase())]).await?;
-            } else {
-                output("xdotool", &["key", "--", &keys]).await?;
-            }
-            Ok(format!("Pressed {keys}."))
+            output("cliclick", &[&format!("kp:{}", keys.to_lowercase())]).await?;
         }
         "scroll" => {
-            let amount = input
-                .get("amount")
-                .and_then(Value::as_u64)
-                .unwrap_or(3)
-                .clamp(1, 20)
-                .to_string();
-            let down = text("direction") != "up";
-            if let Some((x, y)) = at {
-                if !mac {
-                    output(
-                        "xdotool",
-                        &["mousemove", "--sync", &x.to_string(), &y.to_string()],
-                    )
-                    .await?;
-                }
-            }
-            if mac {
-                return Err(ChatError::Invalid(
-                    "Scrolling is not available on macOS yet; use the arrow or Page keys.".into(),
-                ));
-            }
-            output(
-                "xdotool",
-                &["click", "--repeat", &amount, if down { "5" } else { "4" }],
-            )
-            .await?;
-            Ok(format!(
-                "Scrolled {} {amount} steps.",
-                if down { "down" } else { "up" }
+            return Err(ChatError::Invalid(
+                "Scrolling is not available on macOS yet; use the arrow or Page keys.".into(),
             ))
         }
-        other => Err(ChatError::Invalid(format!("Unknown action {other}."))),
+        other => return Err(ChatError::Invalid(format!("Unknown action {other}."))),
     }
+    Ok(done_text(action, at, input))
 }
 
 /// Runs one computer action on the user's screen; every action but a screenshot is followed by

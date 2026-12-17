@@ -2207,3 +2207,36 @@ async fn a_chat_outside_a_project_is_not_offered_project_search() {
         .iter()
         .any(|t| t.name == builtins::SEARCH_PROJECT));
 }
+
+/// An agent with a machine is offered `computer` aimed at its machine (R6.4), even when its tool
+/// list predates the machine and computer use on the person's screen is off; without a machine
+/// it is not offered at all.
+#[tokio::test]
+async fn an_agent_with_a_machine_is_offered_its_machine_s_screen() {
+    let offered_computer = |with_machine: bool| async move {
+        let (host, model) = host_with(vec![says("Hi.")]);
+        let d = host.dir.path();
+        let mut agent = crate::chat::agents::templates().remove(0);
+        agent.id = "former".into();
+        agent.tools = vec![builtins::WEB_SEARCH.into()];
+        crate::chat::agents::save(d, agent).unwrap();
+        if with_machine {
+            crate::chat::agents::machine::set_machine(d, "former", Some(Default::default()))
+                .unwrap();
+        }
+        let mut chat = Conversation::new("chat-1".into(), None, Some(MODEL.into()));
+        chat.agent_id = Some("former".into());
+        store::save_conversation(d, &chat).unwrap();
+        run(&host, &request("Hello", ApprovalMode::Ask))
+            .await
+            .unwrap();
+        let sent = &model.requests()[0];
+        sent.tools
+            .iter()
+            .find(|t| t.name == crate::chat::computer::TOOL)
+            .map(|t| t.description.clone())
+    };
+    let description = offered_computer(true).await.expect("offered");
+    assert!(description.contains("your own machine"), "{description}");
+    assert_eq!(offered_computer(false).await, None);
+}

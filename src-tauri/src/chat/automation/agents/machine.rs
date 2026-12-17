@@ -16,7 +16,7 @@ fn agent(config_dir: &Path, id: &str) -> Result<Agent, ChatError> {
 }
 
 /// Records whether the agent has a machine, and its settings. The only writer of the field.
-pub(in crate::chat::automation) fn set_machine(
+pub(crate) fn set_machine(
     config_dir: &Path,
     id: &str,
     machine: Option<MachineConfig>,

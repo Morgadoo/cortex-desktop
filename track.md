@@ -22,6 +22,8 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | ⏳ | **Avisos da GPL-3.0** | `feat/gpl-attribution-notice` | Ficheiro NOTICE e avisos legais no "Acerca de". O dono delegou a questão da atribuição. |
 | ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. R8.12 está a ser verificado. |
 | ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. Em 17/12 houve corridas presas e uma falha de clippy só no macOS, ambas corrigidas neste PR. |
+| ⏳ | **R6.4** `machine-computer-use` | branch `feat/machine-computer-use` | `computer` de um agente com máquina vai só para a máquina (`podman exec`); dentro dela só pede aprovação o que submete, envia ou paga; o ecrã da máquina conta como web não confiável; `podman stop` sai com 0 (imagem `98bb7e109bdf`). Verificado na app: formulário preenchido e submetido na máquina, ecrã do anfitrião intacto. Seguimento: as razões "pergunta mesmo no modo atual" do cartão vêm do núcleo em inglês (já era assim na R5.9). |
+| ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
 

@@ -123,6 +123,10 @@ pub(crate) trait Runner: Send + Sync {
     async fn succeeds(&self, args: &[OsString]) -> bool;
     /// Runs a command; what it printed when it succeeded, `Err` with its errors otherwise.
     async fn output(&self, args: &[OsString]) -> Result<String, ChatError>;
+    /// [`output`](Self::output) as the bytes printed, untouched: a screenshot (R6.4).
+    async fn bytes(&self, args: &[OsString]) -> Result<Vec<u8>, ChatError> {
+        self.output(args).await.map(String::into_bytes)
+    }
     /// Runs a command, giving each line it prints (output and errors) to `line`; whether it
     /// succeeded.
     async fn stream(
@@ -150,6 +154,12 @@ impl Runner for Podman {
     }
 
     async fn output(&self, args: &[OsString]) -> Result<String, ChatError> {
+        self.bytes(args)
+            .await
+            .map(|out| String::from_utf8_lossy(&out).into_owned())
+    }
+
+    async fn bytes(&self, args: &[OsString]) -> Result<Vec<u8>, ChatError> {
         let Some(mut c) = crate::chat::workbench::podman() else {
             return Err(ChatError::Invalid("Podman cannot be reached.".into()));
         };
@@ -160,7 +170,7 @@ impl Runner for Podman {
             .await
             .map_err(|e| ChatError::Internal(format!("Podman did not start: {e}")))?;
         if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+            Ok(out.stdout)
         } else {
             Err(ChatError::Internal(
                 String::from_utf8_lossy(&out.stderr).trim().to_string(),
