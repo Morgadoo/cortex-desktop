@@ -17,13 +17,15 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::chat::providers::{self, ProviderSettings, ProvidersFile};
+use crate::chat::successors;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
 pub const GENERATE_IMAGE: &str = "generate_image";
 
-/// Providers whose image endpoint rig speaks, with the model used when none is chosen.
+/// Providers whose image endpoint rig speaks, with the model used when none is chosen. OpenAI's
+/// is a successor of the shut-down `gpt-image-1` (`successors`).
 const IMAGE_DEFAULTS: &[(&str, &str)] = &[
-    ("openai", "gpt-image-1"),
+    ("openai", successors::IMAGE_MODEL),
     ("xai", "grok-imagine-image"),
     ("together", "black-forest-labs/FLUX.1-schnell"),
 ];
@@ -34,9 +36,10 @@ const VOICE_DEFAULTS: &[(&str, &str)] = &[
     ("xai", "grok-tts"),
 ];
 
-/// Providers with a speech-to-text endpoint, with the model used when none is chosen.
+/// Providers with a speech-to-text endpoint, with the model used when none is chosen. OpenAI's
+/// is the successor of `whisper-1` and `gpt-4o-mini-transcribe` (`successors`).
 const SPEECH_DEFAULTS: &[(&str, &str)] = &[
-    ("openai", "gpt-4o-mini-transcribe"),
+    ("openai", successors::TRANSCRIBE_MODEL),
     ("groq", "whisper-large-v3-turbo"),
 ];
 
@@ -97,7 +100,15 @@ pub(in crate::chat::multimedia) fn image_model(file: &ProvidersFile) -> Option<S
     {
         return local.map(|_| chosen.clone());
     }
-    pick(file, file.image_model.as_ref(), IMAGE_DEFAULTS)
+    let chosen = file.image_model.as_deref().map(|m| {
+        current_openai(
+            file,
+            m,
+            successors::is_retired_image,
+            successors::IMAGE_MODEL,
+        )
+    });
+    pick(file, chosen.as_ref(), IMAGE_DEFAULTS)
         .or_else(|| local.map(|_| format!("{SDWEBUI_PREFIX}default")))
 }
 
@@ -209,7 +220,15 @@ pub(crate) fn image_b64(image: &rig_core::completion::message::Image) -> Option<
 }
 
 pub(in crate::chat) fn speech_model(file: &ProvidersFile) -> Option<String> {
-    pick(file, file.speech_model.as_ref(), SPEECH_DEFAULTS)
+    let chosen = file.speech_model.as_deref().map(|m| {
+        current_openai(
+            file,
+            m,
+            successors::is_retired_transcription,
+            successors::TRANSCRIBE_MODEL,
+        )
+    });
+    pick(file, chosen.as_ref(), SPEECH_DEFAULTS)
 }
 
 pub(in crate::chat) fn voice_model(file: &ProvidersFile) -> Option<String> {
@@ -224,6 +243,26 @@ fn current_voice_model(reference: &str) -> String {
         Some(("openai", model)) if crate::chat::realtime_speech::is_retired(model) => {
             format!("openai/{}", crate::chat::realtime_speech::DEFAULT_MODEL)
         }
+        _ => reference.to_string(),
+    }
+}
+
+/// A saved OpenAI image or speech-to-text model that OpenAI shut down (or shuts down) read as
+/// its successor, so the next save writes the new name. Kept when the OpenAI provider points at
+/// a server on this computer, where the old name is an alias of a local model.
+fn current_openai(
+    file: &ProvidersFile,
+    reference: &str,
+    retired: fn(&str) -> bool,
+    successor: &str,
+) -> String {
+    let local = file
+        .providers
+        .get("openai")
+        .and_then(|s| s.base_url.as_deref())
+        .is_some_and(successors::on_this_computer);
+    match providers::split_reference(reference) {
+        Some(("openai", model)) if retired(model) && !local => format!("openai/{successor}"),
         _ => reference.to_string(),
     }
 }
@@ -611,7 +650,7 @@ mod tests {
         );
         assert_eq!(
             image_model(&file(&["openai", "xai"])).as_deref(),
-            Some("openai/gpt-image-1")
+            Some("openai/gpt-image-2.6-flare")
         );
         assert_eq!(image_model(&file(&["anthropic"])), None);
         assert_eq!(
@@ -659,6 +698,90 @@ mod tests {
             voice_model(&saved).as_deref(),
             Some("openai/gpt-realtime-2.1"),
             "own choice kept"
+        );
+    }
+
+    /// OpenAI's image and speech-to-text defaults are the successors of the retired models; a
+    /// saved retired name is read as its successor, except when the OpenAI provider points at a
+    /// server on this computer, where the old name is an alias.
+    #[test]
+    fn openai_image_and_speech_defaults_are_the_successors() {
+        let openai = file(&["openai"]);
+        assert_eq!(
+            image_model(&openai).as_deref(),
+            Some("openai/gpt-image-2.6-flare")
+        );
+        assert_eq!(
+            speech_model(&openai).as_deref(),
+            Some("openai/gpt-transcribe")
+        );
+        let mut saved = file(&["openai"]);
+        for retired in [
+            "openai/gpt-image-1",
+            "openai/gpt-image-1-mini",
+            "openai/dall-e-3",
+        ] {
+            saved.image_model = Some(retired.into());
+            assert_eq!(
+                image_model(&saved).as_deref(),
+                Some("openai/gpt-image-2.6-flare"),
+                "{retired}"
+            );
+        }
+        for retired in [
+            "openai/whisper-1",
+            "openai/gpt-4o-transcribe",
+            "openai/gpt-4o-mini-transcribe",
+        ] {
+            saved.speech_model = Some(retired.into());
+            assert_eq!(
+                speech_model(&saved).as_deref(),
+                Some("openai/gpt-transcribe"),
+                "{retired}"
+            );
+        }
+        saved.image_model = Some("openai/gpt-image-2.6-sunburst".into());
+        assert_eq!(
+            image_model(&saved).as_deref(),
+            Some("openai/gpt-image-2.6-sunburst"),
+            "own choice kept"
+        );
+        saved.providers.get_mut("openai").unwrap().base_url =
+            Some("http://localhost:8000/v1".into());
+        saved.speech_model = Some("openai/whisper-1".into());
+        assert_eq!(
+            speech_model(&saved).as_deref(),
+            Some("openai/whisper-1"),
+            "local alias kept"
+        );
+    }
+
+    /// The new image default speaks the same `/images/generations` request as the old one.
+    #[tokio::test]
+    async fn the_image_default_uses_the_images_endpoint() {
+        let (url, server) = serve_once(r#"{"created":1,"data":[{"b64_json":"iVBORw0KGgo="}]}"#);
+        let settings = ProviderSettings {
+            enabled: true,
+            has_key: true,
+            base_url: Some(url),
+            custom_models: vec![],
+        };
+        let client = client("openai", &settings, Some("test-key".into())).unwrap();
+        let request = ImageGenerationRequestBuilder::new("a red circle")
+            .width(1024)
+            .height(1024)
+            .build();
+        let response = client
+            .image_generation(successors::IMAGE_MODEL)
+            .call(request)
+            .await
+            .unwrap();
+        assert_eq!(response.image, b"\x89PNG\r\n\x1a\n");
+        let asked = server.join().unwrap();
+        assert!(asked.starts_with("POST /v1/images/generations"), "{asked}");
+        assert!(
+            asked.contains(r#""model":"gpt-image-2.6-flare""#),
+            "{asked}"
         );
     }
 
@@ -713,7 +836,7 @@ mod tests {
             .filename(Some("speech.webm".into()))
             .build();
         let response = client
-            .transcription("whisper-1")
+            .transcription(successors::TRANSCRIBE_MODEL)
             .call(request)
             .await
             .unwrap();
@@ -724,7 +847,7 @@ mod tests {
             "{asked}"
         );
         assert!(asked.contains("Bearer test-key"));
-        assert!(asked.contains("whisper-1"));
+        assert!(asked.contains("gpt-transcribe"));
     }
 
     #[test]

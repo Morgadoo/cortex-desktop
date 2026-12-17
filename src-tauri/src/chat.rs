@@ -51,7 +51,7 @@ pub use toolkit::{
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};
-pub use multimedia::{audio, hex, media, realtime_speech, recorder, video};
+pub use multimedia::{audio, hex, media, realtime_speech, recorder, successors, video};
 pub mod automation;
 pub use automation::{
     agent_market, agents, evals, history, learning, lifecycle, org, plugins, pr_watch, run_results,

@@ -16,6 +16,7 @@
 //! Keys live in the OS keychain (`audio-stt`, `audio-tts`); the rest in `chat/audio.json`.
 
 use crate::chat::error::ChatError;
+use crate::chat::successors::{self, on_this_computer};
 use crate::support::settings_file::SettingsFile;
 use std::path::Path;
 
@@ -105,6 +106,7 @@ const AUDIO_FILE: SettingsFile<AudioSettings> = SettingsFile::sealed("chat/audio
 pub(crate) fn load(config_dir: &Path) -> AudioSettings {
     let mut settings = AUDIO_FILE.load(config_dir);
     replace_retired(&mut settings.tts);
+    replace_retired_stt(&mut settings.stt);
     settings
 }
 
@@ -120,17 +122,31 @@ fn replace_retired(tts: &mut TtsSettings) {
     }
 }
 
-/// Whether `url` points at `localhost`, `127.0.0.1` or `[::1]`.
-fn on_this_computer(url: &str) -> bool {
-    let url = url.trim();
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .unwrap_or("");
-    ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
-        rest.strip_prefix(host)
-            .is_some_and(|after| after.is_empty() || after.starts_with([':', '/']))
-    })
+/// The same for speech-to-text: a saved model OpenAI retires on 2027-02-26 becomes
+/// `gpt-transcribe`, except on a server on this computer, where `whisper-1` is an alias of the
+/// local model (Speaches, LocalAI, faster-whisper-server).
+fn replace_retired_stt(stt: &mut SttSettings) {
+    if stt.engine == "openai"
+        && successors::is_retired_transcription(&stt.model)
+        && !on_this_computer(&stt.base_url)
+    {
+        stt.model = successors::TRANSCRIBE_MODEL.into();
+    }
+}
+
+/// The speech-to-text model for the `openai` engine. Filled in only at OpenAI's own address; on
+/// a server on this computer an unset model stays `whisper-1`, the alias local servers answer
+/// to; anywhere else the person names it, since each server serves its own models.
+fn stt_model_for(settings: &SttSettings) -> Option<String> {
+    if !settings.model.is_empty() {
+        Some(settings.model.clone())
+    } else if is_openai(&settings.base_url) {
+        Some(successors::TRANSCRIBE_MODEL.into())
+    } else if on_this_computer(&settings.base_url) {
+        Some("whisper-1".into())
+    } else {
+        None
+    }
 }
 
 /// Whether `url` is OpenAI's own API, where an unset model may be filled in.
@@ -191,6 +207,7 @@ pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
         s.tts.speed = 1.0;
     }
     replace_retired(&mut s.tts);
+    replace_retired_stt(&mut s.stt);
     s
 }
 
@@ -456,11 +473,9 @@ pub(in crate::chat) async fn transcribe(
             let key = secret(STT_SECRET).await?.unwrap_or_default();
             let config = OpenAIConfig::with_key(&dialects::OPENAI, key)
                 .with_base_url(settings.base_url.clone());
-            let model = if settings.model.is_empty() {
-                "whisper-1".into()
-            } else {
-                settings.model.clone()
-            };
+            let model = stt_model_for(settings).ok_or_else(|| {
+                ChatError::Invalid("Set the speech-to-text model in Settings → Audio.".into())
+            })?;
             let mut request =
                 TranscriptionRequestBuilder::new(audio).filename(Some(file_name.to_string()));
             if !settings.language.is_empty() {
@@ -698,6 +713,66 @@ mod tests {
             s.tts = openai_tts(base, model);
             assert_eq!(normalize(s.clone()).tts.model, model, "{base} {model}");
         }
+    }
+
+    fn openai_stt(base_url: &str, model: &str) -> SttSettings {
+        SttSettings {
+            engine: "openai".into(),
+            base_url: base_url.into(),
+            model: model.into(),
+            ..SttSettings::default()
+        }
+    }
+
+    /// A saved speech-to-text model OpenAI retires on 2027-02-26 moves to `gpt-transcribe`, on
+    /// load and on save; on a server on this computer `whisper-1` is an alias and stays.
+    #[test]
+    fn a_saved_retired_transcription_model_moves_to_its_successor() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = AudioSettings {
+            stt: openai_stt("https://api.openai.com/v1", "whisper-1"),
+            ..AudioSettings::default()
+        };
+        AUDIO_FILE.save(dir.path(), &s).unwrap();
+        assert_eq!(load(dir.path()).stt.model, "gpt-transcribe");
+        for retired in ["gpt-4o-transcribe", "gpt-4o-mini-transcribe-2025-12-15"] {
+            s.stt = openai_stt("https://gateway.example/v1", retired);
+            assert_eq!(
+                normalize(s.clone()).stt.model,
+                "gpt-transcribe",
+                "{retired}"
+            );
+        }
+        for (base, model) in [
+            ("http://localhost:8000/v1", "whisper-1"),
+            ("http://127.0.0.1:8000/v1", "gpt-4o-mini-transcribe"),
+            ("https://api.groq.com/openai/v1", "whisper-large-v3-turbo"),
+        ] {
+            s.stt = openai_stt(base, model);
+            assert_eq!(normalize(s.clone()).stt.model, model, "{base} {model}");
+        }
+    }
+
+    /// The speech-to-text model is filled in at OpenAI, kept as the `whisper-1` alias on this
+    /// computer, and asked for anywhere else.
+    #[test]
+    fn the_transcription_model_is_filled_in_only_where_it_is_known() {
+        assert_eq!(
+            stt_model_for(&openai_stt("https://api.openai.com/v1", "")).as_deref(),
+            Some("gpt-transcribe")
+        );
+        assert_eq!(
+            stt_model_for(&openai_stt("http://localhost:8000/v1", "")).as_deref(),
+            Some("whisper-1")
+        );
+        assert_eq!(
+            stt_model_for(&openai_stt("https://gateway.example/v1", "")),
+            None
+        );
+        assert_eq!(
+            stt_model_for(&openai_stt("https://gateway.example/v1", "voxtral")).as_deref(),
+            Some("voxtral")
+        );
     }
 
     /// R7.0: the default model where the app fills one in, and nowhere else.
