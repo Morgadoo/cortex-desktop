@@ -350,15 +350,34 @@ fn the_choice_and_the_test_are_kept_per_computer() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("models");
     assert_eq!(load(&root), Stored::default());
-    assert_eq!(llama_device(&root), None);
     let stored = Stored {
         manual: Some("cpu".into()),
-        llama_device: Some("none".into()),
         test: Some(tested(&[("cpu", 12.0)])),
         ..Default::default()
     };
     save(&root, &stored).unwrap();
     assert!(dir.path().join("models/device.json").is_file());
     assert_eq!(load(&root), stored);
-    assert_eq!(llama_device(&root).as_deref(), Some("none"));
+}
+
+#[test]
+fn the_manager_gets_the_card_in_use_with_its_own_memory() {
+    let mut rtx = nvidia(4);
+    rtx.free_mb = Some(3_000);
+    let hw = computer(32, vec![igpu(), rtx]);
+    let chain = chain(&hw, false);
+    let on_rtx = super::card(&hw, &chain[0]).unwrap();
+    assert_eq!(
+        on_rtx.vram,
+        Some(crate::chat::local_models::gpu::Vram {
+            total_mb: 4_096,
+            free_mb: 3_000
+        })
+    );
+    assert_eq!(on_rtx.device, chain[0].llama_device);
+    // An integrated card shares the system's memory: the manager does not count it.
+    let shared = chain.iter().find(|d| d.needs_gain).unwrap();
+    assert_eq!(super::card(&hw, shared).unwrap().vram, None);
+    let cpu = chain.iter().find(|d| d.id == CPU_ID).unwrap();
+    assert_eq!(super::card(&hw, cpu), None);
 }

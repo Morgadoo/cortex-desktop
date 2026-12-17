@@ -117,7 +117,8 @@ impl LocalServer for Devices {
         true
     }
 
-    async fn endpoint(&self, device: Option<&str>) -> Result<ServerEndpoint, ChatError> {
+    async fn endpoint(&self, device: &Device) -> Result<ServerEndpoint, ChatError> {
+        let device = device.llama_device.as_deref();
         self.asked.lock().unwrap().push(device.map(str::to_string));
         let speed = self
             .speeds
@@ -252,6 +253,15 @@ async fn a_server_that_picks_its_own_device_is_measured_once() {
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
 
+/// A card that says nothing of itself: the startup test names each device anyway.
+struct UnknownCard;
+
+impl crate::chat::local_models::gpu::Probe for UnknownCard {
+    fn read(&self) -> Option<crate::chat::local_models::gpu::Card> {
+        Some(Default::default())
+    }
+}
+
 /// The fake llama-server, copied out and made executable.
 #[cfg(unix)]
 fn fake_llama(dir: &Path) -> PathBuf {
@@ -272,29 +282,34 @@ fn fake_llama(dir: &Path) -> PathBuf {
 #[cfg(unix)]
 #[tokio::test]
 async fn through_the_real_sidecar_on_each_device() {
+    use crate::chat::local_models::gpu::{GpuMemory, Owner, Request, BUSY};
     use crate::chat::local_models::sidecar::{Sidecar, Timing};
     let dir = tempfile::tempdir().unwrap();
     let binary = fake_llama(dir.path());
     let model_dir = dir.path().join("qwen2.5-0.5b");
     std::fs::create_dir_all(&model_dir).unwrap();
-    let sidecar = Sidecar::with_timing(Timing {
+    // `'static`, as the app's: the manager keeps how to unload it.
+    let sidecar: &'static Sidecar = Box::leak(Box::new(Sidecar::with_timing(Timing {
         health_timeout: Duration::from_secs(15),
         backoff: Duration::from_millis(20),
         backoff_cap: Duration::from_millis(100),
         stable_after: Duration::from_secs(60),
         max_crashes: 3,
-    });
-    let server = SidecarServer {
-        sidecar: &sidecar,
-        binary,
-        model_dir: model_dir.clone(),
-        model: "qwen2.5-0.5b".into(),
-    };
+    })));
+    let manager = GpuMemory::new(Arc::new(UnknownCard));
     // A card whose driver fails, then an integrated card and the processor to compare it with.
     let hw = hardware(vec![
         gpu("Broken", GpuKind::Dedicated, "Broken0"),
         gpu("Shared", GpuKind::Integrated, "Vulkan0"),
     ]);
+    let server = SidecarServer {
+        gpu: &manager,
+        sidecar,
+        hardware: &hw,
+        binary,
+        model_dir: model_dir.clone(),
+        model: "qwen2.5-0.5b".into(),
+    };
     let outcome = run(&server, &chain(&hw, false), &[]).await.unwrap();
     assert_eq!(outcome.failed.len(), 1, "{outcome:?}");
     assert_eq!(outcome.failed[0].id, "gpu:Broken");
@@ -312,5 +327,17 @@ async fn through_the_real_sidecar_on_each_device() {
             "{device}: {starts}"
         );
     }
+    // A chat answering with another built-in model keeps the card: the test waits its turn.
+    manager
+        .load(
+            Request::new(Owner::Chat, "qwen3-4b", 3_000, || {}),
+            |_| async { Ok::<_, ChatError>(()) },
+        )
+        .await
+        .unwrap();
+    let answering = manager.hold(Owner::Chat, "qwen3-4b").unwrap();
+    let busy = run(&server, &chain(&hw, false), &[]).await.unwrap_err();
+    assert_eq!(busy.to_string(), BUSY);
+    drop(answering);
     sidecar.stop().await;
 }

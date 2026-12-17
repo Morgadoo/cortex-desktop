@@ -52,6 +52,10 @@ The app SHALL measure how fast this computer runs the Rápido profile's local mo
 - **WHEN** the person turns on "Privado" for the first time and no test is stored
 - **THEN** the test runs in the background once
 
+#### Scenario: A chat is answering
+- **WHEN** the test is asked for while a chat answers with another built-in model
+- **THEN** the test does not take the graphics card from it and says to try again when it finishes
+
 #### Scenario: No local model
 - **WHEN** the test is asked for and no local model is on the computer
 - **THEN** nothing runs and the screen says to download a model first

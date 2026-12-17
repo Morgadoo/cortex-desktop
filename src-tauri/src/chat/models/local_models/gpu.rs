@@ -7,14 +7,13 @@
 //! ```ignore
 //! let gpu = crate::chat::local_models::gpu();
 //! let request = gpu::Request::new(gpu::Owner::Decisor, "laya", 900, move || server.stop());
-//! let loaded = gpu.load(request, |placement| start_server(placement)).await?;
+//! let loaded = gpu.load(request, |target| start_server(target)).await?;
 //! let _busy = gpu.pin(gpu::Owner::Decisor); // while deciding: never unloaded meanwhile
 //! ```
 
 use crate::chat::error::ChatError;
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// Card memory left free beside the models: the low end of llama.cpp's `--fit-target` range, so
@@ -76,9 +75,44 @@ pub(crate) struct Vram {
     pub free_mb: u64,
 }
 
-/// Reads the card's memory; `None` when this computer does not say (macOS, Intel cards).
+/// The card the models go on: its memory when this computer says (not for integrated cards or
+/// Apple Silicon), and the name the bundled `llama-server` gives it (`--device`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Card {
+    pub vram: Option<Vram>,
+    pub device: Option<String>,
+}
+
+/// Reads the card in use; `None` when the models run on the processor (no card the runtime can
+/// use, or the person chose the processor). The app's is `device::InUse` (R5.3).
 pub(crate) trait Probe: Send + Sync {
-    fn read(&self) -> Option<Vram>;
+    fn read(&self) -> Option<Card>;
+}
+
+/// Where a loader puts its model: the placement and, on a card, which one by `llama-server`'s
+/// name (`None`: its own choice).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub placement: Placement,
+    pub device: Option<String>,
+}
+
+impl From<Placement> for Target {
+    fn from(placement: Placement) -> Self {
+        Target {
+            placement,
+            device: None,
+        }
+    }
+}
+
+/// Which device a request is for: the one in use, or one the startup test measures.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    #[default]
+    InUse,
+    Processor,
+    Card(Card),
 }
 
 /// Stops an owner's model at once.
@@ -93,9 +127,10 @@ pub(crate) struct Request {
     /// How long after it is ready the model stays put unless pinned meanwhile: the time for the
     /// turn that asked for it to take its pin (see [`Request::reserved_for`]).
     pub reserve: std::time::Duration,
-    /// Asked for the processor by its owner, not for lack of room: never placed on the card and
-    /// never unloads another owner's model (see [`Request::on_processor`]).
-    pub processor: bool,
+    /// The device: the one in use, or one asked for (see [`Request::on`]). `Wanted::Processor`
+    /// is asked by its owner, not for lack of room: never placed on the card and never unloads
+    /// another owner's model.
+    pub wanted: Wanted,
 }
 
 impl Request {
@@ -111,15 +146,20 @@ impl Request {
             vram_mb,
             unload: Arc::new(unload),
             reserve: std::time::Duration::ZERO,
-            processor: false,
+            wanted: Wanted::InUse,
         }
     }
 
-    /// Runs on the processor whatever the card has free: the search models (report 05 §6.4),
-    /// registered so the manager knows every local model, without taking the card from anyone.
-    pub(crate) fn on_processor(mut self) -> Self {
-        self.processor = true;
-        self.vram_mb = 0;
+    /// For one device instead of the one in use. `Wanted::Processor`: the search models (report
+    /// 05 §6.4), registered so the manager knows every local model without taking the card from
+    /// anyone, and the startup test measuring the processor. `Wanted::Card`: the startup test
+    /// measuring one card, which still waits for the card like any load, so it never takes it
+    /// from an answering chat.
+    pub(crate) fn on(mut self, wanted: Wanted) -> Self {
+        if wanted == Wanted::Processor {
+            self.vram_mb = 0;
+        }
+        self.wanted = wanted;
         self
     }
 
@@ -290,7 +330,7 @@ pub(crate) struct GpuMemory {
 
 impl Default for GpuMemory {
     fn default() -> Self {
-        GpuMemory::new(Arc::new(SystemProbe))
+        GpuMemory::new(Arc::new(super::device::InUse))
     }
 }
 
@@ -339,7 +379,7 @@ impl GpuMemory {
         mut loader: F,
     ) -> Result<Loaded<T>, ChatError>
     where
-        F: FnMut(Placement) -> Fut,
+        F: FnMut(Target) -> Fut,
         Fut: Future<Output = Result<T, ChatError>>,
     {
         let _one = self.order.lock().await;
@@ -349,18 +389,23 @@ impl GpuMemory {
             vram_mb,
             unload,
             reserve,
-            processor,
+            wanted,
         } = request;
-        let probe = self.probe.clone();
-        // `nvidia-smi` takes a moment: off the async threads, and not read for the processor.
-        let card = if processor {
-            None
-        } else {
-            tokio::task::spawn_blocking(move || probe.read())
-                .await
-                .ok()
-                .flatten()
+        let card = match wanted {
+            Wanted::InUse => {
+                let probe = self.probe.clone();
+                // Detection runs `nvidia-smi` and `llama-server --list-devices`: off the async
+                // threads.
+                tokio::task::spawn_blocking(move || probe.read())
+                    .await
+                    .unwrap_or_default()
+            }
+            Wanted::Processor => None,
+            Wanted::Card(card) => Some(card),
         };
+        let device = card.as_ref().and_then(|c| c.device.clone());
+        // The processor in use is a choice, not a card short of room: nothing to tell.
+        let chosen_processor = card.is_none();
         // Decided, taken off the table and put on it in one go, so a turn's pin cannot slip in
         // between; the models leaving are stopped after, outside the lock.
         let (placement, gone, before) = {
@@ -370,16 +415,17 @@ impl GpuMemory {
                 .get(&owner)
                 .filter(|h| h.model == model)
                 .map(|h| (h.placement, h.since, h.notice));
-            let decided = if processor {
-                on_processor(&t, owner, &model)
-            } else {
-                plan(&t, owner, &model, vram_mb, card)
+            let decided = match &card {
+                // On the processor, chosen: only the owner's own other model makes way.
+                None => on_processor(&t, owner, &model),
+                Some(c) => plan(&t, owner, &model, vram_mb, c.vram),
             };
             let Plan::Load { placement, evict } = decided else {
                 return Err(ChatError::Invalid(BUSY.into()));
             };
             // A search model asks at every search: said when it changes, not each time.
-            if !(processor && before.is_some()) {
+            let same = before.is_some_and(|(p, _, _)| p == placement);
+            if !(chosen_processor && same) {
                 log::info!(
                     "graphics card: {owner:?} {model} ({vram_mb} MiB) on {placement:?}, unloading {evict:?}, card {card:?}"
                 );
@@ -407,11 +453,17 @@ impl GpuMemory {
             log::info!("graphics card: unloading the {owner:?} model");
             unload();
         }
-        let result = match loader(placement).await {
+        let target = Target {
+            placement,
+            device: device.filter(|_| placement == Placement::Gpu),
+        };
+        let result = match loader(target).await {
             Err(e) if placement == Placement::Gpu && out_of_memory(&e.to_string()) => {
                 log::warn!("{model} ran out of graphics card memory; loading it on the processor");
                 self.set_placement(owner, Placement::Cpu);
-                loader(Placement::Cpu).await.map(|v| (v, Placement::Cpu))
+                loader(Placement::Cpu.into())
+                    .await
+                    .map(|v| (v, Placement::Cpu))
             }
             other => other.map(|v| (v, placement)),
         };
@@ -421,7 +473,7 @@ impl GpuMemory {
                 if let Some(h) = t.holders.get_mut(&owner) {
                     // Said once per move to the processor, not at every turn on it.
                     let moved = before.is_none_or(|(p, _, _)| p != Placement::Cpu);
-                    h.notice |= placed == Placement::Cpu && moved && !processor;
+                    h.notice |= placed == Placement::Cpu && moved && !chosen_processor;
                     h.placement = placed;
                     h.reserved_until =
                         (!reserve.is_zero()).then(|| std::time::Instant::now() + reserve);
@@ -504,77 +556,6 @@ pub(crate) fn out_of_memory(text: &str) -> bool {
 pub(crate) fn chat_estimate_mb(size_mb: u32, projector_mb: u64) -> u64 {
     let size = u64::from(size_mb);
     size + size / 4 + 512 + projector_mb
-}
-
-/// What the system says about its cards: Linux's amdgpu driver in sysfs, and `nvidia-smi` on
-/// Linux and Windows. The card with the most memory is the one counted.
-pub(crate) struct SystemProbe;
-
-impl Probe for SystemProbe {
-    fn read(&self) -> Option<Vram> {
-        let mut cards = sysfs_cards(Path::new("/sys/class/drm"));
-        cards.extend(nvidia_smi().map_or_else(Vec::new, |out| parse_nvidia_smi(&out)));
-        cards.into_iter().max_by_key(|c| c.total_mb)
-    }
-}
-
-/// Each `card<N>` under `drm` that reports `mem_info_vram_total` and `_used` (bytes).
-fn sysfs_cards(drm: &Path) -> Vec<Vram> {
-    let read =
-        |path: &Path| -> Option<u64> { std::fs::read_to_string(path).ok()?.trim().parse().ok() };
-    let Ok(entries) = std::fs::read_dir(drm) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            name.starts_with("card") && !name.contains('-')
-        })
-        .filter_map(|e| {
-            let device = e.path().join("device");
-            let total = read(&device.join("mem_info_vram_total"))?;
-            let used = read(&device.join("mem_info_vram_used"))?;
-            Some(Vram {
-                total_mb: total >> 20,
-                free_mb: total.saturating_sub(used) >> 20,
-            })
-        })
-        .collect()
-}
-
-/// `nvidia-smi`'s total and free memory per card, when the tool is there and answers.
-fn nvidia_smi() -> Option<String> {
-    let mut cmd = std::process::Command::new("nvidia-smi");
-    cmd.args([
-        "--query-gpu=memory.total,memory.free",
-        "--format=csv,noheader,nounits",
-    ])
-    .stdin(std::process::Stdio::null())
-    .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        // No console window.
-        cmd.creation_flags(0x0800_0000);
-    }
-    let out = cmd.output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// Lines of `total, free` in MiB.
-fn parse_nvidia_smi(text: &str) -> Vec<Vram> {
-    text.lines()
-        .filter_map(|line| {
-            let (total, free) = line.split_once(',')?;
-            Some(Vram {
-                total_mb: total.trim().parse().ok()?,
-                free_mb: free.trim().parse().ok()?,
-            })
-        })
-        .collect()
 }
 
 #[cfg(test)]

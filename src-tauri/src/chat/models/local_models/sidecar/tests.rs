@@ -83,7 +83,7 @@ fn the_arguments_bind_to_this_computer_with_a_long_context_and_tools() {
         binary: PathBuf::from("llama-server"),
         model_dir: dir.path().to_path_buf(),
         model: "qwen2.5-0.5b".into(),
-        placement: Placement::Gpu,
+        target: Placement::Gpu.into(),
         mode: Mode::CHAT,
     };
     let text = |a: Vec<std::ffi::OsString>| {
@@ -106,10 +106,20 @@ fn the_arguments_bind_to_this_computer_with_a_long_context_and_tools() {
         "on the card, llama.cpp fits the layers itself"
     );
     let processor = Launch {
-        placement: Placement::Cpu,
+        target: Placement::Cpu.into(),
         ..launch.clone()
     };
     assert!(text(args(&processor, 4242)).contains("--device none --n-gpu-layers 0"));
+    let named = Launch {
+        target: Target {
+            placement: Placement::Gpu,
+            device: Some("Vulkan1".into()),
+        },
+        ..launch.clone()
+    };
+    let named = text(args(&named, 4242));
+    assert!(named.contains("--device Vulkan1"), "{named}");
+    assert!(!named.contains("--n-gpu-layers"));
     std::fs::write(dir.path().join("mmproj.gguf"), b"").unwrap();
     let vision = text(args(&launch, 4242));
     assert!(vision.contains(&format!(
@@ -121,11 +131,11 @@ fn the_arguments_bind_to_this_computer_with_a_long_context_and_tools() {
 #[test]
 fn retrieval_servers_get_their_role_a_short_context_and_no_gpu() {
     let dir = tempfile::tempdir().unwrap();
-    let launch = |mode, placement| Launch {
+    let launch = |mode, placement: Placement| Launch {
         binary: PathBuf::from("llama-server"),
         model_dir: dir.path().to_path_buf(),
         model: "m".into(),
-        placement,
+        target: placement.into(),
         mode,
     };
     let text = |a: Vec<std::ffi::OsString>| {
@@ -398,10 +408,13 @@ async fn out_of_card_memory_is_given_up_at_once_and_the_processor_works() {
 struct EmptyCard;
 
 impl super::super::gpu::Probe for EmptyCard {
-    fn read(&self) -> Option<super::super::gpu::Vram> {
-        Some(super::super::gpu::Vram {
-            total_mb: 4_000,
-            free_mb: 4_000,
+    fn read(&self) -> Option<super::super::gpu::Card> {
+        Some(super::super::gpu::Card {
+            vram: Some(super::super::gpu::Vram {
+                total_mb: 4_000,
+                free_mb: 4_000,
+            }),
+            device: None,
         })
     }
 }
@@ -420,9 +433,18 @@ async fn the_chat_model_falls_back_to_the_processor_through_the_manager() {
         let sidecar = sidecar.clone();
         move || sidecar.shutdown()
     };
-    let endpoint = super::super::server::serve(&gpu, &sidecar, unload, &binary, &model, "a")
-        .await
-        .unwrap();
+    let endpoint = super::super::server::serve(
+        &gpu,
+        &sidecar,
+        unload,
+        &binary,
+        &model,
+        "a",
+        super::super::gpu::Wanted::InUse,
+    )
+    .await
+    .unwrap()
+    .value;
     assert_eq!(
         status_with(&endpoint, Some(&endpoint.key), "/v1/models").await,
         200

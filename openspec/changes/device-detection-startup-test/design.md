@@ -79,7 +79,7 @@ pub(crate) trait LocalServer {
 `probe::run(server, chain, failed)`: for each device in automatic order (or just once, on the server's own choice, when it cannot pick), get the endpoint and send one non-streaming chat completion: a fixed text of about 512 tokens, `max_tokens` 64, temperature 0. Speed is `timings.predicted_per_second` when the server reports it (llama-server), else completion tokens ÷ wall time. A device whose server fails is recorded as failed with its driver, and the next is tried. When the device measured is an integrated card, the processor is measured too, so "Automático" can decide on the gain. The base URL must be a loopback address; any other is refused before a request is made. Each request has a 120-second limit.
 
 Real servers:
-- `SidecarServer`: the Rápido model is a built-in `local/<id>` and `runtime::locate` finds `llama-server` (never downloads). `endpoint` calls `Sidecar::ensure_on(binary, dir, id, device)`. Picks devices.
+- `SidecarServer`: the Rápido model is a built-in `local/<id>` and `runtime::locate` finds `llama-server` (never downloads). `endpoint` is a load request to the graphics card's manager (R5.5) in the chat model's slot, for that device (`gpu::Request::on`), through `server::serve` like a chat. A chat answering keeps the card (the manager's `BUSY`); a card the manager would put on the processor for lack of room is a failure for that card, never a processor speed put down to it. Picks devices.
 - `ConfiguredServer`: the Rápido model is on a local provider (Ollama, llama.cpp, LM Studio) or a built-in model without `llama-server` (candle's endpoint): its base URL and key as the chat would use them. Cannot pick devices.
 
 The model is the one Rápido uses with Privado on (`profiles::local_choice`), so the test runs what the person will run. Without a local model the test is not run and the screen says to download one.
@@ -88,7 +88,7 @@ Triggers: the screen's "Fazer o teste" / "Repetir teste", and the Privado switch
 
 ### D6. Where the choice is used
 
-`Sidecar` gets `ensure_on(…, device)`: the device joins the launch (`--device <name>`; `none` for the processor) and a server for another device is restarted. `server::connect` passes `device::llama_device(root)`: the manual choice, or the device the last test chose, or `None` (llama-server's automatic fit, as R5.2). Local providers the user runs themselves are not changed.
+One way to pick a device, R5.5's: `device::InUse` is the manager's `gpu::Probe`. Before each load it detects the hardware and returns the device in use (manual choice, else "Automático") as a `gpu::Card`: the card's own memory from the detection (dedicated cards only; an integrated card shares the system's) and `llama-server`'s name for it; `None` when the processor is in use, and the manager then places the model on the processor. The manager hands the loader a `gpu::Target` (placement and card name), and `Sidecar::ensure(…, target)` starts `--device <name>` on a card, `--device none --n-gpu-layers 0` on the processor, and restarts a server on another device. R5.6's search models use the same mechanism: `Request::on(Wanted::Processor)` (no card memory, never unloads another owner, logged only when the placement changes) replaced its `on_processor()`. Because cards the runtime does not list are left out of the chain, the manager's memory reading and the card the work runs on are the same card. Local providers the user runs themselves are not changed.
 
 ### D7. Storage
 

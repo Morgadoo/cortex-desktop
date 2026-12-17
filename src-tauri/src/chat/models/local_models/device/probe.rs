@@ -3,12 +3,13 @@
 //! what each profile can run here.
 //!
 //! The server is reached through `LocalServer`, an address and a key, so the test does not care
-//! who runs the model: the managed `llama-server` (which can be put on a device), a local server
-//! the user runs, or a fake one in tests. Only this computer is ever asked: an address that is
+//! who runs the model: the managed `llama-server` (put on each device through the graphics
+//! card's manager, so the test waits for an answering chat instead of taking its card), a local
+//! server the user runs, or a fake one in tests. Only this computer is ever asked: an address that is
 //! not a loopback one is refused before any request. The test runs when the person asks for it
 //! or turns "Privado" on for the first time, never at app start.
 
-use super::{automatic, Device, Failed, Measurement, TestResult, ThisComputer, CPU_ID};
+use super::{automatic, Device, Failed, Hardware, Measurement, TestResult, ThisComputer, CPU_ID};
 use crate::chat::error::ChatError;
 use crate::chat::profiles::Profile;
 use std::path::{Path, PathBuf};
@@ -32,8 +33,8 @@ pub(crate) struct ServerEndpoint {
 pub(crate) trait LocalServer {
     /// Whether `endpoint` can be told which device to use.
     fn picks_device(&self) -> bool;
-    /// A ready server, on `device` (a `llama-server --device` value) when given.
-    async fn endpoint(&self, device: Option<&str>) -> Result<ServerEndpoint, ChatError>;
+    /// A ready server, on `device` when it picks devices.
+    async fn endpoint(&self, device: &Device) -> Result<ServerEndpoint, ChatError>;
 }
 
 /// About 512 tokens of plain prose for the model to read (llama-bench's pp512).
@@ -148,7 +149,7 @@ pub(crate) async fn run<S: LocalServer>(
     if !server.picks_device() {
         let device = automatic(chain, failed, None)
             .ok_or_else(|| ChatError::internal("the chain has no processor"))?;
-        let speed = measure(&server.endpoint(None).await?).await?;
+        let speed = measure(&server.endpoint(device).await?).await?;
         outcome.measured.push(measurement(device, speed));
         return Ok(outcome);
     }
@@ -161,7 +162,7 @@ pub(crate) async fn run<S: LocalServer>(
             continue;
         }
         let measured = async {
-            let endpoint = server.endpoint(device.llama_device.as_deref()).await?;
+            let endpoint = server.endpoint(device).await?;
             measure(&endpoint).await
         }
         .await;
@@ -188,9 +189,12 @@ pub(crate) async fn run<S: LocalServer>(
     }
 }
 
-/// The managed `llama-server` (R5.2) with a built-in model: can be put on any device.
+/// The managed `llama-server` (R5.2) with a built-in model: can be put on any device. Each one
+/// is a load request to the graphics card's manager (R5.5) in the chat model's slot.
 pub(crate) struct SidecarServer<'a> {
-    pub sidecar: &'a crate::chat::local_models::sidecar::Sidecar,
+    pub gpu: &'a crate::chat::local_models::gpu::GpuMemory,
+    pub sidecar: &'static crate::chat::local_models::sidecar::Sidecar,
+    pub hardware: &'a Hardware,
     pub binary: PathBuf,
     pub model_dir: PathBuf,
     pub model: String,
@@ -201,11 +205,28 @@ impl LocalServer for SidecarServer<'_> {
         true
     }
 
-    async fn endpoint(&self, device: Option<&str>) -> Result<ServerEndpoint, ChatError> {
-        let served = self
-            .sidecar
-            .ensure_on(&self.binary, &self.model_dir, &self.model, device)
-            .await?;
+    async fn endpoint(&self, device: &Device) -> Result<ServerEndpoint, ChatError> {
+        use crate::chat::local_models::gpu::{Placement, Wanted};
+        let wanted = super::card(self.hardware, device).map_or(Wanted::Processor, Wanted::Card);
+        let on_card = wanted != Wanted::Processor;
+        let sidecar = self.sidecar;
+        let loaded = crate::chat::local_models::server::serve(
+            self.gpu,
+            sidecar,
+            move || sidecar.shutdown(),
+            &self.binary,
+            &self.model_dir,
+            &self.model,
+            wanted,
+        )
+        .await?;
+        if on_card && loaded.placement == Placement::Cpu {
+            // Measuring the processor here would be put down to the card.
+            return Err(ChatError::Invalid(
+                "The graphics card had no room for the test model.".into(),
+            ));
+        }
+        let served = loaded.value;
         Ok(ServerEndpoint {
             base_url: format!("http://127.0.0.1:{}/v1", served.port),
             key: Some(served.key),
@@ -223,7 +244,7 @@ impl LocalServer for ConfiguredServer {
         false
     }
 
-    async fn endpoint(&self, _device: Option<&str>) -> Result<ServerEndpoint, ChatError> {
+    async fn endpoint(&self, _device: &Device) -> Result<ServerEndpoint, ChatError> {
         Ok(self.0.clone())
     }
 }
@@ -278,23 +299,11 @@ pub(crate) async fn this_computer(
     let binary = crate::chat::local_models::runtime::locate(models_root);
     let hardware = super::detect::detect(binary.as_deref()).await;
     let cuda = super::detect::is_cuda(&hardware);
-    let mut stored = super::load(models_root);
+    let stored = super::load(models_root);
     let can_test = crate::chat::profiles::local_choice(config_dir, Profile::Fast)
         .await
         .is_some();
-    let view = super::view(hardware, cuda, &stored, can_test);
-    let llama = view
-        .in_use
-        .as_ref()
-        .and_then(|id| view.devices.iter().find(|d| &d.id == id))
-        .and_then(|d| d.llama_device.clone());
-    // Only with llama-server's own list can a name be given; otherwise its automatic fit stays.
-    let llama = llama.filter(|_| binary.is_some());
-    if stored.llama_device != llama {
-        stored.llama_device = llama;
-        super::save(models_root, &stored)?;
-    }
-    Ok(view)
+    Ok(super::view(hardware, cuda, &stored, can_test))
 }
 
 /// Runs the startup test and stores its result; with `only_if_never_run`, does nothing when a
@@ -330,7 +339,9 @@ pub(crate) async fn run_test(
     let outcome = match (builtin, binary) {
         (Some(id), Some(binary)) => {
             let server = SidecarServer {
+                gpu: crate::chat::local_models::gpu(),
                 sidecar: &crate::chat::local_models::LOCAL_MODELS.sidecar,
+                hardware: &hardware,
                 binary,
                 model_dir: models_root.join(&id),
                 model: id,

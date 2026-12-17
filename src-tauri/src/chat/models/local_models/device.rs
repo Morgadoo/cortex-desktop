@@ -469,9 +469,6 @@ pub(crate) struct Stored {
     pub manual: Option<String>,
     pub test: Option<TestResult>,
     pub failed: Vec<Failed>,
-    /// The `llama-server --device` value of the device in use when it was last worked out, so a
-    /// chat starts on it without detecting the hardware again.
-    pub llama_device: Option<String>,
 }
 
 /// In the local data folder, not the settings folder: sync may copy settings to a computer with
@@ -492,10 +489,49 @@ pub(crate) fn save(models_root: &Path, stored: &Stored) -> Result<(), ChatError>
         .map_err(|e| ChatError::internal(e.to_string()))
 }
 
-/// The device a new `llama-server` starts on: what the screen or the test last worked out;
-/// `None` (llama-server's automatic fit) before either ran.
-pub(crate) fn llama_device(models_root: &Path) -> Option<String> {
-    load(models_root).llama_device
+/// The card a device is, for the graphics card's manager (R5.5): its own memory (a dedicated
+/// card's, from the detection) and `llama-server`'s name for it. `None` for the processor.
+pub(crate) fn card(hw: &Hardware, device: &Device) -> Option<super::gpu::Card> {
+    if device.kind == DeviceKind::Processor {
+        return None;
+    }
+    let free = hw
+        .gpus
+        .iter()
+        .find(|g| g.name == device.name)
+        .and_then(|g| g.free_mb);
+    Some(super::gpu::Card {
+        vram: device.vram_mb.map(|total| super::gpu::Vram {
+            total_mb: total.into(),
+            free_mb: free.unwrap_or(total).into(),
+        }),
+        device: device.llama_device.clone(),
+    })
+}
+
+/// The card the models go on now ("Automático" or the person's choice), as the manager reads it
+/// before each load: detected afresh, so a card plugged in or a driver updated counts at once.
+pub(crate) struct InUse;
+
+impl super::gpu::Probe for InUse {
+    fn read(&self) -> Option<super::gpu::Card> {
+        // Before `init` (tests, the CLI without a data folder): llama-server's own choice.
+        let Ok(root) = super::root() else {
+            return Some(super::gpu::Card::default());
+        };
+        // Called on a blocking thread of the runtime (`GpuMemory::load`).
+        let hw = tokio::runtime::Handle::current()
+            .block_on(detect::detect(super::runtime::locate(&root).as_deref()));
+        let chain = chain(&hw, detect::is_cuda(&hw));
+        let stored = load(&root);
+        let device = in_use(
+            &chain,
+            stored.manual.as_deref(),
+            &stored.failed,
+            stored.test.as_ref(),
+        )?;
+        card(&hw, device)
+    }
 }
 
 /// What the screen "Este computador consegue correr" shows.

@@ -3,7 +3,7 @@
 //! for each start), checked for health before use, started again with back-off after a crash,
 //! and never left running after the app.
 
-use super::gpu::Placement;
+use super::gpu::{Placement, Target};
 use crate::chat::error::ChatError;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -138,7 +138,7 @@ type Slot = Arc<Mutex<Option<Proc>>>;
 /// A server's supervisor and the handles to end it.
 struct Running {
     model: String,
-    placement: Placement,
+    target: Target,
     status: watch::Receiver<Status>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -171,7 +171,8 @@ struct Launch {
     binary: PathBuf,
     model_dir: PathBuf,
     model: String,
-    placement: Placement,
+    /// Where: the processor (`--device none`), or a card by `llama-server`'s name (R5.3).
+    target: Target,
     mode: Mode,
 }
 
@@ -186,16 +187,16 @@ impl Sidecar {
     }
 
     /// A ready server for `model` (its folder holds `model.gguf`, and `mmproj.gguf` when it reads
-    /// images) on `placement`: the one running, else a new one, stopping the server first when it
-    /// runs another model or on the other device. The graphics card's manager decides where.
+    /// images) on `target`: the one running, else a new one, stopping the server first when it
+    /// runs another model or on another device. The graphics card's manager decides where.
     pub(crate) async fn ensure(
         &self,
         binary: &Path,
         model_dir: &Path,
         model: &str,
-        placement: Placement,
+        target: impl Into<Target>,
     ) -> Result<Endpoint, ChatError> {
-        self.ensure_with(binary, model_dir, model, placement, Mode::CHAT)
+        self.ensure_with(binary, model_dir, model, target, Mode::CHAT)
             .await
     }
 
@@ -205,13 +206,14 @@ impl Sidecar {
         binary: &Path,
         model_dir: &Path,
         model: &str,
-        placement: Placement,
+        target: impl Into<Target>,
         mode: Mode,
     ) -> Result<Endpoint, ChatError> {
+        let target = target.into();
         let mut running = self.running.lock().await;
         let reusable = running.as_ref().is_some_and(|r| {
             r.model == model
-                && r.placement == placement
+                && r.target == target
                 && !matches!(*r.status.borrow(), Status::Failed(_) | Status::Stopped)
         });
         if !reusable {
@@ -223,7 +225,7 @@ impl Sidecar {
                 binary: binary.to_path_buf(),
                 model_dir: model_dir.to_path_buf(),
                 model: model.to_string(),
-                placement,
+                target: target.clone(),
                 mode,
             };
             let (status_tx, status_rx) = watch::channel(Status::Starting);
@@ -240,7 +242,7 @@ impl Sidecar {
             }
             *running = Some(Running {
                 model: model.to_string(),
-                placement,
+                target,
                 status: status_rx,
                 task,
             });
@@ -519,11 +521,18 @@ fn args(launch: &Launch, port: u16) -> Vec<std::ffi::OsString> {
         // The server never downloads anything itself.
         "--offline".into(),
     ];
-    if launch.placement == Placement::Cpu {
-        // The processor only: the card is another model's, or had no room.
-        for arg in ["--device", "none", "--n-gpu-layers", "0"] {
-            out.push(arg.into());
+    match (&launch.target.placement, &launch.target.device) {
+        // The processor only: chosen, or the card is another model's, or had no room.
+        (Placement::Cpu, _) => {
+            for arg in ["--device", "none", "--n-gpu-layers", "0"] {
+                out.push(arg.into());
+            }
         }
+        (Placement::Gpu, Some(device)) => {
+            out.push("--device".into());
+            out.push(device.into());
+        }
+        (Placement::Gpu, None) => {}
     }
     out.extend(launch.mode.flags.iter().map(Into::into));
     let projector = launch.model_dir.join("mmproj.gguf");

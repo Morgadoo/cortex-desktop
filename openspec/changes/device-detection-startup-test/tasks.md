@@ -27,4 +27,5 @@
 ## 5. Checks
 
 - [x] 5.1 In the running app on :99 (fresh HOME, private D-Bus, Secret Service mock): the screen with this PC's detection, the test run, the advanced choice; screenshots
+- [x] 5.3 After R5.5: `device::InUse` as the manager's probe, `gpu::Target` into `Sidecar::ensure` (no second way to pick a device), the startup test as a load request; tests; app check on a private Xvfb
 - [x] 5.2 The checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate device-detection-startup-test --strict`; plan row and track.md
