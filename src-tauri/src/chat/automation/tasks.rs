@@ -362,7 +362,7 @@ pub(crate) fn record(config_dir: &Path, id: &str, conversation_id: &str, status:
     }
 }
 
-mod feeds;
+pub(crate) mod feeds;
 mod folders;
 mod scheduler;
 mod timing;
@@ -920,12 +920,14 @@ mod tests {
                 FeedItem {
                     id: "post-2".into(),
                     title: "Rust & Tauri".into(),
-                    link: "https://b.example/2".into()
+                    link: "https://b.example/2".into(),
+                    ..Default::default()
                 },
                 FeedItem {
                     id: "https://b.example/1".into(),
                     title: "First".into(),
-                    link: "https://b.example/1".into()
+                    link: "https://b.example/1".into(),
+                    ..Default::default()
                 },
             ]
         );
@@ -936,7 +938,8 @@ mod tests {
             vec![FeedItem {
                 id: "tag:a,1".into(),
                 title: "News & notes".into(),
-                link: "https://a.example/n?x=1&y=2".into()
+                link: "https://a.example/n?x=1&y=2".into(),
+                ..Default::default()
             }]
         );
         assert!(parse_feed("not a feed").is_empty());
