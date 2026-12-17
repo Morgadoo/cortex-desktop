@@ -79,7 +79,7 @@ Unload callbacks are called after the table's lock is released. A holder's proce
 
 ### D6. The sidecar
 
-`ensure(binary, dir, model, placement)`: the running server is reused only for the same model and placement. `Placement::Cpu` adds `--device none --n-gpu-layers 0`. When a start fails or the server crashes and its output says it ran out of memory, the supervisor gives up at once (no back-off: the next try would fail the same way), so the manager's processor retry comes within seconds. `connect` passes `Request { owner: Chat, unload: sidecar.shutdown }`. Deleting the running model releases the chat slot.
+`ensure(binary, dir, model, placement)`: the running server is reused only for the same model and placement. `Placement::Cpu` adds `--device none --n-gpu-layers 0`. When a start fails or the server crashes and its output says it ran out of memory, neither the start's three port retries nor the supervisor's back-off try again: it gives up at once (no back-off: the next try would fail the same way), so the manager's processor retry comes within seconds. `connect` passes `Request { owner: Chat, unload: sidecar.shutdown }`. Deleting the running model releases the chat slot.
 
 A model placed on the processor is asked for again at the next turn's `connect`: if the card is free by then, the manager places it on the card and the sidecar restarts there (a few seconds, between turns only).
 
