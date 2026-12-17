@@ -28,8 +28,14 @@ pub const EVENT: &str = "chat://machine-control";
 #[serde(rename_all = "camelCase", tag = "kind")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum ControlEvent {
-    /// Who holds it now.
-    State { agent: String, control: Control },
+    /// Who holds it now, and why (for the activity log; the window does not need it).
+    State {
+        agent: String,
+        control: Control,
+        #[serde(skip)]
+        #[cfg_attr(feature = "typescript", ts(skip))]
+        cause: &'static str,
+    },
     /// The agent is about to click or move here (machine pixels).
     Mark { agent: String, x: i32, y: i32 },
     /// An irreversible action waits `seconds` before it runs, at this point if it has one.
@@ -42,6 +48,20 @@ pub enum ControlEvent {
     },
     /// The countdown is over: run, cancelled or stopped.
     CountdownEnd { agent: String, id: u32 },
+}
+
+/// How the activity log names a change of who holds the machine.
+fn cause(change: Change) -> &'static str {
+    match change {
+        Change::Take => "take_control",
+        Change::GiveBack => "give_back",
+        Change::Pause => "pause",
+        Change::Resume => "resume",
+        Change::PersonInput => "pause_on_input",
+        Change::EscTwice => "pause_on_esc",
+        Change::StreamEnded => "pause_on_screen_closed",
+        Change::MachineStopped => "machine_stopped",
+    }
 }
 
 /// What the window asks.
@@ -167,6 +187,7 @@ impl Controls {
             self.emit(ControlEvent::State {
                 agent: agent.to_string(),
                 control: after,
+                cause: cause(change),
             });
         }
         after
@@ -309,13 +330,25 @@ impl Controls {
     }
 }
 
-/// Starts sending `machines`' control events to the window of `app`, if there is one.
+/// Starts sending `machines`' control events to the window of `app`, if there is one, and each
+/// change of who holds a machine to the activity log (R6.11) as a machine entry.
 pub(crate) fn forward_to(machines: &Machines, app: Option<&tauri::AppHandle>) {
     use tauri::Emitter;
     if let Some(app) = app {
         let app = app.clone();
         machines.controls.forward(move |event| {
             let _ = app.emit(EVENT, event);
+            if let ControlEvent::State {
+                agent,
+                control,
+                cause,
+            } = event
+            {
+                if let Ok(dir) = crate::settings::get_config_dir(&app) {
+                    let input = serde_json::json!({ "action": cause, "control": control });
+                    crate::chat::audit::machine(&dir, "", agent, &input, None);
+                }
+            }
         });
     }
 }

@@ -158,11 +158,13 @@ async fn changes_are_told_once() {
         [
             ControlEvent::State {
                 agent: "a1".into(),
-                control: Control::Person
+                control: Control::Person,
+                cause: "take_control"
             },
             ControlEvent::State {
                 agent: "a1".into(),
-                control: Control::Agent
+                control: Control::Agent,
+                cause: "give_back"
             },
         ]
     );

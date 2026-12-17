@@ -187,6 +187,8 @@ pub(crate) async fn chat_agent_machine_screen(
     let (dir, machines, image) = machine_parts(&app)?;
     let manager = MachineManager::podman(&machines, &image, &dir);
     let relay = std::sync::Arc::new(crate::chat::machines::image::Podman);
+    // The bridge pauses the agent on the person's clicks: the window and the log hear it.
+    crate::chat::machines::control::forward_to(&machines, Some(&app));
     Ok(crate::chat::machines::stream::open(&manager, relay, &id).await?)
 }
 
