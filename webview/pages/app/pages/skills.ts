@@ -3,7 +3,6 @@ import { api, type Skill } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
 import { state } from '../core/state';
 import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
 import { call, callQuiet, invoke, reported, shown } from '../core/call';
@@ -67,7 +66,7 @@ export function editSkill(skill: Skill | null, onSaved: (skills: Skill[]) => voi
                   if (!versions.length) return void toast('No earlier versions yet: each save keeps the one it replaces.');
                   const when = (id: string) => {
                     const m = id.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/);
-                    return m ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)).toLocaleString(undefined, { hour12: clockHour12() }) : id;
+                    return m ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)).toLocaleString() : id;
                   };
                   void modal((closeHistory) =>
                     h(

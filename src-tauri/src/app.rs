@@ -90,7 +90,7 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// `cortexapp://`: emoji images, files from code runs, and canvases and mini apps.
+/// `cortexapp://`: files from code runs, and canvases and mini apps.
 fn serve_app_uri(
     app: &AppHandle,
     request: &tauri::http::Request<Vec<u8>>,
@@ -101,13 +101,6 @@ fn serve_app_uri(
             .body(Vec::new())
             .unwrap_or_default()
     };
-    // Fluent emoji images, from the pack kept in the local data folder.
-    if let Some(rest) = request.uri().path().strip_prefix("/emoji/") {
-        return match app.path().app_local_data_dir() {
-            Ok(root) => chat::emoji_pack::serve(&root, rest),
-            Err(_) => failed(),
-        };
-    }
     // Mermaid and Marp for the diagram frame, from the app's own embedded files.
     if let Some(name) = request.uri().path().strip_prefix(chat::canvas::LIB_PREFIX) {
         return chat::canvas::serve_library(name, |path| {
@@ -321,16 +314,14 @@ fn handle_shortcuts(app: &App) -> Result<(), Box<dyn std::error::Error>> {
 /// A shortcut another program already holds only costs the quick-ask key, so it is logged
 /// rather than stopping the app from starting.
 fn register_quick_ask_shortcut(app: &App, settings: &DeviceSettings) {
-    if settings.search_shortcut_enabled {
-        let shortcut = settings
-            .search_shortcut
-            .parse::<Shortcut>()
-            .unwrap_or_else(|_| {
-                Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
-            });
-        if let Err(e) = app.handle().global_shortcut().register(shortcut) {
-            warn!("could not register the quick-ask shortcut {shortcut}: {e}");
-        }
+    // An empty field means quick ask is off; an unreadable one falls back to the default.
+    let shortcut = match crate::settings::quick_ask_shortcut(&settings.search_shortcut) {
+        Ok(None) => return,
+        Ok(Some(shortcut)) => shortcut,
+        Err(_) => Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space),
+    };
+    if let Err(e) = app.handle().global_shortcut().register(shortcut) {
+        warn!("could not register the quick-ask shortcut {shortcut}: {e}");
     }
 }
 

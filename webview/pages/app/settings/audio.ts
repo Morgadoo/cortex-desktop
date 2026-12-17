@@ -5,7 +5,6 @@ import { button, card, switchInput } from '../ui/ui';
 import { audioApi, audioSettings, refreshAudioSettings, speakText, type AudioView } from '../voice/audio';
 import { setVoicePauseMs, voicePauseMs } from '../voice/dictation';
 import { setWakePrefs, wakePrefs } from '../voice/wakeword';
-import { setOrbColor, storedOrbColor, type OrbColor } from '../theme/orbgl';
 import { row } from './row';
 import type { LocalModel } from './models';
 import { call, invoke, reported } from '../core/call';
@@ -333,7 +332,6 @@ export const audioCards = {
   },
   'voice-conversation': async (ctx) => (await ctx.once('audio', audioForm)).conversation,
   'wake-word': wakeWordCard,
-  'voice-orb-colour': orbColourRow,
   'dictation-anywhere': dictationCard,
 } satisfies Cards;
 
@@ -370,18 +368,6 @@ function wakeWordCard(): HTMLElement {
     ),
     row('Wake phrase', 'A greeting and a name work best; “Hi” or “OK” in place of “Hey” is understood too.', phrase)
   );
-}
-
-/** The colour of the voice orb: a look, so it sits with the other advanced appearance settings. */
-function orbColourRow(): HTMLElement {
-  const sel = h(
-    'select',
-    { class: 'input', 'aria-label': 'Voice orb colour' },
-    h('option', { value: 'accent', selected: storedOrbColor() === 'accent' }, 'Accent colour'),
-    h('option', { value: 'ember', selected: storedOrbColor() === 'ember' }, 'Ember')
-  );
-  sel.addEventListener('change', () => setOrbColor(sel.value as OrbColor));
-  return row('Voice orb colour', 'The glowing glass orb of a voice conversation: your accent colour, or the warm ember.', sel);
 }
 
 /** Dictation anywhere: a global shortcut that types what you say into any app. */

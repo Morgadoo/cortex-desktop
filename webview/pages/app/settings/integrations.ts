@@ -2,7 +2,6 @@
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
 import { state } from '../core/state';
 import { card, modalHeader, switchInput } from '../ui/ui';
 import { row } from './row';
@@ -157,7 +156,7 @@ function logButton(): HTMLElement {
                       h(
                         'tr',
                         {},
-                        h('td', {}, new Date(e.at).toLocaleTimeString(undefined, { hour12: clockHour12() })),
+                        h('td', {}, new Date(e.at).toLocaleTimeString()),
                         h('td', {}, e.endpoint),
                         h('td', { class: 'mono' }, e.model || '—'),
                         h('td', { class: e.status >= 400 ? 'error-text' : '' }, String(e.status)),

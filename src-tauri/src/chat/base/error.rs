@@ -46,7 +46,9 @@ impl ChatError {
         Self::Internal(error.to_string())
     }
 
-    /// A failed request for `what` (a file, a page, a pack).
+    /// A failed request for `what` (a file, a page). Only tests make one since the emoji pack's
+    /// download went (R8.1); kept for the next request over the network.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn network(what: impl Into<String>, reason: impl std::fmt::Display) -> Self {
         Self::Network {
             what: what.into(),

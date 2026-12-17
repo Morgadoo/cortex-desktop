@@ -3,7 +3,6 @@ import type { Workflow } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
 import { historyButton } from '../canvas/versions';
 import { button, modalHeader, pageHeader } from '../ui/ui';
 import { invoke, reported } from '../core/call';
@@ -154,7 +153,7 @@ export function editWorkflow(workflow: Workflow | null, onSaved: (all: Workflow[
     });
 
     // Production (LibreChat): the marked version is what runs; saved edits are a draft until marked.
-    const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hour12: clockHour12() });
+    const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
     const productionRow = h('div', { class: 'production-row' });
     const renderProduction = (live: Workflow['production']) => {
       if (!workflow || workflow.builtin) return;

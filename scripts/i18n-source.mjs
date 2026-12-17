@@ -276,8 +276,6 @@ export function isCode({ before, after }) {
   return false;
 }
 
-// WebGL backdrops: their strings are shader source, never shown.
-const SHADERS = new Set(['orbgl.ts', 'backdropgl.ts']);
 // The render measurement (docs/performance.md): developer output and a synthetic answer, in
 // English only, never part of the interface.
 const MEASUREMENT = new Set(['perf.ts', 'perf-corpus.ts']);
@@ -291,7 +289,7 @@ const MEASUREMENT = new Set(['perf.ts', 'perf-corpus.ts']);
 export function sourceFiles(srcDir) {
   const generated = join(srcDir, 'core', 'generated');
   const files = readdirSync(srcDir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !SHADERS.has(e.name) && !MEASUREMENT.has(e.name))
+    .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !MEASUREMENT.has(e.name))
     .filter((e) => e.parentPath !== generated || e.name === 'settings.ts')
     .map((e) => relative(srcDir, join(e.parentPath, e.name)))
     .sort();

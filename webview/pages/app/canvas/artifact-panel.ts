@@ -11,7 +11,6 @@
  * Save makes one version through `chat_save_canvas`.
  */
 import { callQuiet, invoke, reported, shown } from '../core/call';
-import { clockHour12 } from '../core/clock';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
@@ -235,7 +234,7 @@ export async function exportArtifactMenu(anchor: HTMLElement, id: string) {
 
 /** "by you, 16 Dec, 10:42": who made a version and when. */
 function byline(author: string, at: string): HTMLElement {
-  const when = new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: clockHour12() });
+  const when = new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return h('small', { class: 'muted' }, h('span', {}, author === 'user' ? 'by you' : 'by the assistant'), h('span', { class: 'no-translate' }, `, ${when}`));
 }
 

@@ -56,7 +56,7 @@ Folders sit in layers. A module may use its own layer and the layers below it, n
 | 1 | `grounding/` | Memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, calendars |
 | 1 | `toolkit/` | The code sandbox and workbench, written and custom tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs |
 | 1 | `multimedia/` | Images, speech, video, animation, recording |
-| 1 | `ui/` | The interface's translations and the emoji pack |
+| 1 | `ui/` | The interface's translations |
 | 2 | `turn/` | One turn: the engine and its tool handlers, the `Host` seam, tool dispatch and built-ins, sub-agents, hooks, context and prompt |
 | 2 | `automation/` | Agents, scheduled tasks, workflows, skills and plugins, learning, history (restoring versions), the lifecycle job, evals |
 | 3 | `commands/` | The IPC commands the window calls: thin wrappers over the layers below |
@@ -178,7 +178,7 @@ it through a temporary file. Moving a file between sealed and plain is a data mi
 ## The `cortexapp:` scheme
 
 Sandboxed frames load from `cortexapp://localhost/` (`http://cortexapp.localhost/` on Windows),
-answered by `serve_app_uri` in `app.rs`: `/emoji/…` (the emoji pack), `/_vendor/{mermaid,marp}.js`
+answered by `serve_app_uri` in `app.rs`: `/_vendor/{mermaid,marp}.js`
 (the bundled diagram and slide libraries, from the embedded `vendor/` assets; any other name is
 404), `/sandbox/…` (files from code runs), `/_diagram` (the diagram frame, under its own closed
 policy) and `/<canvas id>/…` (mini apps, under `canvas::APP_CSP`: no outbound network). The two

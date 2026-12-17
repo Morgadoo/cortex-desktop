@@ -32,9 +32,8 @@ import { libraryKey, type LibraryScope, type LibraryTab } from '../core/library'
 import { openSettings } from '../settings/index';
 import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
-import { stepZoom, applyBackdrop, backdropLayer } from '../theme/appearance';
+import { stepZoom, applyBackdrop } from '../theme/appearance';
 import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe, type Page } from '../core/state';
-import { startFluentEmoji } from '../ui/emoji-fluent';
 import { refreshAudioSettings } from '../voice/audio';
 import { workdir } from '../core/prefs';
 import { shouldShowWelcome, welcomeDone, welcomeResume } from '../core/welcome';
@@ -129,8 +128,7 @@ function renderMain() {
     viewCache.home = home;
     view = home;
   }
-  // A shader backdrop's canvas stays across views, so its WebGL context is not rebuilt.
-  clear(main, backdropLayer(), view.el);
+  clear(main, view.el);
 }
 
 /** A full page. Knowledge outside a project is all in the Library, at one of its tabs. */
@@ -267,8 +265,6 @@ declare global {
 async function start() {
   // The interface language first, so the first frame is already translated.
   await startUiLanguage();
-  // Microsoft's Fluent emoji, as Teams shows them (or the system's).
-  void startFluentEmoji();
   void refreshAudioSettings();
   applyTheme(storedTheme());
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(storedTheme()));

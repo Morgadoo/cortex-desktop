@@ -5,7 +5,6 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { button, card, switchInput } from '../ui/ui';
-import { EMOJI_STYLES, emojiStatus, emojiStyle, onEmojiStatus, setEmojiStyle, type EmojiStatus, type EmojiStyle } from '../ui/emoji-fluent';
 import { setMaterial, storedMaterial, type Material } from '../theme/appearance';
 import {
   ACCENTS,
@@ -169,45 +168,6 @@ function materialCard(ctx: CardContext): HTMLElement {
     h('p', { class: 'muted' }, 'Liquid Glass gives the message box, menus, dialogs and question cards a light glass finish: what is behind them shows through, blurred, under a thin bright rim. Solid keeps them opaque.'),
     materialRow
   );
-}
-
-function emojiCard(): HTMLElement {
-  // Emoji: Microsoft's Fluent set (as in Teams), downloaded once, or the system's.
-  const emojiSelect = h(
-    'select',
-    { class: 'input select-sm' },
-    EMOJI_STYLES.map((s) => h('option', { value: s.id, selected: s.id === emojiStyle() }, s.label))
-  );
-  const emojiNote = h('small', { class: 'muted' });
-  const showEmoji = (s: EmojiStatus) => {
-    const style = emojiSelect.value as EmojiStyle;
-    clear(
-      emojiNote,
-      style === 'system'
-        ? 'Emoji look as your system draws them.'
-        : s.state === 'ready'
-          ? h('span', { class: 'emoji-sample' }, '😀 👍 🎉 ❤️ 🚀 🇵🇹')
-          : s.state === 'downloading'
-            ? 'Downloading Microsoft’s emoji (about 16 MB, once)…'
-            : s.state === 'failed'
-              ? h('span', {}, `Could not download them: ${s.error ?? 'unknown error'} `, h('button', { class: 'btn-link', on: { click: () => void setEmojiStyle(style) } }, 'Try again'))
-              : ''
-    );
-  };
-  const unwatch = onEmojiStatus(showEmoji);
-  emojiSelect.addEventListener('change', () => void setEmojiStyle(emojiSelect.value as EmojiStyle).then(() => emojiStatus(emojiSelect.value as EmojiStyle).then(showEmoji)));
-  void emojiStatus(emojiStyle())
-    .then(showEmoji)
-    .catch(() => undefined);
-  const emojiCard = card(h('h3', {}, 'Emoji'), row('Emoji style', 'Microsoft’s Fluent emoji, the set Teams uses, in 3D or flat, or the ones your system has. Copying a message still copies the emoji themselves.', emojiSelect), emojiNote);
-  // Stop listening once the settings page is gone.
-  new MutationObserver((_, obs) => {
-    if (!emojiCard.isConnected) {
-      unwatch();
-      obs.disconnect();
-    }
-  }).observe(document.body, { childList: true, subtree: true });
-  return emojiCard;
 }
 
 function accentCard(ctx: CardContext): HTMLElement {
@@ -404,5 +364,4 @@ export const appearanceCards = {
   'accent-colour': accentCard,
   'background-and-palette': (ctx) => [backgroundCard(ctx), backdropCard(ctx)],
   material: materialCard,
-  emoji: emojiCard,
 } satisfies Cards;

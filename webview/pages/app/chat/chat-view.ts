@@ -1,7 +1,7 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
 import type { ChatEvent, UsageTotals } from '../core/api';
 import { openOutputsPanel } from '../canvas/outputs';
-import { applyEvent, followStreamOn, replyPending } from '../core/state';
+import { applyEvent, replyPending } from '../core/state';
 import { enableAskAboutSelection } from '../canvas/canvas';
 import { closePanel, setPanelHost } from '../canvas/side-panel';
 import { escapeHtml } from '../core/format';
@@ -600,7 +600,7 @@ export class ChatView {
     clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
-    if (this.stickToBottom && followStreamOn()) this.scrollToBottom(false);
+    if (this.stickToBottom) this.scrollToBottom(false);
   }
 
   /**
@@ -610,7 +610,7 @@ export class ChatView {
   updateLive(ids: Set<string>) {
     if (!ids.has(this.id)) return;
     this.patchLive();
-    if (this.stickToBottom && followStreamOn()) this.scrollToBottom(false);
+    if (this.stickToBottom) this.scrollToBottom(false);
   }
 
   /** Brings the live reply and the plan panel up to date; returns the live turn, if any. */

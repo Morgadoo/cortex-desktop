@@ -5,7 +5,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
-import { timeLabel, clockHour12 } from '../core/clock';
+import { timeLabel } from '../core/clock';
 import { changed, navigate, state } from '../core/state';
 import { lineDiff } from '../canvas/changes';
 import { hostOf, siteIcon } from '../ui/favicon';
@@ -115,7 +115,7 @@ export async function printConversation(id: string, title: string) {
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
-  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${new Date().toLocaleString(undefined, { hour12: clockHour12() })}`));
+  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${new Date().toLocaleString()}`));
   transcript.before(head);
   try {
     window.print();

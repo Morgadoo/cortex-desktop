@@ -59,3 +59,15 @@ video.output-thumb { object-fit: cover; background: var(--media-bg); }
 .video-fallback-actions { position: absolute; inset: auto 0 12px 0; display: flex; justify-content: center; }
 .video-fallback-box.output-thumb .video-fallback { min-height: 0; height: 100%; }
 .video-fallback-box.output-thumb img { height: 100%; object-fit: cover; }
+
+.catalog-sources { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.publish-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+.qdrant-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qdrant-fields[hidden] {
+  display: none;
+}

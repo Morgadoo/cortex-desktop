@@ -8,7 +8,6 @@
  */
 import { api, type NotebookVersion, type NotebookView } from '../core/api';
 import { reported } from '../core/call';
-import { clockHour12 } from '../core/clock';
 import { plural } from '../core/plural';
 import { state } from '../core/state';
 import { documentEditor, type DocumentEditor } from '../canvas/document-editor';
@@ -25,7 +24,7 @@ type Mode = { kind: 'read' } | { kind: 'edit' } | { kind: 'history' } | { kind: 
 
 /** A version's time, as the user reads dates and times. */
 function when(at: string): string {
-  return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hour12: clockHour12() });
+  return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function byline(view: NotebookView): string {

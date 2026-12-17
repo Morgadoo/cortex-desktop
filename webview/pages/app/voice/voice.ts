@@ -11,7 +11,6 @@ import { blobToBase64 } from '../core/format';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
-import { createGlowOrb, orbCssColor } from '../theme/orbgl';
 import { call, reported } from '../core/call';
 
 export interface VoiceHooks {
@@ -46,31 +45,19 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   let playback: Playback | null = null;
   let ended = false;
 
+  // A CSS orb in the accent colour that swells with the voice (voice-conversation.css).
   const orb = h('button', { class: 'voice-orb', title: 'Tap to interrupt or pause' });
-  // The glowing glass orb, where WebGL is available; the CSS orb otherwise.
-  const canvas = h('canvas', { class: 'voice-orb-gl', 'aria-hidden': 'true' });
-  // The light the orb casts into the room around it: its colour, swelling with the voice.
-  const atmosphere = h('span', { class: 'voice-atmosphere', 'aria-hidden': 'true' });
-  orb.append(atmosphere, canvas);
-  const glow = createGlowOrb(canvas);
-  if (glow) orb.classList.add('gl');
-  else canvas.remove();
-  const setLevel = (l: number) => {
-    orb.style.setProperty('--level', l.toFixed(2));
-    glow?.setLevel(l);
-  };
+  const setLevel = (l: number) => orb.style.setProperty('--level', l.toFixed(2));
   let speakingLoop = 0;
   const status = h('div', { class: 'voice-status' });
   const heard = h('div', { class: 'voice-heard' });
   const end = h('button', { class: 'btn btn-secondary voice-end' }, icon('close', 15), 'End');
   const overlay = h('div', { class: 'voice-overlay', role: 'dialog', 'aria-label': 'Voice conversation' }, h('div', { class: 'voice-card' }, orb, status, heard, end));
-  overlay.style.setProperty('--orb-color', orbCssColor());
   document.body.append(overlay);
 
   const show = (next: Phase, line?: string) => {
     phase = next;
     overlay.dataset.phase = next;
-    glow?.setPhase(next);
     status.textContent = {
       listening: 'Listening… pause when you are done',
       transcribing: 'Got it…',
@@ -88,7 +75,6 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     playback?.stop();
     waiting = null;
     cancelAnimationFrame(speakingLoop);
-    glow?.destroy();
     overlay.remove();
     document.removeEventListener('keydown', onKey, true);
   };

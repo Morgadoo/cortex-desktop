@@ -134,6 +134,7 @@ Decisões pequenas que não estavam em `DECISOES.md`. As de produto vão para l�
 
 Coisas que surgiram durante o trabalho e que convém não perder.
 
+- **R8.1 (`feat/remove-visual-extras`):** saíram o orbe e o fundo WebGL, os emoji Fluent e quatro interruptores; o `PlaceholderPage` já tinha saído com a Biblioteca (R4). Sem migração: quem tinha a pergunta rápida desligada volta a tê-la ligada até esvaziar o campo, e as pastas de emoji já descarregadas (`emoji/fluent-*` nos dados locais, cerca de 16 MB cada) ficam no disco sem uso.
 - **NPU deste PC:** existe e o Linux reconhece-a, mas tem 13 TOPS (geração anterior). Não serve para o chat. Experiência possível depois de R7, só para transcrição de voz e embeddings.
 - **Placa de 4 GB:** o chat local e a voz local não cabem ao mesmo tempo. Regra: um dono da placa de cada vez.
 - **Runner de CI:** o job de Rust corre no runner próprio e é o mais lento; os outros três jobs acabam em um a dois minutos.

@@ -1,11 +1,11 @@
 use log::info;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 use super::{
-    load_account_settings, load_device_settings, save_account_settings, save_device_settings,
-    AccountSettings, AppSettings,
+    load_account_settings, load_device_settings, quick_ask_shortcut, save_account_settings,
+    save_device_settings, AccountSettings, AppSettings,
 };
 use crate::account::ActiveAccount;
 use crate::tools::commands::on_settings_saved;
@@ -31,16 +31,12 @@ pub async fn save_app_settings(
     active: State<'_, ActiveAccount>,
     registry: State<'_, ToolRegistry>,
 ) -> Result<(), String> {
-    let new_shortcut: Shortcut = settings
-        .search_shortcut
-        .parse()
-        .map_err(|e| format!("Invalid shortcut: {}", e))?;
-    let new_active = settings.search_shortcut_enabled.then_some(new_shortcut);
+    // An empty field turns quick ask off; anything else must be a shortcut.
+    let new_active = quick_ask_shortcut(&settings.search_shortcut)?;
 
     let current_settings = load_device_settings(&app_handle)?;
-    let old_active = current_settings
-        .search_shortcut_enabled
-        .then(|| current_settings.search_shortcut.parse::<Shortcut>().ok())
+    let old_active = quick_ask_shortcut(&current_settings.search_shortcut)
+        .ok()
         .flatten();
 
     if old_active != new_active {

@@ -19,13 +19,27 @@ pub const KEYCHAIN_SERVICE: &str = APP_ID;
 /// dialogs use that for "go to the address", and a global shortcut takes it from them.
 pub const DEFAULT_SEARCH_SHORTCUT: &str = "Ctrl+Alt+Space";
 
+/// The quick-ask shortcut a settings value names. An empty value is `None`, which turns quick
+/// ask off: one field instead of a field and a switch.
+pub fn quick_ask_shortcut(
+    value: &str,
+) -> Result<Option<tauri_plugin_global_shortcut::Shortcut>, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    value
+        .parse()
+        .map(Some)
+        .map_err(|e| format!("Invalid shortcut: {e}"))
+}
+
 /// The IPC shape the settings page reads and writes. Persisted as [`DeviceSettings`] plus
 /// [`AccountSettings`] in separate files.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct AppSettings {
+    /// Empty turns quick ask off.
     pub search_shortcut: String,
-    #[serde(default = "default_true")]
-    pub search_shortcut_enabled: bool,
     pub launch_at_startup: bool,
     #[serde(default)]
     pub filesystem_allowed_roots: Vec<String>,
@@ -37,20 +51,15 @@ pub struct AppSettings {
     /// [`approve_code_folder`] changes.
     #[serde(default)]
     pub code_folders: Vec<String>,
-    #[serde(default = "default_true")]
-    pub settings_hotkey_enabled: bool,
 }
 
 /// Global rather than per-account: the shortcut is registered before any account is known, and
 /// launch-at-startup is a single OS registration.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct DeviceSettings {
+    /// Empty turns quick ask off.
     pub search_shortcut: String,
-    #[serde(default = "default_true")]
-    pub search_shortcut_enabled: bool,
     pub launch_at_startup: bool,
-    #[serde(default = "default_true")]
-    pub settings_hotkey_enabled: bool,
 }
 
 /// Capability grants, stored per account. A grant made under one account must not apply under
@@ -70,17 +79,11 @@ pub struct AccountSettings {
     pub code_folders: Vec<String>,
 }
 
-fn default_true() -> bool {
-    true
-}
-
 impl Default for DeviceSettings {
     fn default() -> Self {
         Self {
             search_shortcut: DEFAULT_SEARCH_SHORTCUT.to_string(),
-            search_shortcut_enabled: true,
             launch_at_startup: false,
-            settings_hotkey_enabled: true,
         }
     }
 }
@@ -89,9 +92,7 @@ impl AppSettings {
     pub fn merge(device: DeviceSettings, account: AccountSettings) -> Self {
         Self {
             search_shortcut: device.search_shortcut,
-            search_shortcut_enabled: device.search_shortcut_enabled,
             launch_at_startup: device.launch_at_startup,
-            settings_hotkey_enabled: device.settings_hotkey_enabled,
             filesystem_allowed_roots: account.filesystem_allowed_roots,
             filesystem_write_enabled: account.filesystem_write_enabled,
             bash_enabled: account.bash_enabled,
@@ -103,9 +104,7 @@ impl AppSettings {
         (
             DeviceSettings {
                 search_shortcut: self.search_shortcut.clone(),
-                search_shortcut_enabled: self.search_shortcut_enabled,
                 launch_at_startup: self.launch_at_startup,
-                settings_hotkey_enabled: self.settings_hotkey_enabled,
             },
             AccountSettings {
                 filesystem_allowed_roots: self.filesystem_allowed_roots.clone(),
@@ -241,15 +240,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_empty_quick_ask_shortcut_turns_quick_ask_off() {
+        assert_eq!(super::quick_ask_shortcut("").unwrap(), None);
+        assert_eq!(super::quick_ask_shortcut("   ").unwrap(), None);
+        assert_eq!(
+            super::quick_ask_shortcut(" Ctrl+Alt+Space ").unwrap(),
+            Some(Shortcut::new(
+                Some(Modifiers::CONTROL | Modifiers::ALT),
+                Code::Space
+            ))
+        );
+        assert!(super::quick_ask_shortcut("not a shortcut")
+            .unwrap_err()
+            .starts_with("Invalid shortcut"));
+    }
+
     /// A field dropped by either direction would silently reset a capability grant.
     #[test]
     fn splitting_and_merging_preserves_every_field() {
         let merged = AppSettings::merge(
             DeviceSettings {
                 search_shortcut: "Cmd+K".to_string(),
-                search_shortcut_enabled: false,
                 launch_at_startup: true,
-                settings_hotkey_enabled: false,
             },
             AccountSettings {
                 filesystem_allowed_roots: vec!["/tmp/work".to_string()],
@@ -262,9 +275,7 @@ mod tests {
         let (device, account) = merged.split();
 
         assert_eq!(device.search_shortcut, "Cmd+K");
-        assert!(!device.search_shortcut_enabled);
         assert!(device.launch_at_startup);
-        assert!(!device.settings_hotkey_enabled);
         assert_eq!(
             account.filesystem_allowed_roots,
             vec!["/tmp/work".to_string()]
