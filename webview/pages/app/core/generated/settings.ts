@@ -23,6 +23,7 @@ export type SettingId =
   | "speech-to-text"
   | "text-to-speech"
   | "model-profiles"
+  | "device-for-local-models"
   | "backup-model"
   | "images-and-voice"
   | "defaults-for-every-chat"
@@ -309,7 +310,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "model",
       level: "basic",
       label: "Built-in models",
-      keywords: "local offline download qwen llama whisper on device runtime",
+      keywords: "local offline download qwen llama whisper on device runtime this computer can run hardware memory startup test",
       value: {
         type: "group"
       }
@@ -340,6 +341,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Model profiles",
       keywords: "fast balanced smart private profile tier gateway local model map",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "device-for-local-models",
+      section: "model",
+      level: "advanced",
+      label: "Device for local models",
+      keywords: "device gpu graphics card vram cuda vulkan metal processor cpu automatic hardware",
       value: {
         type: "group"
       }

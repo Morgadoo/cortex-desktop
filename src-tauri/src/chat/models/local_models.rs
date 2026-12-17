@@ -430,6 +430,8 @@ struct LocalModels {
     rerank_sidecar: sidecar::Sidecar,
     /// Held while the runtime downloads, so two first messages fetch it once.
     runtime_fetch: tokio::sync::Mutex<()>,
+    /// Held while the startup test runs: one at a time.
+    device_test: tokio::sync::Mutex<()>,
 }
 
 // Process-wide: a model's weights take gigabytes and the processor runs one at a time, so there is
@@ -576,10 +578,10 @@ pub(crate) async fn serve_retrieval(id: &str) -> Result<Option<sidecar::Endpoint
     let dir = model_dir(&root, id)?;
     // Registered with the card's manager (R5.5) so it knows every local model, but on the
     // processor (report 05 §6.4): searching never takes the card from the chat model.
-    let request = gpu::Request::new(owner, id, 0, || sidecar.shutdown()).on_processor();
+    let request = gpu::Request::new(owner, id, 0, || sidecar.shutdown()).on(gpu::Wanted::Processor);
     let loaded = gpu()
-        .load(request, |placement| {
-            sidecar.ensure_with(&binary, &dir, id, placement, mode)
+        .load(request, |target| {
+            sidecar.ensure_with(&binary, &dir, id, target, mode)
         })
         .await?;
     Ok(Some(loaded.value))
@@ -596,6 +598,7 @@ pub(crate) fn turn_hold(model_id: Option<&str>) -> Option<gpu::Hold> {
     LOCAL_MODELS.gpu.hold(gpu::Owner::Chat, model_id?)
 }
 
+pub(crate) mod device;
 mod downloads;
 mod embedding;
 mod generation;

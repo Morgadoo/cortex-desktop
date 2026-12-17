@@ -271,3 +271,47 @@ pub fn chat_usage_breakdown(app: AppHandle) -> Result<(Vec<UsageLine>, Vec<Usage
 pub fn chat_cancel_local_model(id: String) {
     crate::chat::local_models::cancel(&id);
 }
+
+/// The screen "Este computador consegue correr": what was detected and what each profile can run.
+#[tauri::command]
+pub(crate) async fn chat_this_computer(
+    app: AppHandle,
+) -> Result<crate::chat::local_models::device::ThisComputer, String> {
+    crate::chat::local_models::device::probe::this_computer(
+        &config_dir(&app)?,
+        &crate::chat::local_models::root()?,
+    )
+    .await
+    .map_err(String::from)
+}
+
+/// Runs the short startup test. With `only_if_never_run` (the first use of Privado) it does
+/// nothing when a result is stored, and gives `None`.
+#[tauri::command]
+pub(crate) async fn chat_device_test(
+    app: AppHandle,
+    only_if_never_run: bool,
+) -> Result<Option<crate::chat::local_models::device::ThisComputer>, String> {
+    crate::chat::local_models::device::probe::run_test(
+        &config_dir(&app)?,
+        &crate::chat::local_models::root()?,
+        only_if_never_run,
+    )
+    .await
+    .map_err(String::from)
+}
+
+/// Chooses the device for the built-in models by hand, or `None` for "Automático".
+#[tauri::command]
+pub(crate) async fn chat_set_local_device(
+    app: AppHandle,
+    id: Option<String>,
+) -> Result<crate::chat::local_models::device::ThisComputer, String> {
+    crate::chat::local_models::device::probe::set_device(
+        &config_dir(&app)?,
+        &crate::chat::local_models::root()?,
+        id,
+    )
+    .await
+    .map_err(String::from)
+}

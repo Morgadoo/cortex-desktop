@@ -322,6 +322,7 @@ commands.allow = [
   "chat_cancel_local_model",
   "chat_check_provider_key",
   "chat_delete_local_model",
+  "chat_device_test",
   "chat_download_local_model",
   "chat_get_defaults",
   "chat_list_models",
@@ -333,9 +334,11 @@ commands.allow = [
   "chat_set_backup_model",
   "chat_set_default_model",
   "chat_set_defaults",
+  "chat_set_local_device",
   "chat_set_model_profiles",
   "chat_set_review_model",
   "chat_test_model",
+  "chat_this_computer",
   "chat_usage_breakdown",
 ]
 

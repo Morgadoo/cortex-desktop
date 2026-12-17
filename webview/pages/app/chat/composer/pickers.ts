@@ -4,7 +4,7 @@ import { clear } from '../../ui/h';
 import { modal, popover, toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
 import { newChatFolders, openCompareDialog, refreshConversations } from '../send';
-import { reported } from '../../core/call';
+import { invoke, reported } from '../../core/call';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
@@ -113,6 +113,9 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
       privateOn,
       (on) => {
         if (!view) return;
+        // The first time Privado is on, the short startup test runs once in the background
+        // (R5.3), so Settings → Model can say what this computer runs. Never at app start.
+        if (on) void invoke('chat_device_test', { onlyIfNeverRun: true }).catch(() => undefined);
         void reported(api.setModelProfiles({ ...view.settings, private: on }))
           .then(() => api.modelProfiles())
           .then((fresh) => {

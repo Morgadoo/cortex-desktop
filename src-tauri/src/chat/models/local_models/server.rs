@@ -287,8 +287,10 @@ pub(in crate::chat::models) async fn connect(
                 &binary,
                 &model_dir(&root, id)?,
                 id,
+                super::gpu::Wanted::InUse,
             )
-            .await?;
+            .await?
+            .value;
             (served.port, Some(served.key))
         }
         Err(e) => {
@@ -305,7 +307,8 @@ pub(in crate::chat::models) async fn connect(
 }
 
 /// The chat model's server, through the graphics card's manager (R5.5): the models it would not
-/// fit beside are unloaded first, and when the card has no room it runs on the processor.
+/// fit beside are unloaded first, and when the card has no room it runs on the processor. On the
+/// device in use (R5.3), or the one the startup test asks for.
 pub(super) async fn serve(
     gpu: &super::gpu::GpuMemory,
     sidecar: &super::sidecar::Sidecar,
@@ -313,7 +316,8 @@ pub(super) async fn serve(
     binary: &Path,
     dir: &Path,
     id: &str,
-) -> Result<super::sidecar::Endpoint, ChatError> {
+    wanted: super::gpu::Wanted,
+) -> Result<super::gpu::Loaded<super::sidecar::Endpoint>, ChatError> {
     let projector_mb = std::fs::metadata(dir.join("mmproj.gguf")).map_or(0, |m| m.len() >> 20);
     let size_mb = entry(id).map_or(0, |e| e.size_mb);
     let request = super::gpu::Request::new(
@@ -323,12 +327,11 @@ pub(super) async fn serve(
         unload,
     )
     // The turn that connected takes its pin within milliseconds; this only covers the gap.
-    .reserved_for(std::time::Duration::from_secs(30));
+    .reserved_for(std::time::Duration::from_secs(30))
+    .on(wanted);
     let loaded = gpu
-        .load(request, |placement| {
-            sidecar.ensure(binary, dir, id, placement)
-        })
+        .load(request, |target| sidecar.ensure(binary, dir, id, target))
         .await?;
     log::info!("built-in model {id} runs on {:?}", loaded.placement);
-    Ok(loaded.value)
+    Ok(loaded)
 }

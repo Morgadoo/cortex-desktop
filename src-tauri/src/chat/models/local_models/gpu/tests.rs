@@ -17,11 +17,14 @@ struct Card {
 }
 
 impl Probe for Card {
-    fn read(&self) -> Option<Vram> {
+    fn read(&self) -> Option<super::Card> {
         let used: u64 = self.used.lock().unwrap().values().sum();
-        self.read.then_some(Vram {
-            total_mb: self.total,
-            free_mb: self.total - used,
+        Some(super::Card {
+            vram: self.read.then_some(Vram {
+                total_mb: self.total,
+                free_mb: self.total - used,
+            }),
+            device: Some("Vulkan0".into()),
         })
     }
 }
@@ -73,9 +76,9 @@ impl Card {
         mb: u64,
     ) -> Result<Placement, ChatError> {
         let loaded = gpu
-            .load(self.request(owner, model, mb), |placement| {
+            .load(self.request(owner, model, mb), |target| {
                 let card = self.clone();
-                async move { card.put(owner, mb, placement) }
+                async move { card.put(owner, mb, target.placement) }
             })
             .await?;
         Ok(loaded.placement)
@@ -226,7 +229,7 @@ async fn concurrent_requests_are_taken_one_at_a_time() {
                     most.fetch_max(now, Ordering::SeqCst);
                     // A server takes a while to load: plenty of time for another to slip in.
                     tokio::time::sleep(Duration::from_millis(30)).await;
-                    let put = card.put(owner, mb, placement);
+                    let put = card.put(owner, mb, placement.placement);
                     loading.fetch_sub(1, Ordering::SeqCst);
                     put
                 }
@@ -360,39 +363,6 @@ fn the_lowest_rank_and_then_the_oldest_go_first_and_no_more_than_needed() {
 }
 
 #[test]
-fn the_card_is_read_from_sysfs_and_nvidia_smi() {
-    let drm = tempfile::tempdir().unwrap();
-    let card = drm.path().join("card1/device");
-    std::fs::create_dir_all(&card).unwrap();
-    std::fs::write(card.join("mem_info_vram_total"), "8589934592\n").unwrap();
-    std::fs::write(card.join("mem_info_vram_used"), "1073741824\n").unwrap();
-    // A connector, and a card that does not say.
-    std::fs::create_dir_all(drm.path().join("card1-DP-1/device")).unwrap();
-    std::fs::create_dir_all(drm.path().join("card0/device")).unwrap();
-    assert_eq!(
-        sysfs_cards(drm.path()),
-        [Vram {
-            total_mb: 8_192,
-            free_mb: 7_168
-        }]
-    );
-    assert!(sysfs_cards(&drm.path().join("missing")).is_empty());
-    assert_eq!(
-        parse_nvidia_smi("4094, 3789\n24576, 20000\nNo devices were found\n"),
-        [
-            Vram {
-                total_mb: 4_094,
-                free_mb: 3_789
-            },
-            Vram {
-                total_mb: 24_576,
-                free_mb: 20_000
-            }
-        ]
-    );
-}
-
-#[test]
 fn out_of_memory_is_told_apart_from_other_failures() {
     for text in [
         "ggml_vulkan: vk::Device::allocateMemory: ErrorOutOfDeviceMemory",
@@ -447,9 +417,9 @@ async fn a_model_connected_for_a_turn_waits_for_its_pin() {
         .request(Owner::Chat, "qwen3.5-4b", 3_500)
         .reserved_for(Duration::from_secs(30));
     let chat = card.clone();
-    gpu.load(request, |p| {
+    gpu.load(request, |t| {
         let chat = chat.clone();
-        async move { chat.put(Owner::Chat, 3_500, p) }
+        async move { chat.put(Owner::Chat, 3_500, t.placement) }
     })
     .await
     .unwrap();
@@ -477,9 +447,9 @@ async fn search_models_on_the_processor_never_take_the_card() {
         (Owner::Reranker, "qwen3-reranker"),
     ] {
         let loaded = gpu
-            .load(card.request(owner, model, 650).on_processor(), |p| {
+            .load(card.request(owner, model, 650).on(Wanted::Processor), |p| {
                 let card = card.clone();
-                async move { card.put(owner, 650, p) }
+                async move { card.put(owner, 650, p.placement) }
             })
             .await
             .unwrap();
@@ -495,7 +465,8 @@ async fn search_models_on_the_processor_never_take_the_card() {
     assert!(!card.unloaded().contains(&Owner::Embedding));
     // A new search model replaces only its own owner's.
     gpu.load(
-        card.request(Owner::Embedding, "minilm", 0).on_processor(),
+        card.request(Owner::Embedding, "minilm", 0)
+            .on(Wanted::Processor),
         |_| async { Ok(()) },
     )
     .await
@@ -506,4 +477,81 @@ async fn search_models_on_the_processor_never_take_the_card() {
         .unwrap()
         .notice
         .is_none());
+}
+
+/// The models run on the processor (R5.3's "Automático" or the person's choice).
+struct OnProcessor;
+
+impl Probe for OnProcessor {
+    fn read(&self) -> Option<super::Card> {
+        None
+    }
+}
+
+#[tokio::test]
+async fn with_the_processor_in_use_nothing_goes_on_the_card_or_leaves_it() {
+    let card = Card::new(RTX_500);
+    let gpu = card.manager();
+    card.load(&gpu, Owner::Decisor, "laya", 500).await.unwrap();
+    let on_cpu = GpuMemory::new(Arc::new(OnProcessor));
+    let target = on_cpu
+        .load(
+            card.request(Owner::Chat, "qwen3.5-4b", 3_500),
+            |t| async move { Ok::<_, ChatError>(t) },
+        )
+        .await
+        .unwrap();
+    assert_eq!(target.value, Target::from(Placement::Cpu));
+    assert!(card.unloaded().is_empty());
+    // Chosen, not short of room: the turn says nothing about the card.
+    assert_eq!(on_cpu.hold(Owner::Chat, "qwen3.5-4b").unwrap().notice, None);
+}
+
+#[tokio::test]
+async fn the_card_goes_to_the_loader_by_llama_servers_name() {
+    let card = Card::new(RTX_500);
+    let gpu = card.manager();
+    let loaded = gpu
+        .load(
+            card.request(Owner::Chat, "qwen3.5-4b", 3_500),
+            |t| async move { Ok::<_, ChatError>(t) },
+        )
+        .await
+        .unwrap();
+    assert_eq!(loaded.value.device.as_deref(), Some("Vulkan0"));
+    // The startup test asks for one device; a chat answering keeps the card from it.
+    let _turn = gpu.hold(Owner::Chat, "qwen3.5-4b").unwrap();
+    let test = gpu
+        .load(
+            card.request(Owner::Chat, "qwen2.5-0.5b", 900)
+                .on(Wanted::Card(super::Card {
+                    vram: None,
+                    device: Some("Vulkan1".into()),
+                })),
+            |t| async move { Ok::<_, ChatError>(t) },
+        )
+        .await;
+    assert_eq!(test.unwrap_err().to_string(), BUSY);
+    drop(_turn);
+    let test = gpu
+        .load(
+            card.request(Owner::Chat, "qwen2.5-0.5b", 900)
+                .on(Wanted::Card(super::Card {
+                    vram: None,
+                    device: Some("Vulkan1".into()),
+                })),
+            |t| async move { Ok::<_, ChatError>(t) },
+        )
+        .await
+        .unwrap();
+    assert_eq!(test.value.device.as_deref(), Some("Vulkan1"));
+    let cpu = gpu
+        .load(
+            card.request(Owner::Chat, "qwen2.5-0.5b", 900)
+                .on(Wanted::Processor),
+            |t| async move { Ok::<_, ChatError>(t) },
+        )
+        .await
+        .unwrap();
+    assert_eq!(cpu.value, Target::from(Placement::Cpu));
 }

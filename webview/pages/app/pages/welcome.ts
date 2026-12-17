@@ -16,6 +16,7 @@ import { changed, navigate, state } from '../core/state';
 import { CONNECT_MESSAGE, PLACES, STEPS, connectService, finishWelcome, nextStep, previousStep, welcomeResume, workPlace, type Place, type Step } from '../core/welcome';
 import { composer } from '../chat/composer/current';
 import { localModelsCard } from '../settings/models';
+import { thisComputerCard } from '../settings/this-computer';
 import { clear, h } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
 
@@ -215,7 +216,8 @@ export function openWelcome(from: Step = 'place') {
       h('p', { class: 'hint' }, 'The key is checked with the service, then kept in your system’s keychain. It is only ever sent to that service.')
     );
     const localPanel = h('div', { class: 'welcome-fields' }, h('p', { class: 'muted' }, 'Download a model to run on this computer: private, and it works offline. Larger models answer better but need more memory.'));
-    void localModelsCard().then((card) => localPanel.append(card, h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Providers & models.')));
+    // What this computer can run first (R5.3), then the models to download.
+    void Promise.all([thisComputerCard(), localModelsCard()]).then(([fit, card]) => localPanel.append(fit, card, h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Providers & models.')));
     const foot = h('span', { class: 'welcome-main' }, check);
     const show = () => {
       clear(panel, where === 'cloud' ? cloudPanel : localPanel);

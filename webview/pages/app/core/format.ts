@@ -43,3 +43,9 @@ export function bytesToBase64(bytes: Uint8Array): string {
 export async function blobToBase64(blob: Blob): Promise<string> {
   return bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
 }
+
+/** Memory as people read it on a box: 4 GB for a 4 096 MiB card, 31 GB for 31 502 MiB. */
+export function memorySize(mib: number): string {
+  const gib = mib / 1024;
+  return gib < 10 ? `${Number(gib.toFixed(1))} GB` : `${Math.round(gib)} GB`;
+}
