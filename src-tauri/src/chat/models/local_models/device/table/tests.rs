@@ -99,7 +99,7 @@ fn each_tier_maps_each_profile_to_its_model() {
         ),
         (
             Ram32,
-            [q("qwen3.5-4b"), q("qwen3.5-9b"), q("gemma-4-26b-a4b")],
+            [q("qwen3.5-4b"), q("gemma-4-12b"), q("gemma-4-26b-a4b")],
         ),
         (Gpu8, [q("qwen3.5-4b"), q("qwen3.5-9b"), q("gemma-4-12b")]),
         (
@@ -162,9 +162,9 @@ fn every_model_is_offered_and_equilibrado_reads_images() {
 }
 
 #[test]
-fn this_pcs_row_is_r5_1s_provisional_defaults() {
+fn this_pcs_row_is_the_profile_defaults() {
     for p in Profile::ALL {
-        let default = crate::chat::local_models::provisional_default(p);
+        let default = crate::chat::local_models::profile_default(p);
         let id = chosen(Tier::Ram32, p, None).unwrap();
         let llama = crate::chat::local_models::entry(id)
             .unwrap()

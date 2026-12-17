@@ -57,7 +57,7 @@ Para alterar uma decisão, basta indicar o número e a escolha, por exemplo "A3:
 
 | # | Decisão | Opções | Recomendação | Onde |
 |---|---|---|---|---|
-| C4 | **Modelo por defeito para português europeu** | Qwen3.5 · Gemma 4 · AMALIA-9B | Fazer primeiro um teste curto em PT-PT | [05](05-modelos-locais.md) |
+| C4 | **Modelo por defeito para português europeu** | Qwen3.5 · Gemma 4 · AMALIA-9B | Fazer primeiro um teste curto em PT-PT. **Decidido a 17/12/2026, por avaliação automática (não humana):** Equilibrado = Gemma 4 12B, com o Qwen3.5-9B como alternativa; AMALIA empatou no português mas não lê imagens ([medições](../modelos-locais-medicoes.md#teste-de-português-europeu-c4)) | [05](05-modelos-locais.md) |
 | C5 | **Placa gráfica de 4 GB**: chat e voz locais não cabem ao mesmo tempo | O perfil Rápido passa para o processador durante o modo de voz · a voz fica no processador | A primeira, com "um dono da placa de cada vez". **Confirmado pelas medições:** o Rápido ocupa 3,5 GB dos 4 GB, por isso não sobra lugar para a voz |  [06](06-voz-e-agente-de-voz.md) |
 | C6 | **Usar a NPU** (segundo motor, OpenVINO, ao lado do `llama-server`) | Sim · não · mais tarde | Mais tarde: experiência depois de R7, só para transcrição de voz e embeddings; nunca para o chat | [05](05-modelos-locais.md) |
 

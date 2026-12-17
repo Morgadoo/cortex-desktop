@@ -228,7 +228,7 @@ pub const CATALOG: &[Entry] = &[
         name: "Gemma 4 12B",
         kind: Kind::Chat,
         size_mb: 7_122,
-        note: "Google's dense 12B: careful answers with a graphics card of 8 GB or more.",
+        note: "Google's dense 12B: careful answers and the best European Portuguese; 32 GB or a graphics card of 8 GB.",
         files: &[
             // unsloth/gemma-4-12b-it-GGUF @ fc034cfff751157913579611efad8462ac1be606
             ModelFile::weights(

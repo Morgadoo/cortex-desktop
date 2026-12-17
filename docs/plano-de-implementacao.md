@@ -244,7 +244,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 
 | ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
 |---|---|---|---|---|---|---|---|
-| R5.1 `local-model-defaults` | Fixar os modelos por defeito com as medições (P3) e o teste cego de PT-PT (C4) | `docs/`, `src-tauri/src/chat/models/local_models.rs` | 05 §9 ponto 6 | P3, dono | S | Tabela de medições no repositório | `[~]` |
+| R5.1 `local-model-defaults` | Fixar os modelos por defeito com as medições (P3) e o teste cego de PT-PT (C4) | `docs/`, `src-tauri/src/chat/models/local_models.rs` | 05 §9 ponto 6 | P3, dono | S | Tabela de medições no repositório; teste C4 por avaliação automática (juiz às cegas e contagem de marcas do Brasil), 17/12/2026 | `[x]` |
 | R5.2 `llama-server-sidecar` | `llama-server` (Vulkan) como processo gerido pela app; ferramentas e visão; contexto ≥ 32K; empacotamento | `src-tauri/src/chat/models/local_models/server.rs`, `downloads.rs`, `flatpak/` | 05 §9 f1, §6.1; B6 | — | L | Teste do ciclo de vida; chat local com ferramenta | `[x]` |
 | R5.3 `device-detection-startup-test` | Deteção de RAM, VRAM e placa; cadeia de recurso; teste curto; ecrã "Este computador consegue correr"; escolha manual no avançado | `src-tauri/src/chat/models/local_models/`, `webview/pages/app/settings/models.ts`, `welcome.ts` | 05 §6.2, §9 f2b | R5.2 | M | Testes da cadeia com hardware simulado; correr o teste na app | `[x]` |
 | R5.4 `hardware-profile-catalog` | Perfis por hardware no lugar de `CATALOG`; `mmproj` com o Equilibrado; níveis de 4 e 8 GB | `src-tauri/src/chat/models/local_models.rs`, `webview/pages/app/core/models.ts` | 05 §7.2, §3.7, §9 f2 | R5.1, R5.3, R2.4 | M | Teste da tabela hardware → modelos; trocar para Privado | `[x]` |
@@ -594,12 +594,12 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | O quê | Bloqueia | Estado ou valor por defeito |
 |---|---|---|
 | Fundir o PR #15 (relatórios) e o PR #16 (OpenSpec) | R1 | `[~]` |
-| Acabar as medições dos modelos locais (A8) | `R5.1` | `[~]` |
+| Acabar as medições dos modelos locais (A8) | `R5.1` | `[x]` |
 | Rever os nomes dos campos do envelope v1 | `R1.6`, logo R2 | Enquanto o dono não responde: revejo eu numa alteração OpenSpec à parte e sigo |
 | Testar "Artefactos" e "Receita de dados" com três pessoas não técnicas (B7) | `R2.12`; `R9.7` | Enquanto o dono não responde: ficam os nomes recomendados; mudar é só tradução |
 | Decidir a duração de R2 ou o que desliza para R3/R4 | R2 | Enquanto o dono não responde: R2 completa, sem cortes; não há data marcada |
 | Decidir o que fazer com "N variantes", dado que a arena é apagada (A3) | `R3.10`, `R8.2` | Enquanto o dono não responde: "N variantes" passa a N tarefas de código em paralelo, sem a arena |
-| Teste cego de português europeu dos modelos (C4) | `R5.1`, `R5.4` | Enquanto o dono não responde: preparo o conjunto e avalio com um modelo juiz (Sonnet); o dono confirma depois |
+| Teste cego de português europeu dos modelos (C4) | `R5.1`, `R5.4` | **Feito a 17/12/2026, por avaliação automática** (o dono delegou): Equilibrado = Gemma 4 12B, Qwen3.5-9B como alternativa; ver `docs/modelos-locais-medicoes.md` |
 | Dar fase a F2 e F3 do relatório 07 (snapshots C10, lista de domínios C8, Docker completo) | Depois de R6 | Enquanto o dono não responde: ficam fora de R0–R12; registadas como trabalho futuro |
 | Testar a voz com microfone e altifalantes | `R7.8`, fecho de R7 | Enquanto o dono não responde: testes com ficheiros de áudio; R7 fecha com "falta teste com microfone" |
 | B4: confirmar que Quadro branco e 3D ficam em R8, ou subi-los | Ordem de `R8.20` e `R8.21` | assumido R8 |

@@ -11,6 +11,7 @@ A second gap from R0 (track.md): models served by an OpenAI-compatible gateway (
 - Provisional Privado defaults per profile in one place in `local_models.rs` (Rápido Qwen3.5-4B, Equilibrado Qwen3.5-9B, Inteligente Gemma 4 26B-A4B), marked provisional until C4. With Privado on, a profile prefers an installed model that matches its default before falling back to the size rule.
 - A model that a gateway serves under an OpenAI-compatible vendor takes its maker's catalog entry (reasoning, tools, context, name) when the vendor's own catalog does not list it.
 - track.md: C4 waits for the owner, with the kit's path.
+- **Added 2026-12-17:** the owner delegated C4. An automated blind test (an LLM judge on the shuffled sheet, plus a count of Brazilian marks, new `markers` command) put Gemma 4 12B and AMALIA-9B ahead of Qwen3.5-9B; Equilibrado on this PC's tier becomes Gemma 4 12B with Qwen3.5-9B as the alternative (design D6), and the defaults stop being provisional.
 
 ## Capabilities
 
@@ -20,7 +21,8 @@ None.
 
 ### Modified Capabilities
 
-- `models/profiles`: Privado prefers the provisional defaults; gateway models reason where their maker's model does.
+- `models/profiles`: Privado prefers the default models; gateway models reason where their maker's model does.
+- `models/local-catalog`: this PC's tier gets Gemma 4 12B for Equilibrado, Qwen3.5-9B as the alternative.
 
 ## Impact
 
@@ -30,7 +32,6 @@ None.
 
 ## Out of scope
 
-- Choosing the winner of the PT-PT test (the owner, C4) and changing the defaults after it.
 - Downloading or running the new models: the built-in runtime cannot load `qwen35` or `gemma4` yet; that is R5.2 (`llama-server` sidecar). Offering them for download per hardware is R5.4.
 - Hardware tiers (4, 8, 16 GB), measurements on a 16 GB laptop, and the small-model test (Qwen3.5-2B vs LFM3-1.7B vs Granite 4.2 3B) from §9 point 6: they need machines and downloads this change does not have.
 - Reasoning levels per model in the picker (the picker shows only whether a model reasons).

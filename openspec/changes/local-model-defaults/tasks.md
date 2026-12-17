@@ -28,3 +28,11 @@
 ## 6. Checks
 
 - [x] 6.1 No new user-facing strings (nothing to translate); run the checks in CONTRIBUTING.md "Before you push", the kit's tests, and `bash scripts/openspec.sh validate local-model-defaults --strict`; all pass
+
+## 7. Decision C4 (automated blind test, 2026-12-17)
+
+- [x] 7.1 Run the kit on Qwen3.5-4B, Qwen3.5-9B, Gemma 4 12B and AMALIA-9B (Q4_K_M, llama.cpp b12977, thinking off); make `run` save each answer and resume after a failure (design D6)
+- [x] 7.2 Add `ptpt_test.py markers`, a count of Brazilian Portuguese marks per answer, with tests in `test_ptpt_test.py`
+- [x] 7.3 Grade the sheet blind with an LLM judge (claude-sonnet-5-5), twice with different shuffles, and record both readings, the agreement, examples and the decision in `docs/modelos-locais-medicoes.md`, marked as automated
+- [x] 7.4 Equilibrado on this PC's tier becomes Gemma 4 12B, Qwen3.5-9B its alternative (`table.rs`); `provisional_default` becomes `profile_default`; tests follow
+- [x] 7.5 DECISOES C4 decided; plan row R5.1 `[x]` (avaliação automática); track.md; drop "provisional" where it no longer applies

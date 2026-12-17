@@ -53,11 +53,19 @@ Answers and the sheet are written to `scripts/pt-pt-test/out/`, ignored by git.
 
 `docs/modelos-locais-medicoes.md` copies the best configuration per device from report 05 §5.4, with the source (llama.cpp b12977, `llama-bench -p 512 -n 128 -r 3`, 16/12/2026) and "não medido" where nothing was measured (RAM, the context limits beyond 8K and 16K, the models only estimated).
 
+### D6. Closing C4 with an automated blind test (2026-12-17)
+
+The owner delegated C4 and nobody grades by hand, so the test was automated and is recorded as such. Two readings: an LLM judge (claude-sonnet-5-5 through the gateway) grades `folha.md` with the README's 1–5 rubric without the key, twice with different shuffles; and `ptpt_test.py markers` counts Brazilian marks per answer. `run` now saves after each answer and resumes, because a busy computer made single answers time out.
+
+Result (`docs/modelos-locais-medicoes.md`): AMALIA-9B 4.53, Gemma 4 12B 4.50, Qwen3.5-9B 3.91, Qwen3.5-4B 3.31. AMALIA and Gemma are close, but AMALIA reads no images and was not trained for tool calls, and Equilibrado must read images (R5.4), so Gemma 4 12B becomes Equilibrado's default on this PC's tier; Qwen3.5-9B, faster and smaller, is the alternative in "Modelo local de cada perfil" (owner's rule: default plus a setting). Only the 32 GB row changes: on 16 GB, an 8 GB card and Apple 16 GB the 9B stays first, since the 12B would not fit the card or would be slow on a processor alone. Rápido stays Qwen3.5-4B (it was graded but has no PT-PT rival of its size).
+
 ## Risks / Trade-offs
 
 - [The defaults are not installable yet] → they only steer the choice among models already on the computer; once R5.2/R5.4 land, they also decide what is offered.
 - [A maker's row may not match what the gateway does] → reasoning is only requested where the maker's model reasons, and rig sends nothing the user did not ask for; a gateway that rejects an effort shows the provider's error, as any provider error.
-- [Name matching could pick a different finetune of the same family and size] → acceptable for a provisional default; the user's choice always wins.
+- [Name matching could pick a different finetune of the same family and size] → acceptable for a default; the user's choice always wins.
+- [The C4 grades come from a model, not a person] → recorded as automated; the kit stays so the owner can grade the same sheet by hand and change the table if the result differs.
+- [Gemma 4 12B is slower than Qwen3.5-9B on this PC (larger, dense)] → Qwen3.5-9B stays one click away as the alternative.
 
 ## Platforms
 

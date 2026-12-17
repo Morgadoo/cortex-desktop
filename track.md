@@ -131,6 +131,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-17 | R6.1 Ligação Podman / Docker | PR #110 |
 | 2026-12-17 | R5.4 tabela hardware → modelos | PR #111 |
 | 2026-12-17 | **R5 completa** (R5.1 à espera do C4); arquivo OpenSpec das 14 mudanças (63 specs válidas) | este PR |
+| 2026-12-17 | R5.1 fechada: C4 decidida por avaliação automática (juiz às cegas e contagem de marcas do Brasil); Equilibrado = Gemma 4 12B, Qwen3.5-9B como alternativa | `feat/ptpt-default-model` |
 
 | 2026-12-17 | R6.7 assistente para criar agentes | PR #113 |
 | 2026-12-17 | R8.25 competências como artefactos | PR #114 |
@@ -148,7 +149,6 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | De quem depende | Bloqueia |
 |---|---|---|---|
 | 💬 | Testar os nomes "Artefactos" e "Receita de dados" com três pessoas não técnicas | Dono | R2 (só os nomes na interface) |
-| 💬 | Teste cego dos modelos em português europeu (C4). O conjunto está pronto em [`scripts/pt-pt-test/`](scripts/pt-pt-test/README.md): 16 pedidos, script para qualquer servidor compatível com a OpenAI, folha baralhada e chave à parte. Até lá, os defeitos locais são provisórios (R5.1) | Dono | Defeito definitivo do modelo local em PT-PT |
 | 💬 | Revogar a chave OAuth antiga da Google e fechar os alertas de segredos #1 e #2 | Dono | Nada no roteiro |
 | 💬 | Equipa-piloto de 3 a 5 pessoas para o Hub | Dono | R11 |
 | 💬 | Parecer jurídico sobre cópias de páginas de terceiros; condições de uso da API da DGEG | Dono | R10 (partilha de cópias); receitas de exemplo |

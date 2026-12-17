@@ -284,26 +284,28 @@ async fn changing_profile_changes_the_resolved_model() {
 }
 
 #[test]
-fn private_prefers_the_provisional_defaults_over_size() {
+fn private_prefers_the_profile_defaults_over_size() {
     let settings = ProfileSettings {
         private: true,
         ..Default::default()
     };
     // By size alone Rápido would take the 2B, Equilibrado the 14B and Inteligente the
-    // 32B; the defaults (Qwen3.5-4B, Qwen3.5-9B, Gemma 4 26B-A4B) win however a server names them.
+    // 32B; the defaults (Qwen3.5-4B, Gemma 4 12B, Gemma 4 26B-A4B) win however a server names them.
     let models = [
         model("ollama", "qwen3.5:2b"),
         model("llamacpp", "Qwen3.5-4B-Q4_K_M.gguf"),
         model("ollama", "qwen3.5:9b"),
+        model("local", "gemma-4-12b-it-Q4_K_M"),
         model("ollama", "qwen3.5:14b"),
         model("ollama", "gemma4:26b"),
+        model("ollama", "qwen3.5:27b"),
         model("ollama", "qwen3.6:32b"),
     ];
     assert_eq!(
         Profile::ALL.map(|p| pick_local(p, &settings, &models)),
         [
             Some("llamacpp/Qwen3.5-4B-Q4_K_M.gguf".into()),
-            Some("ollama/qwen3.5:9b".into()),
+            Some("local/gemma-4-12b-it-Q4_K_M".into()),
             Some("ollama/gemma4:26b".into()),
         ]
     );
@@ -317,7 +319,7 @@ fn private_prefers_the_provisional_defaults_over_size() {
 }
 
 #[test]
-fn provisional_defaults_match_only_their_family_and_size() {
+fn profile_defaults_match_only_their_family_and_size() {
     for id in [
         "qwen3.5-4b",
         "qwen3.5:4b",
@@ -326,6 +328,11 @@ fn provisional_defaults_match_only_their_family_and_size() {
     ] {
         assert!(is_default(Profile::Fast, id), "{id}");
     }
+    for id in ["gemma-4-12b", "gemma4:12b", "gemma-4-12b-it-Q4_K_M"] {
+        assert!(is_default(Profile::Balanced, id), "{id}");
+    }
+    // Qwen3.5-9B is Equilibrado's alternative, not its default (decision C4).
+    assert!(!is_default(Profile::Balanced, "qwen3.5:9b"));
     for id in [
         "gemma-4-26b-a4b",
         "gemma4:26b",
@@ -396,6 +403,7 @@ fn private_picks_the_hardware_tables_model() {
         model("local", "qwen3.5-2b"),
         model("local", "qwen3.5-4b"),
         model("ollama", "qwen3.5:9b"),
+        model("ollama", "gemma4:12b"),
     ];
     let pick = |p| pick_private(p, &settings, &models, here_on(8, p));
     assert_eq!(pick(Profile::Fast), Some("local/qwen3.5-2b".into()));
@@ -404,7 +412,7 @@ fn private_picks_the_hardware_tables_model() {
     assert_eq!(pick(Profile::Smart), None);
     // On 32 GB (this PC) the same models give R5.1's row, found on a local server by name.
     let pick32 = |p| pick_private(p, &settings, &models, here_on(32, p));
-    assert_eq!(pick32(Profile::Balanced), Some("ollama/qwen3.5:9b".into()));
+    assert_eq!(pick32(Profile::Balanced), Some("ollama/gemma4:12b".into()));
     // The person's choice wins over the table, even where the tier has no model.
     let mut chosen = settings.clone();
     chosen.local.smart = Some("ollama/qwen3.5:9b".into());
