@@ -90,6 +90,16 @@ pub(crate) enum Decider {
     Timeout,
 }
 
+/// Where an approval was decided (R6.21).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Channel {
+    /// On the app's card.
+    App,
+    /// From the linked Telegram chat.
+    Telegram,
+}
+
 /// The model a turn or a request used.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -158,6 +168,12 @@ pub(crate) struct Entry {
     pub millis: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decider: Option<Decider>,
+    /// Where the person decided an approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<Channel>,
+    /// Who decided from a messenger: its chat id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelUse>,
     /// Messages in a request sent out.
@@ -196,6 +212,8 @@ impl Entry {
             detail: String::new(),
             millis: 0,
             decider: None,
+            channel: None,
+            by: None,
             model: None,
             messages: None,
             bytes: None,

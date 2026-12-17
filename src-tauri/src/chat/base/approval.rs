@@ -108,6 +108,19 @@ pub(crate) async fn request_approval_why(
             "untrusted": untrusted,
         }),
     );
+    let config_dir = crate::settings::get_config_dir(app).ok();
+    // The linked messenger hears of it too, when the person asked for that (R6.21).
+    let remote = remote(app);
+    remote.offer(conversation, || {
+        super::remote_approval::Card::of(
+            config_dir.as_deref(),
+            &request_id,
+            tool,
+            input,
+            why,
+            conversation,
+        )
+    });
     let asked = std::time::Instant::now();
     let (decision, timed_out) = match tokio::time::timeout(APPROVAL_WAIT, rx).await {
         Ok(Ok(decision)) => (decision, false),
@@ -121,7 +134,8 @@ pub(crate) async fn request_approval_why(
             (ApprovalDecision::Deny, true)
         }
     };
-    if let Ok(dir) = crate::settings::get_config_dir(app) {
+    let who = settled(app, &remote, &request_id, decision, timed_out);
+    if let Some(dir) = config_dir {
         crate::chat::audit::record(
             &dir,
             decided(
@@ -130,7 +144,7 @@ pub(crate) async fn request_approval_why(
                 why,
                 conversation,
                 decision,
-                timed_out,
+                who,
                 asked.elapsed(),
             ),
         );
@@ -138,8 +152,47 @@ pub(crate) async fn request_approval_why(
     decision
 }
 
-/// The activity log's entry for a card's answer: who decided (the person, or the clock), what,
-/// for which agent, and how long it waited. The arguments are masked with the call's vault
+/// The app's [`Remote`](super::remote_approval::Remote), where cards are offered to the linked
+/// messenger.
+pub(crate) fn remote(app: &AppHandle) -> std::sync::Arc<super::remote_approval::Remote> {
+    tauri::Manager::state::<crate::chat::ChatState>(app).part::<super::remote_approval::Remote>()
+}
+
+/// Settles request `request_id` with the messenger and says who decided. A decision from the
+/// messenger closes the app's card, which nobody pressed.
+pub(crate) fn settled(
+    app: &AppHandle,
+    remote: &super::remote_approval::Remote,
+    request_id: &str,
+    decision: ApprovalDecision,
+    timed_out: bool,
+) -> Who {
+    match remote.settle(request_id, decision, timed_out) {
+        Some(messenger) => {
+            let _ = app.emit(
+                "tool:approval_resolved",
+                json!({ "request_id": request_id, "approved": decision != ApprovalDecision::Deny }),
+            );
+            Who::Messenger(messenger)
+        }
+        None if timed_out => Who::Clock,
+        None => Who::Person,
+    }
+}
+
+/// Who settled a card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Who {
+    /// The person, on the app's card.
+    Person,
+    /// Nobody answered in time.
+    Clock,
+    /// The person, from the linked messenger.
+    Messenger(super::remote_approval::Messenger),
+}
+
+/// The activity log's entry for a card's answer: who decided (the person, on the card or from
+/// the messenger, or the clock), what, for which agent, and how long it waited. The arguments are masked with the call's vault
 /// secrets here; the log masks anything shaped like a key.
 pub(crate) fn decided(
     tool: &ChatTool,
@@ -147,10 +200,16 @@ pub(crate) fn decided(
     why: &Why,
     conversation: Option<&str>,
     decision: ApprovalDecision,
-    timed_out: bool,
+    who: Who,
     waited: Duration,
 ) -> crate::chat::audit::Entry {
-    use crate::chat::audit::{Decider, Entry, Kind, Outcome};
+    use crate::chat::audit::{Channel, Decider, Entry, Kind, Outcome};
+    let timed_out = who == Who::Clock;
+    let (channel, by) = match who {
+        Who::Person => (Some(Channel::App), None),
+        Who::Clock => (None, None),
+        Who::Messenger(m) => (Some(m.channel), Some(m.chat)),
+    };
     let outcome = match decision {
         _ if timed_out => Outcome::TimedOut,
         ApprovalDecision::Deny => Outcome::Denied,
@@ -166,6 +225,8 @@ pub(crate) fn decided(
         } else {
             Decider::User
         }),
+        channel,
+        by,
         millis: waited.as_millis() as u64,
         ..Entry::new(
             Kind::Approval,
@@ -179,7 +240,7 @@ pub(crate) fn decided(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::audit::{Decider, Kind, Outcome};
+    use crate::chat::audit::{Channel, Decider, Kind, Outcome};
 
     fn tool() -> ChatTool {
         ChatTool {
@@ -205,7 +266,7 @@ mod tests {
             &why,
             Some("c1"),
             ApprovalDecision::Deny,
-            true,
+            Who::Clock,
             APPROVAL_WAIT,
         );
         assert_eq!(e.kind, Kind::Approval);
@@ -220,7 +281,7 @@ mod tests {
             &why,
             Some("c1"),
             ApprovalDecision::Deny,
-            false,
+            Who::Person,
             Duration::from_secs(3),
         );
         assert_eq!(
@@ -233,9 +294,50 @@ mod tests {
             &why,
             None,
             ApprovalDecision::Always,
-            false,
+            Who::Person,
             Duration::ZERO,
         );
         assert_eq!(e.outcome, Outcome::ApprovedAlways);
+        assert_eq!((e.channel, e.by), (Some(Channel::App), None));
+    }
+
+    #[test]
+    fn a_decision_from_the_messenger_records_its_channel_and_chat() {
+        let messenger = crate::chat::remote_approval::Messenger {
+            channel: Channel::Telegram,
+            chat: "4242".into(),
+        };
+        let e = decided(
+            &tool(),
+            &json!({}),
+            &Why::default(),
+            Some("c1"),
+            ApprovalDecision::Once,
+            Who::Messenger(messenger),
+            Duration::from_secs(40),
+        );
+        assert_eq!(e.outcome, Outcome::Approved);
+        assert_eq!(e.decider, Some(Decider::User));
+        assert_eq!(e.channel, Some(Channel::Telegram));
+        assert_eq!(e.by.as_deref(), Some("4242"));
+        // As stored and exported.
+        let stored = serde_json::to_value(&e).unwrap();
+        assert_eq!(stored["channel"], "telegram");
+        let csv = crate::chat::audit::to_csv(&[e]);
+        assert!(
+            csv.lines().nth(1).unwrap().ends_with(",telegram,4242"),
+            "{csv}"
+        );
+        // The timeout has no channel.
+        let e = decided(
+            &tool(),
+            &json!({}),
+            &Why::default(),
+            None,
+            ApprovalDecision::Deny,
+            Who::Clock,
+            APPROVAL_WAIT,
+        );
+        assert_eq!(e.channel, None);
     }
 }
