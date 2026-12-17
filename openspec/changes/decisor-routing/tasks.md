@@ -29,5 +29,5 @@
 ## 5. Docs and checks
 
 - [x] 5.1 `docs/architecture.md` (routing in `models/`), track.md and the plan row R5.8 in progress
-- [ ] 5.2 Run the checks of CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate decisor-routing --strict`
-- [ ] 5.3 Try it in the app: Automático on a simple and a hard question with their reasons; a fake NIF in Privado stays local or is refused with a clear sentence
+- [x] 5.2 Run the checks of CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate decisor-routing --strict`
+- [x] 5.3 Try it in the app: Automático on a simple and a hard question with their reasons; a fake NIF in Privado stays local or is refused with a clear sentence

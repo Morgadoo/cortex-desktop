@@ -8,3 +8,4 @@
 .route-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); padding: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
 .route-card-title { color: var(--text-muted); }
 .route-card-note { display: block; padding: var(--space-2) var(--space-3); color: var(--text-muted); font-size: var(--fs-xs); }
+.route-pill .route-corrected { color: var(--accent); }

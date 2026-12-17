@@ -8,6 +8,7 @@ import { call, reported } from '../core/call';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { popover, toast } from '../ui/overlay';
+import { PROFILE_LABEL } from '../core/profiles';
 import { routeView, type RouteView } from './route-reason';
 
 /** The reason pill (advanced) or info button (simple) for `turn`, or null without a route. */
@@ -22,7 +23,10 @@ export function routePill(conversation: Conversation, turn: Turn, advanced: bool
           icon('sparkle', 13),
           h('span', { class: 'route-profile' }, view.label),
           h('span', { class: 'route-sep', 'aria-hidden': 'true' }, '—'),
-          h('span', { class: 'route-why' }, view.reason)
+          h('span', { class: 'route-why' }, view.reason),
+          // The person's correction, after what Automático chose.
+          view.corrected ? h('span', { class: 'route-sep', 'aria-hidden': 'true' }, '→') : null,
+          view.corrected ? h('span', { class: 'route-profile route-corrected', title: 'Should have used' }, PROFILE_LABEL[view.corrected]) : null
         )
       : h('button', { class: 'icon-btn small route-info', title: 'Why this model?', 'aria-label': 'Why this model?', 'aria-haspopup': 'dialog' }, icon('info', 15));
   button.addEventListener('click', () => openReason(button, conversation, turn, view, onChange));
@@ -58,7 +62,7 @@ function openReason(anchor: HTMLElement, conversation: Conversation, turn: Turn,
       view.options.map((o) => h('button', { class: `menu-item${o.chosen ? ' selected' : ''}`, 'aria-pressed': String(o.chosen), on: { click: () => void pick(o.profile) } }, h('span', {}, o.label), o.chosen ? icon('check', 15) : null)),
       h('small', { class: 'route-card-note' }, 'Your answer stays on this computer and teaches Automatic.')
     ),
-    'above',
+    'below',
     { focus: true }
   );
 }
