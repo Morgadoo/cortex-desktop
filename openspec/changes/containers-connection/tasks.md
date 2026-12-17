@@ -21,4 +21,4 @@
 ## 4. Checks
 
 - [x] 4.1 App check on a private Xvfb (fresh HOME, private D-Bus, keyring mock): the card's status in the toolbox, the socket path, Verificar; screenshots
-- [ ] 4.2 The checks of CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate containers-connection --strict`
+- [x] 4.2 The checks of CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate containers-connection --strict`
