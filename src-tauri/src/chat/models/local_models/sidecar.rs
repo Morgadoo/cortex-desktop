@@ -238,6 +238,18 @@ impl Sidecar {
         }
     }
 
+    /// The model being served now and how to reach it, without starting, stopping or waiting
+    /// for anything: `None` unless a server is ready (or `ensure` holds the lock right now).
+    pub(crate) fn serving(&self) -> Option<(String, Endpoint)> {
+        let running = self.running.try_lock().ok()?;
+        let r = running.as_ref()?;
+        let status = r.status.borrow();
+        match &*status {
+            Status::Ready(endpoint) => Some((r.model.clone(), endpoint.clone())),
+            _ => None,
+        }
+    }
+
     /// The server's process id, while one runs.
     #[cfg(test)]
     pub(crate) fn pid(&self) -> Option<u32> {
