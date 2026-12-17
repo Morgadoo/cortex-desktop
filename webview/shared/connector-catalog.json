@@ -70,6 +70,57 @@
       "description": "Explore target–disease associations and evidence for drug target discovery, from the open Open Targets Platform (its server is open source and can be self-hosted).",
       "url": "https://mcp.platform.opentargets.org/mcp",
       "auth": "none"
+    },
+    {
+      "id": "mcp-home-assistant",
+      "server_id": "home-assistant",
+      "category": "home",
+      "icon": "🏠",
+      "iconSrc": "images/connectors/home-assistant.svg",
+      "name": "Home Assistant",
+      "description": "Control your devices and ask about your home through Home Assistant's own Model Context Protocol Server integration (Home Assistant 2025.2 or later; add the integration in Home Assistant first). Signs in with a long-lived access token.",
+      "auth": "token",
+      "setup": {
+        "address": "http://homeassistant.local:8123/api/mcp"
+      }
+    },
+    {
+      "id": "mcp-gitea",
+      "server_id": "gitea",
+      "category": "developer",
+      "icon": "🍵",
+      "iconSrc": "images/connectors/gitea.svg",
+      "name": "Gitea",
+      "description": "Work with repositories, issues and pull requests on your Gitea through Gitea's official gitea-mcp server, run on this device. Install the gitea-mcp program from gitea.com/gitea/gitea-mcp first.",
+      "command": "gitea-mcp",
+      "args": [
+        "-t",
+        "stdio"
+      ],
+      "setup": {
+        "address": "https://gitea.com",
+        "addressEnv": "GITEA_HOST",
+        "tokenEnv": "GITEA_ACCESS_TOKEN"
+      }
+    },
+    {
+      "id": "mcp-forgejo",
+      "server_id": "forgejo",
+      "category": "developer",
+      "icon": "🔀",
+      "iconSrc": "images/connectors/forgejo.svg",
+      "name": "Forgejo",
+      "description": "Work with repositories, issues and pull requests on Forgejo or Codeberg through forgejo-mcp, a community server (Forgejo has no official one), run on this device. Install the forgejo-mcp program from its releases first.",
+      "command": "forgejo-mcp",
+      "args": [
+        "--transport",
+        "stdio"
+      ],
+      "setup": {
+        "address": "https://codeberg.org",
+        "addressEnv": "FORGEJO_URL",
+        "tokenEnv": "FORGEJO_ACCESS_TOKEN"
+      }
     }
   ],
   "reserved": [

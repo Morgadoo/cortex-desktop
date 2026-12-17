@@ -3631,5 +3631,14 @@
  "Gmail needs an app password, which you create in your Google Account once 2-Step Verification is on; your usual password won’t work.": "Gmail demande un mot de passe d’application, que vous créez dans votre compte Google une fois la validation en deux étapes activée ; votre mot de passe habituel ne fonctionnera pas.",
  "iCloud Mail needs an app-specific password, which you create in your Apple Account settings; your Apple Account password won’t work.": "iCloud Mail demande un mot de passe pour app, que vous créez dans les réglages de votre compte Apple ; le mot de passe de votre compte Apple ne fonctionnera pas.",
  "Outlook.com requires Microsoft sign-in (OAuth2), which this connector doesn’t support yet, so it will most likely refuse your password.": "Outlook.com exige la connexion Microsoft (OAuth2), que ce connecteur ne prend pas encore en charge ; il refusera donc très probablement votre mot de passe.",
- "Other servers": "Autres serveurs"
+ "Other servers": "Autres serveurs",
+ "{0} was added but did not connect: {1}": "{0} a été ajouté, mais ne s’est pas connecté : {1}",
+ "Access token": "Jeton d’accès",
+ "Add and connect": "Ajouter et connecter",
+ "Enter the access token.": "Saisissez le jeton d’accès.",
+ "Enter the server’s address, starting with http:// or https://.": "Saisissez l’adresse du serveur, commençant par http:// ou https://.",
+ "In Forgejo, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "Dans Forgejo, ouvrez Paramètres → Applications et générez un jeton d’accès avec les autorisations que l’assistant doit avoir. Il est conservé dans le trousseau du système.",
+ "In Gitea, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "Dans Gitea, ouvrez Paramètres → Applications et générez un jeton d’accès avec les autorisations que l’assistant doit avoir. Il est conservé dans le trousseau du système.",
+ "In Home Assistant, open your profile, then Security, and create a long-lived access token. The address is under Settings → System → AI. The token is kept in the system keychain.": "Dans Home Assistant, ouvrez votre profil, puis Sécurité, et créez un jeton d’accès longue durée. L’adresse se trouve dans Paramètres → Système → IA. Le jeton est conservé dans le trousseau du système.",
+ "Server address": "Adresse du serveur"
 }

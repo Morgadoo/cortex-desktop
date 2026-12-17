@@ -3631,5 +3631,14 @@
  "Gmail needs an app password, which you create in your Google Account once 2-Step Verification is on; your usual password won’t work.": "Gmail braucht ein App-Passwort, das du in deinem Google-Konto erstellst, sobald die Bestätigung in zwei Schritten aktiv ist; dein normales Passwort funktioniert nicht.",
  "iCloud Mail needs an app-specific password, which you create in your Apple Account settings; your Apple Account password won’t work.": "iCloud Mail braucht ein app-spezifisches Passwort, das du in den Einstellungen deines Apple Accounts erstellst; das Passwort deines Apple Accounts funktioniert nicht.",
  "Outlook.com requires Microsoft sign-in (OAuth2), which this connector doesn’t support yet, so it will most likely refuse your password.": "Outlook.com verlangt die Microsoft-Anmeldung (OAuth2), die dieser Connector noch nicht unterstützt, daher wird dein Passwort sehr wahrscheinlich abgelehnt.",
- "Other servers": "Andere Server"
+ "Other servers": "Andere Server",
+ "{0} was added but did not connect: {1}": "{0} wurde hinzugefügt, aber nicht verbunden: {1}",
+ "Access token": "Zugriffstoken",
+ "Add and connect": "Hinzufügen und verbinden",
+ "Enter the access token.": "Gib das Zugriffstoken ein.",
+ "Enter the server’s address, starting with http:// or https://.": "Gib die Adresse des Servers ein, beginnend mit http:// oder https://.",
+ "In Forgejo, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "Öffne in Forgejo Einstellungen → Anwendungen und erstelle ein Zugriffstoken mit den Berechtigungen, die der Assistent haben soll. Es wird im Schlüsselbund des Systems gespeichert.",
+ "In Gitea, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "Öffne in Gitea Einstellungen → Anwendungen und erstelle ein Zugriffstoken mit den Berechtigungen, die der Assistent haben soll. Es wird im Schlüsselbund des Systems gespeichert.",
+ "In Home Assistant, open your profile, then Security, and create a long-lived access token. The address is under Settings → System → AI. The token is kept in the system keychain.": "Öffne in Home Assistant dein Profil, dann Sicherheit, und erstelle ein langlebiges Zugriffstoken. Die Adresse findest du unter Einstellungen → System → KI. Das Token wird im Schlüsselbund des Systems gespeichert.",
+ "Server address": "Serveradresse"
 }

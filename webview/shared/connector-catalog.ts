@@ -12,7 +12,7 @@ import EXPERIMENTAL_CONNECTOR_PRESETS from './experimental-connector-presets.jso
  * page bundle where any page script can read it.
  */
 
-export type ConnectorCategoryId = 'device' | 'communication' | 'observability' | 'developer' | 'research' | 'custom' | 'hub';
+export type ConnectorCategoryId = 'device' | 'communication' | 'home' | 'observability' | 'developer' | 'research' | 'custom' | 'hub';
 
 /**
  * A kind of connection reserved before it exists, so it arrives as one more entry. Only the Hub
@@ -38,20 +38,39 @@ export interface ConnectorCatalogEntry {
   description: string;
   /** Endpoint of an HTTP MCP server. */
   url?: string;
-  /** How an HTTP server signs in; OAuth when absent. */
-  auth?: 'oauth' | 'none';
+  /** How an HTTP server signs in; OAuth when absent. `token`: a Bearer token the user types. */
+  auth?: 'oauth' | 'none' | 'token';
   /** Program and arguments of a local (stdio) MCP server. */
   command?: string;
   args?: string[];
+  /**
+   * A self-hosted server whose address differs per user and that signs in with a token: Add asks
+   * for both. Such an entry has no `url`, so the Rust side does not vouch for the address typed.
+   */
+  setup?: CatalogSetup;
   /** Set on reserved entries only. */
   type?: ReservedConnectionType;
   /** `soon`: shown, marked "Coming soon", and cannot be added. */
   availability?: 'soon';
 }
 
+/**
+ * What Add asks for on a self-hosted entry. Names of variables and a default address only: the
+ * token goes to the keychain, never here.
+ */
+export interface CatalogSetup {
+  /** Pre-filled, editable: the MCP endpoint of an HTTP server, or the instance a local server talks to. */
+  address: string;
+  /** Local server: the environment variable that receives the address. */
+  addressEnv?: string;
+  /** Local server: the environment variable that receives the token, kept in the keychain. */
+  tokenEnv?: string;
+}
+
 export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
   { id: 'device', label: 'This device' },
   { id: 'communication', label: 'Communication' },
+  { id: 'home', label: 'Home' },
   { id: 'observability', label: 'Observability' },
   { id: 'developer', label: 'Developer tools' },
   { id: 'research', label: 'Research' },

@@ -3631,5 +3631,14 @@
  "Gmail needs an app password, which you create in your Google Account once 2-Step Verification is on; your usual password won’t work.": "يحتاج Gmail إلى كلمة مرور للتطبيقات، تنشئها في حساب Google بعد تفعيل التحقق بخطوتين؛ كلمة مرورك المعتادة لن تعمل.",
  "iCloud Mail needs an app-specific password, which you create in your Apple Account settings; your Apple Account password won’t work.": "يحتاج iCloud Mail إلى كلمة مرور خاصة بالتطبيق، تنشئها في إعدادات حساب Apple؛ كلمة مرور حساب Apple لن تعمل.",
  "Outlook.com requires Microsoft sign-in (OAuth2), which this connector doesn’t support yet, so it will most likely refuse your password.": "يتطلب Outlook.com تسجيل الدخول من Microsoft ‏(OAuth2)، وهذا الموصل لا يدعمه بعد، لذا من المرجح جدًا أن يرفض كلمة مرورك.",
- "Other servers": "خوادم أخرى"
+ "Other servers": "خوادم أخرى",
+ "{0} was added but did not connect: {1}": "تمت إضافة {0} لكنه لم يتصل: {1}",
+ "Access token": "رمز الوصول",
+ "Add and connect": "إضافة واتصال",
+ "Enter the access token.": "أدخل رمز الوصول.",
+ "Enter the server’s address, starting with http:// or https://.": "أدخل عنوان الخادم، بدءًا بـ http:// أو https://.",
+ "In Forgejo, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "في Forgejo، افتح الإعدادات ← التطبيقات وأنشئ رمز وصول بالأذونات التي يجب أن يملكها المساعد. يُحفظ في سلسلة مفاتيح النظام.",
+ "In Gitea, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "في Gitea، افتح الإعدادات ← التطبيقات وأنشئ رمز وصول بالأذونات التي يجب أن يملكها المساعد. يُحفظ في سلسلة مفاتيح النظام.",
+ "In Home Assistant, open your profile, then Security, and create a long-lived access token. The address is under Settings → System → AI. The token is kept in the system keychain.": "في Home Assistant، افتح ملفك الشخصي، ثم الأمان، وأنشئ رمز وصول طويل الأمد. العنوان موجود في الإعدادات ← النظام ← الذكاء الاصطناعي. يُحفظ الرمز في سلسلة مفاتيح النظام.",
+ "Server address": "عنوان الخادم"
 }

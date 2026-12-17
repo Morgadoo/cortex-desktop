@@ -3631,5 +3631,14 @@
  "Gmail needs an app password, which you create in your Google Account once 2-Step Verification is on; your usual password won’t work.": "O Gmail precisa de uma palavra-passe de aplicação, que crias na tua Conta Google depois de ativares a verificação em dois passos; a tua palavra-passe habitual não funciona.",
  "iCloud Mail needs an app-specific password, which you create in your Apple Account settings; your Apple Account password won’t work.": "O iCloud Mail precisa de uma palavra-passe específica da app, que crias nas definições da tua Conta Apple; a palavra-passe da tua Conta Apple não funciona.",
  "Outlook.com requires Microsoft sign-in (OAuth2), which this connector doesn’t support yet, so it will most likely refuse your password.": "O Outlook.com exige o início de sessão da Microsoft (OAuth2), que este conector ainda não suporta, por isso o mais provável é recusar a tua palavra-passe.",
- "Other servers": "Outros servidores"
+ "Other servers": "Outros servidores",
+ "{0} was added but did not connect: {1}": "{0} foi adicionado, mas não ligou: {1}",
+ "Access token": "Token de acesso",
+ "Add and connect": "Adicionar e ligar",
+ "Enter the access token.": "Introduz o token de acesso.",
+ "Enter the server’s address, starting with http:// or https://.": "Introduz o endereço do servidor, a começar por http:// ou https://.",
+ "In Forgejo, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "No Forgejo, abre Definições → Aplicações e gera um token de acesso com as permissões que o assistente deve ter. Fica guardado no porta-chaves do sistema.",
+ "In Gitea, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.": "No Gitea, abre Definições → Aplicações e gera um token de acesso com as permissões que o assistente deve ter. Fica guardado no porta-chaves do sistema.",
+ "In Home Assistant, open your profile, then Security, and create a long-lived access token. The address is under Settings → System → AI. The token is kept in the system keychain.": "No Home Assistant, abre o teu perfil, depois Segurança, e cria um token de acesso de longa duração. O endereço está em Definições → Sistema → IA. O token fica guardado no porta-chaves do sistema.",
+ "Server address": "Endereço do servidor"
 }
