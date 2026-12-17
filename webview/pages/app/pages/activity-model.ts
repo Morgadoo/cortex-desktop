@@ -1,0 +1,256 @@
+/**
+ * The Activity list's model (R6.18): what needs the person, what is working and what is done,
+ * across agent runs, scheduled runs and code tasks, built from what the window already holds.
+ * Each item is listed once, in one group, with where it runs, its model and one action. A
+ * confidential chat's row carries no title and no question (R5.10); no row carries a call's
+ * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
+ */
+import type { ApprovalRequest } from '../core/api';
+import type { Agent, CodeTask, ConversationSummary, Task, TaskActivity } from '../core/generated/ipc';
+import { approvalTitle } from '../chat/approval-title';
+import { APP_SCOPE } from '../chat/approval-scope';
+
+/** What a row stands for. */
+export type RowKind = 'approval' | 'paused' | 'question' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
+
+/** What it is: a plain chat (only its approvals are listed), an agent's run, a scheduled run or a code task. */
+export type RowSource = 'chat' | 'agent' | 'scheduled' | 'code';
+
+/** Where it runs. */
+export type RowPlace = 'computer' | 'machine' | 'worktree';
+
+/** The row's one action. */
+export type RowAction = 'open' | 'approve' | 'review' | 'report' | 'pr';
+
+export interface ActivityRow {
+  /** Unique within the list, for redraws. */
+  key: string;
+  kind: RowKind;
+  source: RowSource;
+  /** The agent's, task's or code task's name; `null` for a confidential chat. */
+  title: string | null;
+  /** The approval's question, or `null`. */
+  detail: string | null;
+  place: RowPlace;
+  /** `vendor/model`, when known. */
+  model: string | null;
+  action: RowAction;
+  /** When it asked (Needs you), started (Working) or ended (Done), in milliseconds. */
+  at: number;
+  conversationId: string | null;
+  requestId: string | null;
+  /** The scheduled task. */
+  taskId: string | null;
+  codeTaskId: string | null;
+  agentId: string | null;
+  prUrl: string | null;
+}
+
+export interface ActivityGroups {
+  needsYou: ActivityRow[];
+  working: ActivityRow[];
+  /** Done within the window. */
+  done: ActivityRow[];
+  /** Done before the window: "Show more". */
+  older: ActivityRow[];
+}
+
+/** What the list is built from. */
+export interface ActivityInput {
+  approvals: readonly ApprovalRequest[];
+  /** Live turns by conversation: when each started, and whether it ended in an error or waits on a question. */
+  live: ReadonlyMap<string, { startedAt: number; error: string | null; question: unknown }>;
+  conversations: readonly ConversationSummary[];
+  agents: readonly Agent[];
+  tasks: readonly Task[];
+  /** Each code task with its status (`code-status.ts → activityOf`). */
+  codeTasks: readonly { task: CodeTask; activity: TaskActivity }[];
+  /** "Approve simple steps from the Activity list" (default on). */
+  approveInline: boolean;
+}
+
+/** How far back Done reaches before "Show more": 7 days. */
+export const DONE_WINDOW_MS = 7 * 86_400_000;
+
+/** Whether an approval may be answered from its row: not irreversible, no risk reason, no untrusted content, not confidential. */
+export function simpleApproval(request: ApprovalRequest, confidential: boolean): boolean {
+  if (confidential || request.irreversible !== false || request.untrusted) return false;
+  const kind = request.reason?.kind;
+  return !kind || kind === 'auto';
+}
+
+const time = (at: string | null | undefined): number => (at ? Date.parse(at) || 0 : 0);
+
+/** Builds the three groups at `now`. */
+export function activityList(input: ActivityInput, now: number, window = DONE_WINDOW_MS): ActivityGroups {
+  const ctx = new Context(input);
+  const needsYou = ctx.needsYou();
+  const working = ctx.working();
+  const finished = ctx.done().sort((a, b) => b.at - a.at);
+  return {
+    needsYou,
+    working: working.sort((a, b) => a.at - b.at),
+    done: finished.filter((r) => now - r.at <= window),
+    older: finished.filter((r) => now - r.at > window),
+  };
+}
+
+/** The badge's number: how many rows need the person. */
+export function needsYouCount(input: ActivityInput): number {
+  return new Context(input).needsYou().length;
+}
+
+/** The working state of one build: lookups, and the conversations already listed. */
+class Context {
+  private listed = new Set<string>();
+  private chats: Map<string, ConversationSummary>;
+  /** Code tasks by any of their chats. */
+  private codeByChat = new Map<string, CodeTask>();
+  private codeListed = new Set<string>();
+
+  constructor(private input: ActivityInput) {
+    this.chats = new Map(input.conversations.map((c) => [c.id, c]));
+    for (const { task } of input.codeTasks) for (const id of task.conversations) this.codeByChat.set(id, task);
+  }
+
+  private agent(id: string | null | undefined): Agent | undefined {
+    return id ? this.input.agents.find((a) => a.id === id) : undefined;
+  }
+
+  private task(id: string | null | undefined): Task | undefined {
+    return id ? this.input.tasks.find((t) => t.id === id) : undefined;
+  }
+
+  /** A row for conversation `id`, with what it is, its name, place and model filled in. */
+  private row(kind: RowKind, action: RowAction, at: number, id: string | null, over: Partial<ActivityRow> = {}): ActivityRow {
+    const chat = id ? this.chats.get(id) : undefined;
+    const code = id ? this.codeByChat.get(id) : undefined;
+    const task = this.task(chat?.taskId);
+    const agent = this.agent(chat?.agentId ?? task?.agentId);
+    const source: RowSource = code ? 'code' : task ? 'scheduled' : agent ? 'agent' : 'chat';
+    const title = chat?.confidential ? null : (code?.title ?? task?.title ?? agent?.name ?? chat?.title ?? null);
+    return {
+      key: `${kind}:${over.requestId ?? id ?? over.codeTaskId ?? over.taskId ?? ''}`,
+      kind,
+      source,
+      title,
+      detail: null,
+      place: code ? 'worktree' : agent?.machine ? 'machine' : 'computer',
+      model: chat?.model ?? task?.model ?? agent?.model ?? null,
+      action,
+      at,
+      conversationId: id,
+      requestId: null,
+      taskId: task?.id ?? null,
+      codeTaskId: code?.id ?? null,
+      agentId: agent?.id ?? null,
+      prUrl: null,
+      ...over,
+    };
+  }
+
+  private mark(id: string | null) {
+    if (!id) return;
+    this.listed.add(id);
+    const code = this.codeByChat.get(id);
+    if (code) this.codeListed.add(code.id);
+  }
+
+  needsYou(): ActivityRow[] {
+    const rows: ActivityRow[] = [];
+    const requests = new Set<string>();
+    for (const r of this.input.approvals) {
+      if (r.conversation_id?.startsWith(APP_SCOPE)) continue;
+      const chat = r.conversation_id ? this.chats.get(r.conversation_id) : undefined;
+      const confidential = Boolean(chat?.confidential);
+      const agent = this.agent(chat?.agentId);
+      const paused = this.input.tasks.find((t) => t.needsYou?.requestId === r.request_id)?.needsYou;
+      const action: RowAction = this.input.approveInline && simpleApproval(r, confidential) ? 'approve' : 'review';
+      const detail = confidential ? null : approvalTitle(r, agent ? { name: agent.name, machine: Boolean(agent.machine) } : null);
+      rows.push(this.row('approval', action, time(paused?.since) || 0, r.conversation_id, { requestId: r.request_id, detail, key: `approval:${r.request_id}` }));
+      requests.add(r.request_id);
+      this.mark(r.conversation_id);
+    }
+    for (const t of this.input.tasks) {
+      const p = t.needsYou;
+      if (!p || requests.has(p.requestId)) continue;
+      rows.push(this.row('paused', 'review', time(p.since), p.conversationId, { requestId: p.requestId, taskId: t.id, title: this.chats.get(p.conversationId)?.confidential ? null : t.title }));
+      this.mark(p.conversationId);
+    }
+    for (const [id, turn] of this.input.live) {
+      if (this.listed.has(id) || !turn.question || id.startsWith(APP_SCOPE)) continue;
+      rows.push(this.row('question', 'open', turn.startedAt, id));
+      this.mark(id);
+    }
+    for (const { task, activity } of this.input.codeTasks) {
+      if (this.codeListed.has(task.id)) continue;
+      const review = activity.kind === 'toReview';
+      const needs = review || activity.kind === 'needsYou' || activity.kind === 'orphan' || (activity.kind === 'prOpen' && activity.ci === 'failing');
+      if (!needs) continue;
+      const chat = task.conversations[0] ?? null;
+      rows.push(this.row(review ? 'review' : 'failed', review ? 'review' : 'open', time(task.lastRun?.at) || time(task.pr?.checkedAt), chat, { codeTaskId: task.id, key: `code:${task.id}` }));
+      this.mark(chat);
+      this.codeListed.add(task.id);
+    }
+    for (const t of this.input.tasks) {
+      const id = t.lastConversation;
+      if (!id || this.listed.has(id) || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
+      if (!this.chats.get(id)?.unread || this.input.live.has(id)) continue;
+      rows.push(this.row('failed', 'open', time(t.lastRun), id));
+      this.mark(id);
+    }
+    // In the order they asked; approvals the window heard of have no time, and keep theirs.
+    return rows;
+  }
+
+  working(): ActivityRow[] {
+    const rows: ActivityRow[] = [];
+    for (const [id, turn] of this.input.live) {
+      if (this.listed.has(id) || turn.error) continue;
+      const chat = this.chats.get(id);
+      if (!chat || !(chat.agentId || chat.taskId || this.codeByChat.has(id))) continue;
+      rows.push(this.row('running', 'open', turn.startedAt, id));
+      this.mark(id);
+    }
+    for (const { task, activity } of this.input.codeTasks) {
+      if (this.codeListed.has(task.id) || (activity.kind !== 'running' && activity.kind !== 'queued')) continue;
+      const chat = task.conversations[0] ?? null;
+      // Started before this window heard of it: no start time to count from.
+      rows.push(this.row(activity.kind, 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}` }));
+      this.mark(chat);
+      this.codeListed.add(task.id);
+    }
+    for (const t of this.input.tasks) {
+      const id = t.lastConversation;
+      if (t.lastStatus !== 'running' || (id && this.listed.has(id))) continue;
+      rows.push(this.row('running', 'open', time(t.lastRun), id, { taskId: t.id, title: t.title, key: `task:${t.id}` }));
+      this.mark(id);
+    }
+    return rows;
+  }
+
+  done(): ActivityRow[] {
+    const rows: ActivityRow[] = [];
+    for (const { task, activity } of this.input.codeTasks) {
+      if (this.codeListed.has(task.id)) continue;
+      const pr = task.pr && activity.kind !== 'idle' ? task.pr : null;
+      const finished = activity.kind === 'merged' || activity.kind === 'prOpen' || (activity.kind === 'idle' && task.lastRun);
+      if (!finished) continue;
+      const at = Math.max(time(task.merged?.at), time(task.pr?.checkedAt), time(task.lastRun?.at));
+      const chat = task.conversations[0] ?? null;
+      rows.push(this.row('finished', pr ? 'pr' : 'open', at, chat, { codeTaskId: task.id, prUrl: pr?.url ?? null, key: `code:${task.id}` }));
+      this.mark(chat);
+      this.codeListed.add(task.id);
+    }
+    for (const c of this.input.conversations) {
+      if (this.listed.has(c.id) || c.archived || this.input.live.has(c.id) || this.codeByChat.has(c.id)) continue;
+      if (!c.agentId && !c.taskId) continue;
+      // R6.8 writes a report for the scheduled runs of an agent.
+      const task = this.task(c.taskId);
+      const report = Boolean(task && (c.agentId ?? task.agentId));
+      rows.push(this.row('finished', report ? 'report' : 'open', time(c.updatedAt), c.id));
+      this.mark(c.id);
+    }
+    return rows;
+  }
+}

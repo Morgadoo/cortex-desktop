@@ -1,0 +1,205 @@
+/**
+ * The Activity list's model (R6.18): which group each approval, run and code task lands in, the
+ * badge's count, the row's action, and what a confidential chat's row leaves out.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { activityList, needsYouCount, simpleApproval, type ActivityInput } from './activity-model';
+import type { ApprovalRequest } from '../core/api';
+import type { Agent, CodeTask, ConversationSummary, Task, TaskActivity } from '../core/generated/ipc';
+
+const NOW = Date.parse('2026-12-17T12:00:00Z');
+const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
+
+function chat(id: string, over: Partial<ConversationSummary> = {}): ConversationSummary {
+  return { id, title: `Chat ${id}`, archived: false, projectId: null, workdir: null, agentId: null, taskId: null, codeTaskId: null, unread: false, model: null, confidential: false, updatedAt: hoursAgo(1), ...over } as ConversationSummary;
+}
+
+const agent = (id: string, over: Partial<Agent> = {}): Agent => ({ id, name: `Agent ${id}`, model: 'anthropic/claude-haiku-5-5', ...over }) as Agent;
+
+function task(id: string, over: Partial<Task> = {}): Task {
+  return { id, title: `Task ${id}`, agentId: null, model: null, needsYou: null, lastRun: null, lastConversation: null, lastStatus: null, ...over } as Task;
+}
+
+function codeTask(id: string, over: Partial<CodeTask> = {}): CodeTask {
+  return { id, title: `Code ${id}`, conversations: [`chat-${id}`], lastRun: null, pr: null, merged: null, ...over } as CodeTask;
+}
+
+function approval(id: string, conversation: string | null, over: Partial<ApprovalRequest> = {}): ApprovalRequest {
+  return { request_id: id, conversation_id: conversation, connector_id: 'filesystem', tool_name: 'fs_write', input: { path: '/secret/plan.md', content: 'token=abc' }, reason: null, irreversible: false, ...over };
+}
+
+function input(over: Partial<ActivityInput> = {}): ActivityInput {
+  return { approvals: [], live: new Map(), conversations: [], agents: [], tasks: [], codeTasks: [], approveInline: true, ...over };
+}
+
+const live = (startedAt: number, over: { error?: string | null; question?: unknown } = {}) => ({ startedAt, error: null, question: null, ...over });
+
+test('a pending approval of an agent run lands in Needs you, with Approve when it is simple', () => {
+  const data = input({ approvals: [approval('approval-1', 'run-1')], conversations: [chat('run-1', { agentId: 'a1' })], agents: [agent('a1', { name: 'Ana' })], live: new Map([['run-1', live(NOW - 60_000)]]) });
+  const groups = activityList(data, NOW);
+  assert.equal(groups.needsYou.length, 1);
+  const row = groups.needsYou[0]!;
+  assert.equal(row.kind, 'approval');
+  assert.equal(row.source, 'agent');
+  assert.equal(row.title, 'Ana');
+  assert.equal(row.detail, 'Allow the agent Ana to write a file?');
+  assert.equal(row.action, 'approve');
+  assert.equal(row.requestId, 'approval-1');
+  assert.equal(row.place, 'computer');
+  assert.equal(row.model, 'anthropic/claude-haiku-5-5');
+  // Listed once: its running turn is not also in Working.
+  assert.equal(groups.working.length, 0);
+  // No argument reaches the row.
+  assert.ok(!JSON.stringify(row).includes('token=abc') && !JSON.stringify(row).includes('/secret/plan.md'));
+  assert.equal(needsYouCount(data), 1);
+});
+
+test('an irreversible, risky, untrusted or unmarked approval opens its card instead', () => {
+  const conversations = [chat('c')];
+  const action = (r: ApprovalRequest) => activityList(input({ approvals: [r], conversations }), NOW).needsYou[0]!.action;
+  assert.equal(action(approval('1', 'c', { irreversible: true })), 'review');
+  assert.equal(action(approval('2', 'c', { reason: { kind: 'risky', sources: [], detail: 'it deletes something' } })), 'review');
+  assert.equal(action(approval('3', 'c', { reason: { kind: 'decisor', sources: [], level: 'hard_to_undo' } })), 'review');
+  assert.equal(action(approval('4', 'c', { untrusted: { kind: 'web', sources: ['example.com'] } })), 'review');
+  // An event from before this change: no mark, the safe side.
+  assert.equal(action(approval('5', 'c', { irreversible: undefined })), 'review');
+  // Auto's own note does not make a call irreversible.
+  assert.equal(action(approval('6', 'c', { reason: { kind: 'auto', sources: [], detail: 'it goes beyond what you asked' } })), 'approve');
+});
+
+test('with the setting off, every approval row offers Review', () => {
+  const groups = activityList(input({ approvals: [approval('1', 'c')], conversations: [chat('c')], approveInline: false }), NOW);
+  assert.equal(groups.needsYou[0]!.action, 'review');
+});
+
+test("a confidential chat's row shows neither its title nor the question", () => {
+  const groups = activityList(input({ approvals: [approval('1', 'secret')], conversations: [chat('secret', { title: 'Salaries 2027', confidential: true })] }), NOW);
+  const row = groups.needsYou[0]!;
+  assert.equal(row.title, null);
+  assert.equal(row.detail, null);
+  assert.equal(row.action, 'review');
+  assert.ok(!simpleApproval(approval('1', 'secret'), true));
+});
+
+test("a mini app's approvals are not listed", () => {
+  assert.equal(needsYouCount(input({ approvals: [approval('1', 'app:calc')] })), 0);
+});
+
+test('a paused scheduled run is one row, folded into its approval, and stands alone after a reload', () => {
+  const paused = { taskId: 't1', title: 'Daily news', conversationId: 'run-t1', requestId: 'approval-9', tool: 'fs_write', since: hoursAgo(1), until: hoursAgo(-23) };
+  const tasks = [task('t1', { title: 'Daily news', agentId: 'a1', needsYou: paused, lastStatus: 'running', lastConversation: 'run-t1' })];
+  const conversations = [chat('run-t1', { taskId: 't1', agentId: 'a1' })];
+  const both = activityList(input({ approvals: [approval('approval-9', 'run-t1')], tasks, conversations, agents: [agent('a1')] }), NOW);
+  assert.equal(both.needsYou.length, 1);
+  assert.equal(both.needsYou[0]!.source, 'scheduled');
+  assert.equal(both.needsYou[0]!.title, 'Daily news');
+  assert.equal(both.working.length, 0, 'its task is not also running');
+  const reloaded = activityList(input({ tasks, conversations, agents: [agent('a1')] }), NOW);
+  assert.equal(reloaded.needsYou.length, 1);
+  assert.equal(reloaded.needsYou[0]!.kind, 'paused');
+  assert.equal(reloaded.needsYou[0]!.action, 'review');
+});
+
+test('a failed scheduled run needs you until its chat is opened, then is done', () => {
+  const tasks = [task('t1', { lastStatus: 'failed', lastConversation: 'run-t1', lastRun: hoursAgo(2) })];
+  const unread = activityList(input({ tasks, conversations: [chat('run-t1', { taskId: 't1', unread: true })] }), NOW);
+  assert.equal(unread.needsYou[0]?.kind, 'failed');
+  assert.equal(unread.done.length, 0);
+  const read = activityList(input({ tasks, conversations: [chat('run-t1', { taskId: 't1', unread: false })] }), NOW);
+  assert.equal(read.needsYou.length, 0);
+  assert.equal(read.done[0]?.conversationId, 'run-t1');
+});
+
+test('running agent runs and code tasks are in Working, with their start and place', () => {
+  const groups = activityList(
+    input({
+      conversations: [chat('run-1', { agentId: 'm' }), chat('plain'), chat('chat-k')],
+      agents: [agent('m', { machine: {} as Agent['machine'] })],
+      live: new Map([
+        ['run-1', live(NOW - 5 * 60_000)],
+        ['plain', live(NOW - 60_000)],
+        ['chat-k', live(NOW - 120_000)],
+      ]),
+      codeTasks: [{ task: codeTask('k'), activity: { kind: 'running' } }],
+    }),
+    NOW
+  );
+  assert.deepEqual(
+    groups.working.map((r) => [r.conversationId, r.source, r.place]),
+    [
+      ['run-1', 'agent', 'machine'],
+      ['chat-k', 'code', 'worktree'],
+    ]
+  );
+  assert.equal(groups.working[0]!.at, NOW - 5 * 60_000);
+});
+
+test('a finished scheduled agent run lands in Done with its report link', () => {
+  const groups = activityList(
+    input({
+      tasks: [task('t1', { title: 'Weekly AI news', agentId: 'a1', lastStatus: 'ok', lastConversation: 'run-t1' })],
+      conversations: [chat('run-t1', { taskId: 't1', agentId: 'a1', updatedAt: hoursAgo(3) }), chat('run-x', { agentId: 'a1', updatedAt: hoursAgo(1) })],
+      agents: [agent('a1')],
+    }),
+    NOW
+  );
+  assert.deepEqual(
+    groups.done.map((r) => [r.conversationId, r.action]),
+    [
+      ['run-x', 'open'],
+      ['run-t1', 'report'],
+    ]
+  );
+  const report = groups.done[1]!;
+  assert.equal(report.taskId, 't1');
+  assert.equal(report.agentId, 'a1');
+  assert.equal(report.title, 'Weekly AI news');
+});
+
+test('code tasks: to review needs you; a PR or a merge is done, with the PR', () => {
+  const pr = { url: 'https://example.com/pr/7', checkedAt: hoursAgo(2), ci: 'passing' } as CodeTask['pr'];
+  const tasks: { task: CodeTask; activity: TaskActivity }[] = [
+    { task: codeTask('r', { lastRun: { end: 'changes', at: hoursAgo(1), changes: null } }), activity: { kind: 'toReview' } },
+    { task: codeTask('p', { pr }), activity: { kind: 'prOpen', ci: 'passing' } },
+    { task: codeTask('f', { pr }), activity: { kind: 'prOpen', ci: 'failing' } },
+  ];
+  const groups = activityList(input({ codeTasks: tasks }), NOW);
+  assert.deepEqual(
+    groups.needsYou.map((r) => [r.codeTaskId, r.action]),
+    [
+      ['r', 'review'],
+      ['f', 'open'],
+    ]
+  );
+  assert.deepEqual(
+    groups.done.map((r) => [r.codeTaskId, r.action, r.prUrl]),
+    [['p', 'pr', 'https://example.com/pr/7']]
+  );
+});
+
+test('Done keeps 7 days; older rows wait behind "Show more"; archived chats are left out', () => {
+  const groups = activityList(
+    input({ conversations: [chat('new', { agentId: 'a', updatedAt: hoursAgo(24) }), chat('old', { agentId: 'a', updatedAt: hoursAgo(24 * 10) }), chat('gone', { agentId: 'a', archived: true })], agents: [agent('a')] }),
+    NOW
+  );
+  assert.deepEqual(
+    groups.done.map((r) => r.conversationId),
+    ['new']
+  );
+  assert.deepEqual(
+    groups.older.map((r) => r.conversationId),
+    ['old']
+  );
+});
+
+test('the badge counts every row of Needs you once', () => {
+  const data = input({
+    approvals: [approval('1', 'a'), approval('2', 'chat-k')],
+    conversations: [chat('a'), chat('chat-k')],
+    codeTasks: [{ task: codeTask('k'), activity: { kind: 'needsYou', reason: 'approval' } }],
+    live: new Map([['q', live(NOW, { question: { callId: 'x', question: 'Which?', options: [] } })]]),
+  });
+  // The code task's approval and its own status are one row; the question is another.
+  assert.equal(needsYouCount(data), 3);
+});
