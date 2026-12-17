@@ -53,17 +53,11 @@ pub(in crate::chat::automation) fn now(config_dir: &Path, kind: &str, id: &str) 
                 .find(|t| t.id == task)?,
         )
         .ok(),
-        ("tools", name) => match name.strip_prefix("script-") {
-            Some(script) => {
-                serde_json::to_value(crate::chat::script_tools::load(config_dir, script)?).ok()
-            }
-            None => serde_json::to_value(
-                crate::chat::custom_tools::list(config_dir)
-                    .into_iter()
-                    .find(|t| t.name == name)?,
-            )
-            .ok(),
-        },
+        ("tools", name) => serde_json::to_value(crate::chat::script_tools::load(
+            config_dir,
+            name.strip_prefix("script-")?,
+        )?)
+        .ok(),
         _ => None,
     }
 }
@@ -113,10 +107,6 @@ pub(crate) fn restore(
                 .map_err(String::from)
                 .map_err(ChatError::Invalid)
         }
-        ("tools", _) => crate::chat::custom_tools::save(config_dir, &parse(value)?)
-            .map(drop)
-            .map_err(String::from)
-            .map_err(ChatError::Invalid),
         ("tasks", _) => crate::chat::tasks::save(config_dir, parse(value)?).map(drop),
         _ => Err(ChatError::Invalid(format!("{kind} cannot be restored."))),
     }

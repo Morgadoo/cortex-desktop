@@ -1,4 +1,4 @@
-//! Tools: connectors, OpenAPI servers, custom tools, computer use, the sandbox, the vault, hooks, functions and privacy.
+//! Tools: connectors, OpenAPI servers, the user's script tools, computer use, the sandbox, the vault, hooks and privacy.
 
 use super::*;
 
@@ -79,57 +79,6 @@ pub fn chat_containers_set_preference(
     preference: cortex_machines::Preference,
 ) -> Result<(), String> {
     crate::tools::connectors::containers::set_preference(&config_dir(&app)?, preference)
-}
-
-#[tauri::command]
-pub fn chat_functions(app: AppHandle) -> Result<Vec<crate::chat::functions::Function>, String> {
-    Ok(crate::chat::functions::list(&config_dir(&app)?))
-}
-
-#[tauri::command]
-pub fn chat_save_function(
-    app: AppHandle,
-    function: crate::chat::functions::Function,
-) -> Result<Vec<crate::chat::functions::Function>, String> {
-    crate::chat::functions::save(&config_dir(&app)?, function).map_err(String::from)
-}
-
-#[tauri::command]
-pub fn chat_delete_function(
-    app: AppHandle,
-    id: String,
-) -> Result<Vec<crate::chat::functions::Function>, String> {
-    crate::chat::functions::delete(&config_dir(&app)?, &id).map_err(String::from)
-}
-
-/// Runs a function on a sample, without saving it, to see what it does.
-#[tauri::command]
-pub async fn chat_test_function(
-    app: AppHandle,
-    function: crate::chat::functions::Function,
-    sample: String,
-) -> Result<String, String> {
-    let dir = config_dir(&app)?;
-    let args = if function.kind == "pipe" {
-        serde_json::json!({ "messages": [{ "role": "user", "content": sample }], "model": function.id })
-    } else {
-        serde_json::json!({ "stage": "inlet", "text": sample, "model": "test" })
-    };
-    let out =
-        crate::chat::functions::run(&bench(&app), &dir, "function-test", &function, &args).await?;
-    Ok(
-        match (
-            function.kind.as_str(),
-            crate::chat::functions::verdict(&out),
-        ) {
-            ("filter", crate::chat::functions::Verdict::Keep) => "Kept as it was.".into(),
-            ("filter", crate::chat::functions::Verdict::Block(reason)) => {
-                format!("Refused: {reason}")
-            }
-            ("filter", crate::chat::functions::Verdict::Replace(t)) => format!("Becomes: {t}"),
-            _ => out,
-        },
-    )
 }
 
 /// The vault's secrets (names and notes; values stay in the keychain).
@@ -256,39 +205,29 @@ pub fn chat_save_computer_settings(
     crate::chat::computer::save(&config_dir(&app)?, &settings).map_err(String::from)
 }
 
+/// The script tools, the assistant's and the user's own, for Settings → Developer → Your tools.
 #[tauri::command]
-pub fn chat_custom_tools(
+pub fn chat_script_tools(
     app: AppHandle,
-) -> Result<Vec<crate::chat::custom_tools::CustomTool>, String> {
-    Ok(crate::chat::custom_tools::list(&config_dir(&app)?))
+) -> Result<Vec<crate::chat::script_tools::ToolView>, String> {
+    Ok(crate::chat::script_tools::views(&config_dir(&app)?))
 }
 
+/// Saves a script tool the user wrote, tests it, and turns it on when the test runs.
 #[tauri::command]
-pub fn chat_save_custom_tool(
+pub async fn chat_write_script_tool(
     app: AppHandle,
-    tool: crate::chat::custom_tools::CustomTool,
-) -> Result<Vec<crate::chat::custom_tools::CustomTool>, String> {
-    crate::chat::custom_tools::save(&config_dir(&app)?, &tool).map_err(String::from)
-}
-
-#[tauri::command]
-pub fn chat_delete_custom_tool(
-    app: AppHandle,
-    name: String,
-) -> Result<Vec<crate::chat::custom_tools::CustomTool>, String> {
-    crate::chat::custom_tools::delete(&config_dir(&app)?, &name).map_err(String::from)
-}
-
-/// Runs a tool with sample input from its editor, in the sandbox.
-#[tauri::command]
-pub async fn chat_test_custom_tool(
-    app: AppHandle,
-    name: String,
-    args: serde_json::Value,
+    tool: crate::chat::script_tools::Written,
 ) -> Result<String, String> {
-    crate::chat::custom_tools::run(&bench(&app), &config_dir(&app)?, "tool-tests", &name, &args)
+    crate::chat::script_tools::write(&config_dir(&app)?, tool)
         .await
         .map_err(String::from)
+}
+
+/// Retires a script tool: no longer offered until it is promoted again.
+#[tauri::command]
+pub fn chat_retire_script_tool(app: AppHandle, name: String) -> Result<(), String> {
+    crate::chat::script_tools::retire(&config_dir(&app)?, &name).map_err(String::from)
 }
 
 #[tauri::command]

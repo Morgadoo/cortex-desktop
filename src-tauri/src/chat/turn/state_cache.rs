@@ -26,8 +26,8 @@ use crate::chat::retrieval::Corpus;
 use crate::chat::store::{self, Instructions, Project};
 use crate::chat::tools::ChatTool;
 use crate::chat::{
-    agents, calendar, canvas, computer, context, custom_tools, knowledge, libraries, memory,
-    openapi, providers, script_tools, skills, tasks, vault, workbench,
+    agents, calendar, canvas, computer, context, knowledge, libraries, memory, openapi, providers,
+    script_tools, skills, tasks, vault, workbench,
 };
 
 /// What the app's turns have read, kept in its `ChatState` (`part::<TurnStateCache>()`).
@@ -192,15 +192,6 @@ impl TurnState<'_> {
     /// The tools of the user's enabled OpenAPI servers.
     pub(crate) fn openapi_tools(&self) -> Arc<Vec<ChatTool>> {
         self.get("openapi tools", &[], openapi::tools)
-    }
-
-    /// The user's own enabled tools.
-    pub(crate) fn custom_tools(&self) -> Arc<Vec<ChatTool>> {
-        self.get(
-            "custom tools",
-            &[custom_tools::dir(self.dir)],
-            custom_tools::definitions,
-        )
     }
 
     /// `feeds_read`, when the user subscribed to feeds.

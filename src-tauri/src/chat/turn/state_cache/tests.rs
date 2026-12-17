@@ -257,24 +257,6 @@ fn connectors_and_the_user_s_own_tools() {
             write_json(&api.join("servers.json"), &server).unwrap();
         },
     );
-    sees(
-        nothing,
-        |s| names(&s.custom_tools()),
-        |d| {
-            custom_tools::save(
-                d,
-                &custom_tools::CustomTool {
-                    name: "convert_units".into(),
-                    description: "Convert units.".into(),
-                    parameters: serde_json::json!({ "type": "object" }),
-                    language: "python".into(),
-                    code: "print(1)".into(),
-                    enabled: true,
-                },
-            )
-            .unwrap();
-        },
-    );
     // A tool file the app did not write is read on the next turn, and still not offered.
     let dir = tempfile::tempdir().unwrap();
     let cache = TurnStateCache::default();

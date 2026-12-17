@@ -342,11 +342,13 @@ struct Trust {
 static TRUST: std::sync::LazyLock<Trust> = std::sync::LazyLock::new(Trust::default);
 
 mod authoring;
+mod by_hand;
 mod calling;
 mod review;
 mod signing;
 mod tool_specs;
 pub use authoring::*;
+pub(crate) use by_hand::*;
 pub use calling::*;
 pub use review::*;
 pub(crate) use signing::*;

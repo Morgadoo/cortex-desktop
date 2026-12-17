@@ -20,53 +20,6 @@ pub(super) fn name_unless(
     }
 }
 
-/// A pipe (a function of the user's) answers with whatever its code prints. Returns whether the
-/// user cancelled.
-pub(super) async fn answer_with_pipe(
-    host: &Arc<dyn Host>,
-    request: &TurnRequest,
-    config_dir: &std::path::Path,
-    mut conversation: Conversation,
-    cancel: &mut watch::Receiver<bool>,
-    pipe: &crate::chat::functions::Function,
-) -> Result<bool, ChatError> {
-    let id = request.conversation_id.as_str();
-    let named = !conversation.title.is_empty();
-    let args = serde_json::json!({ "messages": crate::chat::functions::messages(&conversation), "model": pipe.id });
-    let bench = host.chat_state().part::<crate::chat::workbench::Bench>();
-    let answer = tokio::select! {
-        out = crate::chat::functions::run(
-            &bench,
-            config_dir,
-            id,
-            pipe,
-            &args,
-        ) => Some(out?),
-        _ = cancelled(cancel) => None,
-    };
-    let Some(answer) = answer else {
-        return Ok(true);
-    };
-    if answer.trim().is_empty() {
-        return Err(ChatError::Invalid(format!(
-            "{} printed nothing.",
-            pipe.name
-        )));
-    }
-    host.emit(ChatEvent::Text {
-        conversation_id: id.into(),
-        text: answer.clone(),
-    });
-    conversation.messages.push(Message::assistant(answer));
-    conversation
-        .times
-        .push((conversation.messages.len() - 1, Utc::now()));
-    conversation.updated_at = Utc::now();
-    store::save_conversation(config_dir, &conversation)?;
-    name_unless(named, host, request, conversation);
-    Ok(false)
-}
-
 /// The prompt's sections that depend on this turn rather than on who the user is: secrets the
 /// run may use, this chat's own instructions, tools to load, the agent's notebook and team,
 /// knowledge pages for this message, and plan mode.
@@ -359,7 +312,6 @@ pub(super) fn tools_for_turn(
     offered.splice(1..1, builtins::definitions_from(bench, state));
     offered.push(read_tool_output_tool());
     offered.extend(state.openapi_tools().iter().cloned());
-    offered.extend(state.custom_tools().iter().cloned());
     offered.extend(state.feed_tools().iter().cloned());
     // Tools the assistant wrote and the user approved, and the way to write more.
     offered.extend(state.script_tools().iter().cloned());
