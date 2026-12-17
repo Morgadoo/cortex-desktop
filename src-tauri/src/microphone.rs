@@ -161,7 +161,7 @@ mod tests {
     #[test]
     fn only_the_app_page_may_use_the_microphone() {
         let url = |s: &str| s.parse::<url::Url>().unwrap();
-        assert!(!is_allowed(&url("https://lumo.proton.me/u/0/chat")));
+        assert!(!is_allowed(&url("https://chat.example.com/u/0/chat")));
         assert!(!is_allowed(&url("https://evil.example/")));
         // The app's own page may dictate; nothing else on a local scheme may.
         assert!(is_allowed(&url("tauri://localhost/index.html")));

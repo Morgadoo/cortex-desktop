@@ -141,7 +141,7 @@ Coisas que surgiram durante o trabalho e que convém não perder.
 - **App para testes:** corre num ecrã virtual dentro da toolbox `cortex-dev`; não tem microfone, por isso a voz não se consegue testar ali.
 - **Conversa de teste que ficou:** "Perguntas de teste sobre a Revolução de 1974". O dono pediu para a deixar.
 - **Licença do OpenSCAD:** falta confirmar se é "GPL-2.0 ou posterior" antes de o incluir (3D, R8).
-- **Resto do Lumo no código:** ids internos como `proton_mail` e `proton-lumo://` ficam para a limpeza de R8.
+- **Resto do Lumo no código:** retirado na R8.4 (`feat/lumo-leftovers`): o conector de email chama-se `email`, sai `proton-lumo://`, sai a migração do Lumo e os marcadores de dados passam a `CRTX…`. A atribuição (LICENSE, crédito no README) fica. Não há ficheiro NOTICE nem menção ao Lumo no Acerca de: pergunta legal para o dono.
 - **Alerta Dependabot #53 (glib):** vem do GTK3 do Tauri e não se resolve deste lado.
 
 ## Regras de autonomia (2026-12-16, o dono está ausente até ao fim)

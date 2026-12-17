@@ -192,12 +192,6 @@ Bundles land in `src-tauri/target/<target>/release/bundle/`. The executable is n
 | Windows | `%APPDATA%\io.github.morgadoo.cortex-desktop\` |
 | Linux | `~/.config/io.github.morgadoo.cortex-desktop/` |
 
-Coming from Lumo Desktop: on first launch, folders named after its identifier `me.proton.lumo-app` (config,
-data, cache, logs and webview storage) move to the new name, `lumo.*` interface preferences become `cortex.*`,
-and keychain secrets move from the `me.proton.lumo-app` service the first time each is read
-(`src-tauri/src/rename_migration.rs`). Data formats keep their original markers (`LUMOREST1`, `LUMOSYNC1`,
-`.lumo` sync files), so encrypted and synced data keep loading.
-
 ```
 settings.json                            shortcut, launch at startup, settings hotkey
 accounts/<UserID>/settings.json          filesystem roots, write flag, shell flag

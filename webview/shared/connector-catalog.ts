@@ -6,10 +6,10 @@ import EXPERIMENTAL_CONNECTOR_PRESETS from './experimental-connector-presets.jso
  * this device or are open source and can be self-hosted, so no entry depends on a proprietary
  * service.
  *
- * Shared by the Ligações page and the connector bridge, so the web app sees the same
- * categories the Ligações page groups by. Holds display data only: anything needed to
- * authorize a connector (scopes, client ids, secrets, headers) must never be added here,
- * because the bridge hands this catalog to the Lumo web app.
+ * Read by the Ligações page, and by the Rust side (`tools/connectors/mcp/catalog.rs`) for the
+ * catalog's server addresses. Holds display data only: anything needed to authorize a connector
+ * (scopes, client ids, secrets, headers) must never be added here, because the file ships in the
+ * page bundle where any page script can read it.
  */
 
 export type ConnectorCategoryId = 'device' | 'communication' | 'observability' | 'developer' | 'research' | 'custom' | 'hub';
