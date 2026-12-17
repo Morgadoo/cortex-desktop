@@ -39,7 +39,13 @@ function drawStatus(body: HTMLElement, s: ContainersStatus) {
   clear(
     body,
     h('div', { class: 'containers-head' }, h('strong', {}, engineLine(s)), h('span', { class: `status-badge tone-${state.tone}` }, state.label)),
-    facts(s).length ? h('dl', { class: 'containers-facts' }, facts(s).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)])) : null,
+    facts(s).length
+      ? h(
+          'dl',
+          { class: 'containers-facts' },
+          facts(s).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)])
+        )
+      : null,
     h('p', { class: 'containers-next' }, step.text),
     command
   );
@@ -98,11 +104,5 @@ export function containersCard(): HTMLElement {
     }
   };
   void check();
-  return card(
-    h('h3', {}, 'Podman / Docker'),
-    h('p', { class: 'muted' }, 'The container engine that agents’ machines run in. It gives the assistant no tools of its own.'),
-    body,
-    h('div', { class: 'containers-actions' }, verify),
-    advanced
-  );
+  return card(h('h3', {}, 'Podman / Docker'), h('p', { class: 'muted' }, 'The container engine that agents’ machines run in. It gives the assistant no tools of its own.'), body, h('div', { class: 'containers-actions' }, verify), advanced);
 }
