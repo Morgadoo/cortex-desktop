@@ -1,0 +1,65 @@
+# models/decisor Specification
+
+## Purpose
+
+The Decisor answers choice questions about a piece of state (a message, an action) with a probability per option, from the cheapest source that is confident, so the app can route, escalate or ask with a reason it can show.
+
+## Requirements
+
+### Requirement: Choice questions return a probability per option
+A choice question SHALL name a stable id, a question, two or more named options and a confidence threshold. Deciding SHALL return, for every question asked, a probability for each option that sums to 1, the chosen option (the most probable), the tier that answered (heuristics, local model, cloud, or none), a short reason, whether the answer is confident (its probability reaches the threshold) and whether it may act without asking.
+
+#### Scenario: Two questions in one call
+- **WHEN** the app asks two questions about the same state
+- **THEN** it gets one answer per question, in the order asked, each with a probability for every option of that question
+
+### Requirement: Tiers are tried from cheapest to most capable
+The Decisor SHALL try heuristics first, then the local model, then the cloud model, and SHALL stop at the first tier whose answer is confident. A tier that is not set up, not reachable, or cannot read reliable probabilities SHALL be skipped. When no tier is confident, the answer SHALL be the most confident one any tier gave, marked as not confident; when no tier answered, the probabilities SHALL be uniform and the tier none.
+
+#### Scenario: A confident heuristic answers alone
+- **WHEN** a heuristic gives an option at or above the question's threshold
+- **THEN** that is the answer, and neither the local nor the cloud model is asked
+
+#### Scenario: Low confidence falls through
+- **WHEN** the heuristic is below the threshold and the local model is confident
+- **THEN** the local model's answer is returned with tier local
+
+#### Scenario: The local model is unavailable
+- **WHEN** no local server is running, or it cannot report token probabilities by token id
+- **THEN** the cloud model answers, and with no cloud model set up the best answer so far is returned as not confident
+
+### Requirement: Local probabilities are read safely from first-token log probabilities
+The local tier SHALL put the question before the state, number the options, prefill the answer, constrain the next token to the option numbers with a grammar, find each number's token id with the server's own tokenizer, read the probabilities by token id rather than by text, and renormalise them over the options. It SHALL refuse a read when the options are not single tokens on that model or when the options hold less than half of the probability at that position.
+
+#### Scenario: Probabilities are renormalised over the options
+- **WHEN** the server reports log probabilities for the option tokens and for other tokens
+- **THEN** only the option tokens count, matched by token id, and they are scaled to sum to 1
+
+#### Scenario: Formatting tokens take most of the probability
+- **WHEN** the option tokens hold less than half of the probability
+- **THEN** the local tier gives no answer and the next tier is tried
+
+### Requirement: The cloud tier asks only the model the user set up
+The cloud tier SHALL be used only when the caller passes a cloud model from a provider the user set up, and that model SHALL be Claude Haiku 5.5, never a larger model. Its reply SHALL be read as a probability per option and renormalised; a reply that cannot be read gives no answer.
+
+#### Scenario: No cloud model
+- **WHEN** the caller passes no cloud model
+- **THEN** no request leaves the computer for the cloud tier
+
+### Requirement: Calibration and automation thresholds come from labelled decisions
+Decisions the user later confirmed or corrected SHALL be usable as labels to fit a temperature per tier and option count and a bias per option, which correct the model tiers' probabilities. An automation threshold per question SHALL be fitted so that, with 90% confidence over the labels, at most 5% of automated answers are wrong; with too few labels the question's own threshold SHALL apply, and when no level passes the test the question SHALL never act without asking.
+
+#### Scenario: An overconfident model is cooled
+- **WHEN** a model reports 99% on answers that are right about 70% of the time
+- **THEN** the fitted temperature is above 1 and the corrected probabilities come close to 70%
+
+#### Scenario: A favoured option is corrected
+- **WHEN** a model favours one option regardless of the input
+- **THEN** the fitted bias lowers that option
+
+### Requirement: Decisions are logged locally, without the state's text
+Every decision SHALL be recorded on this computer with the question, the options, the tier, the probabilities before and after calibration, the choice, the reason and a hash of the state, never the state's text; the file SHALL be sealed when encryption at rest is on. A later confirmation or correction SHALL be stored with its decision. Nothing in the log SHALL be sent anywhere.
+
+#### Scenario: A correction is kept
+- **WHEN** a decision is recorded and the user later corrects it to another option
+- **THEN** reading the log returns the decision with the correction, and the state's text is not in the file
