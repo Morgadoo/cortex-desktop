@@ -104,5 +104,6 @@ pub(crate) fn chat_project_context(
         .state::<ChatState>()
         .part::<crate::chat::turn::state_cache::TurnStateCache>();
     let state = cache.at(&dir);
-    Ok(engine::notebook::project_context(&state, &project, &id, &model).used)
+    let gate = crate::chat::artifact_gate::Gate::for_model(&model);
+    Ok(engine::notebook::project_context(&state, &project, &id, &model, &gate).used)
 }

@@ -29,6 +29,7 @@ fn create(store: &ArtifactStore, title: &str, text: &str) -> Envelope {
             author: Actor::local_user(),
             ai_generated: AiGenerated::None,
             origin: None,
+            classification: cortex_artifacts::Classification::default(),
         })
         .unwrap()
 }
@@ -256,6 +257,7 @@ fn a_multi_file_version_round_trips() {
             author: Actor::local_user(),
             ai_generated: AiGenerated::Generated,
             origin: None,
+            classification: cortex_artifacts::Classification::default(),
         })
         .unwrap();
     assert_eq!(app.assets.as_ref().unwrap().len(), 2);
@@ -496,6 +498,7 @@ fn import(store: &ArtifactStore, title: &str, text: &str, original: &[u8]) -> En
                 author: Actor::local_user(),
                 ai_generated: AiGenerated::None,
                 origin: None,
+                classification: cortex_artifacts::Classification::default(),
             },
             Original {
                 name: "report.docx".into(),

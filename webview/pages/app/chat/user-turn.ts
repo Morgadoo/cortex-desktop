@@ -80,6 +80,16 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
       return '';
     })
     .trim();
+  // Artifacts and chats mentioned by reference (R5.10): a chip with the title, not the markup.
+  rest = rest
+    .replace(/\n*<(artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="([^"]*)")?\s*\/>/g, (_, tag: string, title: string | undefined) => {
+      const chat = tag === 'chat';
+      files.push(
+        h('div', { class: 'bubble-file', title: chat ? 'A chat, read as what it holds allows' : 'An artifact, read as its classification allows' }, icon(chat ? 'chat' : 'grid', 14), h('span', { class: 'no-translate' }, title || 'Untitled'))
+      );
+      return '';
+    })
+    .trim();
   // Files kept in the Uploads library to be searched: chips too, without the note to the model.
   rest = rest
     .replace(/\n*\(Attached and kept in the "Uploads" library: ([^)]*)\. Search it with search_library[^)]*\)/g, (_, list: string) => {

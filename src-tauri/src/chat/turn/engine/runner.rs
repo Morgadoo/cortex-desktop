@@ -114,6 +114,8 @@ pub(super) struct Runner<'a> {
     pub(super) scope: &'a crate::tools::session_scope::SessionScope,
     /// Who the pages this turn reads are recorded for; `None` in a temporary chat.
     pub(super) reads: Option<crate::chat::page_reads::Session>,
+    /// What the turn's model may read from artifacts and other chats (R5.10).
+    pub(super) gate: &'a crate::chat::artifact_gate::Gate,
 }
 
 impl Runner<'_> {

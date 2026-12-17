@@ -33,6 +33,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) checkpointed: bool,
     /// A built-in model keeps its place on the graphics card until the turn ends (R5.5).
     pub(super) gpu: Option<crate::chat::local_models::gpu::Hold>,
+    /// What this turn's model may read from artifacts (R5.10).
+    pub(super) gate: Arc<crate::chat::artifact_gate::Gate>,
 }
 
 impl TurnSteps<'_> {
@@ -52,6 +54,7 @@ impl TurnSteps<'_> {
             request,
             conversation,
             model,
+            fallback,
             redactions,
             compaction_failed,
             system,
@@ -63,6 +66,7 @@ impl TurnSteps<'_> {
             window,
             filter,
             reasoning,
+            gate,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
@@ -88,6 +92,22 @@ impl TurnSteps<'_> {
         }
         let mut carried =
             context::request_messages(&conversation.messages, conversation.summary.as_ref());
+        // Mentioned artifacts are filled in here, for this request only, through the gate.
+        carried = super::mentions::expand(carried, config_dir, gate);
+        if gate.read_confidential() {
+            conversation.confidential = true;
+        }
+        // What the gate left out of this request, said once before the reply.
+        if let Some(left_out) = gate.news() {
+            note(host, id, conversation, left_out);
+        }
+        // After confidential content went to a model here, only a model here takes over.
+        if fallback
+            .as_deref()
+            .is_some_and(|f| !gate.fallback_allowed(f))
+        {
+            *fallback = None;
+        }
         if filter {
             carried = privacy::redact_messages(&carried, redactions);
         }
@@ -315,6 +335,7 @@ impl Steps for TurnSteps<'_> {
             run,
             calls: pending,
             scope,
+            gate,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
@@ -347,6 +368,7 @@ impl Steps for TurnSteps<'_> {
             agent: agent.as_ref(),
             workdir: conversation.workdir.clone(),
             scope,
+            gate,
             // A temporary chat leaves no trace, in the page-read log either.
             reads: (!conversation.temporary).then(|| crate::chat::page_reads::Session {
                 conversation: Some(id.to_string()),
@@ -408,6 +430,10 @@ impl Steps for TurnSteps<'_> {
             results.push(result);
         }
         conversation.messages.push(Message::tool_results(results));
+        // A tool may have read confidential content for a model here: the chat keeps it from now.
+        if gate.read_confidential() {
+            conversation.confidential = true;
+        }
         conversation.updated_at = Utc::now();
         store::save_conversation(config_dir, conversation)?;
 

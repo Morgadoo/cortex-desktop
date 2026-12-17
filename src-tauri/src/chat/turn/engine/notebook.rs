@@ -121,6 +121,21 @@ pub(super) async fn notebook_model(
     profiles::resolve(config_dir, Profile::Fast).await.ok()
 }
 
+/// The model that consolidates the notebook, given the one picked: the notebook is an artifact,
+/// and a confidential one is consolidated only on a model here (R5.10), else by the extract.
+pub(super) async fn notebook_reader(
+    dir: &std::path::Path,
+    project_id: &str,
+    picked: String,
+) -> Option<String> {
+    let store = ArtifactStore::local(dir);
+    let Some(notebook) = stored::find(&store, project_id) else {
+        return Some(picked);
+    };
+    crate::chat::artifact_gate::model_for(dir, Some(picked), notebook.classification, Profile::Fast)
+        .await
+}
+
 /// What the project gives a chat's prompt besides its instructions (its active decisions, the
 /// notebook and the other chats' cards without what was retracted, within one budget), and the
 /// record of it for the chat's "Using:" line. The decisions and the notebook come through the
@@ -130,9 +145,19 @@ pub(crate) fn project_context(
     project: &Project,
     id: &str,
     model: &str,
+    gate: &crate::chat::artifact_gate::Gate,
 ) -> crate::chat::project_notebook::ProjectContext {
-    let notebook = state.project_notebook(&project.id);
-    let decisions = state.project_decisions(&project.id);
+    // Each is an artifact with its own classification (R5.10).
+    let (notebook_class, decisions_class) = state.project_classes(&project.id);
+    let readable = |class: Option<(String, cortex_artifacts::Classification)>| {
+        class.is_none_or(|(title, c)| gate.pass(&title, c, ()).is_some())
+    };
+    let notebook = state
+        .project_notebook(&project.id)
+        .filter(|_| readable(notebook_class));
+    let decisions = state
+        .project_decisions(&project.id)
+        .filter(|_| readable(decisions_class));
     let rows = if project.share_mode == store::ShareMode::Cards {
         let rows = cortex_store::index::project_cards(state.dir(), &project.id, id);
         retracted(state.dir(), &project.id, id, decisions.as_deref()).cards(rows)
@@ -157,7 +182,10 @@ pub(crate) async fn run(
     trigger: Option<&str>,
 ) -> Result<Option<stored::Head>, ChatError> {
     let dir = host.config_dir()?;
-    let choose = |models: Vec<String>| notebook_model(&dir, models);
+    let choose = |models: Vec<String>| async {
+        let picked = notebook_model(&dir, models).await?;
+        notebook_reader(&dir, project_id, picked).await
+    };
     run_with(host, &dir, project_id, mode, trigger, choose).await
 }
 

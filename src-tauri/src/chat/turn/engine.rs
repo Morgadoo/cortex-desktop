@@ -1,7 +1,7 @@
 //! One conversation turn: stream the model's reply, run the tools it calls, and repeat until it
 //! answers, with every step saved and mirrored to the page as [`ChatEvent`]s.
 
-use crate::chat::error::ChatError;
+use crate::chat::{artifact_gate::Gate, error::ChatError};
 use chrono::Utc;
 use futures::StreamExt;
 use log::{debug, info, warn};
@@ -79,18 +79,12 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
-    let request = match auto_route(host.as_ref(), request).await {
-        Ok(r) => r,
-        Err(message) => {
-            host.chat_state().finish(&id);
-            host.emit(ChatEvent::Error {
-                conversation_id: id,
-                message: message.to_string(),
-            });
-            return;
-        }
+    let routed = async {
+        let request = auto_route(host.as_ref(), request).await?;
+        let request = profile_route(host.as_ref(), request).await?;
+        classification_route(host.as_ref(), request).await
     };
-    let request = match profile_route(host.as_ref(), request).await {
+    let request = match routed.await {
         Ok(r) => r,
         Err(message) => {
             host.chat_state().finish(&id);
@@ -323,6 +317,7 @@ async fn traced_turn(
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
     let (mut conversation, named) = prepare_conversation(host, request, &config_dir).await?;
+    let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
 
     // Some "models" are not models: a pipe (a function of the user's), an ACP agent, or a coding
     // agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
@@ -391,6 +386,7 @@ async fn traced_turn(
             &agent,
             &mut offered,
             defer,
+            &gate,
         );
         (scope, offered, defer, system, window)
     });
@@ -433,6 +429,7 @@ async fn traced_turn(
         calls: Vec::new(),
         scope,
         checkpointed: false,
+        gate,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -517,7 +514,7 @@ async fn prepare_conversation(
     }
     conversation.updated_at = Utc::now();
     record_signal(&config_dir, request);
-    if let Some(note) = &request.route_note {
+    for note in &request.route_notes {
         conversation
             .notices
             .push((conversation.messages.len(), note.clone()));
@@ -573,6 +570,7 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
 /// A built-in local model gets a short brief and no tools instead. Returns the prompt and the
 /// window it was fitted to.
+#[allow(clippy::too_many_arguments)] // the turn's parts the prompt is built from
 fn system_prompt(
     state: &TurnState,
     run: &str,
@@ -581,6 +579,7 @@ fn system_prompt(
     agent: &Option<agents::Agent>,
     offered: &mut Vec<ChatTool>,
     defer: bool,
+    gate: &Gate,
 ) -> (String, u64) {
     let config_dir = state.dir();
     let id = request.conversation_id.as_str();
@@ -611,7 +610,7 @@ fn system_prompt(
         .filter(|s| s.enabled)
         .map(|s| s.name.clone())
         .collect();
-    let canvases = state.canvases_for(id);
+    let canvases = canvas::readable(state.canvases_for(id), gate);
     let latest_prompt = store::last_prompt(conversation)
         .and_then(|i| conversation.messages.get(i))
         .map(crate::chat::context::message_text)
@@ -656,7 +655,7 @@ fn system_prompt(
             libraries: &library_list,
             project_context: project
                 .as_ref()
-                .map(|p| notebook::project_context(state, p, id, &request.model)),
+                .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
             query: &latest_prompt,
         },
         offered,
@@ -774,6 +773,7 @@ fn drop_old_screenshots(messages: &mut [Message]) {
 mod cards;
 mod compaction;
 mod handlers;
+pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
 mod prompt;
 mod reflection;
@@ -798,6 +798,8 @@ pub use tool_output::*;
 mod turn_parts;
 use turn_parts::*;
 
+#[cfg(test)]
+mod classification_tests;
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]

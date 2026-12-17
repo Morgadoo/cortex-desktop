@@ -160,8 +160,18 @@ function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
   }
 }
 
-/** A canvas the model created or updated, shown as a document card in the reply. */
+/**
+ * A canvas the model created or updated, shown as a card in the reply. The card names its
+ * artifact (`data-artifact-id`), so "Ask about this" knows where a selection comes from.
+ */
 export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
+  const card = canvasCard(part, live);
+  const id = idOf(part);
+  if (id) card.dataset.artifactId = id;
+  return card;
+}
+
+function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
   reviewIfChanged(part, live);
   const edits = editCount(part.arguments);
   if (edits) return renderEditCard(part, edits);
@@ -200,7 +210,7 @@ export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: bo
     // Edit the newest version, which may hold the user's or a later reply's changes.
     const latest = await api.get(id).catch(() => null);
     const current = latest?.versions[latest.versions.length - 1]?.content ?? content;
-    void openEditor(latest?.title ?? title, current, async (newTitle, newContent) => {
+    void openEditor(id, latest?.title ?? title, current, async (newTitle, newContent) => {
       const saved = await api.save(id, newTitle, newContent);
       title = saved.title;
       content = newContent;
@@ -244,7 +254,7 @@ export function renderCanvasCard(part: Extract<Part, { kind: 'tool' }>, live: bo
   return h('div', { class: 'canvas-step' }, h('div', { class: 'canvas-label' }, writing ? 'Writing a canvas…' : created ? 'Created a canvas' : 'Edited a canvas'), card);
 }
 
-function openEditor(title: string, content: string, onSave: (title: string, content: string) => Promise<void>): Promise<void> {
+function openEditor(id: string, title: string, content: string, onSave: (title: string, content: string) => Promise<void>): Promise<void> {
   return modal((close) => {
     const titleInput = h('input', { class: 'input canvas-title-input', value: title });
     const area = h('textarea', { class: 'input textarea mono canvas-editor' });
@@ -276,7 +286,7 @@ function openEditor(title: string, content: string, onSave: (title: string, cont
       h(
         'div',
         { class: 'dialog-actions canvas-actions' },
-        improveButton(area, renderPreview),
+        improveButton(area, renderPreview, id),
         h('span', { class: 'hint' }, 'Markdown · Ctrl+S saves a new version'),
         h('span', { class: 'spacer' }),
         h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'),
@@ -288,9 +298,10 @@ function openEditor(title: string, content: string, onSave: (title: string, cont
 
 /**
  * Selecting text in the conversation offers "Ask about this", which quotes the selection into
- * the composer. `scope` is the scrolling transcript.
+ * the composer. `scope` is the scrolling transcript. `onAsk` is also told the artifact the
+ * selection is in, when it is in a canvas card, so a confidential one is not quoted (R5.10).
  */
-export function enableAskAboutSelection(scope: HTMLElement, onAsk: (quote: string) => void) {
+export function enableAskAboutSelection(scope: HTMLElement, onAsk: (quote: string, artifactId: string | null) => void) {
   let button: HTMLElement | null = null;
   const hide = () => {
     button?.remove();
@@ -311,7 +322,8 @@ export function enableAskAboutSelection(scope: HTMLElement, onAsk: (quote: strin
       button.style.top = `${Math.max(8, rect.top - 40)}px`;
       button.addEventListener('mousedown', (e) => {
         e.preventDefault();
-        onAsk(text);
+        const from = selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode?.parentElement;
+        onAsk(text, from?.closest<HTMLElement>('[data-artifact-id]')?.dataset.artifactId ?? null);
         selection.removeAllRanges();
         hide();
       });

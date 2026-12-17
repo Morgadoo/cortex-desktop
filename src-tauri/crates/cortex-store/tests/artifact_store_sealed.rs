@@ -61,6 +61,7 @@ fn create(store: &ArtifactStore, text: &str) -> cortex_artifacts::Envelope {
             author: Actor::local_user(),
             ai_generated: AiGenerated::None,
             origin: None,
+            classification: cortex_artifacts::Classification::default(),
         })
         .unwrap()
 }
@@ -139,6 +140,7 @@ fn the_store_is_sealed_by_default_and_whatever_the_switch_says() {
             author: Actor::local_user(),
             ai_generated: AiGenerated::None,
             origin: None,
+            classification: cortex_artifacts::Classification::default(),
         })
         .unwrap_err();
     assert!(err.is_locked(), "{err}");

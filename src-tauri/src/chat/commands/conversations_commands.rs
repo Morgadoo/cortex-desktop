@@ -216,8 +216,19 @@ pub async fn chat_follow_ups(
         rig_core::completion::message::Message::user(follow_up_prompt(&question, &answer)),
     )
     .max_tokens(1_000u64);
+    // A chat that read confidential content suggests nothing through a model elsewhere (R5.10).
+    let Ok((model, gate)) = crate::chat::artifact_gate::for_chat(
+        &dir,
+        &model,
+        &conversation.title,
+        conversation.confidential,
+    )
+    .await
+    else {
+        return Ok(Vec::new());
+    };
     Ok(parse_follow_ups(
-        &engine::ask_text(&dir, &model, request, 30).await?,
+        &crate::chat::connect::ask_text_gated(&dir, &model, request, 30, Some(&gate)).await?,
     ))
 }
 
@@ -243,6 +254,10 @@ pub fn chat_rewrite_message(
 #[tauri::command]
 pub fn chat_conversation_text(app: AppHandle, id: String) -> Result<String, String> {
     let conversation = store::load_conversation(&config_dir(&app)?, &id)?;
+    // Its text would leave by whatever model the other chat uses; it goes by reference (R5.10).
+    if conversation.confidential {
+        return Err(crate::chat::artifact_gate::CHAT_STAYS.into());
+    }
     Ok(crate::chat::store::chat_transcript(&conversation, 60_000))
 }
 

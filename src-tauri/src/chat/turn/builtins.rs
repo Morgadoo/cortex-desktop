@@ -49,8 +49,27 @@ fn text_arg(args: &Value, key: &str) -> String {
         .to_string()
 }
 
-/// Runs the built-in `name`: one function per tool below.
+/// Runs the built-in `name`: one function per tool below. Outside a turn nothing says which
+/// model reads the result, so the gate treats it as a cloud model (R5.10).
 pub async fn run(config_dir: &Path, name: &str, args: &Value) -> Outcome {
+    let gate = crate::chat::artifact_gate::Gate::new(crate::chat::artifact_gate::Reader::Cloud);
+    run_gated(config_dir, name, args, &gate).await
+}
+
+/// [`run`] for a turn whose model `gate` is built for: the tools that return other chats' or
+/// artifacts' text put it through the gate.
+pub(crate) async fn run_gated(
+    config_dir: &Path,
+    name: &str,
+    args: &Value,
+    gate: &crate::chat::artifact_gate::Gate,
+) -> Outcome {
+    match name {
+        SEARCH_CHATS => return search_chats(config_dir, args, gate).await,
+        SEARCH_PROJECT => return search_project(config_dir, args, gate).await,
+        READ_CHAT => return read_chat(config_dir, args, gate).await,
+        _ => {}
+    }
     let str_arg = |key: &str| text_arg(args, key);
     if matches!(name, REMEMBER | FORGET | KNOWLEDGE_WRITE) && !memory::load(config_dir).update {
         return err("The user has turned off saving to knowledge; nothing was changed.");
@@ -64,8 +83,6 @@ pub async fn run(config_dir: &Path, name: &str, args: &Value) -> Outcome {
         KNOWLEDGE_READ => knowledge_read(config_dir, args).await,
         KNOWLEDGE_SEARCH => knowledge_search(config_dir, args).await,
         READ_DOCUMENT => read_document(config_dir, args).await,
-        SEARCH_CHATS => search_chats(config_dir, args).await,
-        SEARCH_PROJECT => search_project(config_dir, args).await,
         PROPOSE_DECISION => propose_decision(config_dir, args),
         MEMORY_SEARCH => memory_search(config_dir, args).await,
         QUERY_TRACES => query_traces(config_dir, args).await,
@@ -74,7 +91,6 @@ pub async fn run(config_dir: &Path, name: &str, args: &Value) -> Outcome {
             usage_stats_of_artifact(config_dir, args).await
         }
         USAGE_STATS | FAILURE_SUMMARY => usage_or_failures(config_dir, args, name).await,
-        READ_CHAT => read_chat(config_dir, args).await,
         SAVE_SKILL => save_skill(config_dir, args).await,
         CALENDAR_EVENTS => calendar_events(config_dir, args).await,
         FIND_CONTACT => find_contact(config_dir, args).await,

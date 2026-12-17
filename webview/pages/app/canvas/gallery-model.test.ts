@@ -49,6 +49,7 @@ function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
     excerpt: '',
     task: null,
     imported: null,
+    classification: 'internal',
     ...over,
   };
 }

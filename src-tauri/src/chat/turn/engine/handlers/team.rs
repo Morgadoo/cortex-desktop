@@ -22,6 +22,7 @@ pub(super) fn on_delegate<'a>(
                     &call.id.to_string(),
                     tasks,
                     subagents::Mode::parse(&arguments),
+                    r.gate.read_confidential(),
                 )
                 .await;
                 tools::Outcome {
@@ -53,6 +54,7 @@ pub(super) fn on_message_agent<'a>(
             &arguments,
             r.scope,
             r.request.approval,
+            r.gate.read_confidential(),
         )
         .await;
     })
@@ -132,6 +134,20 @@ pub(super) fn on_canvas<'a>(
         let name = call.function.name.as_str();
         let text = |k: &str| arguments.get(k).and_then(Value::as_str).map(str::to_string);
         let id = text("id").filter(|i| !i.trim().is_empty());
+        // A model that may not read a canvas may not change it either: an edit's "found 0
+        // times" would let it probe the text, and a sheet's error names its sheets (R5.10).
+        if let Some(envelope) = id.as_deref().and_then(|i| i.parse().ok()).and_then(|i| {
+            crate::chat::artifacts::ArtifactStore::local(r.config_dir)
+                .load(&i)
+                .ok()
+        }) {
+            if !r.gate.admits(envelope.classification) {
+                return tools::Outcome::err(format!(
+                    "\u{201c}{}\u{201d} is confidential and stays on this computer; it cannot be read or changed from this chat's model.",
+                    envelope.title
+                ));
+            }
+        }
         // Targeted edits change part of an existing canvas instead of rewriting it.
         match edits_of(&arguments) {
             Ok(None) => {}
@@ -175,7 +191,29 @@ pub(super) fn on_canvas<'a>(
         } else {
             text("kind")
         };
-        match canvas::write_code(r.config_dir, r.id, id.as_deref(), text("title").as_deref(), &content, "assistant", kind.as_deref(), text("language").as_deref()) {
+        let written = canvas::write_code(
+            r.config_dir,
+            r.id,
+            id.as_deref(),
+            text("title").as_deref(),
+            &content,
+            "assistant",
+            kind.as_deref(),
+            text("language").as_deref(),
+        );
+        // What an app may ask the host for (R5.10): only `model` for now.
+        let written = written.and_then(|c| match arguments.get("capabilities") {
+            Some(Value::Array(asked)) if c.kind == "app" => {
+                let asked: Vec<String> = asked
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
+                crate::chat::canvas::app_model::request(r.config_dir, &c.id, &asked).map(|()| c)
+            }
+            _ => Ok(c),
+        });
+        match written {
             Ok(c) => tools::Outcome::ok(serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() }).to_string()),
             Err(e) => tools::Outcome::err(e),
         }

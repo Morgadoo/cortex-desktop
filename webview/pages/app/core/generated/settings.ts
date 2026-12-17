@@ -35,6 +35,7 @@ export type SettingId =
   | "uploaded-files"
   | "shared-links"
   | "encrypt-data"
+  | "classification-of-new-artifacts"
   | "storage-and-backups"
   | "new-chats-are-temporary"
   | "terminal"
@@ -463,6 +464,23 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "encryption at rest encrypt security privacy keychain disk",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "classification-of-new-artifacts",
+      section: "privacy",
+      level: "advanced",
+      label: "Classification of new artifacts",
+      keywords: "classification confidential internal public restricted artifacts canvas cloud local private model",
+      value: {
+        type: "choice",
+        options: [
+          "public",
+          "internal",
+          "confidential",
+          "restricted"
+        ],
+        default: "internal"
       }
     },
     {

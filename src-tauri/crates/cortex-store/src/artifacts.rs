@@ -26,9 +26,10 @@ mod blobs;
 use std::path::{Path, PathBuf};
 
 use cortex_artifacts::{
-    Actor, AiGenerated, ArtifactType, Asset, Change, ContentHash, ContentPath, Envelope, Export,
-    ExportPath, MediaType, NewArtifact, Origin, OwnerId, Saved, Slug, Source, SourceKind,
-    SourceRef, StoreKind, Timestamp, Tree, Uuid7, Version,
+    Actor, AiGenerated, ArtifactType, Asset, Capabilities, Capability, Change, Classification,
+    ContentHash, ContentPath, Envelope, Export, ExportPath, MediaType, NewArtifact, Origin,
+    OwnerId, Saved, Slug, Source, SourceKind, SourceRef, StoreKind, Timestamp, Tree, Uuid7,
+    Version,
 };
 
 use crate::error::StoreError;
@@ -60,6 +61,8 @@ pub struct Create {
     pub author: Actor,
     pub ai_generated: AiGenerated,
     pub origin: Option<Origin>,
+    /// Which models may read it (R5.10); the person's default for new artifacts.
+    pub classification: Classification,
 }
 
 /// A save of an existing artifact: its files as they are now.
@@ -259,6 +262,7 @@ impl ArtifactStore {
         });
         envelope.assets = assets_of(&envelope.source, &new.files);
         envelope.provenance.origin = new.origin;
+        envelope.classification = new.classification;
         let original = original.map(|o| {
             let hash = ContentHash::of(&o.bytes);
             envelope.provenance.sources = Some(vec![SourceRef {
@@ -326,6 +330,80 @@ impl ArtifactStore {
         }
         settings_file::write_json(&manifest, self.storage(), &envelope)?;
         Ok((envelope, saved))
+    }
+
+    /// Sets which models may read the artifact (R5.10). The manifest changes; the versions do
+    /// not, as with a title.
+    pub fn set_classification(
+        &self,
+        id: &Uuid7,
+        classification: Classification,
+    ) -> Result<Envelope, StoreError> {
+        self.rewrite_manifest(id, |e| e.classification = classification)
+    }
+
+    /// Records what an app asks for (`capabilities.requested`). A grant given for an earlier
+    /// request stays only for what is still requested.
+    pub fn request_capabilities(
+        &self,
+        id: &Uuid7,
+        requested: Vec<Capability>,
+    ) -> Result<Envelope, StoreError> {
+        self.rewrite_manifest(id, |e| {
+            let mut caps = e.capabilities.take().unwrap_or(Capabilities {
+                requested: Vec::new(),
+                granted: Vec::new(),
+                granted_for_version: None,
+            });
+            caps.granted.retain(|g| requested.contains(g));
+            caps.requested = requested;
+            if caps.requested.is_empty() && caps.granted.is_empty() {
+                e.capabilities = None;
+            } else {
+                e.capabilities = Some(caps);
+            }
+        })
+    }
+
+    /// Records the person's approval of `capability` for the app's head version: a new version
+    /// asks again (report 09 §11.2). Only a requested capability can be granted.
+    pub fn grant_capability(
+        &self,
+        id: &Uuid7,
+        capability: Capability,
+    ) -> Result<Envelope, StoreError> {
+        self.rewrite_manifest(id, |e| {
+            let head = e.head;
+            let Some(caps) = e.capabilities.as_mut() else {
+                return;
+            };
+            if !caps.requested.contains(&capability) {
+                return;
+            }
+            if caps.granted_for_version.as_ref() != Some(&head) {
+                caps.granted.clear();
+            }
+            if !caps.granted.contains(&capability) {
+                caps.granted.push(capability);
+            }
+            caps.granted_for_version = Some(head);
+        })
+    }
+
+    /// Reads, changes and writes artifact `id`'s manifest under its writer lock, validated.
+    fn rewrite_manifest(
+        &self,
+        id: &Uuid7,
+        change: impl FnOnce(&mut Envelope),
+    ) -> Result<Envelope, StoreError> {
+        let folder = self.folder(id).ok_or_else(|| not_found(id))?;
+        let manifest = folder.join(MANIFEST);
+        let _one_writer = crate::file_lock::hold(&manifest);
+        let mut envelope = read_manifest(&manifest)?;
+        change(&mut envelope);
+        envelope.validate().map_err(invalid)?;
+        settings_file::write_json(&manifest, self.storage(), &envelope)?;
+        Ok(envelope)
     }
 
     /// Keeps a copy of an export under the artifact's `exports/` and records it in `exports`,

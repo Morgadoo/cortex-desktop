@@ -76,11 +76,18 @@ pub(super) async fn learn_from_turn(host: &dyn Host, id: &str) {
     let Some(reference) = reference else { return };
     let prompt =
         crate::chat::learning::reflect_prompt(&agent.name, &request, &steps, &answer, &existing);
-    let reply = match ask_text(
+    // A chat that read confidential content is reflected on only by a model here (R5.10).
+    let Ok((reference, gate)) =
+        crate::chat::artifact_gate::for_chat(&dir, &reference, &c.title, c.confidential).await
+    else {
+        return;
+    };
+    let reply = match crate::chat::connect::ask_text_gated(
         &dir,
         &reference,
         CompletionRequest::new(Message::user(prompt)),
         60,
+        Some(&gate),
     )
     .await
     {

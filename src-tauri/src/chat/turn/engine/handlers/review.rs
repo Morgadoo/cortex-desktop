@@ -7,7 +7,10 @@ use super::*;
 /// A review by a reviewer that is not the author: the review model when one is set (a different
 /// model), else the chat's model in a fresh request that holds none of this chat. One line back.
 pub(super) async fn independent_review(r: &Runner<'_>, prompt: &str) -> String {
-    let reviewer = match reviewer_reference(r.config_dir, &r.request.model) {
+    // After a confidential read here, a reviewer elsewhere is not handed the draft (R5.10).
+    let reviewer = match reviewer_reference(r.config_dir, &r.request.model)
+        .filter(|reference| r.gate.fallback_allowed(reference))
+    {
         Some(reference) => r.host.connect_model(&reference).await.ok(),
         None => None,
     };

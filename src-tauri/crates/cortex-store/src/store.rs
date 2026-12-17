@@ -155,6 +155,10 @@ pub struct Conversation {
     /// receives from them.
     #[serde(default = "yes")]
     pub share_with_project: bool,
+    /// Whether the chat let confidential artifact content through to a model on this computer
+    /// (R5.10): its history may quote it, so it stays on this computer from then on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confidential: bool,
 }
 
 /// Why Automático chose a reply's profile, as the window names it: a signal in the message, or
@@ -183,6 +187,8 @@ pub enum RouteReason {
     Sensitive,
     /// Privado keeps it on this computer.
     Private,
+    /// It reads a confidential artifact, which stays on this computer (R5.10).
+    Confidential,
 }
 
 /// How Automático chose the model of one reply (R5.8), and the person's correction.
@@ -247,6 +253,7 @@ impl Conversation {
             usage: Default::default(),
             card: None,
             share_with_project: true,
+            confidential: false,
         }
     }
 }
@@ -399,6 +406,9 @@ pub struct ConversationSummary {
     /// Whether the project's other chats may see this one.
     #[serde(default = "yes")]
     pub share_with_project: bool,
+    /// Whether it read confidential content (R5.10): only models on this computer may read it.
+    #[serde(default)]
+    pub confidential: bool,
 }
 
 /// The sidebar rows, from the index (see [`super::index`]), so a long history stays fast.

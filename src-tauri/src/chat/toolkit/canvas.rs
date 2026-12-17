@@ -21,6 +21,7 @@ use crate::chat::artifacts::{ArtifactStore, Create, Save};
 use crate::chat::toolkit::canvas_edits::{self, Edit};
 use crate::support::error::StoreError;
 
+pub(in crate::chat) mod app_model;
 mod frames;
 mod snapshot;
 mod stored;
@@ -60,6 +61,9 @@ pub struct Canvas {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub language: String,
     pub versions: Vec<Version>,
+    /// Which models may read it (R5.10): the artifact's `classification`.
+    #[serde(default)]
+    pub classification: cortex_artifacts::Classification,
 }
 
 impl Canvas {
@@ -590,6 +594,7 @@ pub(in crate::chat) fn write_code(
                     AiGenerated::Generated
                 },
                 origin: Some(origin),
+                classification: crate::chat::privacy::new_artifacts(config_dir),
             })?;
             crate::chat::traces::track(
                 config_dir,
@@ -744,6 +749,16 @@ fn without_data_urls(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// The canvases the model behind `gate` may read (R5.10): a confidential one only on a model
+/// on this computer; the gate names the others in its sentence.
+pub(crate) fn readable(
+    mut canvases: Vec<Canvas>,
+    gate: &crate::chat::artifact_gate::Gate,
+) -> Vec<Canvas> {
+    canvases.retain(|c| gate.pass(&c.title, c.classification, ()).is_some());
+    canvases
 }
 
 /// The system-prompt section listing a conversation's canvases with their current text.

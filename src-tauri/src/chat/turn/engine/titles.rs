@@ -134,7 +134,21 @@ pub(super) async fn name_conversation(
     let prompt = title_prompt(&message, &answer, ui_language.as_deref());
     // Room for models that think before they answer; the title itself is a few words.
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(600u64);
-    if let Ok(text) = ask_text(&config_dir, &reference, request, 20).await {
+    // A chat that read confidential content is named only by a model here (R5.10).
+    let gated = crate::chat::artifact_gate::for_chat(
+        &config_dir,
+        &reference,
+        &conversation.title,
+        conversation.confidential,
+    )
+    .await;
+    let asked = match &gated {
+        Ok((model, gate)) => {
+            crate::chat::connect::ask_text_gated(&config_dir, model, request, 20, Some(gate)).await
+        }
+        Err(e) => Err(ChatError::Invalid(e.to_string())),
+    };
+    if let Ok(text) = asked {
         let text = text.trim().trim_matches(['"', '\'', '*', '#']).trim();
         if !text.is_empty() && text.chars().count() <= 80 {
             title = text.to_string();

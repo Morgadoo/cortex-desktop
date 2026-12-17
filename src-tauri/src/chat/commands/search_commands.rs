@@ -46,15 +46,32 @@ pub async fn chat_answer_from_results(
     query: String,
     cards: Vec<crate::chat::search_all::Card>,
 ) -> Result<String, String> {
+    let dir = config_dir(&app)?;
+    // A chat that read confidential content is answered from only by a model here (R5.10).
+    let model = crate::chat::connect::concrete(&dir, &model).await?;
+    let gate = crate::chat::artifact_gate::Gate::for_model(&model);
+    let chats = crate::chat::index::list(&dir);
+    let cards: Vec<_> = cards
+        .into_iter()
+        .filter(|c| {
+            c.kind != "chat"
+                || chats
+                    .iter()
+                    .find(|s| s.id == c.target)
+                    .is_none_or(|s| gate.chat(&s.title, s.confidential))
+        })
+        .collect();
     if cards.is_empty() {
-        return Err("There is nothing to answer from.".into());
+        return Err(gate
+            .sentence()
+            .unwrap_or_else(|| "There is nothing to answer from.".into()));
     }
     let prompt = crate::chat::search_all::answer_prompt(&query, &cards);
     let request = rig_core::completion::CompletionRequest::new(
         rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(4_000u64);
-    engine::ask_text(&config_dir(&app)?, &model, request, 90)
+    crate::chat::connect::ask_text_gated(&dir, &model, request, 90, Some(&gate))
         .await
         .map_err(String::from)
 }

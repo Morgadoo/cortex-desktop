@@ -348,6 +348,52 @@ pub(crate) async fn chat_artifact_opened(app: AppHandle, id: String) -> Result<(
         .map_err(String::from)
 }
 
+/// Sets which models may read an artifact (R5.10): its menu in the panel or the gallery.
+#[tauri::command]
+pub(crate) async fn chat_set_artifact_classification(
+    app: AppHandle,
+    id: String,
+    classification: cortex_artifacts::Classification,
+) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || {
+        crate::chat::gallery::set_classification(&dir, &id, classification)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
+}
+
+/// A mini app asks for text through the host bridge (R5.10): Rápido only, under the app's
+/// classification, once the person allowed it.
+#[tauri::command]
+pub(crate) async fn chat_app_model(
+    app: AppHandle,
+    id: String,
+    text: String,
+    max_tokens: Option<u64>,
+) -> Result<crate::chat::canvas::app_model::AppAnswer, String> {
+    use crate::chat::canvas::app_model;
+    let dir = config_dir(&app)?;
+    let calls = app.state::<ChatState>().part::<app_model::AppCalls>();
+    app_model::ask(
+        &dir,
+        &app_model::Installed(&dir),
+        &calls,
+        &id,
+        &text,
+        max_tokens,
+    )
+    .await
+    .map_err(String::from)
+}
+
+/// The person allowed a mini app to use a model, for its current version.
+#[tauri::command]
+pub(crate) fn chat_app_grant(app: AppHandle, id: String) -> Result<(), String> {
+    crate::chat::canvas::app_model::grant(&config_dir(&app)?, &id).map_err(String::from)
+}
+
 /// Deletes an artifact with every version, after the person confirmed it in the gallery.
 #[tauri::command]
 pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), String> {

@@ -436,6 +436,19 @@ const SETTINGS: &[SettingDef] = &[
         "encryption at rest encrypt security privacy keychain disk",
         Group,
     ),
+    // R5.10: which models may read a new artifact. Internal (any model) is the envelope's
+    // default; a cautious person makes everything confidential (models on this computer only).
+    setting(
+        "classification-of-new-artifacts",
+        Some(Privacy),
+        Advanced,
+        "Classification of new artifacts",
+        "classification confidential internal public restricted artifacts canvas cloud local private model",
+        Choice {
+            options: &["public", "internal", "confidential", "restricted"],
+            default: Some("internal"),
+        },
+    ),
     setting(
         "storage-and-backups",
         Some(Privacy),
@@ -823,6 +836,30 @@ mod tests {
         })
         .collect();
         assert_eq!(options, names);
+        // R5.10: the classification of new artifacts, by its stored names.
+        use cortex_artifacts::Classification;
+        let privacy = crate::chat::privacy::PrivacySettings::default();
+        let name = |c: Classification| {
+            serde_json::to_value(c)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        let Choice { options, default } = find("classification-of-new-artifacts").value else {
+            panic!("the classification of new artifacts is a choice");
+        };
+        assert_eq!(
+            default.map(str::to_string),
+            Some(name(privacy.default_classification))
+        );
+        let levels = [
+            Classification::Public,
+            Classification::Internal,
+            Classification::Confidential,
+            Classification::Restricted,
+        ];
+        assert_eq!(options, levels.map(name));
     }
 
     /// The canonical vision: Básico has four sections (Perfil, Aparência, Modelo, Privacidade e

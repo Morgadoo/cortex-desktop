@@ -395,6 +395,18 @@ pub enum Classification {
     Restricted,
 }
 
+impl Classification {
+    /// Whether only a model on this computer may read the content (report 09 §6.1 and §6.6):
+    /// `confidential` and `restricted` never go to a cloud model. `restricted` adds limits on
+    /// sharing and export, which belong to organisation policies, not to which model reads it.
+    pub fn stays_here(self) -> bool {
+        matches!(
+            self,
+            Classification::Confidential | Classification::Restricted
+        )
+    }
+}
+
 /// How long to keep an artifact. There is no version cap (decision C3): retention is a policy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

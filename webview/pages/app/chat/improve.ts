@@ -17,8 +17,10 @@ const IMPROVE_PRESETS: [string, string][] = [
 /**
  * "Improve with AI" for a Markdown editor (Open WebUI's AI Enhance): rewrites the selection, or
  * everything when nothing is selected, in place with the chat's model. Undo puts it back.
+ * `artifactId`: the artifact the text comes from, so the backend holds it to the artifact's
+ * classification (R5.10: a confidential one is not sent to a cloud model).
  */
-export function improveButton(area: HTMLTextAreaElement, changed: () => void): HTMLElement {
+export function improveButton(area: HTMLTextAreaElement, changed: () => void, artifactId?: string): HTMLElement {
   let before: string | null = null;
   const undo = h('button', { class: 'btn btn-ghost btn-sm', hidden: true }, 'Undo');
   undo.addEventListener('click', () => {
@@ -44,7 +46,7 @@ export function improveButton(area: HTMLTextAreaElement, changed: () => void): H
     trigger.lastChild!.textContent = 'Improving…';
     try {
       const context = whole ? null : `${area.value.slice(Math.max(0, start - 3000), start)}[…]${area.value.slice(end, end + 3000)}`;
-      const out = await call<string>('chat_improve_text', { model: state.model, text, instruction, context });
+      const out = await call<string>('chat_improve_text', { model: state.model, text, instruction, context, artifactId: artifactId ?? null });
       before = area.value;
       if (whole) area.value = `${lead}${out}${trail}`;
       else area.setRangeText(`${lead}${out}${trail}`, start, end, 'select');

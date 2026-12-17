@@ -1,0 +1,344 @@
+//! The one gate between artifacts and models (R5.10; report 09 §6.1, §6.6): an artifact's
+//! `classification` decides which models may read its content. `public` and `internal` content
+//! may go to any model; `confidential` and `restricted` content only to a model on this
+//! computer.
+//!
+//! A [`Gate`] is built for the model that will read, with the same test of "on this computer"
+//! that R5.8's Privado rule and routing use (`profiles::runs_here`), and every path that turns
+//! artifact content into model input puts it through [`Gate::pass`] (or [`Gate::chat`] for a
+//! chat that already read confidential content). The paths say what they have; only this module
+//! decides. What it keeps back is named in one sentence, and what it lets through to a model here
+//! is remembered, so the turn can mark its chat confidential.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use cortex_artifacts::Classification;
+
+/// Who reads the content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reader {
+    /// A model on this computer: the built-in runtime or a local server.
+    Here,
+    /// Anything else, including a reference not yet resolved to a model.
+    Cloud,
+}
+
+/// The gate for one reader. Shared by everything one turn (or one call) sends.
+#[derive(Debug)]
+pub(crate) struct Gate {
+    reader: Reader,
+    withheld: Mutex<Vec<String>>,
+    /// How many of `withheld` [`Self::news`] already said.
+    said: Mutex<usize>,
+    read_confidential: AtomicBool,
+}
+
+impl Gate {
+    pub(crate) fn new(reader: Reader) -> Self {
+        Gate {
+            reader,
+            withheld: Mutex::new(Vec::new()),
+            said: Mutex::new(0),
+            read_confidential: AtomicBool::new(false),
+        }
+    }
+
+    /// The gate for the model `reference` (`vendor/model`). A profile or Automático that is not
+    /// resolved yet counts as the cloud: it may become one.
+    pub(crate) fn for_model(reference: &str) -> Self {
+        Gate::new(reader_of(reference))
+    }
+
+    /// The gate for a turn on `reference` in `chat`. A chat that already read
+    /// confidential content goes to no model elsewhere, whatever answers in its place: refused.
+    pub(crate) fn for_turn(
+        reference: &str,
+        chat: &crate::chat::store::Conversation,
+    ) -> Result<Self, crate::chat::error::ChatError> {
+        let gate = Gate::for_model(reference);
+        if !gate.chat(&chat.title, chat.confidential) {
+            return Err(crate::chat::error::ChatError::Invalid(STOPPED.into()));
+        }
+        Ok(gate)
+    }
+
+    /// Whether content of `classification` may reach this reader (the table of design D1).
+    pub(crate) fn admits(&self, classification: Classification) -> bool {
+        self.reader == Reader::Here || !classification.stays_here()
+    }
+
+    /// `content` of the artifact titled `title` when this reader may read it, else `None`, with
+    /// the title kept for [`Self::sentence`].
+    pub(crate) fn pass<T>(
+        &self,
+        title: &str,
+        classification: Classification,
+        content: T,
+    ) -> Option<T> {
+        if !self.admits(classification) {
+            self.withhold(title);
+            return None;
+        }
+        if classification.stays_here() {
+            self.read_confidential.store(true, Ordering::Relaxed);
+        }
+        Some(content)
+    }
+
+    /// Whether a chat may be read: one marked confidential (it already read confidential content
+    /// on a model here) only by a model here.
+    pub(crate) fn chat(&self, title: &str, confidential: bool) -> bool {
+        let class = if confidential {
+            Classification::Confidential
+        } else {
+            Classification::Internal
+        };
+        self.pass(title, class, ()).is_some()
+    }
+
+    fn withhold(&self, title: &str) {
+        let mut withheld = self.withheld.lock().unwrap_or_else(|e| e.into_inner());
+        let title = if title.trim().is_empty() {
+            "Untitled".to_string()
+        } else {
+            title.trim().to_string()
+        };
+        if !withheld.contains(&title) {
+            withheld.push(title);
+        }
+    }
+
+    /// Whether confidential content went through to this (local) reader.
+    pub(crate) fn read_confidential(&self) -> bool {
+        self.read_confidential.load(Ordering::Relaxed)
+    }
+
+    /// What was kept back, by title.
+    pub(crate) fn withheld(&self) -> Vec<String> {
+        self.withheld
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// The one sentence saying what was left out, or `None` when nothing was.
+    pub(crate) fn sentence(&self) -> Option<String> {
+        left_out(&self.withheld())
+    }
+
+    /// The sentence for what was kept back since the last call, so a turn says it once.
+    pub(crate) fn news(&self) -> Option<String> {
+        let withheld = self.withheld();
+        let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
+        let new = withheld.get(*said..).unwrap_or_default();
+        *said = withheld.len();
+        left_out(new)
+    }
+
+    /// Whether a fallback model may take over this reader's request: after confidential content
+    /// went to a model here, only another model here.
+    pub(crate) fn fallback_allowed(&self, reference: &str) -> bool {
+        !self.read_confidential() || reader_of(reference) == Reader::Here
+    }
+}
+
+/// Whether text a chat's model wrote may be handed on to the model `reference` in a new chat:
+/// after the chat read confidential content (`stay_here`), only to a model here, and the new chat
+/// is confidential too (the answer). Refused otherwise.
+pub(crate) fn carries(
+    reference: &str,
+    stay_here: bool,
+) -> Result<bool, crate::chat::error::ChatError> {
+    if stay_here && reader_of(reference) != Reader::Here {
+        return Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()));
+    }
+    Ok(stay_here)
+}
+
+/// The model that may read content of `class` for an errand outside a turn: `reference` when
+/// the gate lets it, else the model on this computer nearest to `profile`, searched over R5.8's
+/// rungs; `None` when there is none, and then nothing is sent.
+pub(crate) async fn model_for(
+    config_dir: &std::path::Path,
+    reference: Option<String>,
+    class: Classification,
+    profile: crate::chat::profiles::Profile,
+) -> Option<String> {
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    model_on(&rungs, reference, class, profile).await
+}
+
+/// [`model_for`] over the given rungs (the app's, or a test's).
+pub(crate) async fn model_on(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    reference: Option<String>,
+    class: Classification,
+    profile: crate::chat::profiles::Profile,
+) -> Option<String> {
+    if let Some(r) = reference.filter(|r| Gate::for_model(r).admits(class)) {
+        return Some(r);
+    }
+    crate::chat::decisor::routing::stay_here(rungs, profile)
+        .await
+        .map(|(_, model)| model)
+}
+
+/// The model and its gate for an errand on the text of artifact `artifact_id` ("Improve with
+/// AI"), asked for on `reference`: that model when it may read the artifact, else the nearest
+/// model here; an error with the one sentence when there is none.
+pub(crate) async fn for_errand(
+    config_dir: &std::path::Path,
+    reference: &str,
+    artifact_id: Option<String>,
+) -> Result<(String, Gate), crate::chat::error::ChatError> {
+    let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
+    let Some(envelope) = artifact_id.and_then(|id| id.parse().ok()).and_then(|id| {
+        cortex_store::artifacts::ArtifactStore::local(config_dir)
+            .load(&id)
+            .ok()
+    }) else {
+        return Ok((concrete.clone(), Gate::for_model(&concrete)));
+    };
+    let class = envelope.classification;
+    let model = model_for(
+        config_dir,
+        Some(concrete),
+        class,
+        crate::chat::profiles::Profile::Fast,
+    )
+    .await;
+    let gate = Gate::for_model(model.as_deref().unwrap_or_default());
+    match (gate.pass(&envelope.title, class, ()), model) {
+        (Some(()), Some(model)) => Ok((model, gate)),
+        _ => Err(crate::chat::error::ChatError::Invalid(
+            gate.sentence()
+                .unwrap_or_else(|| crate::chat::profiles::NO_LOCAL.into()),
+        )),
+    }
+}
+
+/// The model and gate for an errand on a chat's text (its title, follow-ups, a translation, a
+/// reflection) asked for on `reference`: refused when the chat read confidential content and
+/// the model is not on this computer. The gate then keeps a cloud backup model out too.
+pub(crate) async fn for_chat(
+    config_dir: &std::path::Path,
+    reference: &str,
+    title: &str,
+    confidential: bool,
+) -> Result<(String, Gate), crate::chat::error::ChatError> {
+    let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
+    let gate = Gate::for_model(&concrete);
+    if gate.chat(title, confidential) {
+        Ok((concrete, gate))
+    } else {
+        Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()))
+    }
+}
+
+/// Where `reference` runs.
+pub(crate) fn reader_of(reference: &str) -> Reader {
+    if crate::chat::profiles::runs_here(reference) {
+        Reader::Here
+    } else {
+        Reader::Cloud
+    }
+}
+
+/// The sentence for what a cloud model was not given. The titles are joined, quoted, in one
+/// sentence; the window translates it by its pattern (`chat/notices.ts`).
+pub(crate) fn left_out(titles: &[String]) -> Option<String> {
+    match titles {
+        [] => None,
+        [one] => Some(format!(
+            "Left out: \u{201c}{one}\u{201d} is confidential and stays on this computer, and there is no model here to read it."
+        )),
+        many => Some(format!(
+            "Left out: {} are confidential and stay on this computer, and there is no model here to read them.",
+            many.iter()
+                .map(|t| format!("\u{201c}{t}\u{201d}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// Said to the model when, after a confidential read, it tries to save something other chats
+/// read or to search the web.
+pub(crate) const KEPT_IN: &str = "This chat read a confidential artifact: nothing from it is saved where other chats read it, and nothing is sent to a web search. Answer from what you have.";
+
+/// Said when an errand would send a confidential chat's text to a model elsewhere.
+pub(crate) const CHAT_STAYS: &str = "Not sent: this chat read a confidential artifact, which stays on this computer, and that model is not on this computer.";
+
+/// Said when a chat whose history holds confidential content would go to a cloud model and
+/// there is no model here.
+pub(crate) const STOPPED: &str = "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_table() {
+        let here = Gate::new(Reader::Here);
+        let cloud = Gate::new(Reader::Cloud);
+        for c in [Classification::Public, Classification::Internal] {
+            assert!(here.admits(c) && cloud.admits(c), "{c:?}");
+        }
+        for c in [Classification::Confidential, Classification::Restricted] {
+            assert!(here.admits(c), "{c:?} here");
+            assert!(!cloud.admits(c), "{c:?} in the cloud");
+        }
+    }
+
+    #[test]
+    fn pass_keeps_back_and_names_what_it_kept() {
+        let cloud = Gate::new(Reader::Cloud);
+        assert_eq!(cloud.pass("Plan", Classification::Internal, 1), Some(1));
+        assert_eq!(
+            cloud.pass("Salaries", Classification::Confidential, 2),
+            None
+        );
+        assert_eq!(cloud.pass("Salaries", Classification::Restricted, 3), None);
+        assert_eq!(cloud.withheld(), ["Salaries"]);
+        assert!(cloud
+            .sentence()
+            .unwrap()
+            .contains("\u{201c}Salaries\u{201d}"));
+        assert!(!cloud.read_confidential());
+    }
+
+    #[test]
+    fn a_local_reader_reads_and_is_remembered() {
+        let here = Gate::new(Reader::Here);
+        assert_eq!(
+            here.pass("Salaries", Classification::Confidential, 2),
+            Some(2)
+        );
+        assert!(here.read_confidential());
+        assert!(here.sentence().is_none());
+        assert!(!here.fallback_allowed("anthropic/claude-haiku-5-5"));
+        assert!(here.fallback_allowed("local/qwen3.5-0.8b"));
+    }
+
+    #[test]
+    fn a_confidential_chat_is_read_only_here() {
+        assert!(!Gate::new(Reader::Cloud).chat("Budget chat", true));
+        assert!(Gate::new(Reader::Cloud).chat("Other chat", false));
+        assert!(Gate::new(Reader::Here).chat("Budget chat", true));
+    }
+
+    #[test]
+    fn unresolved_references_count_as_the_cloud() {
+        assert_eq!(reader_of("profile/fast"), Reader::Cloud);
+        assert_eq!(reader_of("auto/router"), Reader::Cloud);
+        assert_eq!(reader_of("anthropic/claude-haiku-5-5"), Reader::Cloud);
+        assert_eq!(reader_of("local/qwen3.5-0.8b"), Reader::Here);
+    }
+
+    #[test]
+    fn several_titles_make_one_sentence() {
+        let s = left_out(&["A".into(), "B".into()]).unwrap();
+        assert_eq!(s.matches('.').count(), 1, "{s}");
+    }
+}

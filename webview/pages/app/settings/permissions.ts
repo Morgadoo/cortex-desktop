@@ -9,7 +9,8 @@ import { customToolsCard, functionsCard, hooksCard } from './tools';
 import { row } from './row';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
-import type { TaskSettings } from '../core/generated/ipc';
+import type { Classification, TaskSettings } from '../core/generated/ipc';
+import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
 /**
@@ -221,9 +222,29 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
   );
 }
 
+/** `chat/privacy.json`: the privacy filter and the classification of new artifacts (R5.10). */
+interface PrivacySettings {
+  enabled: boolean;
+  defaultClassification: Classification;
+}
+
+/**
+ * Saves one privacy setting. The command takes the whole object and fills what is missing with
+ * defaults, so the current settings are read first and the change merged into them.
+ */
+async function savePrivacy(change: Partial<PrivacySettings>): Promise<boolean> {
+  try {
+    const now = await invoke<PrivacySettings>('chat_get_privacy');
+    await call('chat_set_privacy', { settings: { ...now, ...change } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function privacyCard(): HTMLElement {
-  const toggle = switchInput(false, (v) => void invoke('chat_set_privacy', { settings: { enabled: v } }).then(() => toast(v ? 'Privacy filter on.' : 'Privacy filter off.')));
-  void invoke<{ enabled: boolean }>('chat_get_privacy').then((s) => (toggle.checked = s.enabled));
+  const toggle = switchInput(false, (v) => void savePrivacy({ enabled: v }).then((done) => done && toast(v ? 'Privacy filter on.' : 'Privacy filter off.')));
+  void invoke<PrivacySettings>('chat_get_privacy').then((s) => (toggle.checked = s.enabled));
   return card(
     h('h3', {}, 'Privacy filter'),
     row(
@@ -232,6 +253,23 @@ export function privacyCard(): HTMLElement {
       toggle
     )
   );
+}
+
+/** The classification a new artifact gets (R5.10, advanced): Internal unless the person chose otherwise. */
+async function newArtifactsClassificationRow(): Promise<HTMLElement> {
+  const saved = await invoke<PrivacySettings>('chat_get_privacy');
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'Classification of new artifacts' },
+    CLASSIFICATIONS.map((c) => h('option', { value: c }, CLASSIFICATION_LABEL[c]))
+  );
+  select.value = saved.defaultClassification;
+  select.addEventListener('change', () => {
+    const c = CLASSIFICATIONS.find((x) => x === select.value);
+    if (!c) return;
+    void savePrivacy({ defaultClassification: c }).then((done) => done && toast('Saved.'));
+  });
+  return row('Classification of new artifacts', 'Confidential and Restricted artifacts stay on this computer: only a model here reads them. You can change an artifact’s classification from its menu.', select);
 }
 
 /** The app settings the Files and Terminal cards edit, loaded once per drawing. */
@@ -377,6 +415,7 @@ async function codeTasksRow(): Promise<HTMLElement> {
 export const permissionCards = {
   files: filesCard,
   'privacy-filter': privacyCard,
+  'classification-of-new-artifacts': newArtifactsClassificationRow,
   terminal: terminalCard,
   'code-tasks-at-once': codeTasksRow,
   'always-ask-to-send': alwaysAskToSendRow,

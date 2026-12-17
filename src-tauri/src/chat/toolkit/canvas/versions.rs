@@ -101,6 +101,7 @@ pub(in crate::chat) fn create_image(
         author: actor("assistant"),
         ai_generated: AiGenerated::Generated,
         origin: Some(origin),
+        classification: crate::chat::privacy::new_artifacts(config_dir),
     })?;
     crate::chat::traces::track(config_dir, "image", &envelope.id.to_string());
     crate::chat::project_folder::copy_artifact(config_dir, &envelope);
@@ -186,6 +187,7 @@ pub(in crate::chat) fn create_by_person(
         author: actor("user"),
         ai_generated: AiGenerated::None,
         origin,
+        classification: crate::chat::privacy::new_artifacts(config_dir),
     };
     let store = ArtifactStore::local(config_dir);
     let envelope = match original {

@@ -52,7 +52,7 @@ Folders sit in layers. A module may use its own layer and the layers below it, n
 |---|---|---|
 | 0 | `base/` | What every layer shares: the events a turn streams to the window, the built-in tools' names, asking the user to approve a call |
 | 0 | `storage/` | Conversations and their index, backups, versions, sync, encryption at rest, the vault and keychain, traces, uploads, imports |
-| 1 | `models/` | Providers and their catalogues, connecting to a model, routing (Automático through the Decisor, `decisor/routing.rs`, with the rule that keeps personal data off cloud models in a private or local setup), the built-in runtime, coding-agent back ends, the privacy filter, the arena |
+| 1 | `models/` | Providers and their catalogues, connecting to a model, routing (Automático through the Decisor, `decisor/routing.rs`, with the rule that keeps personal data off cloud models in a private or local setup), the artifact gate (`artifact_gate.rs`: an artifact's classification decides which models read it, asked by every path from an artifact to a model), the built-in runtime, coding-agent back ends, the privacy filter, the arena |
 | 1 | `grounding/` | Memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, calendars |
 | 1 | `toolkit/` | The code sandbox and workbench, written and custom tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs |
 | 1 | `multimedia/` | Images, speech, video, animation, recording |

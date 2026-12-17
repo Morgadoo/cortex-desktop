@@ -14,7 +14,7 @@ use crate::chat::host::testing::TestHost;
 const MODEL: &str = "mock/main";
 const BACKUP: &str = "mock/backup";
 
-fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
+pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
     TurnRequest {
         conversation_id: "chat-1".into(),
         text: text.into(),
@@ -30,7 +30,7 @@ fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         workdir: None,
         folders: Vec::new(),
         connectors: None,
-        route_note: None,
+        route_notes: Vec::new(),
         route: None,
         tools_off: Vec::new(),
         max_steps: None,
@@ -44,15 +44,15 @@ fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
     }
 }
 
-fn end() -> MockStreamEvent {
+pub(super) fn end() -> MockStreamEvent {
     MockStreamEvent::FinalResponse(mock_final(Usage::default()))
 }
 
-fn says(text: &str) -> Vec<MockStreamEvent> {
+pub(super) fn says(text: &str) -> Vec<MockStreamEvent> {
     vec![MockStreamEvent::text(text), end()]
 }
 
-fn calls(name: &str, arguments: serde_json::Value) -> Vec<MockStreamEvent> {
+pub(super) fn calls(name: &str, arguments: serde_json::Value) -> Vec<MockStreamEvent> {
     vec![MockStreamEvent::tool_call("call-1", name, arguments), end()]
 }
 
@@ -64,7 +64,7 @@ fn host_with(turns: Vec<Vec<MockStreamEvent>>) -> (Arc<TestHost>, MockCompletion
     (host, model)
 }
 
-async fn run(host: &Arc<TestHost>, request: &TurnRequest) -> Result<bool, String> {
+pub(super) async fn run(host: &Arc<TestHost>, request: &TurnRequest) -> Result<bool, String> {
     let cancel = host
         .state
         .begin(&request.conversation_id)

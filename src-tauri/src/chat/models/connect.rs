@@ -12,14 +12,7 @@ pub async fn connect_model(
     config_dir: &std::path::Path,
     reference: &str,
 ) -> Result<DynModel<Completion>, ChatError> {
-    // The app's own errands on Automático use its fast pin, else Rápido.
-    let routed = if reference == crate::chat::router::AUTO {
-        crate::chat::router::errand_model(&providers::load(config_dir))
-    } else {
-        reference.to_string()
-    };
-    // A profile (Rápido, Equilibrado, Inteligente) stands for the model it maps to now.
-    let resolved = crate::chat::profiles::resolve_reference(config_dir, &routed).await?;
+    let resolved = concrete(config_dir, reference).await?;
     let reference = resolved.as_str();
     if reference.starts_with("local/") {
         return crate::chat::local_models::connect(reference).await;
@@ -37,6 +30,20 @@ pub async fn connect_model(
     providers::connect(reference, &settings, key)
 }
 
+/// The model `reference` stands for now, as `connect_model` connects to it: the app's own errands
+/// on Automático use its fast pin, else Rápido; a profile stands for the model it maps to.
+pub(crate) async fn concrete(
+    config_dir: &std::path::Path,
+    reference: &str,
+) -> Result<String, ChatError> {
+    let routed = if reference == crate::chat::router::AUTO {
+        crate::chat::router::errand_model(&providers::load(config_dir))
+    } else {
+        reference.to_string()
+    };
+    crate::chat::profiles::resolve_reference(config_dir, &routed).await
+}
+
 /// One request for a text, for the app's own errands (titles, follow-ups, translations,
 /// rewrites): when the model fails or does not answer in time, the backup model set under
 /// Providers is tried once, as chats do. The error is the first model's, in plain words.
@@ -45,6 +52,18 @@ pub async fn ask_text(
     reference: &str,
     request: CompletionRequest,
     secs: u64,
+) -> Result<String, ChatError> {
+    ask_text_gated(config_dir, reference, request, secs, None).await
+}
+
+/// [`ask_text`] for a request that carries artifact content: the backup model is tried only
+/// when `gate` lets it read what the request holds (R5.10).
+pub(crate) async fn ask_text_gated(
+    config_dir: &std::path::Path,
+    reference: &str,
+    request: CompletionRequest,
+    secs: u64,
+    gate: Option<&crate::chat::artifact_gate::Gate>,
 ) -> Result<String, ChatError> {
     let attempt = |reference: String, request: CompletionRequest| async move {
         let model = connect_model(config_dir, &reference).await?;
@@ -79,6 +98,7 @@ pub async fn ask_text(
     match providers::load(config_dir)
         .backup_model
         .filter(|b| b != reference)
+        .filter(|b| gate.is_none_or(|g| g.fallback_allowed(b)))
     {
         Some(backup) => {
             log::warn!("{reference} failed ({first}); trying the backup model {backup}");

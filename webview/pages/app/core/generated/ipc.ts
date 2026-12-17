@@ -444,7 +444,11 @@ bookmarks: Array<[number, string]>,
 /**
  * Whether the project's other chats may see this one.
  */
-shareWithProject: boolean, };
+shareWithProject: boolean, 
+/**
+ * Whether it read confidential content (R5.10): only models on this computer may read it.
+ */
+confidential: boolean, };
 
 /**
  * What a copy did.
@@ -674,7 +678,11 @@ task: TaskOrigin | null,
 /**
  * The name of the file it was imported from (R4.7), when it was imported.
  */
-imported: string | null, };
+imported: string | null, 
+/**
+ * Which models may read it (R5.10).
+ */
+classification: Classification, };
 
 /**
  * One graphics card as detected. `None` is "não detetado".
@@ -1333,7 +1341,7 @@ corrected?: string, };
  * Why Automático chose a reply's profile, as the window names it: a signal in the message, or
  * what the chosen profile is for when a decision model chose it.
  */
-export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private";
+export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment" | "image" | "long" | "questions" | "analysis" | "escalated" | "sensitive" | "private" | "confidential";
 
 /**
  * How a task's run ended.

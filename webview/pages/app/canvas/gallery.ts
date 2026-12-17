@@ -21,6 +21,7 @@
 import { logInfo } from '../../../shared/logger';
 import { call, invoke, reportError } from '../core/call';
 import { interfaceLanguage, translate } from '../core/i18n';
+import type { Classification } from '../core/generated/ipc';
 import { artifactProject } from '../core/library';
 import { perfOn } from '../core/perf';
 import { showAdvanced } from '../core/prefs';
@@ -53,6 +54,7 @@ import { Previews } from './gallery-previews';
 import { copyToRepository } from '../chat/deliverables';
 import { openChanges } from '../chat/changes';
 import { closePanel, openPanelId, setPanelHost } from './side-panel';
+import { classificationBadge, classificationItems, setClassification } from './classification';
 import { importOffice, pickOfficeFile } from './office-import';
 import { fromTemplate, TEMPLATES, type TemplateId } from './templates';
 
@@ -375,6 +377,7 @@ export class GalleryPage {
       ),
       h('button', { type: 'button', class: 'gallery-title no-translate', title: item.title || 'Untitled', on: { click: open } }, h('strong', {}, item.title || 'Untitled')),
       h('small', { class: 'muted gallery-time' }, this.time(item)),
+      classificationBadge(item.classification),
       desc
     );
     this.previews.add(card, frame, item);
@@ -395,7 +398,14 @@ export class GalleryPage {
         'div',
         { class: 'gallery-meta' },
         h('button', { type: 'button', class: 'gallery-title no-translate', title: item.title || 'Untitled', on: { click: open } }, h('strong', {}, item.title || 'Untitled')),
-        h('small', { class: 'muted gallery-line' }, h('span', { class: 'gallery-type' }, icon(def.icon, 12), def.label), source ? h('span', { class: 'gallery-source' }, source) : null, h('span', { class: 'gallery-time' }, this.time(item)))
+        h(
+          'small',
+          { class: 'muted gallery-line' },
+          h('span', { class: 'gallery-type' }, icon(def.icon, 12), def.label),
+          source ? h('span', { class: 'gallery-source' }, source) : null,
+          h('span', { class: 'gallery-time' }, this.time(item)),
+          classificationBadge(item.classification)
+        )
       ),
       this.actions(item, 'gallery-row-actions')
     );
@@ -436,6 +446,13 @@ export class GalleryPage {
         { class: 'menu' },
         chat ? entry('chat', 'Open its chat', () => navigate({ kind: 'chat', id: chat.id })) : null,
         item.task?.copyable ? entry('download', 'Copy to repository', () => void this.copy(item)) : null,
+        h('div', { class: 'menu-sep' }),
+        classificationItems(
+          item.classification,
+          () => close(),
+          (c) => void this.classify(item, c)
+        ),
+        h('div', { class: 'menu-sep' }),
         entry('trash', 'Delete', () => void this.remove(item), true)
       ),
       'below',
@@ -448,6 +465,15 @@ export class GalleryPage {
     const path = await copyToRepository(item);
     const task = item.task;
     if (path && task?.chatId && task.worktree) openChanges(task.chatId, task.repoName ?? task.worktree, undefined, path);
+  }
+
+  /** Sets the classification, then draws the gallery again with the card's badge. */
+  private async classify(item: GalleryItem, c: Classification) {
+    if (!(await setClassification(item.id, c))) return;
+    item.classification = c;
+    this.render();
+    // The panel beside the gallery shows this artifact: it opens again with the new badge.
+    if (openPanelId() === item.id) void openArtifact(item.id);
   }
 
   /** Deletes after the person confirms; the chat it came from stays. */

@@ -32,8 +32,8 @@ pub use storage::{
 use storage::{backup, index};
 pub mod models;
 pub use models::{
-    acp, agent_cli, agent_process, arena, batched_qwen2, connect, decisor, key_check, local_models,
-    privacy, profiles, providers, router,
+    acp, agent_cli, agent_process, arena, artifact_gate, batched_qwen2, connect, decisor,
+    key_check, local_models, privacy, profiles, providers, router,
 };
 pub mod grounding;
 pub use grounding::{

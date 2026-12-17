@@ -22,6 +22,7 @@ export const REASON: Record<RouteReason, string> = {
   escalated: 'needed a stronger model',
   sensitive: 'personal data stays on this computer',
   private: 'Private keeps it on this computer',
+  confidential: 'A confidential artifact stays on this computer',
 };
 
 /**
@@ -31,7 +32,23 @@ export const REASON: Record<RouteReason, string> = {
 export const STAY_HERE_ERRORS = [
   'Not sent: this message has personal data and Private keeps it on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.',
   'Not sent: this message has personal data, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.',
+  // R5.10: a chat whose history holds a confidential artifact (`artifact_gate::STOPPED`).
+  'Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.',
 ];
+
+/**
+ * The notice before a reply when a cloud model answered without the confidential artifacts the
+ * turn would have read (R5.10, `artifact_gate::left_out`): one sentence for one artifact, one for
+ * several (`{0}` is the quoted titles, joined). Listed so the notice is translated by its pattern.
+ */
+export const LEFT_OUT_NOTICES = ['Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.', 'Left out: {0} are confidential and stay on this computer, and there is no model here to read them.'];
+
+/**
+ * The notes before a reply that say how it got here (`TurnRequest::route_notes`): who sent it,
+ * which agent took the chat. Each is its own notice, never joined, so each is translated by its
+ * pattern.
+ */
+export const ROUTE_NOTICES = ['Sent from {0}', 'Cortex handed this chat to {0}.'];
 
 function profileOf(id: string): Profile | null {
   return (PROFILES as readonly string[]).includes(id) ? (id as Profile) : null;
