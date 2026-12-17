@@ -201,7 +201,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.15 `agent-provider-profile` | Fornecedor por agente: ambiente limpo, só as chaves do cofre que a pessoa der a esse agente, `llama-server` local quando o agente o aceita | `agent_process.rs`, `acp.rs` | pedido do dono 17/12 | R3.13 | M | Teste: o agente não vê variáveis da app nem outras chaves | `[ ]` |
 | R3.16 `default-agent-name` | Nome do agente nativo e agente por defeito por repositório (o nome "Cortex Code" é da Snowflake no registo ACP: a decidir com o dono) | `webview/pages/app/chat/task-agent.ts` | pedido do dono 17/12 | R3.13 | S | Captura do "Executado por" | `[!]` |
 
-**Soma:** 3 S + 8 M + 1 L = 33–56 dias (6,6–11,2 semanas) contra 4–5. Os pacotes R3.13–R3.16 (agentes externos por ACP, pedido do dono a 17/12) somam 1 S + 2 M + 1 L, mais 12–21 dias. As "N variantes" de `R3.10` usam `models/arena.rs`, que a decisão A3 apaga: a decidir na proposta. O `bash` em contentor (C1) está em `R6.9`; até lá, a tarefa fica limitada pelas raízes de `R1.4`.
+**Soma:** 3 S + 8 M + 1 L = 33–56 dias (6,6–11,2 semanas) contra 4–5. Os pacotes R3.13–R3.16 (agentes externos por ACP, pedido do dono a 17/12) somam 1 S + 2 M + 1 L, mais 12–21 dias. As "N variantes" de `R3.10` não usam `models/arena.rs` (que a decisão A3 apaga, R8.2): são N tarefas de código em paralelo, que o quadro de Código já permite. O `bash` em contentor (C1) está em `R6.9`; até lá, a tarefa fica limitada pelas raízes de `R1.4`.
 
 ---
 
@@ -347,7 +347,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
 |---|---|---|---|---|---|---|---|
 | R8.1 `remove-visual-extras` | Apagar orbe e fundo WebGL, emoji Fluent, `PlaceholderPage` e os interruptores redundantes | `webview/pages/app/theme/orbgl.ts`, `backdropgl.ts`, `src-tauri/src/chat/ui/`, `pages/connectors.ts` | 02 §4.3, §5.3; A3 | — | S | Testes verdes; capturas sem regressão | `[x]` |
-| R8.2 `remove-markets-arena` | Apagar mercado de agentes, catálogo de competências, importação de plugins, arena, widget web e Hex | `webview/pages/app/pages/agent-market.ts`, `src-tauri/src/chat/models/arena.rs`, `multimedia/hex.rs`, `integrations/api_server/` | 02 §4.3; A3 | R3.10 decidido | M | Testes verdes; nenhuma entrada órfã | `[ ]` |
+| R8.2 `remove-markets-arena` | Apagar mercado de agentes, catálogo de competências, importação de plugins, arena, widget web e Hex | `webview/pages/app/pages/agent-market.ts`, `src-tauri/src/chat/models/arena.rs`, `multimedia/hex.rs`, `integrations/api_server/` | 02 §4.3; A3 | R3.10 decidido | M | Testes verdes; nenhuma entrada órfã | `[~]` |
 | R8.3 `merge-functions-into-hooks` | Functions juntam-se a Hooks; ferramentas próprias juntam-se a script tools ou MCP | `src-tauri/src/chat/toolkit/custom_tools.rs`, `turn/` | 02 §4.3 | — | S | Um hook faz o que uma Function fazia (teste) | `[x]` |
 | R8.4 `lumo-leftovers` | `proton_mail` passa a `email`; sai o alias `proton-lumo://` e as restantes menções | `src-tauri/src/chat/integrations/links.rs`, `src-tauri/src/tools/connectors/` | 02 §5.1 n.º 4, §5.3; 00 §11 n.º 10 | — | S | `grep -ri lumo` só encontra documentação | `[x]` |
 | R8.5 `feature-self-improvement` | Auto-melhoria atrás da feature `self-improvement`, desligada | `src-tauri/src/chat/automation/`, `src-tauri/Cargo.toml` | 02 §5.4 f7; A4 | — | M | CI compila com e sem a feature | `[ ]` |

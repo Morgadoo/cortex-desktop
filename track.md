@@ -19,6 +19,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.11. A decorrer R6.19 e R6.21 (linhas abaixo). Faltam R6.12 (lista de domínios, C8), R6.13 (snapshots, C10), R6.14–R6.18 e R6.20. |
 | ⏳ | **R6.19** `schedule-run-policy` | a decorrer | Agenda com "Correr agora", uma vez, de hora a hora, diária ou cron; uma execução falhada corre uma vez ao abrir; pausa e aviso quando precisa de aprovação. |
 | ⏳ | **R6.21** `needs-you-messenger` | a decorrer | Aprovar ou recusar um pedido do agente pelo mensageiro (Telegram), com o mesmo registo. |
+| ⏳ | **R8.2** `remove-markets-arena` | `feat/remove-markets-arena` | Mercado de agentes, catálogo de competências, importação de plugins, arena, widget web e Hex apagados; o servidor local da API fica. "N variantes" = N tarefas de código em paralelo (nada usava a arena). Ficheiros destas funcionalidades ficam no disco (sem migrações). |
 | ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. |
 | ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. Em 17/12 houve corridas presas e uma falha de clippy só no macOS, ambas corrigidas neste PR. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
