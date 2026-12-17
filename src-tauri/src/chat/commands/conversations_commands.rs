@@ -227,9 +227,12 @@ pub async fn chat_follow_ups(
     else {
         return Ok(Vec::new());
     };
-    Ok(parse_follow_ups(
-        &crate::chat::connect::ask_text_gated(&dir, &model, request, 30, Some(&gate)).await?,
-    ))
+    // Privado with no model here: no suggestions, quietly (R5.8).
+    match crate::chat::connect::ask_text_gated(&dir, &model, request, 30, Some(&gate)).await {
+        Ok(text) => Ok(parse_follow_ups(&text)),
+        Err(e) if crate::chat::connect::skipped(&e) => Ok(Vec::new()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Rewrites a message (yours or an answer) in place, without asking for a new reply.
@@ -493,7 +496,9 @@ pub async fn chat_complete_prompt(
     .max_tokens(600u64);
     let out = match engine::ask_text(&config_dir(&app)?, &model, request, 10).await {
         Ok(out) => out,
-        Err(e) if e.to_string().contains("no text") => return Ok(String::new()),
+        Err(e) if e.to_string().contains("no text") || crate::chat::connect::skipped(&e) => {
+            return Ok(String::new())
+        }
         Err(e) => return Err(e.into()),
     };
     let out = out

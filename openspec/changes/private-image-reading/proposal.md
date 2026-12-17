@@ -6,7 +6,7 @@ Roadmap phase **R5** (models), a fix to R5.8 (`models/automatic`, report 05 §8:
 
 - One module, `chat/models/image_reader.rs`, chooses the model for an image read outside a turn. With Privado on, or when the content's classification stays on this computer, it takes only a model here that reads images (a built-in model with its vision projector, or a local server's model); with none, the errand is refused in one translated sentence that says to download the Equilibrado model in Definições → Modelo (or to turn off Privado). It never falls back to the cloud. Otherwise the asked model reads the image, as before.
 - Library OCR and the recording's skill draft both go through it, with the R5.10 gate passed for the image so a backup model may take over only where the image may go.
-- An errand's backup model is never a cloud model while Privado is on (`connect::ask_text_gated`), for every errand.
+- Every errand outside a turn follows Privado (`connect::errand`): titles, follow-ups, autocomplete, chat cards and the notebook, memory extraction, agent routing, drafts, rewrites, translations, search answers, the instructions preview, the API server and the weekly evals. With Privado on a cloud model gives way to the model here nearest to Rápido; with none, a background errand is skipped quietly and one the person asked for says so in one translated sentence. The backup model and the Reviewer are never a cloud model while Privado is on. A test lists every place in the code that asks a model and why it stays here.
 - The window lists the two refusals so they are translated; the library pages translate each error in their toast.
 
 ## Capabilities
@@ -17,16 +17,15 @@ None.
 
 ### Modified Capabilities
 
-- `models/automatic`: a new requirement, "An image read outside a turn follows the same privacy rules".
+- `models/automatic`: new requirements for images read outside a turn, an errand's backup model, the classification of such images, and every errand under Privado.
 
 ## Impact
 
-- Rust: new `chat/models/image_reader.rs` and its tests; `chat/commands.rs` loses `ocr`; `commands/libraries_commands.rs`; `multimedia/recorder.rs`; `models/connect.rs`.
+- Rust: new `chat/models/image_reader.rs` and its tests; `models/connect.rs` (`errand`) and its tests; `turn/engine/cards.rs`, `turn/engine/handlers/review.rs`, `commands/conversations_commands.rs`, `commands/knowledge_commands.rs`, `integrations/api_server/mod.rs`, `automation/tasks/scheduler.rs`; `chat/commands.rs` loses `ocr`; `commands/libraries_commands.rs`; `multimedia/recorder.rs`; `models/connect.rs`.
 - Webview: `chat/route-reason.ts` and its test; `pages/libraries.ts`, `pages/project-files.ts`.
-- Two new strings in five languages. No new setting, no new network call, no stored data.
+- Three new strings in five languages. No new setting, no new network call, no stored data.
 
 ## Out of scope
 
 - A Tika or Docling server the person set up for documents: not a model, and the person chose its address.
-- Text-only errands (titles, follow-ups, drafts of agents and workflows) on a concrete cloud default model while Privado is on: they carry no image or document; their backup model is now kept here.
 - An explicit cloud model chosen for a chat turn: the turn's own rules apply (`models/automatic`, "An explicit choice is not routed").

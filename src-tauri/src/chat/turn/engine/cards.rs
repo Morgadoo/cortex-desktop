@@ -67,7 +67,18 @@ pub(super) async fn ask_model(
     secs: u64,
     what: &str,
 ) -> Option<String> {
-    let model = match host.connect_model(reference).await {
+    // With Privado on, only a model here writes it; with none it is skipped (R5.8).
+    let reference = match host.config_dir() {
+        Ok(dir) => match crate::chat::connect::errand(&dir, reference).await {
+            Ok(model) => model,
+            Err(e) => {
+                debug!("no {what} now: {e}");
+                return None;
+            }
+        },
+        Err(_) => reference.to_string(),
+    };
+    let model = match host.connect_model(&reference).await {
         Ok(m) => m,
         Err(e) => {
             warn!("no model for the {what}: {e}");

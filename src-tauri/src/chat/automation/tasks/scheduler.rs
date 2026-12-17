@@ -171,7 +171,10 @@ pub(in crate::chat::automation) async fn maintenance(
         due.checked = Some(crate::chat::script_tools::check_all(config_dir).await);
     }
     if crate::chat::learning::take_evals(config_dir, now) {
-        due.evals_on = crate::chat::providers::load(config_dir).default_model;
+        // With Privado on the weekly evals run on a model here, or are skipped (R5.8).
+        if let Some(model) = crate::chat::providers::load(config_dir).default_model {
+            due.evals_on = crate::chat::connect::errand(config_dir, &model).await.ok();
+        }
     }
     if crate::chat::learning::take_review(config_dir, now) {
         due.review = Some(crate::chat::learning::review_task(config_dir));

@@ -42,9 +42,12 @@ pub(in crate::chat::turn::engine) fn reviewer_reference(
     config_dir: &std::path::Path,
     chat_model: &str,
 ) -> Option<String> {
-    crate::chat::providers::load(config_dir)
-        .review_model
+    let file = crate::chat::providers::load(config_dir);
+    // With Privado on, a reviewer elsewhere is not handed the draft; the chat's model reviews.
+    let private = file.profiles.private;
+    file.review_model
         .filter(|m| m != chat_model)
+        .filter(|m| !private || crate::chat::profiles::runs_here(m))
 }
 
 /// The review's request: only `prompt`, none of the chat.

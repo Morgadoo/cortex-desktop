@@ -252,7 +252,10 @@ pub(crate) async fn chat_preview_instructions(
     model: String,
     prompt: String,
 ) -> Result<String, String> {
-    let model = engine::connect_model(&config_dir(&app)?, &model).await?;
+    let dir = config_dir(&app)?;
+    // A preview is an errand: with Privado on it runs here or not at all (R5.8).
+    let model = crate::chat::connect::errand(&dir, &model).await?;
+    let model = engine::connect_model(&dir, &model).await?;
     let request = rig_core::completion::CompletionRequest::new(
         rig_core::completion::message::Message::user(prompt),
     )

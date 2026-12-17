@@ -70,6 +70,46 @@ pub(crate) async fn concrete(
     crate::chat::profiles::resolve_reference(config_dir, &routed).await
 }
 
+/// Said when Privado keeps an errand on this computer and there is no model here to do it. The
+/// window lists it so it is translated (`chat/route-reason.ts`).
+pub(crate) const PRIVATE_ERRAND: &str = "Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.";
+
+/// The model an errand outside a turn runs on (R5.8): the one `reference` stands for, except
+/// that with Privado on a model elsewhere gives way to the model here nearest to Rápido, and with
+/// none the errand is not sent ([`PRIVATE_ERRAND`]). A background errand skips quietly on that
+/// error ([`skipped`]); one the person asked for shows it.
+pub(crate) async fn errand(
+    config_dir: &std::path::Path,
+    reference: &str,
+) -> Result<String, ChatError> {
+    let concrete = concrete(config_dir, reference).await;
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    errand_on(&rungs, concrete).await
+}
+
+/// [`errand`] over the given rungs (the app's, or a test's). A reference that does not resolve
+/// with Privado on (a profile with no model here) is refused the same way.
+pub(crate) async fn errand_on(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    concrete: Result<String, ChatError>,
+) -> Result<String, ChatError> {
+    if !rungs.private() {
+        return concrete;
+    }
+    if let Some(model) = concrete.ok().filter(|m| rungs.runs_here(m)) {
+        return Ok(model);
+    }
+    crate::chat::decisor::routing::stay_here(rungs, crate::chat::profiles::Profile::Fast)
+        .await
+        .map(|(_, model)| model)
+        .ok_or_else(|| ChatError::Invalid(PRIVATE_ERRAND.into()))
+}
+
+/// Whether `error` is Privado holding an errand back: a background errand then does nothing.
+pub(crate) fn skipped(error: &ChatError) -> bool {
+    error.to_string() == PRIVATE_ERRAND
+}
+
 /// One request for a text, for the app's own errands (titles, follow-ups, translations,
 /// rewrites): when the model fails or does not answer in time, the backup model set under
 /// Providers is tried once, as chats do. The error is the first model's, in plain words.
@@ -91,6 +131,9 @@ pub(crate) async fn ask_text_gated(
     secs: u64,
     gate: Option<&crate::chat::artifact_gate::Gate>,
 ) -> Result<String, ChatError> {
+    // With Privado on, an errand runs here or not at all (R5.8).
+    let model = errand(config_dir, reference).await?;
+    let reference = model.as_str();
     let attempt = |reference: String, request: CompletionRequest| async move {
         let model = connect_model(config_dir, &reference).await?;
         let sent_to = concrete(config_dir, &reference).await?;
@@ -184,3 +227,6 @@ mod tests {
         assert!(!transient("The model gave no text back."));
     }
 }
+
+#[cfg(test)]
+mod errand_tests;

@@ -6,7 +6,7 @@ A turn's model goes through R5.8's `enforce` (Automático and Privado) and R5.10
 
 **Goals:** with Privado on or a confidential source, no image reaches a cloud model on these paths; a model here that reads images is used when there is one; a clear refusal otherwise; unchanged behaviour when the cloud is allowed.
 
-**Non-Goals:** routing text-only errands; Tika or Docling servers.
+**Non-Goals:** turns on a model the person chose by name; Tika or Docling servers.
 
 ## Decisions
 
@@ -24,6 +24,9 @@ Two sentences, one for Privado (it says to download Equilibrado's model or turn 
 
 ### D5. Backup model
 `ask_text_gated` skips a backup model that is not here while Privado is on, for every errand; the gate already keeps it here after confidential content.
+
+### D6. Every errand under Privado
+`connect::errand` (layer `models`) is the one rule: without Privado the reference as before; with Privado a model here stays, a model elsewhere (or a profile with no model here) gives way to the model here nearest to Rápido over R5.8's rungs (`stay_here`), and with none the errand gets `PRIVATE_ERRAND`. `ask_text_gated` applies it, so every errand that asks through it follows; the errands that connect themselves (chat cards and the notebook, the instructions preview, the API server, the weekly evals) call it first; the Reviewer is kept to a model here. Background errands (a title, follow-ups, autocomplete, cards, memory extraction) skip quietly on it (`connect::skipped`): a missing title is not worth an error. Errands the person asked for show the sentence, translated. A test lists every source file that asks a model, with why it stays here, and fails on a new one.
 
 ## Risks / Trade-offs
 

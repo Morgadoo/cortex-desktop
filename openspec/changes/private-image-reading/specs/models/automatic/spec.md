@@ -32,3 +32,18 @@ An image read outside a turn SHALL take the classification new artifacts get, so
 #### Scenario: New artifacts are confidential
 - **WHEN** the person set new artifacts to confidential and adds an image to a library with Privado off
 - **THEN** the image is read only by a model on this computer
+
+### Requirement: Every errand follows Privado
+With Privado on, an errand outside a turn (a title, follow-ups, autocomplete, chat cards and the project notebook, memory extraction, agent routing, drafts, rewrites, translations, search answers, the instructions preview, the API server, the weekly evals, the Reviewer) SHALL NOT go to a cloud model. It SHALL run on the model on this computer nearest to Rápido; with none, a background errand SHALL be skipped without an error and one the person asked for SHALL say so in one sentence.
+
+#### Scenario: A title with Privado on and no model here
+- **WHEN** Privado is on, the default model is a cloud model, no model runs on this computer, and a chat's first reply ends
+- **THEN** nothing is sent to the cloud model and the chat keeps its provisional title, with no error
+
+#### Scenario: A draft the person asked for
+- **WHEN** Privado is on, no model runs on this computer, and the person asks for an agent draft
+- **THEN** nothing is sent and the app says that Privado keeps it on this computer and to download a model or turn off Privado
+
+#### Scenario: A model here
+- **WHEN** Privado is on, the default model is a cloud model and a local server runs on this computer
+- **THEN** the errand runs on the local server's model only

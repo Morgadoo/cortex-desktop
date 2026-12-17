@@ -388,8 +388,10 @@ async fn resolve(
     String,
 > {
     let Some(id) = model.strip_prefix(AGENT_PREFIX) else {
+        // Another app's request: with Privado on it runs here or not at all (R5.8).
+        let model = crate::chat::connect::errand(config_dir, model).await?;
         return Ok((
-            crate::chat::engine::connect_model(config_dir, model).await?,
+            crate::chat::engine::connect_model(config_dir, &model).await?,
             None,
         ));
     };
@@ -411,6 +413,7 @@ async fn resolve(
         preamble.push_str("\n\n");
         preamble.push_str(&crate::chat::agents::notebook_prompt(&notebook));
     }
+    let reference = crate::chat::connect::errand(config_dir, &reference).await?;
     Ok((
         crate::chat::engine::connect_model(config_dir, &reference).await?,
         Some(preamble),
