@@ -8,8 +8,7 @@
 //!   or a local one (Speaches, LocalAI, Kokoro-FastAPI, faster-whisper-server…).
 //! - `xai`: xAI's text-to-speech, through rig's xAI dialect.
 //! - `elevenlabs`: ElevenLabs, called directly (rig has no ElevenLabs model).
-//! - `hex` (speech only): the Hex dictation app's models on this computer, through its local
-//!   API (`hex.rs`); when Hex isn't running, the built-in Whisper takes over.
+//! - `builtin` (speech only): the built-in Whisper, on this computer.
 //! - `browser` (speech only): the system voice, through the page's Web Speech API.
 //! - `off`.
 //!
@@ -35,7 +34,7 @@ const ELEVENLABS: &str = "https://api.elevenlabs.io";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SttSettings {
-    /// `provider`, `builtin`, `hex`, `openai`, `elevenlabs` or `off`.
+    /// `provider`, `builtin`, `openai`, `elevenlabs` or `off`.
     pub engine: String,
     /// For `openai`: the server's base URL, ending in `/v1`.
     pub base_url: String,
@@ -105,9 +104,20 @@ const AUDIO_FILE: SettingsFile<AudioSettings> = SettingsFile::sealed("chat/audio
 
 pub(crate) fn load(config_dir: &Path) -> AudioSettings {
     let mut settings = AUDIO_FILE.load(config_dir);
+    replace_removed_stt_engine(&mut settings.stt);
     replace_retired(&mut settings.tts);
     replace_retired_stt(&mut settings.stt);
     settings
+}
+
+/// A saved engine the app no longer has (`hex`, the Hex dictation app, removed in R8.2) reads as
+/// the built-in Whisper, which Hex itself fell back to, so speech stays on this computer rather
+/// than going to a cloud engine the user did not choose. The file changes only at the next save.
+fn replace_removed_stt_engine(stt: &mut SttSettings) {
+    if stt.engine == "hex" {
+        stt.engine = "builtin".into();
+        stt.model.clear();
+    }
 }
 
 /// A saved model OpenAI retires on 2027-01-06 becomes its successor, so reading aloud keeps
@@ -167,7 +177,7 @@ pub(crate) fn save(config_dir: &Path, settings: &AudioSettings) -> Result<(), Ch
 /// second while the speaker talks (never a paid service). `live.ts` in the page decides the same.
 pub(in crate::chat) fn live_capable(stt: &SttSettings) -> bool {
     match stt.engine.as_str() {
-        "builtin" | "hex" => true,
+        "builtin" => true,
         "openai" => on_this_computer(&stt.base_url),
         _ => false,
     }
@@ -175,9 +185,7 @@ pub(in crate::chat) fn live_capable(stt: &SttSettings) -> bool {
 
 /// Settings cleaned before saving: known engines, a speed in range, trimmed fields.
 pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
-    if !["provider", "builtin", "hex", "openai", "elevenlabs", "off"]
-        .contains(&s.stt.engine.as_str())
-    {
+    if !["provider", "builtin", "openai", "elevenlabs", "off"].contains(&s.stt.engine.as_str()) {
         s.stt.engine = "provider".into();
     }
     if !["provider", "openai", "xai", "elevenlabs", "browser", "off"]
@@ -437,33 +445,6 @@ pub(in crate::chat) async fn transcribe(
         )),
         "provider" => crate::chat::media::transcribe(config_dir, audio, file_name).await,
         "builtin" => builtin(audio, &settings.model, &settings.language, live).await,
-        "hex" => {
-            let samples = {
-                let audio = audio.clone();
-                tokio::task::spawn_blocking(move || {
-                    crate::chat::local_models::audio_samples(&audio)
-                })
-                .await
-                .map_err(ChatError::internal)??
-            };
-            match with_hex(&samples, settings).await {
-                Ok(text) => Ok(text),
-                // Hex isn't running: the built-in Whisper takes over, when one is downloaded.
-                Err(crate::chat::hex::Failure::Unavailable(why)) => {
-                    log::info!("speech-to-text: {why} Using the built-in Whisper instead.");
-                    builtin(audio, "", &settings.language, live).await.map_err(|e| {
-                        if e.to_string() == NO_WHISPER {
-                            ChatError::Invalid(format!(
-                                "{why} Start Hex, or download a Whisper model (Settings → Providers → Built-in models) for when it isn't running."
-                            ))
-                        } else {
-                            e
-                        }
-                    })
-                }
-                Err(crate::chat::hex::Failure::Refused(why)) => Err(ChatError::Invalid(why)),
-            }
-        }
         "openai" => {
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid(
@@ -573,21 +554,6 @@ async fn builtin(
     .map_err(ChatError::internal)?
 }
 
-/// Hex, with the model chosen in Settings when it is ready there, else its best ready one.
-async fn with_hex(
-    samples: &[f32],
-    settings: &SttSettings,
-) -> Result<String, crate::chat::hex::Failure> {
-    let client = crate::chat::hex::Client::connect().await?;
-    let models = client.models().await?;
-    let model = crate::chat::hex::pick_model(&models, &settings.model).ok_or_else(|| {
-        crate::chat::hex::Failure::Refused(
-            "Hex has no speech model downloaded yet; download one in Hex.".into(),
-        )
-    })?;
-    client.transcribe(samples, &model, &settings.language).await
-}
-
 /// ElevenLabs voices on the user's account, as (id, name).
 pub(in crate::chat) async fn elevenlabs_voices(
     base_url: &str,
@@ -634,7 +600,7 @@ mod tests {
             base_url: base_url.into(),
             ..SttSettings::default()
         };
-        assert!(live_capable(&stt("builtin", "")) && live_capable(&stt("hex", "")));
+        assert!(live_capable(&stt("builtin", "")));
         assert!(live_capable(&stt("openai", "http://localhost:8000/v1")));
         assert!(live_capable(&stt("openai", "http://127.0.0.1")));
         assert!(live_capable(&stt("openai", "http://[::1]:9000/v1")));
@@ -661,8 +627,8 @@ mod tests {
         hex.stt.engine = "hex".into();
         assert_eq!(
             normalize(hex).stt.engine,
-            "hex",
-            "Hex is a speech-to-text engine"
+            "provider",
+            "Hex is no longer an engine"
         );
         assert_eq!(s.stt.engine, "provider", "unknown engines fall back");
         assert_eq!(s.stt.base_url, "http://localhost:8000/v1");
@@ -674,6 +640,19 @@ mod tests {
         assert!(known_voices("openai").iter().any(|(id, _)| id == "nova"));
         assert_eq!(known_voices("provider")[0].0, "marin");
         assert_eq!(mime_of(b"RIFF...."), "audio/wav");
+    }
+
+    #[test]
+    fn a_stored_hex_engine_reads_as_the_built_in_whisper() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = AudioSettings::default();
+        s.stt.engine = "hex".into();
+        s.stt.model = "parakeet-tdt-0.6b-v3".into();
+        AUDIO_FILE.save(dir.path(), &s).unwrap();
+        let read = load(dir.path());
+        assert_eq!(read.stt.engine, "builtin", "speech stays on this computer");
+        assert_eq!(read.stt.model, "", "Hex's model means nothing to Whisper");
+        assert!(live_capable(&read.stt));
     }
 
     fn openai_tts(base_url: &str, model: &str) -> TtsSettings {

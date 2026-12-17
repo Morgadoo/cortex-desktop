@@ -25,48 +25,6 @@ pub fn chat_set_router_models(
     crate::chat::providers::save(&dir, &file).map_err(String::from)
 }
 
-/// The community agent catalog (LobeHub's open index, or another with its layout).
-#[tauri::command]
-pub async fn chat_agent_market(
-    app: AppHandle,
-    source: Option<String>,
-    language: Option<String>,
-    refresh: Option<bool>,
-) -> Result<Vec<crate::chat::agent_market::Listing>, String> {
-    let source = source
-        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
-        .unwrap_or_else(|| crate::chat::agent_market::DEFAULT_SOURCE.into());
-    crate::chat::agent_market::listings(
-        &config_dir(&app)?,
-        &source,
-        language.as_deref().unwrap_or("en"),
-        refresh.unwrap_or(false),
-    )
-    .await
-    .map_err(String::from)
-}
-
-/// Adds a catalog agent as one of the user's agents.
-#[tauri::command]
-pub async fn chat_install_market_agent(
-    app: AppHandle,
-    identifier: String,
-    source: Option<String>,
-    language: Option<String>,
-) -> Result<crate::chat::agents::Agent, String> {
-    let source = source
-        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
-        .unwrap_or_else(|| crate::chat::agent_market::DEFAULT_SOURCE.into());
-    crate::chat::agent_market::install(
-        &config_dir(&app)?,
-        &source,
-        language.as_deref().unwrap_or("en"),
-        &identifier,
-    )
-    .await
-    .map_err(String::from)
-}
-
 #[tauri::command]
 pub fn chat_list_agents(app: AppHandle) -> Result<Vec<crate::chat::agents::Agent>, String> {
     Ok(crate::chat::agents::load(&config_dir(&app)?))
@@ -353,28 +311,6 @@ pub fn chat_forget_recent_file(
     index: Option<usize>,
 ) -> Result<Vec<crate::chat::recent_files::RecentFile>, String> {
     crate::chat::recent_files::forget(&config_dir(&app)?, index).map_err(String::from)
-}
-
-/// Records which model's answer was kept in a comparison.
-#[tauri::command]
-pub fn chat_arena_record(
-    app: AppHandle,
-    winner: String,
-    losers: Vec<String>,
-) -> Result<(), String> {
-    crate::chat::arena::record(&config_dir(&app)?, &winner, &losers).map_err(String::from)
-}
-
-#[tauri::command]
-pub fn chat_arena_board(app: AppHandle) -> Result<Vec<crate::chat::arena::Standing>, String> {
-    Ok(crate::chat::arena::standings(&crate::chat::arena::load(
-        &config_dir(&app)?,
-    )))
-}
-
-#[tauri::command]
-pub fn chat_arena_reset(app: AppHandle) -> Result<(), String> {
-    crate::chat::arena::reset(&config_dir(&app)?).map_err(String::from)
 }
 
 /// An agent's notebook.

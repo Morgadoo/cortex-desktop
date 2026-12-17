@@ -318,8 +318,6 @@ pub struct ApiServerView {
     status: crate::chat::api_server::Status,
     /// Shown so the user can paste it into other tools; only once the server was turned on.
     token: Option<String>,
-    /// The website widget's key, while the widget is on.
-    widget_token: Option<String>,
 }
 
 async fn api_server_view(app: &AppHandle) -> Result<ApiServerView, String> {
@@ -330,16 +328,10 @@ async fn api_server_view(app: &AppHandle) -> Result<ApiServerView, String> {
     } else {
         None
     };
-    let widget_token = if settings.enabled && settings.widget.enabled {
-        Some(crate::chat::api_server::widget_token(false).await?)
-    } else {
-        None
-    };
     Ok(ApiServerView {
         settings,
         status,
         token,
-        widget_token,
     })
 }
 

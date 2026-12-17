@@ -856,7 +856,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "developer",
       level: "advanced",
       label: "Local API",
-      keywords: "openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet",
+      keywords: "openai compatible server port token curl mcp anthropic ollama",
       value: {
         type: "group"
       }

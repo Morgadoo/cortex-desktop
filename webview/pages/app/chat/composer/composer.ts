@@ -34,7 +34,6 @@ export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?
   { name: 'context', desc: 'See what fills the context window', icon: 'book', inChat: true },
   { name: 'settings', desc: 'Model settings for this chat', icon: 'settings', inChat: true },
   { name: 'export', desc: 'Export this chat as Markdown', icon: 'download', inChat: true },
-  { name: 'leaderboard', desc: 'Your models ranked by your comparisons', icon: 'list' },
   { name: 'clear', desc: 'Remove the attachments from the composer', icon: 'close' },
 ];
 

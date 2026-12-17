@@ -37,29 +37,6 @@ pub async fn chat_export_audit(
     Ok(true)
 }
 
-/// Publishes skills as a catalogue folder the user chooses, to push to GitHub.
-#[tauri::command]
-pub async fn chat_export_skill_catalog(
-    app: AppHandle,
-    names: Vec<String>,
-    title: String,
-    author: String,
-) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let Some(folder) = crate::support::dialogs::pick_folder(
-        app.dialog()
-            .file()
-            .set_title("Where to write the catalogue"),
-    )
-    .await?
-    else {
-        return Ok(None);
-    };
-    let folder = folder.into_path().map_err(|e| e.to_string())?;
-    crate::chat::skill_catalog::export(&config_dir(&app)?, &names, &folder, &title, &author)?;
-    Ok(Some(folder.to_string_lossy().into_owned()))
-}
-
 /// Imports a ChatGPT or Claude data export (the zip, or its conversations.json).
 #[tauri::command]
 pub async fn chat_import_conversations(

@@ -749,7 +749,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Developer),
         Advanced,
         "Local API",
-        "openai compatible server port token curl mcp anthropic website widget embed page chat bubble intranet snippet",
+        "openai compatible server port token curl mcp anthropic ollama",
         Group,
     ),
     setting(

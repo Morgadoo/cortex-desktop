@@ -33,12 +33,6 @@ pub async fn chat_speak(
     )
 }
 
-/// Whether the Hex dictation app is running here, and its speech models, for Settings → Audio.
-#[tauri::command]
-pub async fn chat_hex_status() -> crate::chat::hex::Status {
-    crate::chat::hex::status().await
-}
-
 /// Whether dictation shows the words as they are spoken: only with an engine on this computer
 /// (the dictation pill may ask this, though not read the audio settings themselves).
 // IPC: own permission (see permissions/windows.toml)

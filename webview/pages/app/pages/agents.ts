@@ -15,7 +15,6 @@ import { TasksPage } from './tasks';
 import { agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
 import { button, modalHeader, switchInput } from '../ui/ui';
-import { openAgentMarket } from './agent-market';
 import { agentWizard } from './agent-wizard';
 import { localTemplate } from './agent-templates';
 import { editTask } from './tasks';
@@ -489,8 +488,6 @@ export class AgentsPage {
         // Already shown.
       }
     });
-    const browse = h('button', { class: 'btn btn-secondary' }, icon('globe', 15), 'Browse community agents');
-    browse.addEventListener('click', () => void openAgentMarket());
     // The orchestrator (Osaurus): new chats go to the agent that fits them.
     const routing = switchInput(
       false,
@@ -509,7 +506,7 @@ export class AgentsPage {
         'header',
         { class: 'page-header' },
         h('div', {}, h('h1', {}, 'Your agents'), h('p', { class: 'muted' }, 'A workforce of assistants with their own instructions, tools and schedules. Chat with one, or give it tasks that run on their own.')),
-        h('div', { class: 'page-actions' }, browse, importBtn, create)
+        h('div', { class: 'page-actions' }, importBtn, create)
       ),
       h(
         'div',
