@@ -300,16 +300,27 @@ async fn the_turn_moves_here_or_says_what_it_left_out() {
     );
     turn.model = CLOUD.into();
 
-    // No model here: left out, said once.
+    // No model here: the turn stays on the cloud model, leaves the artifact out and says so once.
     let left = classification_route(host.as_ref(), turn.clone())
         .await
         .unwrap();
     assert_eq!(left.model, CLOUD);
-    let note = left.route_note.clone().unwrap();
-    assert!(
-        note.starts_with("Left out:") && note.contains("Salaries"),
-        "{note}"
+    assert!(left.route.is_none());
+    host.model(
+        CLOUD,
+        MockCompletionModel::from_stream_turns(vec![says("ok")]).erase(),
     );
+    run(&host, &left).await.unwrap();
+    let notes: Vec<String> = host
+        .events()
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatEvent::Notice { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with("Left out:") && notes[0].contains("Salaries"));
 
     // A model here (the Rápido pin): the turn moves to it.
     providers::save(

@@ -1,6 +1,7 @@
 //! One conversation turn: stream the model's reply, run the tools it calls, and repeat until it
 //! answers, with every step saved and mirrored to the page as [`ChatEvent`]s.
 
+use crate::chat::artifact_gate::Gate;
 use crate::chat::error::ChatError;
 use chrono::Utc;
 use futures::StreamExt;
@@ -79,29 +80,12 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
-    let request = match auto_route(host.as_ref(), request).await {
-        Ok(r) => r,
-        Err(message) => {
-            host.chat_state().finish(&id);
-            host.emit(ChatEvent::Error {
-                conversation_id: id,
-                message: message.to_string(),
-            });
-            return;
-        }
+    let routed = async {
+        let request = auto_route(host.as_ref(), request).await?;
+        let request = profile_route(host.as_ref(), request).await?;
+        classification_route(host.as_ref(), request).await
     };
-    let request = match profile_route(host.as_ref(), request).await {
-        Ok(r) => r,
-        Err(message) => {
-            host.chat_state().finish(&id);
-            host.emit(ChatEvent::Error {
-                conversation_id: id,
-                message: message.to_string(),
-            });
-            return;
-        }
-    };
-    let request = match classification_route(host.as_ref(), request).await {
+    let request = match routed.await {
         Ok(r) => r,
         Err(message) => {
             host.chat_state().finish(&id);
@@ -334,14 +318,7 @@ async fn traced_turn(
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
     let (mut conversation, named) = prepare_conversation(host, request, &config_dir).await?;
-    // The one gate for everything this turn gives its model from artifacts (R5.10). A chat that
-    // already read confidential content goes to no model elsewhere, whatever answers in its place.
-    let gate = Arc::new(crate::chat::artifact_gate::Gate::for_model(&request.model));
-    if !gate.chat(&conversation.title, conversation.confidential) {
-        return Err(ChatError::Invalid(
-            crate::chat::artifact_gate::STOPPED.into(),
-        ));
-    }
+    let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
 
     // Some "models" are not models: a pipe (a function of the user's), an ACP agent, or a coding
     // agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
@@ -602,7 +579,7 @@ fn system_prompt(
     agent: &Option<agents::Agent>,
     offered: &mut Vec<ChatTool>,
     defer: bool,
-    gate: &crate::chat::artifact_gate::Gate,
+    gate: &Gate,
 ) -> (String, u64) {
     let config_dir = state.dir();
     let id = request.conversation_id.as_str();

@@ -29,6 +29,8 @@ pub(crate) enum Reader {
 pub(crate) struct Gate {
     reader: Reader,
     withheld: Mutex<Vec<String>>,
+    /// How many of `withheld` [`Self::news`] already said.
+    said: Mutex<usize>,
     read_confidential: AtomicBool,
 }
 
@@ -37,6 +39,7 @@ impl Gate {
         Gate {
             reader,
             withheld: Mutex::new(Vec::new()),
+            said: Mutex::new(0),
             read_confidential: AtomicBool::new(false),
         }
     }
@@ -45,6 +48,19 @@ impl Gate {
     /// resolved yet counts as the cloud: it may become one.
     pub(crate) fn for_model(reference: &str) -> Self {
         Gate::new(reader_of(reference))
+    }
+
+    /// The gate for a turn on `reference` in `chat`. A chat that already read
+    /// confidential content goes to no model elsewhere, whatever answers in its place: refused.
+    pub(crate) fn for_turn(
+        reference: &str,
+        chat: &crate::chat::store::Conversation,
+    ) -> Result<Self, crate::chat::error::ChatError> {
+        let gate = Gate::for_model(reference);
+        if !gate.chat(&chat.title, chat.confidential) {
+            return Err(crate::chat::error::ChatError::Invalid(STOPPED.into()));
+        }
+        Ok(gate)
     }
 
     /// Whether content of `classification` may reach this reader (the table of design D1).
@@ -111,11 +127,33 @@ impl Gate {
         left_out(&self.withheld())
     }
 
+    /// The sentence for what was kept back since the last call, so a turn says it once.
+    pub(crate) fn news(&self) -> Option<String> {
+        let withheld = self.withheld();
+        let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
+        let new = withheld.get(*said..).unwrap_or_default();
+        *said = withheld.len();
+        left_out(new)
+    }
+
     /// Whether a fallback model may take over this reader's request: after confidential content
     /// went to a model here, only another model here.
     pub(crate) fn fallback_allowed(&self, reference: &str) -> bool {
         !self.read_confidential() || reader_of(reference) == Reader::Here
     }
+}
+
+/// Whether text a chat's model wrote may be handed on to the model `reference` in a new chat:
+/// after the chat read confidential content (`stay_here`), only to a model here, and the new chat
+/// is confidential too (the answer). Refused otherwise.
+pub(crate) fn carries(
+    reference: &str,
+    stay_here: bool,
+) -> Result<bool, crate::chat::error::ChatError> {
+    if stay_here && reader_of(reference) != Reader::Here {
+        return Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()));
+    }
+    Ok(stay_here)
 }
 
 /// The model that may read content of `class` for an errand outside a turn: `reference` when

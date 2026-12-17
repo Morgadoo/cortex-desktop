@@ -373,7 +373,7 @@ impl ArtifactStore {
         capability: Capability,
     ) -> Result<Envelope, StoreError> {
         self.rewrite_manifest(id, |e| {
-            let head = e.head.clone();
+            let head = e.head;
             let Some(caps) = e.capabilities.as_mut() else {
                 return;
             };

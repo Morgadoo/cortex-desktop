@@ -54,6 +54,7 @@ impl TurnSteps<'_> {
             request,
             conversation,
             model,
+            fallback,
             redactions,
             compaction_failed,
             system,
@@ -95,6 +96,17 @@ impl TurnSteps<'_> {
         carried = super::mentions::expand(carried, config_dir, gate);
         if gate.read_confidential() {
             conversation.confidential = true;
+        }
+        // What the gate left out of this request, said once before the reply.
+        if let Some(left_out) = gate.news() {
+            note(host, id, conversation, left_out);
+        }
+        // After confidential content went to a model here, only a model here takes over.
+        if fallback
+            .as_deref()
+            .is_some_and(|f| !gate.fallback_allowed(f))
+        {
+            *fallback = None;
         }
         if filter {
             carried = privacy::redact_messages(&carried, redactions);
@@ -161,7 +173,6 @@ impl Steps for TurnSteps<'_> {
             model,
             model_ref,
             fallback,
-            gate,
             redactions,
             config_dir,
             id,
@@ -237,13 +248,7 @@ impl Steps for TurnSteps<'_> {
                         _ = tokio::time::sleep(wait) => {}
                     }
                 }
-                // After confidential content went to a model here, only a model here takes over.
-                Err(e)
-                    if !streamed_anything
-                        && fallback
-                            .as_deref()
-                            .is_some_and(|f| gate.fallback_allowed(f)) =>
-                {
+                Err(e) if !streamed_anything && fallback.is_some() => {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
                     warn!("model call failed ({e}); switching to {backup}");

@@ -73,18 +73,9 @@ pub(super) async fn message_agent(
     let result = async {
         let model = model
             .ok_or_else(|| ChatError::Invalid("No model to run the other agent on.".into()))?;
-        // After this chat read confidential content, the message may carry it (R5.10): only to
-        // a model here, and the other chat keeps it there too.
-        let elsewhere = crate::chat::artifact_gate::reader_of(&model)
-            != crate::chat::artifact_gate::Reader::Here;
-        if stay_here && elsewhere {
-            return Err(ChatError::Invalid(
-                crate::chat::artifact_gate::CHAT_STAYS.into(),
-            ));
-        }
         let id = uuid::Uuid::new_v4().to_string();
         let mut c = Conversation::new(id.clone(), None, Some(model.clone()));
-        c.confidential = stay_here;
+        c.confidential = crate::chat::artifact_gate::carries(&model, stay_here)?;
         c.title = format!(
             "From {sender}: {}",
             s("message").chars().take(50).collect::<String>()
@@ -410,12 +401,6 @@ pub(super) async fn classification_route(
     if needs.in_history {
         return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
     }
-    // The turn's gate leaves these out; the chat says so before the reply.
-    if let Some(note) = artifact_gate::left_out(&needs.titles) {
-        request.route_note = Some(match request.route_note.take() {
-            Some(before) => format!("{before} {note}"),
-            None => note,
-        });
-    }
+    // The turn's gate leaves the rest out, and the turn says so in a notice of its own.
     Ok(request)
 }
