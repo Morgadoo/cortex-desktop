@@ -16,7 +16,6 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R6** | branches `feat/<nome>` | R6.1 feita. R6.7 feita (assistente de 3 passos; apagar um agente apaga as suas tarefas agendadas, com opção para as manter). R6.2 feita (imagem da máquina). R6.3 no branch `feat/agent-machine-lifecycle` (máquina por agente: criar, iniciar, parar, destruir; limite de 2; rede desligada por omissão, com opção por agente; apagar o agente destrói a máquina). A decorrer: R6.9, R6.10. Pacotes R8 nos intervalos (R8.3, R8.25). |
 | ⏳ | **R5.1** | `scripts/pt-pt-test/` | Fica `[~]` até o dono correr o teste cego de PT-PT (C4). |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
