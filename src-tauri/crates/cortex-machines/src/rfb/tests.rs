@@ -1,5 +1,12 @@
 use super::*;
 
+impl Filter {
+    /// R6.5's view-only filter: what goes to the machine while the person does not hold it.
+    fn view(&mut self, input: &[u8]) -> Result<Vec<u8>, RfbError> {
+        self.feed(input, false).map(|fed| fed.out)
+    }
+}
+
 const ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
 const TOKEN: &str = "a1b2c3d4e5f6";
 
@@ -97,8 +104,8 @@ fn update_request() -> Vec<u8> {
 
 #[test]
 fn the_handshake_passes_and_client_init_is_shared() {
-    let mut f = ViewOnly::default();
-    let out = f.feed(&handshake()).unwrap();
+    let mut f = Filter::default();
+    let out = f.view(&handshake()).unwrap();
     let mut want = b"RFB 003.008\n".to_vec();
     want.extend([1, 1]);
     assert_eq!(out, want);
@@ -106,30 +113,30 @@ fn the_handshake_passes_and_client_init_is_shared() {
 
 #[test]
 fn version_3_3_has_no_security_choice() {
-    let mut f = ViewOnly::default();
+    let mut f = Filter::default();
     let mut b = b"RFB 003.003\n".to_vec();
     b.push(0);
     b.extend(update_request());
-    let out = f.feed(&b).unwrap();
+    let out = f.view(&b).unwrap();
     assert_eq!(out.len(), 12 + 1 + 10);
 }
 
 #[test]
 fn bad_versions_and_security_types_end_the_stream() {
     assert_eq!(
-        ViewOnly::default().feed(b"GET / HTTP/1.1\r\n"),
+        Filter::default().view(b"GET / HTTP/1.1\r\n"),
         Err(RfbError::Version)
     );
-    let mut f = ViewOnly::default();
+    let mut f = Filter::default();
     let mut b = b"RFB 003.008\n".to_vec();
     b.push(2);
-    assert_eq!(f.feed(&b), Err(RfbError::Security(2)));
+    assert_eq!(f.view(&b), Err(RfbError::Security(2)));
 }
 
 #[test]
 fn input_never_reaches_the_machine() {
-    let mut f = ViewOnly::default();
-    f.feed(&handshake()).unwrap();
+    let mut f = Filter::default();
+    f.view(&handshake()).unwrap();
     let mut b = Vec::new();
     b.extend([4, 1, 0, 0, 0, 0, 0, 0x61]); // key 'a' down
     b.extend([5, 1, 0, 10, 0, 20]); // left click at 10,20
@@ -142,7 +149,7 @@ fn input_never_reaches_the_machine() {
     b.extend([0u8; 16]); // SetDesktopSize, one screen
     b.extend([255, 0, 0, 1, 0, 0, 0, 0x61, 0, 0, 0, 30]); // QEMU key
     b.extend(update_request());
-    let out = f.feed(&b).unwrap();
+    let out = f.view(&b).unwrap();
     assert_eq!(
         out,
         update_request(),
@@ -152,23 +159,23 @@ fn input_never_reaches_the_machine() {
 
 #[test]
 fn viewer_messages_pass() {
-    let mut f = ViewOnly::default();
-    f.feed(&handshake()).unwrap();
+    let mut f = Filter::default();
+    f.view(&handshake()).unwrap();
     let mut pixel = vec![0, 0, 0, 0];
     pixel.extend([32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0]);
     let continuous = vec![150, 1, 0, 0, 0, 0, 5, 0, 3, 32];
     let fence = vec![248, 0, 0, 0, 0, 0, 0, 1, 2, 7, 8];
     for m in [pixel, continuous, fence, update_request()] {
-        assert_eq!(f.feed(&m).unwrap(), m);
+        assert_eq!(f.view(&m).unwrap(), m);
     }
 }
 
 #[test]
 fn set_encodings_loses_the_input_extensions() {
-    let mut f = ViewOnly::default();
-    f.feed(&handshake()).unwrap();
+    let mut f = Filter::default();
+    f.view(&handshake()).unwrap();
     let asked = set_encodings(&[7, 50, -258, -309, -316, 0xC0A1_E5CEu32 as i32, -239, -312]);
-    let out = f.feed(&asked).unwrap();
+    let out = f.view(&asked).unwrap();
     assert_eq!(out, set_encodings(&[7, 50, -239, -312]));
 }
 
@@ -178,11 +185,11 @@ fn messages_split_anywhere_come_out_whole() {
     whole.extend(set_encodings(&[0, 1, -258]));
     whole.extend([5, 0, 0, 1, 0, 1]);
     whole.extend(update_request());
-    let at_once = ViewOnly::default().feed(&whole).unwrap();
-    let mut f = ViewOnly::default();
+    let at_once = Filter::default().view(&whole).unwrap();
+    let mut f = Filter::default();
     let mut bytewise = Vec::new();
     for byte in &whole {
-        bytewise.extend(f.feed(std::slice::from_ref(byte)).unwrap());
+        bytewise.extend(f.view(std::slice::from_ref(byte)).unwrap());
     }
     assert_eq!(bytewise, at_once);
     assert!(at_once.ends_with(&update_request()));
@@ -190,25 +197,101 @@ fn messages_split_anywhere_come_out_whole() {
 
 #[test]
 fn unknown_or_oversized_messages_end_the_stream() {
-    let mut f = ViewOnly::default();
-    f.feed(&handshake()).unwrap();
-    assert_eq!(f.feed(&[99]), Err(RfbError::Unknown(99)));
+    let mut f = Filter::default();
+    f.view(&handshake()).unwrap();
+    assert_eq!(f.view(&[99]), Err(RfbError::Unknown(99)));
 
-    let mut f = ViewOnly::default();
-    f.feed(&handshake()).unwrap();
-    assert_eq!(f.feed(&[255, 1]), Err(RfbError::Unknown(255)));
+    let mut f = Filter::default();
+    f.view(&handshake()).unwrap();
+    assert_eq!(f.view(&[255, 1]), Err(RfbError::Unknown(255)));
 
-    let mut f = ViewOnly::default();
-    f.feed(&handshake()).unwrap();
+    let mut f = Filter::default();
+    f.view(&handshake()).unwrap();
     assert_eq!(
-        f.feed(&[6, 0, 0, 0, 0x10, 0, 0, 0]),
+        f.view(&[6, 0, 0, 0, 0x10, 0, 0, 0]),
         Err(RfbError::TooLarge)
     );
 
-    let mut f = ViewOnly::default();
-    f.feed(&handshake()).unwrap();
+    let mut f = Filter::default();
+    f.view(&handshake()).unwrap();
     assert_eq!(
-        f.feed(&[248, 0, 0, 0, 0, 0, 0, 0, 65]),
+        f.view(&[248, 0, 0, 0, 0, 0, 0, 0, 65]),
         Err(RfbError::TooLarge)
     );
+}
+
+fn key(down: bool, sym: u32) -> Vec<u8> {
+    let mut b = vec![4, u8::from(down), 0, 0];
+    b.extend(sym.to_be_bytes());
+    b
+}
+
+fn pointer(buttons: u8, x: u16, y: u16) -> Vec<u8> {
+    let mut b = vec![5, buttons];
+    b.extend(x.to_be_bytes());
+    b.extend(y.to_be_bytes());
+    b
+}
+
+#[test]
+fn keys_and_pointer_pass_only_in_control_mode() {
+    let mut f = Filter::default();
+    f.feed(&handshake(), false).unwrap();
+    let mut input = key(true, 0x61);
+    input.extend(pointer(1, 10, 20));
+    let dropped = f.feed(&input, false).unwrap();
+    assert!(dropped.out.is_empty());
+    assert!(dropped.input, "the person's input is seen even when dropped");
+    let forwarded = f.feed(&input, true).unwrap();
+    assert_eq!(forwarded.out, input);
+    assert!(forwarded.input);
+}
+
+#[test]
+fn clipboard_power_and_size_stay_dropped_in_control_mode() {
+    let mut f = Filter::default();
+    f.feed(&handshake(), false).unwrap();
+    let mut b = vec![6, 0, 0, 0, 0, 0, 0, 3];
+    b.extend(b"abc");
+    b.extend([250, 0, 1, 2]);
+    b.extend([251, 0, 4, 0, 3, 0, 1, 0]);
+    b.extend([0u8; 16]);
+    b.extend([255, 0, 0, 1, 0, 0, 0, 0x61, 0, 0, 0, 30]);
+    b.extend(update_request());
+    let fed = f.feed(&b, true).unwrap();
+    assert_eq!(fed.out, update_request());
+    assert!(!fed.input);
+    // Input extensions stay off in control mode too.
+    let asked = set_encodings(&[7, -258, -316, 0xC0A1_E5CEu32 as i32]);
+    assert_eq!(f.feed(&asked, true).unwrap().out, set_encodings(&[7]));
+}
+
+#[test]
+fn a_bare_pointer_move_is_not_input() {
+    let mut f = Filter::default();
+    f.feed(&handshake(), false).unwrap();
+    let moved = f.feed(&pointer(0, 5, 5), false).unwrap();
+    assert!(!moved.input && moved.out.is_empty());
+    // A wheel step is input (buttons 4 and 5 are bits 3 and 4).
+    assert!(f.feed(&pointer(8, 5, 5), false).unwrap().input);
+    // A key let go is not.
+    assert!(!f.feed(&key(false, 0x61), false).unwrap().input);
+}
+
+#[test]
+fn release_lets_go_of_what_is_held() {
+    let mut f = Filter::default();
+    f.feed(&handshake(), false).unwrap();
+    let mut held = key(true, 0xffe1); // Shift down
+    held.extend(key(true, 0x61));
+    held.extend(key(false, 0x61));
+    held.extend(pointer(1, 30, 40)); // button 1 down
+    f.feed(&held, true).unwrap();
+    let mut want = key(false, 0xffe1);
+    want.extend(pointer(0, 30, 40));
+    assert_eq!(f.release(), want);
+    assert!(f.release().is_empty(), "nothing is held any more");
+    // Dropped input is never released: it never went down in the machine.
+    f.feed(&key(true, 0x62), false).unwrap();
+    assert!(f.release().is_empty());
 }
