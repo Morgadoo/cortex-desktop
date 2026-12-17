@@ -326,7 +326,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 
 | ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
 |---|---|---|---|---|---|---|---|
-| R8.1 `remove-visual-extras` | Apagar orbe e fundo WebGL, emoji Fluent, `PlaceholderPage` e os interruptores redundantes | `webview/pages/app/theme/orbgl.ts`, `backdropgl.ts`, `src-tauri/src/chat/ui/`, `pages/connectors.ts` | 02 §4.3, §5.3; A3 | — | S | Testes verdes; capturas sem regressão | `[ ]` |
+| R8.1 `remove-visual-extras` | Apagar orbe e fundo WebGL, emoji Fluent, `PlaceholderPage` e os interruptores redundantes | `webview/pages/app/theme/orbgl.ts`, `backdropgl.ts`, `src-tauri/src/chat/ui/`, `pages/connectors.ts` | 02 §4.3, §5.3; A3 | — | S | Testes verdes; capturas sem regressão | `[~]` |
 | R8.2 `remove-markets-arena` | Apagar mercado de agentes, catálogo de competências, importação de plugins, arena, widget web e Hex | `webview/pages/app/pages/agent-market.ts`, `src-tauri/src/chat/models/arena.rs`, `multimedia/hex.rs`, `integrations/api_server/` | 02 §4.3; A3 | R3.10 decidido | M | Testes verdes; nenhuma entrada órfã | `[ ]` |
 | R8.3 `merge-functions-into-hooks` | Functions juntam-se a Hooks; ferramentas próprias juntam-se a script tools ou MCP | `src-tauri/src/chat/toolkit/custom_tools.rs`, `turn/` | 02 §4.3 | — | S | Um hook faz o que uma Function fazia (teste) | `[ ]` |
 | R8.4 `lumo-leftovers` | `proton_mail` passa a `email`; sai o alias `proton-lumo://` e as restantes menções | `src-tauri/src/chat/integrations/links.rs`, `src-tauri/src/tools/connectors/` | 02 §5.1 n.º 4, §5.3; 00 §11 n.º 10 | — | S | `grep -ri lumo` só encontra documentação | `[~]` |
