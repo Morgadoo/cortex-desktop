@@ -453,7 +453,7 @@ async fn start(
         if let Ok(mut s) = slot.lock() {
             *s = Some(proc);
         }
-        let health = healthy(slot, port, timing.health_timeout, stop).await;
+        let health = healthy(slot, port, &key, timing.health_timeout, stop).await;
         if health == Health::Ready {
             return Ok(Endpoint { port, key });
         }
@@ -619,10 +619,13 @@ enum Health {
 }
 
 /// Waits for `/health` to answer 200 (the model is loaded), the process to exit, the time to
-/// run out, or a stop.
+/// run out, or a stop. A healthy answer counts only from the server holding `key`: the port was
+/// free a moment before the server took it, and another server that took it in between answers
+/// `/health` too (seen with two tests' servers on one port); that is a lost port, tried again.
 async fn healthy(
     slot: &Slot,
     port: u16,
+    key: &str,
     timeout: Duration,
     stop: &mut watch::Receiver<bool>,
 ) -> Health {
@@ -652,7 +655,11 @@ async fn healthy(
             .await
             .is_ok_and(|r| r.status().is_success())
         {
-            return Health::Ready;
+            return if holds_key(&client, port, key).await {
+                Health::Ready
+            } else {
+                Health::Exited
+            };
         }
         if Instant::now() >= deadline {
             return Health::TimedOut;
@@ -661,6 +668,20 @@ async fn healthy(
             _ = tokio::time::sleep(Duration::from_millis(200)) => {}
             changed = stop.changed() => if changed.is_err() { return Health::Asked },
         }
+    }
+}
+
+/// Whether the server on `port` is the one given `key`: one started with another key refuses it.
+/// A server that does not check keys on `/v1/models` passes, as before.
+async fn holds_key(client: &reqwest::Client, port: u16, key: &str) -> bool {
+    match client
+        .get(format!("http://127.0.0.1:{port}/v1/models"))
+        .bearer_auth(key)
+        .send()
+        .await
+    {
+        Ok(r) => !matches!(r.status().as_u16(), 401 | 403),
+        Err(_) => false,
     }
 }
 

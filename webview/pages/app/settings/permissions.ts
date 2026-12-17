@@ -228,6 +228,7 @@ interface PrivacySettings {
   enabled: boolean;
   defaultClassification: Classification;
   appsModelWithConnections: boolean;
+  alwaysAllowLivePanels: boolean;
 }
 
 /**
@@ -309,6 +310,30 @@ async function appsModelWithLigacoesRow(): Promise<HTMLElement> {
     'Apps may use the model and tools together'
   );
   return row('Apps may use the model and tools together', 'Off: an app that uses a connection cannot also ask the model. A confidential app still never sends to a cloud model.', toggle);
+}
+
+/**
+ * R6.10, advanced: "Always allow" on a tool also covers its calls from live panels (mini apps and
+ * MCP interfaces), so a panel that refreshes stops asking after the chat read outside content.
+ */
+async function alwaysAllowLivePanelsRow(): Promise<HTMLElement> {
+  const saved = await invoke<PrivacySettings>('chat_get_privacy');
+  const toggle = switchInput(
+    saved.alwaysAllowLivePanels,
+    (on) => {
+      void (async () => {
+        const done = await savePrivacy({ alwaysAllowLivePanels: on });
+        if (done) toast('Saved.');
+        else toggle.checked = !on;
+      })();
+    },
+    '“Always allow” also covers live panels'
+  );
+  return row(
+    '“Always allow” also covers live panels',
+    'Off: a panel that refreshes asks each time after the chat read outside content, as the assistant does. On: a tool you set to always allow runs for panels too. A confidential app still asks.',
+    toggle
+  );
 }
 
 /** The app settings the Files and Terminal cards edit, loaded once per drawing. */
@@ -468,6 +493,7 @@ export const permissionCards = {
   'privacy-filter': privacyCard,
   'classification-of-new-artifacts': newArtifactsClassificationRow,
   'apps-model-with-ligacoes': appsModelWithLigacoesRow,
+  'always-allow-live-panels': alwaysAllowLivePanelsRow,
   terminal: terminalCard,
   'code-tasks-at-once': codeTasksRow,
   'always-ask-to-send': alwaysAskToSendRow,

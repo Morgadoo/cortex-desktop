@@ -44,6 +44,11 @@ pub struct CallContext<'a> {
     /// That answers the untrusted-content gate's question too, so the user is not asked twice
     /// about one call; input with hidden text still asks, since only the gate's card shows it.
     pub confirmed: bool,
+    /// A mini app's or an MCP interface's call (R6.10) when the person let "Always allow" cover
+    /// live panels: a tool they set to run without asking (its policy is Auto-approve) passes
+    /// the untrusted-content gate as one always allowed in Settings does. Input with hidden
+    /// text still asks; what the call reads is still tracked.
+    pub frame_always: bool,
 }
 
 pub struct ToolRegistry {

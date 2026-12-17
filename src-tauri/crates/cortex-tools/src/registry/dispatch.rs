@@ -302,7 +302,9 @@ impl ToolRegistry {
             )
         };
         drop(tracker);
-        if self.is_always_allowed(connector_id, tool_name) {
+        let frame_always = context.frame_always
+            && self.get_tool_policy(connector_id, tool_name) == ToolPolicy::AutoApprove;
+        if frame_always || self.is_always_allowed(connector_id, tool_name) {
             gate.always_allowed()
         } else {
             gate

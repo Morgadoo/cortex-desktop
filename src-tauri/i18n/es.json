@@ -3603,5 +3603,8 @@
  "Turn this on only for apps you trust.": "Actívalo solo para apps en las que confíes.",
  "Waiting for the result…": "Esperando el resultado…",
  "This interface left its page, so it was closed.": "Esta interfaz salió de su página, así que se cerró.",
- "apps mini app model connections ligações mcp prompt injection advanced both together": "apps mini app modelo conexiones ligações mcp inyección de prompt avanzado ambos juntos"
+ "apps mini app model connections ligações mcp prompt injection advanced both together": "apps mini app modelo conexiones ligações mcp inyección de prompt avanzado ambos juntos",
+ "“Always allow” also covers live panels": "“Permitir siempre” también cubre los paneles en vivo",
+ "Off: a panel that refreshes asks each time after the chat read outside content, as the assistant does. On: a tool you set to always allow runs for panels too. A confidential app still asks.": "Desactivado: un panel que se actualiza pregunta cada vez después de que el chat lea contenido externo, como hace el asistente. Activado: una herramienta que pusiste en permitir siempre también se ejecuta para los paneles. Una app confidencial sigue preguntando.",
+ "always allow live panel mini app interface refresh ask approval untrusted advanced": "permitir siempre panel en vivo mini app interfaz actualizar preguntar aprobación no fiable avanzado"
 }

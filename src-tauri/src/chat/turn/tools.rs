@@ -254,6 +254,32 @@ pub(in crate::chat::turn) async fn execute(
         conversation_id,
         scope,
         reads,
+        false,
+    )
+    .await
+}
+
+/// [`execute`] for a call from a mini app or an MCP interface (`app_calls.rs`): always in Ask
+/// mode, under the frame's scope. `frame_always` is [`CallContext::frame_always`].
+pub(in crate::chat::turn) async fn execute_from_frame(
+    host: &dyn Host,
+    tool: &ChatTool,
+    input: Value,
+    scope: &str,
+    frame_always: bool,
+) -> Outcome {
+    let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), false);
+    execute_with(
+        host,
+        decisor,
+        tool,
+        input,
+        ApprovalMode::Ask,
+        false,
+        scope,
+        &SessionScope::global(),
+        None,
+        frame_always,
     )
     .await
 }
@@ -270,6 +296,7 @@ pub(in crate::chat::turn) async fn execute_with(
     conversation_id: &str,
     scope: &SessionScope,
     reads: Option<&page_reads::Session>,
+    frame_always: bool,
 ) -> Outcome {
     // A written tool's effect is read now, not when the turn began: access granted mid-turn
     // makes it change something from that call on.
@@ -337,6 +364,7 @@ pub(in crate::chat::turn) async fn execute_with(
         conversation: Some(conversation_id),
         whole: true,
         scope: Some(scope),
+        frame_always,
         ..CallContext::default()
     };
     let approved = if asks {

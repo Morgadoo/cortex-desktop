@@ -208,6 +208,7 @@ async fn run(
         "conversation-1",
         &SessionScope::global(),
         None,
+        false,
     )
     .await
 }

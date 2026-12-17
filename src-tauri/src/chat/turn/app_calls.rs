@@ -4,14 +4,13 @@
 //! policy and "Always allow", the untrusted-content gate with its exposure tracking, and the
 //! approval card.
 //!
-//! The approval mode is always [`ApprovalMode::Ask`], whatever the chat's: a page the person did
+//! The approval mode is always `ApprovalMode::Ask`, whatever the chat's: a page the person did
 //! not write does not inherit "Auto" (report 09 §11.2, "escrita exige aprovação em cada
 //! chamada"). `scope` is where the call counts: a view's chat, or `app:<id>` for a mini app, whose
 //! approval cards the window draws over whatever is open.
 
 use std::time::Instant;
 
-use cortex_kernel::approval::ApprovalMode;
 use serde_json::Value;
 
 use super::host::Host;
@@ -22,7 +21,6 @@ use crate::chat::canvas::app_connections::{
 use crate::chat::error::ChatError;
 use crate::chat::mcp_views::McpViews;
 use crate::tools::registry::ToolDefinition;
-use crate::tools::session_scope::SessionScope;
 
 /// The scope of mini app `id`'s calls: their exposure, their approval cards, their audit lines.
 pub(crate) fn app_scope(id: &str) -> String {
@@ -52,17 +50,13 @@ pub(crate) async fn run(
     };
     let arguments = input.to_string();
     let started = Instant::now();
-    let outcome = tools::execute(
-        host,
-        &chat_tool,
-        input,
-        ApprovalMode::Ask,
-        false,
-        scope,
-        &SessionScope::global(),
-        None,
-    )
-    .await;
+    // "Always allow" covers a live panel's tool only when the person chose so (advanced
+    // setting), and never for a confidential app, whose calls all ask.
+    let frame_always = !always_ask
+        && host
+            .config_dir()
+            .is_ok_and(|dir| crate::chat::privacy::load(&dir).always_allow_live_panels);
+    let outcome = tools::execute_from_frame(host, &chat_tool, input, scope, frame_always).await;
     if let Ok(dir) = host.config_dir() {
         crate::chat::audit::record(
             &dir,
@@ -389,6 +383,43 @@ mod tests {
         view_call(&host, &views, &token, "chat-2", "headlines", json!({}))
             .await
             .unwrap();
+    }
+
+    /// The coordinator's live panel: a refresh every few seconds of a tool the person set to
+    /// "Always allow". Off (the default), each refresh after the first asks, as the model's calls
+    /// do; on, it runs. A tool left on "Ask" and a confidential app's calls ask either way.
+    #[tokio::test]
+    async fn always_allow_covers_a_live_panel_s_refresh_only_when_chosen() {
+        use cortex_tools::state::ToolPolicy;
+        let host = TestHost::new();
+        let (views, token) = views_for(&host).await;
+        let dir = host.config_dir().unwrap();
+        let refresh = || view_call(&host, &views, &token, "chat-1", "headlines", json!({}));
+        host.registry
+            .set_tool_policy("mcp-news", "headlines", ToolPolicy::AutoApprove);
+        refresh().await.unwrap();
+        assert!(refresh().await.is_err(), "off: the refresh asks");
+        let mut privacy = crate::chat::privacy::load(&dir);
+        privacy.always_allow_live_panels = true;
+        crate::chat::privacy::save(&dir, &privacy).unwrap();
+        for _ in 0..3 {
+            refresh().await.unwrap();
+        }
+        assert!(
+            host.approvals.lock().unwrap().is_empty(),
+            "no card for a refresh"
+        );
+        // A tool the person did not set to run without asking still asks.
+        host.registry
+            .set_tool_policy("mcp-news", "headlines", ToolPolicy::Ask);
+        assert!(refresh().await.is_err());
+        // A confidential app's call asks even for an always-allowed tool.
+        host.registry
+            .set_tool_policy("mcp-news", "headlines", ToolPolicy::AutoApprove);
+        let tool = host.registry.tool("mcp-news", "headlines").unwrap();
+        let out = run(&host, "chat-1", "mcp-news", &tool, json!({}), true).await;
+        assert!(out.is_error);
+        assert_eq!(host.approvals.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]

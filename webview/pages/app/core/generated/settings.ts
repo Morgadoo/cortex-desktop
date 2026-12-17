@@ -38,6 +38,7 @@ export type SettingId =
   | "encrypt-data"
   | "classification-of-new-artifacts"
   | "apps-model-with-ligacoes"
+  | "always-allow-live-panels"
   | "storage-and-backups"
   | "new-chats-are-temporary"
   | "terminal"
@@ -501,6 +502,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Apps may use the model and tools together",
       keywords: "apps mini app model connections ligações mcp prompt injection advanced both together",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "always-allow-live-panels",
+      section: "privacy",
+      level: "advanced",
+      label: "“Always allow” also covers live panels",
+      keywords: "always allow live panel mini app interface refresh ask approval untrusted advanced",
       value: {
         type: "switch",
         default: false

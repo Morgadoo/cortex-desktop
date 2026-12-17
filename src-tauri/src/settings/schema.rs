@@ -468,6 +468,16 @@ const SETTINGS: &[SettingDef] = &[
         "apps mini app model connections ligações mcp prompt injection advanced both together",
         Switch { default: false },
     ),
+    // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
+    // outside content, as the model's calls do, unless the person extends "Always allow" to it.
+    setting(
+        "always-allow-live-panels",
+        Some(Privacy),
+        Advanced,
+        "“Always allow” also covers live panels",
+        "always allow live panel mini app interface refresh ask approval untrusted advanced",
+        Switch { default: false },
+    ),
     setting(
         "storage-and-backups",
         Some(Privacy),
@@ -836,6 +846,9 @@ mod tests {
         let privacy = crate::chat::privacy::PrivacySettings::default();
         assert!(
             matches!(find("apps-model-with-ligacoes").value, Switch { default } if default == privacy.apps_model_with_connections && !default)
+        );
+        assert!(
+            matches!(find("always-allow-live-panels").value, Switch { default } if default == privacy.always_allow_live_panels && !default)
         );
         let diagnostics = crate::reporting::DiagnosticsPrefs::default();
         assert!(
