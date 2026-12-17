@@ -38,4 +38,4 @@
 
 ## 7. Checks
 
-- [ ] 7.1 CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, `bash scripts/openspec.sh validate schedule-run-policy --strict`; plan and track updated
+- [x] 7.1 CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, `bash scripts/openspec.sh validate schedule-run-policy --strict`; plan and track updated
