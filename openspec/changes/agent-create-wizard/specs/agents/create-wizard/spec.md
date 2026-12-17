@@ -43,7 +43,7 @@ Which connections a description needs SHALL be decided by keywords and template 
 
 #### Scenario: A false friend
 - **WHEN** the description says "small reports about pasta recipes from the web"
-- **THEN** Web is detected and neither Email nor Files is
+- **THEN** Web is ticked, and neither Email nor Files is ticked
 
 ### Requirement: The schedule is offered from the text
 Step 3 SHALL pre-choose a schedule when the description implies one: mornings at 08:00, evenings at 19:00, every day, weekdays, a named weekday, every week or every month, and a time written in the text. Without such words it SHALL pre-choose "Only when I ask".

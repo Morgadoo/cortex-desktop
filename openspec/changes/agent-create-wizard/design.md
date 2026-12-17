@@ -75,3 +75,14 @@ All the code is portable (Rust, the webview); nothing is platform-specific. The 
 
 - **Keyword false positives**: "pasta" (Portuguese for folder and for pasta), "mail" in "small", "news" in "newsletter". Word boundaries and tests for these; a false positive costs a ticked card the user can untick.
 - **The draft is slow**: the draft starts at step 1's "Next" and step 3 waits at most 60 s for it, then uses the fallback.
+
+## Notes from the implementation
+
+- The ready-made agents on the Agents page also open the wizard (at step 1 with the template chosen), so a template's connections and schedule are offered the same way.
+- Whether a calendar is set up is read through `connections/calendars.ts → hasCalendar`, so only Ligações calls the calendar command (the connections centre's guard test).
+- "Pasta" is Portuguese for a folder and also food: it is a hint (Files suggested, unticked), not a sure word.
+- Deleting an agent still leaves its scheduled tasks (existing behaviour, not changed here); the app check removed the task by hand.
+
+## App check (2026-12-17)
+
+Own Xvfb (:167), fresh home, private D-Bus with the mock keyring, Claude Haiku 5.5, interface in Portuguese. "Novo agente" → "um agente que lê os meus emails todas as manhãs e me resume" → step 2 showed Email ticked with "Ligar Email"; "Ligar Email" opened the email account dialog over the wizard and Escape came back to step 2 → step 3 had "Todos os dias" at 08:00 chosen and said Email was not connected yet → "Criar agente" saved "Resumo Matinal" (drafted by the model) with the Email tool and one daily task at 08:00. The agent's page showed "Chat", "Modelo da conversa" and the title without brackets; the form showed "Quando corre" with the task and "Avançado" folded. The agent and its task were then deleted.

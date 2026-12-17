@@ -47,28 +47,110 @@ impl Connection {
     fn strong(self) -> &'static [&'static str] {
         match self {
             Connection::Email => &[
-                "email", "emails", "e mail", "e mails", "mail", "mails", "correio", "correio eletronico",
-                "caixa de entrada", "inbox", "gmail", "outlook", "hotmail", "protonmail", "proton mail",
-                "correo", "correos", "correo electronico", "bandeja de entrada", "courriel", "courriels",
-                "boite de reception", "posteingang", "imap",
+                "email",
+                "emails",
+                "e mail",
+                "e mails",
+                "mail",
+                "mails",
+                "correio",
+                "correio eletronico",
+                "caixa de entrada",
+                "inbox",
+                "gmail",
+                "outlook",
+                "hotmail",
+                "protonmail",
+                "proton mail",
+                "correo",
+                "correos",
+                "correo electronico",
+                "bandeja de entrada",
+                "courriel",
+                "courriels",
+                "boite de reception",
+                "posteingang",
+                "imap",
             ],
             Connection::Calendar => &[
-                "calendario", "calendarios", "calendar", "calendars", "agenda", "reuniao", "reunioes",
-                "meeting", "meetings", "appointment", "appointments", "compromisso", "compromissos",
-                "cita", "citas", "reunion", "reuniones", "reunions", "rendez vous", "termin", "termine",
-                "kalender", "besprechung", "besprechungen",
+                "calendario",
+                "calendarios",
+                "calendar",
+                "calendars",
+                "agenda",
+                "reuniao",
+                "reunioes",
+                "meeting",
+                "meetings",
+                "appointment",
+                "appointments",
+                "compromisso",
+                "compromissos",
+                "cita",
+                "citas",
+                "reunion",
+                "reuniones",
+                "reunions",
+                "rendez vous",
+                "termin",
+                "termine",
+                "kalender",
+                "besprechung",
+                "besprechungen",
             ],
             Connection::Web => &[
-                "web", "internet", "site", "sites", "website", "websites", "sitio web",
-                "noticias", "news", "google", "hacker news", "rss", "blog", "blogs", "pagina web",
-                "paginas web", "actualites", "nachrichten", "concorrentes", "competitors",
-                "competidores", "concurrents", "konkurrenten",
+                "web",
+                "internet",
+                "site",
+                "sites",
+                "website",
+                "websites",
+                "sitio web",
+                "noticias",
+                "news",
+                "google",
+                "hacker news",
+                "rss",
+                "blog",
+                "blogs",
+                "pagina web",
+                "paginas web",
+                "actualites",
+                "nachrichten",
+                "concorrentes",
+                "competitors",
+                "competidores",
+                "concurrents",
+                "konkurrenten",
             ],
             Connection::Files => &[
-                "ficheiro", "ficheiros", "arquivo", "arquivos", "file", "files", "folder", "folders",
-                "documento", "documentos", "document", "documents", "pdf", "pdfs", "csv",
-                "spreadsheet", "spreadsheets", "folha de calculo", "folhas de calculo", "excel",
-                "carpeta", "carpetas", "fichier", "fichiers", "datei", "dateien", "ordner",
+                "ficheiro",
+                "ficheiros",
+                "arquivo",
+                "arquivos",
+                "file",
+                "files",
+                "folder",
+                "folders",
+                "documento",
+                "documentos",
+                "document",
+                "documents",
+                "pdf",
+                "pdfs",
+                "csv",
+                "spreadsheet",
+                "spreadsheets",
+                "folha de calculo",
+                "folhas de calculo",
+                "excel",
+                "carpeta",
+                "carpetas",
+                "fichier",
+                "fichiers",
+                "datei",
+                "dateien",
+                "ordner",
             ],
         }
     }
@@ -77,15 +159,51 @@ impl Connection {
     fn weak(self) -> &'static [&'static str] {
         match self {
             Connection::Email => &[
-                "mensagem", "mensagens", "message", "messages", "mensaje", "mensajes", "correspondencia",
-                "newsletter", "newsletters",
+                "mensagem",
+                "mensagens",
+                "message",
+                "messages",
+                "mensaje",
+                "mensajes",
+                "correspondencia",
+                "newsletter",
+                "newsletters",
             ],
-            Connection::Calendar => &["eventos", "events", "evenements", "horario", "horarios", "aniversarios", "birthdays"],
+            Connection::Calendar => &[
+                "eventos",
+                "events",
+                "evenements",
+                "horario",
+                "horarios",
+                "aniversarios",
+                "birthdays",
+            ],
             Connection::Web => &[
-                "online", "pesquisa", "pesquisar", "pesquisas", "research", "search", "investiga", "investigar",
-                "buscar", "recherche", "recherches", "suche", "recherchieren", "precos", "prices",
+                "online",
+                "pesquisa",
+                "pesquisar",
+                "pesquisas",
+                "research",
+                "search",
+                "investiga",
+                "investigar",
+                "buscar",
+                "recherche",
+                "recherches",
+                "suche",
+                "recherchieren",
+                "precos",
+                "prices",
             ],
-            Connection::Files => &["pasta", "pastas", "dossier", "dossiers", "notas", "notes", "relatorios antigos"],
+            Connection::Files => &[
+                "pasta",
+                "pastas",
+                "dossier",
+                "dossiers",
+                "notas",
+                "notes",
+                "relatorios antigos",
+            ],
         }
     }
 
@@ -144,7 +262,10 @@ fn fold(text: &str) -> String {
             _ => ' ',
         })
         .collect();
-    format!(" {} ", plain.split_whitespace().collect::<Vec<_>>().join(" "))
+    format!(
+        " {} ",
+        plain.split_whitespace().collect::<Vec<_>>().join(" ")
+    )
 }
 
 /// Whether the folded text holds `phrase` as whole words.
@@ -180,45 +301,169 @@ pub(in crate::chat) fn detect(text: &str, tools: &[String]) -> Detected {
 }
 
 const MORNING_EVERY: &[&str] = &[
-    "todas as manhas", "cada manha", "every morning", "each morning", "todas las mananas",
-    "cada manana", "chaque matin", "tous les matins", "jeden morgen", "morgens",
+    "todas as manhas",
+    "cada manha",
+    "every morning",
+    "each morning",
+    "todas las mananas",
+    "cada manana",
+    "chaque matin",
+    "tous les matins",
+    "jeden morgen",
+    "morgens",
 ];
 const EVENING_EVERY: &[&str] = &[
-    "todas as noites", "cada noite", "todos os fins de tarde", "every evening", "every night",
-    "each evening", "todas las noches", "cada noche", "chaque soir", "tous les soirs", "jeden abend",
+    "todas as noites",
+    "cada noite",
+    "todos os fins de tarde",
+    "every evening",
+    "every night",
+    "each evening",
+    "todas las noches",
+    "cada noche",
+    "chaque soir",
+    "tous les soirs",
+    "jeden abend",
     "abends",
 ];
-const MORNING: &[&str] = &["manha", "manhas", "morning", "mornings", "manana", "mananas", "matin", "matins", "morgen"];
-const EVENING: &[&str] = &["noite", "noites", "evening", "evenings", "night", "noche", "noches", "soir", "soirs", "abend"];
+const MORNING: &[&str] = &[
+    "manha", "manhas", "morning", "mornings", "manana", "mananas", "matin", "matins", "morgen",
+];
+const EVENING: &[&str] = &[
+    "noite", "noites", "evening", "evenings", "night", "noche", "noches", "soir", "soirs", "abend",
+];
 const DAILY: &[&str] = &[
-    "todos os dias", "diariamente", "diario", "diaria", "every day", "everyday", "daily", "each day",
-    "todos los dias", "cada dia", "tous les jours", "chaque jour", "quotidien", "quotidienne",
-    "quotidiennement", "taglich", "jeden tag",
+    "todos os dias",
+    "diariamente",
+    "diario",
+    "diaria",
+    "every day",
+    "everyday",
+    "daily",
+    "each day",
+    "todos los dias",
+    "cada dia",
+    "tous les jours",
+    "chaque jour",
+    "quotidien",
+    "quotidienne",
+    "quotidiennement",
+    "taglich",
+    "jeden tag",
 ];
 const WEEKDAYS: &[&str] = &[
-    "dias uteis", "weekdays", "every weekday", "dias laborables", "jours ouvres", "werktags",
-    "de segunda a sexta", "monday to friday",
+    "dias uteis",
+    "weekdays",
+    "every weekday",
+    "dias laborables",
+    "jours ouvres",
+    "werktags",
+    "de segunda a sexta",
+    "monday to friday",
 ];
 const WEEKLY: &[&str] = &[
-    "todas as semanas", "cada semana", "semanalmente", "semanal", "every week", "weekly", "each week",
-    "todas las semanas", "chaque semaine", "toutes les semaines", "hebdomadaire", "wochentlich",
+    "todas as semanas",
+    "cada semana",
+    "semanalmente",
+    "semanal",
+    "every week",
+    "weekly",
+    "each week",
+    "todas las semanas",
+    "chaque semaine",
+    "toutes les semaines",
+    "hebdomadaire",
+    "wochentlich",
     "jede woche",
 ];
 const MONTHLY: &[&str] = &[
-    "todos os meses", "mensalmente", "mensal", "every month", "monthly", "each month", "cada mes",
-    "todos los meses", "chaque mois", "tous les mois", "mensuel", "monatlich", "jeden monat",
+    "todos os meses",
+    "mensalmente",
+    "mensal",
+    "every month",
+    "monthly",
+    "each month",
+    "cada mes",
+    "todos los meses",
+    "chaque mois",
+    "tous les mois",
+    "mensuel",
+    "monatlich",
+    "jeden monat",
 ];
 /// Words before a weekday that make it recurring: "todas as segundas", "every Monday".
-const EVERY: &[&str] = &["every", "each", "todas", "todos", "cada", "tous", "toutes", "jeden", "jede", "as", "aos"];
+const EVERY: &[&str] = &[
+    "every", "each", "todas", "todos", "cada", "tous", "toutes", "jeden", "jede", "as", "aos",
+];
 /// Weekday names, Monday first (the tasks' `days`: 0 = Monday).
 const DAY_NAMES: [&[&str]; 7] = [
-    &["segunda", "segundas", "monday", "mondays", "lunes", "lundi", "lundis", "montag", "montags"],
-    &["terca", "tercas", "tuesday", "tuesdays", "martes", "mardi", "mardis", "dienstag", "dienstags"],
-    &["quarta", "quartas", "wednesday", "wednesdays", "miercoles", "mercredi", "mercredis", "mittwoch", "mittwochs"],
-    &["quinta", "quintas", "thursday", "thursdays", "jueves", "jeudi", "jeudis", "donnerstag", "donnerstags"],
-    &["sexta", "sextas", "friday", "fridays", "viernes", "vendredi", "vendredis", "freitag", "freitags"],
-    &["sabado", "sabados", "saturday", "saturdays", "samedi", "samedis", "samstag", "samstags"],
-    &["domingo", "domingos", "sunday", "sundays", "dimanche", "dimanches", "sonntag", "sonntags"],
+    &[
+        "segunda", "segundas", "monday", "mondays", "lunes", "lundi", "lundis", "montag", "montags",
+    ],
+    &[
+        "terca",
+        "tercas",
+        "tuesday",
+        "tuesdays",
+        "martes",
+        "mardi",
+        "mardis",
+        "dienstag",
+        "dienstags",
+    ],
+    &[
+        "quarta",
+        "quartas",
+        "wednesday",
+        "wednesdays",
+        "miercoles",
+        "mercredi",
+        "mercredis",
+        "mittwoch",
+        "mittwochs",
+    ],
+    &[
+        "quinta",
+        "quintas",
+        "thursday",
+        "thursdays",
+        "jueves",
+        "jeudi",
+        "jeudis",
+        "donnerstag",
+        "donnerstags",
+    ],
+    &[
+        "sexta",
+        "sextas",
+        "friday",
+        "fridays",
+        "viernes",
+        "vendredi",
+        "vendredis",
+        "freitag",
+        "freitags",
+    ],
+    &[
+        "sabado",
+        "sabados",
+        "saturday",
+        "saturdays",
+        "samedi",
+        "samedis",
+        "samstag",
+        "samstags",
+    ],
+    &[
+        "domingo",
+        "domingos",
+        "sunday",
+        "sundays",
+        "dimanche",
+        "dimanches",
+        "sonntag",
+        "sonntags",
+    ],
 ];
 
 /// The weekdays named as recurring: after an "every" word ("todas as segundas", "every Monday")
@@ -232,7 +477,9 @@ fn recurring_days(folded: &str) -> Vec<u8> {
         let Some(day) = DAY_NAMES.iter().position(|names| names.contains(word)) else {
             continue;
         };
-        let marked = words[i.saturating_sub(2)..i].iter().any(|w| EVERY.contains(w))
+        let marked = words[i.saturating_sub(2)..i]
+            .iter()
+            .any(|w| EVERY.contains(w))
             || last.is_some_and(|l| i - l <= 2);
         if marked || word.ends_with("days") {
             last = Some(i);
@@ -256,7 +503,10 @@ fn written_time(folded: &str) -> Option<(u32, u32)> {
         r" (\d{1,2}) ?(am|pm) ",
         r" (?:at|um|a las|vers|as) (\d{1,2}) (?:horas|uhr|o clock) ",
     ];
-    let compiled: Vec<regex::Regex> = patterns.iter().filter_map(|p| regex::Regex::new(p).ok()).collect();
+    let compiled: Vec<regex::Regex> = patterns
+        .iter()
+        .filter_map(|p| regex::Regex::new(p).ok())
+        .collect();
     for (i, re) in compiled.iter().enumerate() {
         let Some(caps) = re.captures(folded) else {
             continue;
