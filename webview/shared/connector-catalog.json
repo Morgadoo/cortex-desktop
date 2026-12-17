@@ -17,7 +17,7 @@
       "description": "Run shell commands inside folders you allow on this device."
     },
     {
-      "id": "proton_mail",
+      "id": "email",
       "category": "communication",
       "icon": "✉️",
       "iconSrc": "images/connectors/email.svg",

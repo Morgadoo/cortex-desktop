@@ -38,11 +38,11 @@ use transport::{connect_imap, describe_connection_error, security_name, smtp_tra
 
 pub use config::{AccountConfigFile, ConfigFile, EmailConfig};
 
-/// The connector's id, and with it the keychain entry, the settings file and the tool names users
-/// already have, from when it reached only Proton Mail Bridge. Kept so nothing needs migrating.
-const CONNECTOR_ID: &str = "proton_mail";
-const SECRET_NAME: &str = "proton_mail:password";
-/// Where Proton Mail Bridge listens, and the host of settings saved before hosts could be chosen.
+/// The connector's id, and with it the keychain entry, the settings file and the tool names.
+const CONNECTOR_ID: &str = "email";
+const SECRET_NAME: &str = "email:password";
+/// The host when none is given: this machine, where a local bridge such as Proton Mail Bridge
+/// listens.
 const BRIDGE_HOST: &str = "127.0.0.1";
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_MESSAGES: usize = 50;

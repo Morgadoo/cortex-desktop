@@ -125,9 +125,7 @@ impl ToolRegistry {
             .await
             .map_err(|error| error.bounded_for_model(MAX_PREVIEW_BYTES))
             .map(|mut value| {
-                if matches!(connector_id, "proton_mail" | "browser")
-                    || connector_id.starts_with("mcp-")
-                {
+                if matches!(connector_id, "email" | "browser") || connector_id.starts_with("mcp-") {
                     hidden_text::strip_smuggled(&mut value);
                 }
                 value

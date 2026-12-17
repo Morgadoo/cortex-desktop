@@ -18,7 +18,7 @@ fn bundled_icon_svg(connector_id: &str) -> Option<&'static [u8]> {
         "mcp-chrome-devtools" => connector_icon!("chrome-devtools.svg"),
         "mcp-grafana" => connector_icon!("grafana.svg"),
         "mcp-open-targets" => connector_icon!("open-targets.svg"),
-        "proton_mail" => connector_icon!("email.svg"),
+        "email" => connector_icon!("email.svg"),
         _ => return None,
     };
     Some(svg)

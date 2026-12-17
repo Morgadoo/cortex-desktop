@@ -20,8 +20,8 @@ pub enum ConnectionSecurity {
 
 /// Where the account's server is and how to sign in to it. Never carries the password.
 ///
-/// The file is still `proton_mail.json` and both hosts default to Proton Mail Bridge's address:
-/// a file written when the connector could reach only Bridge has no hosts, and must keep working.
+/// Both hosts default to this machine (`127.0.0.1`), where a local bridge such as Proton Mail
+/// Bridge listens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmailConfig {
     #[serde(default = "bridge_host")]
@@ -156,7 +156,7 @@ pub(super) fn is_loopback(host: &str) -> bool {
 }
 
 pub(super) fn config_path(app_handle: &AppHandle, account: &AccountId) -> Result<PathBuf, String> {
-    crate::settings::account_config_dir(app_handle, account).map(|dir| dir.join("proton_mail.json"))
+    crate::settings::account_config_dir(app_handle, account).map(|dir| dir.join("email.json"))
 }
 
 pub(super) fn load_config(
