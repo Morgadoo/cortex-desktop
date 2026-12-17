@@ -16,6 +16,7 @@ import { viewCache } from './views';
 import { showAdvanced } from '../core/prefs';
 import { type EntryId, visible } from './simple-mode';
 import { plural } from '../core/plural';
+import { avatarText } from '../ui/avatar-text';
 
 /**
  * A conversation's ⋯ menu, from its title in the chat or its row in the sidebar. Simple mode
@@ -114,7 +115,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
                           },
                         },
                       },
-                      h('span', { class: 'agent-avatar small' }, a.avatar || a.name.charAt(0)),
+                      h('span', { class: 'agent-avatar small' }, avatarText(a.avatar, a.name)),
                       h('span', {}, a.name)
                     )
                   )

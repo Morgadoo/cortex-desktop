@@ -7,6 +7,7 @@ import { storedLanguage } from '../core/i18n';
 import { textPref } from '../core/prefs';
 import { reloadAgents } from './agent-list';
 import { call, invoke, reported } from '../core/call';
+import { avatarText } from '../ui/avatar-text';
 
 interface MarketListing {
   identifier: string;
@@ -65,7 +66,7 @@ export async function openAgentMarket() {
                 h(
                   'div',
                   { class: 'market-head' },
-                  h('span', { class: 'agent-avatar' }, a.avatar && !a.avatar.startsWith('http') ? a.avatar : a.title.charAt(0)),
+                  h('span', { class: 'agent-avatar' }, avatarText(a.avatar.startsWith('http') ? '' : a.avatar, a.title)),
                   h('div', { class: 'grow' }, h('strong', {}, a.title), h('small', { class: 'muted' }, [a.category, a.author && `by ${a.author}`].filter(Boolean).join(' · ')))
                 ),
                 h('p', { class: 'market-desc' }, a.description),

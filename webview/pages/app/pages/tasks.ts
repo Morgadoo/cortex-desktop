@@ -12,6 +12,7 @@ import { choice, showAdvanced } from '../core/prefs';
 import { plural } from '../core/plural';
 import { listen } from '../../../shared/tauri';
 import { call, invoke, reported } from '../core/call';
+import { avatarPrefix, avatarText } from '../ui/avatar-text';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -154,7 +155,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       'select',
       { class: 'input' },
       h('option', { value: '' }, 'Default assistant'),
-      state.agents.map((a) => h('option', { value: a.id, selected: base?.agentId === a.id }, `${a.avatar} ${a.name}`))
+      state.agents.map((a) => h('option', { value: a.id, selected: base?.agentId === a.id }, `${avatarPrefix(a.avatar)}${a.name}`))
     );
     const allowChanges = h('input', { type: 'checkbox', class: 'switch', checked: base?.allowChanges ?? false });
     const policy = runOptions(base?.policy ?? DEFAULT_POLICY);
@@ -442,7 +443,7 @@ export class TasksPage {
     return h(
       'div',
       { class: 'task-row', on: { click: () => void editTask(t, (tasks) => this.set(tasks)) } },
-      agent ? h('span', { class: 'agent-avatar small' }, agent.avatar || agent.name.charAt(0)) : icon('clock', 17),
+      agent ? h('span', { class: 'agent-avatar small' }, avatarText(agent.avatar, agent.name)) : icon('clock', 17),
       h(
         'div',
         { class: 'task-text' },
