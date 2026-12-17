@@ -1,0 +1,159 @@
+/**
+ * The agent wizard's flow (R6.7): nothing is saved before the last step, "Connect" comes back to
+ * the step it left, and the `ux-47` journey (an agent that reads the email every morning) offers
+ * Email and the morning schedule and saves an agent that can use its email, with a daily task.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Agent, AgentNeeds, Task } from '../core/api';
+import { AgentWizard, type Connection, fromText, type WizardDeps } from './agent-wizard-model';
+
+/** Whether the promise rejects (this `assert` typing has no `rejects`). */
+async function fails(p: Promise<unknown>): Promise<boolean> {
+  try {
+    await p;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+const UX_47 = 'um agente que lê os meus emails todas as manhãs e me resume';
+
+function draftOf(text: string): Agent {
+  return { ...fromText(text, '2026-12-17T00:00:00Z'), name: 'Resumo do email', tools: ['web_search'] };
+}
+
+/** Deps that record every save and set-up; `ux-47`'s detection unless told otherwise. */
+function harness(found: AgentNeeds = { needs: [{ connection: 'email', sure: true }], schedule: { kind: 'daily', time: '08:00' } }) {
+  const savedAgents: Agent[] = [];
+  const savedTasks: Omit<Task, 'schedule'>[] = [];
+  const opened: Connection[] = [];
+  const ready: Record<Connection, boolean> = { email: false, calendar: false, web: true, files: false };
+  let ids = 0;
+  const deps: WizardDeps = {
+    needs: async () => found,
+    draft: async (text) => draftOf(text),
+    ready: async () => ({ ...ready }),
+    connect: async (c) => {
+      opened.push(c);
+      ready[c] = true;
+    },
+    saveAgent: async (a) => savedAgents.push(a),
+    saveTask: async (t) => savedTasks.push(t),
+    newId: () => `id-${++ids}`,
+    now: () => '2026-12-17T08:00:00Z',
+    draftWaitMs: 50,
+  };
+  return { wizard: new AgentWizard(deps), savedAgents, savedTasks, opened, ready };
+}
+
+test('nothing is saved before the last step, even when closed on step 3', async () => {
+  const { wizard, savedAgents, savedTasks } = harness();
+  wizard.setText(UX_47);
+  await wizard.next();
+  assert.equal(wizard.step, 2);
+  await wizard.next();
+  assert.equal(wizard.step, 3);
+  // Closing here (dropping the wizard) leaves nothing behind.
+  assert.equal(savedAgents.length, 0);
+  assert.equal(savedTasks.length, 0);
+  // The full form's preset is not a save either.
+  await wizard.preset();
+  assert.equal(savedAgents.length, 0);
+});
+
+test('create refuses anywhere but step 3', async () => {
+  const { wizard, savedAgents } = harness();
+  wizard.setText(UX_47);
+  assert.ok(await fails(wizard.create()));
+  await wizard.next();
+  assert.ok(await fails(wizard.create()));
+  assert.equal(savedAgents.length, 0);
+});
+
+test('a short description does not go on', async () => {
+  const { wizard } = harness();
+  wizard.setText('email');
+  await wizard.next();
+  assert.equal(wizard.step, 1);
+});
+
+test('"Connect" opens the set-up and comes back to step 2 with the connection ready', async () => {
+  const { wizard, opened, savedAgents } = harness();
+  wizard.setText(UX_47);
+  await wizard.next();
+  assert.deepEqual(wizard.missing(), ['email']);
+  await wizard.connect('email');
+  assert.deepEqual(opened, ['email']);
+  assert.equal(wizard.step, 2);
+  assert.equal(wizard.ready.email, true);
+  assert.deepEqual(wizard.missing(), []);
+  assert.equal(savedAgents.length, 0);
+});
+
+test('the ux-47 journey: Email and the morning schedule are offered, then saved together', async () => {
+  const { wizard, savedAgents, savedTasks } = harness();
+  wizard.setText(UX_47);
+  await wizard.next();
+  // Step 2: Email is needed, ticked and not set up: the card shows "Connect Email".
+  assert.ok(wizard.offered('email'));
+  assert.ok(wizard.ticked.has('email'));
+  assert.deepEqual(wizard.missing(), ['email']);
+  await wizard.next();
+  // Step 3: every day at 08:00 is chosen before anything is saved.
+  assert.deepEqual(wizard.when, { kind: 'daily', time: '08:00' });
+  assert.equal(savedAgents.length, 0);
+  const agent = await wizard.create();
+  assert.equal(savedAgents.length, 1);
+  assert.ok(agent.tools.includes('email'), 'the agent can use its email');
+  assert.ok(agent.tools.includes('web_search'), 'the draft’s own tools stay');
+  assert.equal(savedTasks.length, 1);
+  assert.equal(savedTasks[0]!.agentId, agent.id);
+  assert.equal(savedTasks[0]!.prompt, UX_47);
+  assert.deepEqual(savedTasks[0]!.frequency, { kind: 'daily', time: '08:00' });
+  assert.ok(await fails(wizard.create()), 'saved once only');
+});
+
+test('"Only when I ask" saves no task; an unticked suggestion gives no tool', async () => {
+  const { wizard, savedTasks } = harness({ needs: [{ connection: 'email', sure: false }], schedule: null });
+  wizard.setText('summarise my messages for me');
+  await wizard.next();
+  assert.ok(wizard.offered('email'));
+  assert.ok(!wizard.ticked.has('email'));
+  await wizard.next();
+  assert.equal(wizard.when, null);
+  const agent = await wizard.create();
+  assert.ok(!agent.tools.includes('email'));
+  assert.equal(savedTasks.length, 0);
+});
+
+test('without a draft the agent is made from the text, with every tool', async () => {
+  const { wizard } = harness();
+  (wizard as unknown as { deps: WizardDeps }).deps.draft = () => Promise.reject(new Error('no model'));
+  wizard.setText(UX_47);
+  await wizard.next();
+  await wizard.next();
+  const agent = await wizard.create();
+  assert.equal(agent.name, 'Um agente que');
+  assert.equal(agent.instructions, UX_47);
+  assert.deepEqual(agent.tools, []);
+});
+
+test('a template is used as it is, with its connections added and no draft', async () => {
+  let drafted = 0;
+  const { wizard } = harness({ needs: [{ connection: 'calendar', sure: true }], schedule: null });
+  (wizard as unknown as { deps: WizardDeps }).deps.draft = async (t) => {
+    drafted++;
+    return draftOf(t);
+  };
+  const template = { ...fromText('Prepara as tuas reuniões.', ''), name: 'Preparação de reuniões', tools: ['calendar_events', 'canvas'] };
+  wizard.chooseTemplate(template);
+  assert.equal(wizard.text, template.description);
+  await wizard.next();
+  await wizard.next();
+  const agent = await wizard.create();
+  assert.equal(drafted, 0);
+  assert.equal(agent.name, 'Preparação de reuniões');
+  assert.deepEqual(agent.tools, ['calendar_events', 'canvas', 'find_contact']);
+});

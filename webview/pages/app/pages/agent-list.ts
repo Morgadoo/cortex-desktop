@@ -22,12 +22,12 @@ export function togglePinnedAgent(id: string) {
   pinned.set(next);
 }
 
-/** An agent's name with its title next to it: `João [3D Artist]`. */
+/** An agent's name with its title next to it, as a muted label: `João  3D Artist`. */
 export function agentName(agent: Agent): (string | HTMLElement)[] {
   const title = agent.title?.trim();
   // Names and titles are the user's: the interface translation leaves them alone.
   const name = h('span', { class: 'agent-name' }, agent.name);
-  return title ? [name, h('span', { class: 'agent-role' }, `[${title}]`)] : [name];
+  return title ? [name, h('span', { class: 'agent-role' }, title)] : [name];
 }
 export function avatar(agent: Agent, size: 'small' | 'large' = 'small'): HTMLElement {
   return h('span', { class: `agent-avatar ${size}` }, agent.avatar || agent.name.charAt(0).toUpperCase());

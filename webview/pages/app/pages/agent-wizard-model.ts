@@ -1,0 +1,205 @@
+/**
+ * The agent wizard's state and rules, without DOM or IPC of its own (R6.7): three steps (what it
+ * does, what it needs to reach, when it runs), the connections to offer, the schedule, and the
+ * agent and task it saves. Nothing is saved before `create` on step 3. Everything that talks to
+ * the app is passed in, so the flow is unit-tested.
+ */
+import type { Agent, AgentNeeds, Frequency, Task } from '../core/api';
+
+export type Connection = AgentNeeds['needs'][number]['connection'];
+export type Step = 1 | 2 | 3;
+
+/** The connections in the order the wizard lists them. */
+export const CONNECTIONS: readonly Connection[] = ['email', 'calendar', 'web', 'files'];
+
+/** The tools an agent is given for each connection it needs. */
+export const CONNECTION_TOOLS: Record<Connection, readonly string[]> = {
+  email: ['email'],
+  calendar: ['calendar_events', 'find_contact'],
+  web: ['web_search', 'browser'],
+  files: ['filesystem'],
+};
+
+/** Shortest description the wizard goes on with (the draft command's own minimum). */
+export const MIN_TEXT = 8;
+
+/** How long step 3 waits for the model's draft before saving the agent from the text alone. */
+const DRAFT_WAIT_MS = 60_000;
+
+export interface WizardDeps {
+  needs(text: string, tools: string[]): Promise<AgentNeeds>;
+  /** The model's draft from the text; rejects when there is no model or it fails. */
+  draft(text: string): Promise<Agent>;
+  /** Which connections are set up now. */
+  ready(): Promise<Record<Connection, boolean>>;
+  /** Opens a connection's own set-up on top of the wizard; resolves when it is closed. */
+  connect(connection: Connection): Promise<void>;
+  saveAgent(agent: Agent): Promise<unknown>;
+  saveTask(task: Omit<Task, 'schedule'>): Promise<unknown>;
+  newId(): string;
+  now(): string;
+  draftWaitMs?: number;
+}
+
+/** A schedule the wizard offers: none (only when asked), or a recurring frequency. */
+export type When = Frequency | null;
+
+export class AgentWizard {
+  step: Step = 1;
+  text = '';
+  /** The ready-made agent chosen on step 1, already in the interface language. */
+  template: Agent | null = null;
+  needs: AgentNeeds['needs'] = [];
+  /** The connections the agent will be given. */
+  ticked = new Set<Connection>();
+  ready: Record<Connection, boolean> = { email: false, calendar: false, web: true, files: false };
+  /** What the text implied, offered first on step 3. */
+  suggested: When = null;
+  when: When = null;
+  saved = false;
+  private draft: Promise<Agent | null> | null = null;
+  private draftText = '';
+
+  constructor(private deps: WizardDeps) {}
+
+  chooseTemplate(template: Agent | null) {
+    this.template = template;
+    if (template) this.text = template.description;
+  }
+
+  setText(text: string) {
+    this.text = text;
+    // A template's text edited into something else is the user's own description.
+    if (this.template && text.trim() !== this.template.description) this.template = null;
+  }
+
+  canGoOn(): boolean {
+    return this.step !== 1 || this.text.trim().length >= MIN_TEXT || this.template !== null;
+  }
+
+  /** Step 1 → 2 reads what the text needs (and starts the draft); 2 → 3 needs nothing. */
+  async next(): Promise<void> {
+    if (!this.canGoOn()) return;
+    if (this.step === 1) {
+      const text = this.text.trim();
+      const found = await this.deps.needs(text, this.template?.tools ?? []);
+      this.needs = found.needs;
+      this.ticked = new Set(found.needs.filter((n) => n.sure).map((n) => n.connection));
+      this.suggested = found.schedule ?? null;
+      this.when = this.suggested;
+      if (!this.template && text !== this.draftText) {
+        this.draftText = text;
+        this.draft = this.deps.draft(text).catch(() => null);
+      }
+      this.ready = await this.deps.ready();
+      this.step = 2;
+    } else if (this.step === 2) {
+      this.step = 3;
+    }
+  }
+
+  back() {
+    if (this.step > 1) this.step = (this.step - 1) as Step;
+  }
+
+  toggle(connection: Connection) {
+    if (this.ticked.has(connection)) this.ticked.delete(connection);
+    else this.ticked.add(connection);
+  }
+
+  /** Whether a connection is offered on step 2: needed, suggested or ticked by hand. */
+  offered(connection: Connection): boolean {
+    return this.ticked.has(connection) || this.needs.some((n) => n.connection === connection);
+  }
+
+  /** Ticked connections that are not set up yet. */
+  missing(): Connection[] {
+    return CONNECTIONS.filter((c) => this.ticked.has(c) && !this.ready[c]);
+  }
+
+  /** "Connect": the connection's set-up, then back on this same step with its state refreshed. */
+  async connect(connection: Connection): Promise<void> {
+    const at = this.step;
+    await this.deps.connect(connection);
+    this.ready = await this.deps.ready();
+    if (this.ready[connection]) this.ticked.add(connection);
+    this.step = at;
+  }
+
+  /** The agent as it would be saved now, from the template, the draft or the text alone. */
+  async agent(waitForDraft = true): Promise<Agent> {
+    let base = this.template;
+    if (!base && this.draft && waitForDraft) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const wait = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), this.deps.draftWaitMs ?? DRAFT_WAIT_MS)));
+      base = await Promise.race([this.draft, wait]);
+      clearTimeout(timer);
+    }
+    const agent = base ? { ...base } : fromText(this.text.trim(), this.deps.now());
+    agent.id = this.deps.newId();
+    agent.createdAt = this.deps.now();
+    // An empty list is every tool, which includes the connections already.
+    if (agent.tools.length) agent.tools = [...new Set([...agent.tools, ...[...this.ticked].flatMap((c) => CONNECTION_TOOLS[c])])];
+    return agent;
+  }
+
+  /** The full form's starting point under "Advanced": what the wizard has, nothing saved. */
+  preset(): Promise<Agent> {
+    return this.agent(false);
+  }
+
+  /** Saves the agent, then its schedule as a task that runs the description as it. */
+  async create(): Promise<Agent> {
+    if (this.step !== 3 || this.saved) throw new Error('The agent is saved on the last step.');
+    const agent = await this.agent();
+    await this.deps.saveAgent(agent);
+    if (this.when) {
+      await this.deps.saveTask({
+        id: this.deps.newId(),
+        title: agent.name,
+        prompt: this.text.trim(),
+        frequency: this.when,
+        agentId: agent.id,
+        model: null,
+        enabled: true,
+        allowChanges: false,
+        createdAt: this.deps.now(),
+        lastRun: null,
+        lastConversation: null,
+        lastStatus: null,
+        nextRun: null,
+      });
+    }
+    this.saved = true;
+    return agent;
+  }
+}
+
+/** An agent from the description alone, when no model drafted one. */
+export function fromText(text: string, now: string): Agent {
+  const words = text.split(/\s+/).filter(Boolean);
+  const name = words
+    .slice(0, 3)
+    .join(' ')
+    .replace(/[.,;:!?]+$/, '');
+  const firstSentence = text.split(/(?<=[.!?])\s/)[0] ?? text;
+  return {
+    id: '',
+    name: name.charAt(0).toUpperCase() + name.slice(1),
+    avatar: '🤖',
+    description: firstSentence.length > 140 ? `${firstSentence.slice(0, 139)}…` : firstSentence,
+    instructions: text,
+    model: null,
+    tools: [],
+    skills: [],
+    askTools: [],
+    think: false,
+    fallbackModel: null,
+    monthlyBudget: null,
+    starters: [],
+    libraries: [],
+    secrets: [],
+    reminder: '',
+    createdAt: now,
+  };
+}

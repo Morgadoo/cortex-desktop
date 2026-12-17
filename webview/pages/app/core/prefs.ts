@@ -112,6 +112,12 @@ export const workdir = textPref('workdir');
 export const showAdvanced = flag('cortex.showAdvanced', false);
 
 /**
+ * Whether the agent wizard may put a description's unclear hints ("messages") to the local model
+ * the app already serves (R6.7); off, only the keyword lists decide. Never the cloud either way.
+ */
+export const agentNeedsLocalModel = flag('cortex.agentNeedsLocalModel', true);
+
+/**
  * "I'm a programmer", from the welcome's last step or Settings → Profile: off by default. The
  * sidebar and Ctrl+K show the Code pillar when it is on (`core/pillars.ts → codeVisible`).
  */

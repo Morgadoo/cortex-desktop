@@ -30,6 +30,10 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
     };
     const box = h('div', { class: wide ? 'modal modal-wide' : 'modal', role: 'dialog', 'aria-modal': 'true' });
     const onKey = (e: KeyboardEvent) => {
+      // A modal opened on top of this one (a connection's set-up over the agent wizard) takes
+      // the keys: Escape closes only the topmost.
+      const backdrops = document.querySelectorAll('.modal-backdrop');
+      if (backdrops[backdrops.length - 1] !== backdrop) return;
       if (e.key === 'Escape') close();
       else if (e.key === 'Tab') trapTab(box, e);
     };

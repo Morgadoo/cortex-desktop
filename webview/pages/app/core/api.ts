@@ -9,6 +9,7 @@ import { interfaceLanguage } from './i18n';
 // Generated from the Rust types (scripts/generate-types.sh), so the two cannot drift.
 import type {
   Agent,
+  AgentNeeds,
   AgentSpend,
   ChatEvent,
   ChatParams,
@@ -47,6 +48,7 @@ import type {
 
 export type {
   Agent,
+  AgentNeeds,
   AgentSpend,
   ChatEvent,
   ChatParams,
@@ -223,6 +225,7 @@ export const api = {
   agentSpend: () => call<Record<string, AgentSpend>>('chat_agent_spend'),
   /** Drafts an agent, or, with `current`, revises that draft as `description` asks. */
   draftAgent: (description: string, current: Agent | null = null) => call<Agent>('chat_draft_agent', { description, current }),
+  agentNeeds: (description: string, tools: string[], askLocal: boolean) => call<AgentNeeds>('chat_agent_needs', { description, tools, askLocal }),
   usageMonth: () => call<AgentSpend>('chat_usage_month'),
   subagentTranscript: (callId: string, index: number) => call<{ kind: string; tool: string; input: string; output: string; isError: boolean }[]>('chat_subagent_transcript', { callId, index }),
   saveAgent: (agent: Agent) => call<Agent[]>('chat_save_agent', { agent }),

@@ -7,6 +7,7 @@ import { state } from '../core/state';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { customToolsCard, functionsCard, hooksCard } from './tools';
 import { row } from './row';
+import { agentNeedsLocalModel } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
 import type { Classification, TaskSettings } from '../core/generated/ipc';
@@ -396,6 +397,18 @@ async function alwaysAskToSendRow(ctx: CardContext): Promise<HTMLElement> {
 }
 
 /**
+ * Whether "New agent" may ask the local model about a description's unclear hints (R6.7). A
+ * preference of this window: the wizard sends it with each request.
+ */
+function agentNeedsRow(): HTMLElement {
+  return row(
+    'Understand unclear agent descriptions with the local model',
+    'When a new agent’s description only hints at a connection, ask the model already running on this computer. Never the cloud. Off: only the word lists decide.',
+    switchInput(agentNeedsLocalModel.get(), (v) => void agentNeedsLocalModel.set(v))
+  );
+}
+
+/**
  * How many code tasks' turns run at once (R3.3); more wait in a queue and start as others finish.
  * The backend keeps it between 1 and 10 and enforces it.
  */
@@ -423,6 +436,7 @@ export const permissionCards = {
   'always-allowed-tools': alwaysAllowedCard,
   'restore-points': restorePointsCard,
   'agent-workbench': workbenchCard,
+  'agent-needs-local-model': agentNeedsRow,
   vault: vaultCard,
   'your-tools': customToolsCard,
   functions: functionsCard,
