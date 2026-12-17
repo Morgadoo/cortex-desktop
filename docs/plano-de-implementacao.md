@@ -196,8 +196,12 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.10 `external-agents-per-task` | ACP com retoma e `cwd` no worktree da tarefa; agente por tarefa; custos reportados | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs` | 08 §7 f6 | R3.2 | M | Tarefa com agente externo retoma após reiniciar | `[x]` |
 | R3.11 `task-artifacts` | Entregáveis da tarefa como artefactos (`origin.codeTaskId`); "Copiar para o repositório" | módulo `artifacts`, `toolkit/code/` | 09 §14 R3 | R2.11, R3.2 | S | Um diagrama da tarefa aparece na galeria com a origem | `[x]` |
 | R3.12 `code-pillar-e2e` | Jornada e2e do pilar: três tarefas em paralelo | `e2e/user-journeys/` | 02 §5.4 f3 | R3.8 | S | A jornada passa | `[x]` |
+| R3.13 `acp-client-v1-complete` | Lista de agentes conhecidos posta em dia (`claude-agent-acp`, `gemini --acp`, Codex, goose, OpenCode, Qwen, Mistral Vibe); início de sessão do agente; planos e diffs do agente; "Permitir sempre" respeitado; rótulos que respeitam as marcas ("Claude Agent", não "Claude Code") | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs`, `docs/live-checks.md` | pedido do dono 17/12; relatório ACP | R3.10 | M | Um agente ACP real numa tarefa: início de sessão, plano e diff visíveis | `[ ]` |
+| R3.14 `acp-registry-catalog` | Catálogo de agentes do registo oficial ACP (npx, uvx ou binário com sha256), descarregado só quando a pessoa abre o catálogo; nada vem instalado; binários proprietários nunca são distribuídos | `src-tauri/src/chat/models/acp_registry.rs`, `webview/pages/app/pages/code-agents.ts` | pedido do dono 17/12; T3 Code | R3.13 | L | Instalar um agente do catálogo e usá-lo numa tarefa; sem rede até abrir o catálogo | `[ ]` |
+| R3.15 `agent-provider-profile` | Fornecedor por agente: ambiente limpo, só as chaves do cofre que a pessoa der a esse agente, `llama-server` local quando o agente o aceita | `agent_process.rs`, `acp.rs` | pedido do dono 17/12 | R3.13 | M | Teste: o agente não vê variáveis da app nem outras chaves | `[ ]` |
+| R3.16 `default-agent-name` | Nome do agente nativo e agente por defeito por repositório (o nome "Cortex Code" é da Snowflake no registo ACP: a decidir com o dono) | `webview/pages/app/chat/task-agent.ts` | pedido do dono 17/12 | R3.13 | S | Captura do "Executado por" | `[!]` |
 
-**Soma:** 3 S + 8 M + 1 L = 33–56 dias (6,6–11,2 semanas) contra 4–5. As "N variantes" de `R3.10` usam `models/arena.rs`, que a decisão A3 apaga: a decidir na proposta. O `bash` em contentor (C1) está em `R6.9`; até lá, a tarefa fica limitada pelas raízes de `R1.4`.
+**Soma:** 3 S + 8 M + 1 L = 33–56 dias (6,6–11,2 semanas) contra 4–5. Os pacotes R3.13–R3.16 (agentes externos por ACP, pedido do dono a 17/12) somam 1 S + 2 M + 1 L, mais 12–21 dias. As "N variantes" de `R3.10` usam `models/arena.rs`, que a decisão A3 apaga: a decidir na proposta. O `bash` em contentor (C1) está em `R6.9`; até lá, a tarefa fica limitada pelas raízes de `R1.4`.
 
 ---
 
@@ -283,8 +287,12 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R6.11 `audit-log` | Registo auditável de cada ação da IA: ferramentas e argumentos, rota e modelo, o que saiu para a cloud (fornecedor e o quê), aprovações (quem, quando, "permitir sempre" com lista e revogação), execuções dos agentes; cadeia de hashes, sempre cifrado, sem segredos nem conteúdo confidencial (só id e hash), vista na interface e exportação | `src-tauri/src/chat/audit/`, `cortex-kernel/src/approval.rs`, `webview/pages/app/settings/` | Auditoria 2026-12-17 §7; 07 §6.8; 09 §6 | R5.9 | L | Testes da cadeia e da privacidade; ver e exportar na app | `[ ]` |
 | R6.12 `machine-domain-allowlist` | Rede das máquinas por lista de domínios aprovados, vazia no início (C8), no lugar do interruptor ligado/desligado da R6.3; proxy local, sem saída direta | `toolkit/machines/`, `cortex-machines` | C8; 07 §10, F3 | R6.3 | L | Teste: domínio fora da lista falha; revisão de segurança | `[ ]` |
 | R6.13 `machine-disk-snapshots` | Pontos de restauro do disco de uma máquina (Podman sem root), criar e voltar (C10) | `toolkit/machines/` | C10; 07 §10 | R6.3 | M | Criar, estragar e voltar na app | `[ ]` |
+| R6.14 `external-agent-governance` | Cada ferramenta de um agente externo (ACP) passa pelo registo auditável de R6.11; o Cortex oferece ficheiros e terminal ao agente, para que as ações passem pelas suas aprovações | `acp.rs`, `chat/base/approval.rs` | pedido do dono 17/12 | R6.11, R3.13 | L | Teste: uma escrita do agente externo aparece no registo e pede aprovação | `[ ]` |
+| R6.15 `external-agent-container` | O próprio agente externo corre no contentor da tarefa (R6.9) | `agent_process.rs`, `cortex-machines` | pedido do dono 17/12 | R6.9, R6.14 | L | Teste: o agente externo não escreve fora do worktree | `[ ]` |
+| R6.16 `assistant-connect` | Extensão opcional, ausente por defeito, só em opções avançadas: ligar um assistente externo já usado pela pessoa (Hermes, goose; OpenClaw com cuidado) por ACP | `acp.rs`, página de agentes | pedido do dono 17/12 | R6.14 | M | Ligar um assistente ACP real; o modo simples não muda | `[ ]` |
+| R6.17 `assistant-migrate` | Extensão opcional: importar uma vez as skills (`SKILL.md`), a memória (`MEMORY.md`, como propostas a aceitar) e as instruções (`SOUL.md`, `AGENTS.md`) de outro assistente; nunca `.env` nem chaves | `knowledge`, `memory`, skills (R8.25) | pedido do dono 17/12 | R8.25 | M | Importar uma pasta de exemplo; nada de segredos entra | `[ ]` |
 
-**Soma:** 9 M + 1 L = 33–55 dias (6,6–11 semanas) contra 3–4. Só o relatório 02 já dava 4–6 semanas à máquina.
+**Soma:** 9 M + 1 L = 33–55 dias (6,6–11 semanas) contra 3–4. R6.14–R6.17 (governo de agentes externos e extensões de assistentes, pedido do dono a 17/12) somam 2 M + 2 L, mais 14–24 dias. Só o relatório 02 já dava 4–6 semanas à máquina.
 
 **Fora de R6, sem fase no cânone (a decidir com o dono):** a lista de domínios (C8) e os snapshots do disco (C10) entraram como R6.12 e R6.13 na auditoria de 2026-12-17. Do F2 do relatório 07 ficam fora: Docker completo, pausa por inatividade, replay, orçamento em horas) e F3 (proxy com lista de domínios, intermediário de credenciais). A decisão C8 depende de F3: em R6 a máquina nasce **sem rede**. Em `R6.6`, a pausa e a marcação vêm de F2: a decidir na proposta se entram já. A "gravação da máquina" (09 R6) depende do replay e fica de fora.
 
@@ -391,8 +399,13 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R9.8 `data-recipes-more` | Receitas `http-csv`, `sparql` e `ckan`; `hub_propose` | `cortex-hub`, `turn/builtins/hub.rs` | 10 §6.3 | R9.7 | M | Um teste por tipo | `[ ]` |
 | R9.9 `recipe-schedule` | Agenda das receitas e frescura dos dados | `src-tauri/src/chat/automation/tasks.rs` | 10 §4.7, §6.4 | R9.7 | S | Uma receita agendada atualiza o conjunto de dados | `[ ]` |
 | R9.10 `example-recipes` | Receitas de exemplo (DGEG, legislação da UE, dados.gov.pt), só depois de confirmadas as condições de uso (C21, E1) | `src-tauri/assets/` (a decidir na proposta) | 10 §4.13, §8.1 n.º 6, 11–12 | R9.8, dono | S | Cada exemplo passa o seu teste | `[!]` |
+| R9.11 `local-ocr-model` | Modelo de OCR local LightOnOCR-3-0.8B (Apache-2.0; GGUF com `--mmproj` no `llama-server` já fixado), descarregado quando a pessoa o pede | `chat/models/local_models/catalog.rs`, `grounding/libraries/reading.rs` | pedido do dono 17/12; relatório LightOn | R5.5 | M | Uma carta em português com tabela lida sem erros, offline; tempo por página medido | `[ ]` |
+| R9.12 `scanned-pdf-ocr` | PDFs digitalizados e imagens passam a ser lidos (hoje são recusados ou saltados) | `grounding/libraries/reading.rs`, `folders.rs`, `commands/libraries_commands.rs` | relatório LightOn | R9.11 | M | Um PDF digitalizado entra numa biblioteca e é citado | `[ ]` |
+| R9.13 `page-citations` | Citações com o número da página | `grounding/libraries.rs` (`Passage`) | relatório LightOn | R9.4 | M | Uma citação abre a página certa | `[ ]` |
+| R9.14 `extract-fields` | Extrair campos com um esquema, com a página de onde veio cada valor | `turn/builtins/`, `grounding/` | relatório LightOn | R9.12, R9.13 | M | Extrair os campos de uma fatura de exemplo | `[ ]` |
+| R9.15 `late-interaction-check` | Ensaio escrito: mLateOn contra o harrier atual, em português | `docs/` | relatório LightOn | R7.3 | S | Relatório com números | `[ ]` |
 
-**Soma:** 3 S + 6 M + 1 L = 27–46 dias (5,4–9,2 semanas) contra 3–4. O nome "Receita de dados" precisa do teste com pessoas (B7).
+**Soma:** 3 S + 6 M + 1 L = 27–46 dias (5,4–9,2 semanas) contra 3–4. R9.11–R9.15 (OCR local, citações por página e extração, pedido do dono a 17/12) somam 1 S + 4 M, mais 15–25 dias. O nome "Receita de dados" precisa do teste com pessoas (B7).
 
 ---
 
@@ -596,6 +609,7 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | Arranjar a equipa-piloto de 3 a 5 pessoas, por quatro semanas | R11 | `[ ]` |
 | Decidir a licença do servidor: GPL-3.0 ou AGPL-3.0 (C17) | R11 | `[ ]` |
 | Revogar a chave antiga da Google e fechar os alertas de segredos (D1) | Nenhuma fase; fazer já | `[ ]` |
+| Nome do agente de código nativo ("Cortex Code" já é da Snowflake no registo ACP) | `R3.16` | Enquanto o dono não responde: fica "Cortex", como hoje em "Executado por" |
 | Autorizar custos novos (modelos na cloud para testes, serviços pagos) | Quando surgir | — |
 | Publicar uma versão da app | Quando surgir; rever antes "sem migrações" | — |
 
@@ -632,3 +646,4 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-17 | R8.1, R8.4, R8.8, R8.13 | Orbe e fundos WebGL e emoji Fluent fora; restos do Lumo; vídeo e animações atrás de `media-extra`; feeds RSS/Atom com OPML (verificado na app) | #102, #101, #108, #107 |
 | 2026-12-17 | R6.1 | Crate `cortex-machines` e a Ligação "Podman / Docker" (verificada na app: "Podman 6.2.1 · Pronto") | #110 |
 | 2026-12-17 | Auditoria de alinhamento | Estado posto em dia (R6.2, R6.3, R6.7, R6.9, R6.10, R8.3, R8.7, R8.11, R8.25 fundidos); R1.4 volta a `[~]` até ao teste na app; novos pacotes R5.11 (Laya), R5.12 (`llama-server` nos pacotes, B6), R6.11 (registo auditável), R6.12 (lista de domínios, C8), R6.13 (snapshots, C10), R7.0 (troca do `tts-1`, A2); R8 partida em R8a e R8b | este PR |
+| 2026-12-17 | Pedidos do dono: agentes externos e OCR | Novos pacotes R3.13–R3.16 (agentes externos por ACP, catálogo do registo, fornecedor por agente, nome do agente nativo), R6.14–R6.17 (governo dos agentes externos; ligar e migrar assistentes como extensões desligadas por defeito) e R9.11–R9.15 (OCR local com LightOnOCR, PDFs digitalizados, citações por página, extração de campos, ensaio mLateOn) | este PR |
