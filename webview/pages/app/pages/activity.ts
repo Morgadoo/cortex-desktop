@@ -102,11 +102,19 @@ function openRow(row: ActivityRow) {
   if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
 }
 
-/** The run's report (R6.8): the newest document of that agent's run of that task, else the agent's results. */
+/**
+ * The run's report (R6.8): the newest document of that agent's run of that task, opened beside
+ * the run's chat (the side panel lives in a chat); none found, the agent's results in the gallery.
+ */
 async function openReport(row: ActivityRow) {
   const items = await call<GalleryItem[]>('chat_gallery').catch(() => [] as GalleryItem[]);
   const report = items.filter((i) => i.agentRun && i.agentRun.taskId === row.taskId && i.agentRun.agentId === row.agentId && i.artifactType === 'document').sort((a, b) => b.modified.localeCompare(a.modified))[0];
-  if (report && (await openArtifact(report.id))) return;
+  if (report && row.conversationId) {
+    navigate({ kind: 'chat', id: row.conversationId });
+    // The chat view attaches its panel when it is drawn, on the next frame.
+    requestAnimationFrame(() => requestAnimationFrame(() => void openArtifact(report.id)));
+    return;
+  }
   wantOrigin(`agent:${row.agentId ?? ''}`);
   navigate(libraryView('artifacts'));
 }

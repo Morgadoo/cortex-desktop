@@ -107,6 +107,8 @@ class Context {
   /** Code tasks by any of their chats. */
   private codeByChat = new Map<string, CodeTask>();
   private codeListed = new Set<string>();
+  /** Scheduled tasks with a row already: a paused run is not also "running". */
+  private tasksListed = new Set<string>();
 
   constructor(private input: ActivityInput) {
     this.chats = new Map(input.conversations.map((c) => [c.id, c]));
@@ -149,7 +151,9 @@ class Context {
     };
   }
 
-  private mark(id: string | null) {
+  private mark(id: string | null, taskId: string | null = null) {
+    const task = taskId ?? (id ? this.chats.get(id)?.taskId : null);
+    if (task) this.tasksListed.add(task);
     if (!id) return;
     this.listed.add(id);
     const code = this.codeByChat.get(id);
@@ -169,13 +173,13 @@ class Context {
       const detail = confidential ? null : approvalTitle(r, agent ? { name: agent.name, machine: Boolean(agent.machine) } : null);
       rows.push(this.row('approval', action, time(paused?.since) || 0, r.conversation_id, { requestId: r.request_id, detail, key: `approval:${r.request_id}` }));
       requests.add(r.request_id);
-      this.mark(r.conversation_id);
+      this.mark(r.conversation_id, paused?.taskId ?? null);
     }
     for (const t of this.input.tasks) {
       const p = t.needsYou;
       if (!p || requests.has(p.requestId)) continue;
       rows.push(this.row('paused', 'review', time(p.since), p.conversationId, { requestId: p.requestId, taskId: t.id, title: this.chats.get(p.conversationId)?.confidential ? null : t.title }));
-      this.mark(p.conversationId);
+      this.mark(p.conversationId, t.id);
     }
     for (const [id, turn] of this.input.live) {
       if (this.listed.has(id) || !turn.question || id.startsWith(APP_SCOPE)) continue;
@@ -222,9 +226,9 @@ class Context {
     }
     for (const t of this.input.tasks) {
       const id = t.lastConversation;
-      if (t.lastStatus !== 'running' || (id && this.listed.has(id))) continue;
+      if (t.lastStatus !== 'running' || this.tasksListed.has(t.id) || (id && this.listed.has(id))) continue;
       rows.push(this.row('running', 'open', time(t.lastRun), id, { taskId: t.id, title: t.title, key: `task:${t.id}` }));
-      this.mark(id);
+      this.mark(id, t.id);
     }
     return rows;
   }

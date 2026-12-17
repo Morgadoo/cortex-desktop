@@ -95,6 +95,11 @@ test('a paused scheduled run is one row, folded into its approval, and stands al
   assert.equal(both.needsYou[0]!.source, 'scheduled');
   assert.equal(both.needsYou[0]!.title, 'Daily news');
   assert.equal(both.working.length, 0, 'its task is not also running');
+  // The run's chat is new, and its task still names the previous run's chat: one row all the same.
+  const fresh = activityList(input({ approvals: [approval('approval-9', 'run-t1')], tasks: [{ ...tasks[0]!, lastConversation: 'run-before' }], conversations, agents: [agent('a1')] }), NOW);
+  assert.deepEqual([fresh.needsYou.length, fresh.working.length], [1, 0]);
+  const unpaused = activityList(input({ approvals: [approval('approval-9', 'run-t1')], tasks: [{ ...tasks[0]!, needsYou: null, lastConversation: 'run-before' }], conversations, agents: [agent('a1')] }), NOW);
+  assert.deepEqual([unpaused.needsYou.length, unpaused.working.length], [1, 0]);
   const reloaded = activityList(input({ tasks, conversations, agents: [agent('a1')] }), NOW);
   assert.equal(reloaded.needsYou.length, 1);
   assert.equal(reloaded.needsYou[0]!.kind, 'paused');

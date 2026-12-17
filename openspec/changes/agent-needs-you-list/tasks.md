@@ -25,5 +25,5 @@
 
 ## 5. Verify
 
-- [ ] 5.1 App check on its own Xvfb with a fresh HOME and the mock keyring, claude-haiku-5-5: create an agent, run it, trigger an approval pause, schedule a task; screenshots of the three groups; stop everything by pid
+- [x] 5.1 App check on its own Xvfb with a fresh HOME and the mock keyring, claude-haiku-5-5: create an agent, run it, trigger an approval pause, schedule a task; screenshots of the three groups; stop everything by pid
 - [ ] 5.2 CONTRIBUTING "Before you push", `generate-types.sh --check` (LC_ALL=C), `openspec validate agent-needs-you-list --strict`
