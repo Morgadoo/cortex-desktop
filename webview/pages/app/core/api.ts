@@ -252,15 +252,14 @@ export const api = {
 };
 
 export interface AppSettings {
+  /** Empty turns quick ask off. */
   search_shortcut: string;
-  search_shortcut_enabled: boolean;
   launch_at_startup: boolean;
   filesystem_allowed_roots: string[];
   filesystem_write_enabled: boolean;
   bash_enabled: boolean;
   /** Folders approved for Code chats. Saving settings never changes it; `approveCodeFolder` does. */
   code_folders: string[];
-  settings_hotkey_enabled: boolean;
 }
 
 export function newId(): string {

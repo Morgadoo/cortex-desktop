@@ -3,22 +3,7 @@ import { api } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
-import { clockHour12, setClock } from '../core/clock';
-import {
-  autocompleteOn,
-  finishNotificationsOn,
-  setAutocomplete,
-  finishSoundOn,
-  followStreamOn,
-  followUpsOn,
-  setFinishNotifications,
-  setFinishSound,
-  setFollowStream,
-  setFollowUps,
-  changed,
-  setTemporaryByDefault,
-  temporaryByDefault,
-} from '../core/state';
+import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault } from '../core/state';
 import { showAdvanced } from '../core/prefs';
 import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
@@ -38,33 +23,15 @@ async function appSettings(ctx: CardContext) {
   return { settings, persist };
 }
 
-/** The quick-ask bar's shortcut, whether it is on, and Ctrl+, for Settings. */
+/** The quick-ask bar's shortcut; an empty field turns quick ask off. */
 async function quickAskRows(ctx: CardContext): Promise<Drawn> {
   const { settings, persist } = await appSettings(ctx);
-  const shortcut = h('input', { class: 'input', value: settings.search_shortcut, placeholder: 'Ctrl+Alt+Space' });
+  const shortcut = h('input', { class: 'input', value: settings.search_shortcut, 'aria-label': 'Quick ask shortcut' });
   shortcut.addEventListener('change', () => {
     settings.search_shortcut = shortcut.value.trim();
     persist();
   });
-  return [
-    row('Quick ask shortcut', 'Opens a search bar from anywhere.', shortcut),
-    row(
-      'Enable quick ask',
-      '',
-      switchInput(settings.search_shortcut_enabled, (v) => {
-        settings.search_shortcut_enabled = v;
-        persist();
-      })
-    ),
-    row(
-      'Settings shortcut',
-      'Ctrl+, opens settings.',
-      switchInput(settings.settings_hotkey_enabled, (v) => {
-        settings.settings_hotkey_enabled = v;
-        persist();
-      })
-    ),
-  ];
+  return [row('Quick ask shortcut', 'Opens a search bar from anywhere. Leave it empty to turn quick ask off.', shortcut)];
 }
 
 async function launchAtStartupRow(ctx: CardContext): Promise<Drawn> {
@@ -94,14 +61,9 @@ function notifyRows(): Drawn {
   ];
 }
 
-/** How answers behave as they arrive: followed while streaming, and follow-up questions after. */
+/** Follow-up questions after each answer. */
 function followRows(): Drawn {
   return [
-    row(
-      'Follow answers as they stream',
-      'Keep the newest text in view while an answer is written; off leaves the page where you put it.',
-      switchInput(followStreamOn(), (v) => setFollowStream(v))
-    ),
     row(
       'Suggest follow-ups',
       'After each answer, offer three next questions. Each takes one short extra request to the model.',
@@ -124,25 +86,6 @@ function openLinksRow(): HTMLElement {
     'Links from answers open in a Cortex window beside the chat; its Page menu goes back, reloads, copies the link or opens it in your usual browser. Off: links ask, then open in your usual browser.',
     sw
   );
-}
-
-function clockRow(): HTMLElement {
-  const stored = clockHour12();
-  const current = stored === undefined ? 'auto' : stored ? '12' : '24';
-  const pick = h(
-    'select',
-    { class: 'input', 'aria-label': 'Clock' },
-    ...[
-      ['auto', 'Like my system'],
-      ['24', '24-hour (14:30)'],
-      ['12', '12-hour (2:30 PM)'],
-    ].map(([v, label]) => h('option', { value: v, selected: v === current }, label))
-  );
-  pick.addEventListener('change', () => {
-    setClock(pick.value as 'auto' | '12' | '24');
-    toast('Saved. Times change as each page is shown again.');
-  });
-  return row('Clock', 'How times are shown on messages, tasks and the calendar.', pick);
 }
 
 function vimRow(): HTMLElement {
@@ -194,7 +137,6 @@ export const generalCards = {
   'launch-at-startup': launchAtStartupRow,
   'suggest-follow-ups': followRows,
   'autocomplete-as-you-type': autocompleteRow,
-  clock: clockRow,
   'defaults-for-every-chat': chatDefaultsCard,
   'new-chats-are-temporary': temporaryRow,
   'open-links-in-app': openLinksRow,

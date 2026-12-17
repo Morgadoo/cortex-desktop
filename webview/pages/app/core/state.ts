@@ -342,11 +342,6 @@ const autocomplete = flag('cortex.autocomplete', false);
 export const autocompleteOn = autocomplete.get;
 export const setAutocomplete = autocomplete.set;
 
-/** Follow an answer down the page as it streams (on unless turned off). */
-const followStream = flag('cortex.followStream', true);
-export const followStreamOn = followStream.get;
-export const setFollowStream = followStream.set;
-
 /** A short chime with the "reply ready" notification (off unless turned on). */
 const finishSound = flag('cortex.finishSound', false);
 export const finishSoundOn = finishSound.get;

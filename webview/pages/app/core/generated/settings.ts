@@ -18,9 +18,6 @@ export type SettingId =
   | "accent-colour"
   | "background-and-palette"
   | "material"
-  | "emoji"
-  | "voice-orb-colour"
-  | "clock"
   | "providers-and-api-keys"
   | "built-in-models"
   | "speech-to-text"
@@ -294,42 +291,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "solid"
         ],
         default: "glass"
-      }
-    },
-    {
-      id: "emoji",
-      section: "appearance",
-      level: "advanced",
-      label: "Emoji",
-      keywords: "emoji style microsoft fluent teams 3d flat system",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "voice-orb-colour",
-      section: "appearance",
-      level: "advanced",
-      label: "Voice orb colour",
-      keywords: "voice orb colour color ember accent glow shader",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "clock",
-      section: "appearance",
-      level: "advanced",
-      label: "Clock",
-      keywords: "12-hour 24-hour time format am pm",
-      value: {
-        type: "choice",
-        options: [
-          "auto",
-          "24",
-          "12"
-        ],
-        default: "auto"
       }
     },
     {

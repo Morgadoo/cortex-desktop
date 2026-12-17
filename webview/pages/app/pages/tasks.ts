@@ -3,7 +3,7 @@ import { api, newId, type Frequency, type Task } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { clockHour12, timeLabel } from '../core/clock';
+import { timeLabel } from '../core/clock';
 import { navigate, state } from '../core/state';
 import { button, modalHeader } from '../ui/ui';
 import { choice } from '../core/prefs';
@@ -38,7 +38,7 @@ const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function when(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: clockHour12() });
+  return new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 /** The editor for a new or existing task; `preset` fills a new one. */

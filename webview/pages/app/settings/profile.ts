@@ -6,7 +6,6 @@ import { api } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
 import { fileSize } from '../core/format';
 import { changed, state } from '../core/state';
 import { programmer } from '../core/prefs';
@@ -429,7 +428,7 @@ function syncCard(): HTMLElement {
         [60, 'Every hour'],
       ].map(([v, label]) => h('option', { value: String(v), selected: view.everyMinutes === v }, String(label)))
     );
-    const status = h('p', { class: 'muted small' }, view.lastSync ? `Last sync ${new Date(view.lastSync).toLocaleString(undefined, { hour12: clockHour12() })}: ${view.lastReport}` : view.folder ? 'Not synced yet.' : '');
+    const status = h('p', { class: 'muted small' }, view.lastSync ? `Last sync ${new Date(view.lastSync).toLocaleString()}: ${view.lastReport}` : view.folder ? 'Not synced yet.' : '');
     const save = async () => {
       if (!folder) return toast('Choose the folder your sync service mirrors.', 'error');
       try {

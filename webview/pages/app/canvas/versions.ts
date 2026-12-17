@@ -6,7 +6,6 @@
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
-import { clockHour12 } from '../core/clock';
 import { modalHeader } from '../ui/ui';
 import { call, invoke } from '../core/call';
 
@@ -21,7 +20,7 @@ function when(id: string): string {
   const m = id.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/);
   if (!m) return id;
   const d = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!));
-  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', hour12: clockHour12() });
+  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** The fields worth reading in a version, as text. */

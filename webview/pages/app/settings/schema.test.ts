@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clockHour12 } from '../core/clock';
 import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault } from '../core/state';
 import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
@@ -117,8 +116,6 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   assert.equal(declared('vim-keys'), vimEnabled());
   assert.equal(declared('theme'), themePref.get());
   assert.equal(declared('material'), storedMaterial());
-  assert.equal(clockHour12(), undefined);
-  assert.equal(declared('clock'), 'auto');
   // Off on a new install (the canonical vision).
   assert.equal(declared('show-advanced-options'), showAdvanced.get());
   assert.equal(showAdvanced.get(), false);
