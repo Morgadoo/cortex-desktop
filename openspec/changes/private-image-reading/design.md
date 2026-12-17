@@ -36,6 +36,9 @@ With Privado on, a turn whose model runs elsewhere (a cloud model, or a coding a
 
 There is deliberately no setting to send it anyway. The owner rule asks for a setting when a behaviour is in doubt; this one is not: Privado is the mode with no way around it, and the person who wants the cloud model turns Privado off, which the card offers in one click.
 
+### D9. The refusal in the activity log
+The activity log (R6.11) records a refused turn as its route with the outcome `denied` and the reason `private`, and no content; nothing is recorded as a request that left, because none did. A skipped errand records nothing: a cloud request is logged only once the model that will receive it is known, after Privado has chosen the model here.
+
 ## Risks / Trade-offs
 
 - A local server model that cannot see is tried before a built-in one that can when it is the asked model. Accepted: the person chose it, and nothing leaves the computer.

@@ -228,13 +228,7 @@ function privateCard(conversationId: string): HTMLElement {
     await reported(api.setModelProfiles({ ...view.settings, private: false }));
     again();
   });
-  return h(
-    'div',
-    { class: 'error-card notice' },
-    icon('shield', 16),
-    h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), h('div', {}, PRIVATE_CHAT_BODY)),
-    h('div', { class: 'error-actions' }, local, off)
-  );
+  return h('div', { class: 'error-card notice' }, icon('shield', 16), h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), h('div', {}, PRIVATE_CHAT_BODY)), h('div', { class: 'error-actions' }, local, off));
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */
