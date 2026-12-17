@@ -19,5 +19,5 @@
 
 ## 4. Checks
 
-- [ ] 4.1 In the running app on :99 if cheap: Privado on, switch profiles with one small built-in model; delete the download. Not done: the headless `-p` mode starts before the model folder is set, so the check needs the window, a fresh home and the runtime and model downloads; the fake-server tests cover the path (`the_chat_model_falls_back_to_the_processor_through_the_manager`)
+- [x] 4.1 In the running app on :99 (fresh home, private D-Bus, mock keyring): Qwen 2.5 0.5B (491 MB) and SmolLM2 1.7B (1.06 GB) downloaded from Settings, runtime 76 MB fetched by the app; Rápido then Equilibrado in one chat (the log shows the 0.5B unloaded before SmolLM2 loads, no out of memory); a second chat on Rápido while the first streams a long answer shows the translated refusal and the first answer completes; downloads and home deleted
 - [x] 4.2 The checks in CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check` and `bash scripts/openspec.sh validate gpu-memory-manager --strict`
