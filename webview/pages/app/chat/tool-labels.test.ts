@@ -24,3 +24,13 @@ test('the hint is the first telling argument; a path shows its file name', () =>
   assert.equal(argumentHint({ script: { program: 'print(1)' } }), 'print(1)');
   assert.equal(argumentHint({ other: 'x' }), '');
 });
+
+test('built-in tools read as words, never as their raw names', () => {
+  assert.deepEqual(toolLabel('computer'), { connector: '', action: 'Used the screen', icon: 'monitor' });
+  assert.equal(toolLabel('computer__computer').action, 'Used the screen');
+  assert.equal(toolLabel('computer__computer').connector, '');
+  assert.equal(toolLabel('read_document').action, 'Read a document');
+  assert.equal(toolLabel('run_code').action, 'Ran code');
+  // A Ligação's tool keeps its own name.
+  assert.equal(toolLabel('mcp-notion__search_pages').action, 'Search pages');
+});

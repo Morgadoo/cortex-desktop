@@ -8,7 +8,8 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
-import { CONNECTOR_LABELS, REQUESTS, humanize, toolLabel } from './tool-labels';
+import { toolLabel } from './tool-labels';
+import { approvalTitle, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { reasonLines } from './approval-reasons';
 
@@ -58,8 +59,7 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
   if (!request) return null;
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
   const tool = toolLabel(fullName);
-  const connector = CONNECTOR_LABELS[request.connector_id ?? ''] ?? humanize((request.connector_id ?? '').replace(/^mcp-/, ''));
-  const asking = REQUESTS[fullName] ? `Allow ${REQUESTS[fullName]}?` : `Allow ${connector ? `${connector} to use ` : ''}${humanize(request.tool_name)}?`;
+  const asking = approvalTitle(request, askerOf(request.conversation_id));
   const respond = async (approved: boolean, always = false) => {
     for (const b of card.querySelectorAll('button')) b.disabled = true;
     try {
@@ -94,6 +94,13 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
     )
   );
   return card;
+}
+
+/** The agent the asking chat runs as, if any. */
+function askerOf(conversationId: string | null): Asker | null {
+  const agentId = state.conversations.find((c) => c.id === conversationId)?.agentId;
+  const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
+  return agent ? { name: agent.name, machine: Boolean(agent.machine) } : null;
 }
 
 /** A chat's title for the pointer: its own words, never translated. */

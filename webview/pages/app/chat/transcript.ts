@@ -133,6 +133,12 @@ function renderResults(results: { heading: string; rows: ResultRow[] }): HTMLEle
 
 const RESULTS = { one: '{0} result', other: '{0} results' };
 
+/** A tool's label as separate texts ("Files", " · ", "Read a file"), each translated on its own. */
+function labelNodes(label: { connector: string; action: string }): HTMLElement[] {
+  const action = h('span', {}, label.action);
+  return label.connector ? [h('span', {}, label.connector), h('span', {}, ' · '), action] : [action];
+}
+
 /** How a run of the same tool reads, by count. */
 const RUN_LABELS: Record<string, PluralForms> = {
   browser__navigate: { one: 'Browsed {0} page', other: 'Browsed {0} pages' },
@@ -167,14 +173,16 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
     ];
   }
   const row = results?.rows[0];
-  const hint = argumentHint(part.arguments) || toolLabel(part.name).action;
+  const argument = argumentHint(part.arguments);
+  // With nothing telling in its arguments, the row names the tool: the app's text, translated.
+  const hint = argument || toolLabel(part.name).action;
   const href = row?.href ?? (typeof part.arguments.url === 'string' ? part.arguments.url : undefined);
   return [
     h(
       href ? 'a' : 'div',
       { class: 'result-row', ...(href ? { href, target: '_blank', rel: 'noopener noreferrer' } : {}) },
       icon(href ? 'globe' : toolLabel(part.name).icon, 15),
-      h('span', { class: `result-title${running ? ' shimmer' : ''}` }, row?.title ?? hint),
+      h('span', { class: `result-title${running ? ' shimmer' : ''}${row?.title || argument ? '' : ' app-text'}` }, row?.title ?? hint),
       status,
       h('span', { class: 'result-source' }, row?.source ?? (href ? host(href) : ''))
     ),
@@ -187,7 +195,8 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const running = live && run.some((p) => p.output === null);
   const failed = run.filter((p) => p.isError).length;
   const forms = RUN_LABELS[first.name];
-  const title = forms ? plural(run.length, forms) : `${label.connector ? `${label.connector} · ` : ''}${label.action} ×${run.length}`;
+  // The label and the count apart, so the page translates the label (a bare "×2" is no text).
+  const title = forms ? [plural(run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
   const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
     raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
@@ -200,7 +209,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
       'div',
       { class: 'step-row' },
       h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'wait' : label.icon, 16)),
-      h('span', { class: 'step-title' }, title),
+      h('span', { class: 'step-title' }, ...title),
       failed ? h('span', { class: 'step-badge' }, `${failed} failed`) : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
@@ -348,14 +357,13 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   const label = toolLabel(part.name);
   const hint = argumentHint(part.arguments);
   const running = live && part.output === null;
-  const title = label.connector ? `${label.connector} · ${label.action}` : label.action;
   const step = h('div', { class: `step${part.isError ? ' step-error' : ''}` });
   step.append(
     h(
       'div',
       { class: 'step-row' },
       h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'wait' : label.icon, 16)),
-      h('span', { class: `step-title${running ? ' shimmer' : ''}` }, title),
+      h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
       hint && !resultRows(part)?.heading ? h('span', { class: 'step-hint' }, hint) : null,
       part.isError ? h('span', { class: 'step-badge' }, 'failed') : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null

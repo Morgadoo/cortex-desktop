@@ -5,7 +5,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { RiskLevel } from '../core/api';
-import { decisorSentence, reasonLines } from './approval-reasons';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cwd } from 'node:process';
+import { KERNEL_REASONS, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -34,4 +37,19 @@ test("the registry's own card keeps its reason, and a card without one says noth
   );
   assert.deepEqual(reasonLines({ reason: { kind: 'risky', sources: [], detail: 'it deletes something' } }), [{ style: 'risk', text: 'This asks even in the current mode: it deletes something.' }]);
   assert.deepEqual(reasonLines({ reason: null }), []);
+});
+
+test("every reason the kernel gives is listed, so the card's sentence is translated whole", () => {
+  const source = readFileSync(join(cwd(), 'src-tauri/crates/cortex-kernel/src/approval.rs'), 'utf8');
+  const code = source.slice(0, source.indexOf('#[cfg(test)]'));
+  const said = new Set([...code.matchAll(/"((?:it|this) [^"\\]+)"/g)].map((m) => m[1]!));
+  assert.ok(said.size > 15, 'the reasons are found in the kernel');
+  assert.deepEqual(
+    [...said].filter((r) => !(KERNEL_REASONS as readonly string[]).includes(r)),
+    []
+  );
+  assert.deepEqual(
+    KERNEL_REASONS.filter((r) => !said.has(r)),
+    []
+  );
 });

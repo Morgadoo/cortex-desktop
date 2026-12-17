@@ -11,6 +11,37 @@ export interface ReasonLine {
   text: string;
 }
 
+/**
+ * Why a call asks in every mode, as the kernel says it (`cortex_kernel::approval`: `RISKY`,
+ * `risk`, `Outbound::why`, `PROTECTED`, `machine_asks`). The card puts one in the slot of "This
+ * asks even in the current mode: {0}."; listed here, each is interface text the page translates
+ * in that slot. A test keeps this list in step with the kernel's.
+ */
+export const KERNEL_REASONS = [
+  'it deletes files recursively',
+  'it deletes folders',
+  'it runs as administrator',
+  'it formats a disk',
+  'it writes raw data to a device',
+  'it writes to a disk device',
+  'it opens permissions on a whole tree',
+  'it rewrites the remote history',
+  'it discards uncommitted work',
+  'it deletes untracked files',
+  'it runs a downloaded script',
+  'it deletes a database table',
+  'it deletes a database',
+  'it shuts the computer down',
+  'it restarts the computer',
+  'it is a fork bomb',
+  'it deletes something',
+  'it sends something to other people or services',
+  'it spends money',
+  "it touches the app's own data (its evaluations, permissions and audit log)",
+  'it does not say what it does',
+  'this goes beyond what you asked',
+] as const;
+
 /** The Decisor's reason for raising an ask. */
 export function decisorSentence(level: RiskLevel | undefined): string {
   if (level === 'destructive') return 'The Decisor asks first: this may be destructive or irreversible.';

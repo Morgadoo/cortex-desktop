@@ -19,6 +19,7 @@ import { repositoryOf } from './workdir';
 import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from './send';
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
+import { avatarText } from '../ui/avatar-text';
 
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
@@ -178,7 +179,7 @@ export class HomeView {
       h(
         'div',
         { class: 'home-inner' },
-        agent ? h('span', { class: 'agent-avatar large' }, agent.avatar || agent.name.charAt(0)) : h('div', { class: 'brand-mark' }),
+        agent ? h('span', { class: 'agent-avatar large' }, avatarText(agent.avatar, agent.name)) : h('div', { class: 'brand-mark' }),
         title,
         noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, banner, composer.el),
         noModels ? null : worktreeToggle,

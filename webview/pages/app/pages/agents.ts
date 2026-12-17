@@ -23,6 +23,7 @@ import { agentName, agentTasksNote, avatar, pinnedAgents, reloadAgents, togglePi
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { toolOffered } from '../core/features';
+import { avatarPrefix } from '../ui/avatar-text';
 
 /** Tools an agent can be given, by the name the engine matches; only those this build has. */
 const TOOL_CHOICES: { id: string; label: string }[] = [
@@ -224,7 +225,7 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
                     },
                   },
                   at >= 0 ? h('span', { class: 'member-order' }, String(at + 1)) : icon('plus', 14),
-                  `${a.avatar ? `${a.avatar} ` : ''}${a.name}`
+                  `${avatarPrefix(a.avatar)}${a.name}`
                 );
               })
           : h('small', { class: 'muted' }, 'Make two or more agents first; a group hands each request to them.')

@@ -14,6 +14,7 @@ import { palettePillars, type Pillar } from '../core/pillars';
 import { showAdvanced } from '../core/prefs';
 import { openArchived } from './chat-list';
 import { openWhatsNew } from './footer';
+import { avatarText } from '../ui/avatar-text';
 
 // ---------------------------------------------------------------------------------------------
 // Search
@@ -162,7 +163,7 @@ export function openSearch() {
                 },
               },
             },
-            h('span', { class: 'agent-avatar small' }, a.avatar || a.name.charAt(0)),
+            h('span', { class: 'agent-avatar small' }, avatarText(a.avatar, a.name)),
             h('span', {}, `Chat with ${a.name}`)
           )
         ),

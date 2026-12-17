@@ -4,6 +4,7 @@ import { h } from '../ui/h';
 import { changed, state } from '../core/state';
 import { json } from '../core/prefs';
 import { plural } from '../core/plural';
+import { avatarText } from '../ui/avatar-text';
 
 export async function reloadAgents() {
   state.agents = await api.agents();
@@ -31,7 +32,7 @@ export function agentName(agent: Agent): (string | HTMLElement)[] {
   return title ? [name, h('span', { class: 'agent-role' }, title)] : [name];
 }
 export function avatar(agent: Agent, size: 'small' | 'large' = 'small'): HTMLElement {
-  return h('span', { class: `agent-avatar ${size}` }, agent.avatar || agent.name.charAt(0).toUpperCase());
+  return h('span', { class: `agent-avatar ${size}` }, avatarText(agent.avatar, agent.name));
 }
 
 /** What deleting an agent also deletes: the scheduled tasks that run as it. */
