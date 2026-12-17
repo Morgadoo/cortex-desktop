@@ -70,3 +70,7 @@ Result (`docs/modelos-locais-medicoes.md`): AMALIA-9B 4.53, Gemma 4 12B 4.50, Qw
 ## Platforms
 
 All the code is platform-independent; the kit needs Python 3 (Linux and macOS have it; Windows users install it or run it from WSL). The README says so.
+
+## Follow-ups
+
+- Gemma 4 12B's speed was not measured on this PC; measure it with `llama-bench` and add it to `docs/modelos-locais-medicoes.md`.

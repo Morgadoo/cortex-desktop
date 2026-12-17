@@ -86,3 +86,7 @@ Linux only for machines (Podman, R6.1). On macOS and Windows an agent cannot hav
 - The token is in the URL's query → it never leaves the machine, is single-use and dies with the session; nothing logs it.
 - bash's `/dev/tcp` is a Fedora bash feature → the image is Fedora 44 (R6.2); the real run checks it. If the image changes base, the relay command is the one place to change.
 - One exec per panel session, plus the stream's CPU → only while the panel is open; it closes when hidden.
+
+## Follow-ups
+
+- The comment in `assets/desktop/start-desktop.sh` about a "socket and per-session password" is stale (the stream uses the `podman exec` relay and a single-use token). Fix it with the image's next change, which changes its tag.

@@ -43,3 +43,7 @@ The activity log (R6.11) records a refused turn as its route with the outcome `d
 
 - A local server model that cannot see is tried before a built-in one that can when it is the asked model. Accepted: the person chose it, and nothing leaves the computer.
 - Linux, macOS and Windows behave the same: the choice has no platform code.
+
+## Follow-ups
+
+- The images these errands read take the classification for new artifacts (D3), not one of their own; a per-image classification would need a place to keep it.

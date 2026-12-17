@@ -30,7 +30,7 @@ The app SHALL read a tier from the detected hardware (4, 8, 16 or 32 GB of memor
 
 #### Scenario: This PC
 - **WHEN** the computer has 30 GB of memory and a 4 GB graphics card
-- **THEN** the profiles get Qwen3.5-4B, Qwen3.5-9B and Gemma 4 26B-A4B, R5.1's provisional defaults
+- **THEN** the profiles get Qwen3.5-4B, Gemma 4 12B and Gemma 4 26B-A4B, the defaults of R5.1 and decision C4, and Qwen3.5-9B is Equilibrado's alternative
 
 #### Scenario: A graphics card with 8 GB
 - **WHEN** the device in use is a graphics card with 8 GB of its own memory

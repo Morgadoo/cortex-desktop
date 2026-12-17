@@ -52,3 +52,9 @@ Linux only for machines (Podman, R6.1). On macOS and Windows `workbench::podman(
 
 - A model can describe a submit as "click the blue button" and skip the card → the machine has no network by default; with network on, the Decisor and the untrusted gate remain; F3's proxy and action check are the real fix.
 - Exec per action costs about 100 ms and a `ps` per call → acceptable next to a 700 ms settle wait.
+
+## Follow-ups
+
+- The `irreversible` flag and the intent words come from the model, so a model that leaves them out skips the card; only the sandbox and F3's proxy close that.
+- The approval card's reasons ("asks even in the current mode") come from the kernel in English, as in R5.9; they need translating.
+- The card for an agent's `computer` call reads "Permitir Computer to use Computer?": the agent's and the tool's names are both "Computer" and the sentence mixes languages.
