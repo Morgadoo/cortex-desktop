@@ -1,15 +1,22 @@
 //! An agent's machine (R6.3), seen from the agent: `Agent.machine` says it has one, and these
 //! functions keep that field and the container in step. The container work is the toolkit's
-//! [`Manager`]; here are the agent's side of it, the names in a refusal, and the machine going
-//! with the agent when the agent is deleted.
+//! [`Manager`]; here are the agent's side of it, the names in a refusal, the machine going with
+//! the agent when the agent is deleted, and its network: the mode, the approved domains, and
+//! the proxy that is given them while the machine runs (R6.12).
 
 use std::path::Path;
+use std::sync::Arc;
+
+use cortex_machines::allowlist;
+use cortex_machines::egress::MachineNetwork;
 
 use super::{delete, find, load, Agent, AGENTS_FILE};
 use crate::chat::error::ChatError;
 use crate::chat::machines::image::ImageEvent;
-use crate::chat::machines::lifecycle::{container_name, Manager};
-use crate::chat::machines::{MachineConfig, MachineStart, MachineState};
+use crate::chat::machines::lifecycle::{container_name, net_dir, Manager};
+use crate::chat::machines::proxy::{Policy, Real};
+use crate::chat::machines::{DomainAction, DomainChange, MachineConfig, MachineNetView};
+use crate::chat::machines::{MachineStart, MachineState};
 
 fn agent(config_dir: &Path, id: &str) -> Result<Agent, ChatError> {
     find(config_dir, id).ok_or_else(|| ChatError::Invalid("This agent no longer exists.".into()))
@@ -36,7 +43,12 @@ pub(crate) async fn status(
     id: &str,
 ) -> Result<MachineState, ChatError> {
     let agent = agent(config_dir, id)?;
-    Ok(manager.status(id, agent.machine.as_ref()).await)
+    let state = manager.status(id, agent.machine.as_ref()).await;
+    if state == MachineState::Running {
+        // A machine that ran before the app started gets its proxy back.
+        ensure_network(config_dir, manager, id, true);
+    }
+    Ok(state)
 }
 
 /// Gives the agent a machine: builds the image if it is missing (its steps go to `on_event`),
@@ -75,7 +87,16 @@ pub(crate) async fn start(
         MachineStart::Refused { running } => MachineStart::Refused {
             running: names(config_dir, &running),
         },
-        done => done,
+        done => {
+            if done
+                == (MachineStart::Done {
+                    state: MachineState::Running,
+                })
+            {
+                ensure_network(config_dir, manager, id, true);
+            }
+            done
+        }
     })
 }
 
@@ -113,13 +134,142 @@ pub(crate) async fn destroy(
     Ok(MachineState::None)
 }
 
-/// Lets the machine reach the internet, or not. Applies the next time it starts.
-pub(crate) fn set_network(config_dir: &Path, id: &str, on: bool) -> Result<(), ChatError> {
-    let Some(mut config) = agent(config_dir, id)?.machine else {
-        return Err(ChatError::Invalid("This agent has no machine.".into()));
+fn machine_of(config_dir: &Path, id: &str) -> Result<MachineConfig, ChatError> {
+    agent(config_dir, id)?
+        .machine
+        .ok_or_else(|| ChatError::Invalid("This agent has no machine.".into()))
+}
+
+/// Sets how the machine reaches the network. Leaving or entering "none" changes the container,
+/// so it applies at the next start (turning it off also stops the proxy now); the rest applies
+/// to the next request.
+pub(crate) fn set_network(
+    config_dir: &Path,
+    manager: &Manager<'_>,
+    id: &str,
+    mode: MachineNetwork,
+) -> Result<(), ChatError> {
+    let mut config = machine_of(config_dir, id)?;
+    config.network = mode;
+    set_machine(config_dir, id, Some(config))?;
+    ensure_network(config_dir, manager, id, false);
+    Ok(())
+}
+
+/// Gives the agent's running machine its proxy with the agent's mode and list, or the running
+/// proxy the new ones. With `start` false, only a proxy that already runs is updated.
+pub(crate) fn ensure_network(config_dir: &Path, manager: &Manager<'_>, id: &str, start: bool) {
+    let net = &manager.machines.net;
+    let Some(agent) = find(config_dir, id) else {
+        return;
     };
-    config.network = on;
-    set_machine(config_dir, id, Some(config))
+    let Some(config) = agent.machine else {
+        net.close(id);
+        return;
+    };
+    if !start && net.get(id).is_none() {
+        return;
+    }
+    let policy = Policy {
+        mode: config.network,
+        domains: config.domains,
+        name: agent.name,
+    };
+    let world = Arc::new(Real {
+        config_dir: config_dir.to_path_buf(),
+    });
+    net.ensure(id, policy, net_dir(&manager.net_root, id), world);
+}
+
+/// The machine's network as the page shows it.
+pub(crate) fn network_view(
+    config_dir: &Path,
+    manager: &Manager<'_>,
+    id: &str,
+) -> Result<MachineNetView, ChatError> {
+    let config = machine_of(config_dir, id)?;
+    let seen = manager.machines.net.seen(id);
+    Ok(MachineNetView {
+        mode: config.network,
+        domains: config.domains,
+        blocked: seen.blocked,
+        allowed_once: seen.once,
+    })
+}
+
+/// Adds a domain to the agent's list, removes it, or allows it until the machine stops. What the
+/// person typed is put in its written form first; an international name becomes `xn--`.
+pub(crate) fn domain(
+    config_dir: &Path,
+    manager: &Manager<'_>,
+    id: &str,
+    raw: &str,
+    action: DomainAction,
+) -> Result<DomainChange, ChatError> {
+    let mut config = machine_of(config_dir, id)?;
+    let ascii = ascii(raw);
+    let refused = |reason| Ok(DomainChange::Refused { reason });
+    let written = match action {
+        DomainAction::Add => match allowlist::add(&config.domains, &ascii) {
+            Err(reason) => return refused(reason),
+            Ok((written, list)) => {
+                config.domains = list;
+                written
+            }
+        },
+        DomainAction::Remove | DomainAction::Once => match allowlist::entry(&ascii) {
+            Err(reason) => return refused(reason),
+            Ok(written) => written,
+        },
+    };
+    let net = &manager.machines.net;
+    match action {
+        DomainAction::Add => {
+            set_machine(config_dir, id, Some(config))?;
+            net.forget_blocked(id, &written);
+            ensure_network(config_dir, manager, id, false);
+        }
+        DomainAction::Remove => {
+            config.domains.retain(|d| d != &written);
+            set_machine(config_dir, id, Some(config))?;
+            ensure_network(config_dir, manager, id, false);
+        }
+        DomainAction::Once => {
+            // A wildcard is for the list, where the person sees it; once is one host.
+            if written.starts_with("*.") {
+                return refused(allowlist::EntryError::Invalid);
+            }
+            if !net.allow_once(id, &written) {
+                return Err(ChatError::Invalid(
+                    "The machine is not running, so there is nothing to allow now.".into(),
+                ));
+            }
+        }
+    }
+    Ok(DomainChange::Done { domain: written })
+}
+
+/// A name in its ASCII form: an international domain (`bücher.de`) becomes `xn--bcher-kva.de`.
+/// Anything else is left for [`allowlist::entry`] to judge.
+fn ascii(raw: &str) -> String {
+    let text = raw.trim();
+    if text.is_ascii() {
+        return text.to_string();
+    }
+    let lower = text.to_lowercase();
+    let rest = ["https://", "http://"]
+        .iter()
+        .find_map(|s| lower.strip_prefix(s))
+        .unwrap_or(&lower);
+    let name = &rest[..rest.find(['/', '?', '#', ':']).unwrap_or(rest.len())];
+    let (wild, name) = match name.strip_prefix("*.") {
+        Some(name) => ("*.", name),
+        None => ("", name),
+    };
+    match url::Host::parse(name) {
+        Ok(url::Host::Domain(domain)) => format!("{wild}{domain}"),
+        _ => text.to_string(),
+    }
 }
 
 /// Deletes the agent and its machine (and, unless `keep_tasks`, its scheduled tasks). When

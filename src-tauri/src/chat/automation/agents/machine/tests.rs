@@ -6,6 +6,7 @@ use super::*;
 use crate::chat::machines::image::MachineImage;
 use crate::chat::machines::lifecycle::fake::Fake;
 use crate::chat::machines::Machines;
+use cortex_machines::egress::MachineNetwork;
 
 fn add(dir: &Path, id: &str, name: &str) {
     super::super::save(
@@ -43,6 +44,7 @@ impl Setup {
             machines: &self.machines,
             image: &self.image,
             image_dir: self.dir.path().join("image"),
+            net_root: self.dir.path().join("net"),
         }
     }
 }
@@ -74,18 +76,83 @@ async fn the_editor_does_not_erase_the_machine() {
         Agent {
             id: "b2".into(),
             name: "Bruno".into(),
-            machine: Some(MachineConfig { network: true }),
+            machine: Some(MachineConfig {
+                network: MachineNetwork::Open,
+                domains: vec!["example.com".into()],
+            }),
             ..Default::default()
         },
     )
     .unwrap();
     assert_eq!(find(dir, "b2").unwrap().machine, None);
     // The network setting is the machine commands'.
-    set_network(dir, "a1", true).unwrap();
-    assert!(find(dir, "a1").unwrap().machine.unwrap().network);
+    let m = s.manager();
+    set_network(dir, &m, "a1", MachineNetwork::Open).unwrap();
+    assert_eq!(
+        find(dir, "a1").unwrap().machine.unwrap().network,
+        MachineNetwork::Open
+    );
     assert!(
-        set_network(dir, "b2", true).is_err(),
+        set_network(dir, &m, "b2", MachineNetwork::Open).is_err(),
         "no machine, no setting"
+    );
+}
+
+#[tokio::test]
+async fn the_list_takes_written_domains_and_refuses_addresses() {
+    let s = Setup::new(Fake::new());
+    let dir = s.dir.path();
+    let m = s.manager();
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    let change = |raw: &str, action| domain(dir, &m, "a1", raw, action).unwrap();
+    let done = |d: &str| DomainChange::Done { domain: d.into() };
+    // A new machine reaches approved domains only, and has none.
+    let view = network_view(dir, &m, "a1").unwrap();
+    assert_eq!(
+        (view.mode, view.domains.len()),
+        (MachineNetwork::Approved, 0)
+    );
+    assert_eq!(
+        change("https://DuckDuckGo.com/?q=x", DomainAction::Add),
+        done("duckduckgo.com")
+    );
+    assert_eq!(
+        change("*.duckduckgo.com", DomainAction::Add),
+        done("*.duckduckgo.com")
+    );
+    assert_eq!(
+        change("bücher.de", DomainAction::Add),
+        done("xn--bcher-kva.de")
+    );
+    assert_eq!(
+        change("127.0.0.1", DomainAction::Add),
+        DomainChange::Refused {
+            reason: allowlist::EntryError::Address
+        }
+    );
+    assert_eq!(
+        change("*.com", DomainAction::Add),
+        DomainChange::Refused {
+            reason: allowlist::EntryError::TooBroad
+        }
+    );
+    assert_eq!(
+        network_view(dir, &m, "a1").unwrap().domains,
+        ["duckduckgo.com", "*.duckduckgo.com", "xn--bcher-kva.de"]
+    );
+    assert_eq!(
+        change("duckduckgo.com", DomainAction::Remove),
+        done("duckduckgo.com")
+    );
+    assert_eq!(network_view(dir, &m, "a1").unwrap().domains.len(), 2);
+    // Once needs a running proxy, and one host, not a wildcard.
+    assert!(domain(dir, &m, "a1", "example.com", DomainAction::Once).is_err());
+    assert_eq!(
+        change("*.example.com", DomainAction::Once),
+        DomainChange::Refused {
+            reason: allowlist::EntryError::Invalid
+        }
     );
 }
 

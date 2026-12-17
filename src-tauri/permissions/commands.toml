@@ -21,6 +21,8 @@ commands.allow = [
   "chat_agent_machine_control",
   "chat_agent_machine_create",
   "chat_agent_machine_destroy",
+  "chat_agent_machine_domain",
+  "chat_agent_machine_net",
   "chat_agent_machine_network",
   "chat_agent_machine_screen",
   "chat_agent_machine_screen_close",
