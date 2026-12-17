@@ -1220,7 +1220,6 @@
  "No match": "Sem correspondência",
  "No match.": "Sem correspondência.",
  "No model matches.": "Nenhum modelo corresponde.",
- "No model on this computer yet: set one up under Settings → Model.": "Ainda não há nenhum modelo neste computador: configura um em Definições → Modelo.",
  "No pages yet": "Ainda não há páginas",
  "No passage matched.": "Nenhuma passagem correspondeu.",
  "No paused tasks.": "Não há tarefas em pausa.",
@@ -3512,5 +3511,18 @@
  "This app runs as a Flatpak and cannot see Podman. Give it Podman’s socket with this command, then press Verify:": "Esta app corre como Flatpak e não vê o Podman. Dá-lhe o socket do Podman com este comando e carrega em Verificar:",
  "Verify": "Verificar",
  "Which engine agents’ machines use when this computer has both.": "O motor que as máquinas dos agentes usam quando este computador tem os dois.",
- "Yes": "Sim"
+ "Yes": "Sim",
+ "Download {0} for Balanced, with image reading ({1})": "Transferir {0} para Equilibrado, com leitura de imagens ({1})",
+ "Download {0} for Fast ({1})": "Transferir {0} para Rápido ({1})",
+ "Download {0} for Smart ({1})": "Transferir {0} para Inteligente ({1})",
+ "Download {0}?": "Transferir {0}?",
+ "Downloading… {0}%": "A transferir… {0}%",
+ "It takes {0}. It is downloaded once from Hugging Face and then works offline.": "Ocupa {0}. É transferido uma vez do Hugging Face e depois funciona sem rede.",
+ "Local model for each profile": "Modelo local de cada perfil",
+ "No model on this computer yet: download the one offered below.": "Ainda não há modelo neste computador: transfere o que aparece abaixo.",
+ "Recommended: {0} ({1})": "Recomendado: {0} ({1})",
+ "Saved. Download the model on This computer can run, above Built-in models.": "Guardado. Transfere o modelo em Este computador consegue correr, acima de Modelos integrados.",
+ "With Private on, each profile uses the model this computer suits best. Where there is another good choice for this computer, you can pick it here.": "Com Privado ligado, cada perfil usa o modelo que melhor serve este computador. Quando há outra boa escolha para este computador, podes escolhê-la aqui.",
+ "{0} is ready.": "{0} está pronto.",
+ "local model fast balanced smart alternative gemma qwen minicpm hardware table private": "modelo local rápido equilibrado inteligente alternativa gemma qwen minicpm hardware tabela privado"
 }

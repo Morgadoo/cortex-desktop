@@ -24,6 +24,7 @@ test('the choice shown follows the Privado switch', () => {
     local: [{ profile: 'fast', reference: null, name: null }],
     cloudModels: [],
     localModels: [],
+    here: [],
   };
   assert.equal(choiceFor(view, 'fast')?.reference, 'openai/claude-haiku-5-5');
   view.settings.private = true;

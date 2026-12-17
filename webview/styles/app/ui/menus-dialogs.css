@@ -18,6 +18,8 @@
 .menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
 .menu-heading { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-muted); padding: 10px 10px 4px; text-transform: uppercase; letter-spacing: 0.04em; }
 .model-menu { width: 360px; max-height: 70vh; }
+/* The profiles, Privado and its download offers (R5.4) scroll when the window is short. */
+.model-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 .model-list { overflow-y: auto; max-height: 50vh; }
 .model-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Two classes: t3-code-control.css sets `.menu-item` padding after this sheet. */
