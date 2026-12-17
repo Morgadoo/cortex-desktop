@@ -9,4 +9,4 @@ Terminal=false
 Categories=Utility;
 Keywords=AI;assistant;chat;agent;LLM;
 StartupWMClass=cortex-desktop
-MimeType=x-scheme-handler/cortex;x-scheme-handler/proton-lumo;
+MimeType=x-scheme-handler/cortex;
