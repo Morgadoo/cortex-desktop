@@ -21,7 +21,10 @@ pub fn chat_set_media_models(
     file.image_model = image_model.filter(|m| !m.trim().is_empty());
     file.speech_model = speech_model.filter(|m| !m.trim().is_empty());
     file.voice_model = voice_model.filter(|m| !m.trim().is_empty());
-    file.video_model = video_model.filter(|m| !m.trim().is_empty());
+    // Without `media-extra` the field is not shown; a stored choice is left for a build that has it.
+    if cfg!(feature = "media-extra") {
+        file.video_model = video_model.filter(|m| !m.trim().is_empty());
+    }
     crate::chat::providers::save(&dir, &file)?;
     Ok(crate::chat::media::models(&dir))
 }

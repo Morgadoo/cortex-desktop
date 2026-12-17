@@ -178,6 +178,7 @@ fn keep_images(r: &Runner<'_>, arguments: &Value, outcome: tools::Outcome) -> to
     }
 }
 
+#[cfg(feature = "media-extra")]
 #[allow(unused_variables, unused_mut)]
 pub(super) fn on_make_animation<'a>(
     r: &'a Runner<'a>,
@@ -191,6 +192,7 @@ pub(super) fn on_make_animation<'a>(
     })
 }
 
+#[cfg(feature = "media-extra")]
 #[allow(unused_variables, unused_mut)]
 pub(super) fn on_generate_video<'a>(
     r: &'a Runner<'a>,

@@ -11,6 +11,19 @@ pub fn app_page_url() -> WebviewUrl {
     WebviewUrl::App(APP_PAGE.into())
 }
 
+/// The optional build features the window can see, as `window.cortexFeatures`, so it offers only
+/// what this build compiled (for example `media-extra`: video generation and animations).
+pub(crate) fn features_script() -> String {
+    let features: &[&str] = &[
+        #[cfg(feature = "media-extra")]
+        "media-extra",
+    ];
+    format!(
+        "window.cortexFeatures = {};",
+        serde_json::to_string(features).unwrap_or_else(|_| "[]".into())
+    )
+}
+
 /// Whether `url` is one of the application's own bundled pages.
 ///
 /// `tauri://localhost` on macOS, `http://tauri.localhost` on Windows, and a loopback dev server
@@ -158,6 +171,16 @@ mod tests {
 
     fn classify_str(url: &str) -> Navigation {
         classify(&url.parse().unwrap())
+    }
+
+    #[test]
+    fn the_window_sees_the_build_features() {
+        let script = features_script();
+        assert_eq!(
+            script.contains("\"media-extra\""),
+            cfg!(feature = "media-extra")
+        );
+        assert!(script.starts_with("window.cortexFeatures = ["));
     }
 
     #[test]

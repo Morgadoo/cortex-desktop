@@ -112,10 +112,20 @@ pub(crate) fn load(config_dir: &Path) -> Vec<Workflow> {
     mine.extend(
         builtins()
             .into_iter()
+            .filter(offered)
             .filter(|b| !hidden.contains(&b.name.to_lowercase())),
     );
     mine
 }
+
+/// Whether the build has the tools a built-in workflow needs: "Image to video" makes its clip with
+/// `generate_video`, which only the `media-extra` feature compiles.
+fn offered(workflow: &Workflow) -> bool {
+    cfg!(feature = "media-extra") || workflow.id != IMAGE_TO_VIDEO
+}
+
+/// The id of the built-in workflow that needs `media-extra`.
+const IMAGE_TO_VIDEO: &str = "builtin-image-to-video";
 
 fn save_mine(config_dir: &Path, workflows: &[Workflow]) -> Result<(), ChatError> {
     let mine: Vec<&Workflow> = workflows.iter().filter(|w| !w.builtin).collect();
@@ -198,6 +208,14 @@ mod tests {
             }
         )
         .is_err());
+    }
+
+    #[test]
+    fn image_to_video_follows_the_media_extra_feature() {
+        let dir = tempfile::tempdir().unwrap();
+        let listed = load(dir.path()).iter().any(|w| w.id == IMAGE_TO_VIDEO);
+        assert_eq!(listed, cfg!(feature = "media-extra"));
+        assert!(builtins().iter().any(|w| w.id == IMAGE_TO_VIDEO));
     }
 }
 

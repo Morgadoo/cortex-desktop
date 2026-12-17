@@ -173,6 +173,21 @@ async fn skills_load_by_name() {
 }
 
 #[test]
+fn video_and_animation_tools_follow_the_media_extra_feature() {
+    let dir = tempfile::tempdir().unwrap();
+    let names: Vec<String> = definitions(&Default::default(), dir.path())
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    // `make_animation` needs no provider; `generate_video` needs xAI, which is not set up here.
+    assert_eq!(
+        names.iter().any(|n| n == "make_animation"),
+        cfg!(feature = "media-extra")
+    );
+    assert!(!names.iter().any(|n| n == "generate_video"));
+}
+
+#[test]
 fn definitions_follow_settings() {
     let dir = tempfile::tempdir().unwrap();
     let names: Vec<String> = definitions(&Default::default(), dir.path())
@@ -181,8 +196,8 @@ fn definitions_follow_settings() {
         .filter(|n| {
             n != crate::chat::sandbox::RUN_CODE
                 && n != crate::chat::media::GENERATE_IMAGE
-                && n != crate::chat::videogen::GENERATE_VIDEO
-                && n != crate::chat::animation::MAKE_ANIMATION
+                && n != "generate_video"
+                && n != "make_animation"
                 && n != SAVE_SKILL
                 && n != NOTIFY
                 && n != crate::chat::webpage::BROWSER_VIEW
@@ -224,8 +239,8 @@ fn definitions_follow_settings() {
         .filter(|n| {
             n != crate::chat::sandbox::RUN_CODE
                 && n != crate::chat::media::GENERATE_IMAGE
-                && n != crate::chat::videogen::GENERATE_VIDEO
-                && n != crate::chat::animation::MAKE_ANIMATION
+                && n != "generate_video"
+                && n != "make_animation"
                 && n != SAVE_SKILL
                 && n != NOTIFY
                 && n != crate::chat::webpage::BROWSER_VIEW
