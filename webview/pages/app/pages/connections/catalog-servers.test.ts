@@ -1,7 +1,11 @@
 /** Tests for the Home Assistant, Gitea and Forgejo catalog entries and the servers Add saves for them. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cwd } from 'node:process';
 import test from 'node:test';
-import { FEATURED_MCP_SERVERS, type ConnectorCatalogEntry } from '../../../../shared/connector-catalog';
+import CATALOG from '../../../../shared/connector-catalog.json';
+import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, type ConnectorCatalogEntry } from '../../../../shared/connector-catalog';
 import { connectorId, credentialsFor, serverFor, TOKEN_HINTS, webAddress } from './catalog-servers';
 
 const entry = (id: string): ConnectorCatalogEntry => {
@@ -94,4 +98,13 @@ test('only web addresses are accepted', () => {
   assert.equal(webAddress('homeassistant.local:8123'), null);
   assert.equal(webAddress('file:///etc/passwd'), null);
   assert.equal(webAddress(''), null);
+});
+
+test('every name, description and category the catalog shows is translated in each language', () => {
+  const shown = [...Object.values(CATALOG).flatMap((entries: { name: string; description: string }[]) => entries.flatMap((e) => [e.name, e.description])), ...CONNECTOR_CATEGORIES.map((c) => c.label)];
+  for (const lang of ['pt', 'es', 'fr', 'de', 'ar']) {
+    const strings = JSON.parse(readFileSync(join(cwd(), `src-tauri/i18n/${lang}.json`), 'utf8')) as Record<string, string>;
+    const missing = shown.filter((text) => !strings[text]);
+    assert.deepEqual(missing, [], `${lang}.json lacks catalog strings`);
+  }
 });

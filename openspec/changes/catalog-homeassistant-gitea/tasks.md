@@ -7,7 +7,7 @@
 ## 2. Dialog
 
 - [x] 2.1 `connections/catalog-setup.ts`: the address and token dialog; Add opens it for entries with `setup` (design D3); no new CSS, the existing dialog classes suffice
-- [x] 2.2 Strings: `node scripts/ui-strings.mjs`; translations in pt (tu), es, fr, de, ar
+- [x] 2.2 Strings: `node scripts/ui-strings.mjs`, which now also collects the catalog's names, descriptions and category labels; translations in pt (tu), es, fr, de, ar for all of them, old and new; a test fails when one is missing
 
 ## 3. Checks
 
