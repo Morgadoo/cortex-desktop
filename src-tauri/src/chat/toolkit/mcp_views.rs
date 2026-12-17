@@ -23,11 +23,14 @@ use crate::tools::registry::ToolRegistry;
 pub(crate) const PREFIX: &str = "/_mcp/";
 
 /// An interface's policy: the mini apps' (`canvas::APP_CSP`) without any remote host, so nothing
-/// loads from, or is sent to, anywhere.
+/// loads from, or is sent to, anywhere. `sandbox` repeats the frame's flags in the page itself:
+/// opened anywhere but its frame (a navigation of the window, say), it still has an opaque origin
+/// and no IPC (security review, design.md).
 pub(crate) const MCP_VIEW_CSP: &str = "default-src 'none'; \
     script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; \
     img-src data: blob:; font-src data:; media-src data: blob:; \
-    connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src blob:";
+    connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src blob:; \
+    sandbox allow-scripts allow-forms allow-modals";
 
 /// Interfaces kept at once; the oldest is dropped (its card reads it again when drawn).
 const KEPT: usize = 32;
@@ -232,6 +235,11 @@ mod tests {
         assert_eq!(page.body(), b"<p>news</p>");
         let csp = page.headers()["Content-Security-Policy"].to_str().unwrap();
         assert!(csp.contains("connect-src 'none'") && !csp.contains("http"), "{csp}");
+        // Sandboxed by its own policy too, with no flag that would give it an origin or a way out.
+        assert!(csp.contains("sandbox allow-scripts"), "{csp}");
+        for flag in ["allow-same-origin", "allow-top-navigation", "allow-popups"] {
+            assert!(!csp.contains(flag), "{csp}");
+        }
         // Its view is the same one the next time.
         let again = views.open(&registry, "mcp-news", "headlines").await.unwrap();
         assert_eq!(again.token, opened.token);

@@ -26,8 +26,11 @@ use crate::tools::session_scope::SessionScope;
 
 /// The scope of mini app `id`'s calls: their exposure, their approval cards, their audit lines.
 pub(crate) fn app_scope(id: &str) -> String {
-    format!("app:{id}")
+    format!("{APP_SCOPE}{id}")
 }
+
+/// The prefix of a mini app's scope; the window draws those cards in a dialog.
+const APP_SCOPE: &str = "app:";
 
 /// Runs `tool` of `connector_id` for a frame, through the model's gate. `always_ask` makes even a
 /// read-only tool show its card (a confidential app's calls: their arguments may carry its data).
@@ -68,7 +71,11 @@ pub(crate) async fn run(
                 kind: "tool".into(),
                 conversation: scope.to_string(),
                 agent: None,
-                tool: format!("{} (called by an interface)", chat_tool.name),
+                tool: format!(
+                    "{} (called by {})",
+                    chat_tool.name,
+                    if scope.starts_with(APP_SCOPE) { "a mini app" } else { "an interface" }
+                ),
                 arguments: crate::chat::audit::short(&arguments),
                 outcome: if outcome.is_error { "error" } else { "ok" }.into(),
                 detail: format!("{} characters back", outcome.text.chars().count()),

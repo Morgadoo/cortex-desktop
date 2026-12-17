@@ -58,3 +58,10 @@ test('the sidebar knows which chat waits', () => {
   assert.equal(isWaiting(all, 'task-a'), true);
   assert.equal(isWaiting(all, 'task-b'), false);
 });
+
+test("a mini app's requests are not pointed to from a chat (R6.10)", () => {
+  const all = [req('approval-1', 'app:0190abcd'), req('approval-2', 'task-a')];
+  assert.deepEqual(waitingElsewhere(all, 'task-b'), ['task-a']);
+  assert.deepEqual(approvalsFor(all, 'task-b'), []);
+  assert.deepEqual(approvalsFor(all, 'app:0190abcd', false), [all[0]]);
+});

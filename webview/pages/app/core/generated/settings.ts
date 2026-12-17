@@ -37,6 +37,7 @@ export type SettingId =
   | "shared-links"
   | "encrypt-data"
   | "classification-of-new-artifacts"
+  | "apps-model-with-ligacoes"
   | "storage-and-backups"
   | "new-chats-are-temporary"
   | "terminal"
@@ -492,6 +493,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "restricted"
         ],
         default: "internal"
+      }
+    },
+    {
+      id: "apps-model-with-ligacoes",
+      section: "privacy",
+      level: "advanced",
+      label: "Apps may use the model and tools together",
+      keywords: "apps mini app model connections ligações mcp prompt injection advanced both together",
+      value: {
+        type: "switch",
+        default: false
       }
     },
     {

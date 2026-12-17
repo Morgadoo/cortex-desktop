@@ -5,7 +5,7 @@
 //! - Undeclared: refused without asking. Declared but not granted for the app's head version:
 //!   the bridge asks the person, then [`grant`] records it for that version only.
 //! - An app that also asks for a Ligação is refused unless the advanced setting "Apps may use
-//!   the model and Ligações together" is on (decision B13, R6.10); its classification applies
+//!   the model and tools together" is on (decision B13, R6.10); its classification applies
 //!   either way.
 //! - The text the app sends goes through the artifact gate as the app's content: a confidential
 //!   app is answered by a model on this computer, or not at all. No tools, no backup model.
@@ -34,7 +34,7 @@ pub(crate) const MAX_CHARS: usize = 16_000;
 pub(crate) const MAX_TOKENS: u64 = 4_000;
 
 /// Said when the app asked for `model` together with a Ligação and the setting is off.
-pub(crate) const NEEDS_ADVANCED: &str = "This app asks for the model and a Ligação together, which needs the advanced setting “Apps may use the model and Ligações together”.";
+pub(crate) const NEEDS_ADVANCED: &str = "This app asks for the model and a connection together, which needs the advanced setting “Apps may use the model and tools together”.";
 /// Said when the app never declared `model`.
 pub(crate) const UNDECLARED: &str = "This app did not ask to use a model.";
 

@@ -200,7 +200,7 @@ fn model_and_ligacoes_can_be_asked_for_and_nothing_else() {
     assert!(request(dir.path(), &app.id, &["connection:".into()]).is_err());
 }
 
-/// Turns the advanced setting "Apps may use the model and Ligações together" on or off.
+/// Turns the advanced setting "Apps may use the model and tools together" on or off.
 fn allow_both(dir: &Path, on: bool) {
     let mut privacy = crate::chat::privacy::load(dir);
     privacy.apps_model_with_connections = on;

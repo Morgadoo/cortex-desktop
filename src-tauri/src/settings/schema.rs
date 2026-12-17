@@ -464,7 +464,7 @@ const SETTINGS: &[SettingDef] = &[
         "apps-model-with-ligacoes",
         Some(Privacy),
         Advanced,
-        "Apps may use the model and Ligações together",
+        "Apps may use the model and tools together",
         "apps mini app model connections ligações mcp prompt injection advanced both together",
         Switch { default: false },
     ),
@@ -832,7 +832,7 @@ mod tests {
         assert!(
             matches!(find("code-tasks-at-once").value, Number { default, min, max } if default == tasks.max_running && (min, max) == (low, high))
         );
-        // R6.10 (B13): the model and Ligações together stay off for an app until chosen.
+        // R6.10 (B13): the model and tools together stay off for an app until chosen.
         let privacy = crate::chat::privacy::PrivacySettings::default();
         assert!(
             matches!(find("apps-model-with-ligacoes").value, Switch { default } if default == privacy.apps_model_with_connections && !default)

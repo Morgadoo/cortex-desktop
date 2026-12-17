@@ -34,7 +34,7 @@ pub(crate) const MAX_ARGUMENTS: usize = 16 * 1024;
 pub(crate) const MAX_RESULT: usize = 256 * 1024;
 
 /// Said when the app never declared the Ligação it calls.
-pub(crate) const UNDECLARED: &str = "This app did not ask to use that Ligação.";
+pub(crate) const UNDECLARED: &str = "This app did not ask to use that connection.";
 
 /// The connector of MCP server `server`.
 pub(crate) fn connector_of(server: &str) -> String {
@@ -85,12 +85,12 @@ impl ConnectionCalls {
         }
         if times.len() >= PER_HOUR {
             return Err(ChatError::Invalid(format!(
-                "This app called its Ligações {PER_HOUR} times in the last hour; try again later."
+                "This app called its connections {PER_HOUR} times in the last hour; try again later."
             )));
         }
         if times.iter().filter(|t| within(t, 60)).count() >= PER_MINUTE {
             return Err(ChatError::Invalid(format!(
-                "This app called its Ligações {PER_MINUTE} times in the last minute; wait a moment."
+                "This app called its connections {PER_MINUTE} times in the last minute; wait a moment."
             )));
         }
         times.push_back(now);
@@ -138,7 +138,7 @@ fn server_of(envelope: &Envelope, connection: Option<&str>) -> Result<String, Ch
         None if declared.is_empty() => return Err(ChatError::Invalid(UNDECLARED.into())),
         None => {
             return Err(ChatError::Invalid(
-                "This app uses several Ligações; say which one with `connection`.".into(),
+                "This app uses several connections; say which one with `connection`.".into(),
             ))
         }
     };
@@ -182,7 +182,7 @@ pub(in crate::chat) fn prepare(
     let connector_id = connector_of(&server);
     let tool = registry
         .tool(&connector_id, name)
-        .ok_or_else(|| ChatError::Invalid(format!("The Ligação “{server}” has no tool `{name}`.")))?;
+        .ok_or_else(|| ChatError::Invalid(format!("The connection “{server}” has no tool `{name}`.")))?;
     if !tool.callable_by_app() {
         return Err(ChatError::Invalid(format!(
             "`{name}` is for the assistant only; an app cannot call it."
