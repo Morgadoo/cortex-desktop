@@ -20,3 +20,4 @@
 .activity-what, .activity-detail { overflow-wrap: anywhere; }
 .activity-what { font-family: var(--font-mono); }
 .activity-meta { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.activity-grant-line { display: block; }

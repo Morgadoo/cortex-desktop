@@ -41,5 +41,5 @@
 
 ## 8. Checks
 
-- [ ] 8.1 App check on a private Xvfb with a fresh HOME and claude-haiku-5-5: a chat with a tool call and an approval, view the records, verify, export, revoke a grant; screenshots; remove test data
-- [ ] 8.2 CONTRIBUTING "Before you push", `LC_ALL=C scripts/generate-types.sh --check`, `openspec validate audit-log --strict`
+- [x] 8.1 App check on a private Xvfb with a fresh HOME and claude-haiku-5-5: a chat with a tool call and an approval, view the records, verify, export, revoke a grant; screenshots; remove test data
+- [x] 8.2 CONTRIBUTING "Before you push", `LC_ALL=C scripts/generate-types.sh --check`, `openspec validate audit-log --strict`

@@ -260,10 +260,11 @@ export function openActivityLog(): Promise<void> {
     ) as HTMLSelectElement;
     const chats = h(
       'select',
-      { class: 'input select-sm no-translate', 'aria-label': 'Chat or agent' },
+      { class: 'input select-sm', 'aria-label': 'Chat or agent' },
       h('option', { value: '' }, 'All chats and agents'),
-      ...state.agents.map((a) => h('option', { value: a.name }, a.name)),
-      ...state.conversations.slice(0, 200).map((c) => h('option', { value: c.id }, c.title || c.id))
+      // Names people and models gave stay as written.
+      ...state.agents.map((a) => h('option', { value: a.name, class: 'no-translate' }, a.name)),
+      ...state.conversations.slice(0, 200).map((c) => h('option', { value: c.id, class: 'no-translate' }, c.title || c.id))
     ) as HTMLSelectElement;
     const tool = h('input', { class: 'input select-sm', type: 'search', placeholder: 'Tool', 'aria-label': 'Tool' }) as HTMLInputElement;
     let oldest: number | null = null;
@@ -344,8 +345,8 @@ function grantsCard(): HTMLElement {
                 'div',
                 { class: 'grow' },
                 h('strong', { class: 'no-translate' }, g.tool),
-                h('small', { class: 'muted no-translate', style: 'display:block' }, [g.title || g.conversation, g.agent].filter(Boolean).join(' · ')),
-                h('small', { class: 'muted', style: 'display:block' }, new Date(g.at).toLocaleString())
+                h('small', { class: 'muted no-translate activity-grant-line' }, [g.title || g.conversation, g.agent].filter(Boolean).join(' · ')),
+                h('small', { class: 'muted activity-grant-line' }, new Date(g.at).toLocaleString())
               ),
               button({
                 variant: 'secondary',
