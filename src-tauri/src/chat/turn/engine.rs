@@ -1,8 +1,7 @@
 //! One conversation turn: stream the model's reply, run the tools it calls, and repeat until it
 //! answers, with every step saved and mirrored to the page as [`ChatEvent`]s.
 
-use crate::chat::artifact_gate::Gate;
-use crate::chat::error::ChatError;
+use crate::chat::{artifact_gate::Gate, error::ChatError};
 use chrono::Utc;
 use futures::StreamExt;
 use log::{debug, info, warn};
