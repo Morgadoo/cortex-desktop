@@ -1,0 +1,166 @@
+//! Tests of the machine's screen against the fake Podman: the `podman exec` command lines, and
+//! that an agent's calls reach its own running machine or fail, never another screen.
+
+use super::*;
+use crate::chat::machines::image::MachineImage;
+use crate::chat::machines::lifecycle::fake::Fake;
+use crate::chat::machines::{MachineConfig, MachineStart, Machines};
+
+struct Setup {
+    fake: Fake,
+    machines: Machines,
+    image: MachineImage,
+    dir: tempfile::TempDir,
+}
+
+impl Setup {
+    fn new(fake: Fake) -> Self {
+        Setup {
+            fake,
+            machines: Machines::default(),
+            image: MachineImage::default(),
+            dir: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    fn manager(&self) -> Manager<'_> {
+        Manager {
+            runner: &self.fake,
+            machines: &self.machines,
+            image: &self.image,
+            image_dir: self.dir.path().to_path_buf(),
+        }
+    }
+
+    /// Gives `agent` a machine and starts it.
+    async fn running(&self, agent: &str) -> String {
+        let config = MachineConfig::default();
+        let start = self.manager().start(agent, &config, &mut |_| {}).await;
+        assert_eq!(
+            start,
+            MachineStart::Done {
+                state: MachineState::Running
+            }
+        );
+        self.fake
+            .container(&crate::chat::machines::lifecycle::container_name(agent))
+            .unwrap()
+            .id
+    }
+
+    /// Every `podman` call after the machine was made: only `ps` and `exec` may appear.
+    fn calls_since_start(&self) -> Vec<Vec<String>> {
+        let calls = self.fake.calls();
+        let after = calls
+            .iter()
+            .rposition(|c| c[0] == "start")
+            .map_or(0, |i| i + 1);
+        calls[after..].to_vec()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_s_calls_run_inside_its_own_machine() {
+    let setup = Setup::new(Fake::new());
+    let id = setup.running("a1").await;
+    // Another agent's machine runs too; its container is never addressed.
+    let other = setup.running("b2").await;
+    let screens = Screens::default();
+    let manager = setup.manager();
+    let shot = run(
+        &manager,
+        "a1",
+        &screens,
+        "c",
+        &json!({ "action": "screenshot" }),
+    )
+    .await
+    .unwrap();
+    assert!(shot.contains("1280×800"), "{shot}");
+    assert!(computer::take_image(&screens, "c").is_some());
+    let click = json!({ "action": "click", "x": 100, "y": 50, "intent": "click the name field" });
+    let done = run(&manager, "a1", &screens, "c", &click).await.unwrap();
+    assert!(
+        done.starts_with("click at 100,50 (screen pixels)."),
+        "{done}"
+    );
+    let typed =
+        json!({ "action": "type", "text": "--help; rm -rf ~ $(id)", "intent": "type the name" });
+    run(&manager, "a1", &screens, "c", &typed).await.unwrap();
+
+    let execs: Vec<Vec<String>> = setup
+        .calls_since_start()
+        .into_iter()
+        .filter(|c| c[0] != "ps")
+        .collect();
+    let exec = |rest: &[&str]| {
+        let mut call = vec!["exec".to_string(), id.clone()];
+        call.extend(rest.iter().map(|s| (*s).to_string()));
+        call
+    };
+    assert_eq!(
+        execs,
+        [
+            exec(&["import", "-window", "root", "png:-"]),
+            exec(&["xdotool", "mousemove", "--sync", "100", "50", "click", "1"]),
+            exec(&["import", "-window", "root", "png:-"]),
+            // The model's text is one argument after `--`: no option, no shell.
+            exec(&[
+                "xdotool",
+                "type",
+                "--delay",
+                "12",
+                "--",
+                "--help; rm -rf ~ $(id)"
+            ]),
+            exec(&["import", "-window", "root", "png:-"]),
+        ]
+    );
+    assert!(execs.iter().all(|c| c[1] == id && c[1] != other));
+    // The window in front, for the per-app rules, is read inside the machine.
+    let screen = screen_for(&manager, "a1").await.unwrap();
+    assert_eq!(screen.active_window().await, "Search - Chromium");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stopped_missing_or_unreachable_machine_never_falls_back() {
+    let setup = Setup::new(Fake::new());
+    let screens = Screens::default();
+    let shot = json!({ "action": "screenshot" });
+    // No machine at all yet.
+    let manager = setup.manager();
+    let err = run(&manager, "a1", &screens, "c", &shot).await.unwrap_err();
+    assert_eq!(err.to_string(), NOT_RUNNING);
+    // Made and started, then stopped.
+    setup.running("a1").await;
+    assert_eq!(setup.manager().stop("a1").await, MachineState::Stopped);
+    let err = run(&manager, "a1", &screens, "c", &shot).await.unwrap_err();
+    assert_eq!(err.to_string(), NOT_RUNNING);
+    assert!(computer::take_image(&screens, "c").is_none());
+    assert!(setup.fake.calls_to("exec").is_empty());
+    // Podman gone: the call says so, and nothing runs anywhere.
+    let mut gone = Fake::new();
+    gone.reachable = false;
+    let setup = Setup::new(gone);
+    let err = run(&setup.manager(), "a1", &screens, "c", &shot)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("cannot be reached"), "{err}");
+    assert!(setup.fake.calls().is_empty());
+}
+
+#[test]
+fn the_machine_s_tool_asks_for_an_intent_and_can_start_it() {
+    let tool = definition();
+    assert_eq!(tool.name, computer::TOOL);
+    assert_eq!(tool.connector_id.as_deref(), Some(computer::CONNECTOR));
+    assert!(tool
+        .description
+        .contains("separate from the user's computer"));
+    let actions = tool.parameters["properties"]["action"]["enum"]
+        .as_array()
+        .unwrap();
+    assert!(actions.contains(&json!(START)));
+    assert!(actions.contains(&json!("click")));
+    assert!(tool.parameters["properties"]["intent"].is_object());
+}

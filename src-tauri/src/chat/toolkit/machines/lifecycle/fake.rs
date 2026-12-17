@@ -1,5 +1,6 @@
-//! A fake Podman for the machine tests (here and in `automation/agents/machine`): it keeps
-//! containers and volumes as the real one would and records every call.
+//! A fake Podman for the machine tests (here, in `machines::screen` and in
+//! `automation/agents/machine`): it keeps containers and volumes as the real one would, answers
+//! `exec` only for a running machine, and records every call.
 
 use super::*;
 use std::sync::Mutex;
@@ -180,8 +181,34 @@ impl Runner for Fake {
                 }
             }
             "image" => Ok(String::new()),
+            // Inside a machine (R6.4): only a running one answers; the window's title for the
+            // per-app rules, nothing for xdotool's actions.
+            "exec" => match find(&mut containers, &a[1]) {
+                Some(c) if c.state == "running" => Ok(if a.iter().any(|x| x == "getwindowname") {
+                    "Search - Chromium\n".into()
+                } else {
+                    String::new()
+                }),
+                _ => Err(ChatError::Internal("container state improper".into())),
+            },
             other => Err(ChatError::Internal(format!("unexpected podman {other}"))),
         }
+    }
+
+    /// A screenshot of a running machine is a small PNG; everything else is [`output`].
+    async fn bytes(&self, args: &[OsString]) -> Result<Vec<u8>, ChatError> {
+        let text = self.output(args).await?;
+        if !args.iter().any(|a| a == "import") {
+            return Ok(text.into_bytes());
+        }
+        let mut png = Vec::new();
+        ::image::DynamicImage::ImageRgb8(::image::RgbImage::new(1280, 800))
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                ::image::ImageFormat::Png,
+            )
+            .map_err(ChatError::internal)?;
+        Ok(png)
     }
 
     async fn stream(
