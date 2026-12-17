@@ -1,0 +1,412 @@
+//! An agent's machine from birth to removal (roadmap R6.3, report 07 §6.2 and §7 F1): create,
+//! start, stop, destroy and status of one Podman container per agent, through the same command
+//! line the image build uses.
+//!
+//! Nothing about a machine is remembered here. Each container and home volume carries the label
+//! `cortex.machine.agent=<id>`, and every call asks Podman for the labelled list: after a restart
+//! (of the app or of the computer) the state is whatever Podman says. The same labels keep the
+//! app's hands off everything else: it stops, starts and removes only what is in that list.
+//!
+//! A machine is locked down by default: rootless, the person's user mapped in, no capabilities,
+//! no new privileges, a process cap, and no network unless the agent's setting allows it
+//! (decision C8). At most [`LIMIT`] machines run at once (decision C11).
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use super::image::{self, ImageEvent, ImageStatus, MachineImage, Runner};
+use super::{MachineConfig, MachineStart, MachineState, Machines};
+use crate::chat::error::ChatError;
+
+/// A failure as the state the page shows.
+fn error(e: ChatError) -> MachineState {
+    MachineState::Error {
+        message: e.to_string(),
+    }
+}
+
+/// How many machines may run at the same time (decision C11).
+pub(crate) const LIMIT: usize = 2;
+
+const AGENT_LABEL: &str = "cortex.machine.agent";
+const NETWORK_LABEL: &str = "cortex.machine.network";
+const IMAGE_LABEL: &str = "cortex.machine.image";
+
+/// The container of an agent's machine (report 07 §6.1).
+pub(crate) fn container_name(agent: &str) -> String {
+    format!("cortex-agent-{agent}")
+}
+
+/// The volume that holds the machine's home, kept when the container is recreated.
+pub(crate) fn volume_name(agent: &str) -> String {
+    format!("cortex-agent-{agent}-home")
+}
+
+fn args(parts: &[&str]) -> Vec<OsString> {
+    parts.iter().map(OsString::from).collect()
+}
+
+/// The arguments after `podman` that make the machine's home volume, labelled, unless it is
+/// already there.
+pub(crate) fn volume_args(agent: &str) -> Vec<OsString> {
+    args(&[
+        "volume",
+        "create",
+        "--ignore",
+        "--label",
+        &format!("{AGENT_LABEL}={agent}"),
+        &volume_name(agent),
+    ])
+}
+
+/// The arguments after `podman` that make the machine's container from `tag`. The image's own
+/// command starts the screen.
+pub(crate) fn create_args(agent: &str, config: &MachineConfig, tag: &str) -> Vec<OsString> {
+    let network = if config.network { "on" } else { "off" };
+    let mut out = args(&[
+        "create",
+        "--name",
+        &container_name(agent),
+        "--hostname",
+        "cortex-machine",
+        "--label",
+        &format!("{AGENT_LABEL}={agent}"),
+        "--label",
+        &format!("{NETWORK_LABEL}={network}"),
+        "--label",
+        &format!("{IMAGE_LABEL}={tag}"),
+        // The agent user (uid 1000 in the image) is the person outside: files come back theirs.
+        "--userns=keep-id",
+        "--cap-drop=all",
+        "--security-opt",
+        "no-new-privileges",
+        "--pids-limit",
+        "2048",
+        // Chromium's shared memory (report 07 §5.1).
+        "--shm-size",
+        "1g",
+    ]);
+    if !config.network {
+        out.extend(args(&["--network", "none"]));
+    }
+    out.extend(args(&[
+        "--volume",
+        &format!("{}:/home/agent", volume_name(agent)),
+        tag,
+    ]));
+    out
+}
+
+/// Every machine of the app, whatever its state, as JSON.
+fn list_args() -> Vec<OsString> {
+    args(&[
+        "ps",
+        "--all",
+        "--filter",
+        &format!("label={AGENT_LABEL}"),
+        "--format",
+        "json",
+    ])
+}
+
+/// A machine Podman knows, read from the labelled list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Found {
+    /// The container's id: what stop, start and remove act on.
+    pub id: String,
+    pub name: String,
+    pub agent: String,
+    pub state: MachineState,
+    pub network: bool,
+    pub image: String,
+}
+
+/// Podman's container state, and how a stopped one exited, as the page's state.
+fn state_of(state: &str, exit_code: i64) -> MachineState {
+    match state {
+        "running" | "paused" => MachineState::Running,
+        "created" | "configured" | "stopped" => MachineState::Stopped,
+        // 0 is a clean end; 137 and 143 are the signals `podman stop` sends.
+        "exited" if matches!(exit_code, 0 | 137 | 143) => MachineState::Stopped,
+        "exited" => MachineState::Error {
+            message: format!("The machine stopped by itself (exit code {exit_code})."),
+        },
+        other => MachineState::Error {
+            message: format!("Podman says the machine is {other}."),
+        },
+    }
+}
+
+/// Reads `podman ps --format json`.
+pub(crate) fn parse_list(json: &str) -> Result<Vec<Found>, ChatError> {
+    if json.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<serde_json::Value> = serde_json::from_str(json)
+        .map_err(|e| ChatError::Internal(format!("Could not read Podman's list: {e}")))?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let label = |key: &str| row["Labels"][key].as_str().map(str::to_string);
+            Some(Found {
+                id: row["Id"].as_str()?.to_string(),
+                name: row["Names"][0].as_str().unwrap_or_default().to_string(),
+                agent: label(AGENT_LABEL)?,
+                state: state_of(
+                    row["State"].as_str().unwrap_or_default(),
+                    row["ExitCode"].as_i64().unwrap_or_default(),
+                ),
+                network: label(NETWORK_LABEL).as_deref() == Some("on"),
+                image: label(IMAGE_LABEL).unwrap_or_default(),
+            })
+        })
+        .collect())
+}
+
+/// Runs the machines of one app: Podman behind a [`Runner`], the app's [`Machines`] and the
+/// image's state, and where the image's build context goes.
+pub(crate) struct Manager<'a> {
+    pub runner: &'a dyn Runner,
+    pub machines: &'a Machines,
+    pub image: &'a MachineImage,
+    pub image_dir: PathBuf,
+}
+
+type OnEvent<'e> = &'e mut (dyn FnMut(ImageEvent) + Send);
+
+impl<'a> Manager<'a> {
+    /// The manager on this computer's Podman, with the build context under `config_dir`.
+    pub(crate) fn podman(
+        machines: &'a Machines,
+        image: &'a MachineImage,
+        config_dir: &std::path::Path,
+    ) -> Self {
+        Manager {
+            runner: &image::Podman,
+            machines,
+            image,
+            image_dir: image::context_dir(config_dir),
+        }
+    }
+}
+
+impl Manager<'_> {
+    /// Every machine Podman has with the app's label.
+    pub(crate) async fn list(&self) -> Result<Vec<Found>, ChatError> {
+        parse_list(&self.runner.output(&list_args()).await?)
+    }
+
+    async fn mine(&self, agent: &str) -> Result<Option<Found>, ChatError> {
+        Ok(self.list().await?.into_iter().find(|m| m.agent == agent))
+    }
+
+    /// The machine's state; `config` is the agent's `machine` setting (`None`: no machine).
+    pub(crate) async fn status(&self, agent: &str, config: Option<&MachineConfig>) -> MachineState {
+        if config.is_none() {
+            return MachineState::None;
+        }
+        if !self.runner.reachable() {
+            return MachineState::Unavailable;
+        }
+        if self.machines.is_building(agent) {
+            return MachineState::Building;
+        }
+        match self.mine(agent).await {
+            Ok(Some(found)) => found.state,
+            // Gone (removed by hand, or never made): starting makes it again.
+            Ok(None) => MachineState::Stopped,
+            Err(e) => error(e),
+        }
+    }
+
+    /// Builds the image if it is missing; while it builds, the agent's state is "building".
+    async fn ensure_image(
+        &self,
+        agent: &str,
+        on_event: OnEvent<'_>,
+    ) -> Result<String, MachineState> {
+        self.machines.set_building(agent, true);
+        let status = image::build_with(self.image, self.runner, &self.image_dir, on_event).await;
+        self.machines.set_building(agent, false);
+        match status {
+            ImageStatus::Ready => Ok(image::image_tag()),
+            ImageStatus::Unavailable => Err(MachineState::Unavailable),
+            ImageStatus::Building => Err(MachineState::Building),
+            ImageStatus::Failed { error } => Err(MachineState::Error {
+                message: format!("The machine's image did not build.\n{error}"),
+            }),
+            ImageStatus::Missing => Err(MachineState::Error {
+                message: "The machine's image is missing.".into(),
+            }),
+        }
+    }
+
+    /// Makes the volume (if new) and the container. Refuses when a container of that name exists
+    /// that the app did not make: it is someone else's.
+    async fn make(&self, agent: &str, config: &MachineConfig, tag: &str) -> Result<(), ChatError> {
+        self.runner.output(&volume_args(agent)).await?;
+        let name = container_name(agent);
+        if self
+            .runner
+            .succeeds(&args(&["container", "exists", &name]))
+            .await
+        {
+            return Err(ChatError::Invalid(format!(
+                "A container named {name} exists that Cortex did not create. Rename or remove it, then try again."
+            )));
+        }
+        self.runner
+            .output(&create_args(agent, config, tag))
+            .await
+            .map(drop)
+    }
+
+    /// Ensures the image, then makes the machine. A machine that exists keeps its state.
+    pub(crate) async fn create(
+        &self,
+        agent: &str,
+        config: &MachineConfig,
+        on_event: OnEvent<'_>,
+    ) -> MachineState {
+        if !crate::chat::store::valid_id(agent) {
+            return MachineState::Error {
+                message: "Invalid agent id.".into(),
+            };
+        }
+        if !self.runner.reachable() {
+            return MachineState::Unavailable;
+        }
+        let _one = self.machines.changing.lock().await;
+        match self.mine(agent).await {
+            Ok(Some(found)) => return found.state,
+            Ok(None) => {}
+            Err(e) => return error(e),
+        }
+        let tag = match self.ensure_image(agent, on_event).await {
+            Ok(tag) => tag,
+            Err(state) => return state,
+        };
+        match self.make(agent, config, &tag).await {
+            Ok(()) => MachineState::Stopped,
+            Err(e) => error(e),
+        }
+    }
+
+    /// Starts the machine unless [`LIMIT`] others run (then `Refused` with their agents' ids).
+    /// A container that is missing, or was made with another network setting or image, is made
+    /// again first; the home volume stays.
+    pub(crate) async fn start(
+        &self,
+        agent: &str,
+        config: &MachineConfig,
+        on_event: OnEvent<'_>,
+    ) -> MachineStart {
+        let done = |state| MachineStart::Done { state };
+        if !crate::chat::store::valid_id(agent) {
+            return done(MachineState::Error {
+                message: "Invalid agent id.".into(),
+            });
+        }
+        if !self.runner.reachable() {
+            return done(MachineState::Unavailable);
+        }
+        // One change at a time: two starts must not both see one free place.
+        let _one = self.machines.changing.lock().await;
+        let all = match self.list().await {
+            Ok(all) => all,
+            Err(e) => return done(error(e)),
+        };
+        let mine = all.iter().find(|m| m.agent == agent);
+        if mine.is_some_and(|m| m.state == MachineState::Running) {
+            return done(MachineState::Running);
+        }
+        let running: Vec<String> = all
+            .iter()
+            .filter(|m| m.agent != agent && m.state == MachineState::Running)
+            .map(|m| m.agent.clone())
+            .collect();
+        if running.len() >= LIMIT {
+            return MachineStart::Refused { running };
+        }
+        let current = mine.filter(|m| m.network == config.network && m.image == image::image_tag());
+        let id = match current {
+            Some(m) => m.id.clone(),
+            None => {
+                if let Some(old) = mine {
+                    if let Err(e) = self.runner.output(&args(&["rm", "--force", &old.id])).await {
+                        return done(error(e));
+                    }
+                }
+                let tag = match self.ensure_image(agent, on_event).await {
+                    Ok(tag) => tag,
+                    Err(state) => return done(state),
+                };
+                if let Err(e) = self.make(agent, config, &tag).await {
+                    return done(error(e));
+                }
+                container_name(agent)
+            }
+        };
+        match self.runner.output(&args(&["start", &id])).await {
+            Ok(_) => done(MachineState::Running),
+            Err(e) => done(error(e)),
+        }
+    }
+
+    /// Stops the machine, giving its screen ten seconds to close.
+    pub(crate) async fn stop(&self, agent: &str) -> MachineState {
+        if !self.runner.reachable() {
+            return MachineState::Unavailable;
+        }
+        let _one = self.machines.changing.lock().await;
+        match self.mine(agent).await {
+            Ok(Some(found)) if found.state == MachineState::Running => {
+                match self
+                    .runner
+                    .output(&args(&["stop", "--time", "10", &found.id]))
+                    .await
+                {
+                    Ok(_) => MachineState::Stopped,
+                    Err(e) => error(e),
+                }
+            }
+            Ok(_) => MachineState::Stopped,
+            Err(e) => error(e),
+        }
+    }
+
+    /// Removes the agent's labelled containers and home volumes.
+    pub(crate) async fn destroy(&self, agent: &str) -> Result<(), ChatError> {
+        if !self.runner.reachable() {
+            return Err(ChatError::Invalid("Podman cannot be reached.".into()));
+        }
+        let _one = self.machines.changing.lock().await;
+        for found in self.list().await?.into_iter().filter(|m| m.agent == agent) {
+            self.runner
+                .output(&args(&["rm", "--force", "--time", "5", &found.id]))
+                .await?;
+        }
+        let volumes = self
+            .runner
+            .output(&args(&[
+                "volume",
+                "ls",
+                "--filter",
+                &format!("label={AGENT_LABEL}={agent}"),
+                "--format",
+                "{{.Name}}",
+            ]))
+            .await?;
+        for volume in volumes.lines().map(str::trim).filter(|v| !v.is_empty()) {
+            self.runner
+                .output(&args(&["volume", "rm", "--force", volume]))
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod fake;
+#[cfg(test)]
+mod tests;
