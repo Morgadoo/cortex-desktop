@@ -23,7 +23,7 @@
 
 pub mod base;
 pub mod commands;
-pub use base::{approval, error, events, tool_names};
+pub use base::{approval, error, events, remote_approval, tool_names};
 pub mod storage;
 pub use storage::{
     artifacts, at_rest, audit, coding_import, grants, import, page_reads, partials, recent_files,

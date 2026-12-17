@@ -7,6 +7,11 @@
 //! from outside, and it works only while Cortex runs. Only paired accounts are answered; anyone
 //! else gets "not paired". Runs are unattended: the assistant reads and searches, but anything
 //! that would change something is refused, as in a scheduled task (unless allowed in settings).
+//!
+//! With "Ask for approval through the messenger" on, an approval card waiting in the app is also
+//! sent to the paired accounts, with buttons to approve or refuse it ([`approvals`], R6.21).
+
+mod approvals;
 
 use crate::chat::platform;
 use std::path::{Path, PathBuf};
@@ -36,6 +41,10 @@ pub struct Settings {
     pub chats: Vec<(i64, String)>,
     /// Let runs make changes (send email, write files) without asking.
     pub allow_changes: bool,
+    /// Send approval cards to the paired accounts, to answer from the phone (R6.21).
+    pub approvals: bool,
+    /// Let irreversible and always-asking calls be approved from the phone too.
+    pub approve_irreversible: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_name: Option<String>,
     pub has_token: bool,
@@ -84,12 +93,18 @@ fn client() -> reqwest::Client {
 }
 
 async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
+    call_at(&api_base(), token, method, body).await
+}
+
+/// [`call`] on the Bot API at `base`. An error never carries the request's URL, which holds the
+/// token.
+async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<Value, String> {
     let r = client()
-        .post(format!("{}/bot{token}/{method}", api_base()))
+        .post(format!("{base}/bot{token}/{method}"))
         .json(&body)
         .send()
         .await
-        .map_err(|e| format!("Telegram did not answer: {e}"))?;
+        .map_err(|e| format!("Telegram did not answer: {}", e.without_url()))?;
     let v: Value = r.json().await.map_err(|e| e.to_string())?;
     if v.get("ok").and_then(Value::as_bool) != Some(true) {
         return Err(format!(
@@ -320,9 +335,11 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let _claim = claim;
         let mut offset: i64 = 0;
+        let remote = crate::chat::approval::remote(&app);
+        remote.set_courier(Some(std::sync::Arc::new(approvals::Courier::new(&app))));
         while let Ok(config_dir) = crate::settings::get_config_dir(&app) {
             let settings = load(&config_dir);
-            let Some(token) = (if settings.enabled {
+            let Some(token) = (if settings.enabled || settings.approvals {
                 token().await
             } else {
                 None
@@ -332,7 +349,7 @@ pub fn start(app: &AppHandle) {
             let updates = match call(
                 &token,
                 "getUpdates",
-                json!({ "offset": offset, "timeout": 25, "allowed_updates": ["message"] }),
+                json!({ "offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"] }),
             )
             .await
             {
@@ -346,7 +363,12 @@ pub fn start(app: &AppHandle) {
             for update in updates.as_array().cloned().unwrap_or_default() {
                 offset =
                     offset.max(update.get("update_id").and_then(Value::as_i64).unwrap_or(0) + 1);
-                let Some(message) = update.get("message") else {
+                if let Some(press) = update.get("callback_query") {
+                    approvals::pressed(&app, &token, &settings, press).await;
+                    continue;
+                }
+                // With only approvals on, messages are not answered.
+                let Some(message) = update.get("message").filter(|_| settings.enabled) else {
                     continue;
                 };
                 let chat_id = message
@@ -416,6 +438,8 @@ pub fn start(app: &AppHandle) {
                 }
             }
         }
+        // Stopped: nothing reads the buttons' presses any more.
+        remote.set_courier(None);
     });
 }
 

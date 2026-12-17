@@ -1,0 +1,301 @@
+//! Approving from Telegram (R6.21): the courier that sends a waiting approval card to the paired
+//! accounts with ✅ Approve and ❌ Refuse buttons, edits the message once the card is settled, and
+//! reads the buttons' presses. What may be said, the tokens and who wins live in
+//! `base/remote_approval.rs`; this module only speaks Telegram.
+//!
+//! Plain text only (no `parse_mode`), so a chat's title cannot add markup. A confidential chat,
+//! or Privado, gets one line naming the agent and no buttons; an irreversible call gets no
+//! buttons unless the person allowed it.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager};
+
+use super::{call_at, Settings};
+use crate::chat::audit::Channel;
+use crate::chat::remote_approval::{self, Card, Remote, Reply, Settled};
+use crate::tools::approvals::PendingApprovals;
+
+/// Settled requests remembered, for a message whose send finishes after its card settled.
+const REMEMBERED: usize = 64;
+
+/// Where the Bot API is, and the bot's token.
+pub(super) struct Api {
+    pub base: String,
+    pub token: String,
+}
+
+impl Api {
+    async fn call(&self, method: &str, body: Value) -> Result<Value, String> {
+        call_at(&self.base, &self.token, method, body).await
+    }
+}
+
+/// The messages sent for each waiting card, and the cards settled lately. A `ChatState` part.
+#[derive(Default)]
+pub(super) struct Sent {
+    inner: Mutex<SentInner>,
+}
+
+/// A message sent for a card: its chat, its id, and its text.
+type Message = (i64, i64, String);
+
+#[derive(Default)]
+struct SentInner {
+    messages: HashMap<String, Vec<Message>>,
+    settled: VecDeque<(String, Settled)>,
+}
+
+impl Sent {
+    fn lock(&self) -> std::sync::MutexGuard<'_, SentInner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keeps a message sent for `request_id`; returns how the card was settled if that happened
+    /// while it was being sent, so it is edited at once.
+    fn add(&self, request_id: &str, message: Message) -> Option<(Message, Settled)> {
+        let mut inner = self.lock();
+        if let Some((_, settled)) = inner.settled.iter().find(|(id, _)| id == request_id) {
+            return Some((message, *settled));
+        }
+        inner
+            .messages
+            .entry(request_id.to_string())
+            .or_default()
+            .push(message);
+        None
+    }
+
+    /// The messages to edit now that `request_id` is settled.
+    fn settle(&self, request_id: &str, settled: Settled) -> Vec<Message> {
+        let mut inner = self.lock();
+        inner.settled.push_back((request_id.to_string(), settled));
+        if inner.settled.len() > REMEMBERED {
+            inner.settled.pop_front();
+        }
+        inner.messages.remove(request_id).unwrap_or_default()
+    }
+}
+
+/// The text of a card's message. `buttons` says whether it carries them.
+pub(super) fn message(
+    card: &Card,
+    privado: bool,
+    buttons: bool,
+    ui_text: &dyn Fn(&str) -> String,
+) -> String {
+    let agent = card
+        .agent
+        .clone()
+        .unwrap_or_else(|| ui_text("The assistant"));
+    if card.confidential || privado {
+        return ui_text("{0} needs your approval. Open the app to see what it wants to do.")
+            .replace("{0}", &agent);
+    }
+    let mut lines = vec![
+        ui_text("{0} needs your approval.").replace("{0}", &agent),
+        ui_text("It wants to use {0}.").replace("{0}", &card.action),
+    ];
+    if let Some(task) = &card.task {
+        lines.push(ui_text("Task: {0}").replace("{0}", task));
+    }
+    if !buttons {
+        let undone = ui_text("This cannot be undone: open the app to approve it.");
+        lines.push(undone);
+    }
+    lines.join("\n")
+}
+
+/// The line a settled card's message ends with.
+pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -> String {
+    match settled {
+        Settled::ApprovedInApp => ui_text("✅ Approved in the app."),
+        Settled::RefusedInApp => ui_text("❌ Refused in the app."),
+        Settled::ApprovedThere => ui_text("✅ Approved here."),
+        Settled::RefusedThere => ui_text("❌ Refused here."),
+        Settled::Expired => ui_text("⌛ Expired: nobody answered in time."),
+    }
+}
+
+/// Whether a card's message may carry buttons.
+fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
+    !card.confidential && !privado && (!card.irreversible || settings.approve_irreversible)
+}
+
+/// Sends `card` to every paired account, with buttons where it may.
+pub(super) async fn deliver(
+    api: &Api,
+    remote: &Remote,
+    sent: &Sent,
+    settings: &Settings,
+    card: &Card,
+    privado: bool,
+    ui_text: &(dyn Fn(&str) -> String + Sync),
+) {
+    for &chat in &settings.paired {
+        let tokens = with_buttons(card, settings, privado)
+            .then(|| remote.issue(&card.request_id, &chat.to_string()))
+            .flatten();
+        let text = message(card, privado, tokens.is_some(), ui_text);
+        let mut body = json!({ "chat_id": chat, "text": text });
+        if let Some((approve, refuse)) = tokens {
+            body["reply_markup"] = json!({ "inline_keyboard": [[
+                { "text": ui_text("✅ Approve"), "callback_data": approve },
+                { "text": ui_text("❌ Refuse"), "callback_data": refuse },
+            ]] });
+        }
+        let id = match api.call("sendMessage", body).await {
+            Ok(sent) => sent
+                .get("message_id")
+                .and_then(Value::as_i64)
+                .unwrap_or_default(),
+            Err(e) => {
+                log::warn!("telegram: an approval was not sent: {e}");
+                continue;
+            }
+        };
+        if let Some((late, settled)) = sent.add(&card.request_id, (chat, id, text)) {
+            edit(api, &[late], settled, ui_text).await;
+        }
+    }
+}
+
+/// Ends each message with how its card was settled, and removes its buttons.
+pub(super) async fn edit(
+    api: &Api,
+    messages: &[Message],
+    settled: Settled,
+    ui_text: &(dyn Fn(&str) -> String + Sync),
+) {
+    let line = settled_line(settled, ui_text);
+    for (chat, id, text) in messages {
+        let body =
+            json!({ "chat_id": chat, "message_id": id, "text": format!("{text}\n\n{line}") });
+        if let Err(e) = api.call("editMessageText", body).await {
+            log::warn!("telegram: an approval message was not updated: {e}");
+        }
+    }
+}
+
+/// What a button press comes to: only a paired account, in its own chat, with a live token.
+pub(super) fn press(
+    remote: &Remote,
+    approvals: &PendingApprovals,
+    settings: &Settings,
+    callback: &Value,
+) -> Reply {
+    let from = callback.pointer("/from/id").and_then(Value::as_i64);
+    let chat = callback.pointer("/message/chat/id").and_then(Value::as_i64);
+    let token = callback
+        .get("data")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match (from, chat) {
+        (Some(from), Some(chat)) if from == chat && settings.paired.contains(&from) => {
+            remote.answer(approvals, token, &chat.to_string(), Channel::Telegram)
+        }
+        _ => Reply::WrongChat,
+    }
+}
+
+/// What the person sees on the phone after pressing.
+fn pressed_text(reply: &Reply, ui_text: &dyn Fn(&str) -> String) -> String {
+    match reply {
+        Reply::Decided { approve: true } => ui_text("Approved."),
+        Reply::Decided { approve: false } => ui_text("Refused."),
+        Reply::NotWaiting => ui_text("This request is no longer waiting."),
+        Reply::WrongChat => ui_text("Only the linked chat can answer this request."),
+    }
+}
+
+/// A `callback_query` from the polling loop: decide, and answer the press.
+pub(super) async fn pressed(app: &AppHandle, token: &str, settings: &Settings, callback: &Value) {
+    let approvals = app.state::<PendingApprovals>();
+    let reply = press(
+        &crate::chat::approval::remote(app),
+        &approvals,
+        settings,
+        callback,
+    );
+    if !matches!(reply, Reply::Decided { .. }) {
+        log::info!("telegram: a button press was refused ({reply:?})");
+    }
+    let Ok(dir) = crate::settings::get_config_dir(app) else {
+        return;
+    };
+    let ui_text = crate::chat::ui_language::shown_text(&dir);
+    let api = Api {
+        base: super::api_base(),
+        token: token.to_string(),
+    };
+    let id = callback.get("id").cloned().unwrap_or(Value::Null);
+    let body = json!({ "callback_query_id": id, "text": pressed_text(&reply, &ui_text) });
+    if let Err(e) = api.call("answerCallbackQuery", body).await {
+        log::warn!("telegram: a button press was not answered: {e}");
+    }
+}
+
+/// Telegram's courier, registered on [`Remote`] while the polling loop runs.
+pub(super) struct Courier {
+    app: AppHandle,
+}
+
+impl Courier {
+    pub(super) fn new(app: &AppHandle) -> Self {
+        Courier { app: app.clone() }
+    }
+}
+
+impl remote_approval::Courier for Courier {
+    fn offer(&self, card: Card) {
+        let app = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            let Ok(dir) = crate::settings::get_config_dir(&app) else {
+                return;
+            };
+            let settings = super::load(&dir);
+            if !settings.approvals || settings.paired.is_empty() {
+                return;
+            }
+            let Some(token) = super::token().await else {
+                return;
+            };
+            let privado = crate::chat::providers::load(&dir).profiles.private;
+            let ui_text = crate::chat::ui_language::shown_text(&dir);
+            let api = Api {
+                base: super::api_base(),
+                token,
+            };
+            let state = app.state::<crate::chat::ChatState>();
+            let (remote, sent) = (crate::chat::approval::remote(&app), state.part::<Sent>());
+            deliver(&api, &remote, &sent, &settings, &card, privado, &ui_text).await;
+        });
+    }
+
+    fn settle(&self, request_id: &str, settled: Settled) {
+        let sent = self.app.state::<crate::chat::ChatState>().part::<Sent>();
+        let messages = sent.settle(request_id, settled);
+        if messages.is_empty() {
+            return;
+        }
+        let app = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            let (Ok(dir), Some(token)) =
+                (crate::settings::get_config_dir(&app), super::token().await)
+            else {
+                return;
+            };
+            let ui_text = crate::chat::ui_language::shown_text(&dir);
+            let api = Api {
+                base: super::api_base(),
+                token,
+            };
+            edit(&api, &messages, settled, &ui_text).await;
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests;

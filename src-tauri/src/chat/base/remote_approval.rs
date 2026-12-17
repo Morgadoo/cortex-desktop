@@ -1,0 +1,293 @@
+//! Answering an approval card from somewhere other than the app (R6.21): the linked messenger.
+//! Messenger-neutral: what a card may tell the outside ([`Card`]), the single-use tokens its
+//! buttons carry, and who decided. A messenger (Telegram, in `integrations/`) implements
+//! [`Courier`] and registers itself on [`Remote`], a `ChatState` part; both approval paths offer
+//! every waiting card here and settle it here, so the first decision wins wherever it is made.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use cortex_kernel::approval::RiskLevel;
+use cortex_kernel::tool::ChatTool;
+use serde_json::Value;
+
+use crate::chat::approval::Why;
+use crate::tools::approvals::{Answer, PendingApprovals};
+use crate::tools::registry::ApprovalDecision;
+
+/// Characters kept of a task's title in a message.
+const TITLE: usize = 80;
+
+/// What a messenger may say about a waiting card: never the call's arguments or result.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Card {
+    pub request_id: String,
+    /// The agent the chat runs as, by name; the assistant when `None`.
+    pub agent: Option<String>,
+    /// The chat's title, clipped; `None` for a confidential chat.
+    pub task: Option<String>,
+    /// The tool, as `tool_name (connector)`; empty for a confidential chat.
+    pub action: String,
+    /// The chat let confidential or restricted content through (R5.10): say only that the
+    /// agent needs approval.
+    pub confidential: bool,
+    /// Irreversible or always asks ([`irreversible`]): approved in the app unless the person
+    /// allowed it from the messenger.
+    pub irreversible: bool,
+}
+
+impl Card {
+    /// The card for request `request_id`: its chat's title and confidentiality read from
+    /// `config_dir`, the agent from `why`.
+    pub(crate) fn of(
+        config_dir: Option<&Path>,
+        request_id: &str,
+        tool: &ChatTool,
+        input: &Value,
+        why: &Why,
+        conversation: Option<&str>,
+    ) -> Card {
+        // The chat is saved before its tool calls run, so its confidential mark is current.
+        let chat = conversation
+            .zip(config_dir)
+            .and_then(|(id, dir)| crate::chat::store::load_conversation(dir, id).ok());
+        let confidential = chat.as_ref().is_some_and(|c| c.confidential);
+        let task = chat
+            .filter(|c| !c.confidential && !c.title.trim().is_empty())
+            // A first message (the title until one is made) may hold a pasted key.
+            .map(|c| clip(&cortex_kernel::privacy::mask_secrets(c.title.trim()).0));
+        let action = if confidential {
+            String::new()
+        } else {
+            let connector = tool.connector_id.as_deref().unwrap_or("app");
+            cortex_kernel::privacy::mask_secrets(&format!("{} ({connector})", tool.tool_name)).0
+        };
+        Card {
+            request_id: request_id.to_string(),
+            agent: why.agent.clone(),
+            task,
+            action,
+            confidential,
+            irreversible: irreversible(tool, input, why),
+        }
+    }
+}
+
+fn clip(text: &str) -> String {
+    if text.chars().count() > TITLE {
+        format!("{}…", crate::support::text::clip(text, TITLE))
+    } else {
+        text.to_string()
+    }
+}
+
+/// Whether a call is irreversible or always asks, and so is approved in the app by default:
+/// risky by the kernel's rules (deletes, rewrites history), always asks (`Why::always`: the app's
+/// own data, sending or paying), sends or pays by its name, is marked irreversible inside a
+/// machine (R6.4), or the Decisor rated it hard to undo or worse.
+pub(crate) fn irreversible(tool: &ChatTool, input: &Value, why: &Why) -> bool {
+    use cortex_kernel::approval as rules;
+    rules::risk(tool, input).is_some()
+        || why.always.is_some()
+        || rules::sends_or_pays(&tool.tool_name).is_some()
+        || rules::machine_outbound(input).is_some()
+        || why
+            .decisor
+            .is_some_and(|level| level >= RiskLevel::HardToUndo)
+}
+
+/// Who answered from a messenger, for the activity log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Messenger {
+    pub channel: crate::chat::audit::Channel,
+    /// The chat that answered (Telegram's chat id).
+    pub chat: String,
+}
+
+/// How a card was settled, for the messenger to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Settled {
+    ApprovedInApp,
+    RefusedInApp,
+    ApprovedThere,
+    RefusedThere,
+    Expired,
+}
+
+/// A messenger that can carry cards. Its methods return at once; sending is its own task.
+pub(crate) trait Courier: Send + Sync {
+    /// Tell the person about a waiting card; issue tokens with [`Remote::issue`] for buttons.
+    fn offer(&self, card: Card);
+    /// The card was settled: update what was sent.
+    fn settle(&self, request_id: &str, settled: Settled);
+}
+
+/// What a press of a button came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Reply {
+    /// The decision reached the waiting call.
+    Decided { approve: bool },
+    /// Unknown token: replayed, forged, or its card already settled.
+    NotWaiting,
+    /// A live token pressed in another chat than the one it was sent to.
+    WrongChat,
+}
+
+struct Waiting {
+    conversation: Option<String>,
+    decided: Option<Messenger>,
+}
+
+struct Ticket {
+    request_id: String,
+    approve: bool,
+    chat: String,
+}
+
+#[derive(Default)]
+struct Inner {
+    courier: Option<Arc<dyn Courier>>,
+    waiting: HashMap<String, Waiting>,
+    tickets: HashMap<String, Ticket>,
+}
+
+/// Cards offered to a messenger while they wait, their tokens, and who decided. Lives in
+/// `ChatState` (`part::<Remote>()`); lock order is always this, then `PendingApprovals`.
+#[derive(Default)]
+pub(crate) struct Remote {
+    inner: Mutex<Inner>,
+}
+
+impl Remote {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The messenger that carries cards, or none.
+    pub(crate) fn set_courier(&self, courier: Option<Arc<dyn Courier>>) {
+        self.lock().courier = courier;
+    }
+
+    /// Offers a waiting card to the messenger, if one is registered; `card` is built only then.
+    pub(crate) fn offer(&self, conversation: Option<&str>, card: impl FnOnce() -> Card) {
+        let (courier, card) = {
+            let mut inner = self.lock();
+            let Some(courier) = inner.courier.clone() else {
+                return;
+            };
+            let card = card();
+            inner.waiting.insert(
+                card.request_id.clone(),
+                Waiting {
+                    conversation: conversation.map(str::to_string),
+                    decided: None,
+                },
+            );
+            (courier, card)
+        };
+        courier.offer(card);
+    }
+
+    /// Two fresh tokens (approve, refuse) for `request_id`'s buttons in `chat`; `None` once the
+    /// card is no longer waiting.
+    pub(crate) fn issue(&self, request_id: &str, chat: &str) -> Option<(String, String)> {
+        let mut inner = self.lock();
+        if !inner.waiting.contains_key(request_id) {
+            return None;
+        }
+        let mut pair = Vec::with_capacity(2);
+        for approve in [true, false] {
+            let token = token();
+            inner.tickets.insert(
+                token.clone(),
+                Ticket {
+                    request_id: request_id.to_string(),
+                    approve,
+                    chat: chat.to_string(),
+                },
+            );
+            pair.push(token);
+        }
+        let refuse = pair.pop()?;
+        Some((pair.pop()?, refuse))
+    }
+
+    /// A button pressed in `chat` with `token`. The first decision wins: the request's tokens
+    /// are all spent, and the decision reaches the waiting call only if nothing answered first.
+    pub(crate) fn answer(
+        &self,
+        approvals: &PendingApprovals,
+        token: &str,
+        chat: &str,
+        channel: crate::chat::audit::Channel,
+    ) -> Reply {
+        let mut inner = self.lock();
+        let Some(ticket) = inner.tickets.get(token) else {
+            return Reply::NotWaiting;
+        };
+        if ticket.chat != chat {
+            return Reply::WrongChat;
+        }
+        let (request_id, approve) = (ticket.request_id.clone(), ticket.approve);
+        inner.tickets.retain(|_, t| t.request_id != request_id);
+        let Some(waiting) = inner.waiting.get_mut(&request_id) else {
+            return Reply::NotWaiting;
+        };
+        let decision = if approve {
+            ApprovalDecision::Once
+        } else {
+            ApprovalDecision::Deny
+        };
+        match approvals.respond(&request_id, waiting.conversation.as_deref(), decision) {
+            Answer::Delivered => {
+                waiting.decided = Some(Messenger {
+                    channel,
+                    chat: chat.to_string(),
+                });
+                Reply::Decided { approve }
+            }
+            Answer::Unknown | Answer::WrongConversation => Reply::NotWaiting,
+        }
+    }
+
+    /// The card `request_id` was decided (`decision`, or nobody answered when `timed_out`):
+    /// its tokens are spent, the messenger is told, and the answer's messenger is returned when
+    /// it came from one.
+    pub(crate) fn settle(
+        &self,
+        request_id: &str,
+        decision: ApprovalDecision,
+        timed_out: bool,
+    ) -> Option<Messenger> {
+        let (courier, decided) = {
+            let mut inner = self.lock();
+            inner.tickets.retain(|_, t| t.request_id != request_id);
+            let waiting = inner.waiting.remove(request_id)?;
+            (inner.courier.clone(), waiting.decided)
+        };
+        let approved = decision != ApprovalDecision::Deny;
+        let settled = match (&decided, approved) {
+            _ if timed_out => Settled::Expired,
+            (Some(_), true) => Settled::ApprovedThere,
+            (Some(_), false) => Settled::RefusedThere,
+            (None, true) => Settled::ApprovedInApp,
+            (None, false) => Settled::RefusedInApp,
+        };
+        if let Some(courier) = courier {
+            courier.settle(request_id, settled);
+        }
+        decided
+    }
+}
+
+/// 128 random bits as 32 hex characters: unguessable, and within Telegram's 64-byte limit for
+/// a button's data.
+fn token() -> String {
+    let mut bytes = [0u8; 16];
+    rand::fill(&mut bytes);
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests;

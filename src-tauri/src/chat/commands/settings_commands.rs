@@ -30,13 +30,17 @@ pub async fn chat_set_telegram_token(
     chat_telegram(app).await
 }
 
-/// Changes the Telegram settings: on/off, agent, changes allowed; opens pairing or unpairs.
+/// Changes the Telegram settings: on/off, agent, changes allowed, approvals from the phone and
+/// whether irreversible calls may be approved there; opens pairing or unpairs.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn chat_save_telegram(
     app: AppHandle,
     enabled: bool,
     agent_id: Option<String>,
     allow_changes: bool,
+    approvals: bool,
+    approve_irreversible: bool,
     open_pairing: bool,
     unpair: Option<i64>,
 ) -> Result<crate::chat::telegram::Settings, String> {
@@ -45,6 +49,8 @@ pub async fn chat_save_telegram(
     s.enabled = enabled;
     s.agent_id = agent_id.filter(|a| !a.is_empty());
     s.allow_changes = allow_changes;
+    s.approvals = approvals;
+    s.approve_irreversible = approve_irreversible;
     if open_pairing {
         let mut b = [0u8; 4];
         rand::fill(&mut b);
@@ -59,7 +65,7 @@ pub async fn chat_save_telegram(
         }
     }
     crate::chat::telegram::save(&dir, &s)?;
-    if s.enabled {
+    if s.enabled || s.approvals {
         crate::chat::telegram::start(&app);
     }
     chat_telegram(app).await

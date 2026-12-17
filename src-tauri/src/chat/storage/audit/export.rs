@@ -71,7 +71,7 @@ fn name<T: Serialize>(value: &T) -> String {
 
 pub(crate) fn to_csv(entries: &[Entry]) -> String {
     let mut out = String::from(
-        "seq,time,kind,conversation,agent,tool,arguments,outcome,decider,model,provider,bytes,artifacts,detail,milliseconds\n",
+        "seq,time,kind,conversation,agent,tool,arguments,outcome,decider,model,provider,bytes,artifacts,detail,milliseconds,channel,by\n",
     );
     for e in entries {
         let row = [
@@ -100,6 +100,8 @@ pub(crate) fn to_csv(entries: &[Entry]) -> String {
                 .join(" "),
             e.detail.clone(),
             e.millis.to_string(),
+            e.channel.as_ref().map(name).unwrap_or_default(),
+            e.by.clone().unwrap_or_default(),
         ];
         out.push_str(
             &row.iter()
