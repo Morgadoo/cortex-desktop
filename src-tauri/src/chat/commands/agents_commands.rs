@@ -1,6 +1,9 @@
 //! Agents and workflows: the team, its organization, templates, notebooks, the arena, saved and drafted workflows, and which version of each is in production.
 
 use super::*;
+use crate::chat::agents::machine as agent_machine;
+use crate::chat::machines::lifecycle::Manager as MachineManager;
+use crate::chat::machines::{MachineStart, MachineState};
 
 /// Auto's fast and strong models.
 #[tauri::command]
@@ -82,14 +85,107 @@ pub fn chat_save_agent(
     crate::chat::agents::save(&config_dir(&app)?, agent).map_err(String::from)
 }
 
+/// Deletes the agent with its machine (R6.3) and, unless `keep_tasks`, its scheduled tasks.
 #[tauri::command]
-pub fn chat_delete_agent(
+pub async fn chat_delete_agent(
     app: AppHandle,
     id: String,
     keep_tasks: Option<bool>,
 ) -> Result<Vec<crate::chat::agents::Agent>, String> {
-    crate::chat::agents::delete(&config_dir(&app)?, &id, keep_tasks.unwrap_or(false))
-        .map_err(String::from)
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    crate::chat::agents::machine::delete_with_machine(
+        &dir,
+        &manager,
+        &id,
+        keep_tasks.unwrap_or(false),
+    )
+    .await
+    .map_err(String::from)
+}
+
+type MachineParts = (
+    std::path::PathBuf,
+    std::sync::Arc<crate::chat::machines::Machines>,
+    std::sync::Arc<crate::chat::machines::image::MachineImage>,
+);
+
+/// What the machine commands share: the config folder, the machines' and the image's state.
+fn machine_parts(app: &AppHandle) -> Result<MachineParts, String> {
+    let state = app.state::<ChatState>();
+    Ok((config_dir(app)?, state.part(), state.part()))
+}
+
+/// Sends the image build's steps to the window as `chat://machine-image`.
+fn image_events(app: &AppHandle) -> impl FnMut(crate::chat::machines::image::ImageEvent) + Send {
+    use tauri::Emitter;
+    let app = app.clone();
+    move |event| {
+        let _ = app.emit("chat://machine-image", &event);
+    }
+}
+
+/// The agent's machine now. Asks Podman, so only when the agent's page opens or after an action.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine(app: AppHandle, id: String) -> Result<MachineState, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(agent_machine::status(&dir, &manager, &id).await?)
+}
+
+/// Gives the agent a machine, building the image first if it is missing.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_create(
+    app: AppHandle,
+    id: String,
+) -> Result<MachineState, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    let mut events = image_events(&app);
+    Ok(agent_machine::create(&dir, &manager, &id, &mut events).await?)
+}
+
+/// Starts the agent's machine, or says which machines fill the two places (C11).
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_start(
+    app: AppHandle,
+    id: String,
+) -> Result<MachineStart, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    let mut events = image_events(&app);
+    Ok(agent_machine::start(&dir, &manager, &id, &mut events).await?)
+}
+
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_stop(
+    app: AppHandle,
+    id: String,
+) -> Result<MachineState, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(agent_machine::stop(&dir, &manager, &id).await?)
+}
+
+/// Removes the agent's machine and its home. The window asks first.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_destroy(
+    app: AppHandle,
+    id: String,
+) -> Result<MachineState, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(agent_machine::destroy(&dir, &manager, &id).await?)
+}
+
+/// Lets the agent's machine reach the internet, or not, from its next start.
+#[tauri::command]
+pub(crate) fn chat_agent_machine_network(
+    app: AppHandle,
+    id: String,
+    on: bool,
+) -> Result<(), String> {
+    Ok(agent_machine::set_network(&config_dir(&app)?, &id, on)?)
 }
 
 /// Whether new chats go to the best-suited agent by themselves.

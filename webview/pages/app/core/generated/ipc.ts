@@ -88,7 +88,12 @@ canManageAgents?: boolean,
 /**
  * The agent this one reports to, by id: the manager that created it or took it on.
  */
-reportsTo?: string, createdAt: string, };
+reportsTo?: string, 
+/**
+ * Its machine (R6.3): set when the agent has one. Written only by the machine commands
+ * (`agents::machine`); saving the agent keeps whatever is stored.
+ */
+machine?: MachineConfig, createdAt: string, };
 
 /**
  * What the wizard offers on its second and third steps.
@@ -861,6 +866,16 @@ export type LiveWorkflow = { at: string, name: string, steps: Array<string>, };
 export type LocalId = string;
 
 /**
+ * An agent's machine settings (`Agent.machine`): present when the agent has a machine.
+ */
+export type MachineConfig = { 
+/**
+ * The machine may reach the internet. Off for a new machine (decision C8: in R6 a machine
+ * starts without network); applies the next time it starts.
+ */
+network: boolean, };
+
+/**
  * What a build reports while it runs, as the event `chat://machine-image`.
  */
 export type MachineImageEvent = { "kind": "step", step: number, total: number, instruction: string, } | { "kind": "finished", status: MachineImageStatus, };
@@ -869,6 +884,17 @@ export type MachineImageEvent = { "kind": "step", step: number, total: number, i
  * Where the machine image stands.
  */
 export type MachineImageStatus = { "state": "unavailable" } | { "state": "missing" } | { "state": "building" } | { "state": "ready" } | { "state": "failed", error: string, };
+
+/**
+ * What starting a machine did: started (or failed, in `state`), or refused because the limit
+ * of running machines is reached, naming the agents whose machines run.
+ */
+export type MachineStart = { "outcome": "done", state: MachineState, } | { "outcome": "refused", running: Array<string>, };
+
+/**
+ * Where an agent's machine stands, as its page shows it.
+ */
+export type MachineState = { "state": "none" } | { "state": "unavailable" } | { "state": "building" } | { "state": "stopped" } | { "state": "running" } | { "state": "error", message: string, };
 
 /**
  * A point asked for, and whether it is new: one with the same files as the newest point is not

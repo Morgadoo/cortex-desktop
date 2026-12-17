@@ -10,6 +10,8 @@ struct Fake {
     reachable: bool,
     exists: bool,
     build_ok: bool,
+    /// What `podman image ls` prints.
+    images: String,
     calls: Mutex<Vec<Vec<String>>>,
 }
 
@@ -19,6 +21,7 @@ impl Fake {
             reachable: true,
             exists,
             build_ok: true,
+            images: String::new(),
             calls: Mutex::new(Vec::new()),
         }
     }
@@ -45,6 +48,11 @@ impl Runner for Fake {
     async fn succeeds(&self, args: &[OsString]) -> bool {
         self.record(args);
         self.exists
+    }
+
+    async fn output(&self, args: &[OsString]) -> Result<String, ChatError> {
+        self.record(args);
+        Ok(self.images.clone())
     }
 
     async fn stream(
@@ -182,7 +190,9 @@ async fn a_missing_image_is_built_step_by_step() {
     .await;
     assert_eq!(status, ImageStatus::Ready);
     let calls = fake.calls();
-    assert_eq!(calls.len(), 2);
+    // Asked whether it exists, built it, then listed the image's tags (none old here).
+    assert_eq!(calls.len(), 3);
+    assert_eq!(calls[2][..2], ["image", "ls"]);
     let expected: Vec<String> = build_args(&image_tag(), dir.path())
         .into_iter()
         .map(|a| a.to_string_lossy().into_owned())
@@ -211,6 +221,48 @@ async fn a_missing_image_is_built_step_by_step() {
     }
     let log = std::fs::read_to_string(dir.path().join("build.log")).unwrap();
     assert!(log.contains("Trying to pull"));
+}
+
+#[tokio::test]
+async fn a_new_build_removes_the_old_tags() {
+    let dir = tempfile::tempdir().unwrap();
+    let tag = image_tag();
+    let fake = Fake {
+        images: format!(
+            "localhost/cortex-desktop:000000000000\n{tag}\nlocalhost/cortex-desktop:<none>\nlocalhost/other:1\n"
+        ),
+        ..Fake::new(false)
+    };
+    build_with(&MachineImage::default(), &fake, dir.path(), &mut |_| {}).await;
+    let calls = fake.calls();
+    assert_eq!(
+        calls[2],
+        [
+            "image",
+            "ls",
+            "--filter",
+            "reference=localhost/cortex-desktop",
+            "--format",
+            "{{.Repository}}:{{.Tag}}"
+        ]
+    );
+    let removed: Vec<&Vec<String>> = calls.iter().filter(|c| c[0] == "rmi").collect();
+    assert_eq!(
+        removed,
+        [&vec![
+            "rmi".to_string(),
+            "localhost/cortex-desktop:000000000000".into()
+        ]],
+        "only the old tag, never the new one or another image, never forced"
+    );
+
+    // An image that was already there is not a new build: nothing is removed.
+    let fake = Fake {
+        images: "localhost/cortex-desktop:000000000000\n".into(),
+        ..Fake::new(true)
+    };
+    build_with(&MachineImage::default(), &fake, dir.path(), &mut |_| {}).await;
+    assert!(fake.calls().iter().all(|c| c[0] != "rmi"));
 }
 
 #[tokio::test]

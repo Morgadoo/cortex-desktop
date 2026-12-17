@@ -9,6 +9,7 @@ import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
 import { TasksPage } from './tasks';
 import { agentPanel } from './agentpanel';
+import { agentMachine } from './agent-machine';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { openAgentMarket } from './agent-market';
 import { agentWizard } from './agent-wizard';
@@ -397,7 +398,8 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
 /**
  * Asks before deleting an agent. Its scheduled tasks go with it by default (they would run as an
  * agent that no longer exists); a checkbox keeps them, the owner's rule for a choice with two
- * valid answers. `null` when cancelled.
+ * valid answers. Its machine always goes with it (R6.3), and the dialog says so. `null` when
+ * cancelled.
  */
 async function confirmDeleteAgent(agent: Agent): Promise<{ keepTasks: boolean } | null> {
   const tasks = (await api.tasks().catch(() => [])).filter((t) => t.agentId === agent.id).length;
@@ -411,6 +413,7 @@ async function confirmDeleteAgent(agent: Agent): Promise<{ keepTasks: boolean } 
         h('h2', {}, 'Delete agent?'),
         h('p', { class: 'muted' }, `${agent.name} and its settings will be removed. Its conversations stay.`),
         tasks ? h('p', { class: 'muted' }, agentTasksNote(tasks)) : null,
+        agent.machine ? h('p', { class: 'muted' }, 'Its machine and the files in it are destroyed too.') : null,
         tasks ? h('label', { class: 'agent-delete-keep' }, keep, h('span', {}, 'Keep its scheduled tasks')) : null,
         h(
           'div',
@@ -630,7 +633,7 @@ export class AgentPage {
     this.key = `agent:${id}`;
     const tasks = new TasksPage(id);
     tasks.el.classList.add('embedded');
-    this.el.append(this.head, this.stats, agentPanel(id), h('div', { class: 'section-title' }, 'Recent conversations'), this.runs, tasks.el);
+    this.el.append(this.head, this.stats, agentMachine(id), agentPanel(id), h('div', { class: 'section-title' }, 'Recent conversations'), this.runs, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
       this.update();

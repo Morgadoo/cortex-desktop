@@ -471,6 +471,13 @@ fn remove(
     let name = text(arguments, "name")
         .ok_or_else(|| ChatError::Invalid("Name the agent to remove in `name`.".into()))?;
     let target = in_org(all, manager, &name)?.clone();
+    // Removing a machine is the person's call, from the agent's page (R6.3).
+    if target.machine.is_some() {
+        return Err(ChatError::Invalid(format!(
+            "{} has a machine of its own. Only the user can delete an agent with a machine, from its page.",
+            target.name
+        )));
+    }
     // Its reports move up to its manager.
     for report in all
         .iter()
@@ -654,6 +661,29 @@ mod tests {
             Some(a.id.as_str())
         );
         assert!(agents::by_name(&all, "Bea").is_none());
+    }
+
+    #[test]
+    fn an_agent_with_a_machine_is_not_removed_by_a_manager() {
+        let dir = tempfile::tempdir().unwrap();
+        manager(dir.path());
+        call(
+            dir.path(),
+            "ceo",
+            json!({ "action": "create", "name": "Dora", "instructions": "x" }),
+        )
+        .unwrap();
+        let all = agents::load(dir.path());
+        let dora = agents::by_name(&all, "Dora").unwrap();
+        agents::machine::set_machine(dir.path(), &dora.id, Some(Default::default())).unwrap();
+        let err = call(
+            dir.path(),
+            "ceo",
+            json!({ "action": "remove", "name": "Dora" }),
+        )
+        .unwrap_err();
+        assert!(err.contains("has a machine"));
+        assert!(agents::by_name(&agents::load(dir.path()), "Dora").is_some());
     }
 
     #[test]

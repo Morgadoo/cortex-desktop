@@ -1,0 +1,8 @@
+/* The agent's machine on its page (pages/agent-machine.ts). */
+.agent-machine { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.agent-machine-head { display: flex; align-items: center; gap: var(--space-2); }
+.agent-machine-head .section-title { margin: 0; }
+.agent-machine-note, .agent-machine-step { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.agent-machine-step { font-family: var(--font-mono); }
+.agent-machine-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.agent-machine-actions:empty, .agent-machine-options:empty { display: none; }

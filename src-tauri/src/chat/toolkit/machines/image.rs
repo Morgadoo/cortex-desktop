@@ -19,6 +19,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncBufReadExt;
 
+use crate::chat::error::ChatError;
 use crate::chat::store::chat_dir;
 
 /// The files of the build context, in the order they are hashed: the recipe and what it copies.
@@ -120,6 +121,8 @@ pub(crate) trait Runner: Send + Sync {
     fn reachable(&self) -> bool;
     /// Runs a command with its output discarded; whether it succeeded.
     async fn succeeds(&self, args: &[OsString]) -> bool;
+    /// Runs a command; what it printed when it succeeded, `Err` with its errors otherwise.
+    async fn output(&self, args: &[OsString]) -> Result<String, ChatError>;
     /// Runs a command, giving each line it prints (output and errors) to `line`; whether it
     /// succeeded.
     async fn stream(
@@ -130,7 +133,7 @@ pub(crate) trait Runner: Send + Sync {
 }
 
 /// Podman, found as the workbench finds it.
-struct Podman;
+pub(crate) struct Podman;
 
 #[async_trait::async_trait]
 impl Runner for Podman {
@@ -144,6 +147,25 @@ impl Runner for Podman {
         };
         c.args(args).stdout(Stdio::null()).stderr(Stdio::null());
         c.status().await.is_ok_and(|s| s.success())
+    }
+
+    async fn output(&self, args: &[OsString]) -> Result<String, ChatError> {
+        let Some(mut c) = crate::chat::workbench::podman() else {
+            return Err(ChatError::Invalid("Podman cannot be reached.".into()));
+        };
+        let out = c
+            .args(args)
+            .kill_on_drop(true)
+            .output()
+            .await
+            .map_err(|e| ChatError::Internal(format!("Podman did not start: {e}")))?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err(ChatError::Internal(
+                String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            ))
+        }
     }
 
     async fn stream(
@@ -192,7 +214,7 @@ impl Runner for Podman {
 }
 
 /// Where the build context and its log are written.
-fn context_dir(config_dir: &Path) -> PathBuf {
+pub(super) fn context_dir(config_dir: &Path) -> PathBuf {
     chat_dir(config_dir).join("machines").join("image")
 }
 
@@ -286,6 +308,38 @@ async fn run_build(
     }
 }
 
+/// Removes the tags of this image other than `tag`, left by earlier versions of the recipe:
+/// about 1.4 GB each. Without `--force`, so one a stopped machine still uses stays until that
+/// machine is recreated on the current tag (see `lifecycle`).
+async fn remove_old_tags(runner: &dyn Runner, tag: &str) {
+    let list: Vec<OsString> = [
+        "image",
+        "ls",
+        "--filter",
+        &format!("reference={REPOSITORY}"),
+        "--format",
+        "{{.Repository}}:{{.Tag}}",
+    ]
+    .map(OsString::from)
+    .to_vec();
+    let Ok(text) = runner.output(&list).await else {
+        return;
+    };
+    for old in old_tags(&text, tag) {
+        runner.succeeds(&["rmi".into(), OsString::from(old)]).await;
+    }
+}
+
+/// The tags of this image in `podman image ls` output, other than `tag`.
+fn old_tags<'a>(listed: &'a str, tag: &str) -> Vec<&'a str> {
+    let prefix = format!("{REPOSITORY}:");
+    listed
+        .lines()
+        .map(str::trim)
+        .filter(|t| t.starts_with(&prefix) && *t != tag && !t.ends_with(":<none>"))
+        .collect()
+}
+
 /// Builds `tag` in `dir` unless the engine already has it; every request ends with a
 /// `Finished` event.
 async fn ensure(
@@ -295,7 +349,13 @@ async fn ensure(
     on_event: &mut (dyn FnMut(ImageEvent) + Send),
 ) -> ImageStatus {
     let status = match check(runner, tag).await {
-        ImageStatus::Missing => run_build(runner, dir, tag, on_event).await,
+        ImageStatus::Missing => {
+            let built = run_build(runner, dir, tag, on_event).await;
+            if built == ImageStatus::Ready {
+                remove_old_tags(runner, tag).await;
+            }
+            built
+        }
         other => other,
     };
     on_event(ImageEvent::Finished {
@@ -313,7 +373,7 @@ impl Drop for Release<'_> {
     }
 }
 
-async fn build_with(
+pub(super) async fn build_with(
     image: &MachineImage,
     runner: &dyn Runner,
     dir: &Path,
