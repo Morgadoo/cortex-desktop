@@ -41,7 +41,7 @@ impl Gate {
 
 Every path that turns artifact content into model input holds a `Gate` built for the model that will read it and puts the content through `pass` (or `chat` for a confidential chat). `pass` is the only code that decides; the paths only say what they have. Withheld titles are collected for the one sentence; a confidential content passed to a reader `Here` sets `read_confidential`, which the turn stores on the conversation (D6). The test of locality is `profiles::runs_here`, the same one R5.8's Privado rule and routing use, so there is one answer to "is this model on this computer".
 
-Outside a turn (consolidation, cards, "Improve with AI", the app bridge) the caller builds the gate for the model it is about to call. In a turn the engine builds one gate after routing and passes it to the prompt, the tool handlers (as the turn's model, `_model`, set by the engine like `_project`, never by the model) and the request builder.
+Outside a turn (consolidation, cards, "Improve with AI", the app bridge) the caller builds the gate for the model it is about to call. In a turn the engine builds one gate after routing and passes it to the prompt, the built-in tool handlers (`builtins::run_gated`, so the model never names its own reader) and the request builder.
 
 ### D3. The turn moves to this computer, or leaves the artifact out
 
@@ -66,9 +66,9 @@ The composer's `#` mention of an artifact adds `<artifact id="…" title="…"/>
 | Chat's canvases in the prompt | `canvas::prompt` takes the gate; `Canvas` carries its classification |
 | `#` mentions | D4 |
 | Notebook and decisions in a project chat's prompt | `notebook::project_context` takes the gate (the artifacts' own classification) |
-| `search_project` | notebook/decision excerpts and other chats' excerpts pass the gate built from `_model` |
-| `search_chats`, `read_chat` | a confidential chat is left out for a cloud `_model` |
-| Notebook consolidation | `notebook_model` keeps a cloud model only if the gate admits the notebook; else a local one or the extract (no model) |
+| `search_project` | notebook/decision excerpts and other chats' excerpts pass the turn's gate |
+| `search_chats`, `read_chat` | a confidential chat is left out for a cloud model |
+| Notebook consolidation | `notebook_reader` keeps a cloud model only if the gate admits the notebook; else a local one or the extract (no model) |
 | Chat cards | a confidential chat keeps no card (its text would reach the project's other chats and the notebook) |
 | "Improve with AI" | `chat_improve_text(text, artifactId)` builds the gate for the chosen model; refused with the sentence |
 | Turn backup model, `ask_text` backup | D3 |
@@ -87,7 +87,7 @@ The composer's `#` mention of an artifact adds `<artifact id="…" title="…"/>
 
 - **Declared**: the `canvas` tool accepts `capabilities: ["model"]` for an `app`; it is written to `capabilities.requested`. The tool's guidance shows the bridge call. An undeclared capability is refused without asking.
 - **Bridge**: the app calls `parent.postMessage({jsonrpc: "2.0", id, method: "sampling/createMessage", params: {messages: [{role: "user", content: {type: "text", text}}], maxTokens}}, "*")` (MCP's sampling shape, so R6.10's MCP Apps host can take it over). `canvas/app-bridge.ts` listens in the main window, accepts a message only when `event.source` is the `contentWindow` of a frame it registered for that artifact (`appFrame`), and replies to that window with `{jsonrpc, id, result: {role: "assistant", content: {type: "text", text}, model}}` or `{error: {code, message}}`. The iframe's `sandbox` attribute and the app CSP are unchanged; `postMessage` needs neither network nor same origin.
-- **Approval**: `chat_app_model(id, text, maxTokens)` refuses with code `needs-approval` unless `capabilities.granted` has `model` and `grantedForVersion` is the head. The bridge then asks the person once ("“Title” wants to ask the Rápido model for text. What it sends can include the data in the app."). Allow → `chat_app_grant(id, "model")` records the grant for the head version, then the call is retried; Don't allow → the app gets an error and is not asked again until reload. A new version of the app asks again.
+- **Approval**: `chat_app_model(id, text, maxTokens)` answers `needsApproval` unless `capabilities.granted` has `model` and `grantedForVersion` is the head. The bridge then asks the person once ("“Title” wants to ask the Rápido model for text. What it sends can include the data in the app."). Allow → `chat_app_grant(id)` records the grant for the head version, then the call is retried; Don't allow → the app gets an error and is not asked again until reload. A new version of the app asks again.
 - **Model**: Rápido only (`profiles::resolve(Fast)`). The app's classification goes through the same gate: confidential/restricted → R5.8's local rung for Rápido (`stay_here`), else refused ("no model on this computer"). No backup model. No tools. At most 4,000 tokens out, 16,000 characters in, 50 calls per hour per app (report 09 §11.2), counted in a `ChatState` part.
 - **B13**: an app that also requests a `connection:` capability is refused `model` ("needs advanced mode") until R6.10 builds that.
 - **Where**: the panel, the canvas and the outputs view (main window). The app's own window has no host page; there the call gets no answer, and the guidance says so.
