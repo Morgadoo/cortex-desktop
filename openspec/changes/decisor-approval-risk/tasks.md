@@ -34,3 +34,4 @@
 - [x] 6.1 `AccountSettings.always_ask_to_send` (off), `settings::always_ask_to_send`, `approval::sends_or_pays` shared with the heuristic, `always_asks` in `turn/tools.rs` (D5)
 - [x] 6.2 The switch under Tools (advanced) in the schema and `permissions.ts`; strings in five languages
 - [x] 6.3 Tests: off keeps today's behaviour (Decisor asks in Full auto, Autonomous sends); on asks in Ask, Edits on its own and Full auto and stops Plan, Unattended and Autonomous, even with a 0% Decisor score
+- [x] 6.4 App check on its own display (:117): the switch is under Tools and access behind "Show advanced options", off by default, found by searching "pagar"; turning it on saves `always_ask_to_send: true` to the account file. All checks rerun after the rebase onto 28b7e367 (1,367 Rust tests, 328 interface tests)

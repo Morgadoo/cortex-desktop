@@ -24,7 +24,7 @@
  "Action items": "Tarefas",
  "Agenda": "Ordem de trabalhos",
  "Approve and run": "Aprovar e executar",
- "approve approval email message send pay payment purchase scheduled tasks confirm": "aprovar aprovação email mensagem enviar pagar pagamento compra tarefas agendadas confirmar",
+ "approve approval email message send pay payment purchase scheduled tasks confirm": "aprovar aprovação email mensagem mensagens enviar pagar pagamento pagamentos compra tarefas agendadas confirmar",
  "Approving covers these commands, not the code they run: the assistant can change files such as package.json or a Makefile in this task before you press Run or Tests.": "A aprovação cobre estes comandos, não o código que eles correm: o assistente pode alterar ficheiros como o package.json ou um Makefile nesta tarefa antes de carregares em Executar ou Testes.",
  "Attach as text": "Anexar como texto",
  "Background": "Contexto",
