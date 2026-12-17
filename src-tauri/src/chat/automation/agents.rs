@@ -444,6 +444,7 @@ mod tests {
             reply_in: None,
             webhook: None,
             comments: Vec::new(),
+            policy: Default::default(),
         }
     }
 

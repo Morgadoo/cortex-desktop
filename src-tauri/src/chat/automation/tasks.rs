@@ -2,10 +2,11 @@
 //!
 //! Each run starts a new conversation (marked unread, under the task's agent when it has one)
 //! with the prompt as its first message, and posts a notification when it finishes. Runs are
-//! unattended: questions get "use your best judgement", and anything that would ask for approval
-//! is refused unless the task allows changes. Times are the user's local time. The scheduler
-//! wakes every 30 seconds while the app runs; a run missed while the app was closed happens once
-//! at the next start.
+//! unattended: questions get "use your best judgement", and a call that would ask for approval
+//! pauses the run until the person answers (or is refused, as the task's policy says; R6.19).
+//! Times are the user's local time. The scheduler wakes every 30 seconds while the app runs; a
+//! run missed while the app was closed or the computer asleep happens at most once at the next
+//! start, as the task's missed-run policy says (`tasks/policy.rs`).
 //!
 //! A task can also start on an event: new files in a folder (`NewFiles`). The folder's contents
 //! are noted when the task is saved; each scheduler tick, files that appeared since and have not
@@ -16,7 +17,7 @@ use crate::support::settings_file::SettingsFile;
 use std::path::Path;
 use std::time::Duration;
 
-use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -32,6 +33,14 @@ pub enum Frequency {
     Once { date: String, time: String },
     #[serde(rename_all = "camelCase")]
     Daily { time: String },
+    /// At `minute` past every hour that is a multiple of `every` (one of [`HOUR_STEPS`]), so
+    /// "every 3 hours" is 0:00, 3:00, … 21:00 each day.
+    #[serde(rename_all = "camelCase")]
+    Hourly {
+        every: u8,
+        #[serde(default)]
+        minute: u8,
+    },
     /// `days`: 0 = Monday … 6 = Sunday.
     #[serde(rename_all = "camelCase")]
     Weekly { days: Vec<u8>, time: String },
@@ -53,8 +62,12 @@ pub enum Frequency {
     Cron { expression: String },
 }
 
-/// The next time a cron expression fires after `after`, in the user's local time.
-fn next_cron(expression: &str, after: DateTime<Utc>) -> Result<Option<DateTime<Utc>>, ChatError> {
+/// The next time a cron expression fires after `after`, in `zone`.
+fn next_cron(
+    expression: &str,
+    after: DateTime<Utc>,
+    zone: chrono_tz::Tz,
+) -> Result<Option<DateTime<Utc>>, ChatError> {
     let fields = expression.split_whitespace().count();
     if fields != 5 {
         return Err(ChatError::Invalid(format!(
@@ -65,7 +78,7 @@ fn next_cron(expression: &str, after: DateTime<Utc>) -> Result<Option<DateTime<U
         .parse()
         .map_err(|e| ChatError::Invalid(format!("`{expression}` is not a cron expression: {e}")))?;
     Ok(cron
-        .find_next_occurrence(&after.with_timezone(&Local), false)
+        .find_next_occurrence(&after.with_timezone(&zone), false)
         .ok()
         .map(|at| at.with_timezone(&Utc)))
 }
@@ -117,6 +130,10 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "typescript", ts(as = "Option<Vec<Comment>>", optional))]
     pub comments: Vec<Comment>,
+    /// Missed runs, approvals, the wait and keeping awake (R6.19); defaults when absent.
+    #[serde(default)]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<RunPolicy>", optional))]
+    pub policy: RunPolicy,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
@@ -178,6 +195,11 @@ pub enum TaskStatus {
     Running,
     Ok,
     Failed,
+    /// Its time passed while the computer was off or asleep, and its policy did not recover it.
+    Skipped,
+    /// It paused for approval and nobody answered within its wait.
+    #[serde(rename = "timed_out")]
+    TimedOut,
     /// A value this version does not know, from an older or newer one: shown as no status.
     #[serde(other)]
     Unknown,
@@ -189,6 +211,8 @@ impl TaskStatus {
             Self::Running => "running",
             Self::Ok => "ok",
             Self::Failed => "failed",
+            Self::Skipped => "skipped",
+            Self::TimedOut => "timed_out",
             Self::Unknown => "unknown",
         }
     }
@@ -328,29 +352,63 @@ pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<Vec<Task>, ChatError
     Ok(tasks)
 }
 
-/// Marks the due tasks as started and returns them; their next runs are computed from now.
+/// Marks the due tasks as started and returns them; their next runs are computed from now, so
+/// a task whose times passed while the computer was off runs at most once. A run found later
+/// than [`MISSED_AFTER`] runs only if the task's missed-run policy recovers it.
 pub(in crate::chat::automation) fn take_due(config_dir: &Path, now: DateTime<Utc>) -> Vec<Task> {
     let mut tasks = load(config_dir);
     let mut due = Vec::new();
+    let mut changed = false;
     for task in tasks.iter_mut() {
-        if !task.enabled || task.next_run.is_none_or(|n| n > now) {
+        let Some(at) = task.next_run.filter(|n| task.enabled && *n <= now) else {
+            continue;
+        };
+        changed = true;
+        task.next_run = next_run(&task.frequency, now).ok().flatten();
+        if task.next_run.is_none() {
+            // A one-off task is done once its time came.
+            task.enabled = false;
+        }
+        if !task.policy.missed.recovers(now - at) {
+            info!("missed run of task {} not recovered", task.title);
+            task.last_status = Some(TaskStatus::Skipped);
             continue;
         }
         task.last_run = Some(now);
         task.last_status = Some(TaskStatus::Running);
-        task.next_run = next_run(&task.frequency, now).ok().flatten();
-        if task.next_run.is_none() {
-            // A one-off task is done once it ran.
-            task.enabled = false;
-        }
         due.push(task.clone());
     }
-    if !due.is_empty() {
+    if changed {
         if let Err(e) = store(config_dir, &tasks) {
             warn!("could not save task state: {e}");
         }
     }
     due
+}
+
+/// "Run now": the task to start, marked running, its schedule untouched. Refused when no task
+/// has `id`, or when `running` says a run of it is still going.
+pub(in crate::chat::automation) fn start_now(
+    config_dir: &Path,
+    id: &str,
+    running: impl Fn(&str) -> bool,
+) -> Result<Task, ChatError> {
+    let task = load(config_dir)
+        .into_iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| ChatError::Invalid("No such task.".into()))?;
+    if running(&task.id) {
+        // Shown as is on the page, so in its language.
+        let ui_text = crate::chat::ui_language::shown_text(config_dir);
+        return Err(ChatError::Invalid(ui_text("This task is already running.")));
+    }
+    record(
+        config_dir,
+        id,
+        task.last_conversation.as_deref().unwrap_or_default(),
+        TaskStatus::Running,
+    );
+    Ok(task)
 }
 
 pub(crate) fn record(config_dir: &Path, id: &str, conversation_id: &str, status: TaskStatus) {
@@ -364,11 +422,15 @@ pub(crate) fn record(config_dir: &Path, id: &str, conversation_id: &str, status:
 
 pub(crate) mod feeds;
 mod folders;
+mod policy;
+#[cfg(test)]
+mod policy_tests;
 mod scheduler;
 mod timing;
 mod webhooks;
 pub use feeds::*;
 pub(in crate::chat::automation) use folders::*;
+pub use policy::*;
 pub use scheduler::*;
 pub(in crate::chat) use timing::*;
 pub(in crate::chat) use webhooks::*;
@@ -447,15 +509,15 @@ mod tests {
         let cron = |e: &str| Frequency::Cron {
             expression: e.into(),
         };
-        let after = Local
+        let after = user_zone()
             .with_ymd_and_hms(2030, 1, 7, 8, 0, 0) // a Monday
             .single()
             .unwrap()
             .with_timezone(&Utc);
         let next = next_run(&cron("30 9 * * 1-5"), after).unwrap().unwrap();
-        let local = next.with_timezone(&Local);
+        let local = next.with_timezone(&user_zone());
         assert_eq!((local.day(), local.hour(), local.minute()), (7, 9, 30));
-        let saturday = Local
+        let saturday = user_zone()
             .with_ymd_and_hms(2030, 1, 12, 8, 0, 0)
             .single()
             .unwrap()
@@ -463,7 +525,7 @@ mod tests {
         let monday = next_run(&cron("30 9 * * 1-5"), saturday)
             .unwrap()
             .unwrap()
-            .with_timezone(&Local);
+            .with_timezone(&user_zone());
         assert_eq!(monday.day(), 14, "skips the weekend");
         assert!(next_run(&cron("every day"), after).is_err());
         assert!(next_run(&cron("61 9 * * *"), after).is_err());
@@ -563,6 +625,7 @@ mod tests {
             reply_in: None,
             webhook: None,
             comments: Vec::new(),
+            policy: RunPolicy::default(),
         };
         let mut paused = base.clone();
         paused.id = "p".into();
@@ -608,6 +671,7 @@ mod tests {
             reply_in: None,
             webhook: None,
             comments: Vec::new(),
+            policy: RunPolicy::default(),
         };
         // The folder must come from the picker; saved again unchanged, it is not asked for.
         let chosen = crate::chat::code::PickedFolders::default();
@@ -679,6 +743,7 @@ mod tests {
             reply_in: None,
             webhook: Some("https://example.com/hook".into()),
             comments: Vec::new(),
+            policy: RunPolicy::default(),
         };
         let p = webhook_payload(&task, "c1", TaskStatus::Ok, "Three items today.");
         assert_eq!(
@@ -697,7 +762,7 @@ mod tests {
     }
 
     fn at(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
-        Local
+        user_zone()
             .with_ymd_and_hms(y, m, d, h, min, 0)
             .single()
             .unwrap()
@@ -856,6 +921,7 @@ mod tests {
             reply_in: None,
             webhook: None,
             comments: Vec::new(),
+            policy: RunPolicy::default(),
         };
         save(dir.path(), task).unwrap();
         let next = load(dir.path())[0].next_run.unwrap();
@@ -891,6 +957,7 @@ mod tests {
             reply_in: None,
             webhook: None,
             comments: Vec::new(),
+            policy: RunPolicy::default(),
         });
         store(dir.path(), &t).unwrap();
         assert_eq!(run_prompt(&load(dir.path())[0]), "Summarize the news.");
@@ -991,10 +1058,10 @@ mod timing_tests {
                 time: "07:05".into(),
             },
         ] {
-            assert!(calendar(&frequency).is_some(), "{frequency:?}");
+            assert!(calendar(&frequency, user_zone()).is_some(), "{frequency:?}");
             let next = next_run(&frequency, after).unwrap().unwrap();
             assert!(next > after);
-            let local = next.with_timezone(&Local);
+            let local = next.with_timezone(&user_zone());
             match &frequency {
                 Frequency::Daily { .. } => {
                     assert_eq!(local.format("%H:%M").to_string(), "09:30")
@@ -1007,10 +1074,13 @@ mod timing_tests {
             }
         }
         // The 31st runs on a short month's last day, so it keeps its own rule.
-        assert!(calendar(&Frequency::Monthly {
-            day: 31,
-            time: "09:00".into()
-        })
+        assert!(calendar(
+            &Frequency::Monthly {
+                day: 31,
+                time: "09:00".into()
+            },
+            user_zone()
+        )
         .is_none());
     }
 }

@@ -346,6 +346,7 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
         reply_in,
         webhook: None,
         comments: Vec::new(),
+        policy: Default::default(),
     };
     let id = task.id.clone();
     match tasks::save(config_dir, task) {

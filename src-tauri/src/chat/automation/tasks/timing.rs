@@ -1,16 +1,29 @@
-//! When a task runs next, and how its schedule reads in words: times of day, weekdays, months and cron.
+//! When a task runs next, and how its schedule reads in words: times of day, weekdays, months,
+//! every few hours and cron. Times are in an explicit time zone (the user's, or a test's), so
+//! daylight-saving changes are computed the same way everywhere.
 
 use super::*;
 use crate::chat::error::ChatError;
+use chrono_tz::Tz;
+
+/// The user's time zone; UTC when the system does not name one.
+pub(super) fn user_zone() -> Tz {
+    iana_time_zone::get_timezone()
+        .ok()
+        .and_then(|z| z.parse().ok())
+        .unwrap_or(Tz::UTC)
+}
+
+/// The hour intervals "every few hours" offers: divisors of 24, so the times repeat every day.
+pub(in crate::chat) const HOUR_STEPS: [u8; 7] = [1, 2, 3, 4, 6, 8, 12];
 
 pub(super) fn parse_time(time: &str) -> Result<NaiveTime, ChatError> {
     NaiveTime::parse_from_str(time.trim(), "%H:%M")
         .map_err(|_| ChatError::Invalid(format!("`{time}` is not a time like 09:30")))
 }
 
-pub(super) fn local(date: NaiveDate, time: NaiveTime) -> Option<DateTime<Utc>> {
-    Local
-        .from_local_datetime(&date.and_time(time))
+pub(super) fn local(zone: Tz, date: NaiveDate, time: NaiveTime) -> Option<DateTime<Utc>> {
+    zone.from_local_datetime(&date.and_time(time))
         .earliest()
         .map(|t| t.with_timezone(&Utc))
 }
@@ -29,11 +42,9 @@ pub(super) fn days_in_month(year: i32, month: u32) -> u32 {
 /// ([`crate::schedules`]: time zones, daylight saving, cron), in the user's time zone. `None` for
 /// what that engine does not express: yearly tasks, file and feed triggers, and monthly tasks on
 /// the 29th to 31st, which run on a short month's last day instead of skipping it.
-pub(super) fn calendar(frequency: &Frequency) -> Option<crate::schedules::Timing> {
+pub(super) fn calendar(frequency: &Frequency, zone: Tz) -> Option<crate::schedules::Timing> {
     use crate::schedules::Timing;
-    let timezone = iana_time_zone::get_timezone()
-        .ok()
-        .filter(|z| !z.is_empty())?;
+    let timezone = zone.name().to_string();
     let hhmm = |time: &str| parse_time(time).ok().map(|t| t.format("%H:%M").to_string());
     match frequency {
         Frequency::Daily { time } => Some(Timing::Daily {
@@ -63,7 +74,16 @@ pub(in crate::chat::automation) fn next_run(
     frequency: &Frequency,
     after: DateTime<Utc>,
 ) -> Result<Option<DateTime<Utc>>, ChatError> {
-    if let Some(timing) = calendar(frequency) {
+    next_run_in(frequency, after, user_zone())
+}
+
+/// [`next_run`] in `zone`.
+pub(in crate::chat::automation) fn next_run_in(
+    frequency: &Frequency,
+    after: DateTime<Utc>,
+    zone: Tz,
+) -> Result<Option<DateTime<Utc>>, ChatError> {
+    if let Some(timing) = calendar(frequency, zone) {
         let schedule = crate::schedules::Schedule {
             id: "task".into(),
             timing_revision: 0,
@@ -76,20 +96,19 @@ pub(in crate::chat::automation) fn next_run(
             return Ok(next);
         }
     }
-    let now = after.with_timezone(&Local);
-    let today = now.date_naive();
+    let today = after.with_timezone(&zone).date_naive();
     match frequency {
         Frequency::Once { date, time } => {
             let date = NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d").map_err(|_| {
                 ChatError::Invalid(format!("`{date}` is not a date like 2026-12-01"))
             })?;
-            let at = local(date, parse_time(time)?);
+            let at = local(zone, date, parse_time(time)?);
             Ok(at.filter(|t| *t > after))
         }
         Frequency::Daily { time } => {
             let time = parse_time(time)?;
             Ok((0..3)
-                .filter_map(|d| local(today + chrono::Days::new(d), time))
+                .filter_map(|d| local(zone, today + chrono::Days::new(d), time))
                 .find(|t| *t > after))
         }
         Frequency::Weekly { days, time } => {
@@ -102,7 +121,7 @@ pub(in crate::chat::automation) fn next_run(
             Ok((0..15)
                 .map(|d| today + chrono::Days::new(d))
                 .filter(|date| days.contains(&(date.weekday().num_days_from_monday() as u8)))
-                .filter_map(|date| local(date, time))
+                .filter_map(|date| local(zone, date, time))
                 .find(|t| *t > after))
         }
         Frequency::Monthly { day, time } => {
@@ -117,7 +136,7 @@ pub(in crate::chat::automation) fn next_run(
             for _ in 0..14 {
                 let d = u32::from(*day).min(days_in_month(year, month));
                 if let Some(at) =
-                    NaiveDate::from_ymd_opt(year, month, d).and_then(|date| local(date, time))
+                    NaiveDate::from_ymd_opt(year, month, d).and_then(|date| local(zone, date, time))
                 {
                     if at > after {
                         return Ok(Some(at));
@@ -134,7 +153,7 @@ pub(in crate::chat::automation) fn next_run(
         }
         // Started by files or feeds, not by the clock.
         Frequency::NewFiles { .. } | Frequency::NewFeedItems { .. } => Ok(None),
-        Frequency::Cron { expression } => next_cron(expression, after),
+        Frequency::Cron { expression } => next_cron(expression, after, zone),
         Frequency::Yearly { month, day, time } => {
             if *month == 0 || *month > 12 || *day == 0 || *day > 31 {
                 return Err(ChatError::Invalid(
@@ -145,7 +164,7 @@ pub(in crate::chat::automation) fn next_run(
             for year in today.year()..=today.year() + 2 {
                 let d = u32::from(*day).min(days_in_month(year, u32::from(*month)));
                 if let Some(at) = NaiveDate::from_ymd_opt(year, u32::from(*month), d)
-                    .and_then(|date| local(date, time))
+                    .and_then(|date| local(zone, date, time))
                 {
                     if at > after {
                         return Ok(Some(at));
@@ -153,6 +172,15 @@ pub(in crate::chat::automation) fn next_run(
                 }
             }
             Ok(None)
+        }
+        Frequency::Hourly { every, minute } => {
+            if !HOUR_STEPS.contains(every) || *minute > 59 {
+                return Err(ChatError::Invalid(
+                    "Every few hours means every 1, 2, 3, 4, 6, 8 or 12 hours, at a minute from 0 to 59."
+                        .into(),
+                ));
+            }
+            next_cron(&format!("{minute} */{every} * * *"), after, zone)
         }
     }
 }
@@ -171,6 +199,8 @@ pub(in crate::chat) fn describe(frequency: &Frequency) -> String {
     match frequency {
         Frequency::Once { date, time } => format!("Once on {date} at {time}"),
         Frequency::Daily { time } => format!("Every day at {time}"),
+        Frequency::Hourly { every: 1, minute } => format!("Hourly at minute {minute}"),
+        Frequency::Hourly { every, minute } => format!("Every {every} hours at minute {minute}"),
         Frequency::Cron { expression } => format!("On the schedule `{expression}`"),
         Frequency::Weekly { days, time } => {
             let mut days = days.clone();

@@ -1,6 +1,9 @@
 //! Asking the user to approve a tool call: the card on the page, the wait for an answer, and
 //! the audit entry. In the bottom layer, so anything that runs a call asks the same way; turns,
 //! the engine's and an external agent's alike, ask through their host (`turn/host.rs`).
+//!
+//! A scheduled run that pauses for approval (R6.19, `scheduled_runs.rs`) waits as long as its
+//! task allows instead of 15 minutes, shows as paused meanwhile, and ends if nobody answers.
 
 use std::time::Duration;
 
@@ -10,6 +13,7 @@ use cortex_tools::exposure::ApprovalReason;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use crate::chat::scheduled_runs::{self, ScheduledRuns};
 use crate::tools::approvals;
 use crate::tools::registry::ApprovalDecision;
 
@@ -122,18 +126,29 @@ pub(crate) async fn request_approval_why(
         )
     });
     let asked = std::time::Instant::now();
-    let (decision, timed_out) = match tokio::time::timeout(APPROVAL_WAIT, rx).await {
-        Ok(Ok(decision)) => (decision, false),
-        // No answer in time (or the card went away): the call does not run, and nobody refused.
-        _ => {
-            approvals.cancel(&request_id);
-            let _ = app.emit(
-                "tool:approval_resolved",
-                json!({ "request_id": request_id, "approved": false }),
-            );
-            (ApprovalDecision::Deny, true)
+    let chat = tauri::Manager::state::<crate::chat::ChatState>(app);
+    let runs = chat.part::<ScheduledRuns>();
+    let (decision, timed_out) = match conversation.filter(|c| runs.pauses(c).is_some()) {
+        Some(paused) => {
+            let _ = app.emit(scheduled_runs::CHANGED, ());
+            let answer = wait_paused(&runs, paused, &request_id, &tool.name, rx).await;
+            if answer.1 {
+                // Nobody answered: the run ends here instead of carrying on with a refusal.
+                chat.cancel(paused);
+            }
+            let _ = app.emit(scheduled_runs::CHANGED, ());
+            answer
         }
+        None => answer(rx, APPROVAL_WAIT).await,
     };
+    if timed_out {
+        // No answer in time (or the card went away): the call does not run, and nobody refused.
+        approvals.cancel(&request_id);
+        let _ = app.emit(
+            "tool:approval_resolved",
+            json!({ "request_id": request_id, "approved": false }),
+        );
+    }
     let who = settled(app, &remote, &request_id, decision, timed_out);
     if let Some(dir) = config_dir {
         crate::chat::audit::record(
@@ -189,6 +204,34 @@ pub(crate) enum Who {
     Clock,
     /// The person, from the linked messenger.
     Messenger(super::remote_approval::Messenger),
+}
+
+/// The card's answer within `wait`, and whether the wait ran out (or the card went away).
+async fn answer(
+    rx: tokio::sync::oneshot::Receiver<ApprovalDecision>,
+    wait: Duration,
+) -> (ApprovalDecision, bool) {
+    match tokio::time::timeout(wait, rx).await {
+        Ok(Ok(decision)) => (decision, false),
+        _ => (ApprovalDecision::Deny, true),
+    }
+}
+
+/// A scheduled run's card (R6.19): the run in `conversation` shows as paused, with the card's
+/// `request_id` so it can be answered from elsewhere, for as long as its task's wait; then it
+/// resumes with the answer, or is marked timed out. Returns the answer and whether it timed out.
+pub(crate) async fn wait_paused(
+    runs: &ScheduledRuns,
+    conversation: &str,
+    request_id: &str,
+    tool: &str,
+    rx: tokio::sync::oneshot::Receiver<ApprovalDecision>,
+) -> (ApprovalDecision, bool) {
+    let wait = runs.pauses(conversation).map_or(APPROVAL_WAIT, |p| p.wait);
+    runs.pause(conversation, request_id, tool, chrono::Utc::now(), wait);
+    let answered = answer(rx, wait).await;
+    runs.resume(conversation, answered.1);
+    answered
 }
 
 /// The activity log's entry for a card's answer: who decided (the person, on the card or from
@@ -339,5 +382,114 @@ mod tests {
             APPROVAL_WAIT,
         );
         assert_eq!(e.channel, None);
+    }
+
+    fn paused_run(wait: Duration) -> ScheduledRuns {
+        let runs = ScheduledRuns::default();
+        assert!(runs.begin(scheduled_runs::ScheduledRun {
+            task_id: "t1".into(),
+            title: "Brief".into(),
+            wait: Some(wait),
+            keep_awake: false,
+        }));
+        runs.attach("t1", "c1");
+        runs
+    }
+
+    /// R6.19: a scheduled run's card pauses the run, lists it with its request, and the answer
+    /// (given through the approvals, as the messenger of R6.21 does) lets it continue.
+    #[tokio::test]
+    async fn a_paused_run_continues_once_approved() {
+        let runs = std::sync::Arc::new(paused_run(Duration::from_secs(3600)));
+        let pending = std::sync::Arc::new(approvals::PendingApprovals::default());
+        let (request_id, rx) = pending.register(Some("c1"));
+        let waiting = {
+            let (runs, request_id) = (runs.clone(), request_id.clone());
+            tokio::spawn(async move {
+                wait_paused(&runs, "c1", &request_id, "filesystem__write", rx).await
+            })
+        };
+        // The run shows as paused, with what to answer.
+        let paused = loop {
+            let paused = runs.paused();
+            if !paused.is_empty() {
+                break paused;
+            }
+            tokio::task::yield_now().await;
+        };
+        assert_eq!(paused[0].request_id, request_id);
+        assert_eq!(paused[0].tool, "filesystem__write");
+        assert_eq!(
+            pending.respond(&paused[0].request_id, Some("c1"), ApprovalDecision::Once),
+            approvals::Answer::Delivered
+        );
+        assert_eq!(waiting.await.unwrap(), (ApprovalDecision::Once, false));
+        assert!(runs.paused().is_empty(), "resumed");
+        assert!(runs.is_running("t1"), "the run goes on");
+        assert_eq!(runs.end("t1"), scheduled_runs::Ended::Finished);
+    }
+
+    /// A messenger that drops what it is told.
+    struct Quiet;
+    impl super::super::remote_approval::Courier for Quiet {
+        fn offer(&self, _: super::super::remote_approval::Card) {}
+        fn settle(&self, _: &str, _: super::super::remote_approval::Settled) {}
+    }
+
+    /// R6.19 with R6.21: a paused run's card is offered to the linked messenger like any other,
+    /// and Approve pressed there lets the run continue.
+    #[tokio::test]
+    async fn a_paused_run_continues_when_approved_from_the_messenger() {
+        use super::super::remote_approval::{Card, Remote, Reply};
+        let runs = std::sync::Arc::new(paused_run(Duration::from_secs(3600)));
+        let pending = approvals::PendingApprovals::default();
+        let remote = Remote::default();
+        remote.set_courier(Some(std::sync::Arc::new(Quiet)));
+        let (request_id, rx) = pending.register(Some("c1"));
+        remote.offer(Some("c1"), || Card {
+            request_id: request_id.clone(),
+            agent: None,
+            task: Some("Daily summary".into()),
+            action: "schedule_task".into(),
+            confidential: false,
+            irreversible: false,
+        });
+        let waiting = {
+            let (runs, request_id) = (runs.clone(), request_id.clone());
+            tokio::spawn(
+                async move { wait_paused(&runs, "c1", &request_id, "schedule_task", rx).await },
+            )
+        };
+        while runs.paused().is_empty() {
+            tokio::task::yield_now().await;
+        }
+        let (approve, _refuse) = remote.issue(&request_id, "7").expect("still waiting");
+        assert_eq!(
+            remote.answer(&pending, &approve, "7", Channel::Telegram),
+            Reply::Decided { approve: true }
+        );
+        assert_eq!(waiting.await.unwrap(), (ApprovalDecision::Once, false));
+        assert!(runs.paused().is_empty(), "resumed");
+        assert!(remote
+            .settle(&request_id, ApprovalDecision::Once, false)
+            .is_some());
+        assert_eq!(runs.end("t1"), scheduled_runs::Ended::Finished);
+    }
+
+    /// R6.19: nobody answers within the task's wait: the run ends as timed out.
+    #[tokio::test]
+    async fn a_paused_run_ends_timed_out_without_an_answer() {
+        let runs = paused_run(Duration::from_millis(30));
+        let pending = approvals::PendingApprovals::default();
+        let (request_id, rx) = pending.register(Some("c1"));
+        let started = std::time::Instant::now();
+        let answer = wait_paused(&runs, "c1", &request_id, "filesystem__write", rx).await;
+        assert_eq!(answer, (ApprovalDecision::Deny, true));
+        assert!(
+            started.elapsed() < APPROVAL_WAIT,
+            "the task's wait, not the card's"
+        );
+        assert!(runs.paused().is_empty());
+        assert_eq!(runs.end("t1"), scheduled_runs::Ended::TimedOut);
     }
 }

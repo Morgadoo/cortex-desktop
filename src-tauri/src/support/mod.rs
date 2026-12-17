@@ -8,4 +8,5 @@
 pub mod dialogs;
 pub use cortex_store::{error, settings_file, text};
 pub mod http;
+pub mod keep_awake;
 pub mod names;

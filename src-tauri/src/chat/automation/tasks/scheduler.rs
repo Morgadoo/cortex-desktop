@@ -99,19 +99,12 @@ pub fn start(app: AppHandle) {
     });
 }
 
-/// Runs a task now, outside its schedule.
+/// Runs a task now, outside its schedule ("Run now"); refused while a run of it is going.
 pub(in crate::chat) fn run_now(app: &AppHandle, id: &str) -> Result<(), ChatError> {
     let config_dir = crate::settings::get_config_dir(app).map_err(ChatError::Invalid)?;
-    let task = load(&config_dir)
-        .into_iter()
-        .find(|t| t.id == id)
-        .ok_or_else(|| ChatError::Invalid("No such task.".into()))?;
-    record(
-        &config_dir,
-        id,
-        task.last_conversation.as_deref().unwrap_or_default(),
-        TaskStatus::Running,
-    );
+    let runs = tauri::Manager::state::<crate::chat::ChatState>(app)
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>();
+    let task = start_now(&config_dir, id, |task| runs.is_running(task))?;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         crate::chat::engine::run_task(app, task, RunTrigger::Manual).await
