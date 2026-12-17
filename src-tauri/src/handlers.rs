@@ -5,6 +5,7 @@
 
 pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let commands: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        crate::about::about_licence_text,
         crate::chat::commands::chat_accept_decision,
         crate::chat::commands::chat_acp_agents,
         crate::chat::commands::chat_add_chat_folder,

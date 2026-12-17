@@ -182,7 +182,7 @@ Coisas que surgiram durante o trabalho e que convém não perder.
 - **App para testes:** corre num ecrã virtual dentro da toolbox `cortex-dev`; não tem microfone, por isso a voz não se consegue testar ali.
 - **Conversa de teste que ficou:** "Perguntas de teste sobre a Revolução de 1974". O dono pediu para a deixar.
 - **Licença do OpenSCAD:** falta confirmar se é "GPL-2.0 ou posterior" antes de o incluir (3D, R8).
-- **Resto do Lumo no código:** retirado na R8.4 (`feat/lumo-leftovers`): o conector de email chama-se `email`, sai `proton-lumo://`, sai a migração do Lumo e os marcadores de dados passam a `CRTX…`. A atribuição (LICENSE, crédito no README) fica. Não há ficheiro NOTICE nem menção ao Lumo no Acerca de: pergunta legal para o dono.
+- **Resto do Lumo no código:** retirado na R8.4 (`feat/lumo-leftovers`): o conector de email chama-se `email`, sai `proton-lumo://`, sai a migração do Lumo e os marcadores de dados passam a `CRTX…`. A atribuição (LICENSE, crédito no README) fica. **Atribuição respondida (`feat/gpl-attribution-notice`):** ficheiro `NOTICE` na raiz (versão modificada do Lumo Desktop da Proton AG, repositório de origem `ProtonLumo/lumo-desktop`, alterações desde 17/11/2026, onde está o código-fonte, marcas sem afiliação) e avisos legais no "Acerca do Cortex" (copyright, sem garantia, GPL-3.0 com a licença legível na app, "Baseado no Lumo Desktop, da Proton AG", ligação ao código). LICENSE e NOTICE vão nos pacotes (recursos do Tauri e Flatpak). É o que a GPL-3.0 pede (§4, §5(a), §5(d), §6), lido por nós: **não é um parecer jurídico**; o parecer continua a ser do dono, se o quiser.
 - **Alerta Dependabot #53 (glib):** vem do GTK3 do Tauri e não se resolve deste lado.
 
 ## Regras de autonomia (2026-12-16, o dono está ausente até ao fim)
@@ -191,7 +191,7 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 
 1. Fundo eu cada PR no `master`. **Desde 16/12, por ordem do dono, sem esperar pelo CI** ("temos de acelerar"): basta passarem as verificações locais; o CI do `master` é a rede de segurança.
 2. Quando um passo depende do dono (testes com pessoas, voz com microfone, parecer jurídico), avanço com a recomendação de `DECISOES.md` e anoto aqui. Exceção: R11 (servidor do Hub) não avança sem a equipa-piloto.
-3. Gateway `ai.novo3d.pt`: **só Sonnet, Haiku ou modelos mais baratos** (nunca Opus nem Fable). Tem também um modelo local, Qwen 3.8, mais lento, que se pode usar. Uso moderado: sem testes de carga.
+3. Gateway do dono: **só Sonnet, Haiku ou modelos mais baratos** (nunca Opus nem Fable). Tem também um modelo local, Qwen 3.8, mais lento, que se pode usar. Uso moderado: sem testes de carga.
 4. Descargas de modelos só em pastas temporárias ou de cache do projeto, com o espaço registado aqui.
 5. Não publico versões da app, não reescrevo histórico do git, não apago dados do dono.
 

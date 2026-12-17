@@ -77,3 +77,7 @@ modules:
         done
       - install -Dm644 io.github.morgadoo.cortex-desktop.desktop /app/share/applications/io.github.morgadoo.cortex-desktop.desktop
       - install -Dm644 io.github.morgadoo.cortex-desktop.metainfo.xml /app/share/metainfo/io.github.morgadoo.cortex-desktop.metainfo.xml
+      # The licence and the attribution to Lumo Desktop (GPL-3.0 §4 and §5), from the .deb's
+      # resources, where Flatpak keeps licences.
+      - install -Dm644 deb/usr/lib/cortex/LICENSE /app/share/licenses/io.github.morgadoo.cortex-desktop/LICENSE
+      - install -Dm644 deb/usr/lib/cortex/NOTICE /app/share/licenses/io.github.morgadoo.cortex-desktop/NOTICE

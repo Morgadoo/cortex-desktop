@@ -8,6 +8,7 @@ import { openSettings } from '../settings/index';
 import { setTheme, storedTheme } from '../theme/theme';
 import { state } from '../core/state';
 import { modalHeader } from '../ui/ui';
+import { openAbout } from './about';
 import { openUsageBreakdown } from './usage';
 import { monthCost, spendLine } from '../core/spend';
 
@@ -180,7 +181,20 @@ export function renderFooter(): HTMLElement {
         h('div', { class: 'menu-sep' }),
         usage,
         h('div', { class: 'theme-row' }, themeBtn('light', 'sun'), themeBtn('dark', 'moon'), themeBtn('system', 'monitor')),
-        h('div', { class: 'menu-foot muted' }, `Cortex ${window.cortexVersion ?? ''} · open source, GPL-3.0`)
+        // The licence line leads to About, where the legal notices are (GPL-3.0 §5(d)).
+        h(
+          'button',
+          {
+            class: 'menu-foot muted',
+            on: {
+              click: () => {
+                close();
+                openAbout();
+              },
+            },
+          },
+          `Cortex ${window.cortexVersion ?? ''} · open source, GPL-3.0`
+        )
       ),
       'above'
     );

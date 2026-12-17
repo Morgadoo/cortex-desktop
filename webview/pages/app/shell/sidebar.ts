@@ -10,6 +10,7 @@ import { back, forward, type Page } from '../core/state';
 import { isLibraryPage, navEntries, type BottomEntry, type Pillar } from '../core/pillars';
 import { menuKey } from '../ui/menu-keys';
 import { call, shown } from '../core/call';
+import { openAbout } from './about';
 import { openWhatsNew, renderFooter } from './footer';
 import { renderConversations } from './chat-list';
 import { renderCodeList } from './code-list';
@@ -91,7 +92,7 @@ function openAppMenu(anchor: HTMLElement) {
       item('settings', 'Settings', 'Ctrl+,', () => void openSettings()),
       item('sparkle', "What's new", null, openWhatsNew),
       item('download', 'Check for updates', null, action('check-updates')),
-      item('user', 'About Cortex', null, action('about')),
+      item('user', 'About Cortex', null, openAbout),
       h('div', { class: 'menu-sep' }),
       item('close', 'Quit', null, action('quit'))
     ),

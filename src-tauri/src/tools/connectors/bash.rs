@@ -933,7 +933,28 @@ mod tests {
             "{missing}"
         );
         assert!(missing.get("notice").is_none(), "said once: {missing}");
-        // Past its limit: the error, and the container is gone.
+        // Past its limit: the error, and the container is gone. Other test runs on this
+        // computer may share the host's Podman, so only containers that were not there before
+        // and do not go away on their own count as left behind.
+        let task_containers = || {
+            let out = std::process::Command::new(&prefix[0])
+                .args(&prefix[1..])
+                .args([
+                    "ps",
+                    "--all",
+                    "--filter",
+                    "name=cortex-task-",
+                    "--format",
+                    "{{.Names}}",
+                ])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::to_owned)
+                .collect::<std::collections::BTreeSet<String>>()
+        };
+        let before = task_containers();
         let late = connector
             .run_task_command_with(
                 json!({ "command": "sleep 60", "timeout": 3000 }),
@@ -945,19 +966,15 @@ mod tests {
             matches!(&late, Err(ToolError::ExecutionFailed(m)) if m.contains("timed out")),
             "{late:?}"
         );
-        let list = std::process::Command::new(&prefix[0])
-            .args(&prefix[1..])
-            .args([
-                "ps",
-                "--all",
-                "--filter",
-                "name=cortex-task-",
-                "--format",
-                "{{.Names}}",
-            ])
-            .output()
-            .unwrap();
-        assert_eq!(String::from_utf8_lossy(&list.stdout).trim(), "");
+        let mut left_behind = Vec::new();
+        for _ in 0..30 {
+            left_behind = task_containers().difference(&before).cloned().collect();
+            if left_behind.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        assert!(left_behind.is_empty(), "{left_behind:?}");
         // Nothing of the environment files is left either.
         let left = std::fs::read_dir(base.path().join("cache").join("task-shell"))
             .map(|d| d.count())

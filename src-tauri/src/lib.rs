@@ -1,3 +1,4 @@
+mod about;
 mod account;
 mod app;
 mod chat;

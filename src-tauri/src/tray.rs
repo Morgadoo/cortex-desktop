@@ -6,7 +6,6 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Theme};
 
-use crate::dialog::branded;
 use crate::{main_window, settings, updater};
 
 const TRAY_ICON_ID: &str = "cortex-tray";
@@ -204,15 +203,11 @@ pub fn app_menu_action(app: AppHandle, action: String) -> Result<(), String> {
 }
 
 fn show_about(app: &AppHandle) {
-    let info = app.package_info();
-    branded::show(
-        app,
-        "About Cortex",
-        format!("Version {}", info.version),
-        None,
-        branded::Layout::Native,
-        |_| {},
-    );
+    // The page's About screen, which carries the licence notices (GPL-3.0 §5(d)); a native
+    // dialog had room only for the version.
+    if let Err(e) = crate::about::show(app) {
+        error!("could not show About: {e}");
+    }
 }
 
 #[cfg(test)]
