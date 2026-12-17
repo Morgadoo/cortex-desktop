@@ -16,5 +16,5 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Run the checks in CONTRIBUTING.md "Before you push", plus clippy and the local-models tests with `--features cortex/local-models`, `LC_ALL=C scripts/generate-types.sh --check`, and `bash scripts/openspec.sh validate feature-local-models --strict`; all pass
-- [ ] 4.2 In the app (default build, own Xvfb, fresh HOME): Privado and the local model menus still work on `llama-server`, dictation is offered, and a real Whisper transcription runs
+- [x] 4.1 Run the checks in CONTRIBUTING.md "Before you push", plus clippy and the local-models tests with `--features cortex/local-models`, `LC_ALL=C scripts/generate-types.sh --check`, and `bash scripts/openspec.sh validate feature-local-models --strict`; all pass
+- [x] 4.2 In the app (default build, own Xvfb, fresh HOME): Privado and the local model menus still work on `llama-server`, dictation is offered, and a real Whisper transcription runs
