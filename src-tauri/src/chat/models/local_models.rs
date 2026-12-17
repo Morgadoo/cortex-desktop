@@ -13,6 +13,9 @@
 //! - Retrieval (R5.6): harrier-oss-v1-0.6b turns text into vectors and Qwen3-Reranker-0.6B orders
 //!   search results, each on a `llama-server` of its own, on the processor. MiniLM, on candle,
 //!   exists only with `local-models`.
+//! - The Decisor (R5.11): Laya, a decision model, on a `llama-server` of its own on the
+//!   processor, answering `/v1/systemone`; started in the background by the first decision
+//!   that wants it, never waited for.
 //! - Speech: Whisper (tiny to large-v3-turbo) on candle, in every build, as the "Built-in"
 //!   speech-to-text engine, for the composer's microphone and for dictation anywhere.
 
@@ -36,6 +39,8 @@ pub enum Kind {
     Embedding,
     /// Reads a question beside each passage found and scores how well it answers it.
     Reranker,
+    /// Answers choice questions with a probability per option (the Decisor's Laya).
+    Decision,
 }
 
 /// The model a profile uses with Privado on when the user chose none, if it is on this computer.
@@ -119,6 +124,10 @@ struct LocalModels {
     /// cannot share the chat's.
     embed_sidecar: sidecar::Sidecar,
     rerank_sidecar: sidecar::Sidecar,
+    /// The Decisor's own server (R5.11), and when its last start failed: it is not tried again
+    /// for a while, so a broken install does not spawn a process per decision.
+    decisor_sidecar: sidecar::Sidecar,
+    decisor_failed: Mutex<Option<std::time::Instant>>,
     /// Held while the runtime downloads, so two first messages fetch it once.
     runtime_fetch: tokio::sync::Mutex<()>,
     /// Held while the startup test runs: one at a time.
@@ -257,6 +266,7 @@ pub(crate) fn shutdown() {
     LOCAL_MODELS.sidecar.shutdown();
     LOCAL_MODELS.embed_sidecar.shutdown();
     LOCAL_MODELS.rerank_sidecar.shutdown();
+    LOCAL_MODELS.decisor_sidecar.shutdown();
 }
 
 /// Whether a model runs on `llama-server` for retrieval (a GGUF embedding model or a reranker),
@@ -306,6 +316,59 @@ pub(crate) async fn serve_retrieval(id: &str) -> Result<Option<sidecar::Endpoint
     Ok(Some(loaded.value))
 }
 
+/// "Modelo do Decisor" on this computer (R5.11): Laya unless the person chose otherwise.
+pub(crate) fn decisor_model() -> device::DecisorModel {
+    root().map_or_else(|_| Default::default(), |r| device::load(&r).decisor)
+}
+
+/// How long a failed start of the Decisor's server keeps it from being tried again.
+const DECISOR_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The Decisor's server when it is ready: its model, base URL and key. Otherwise `None`, and,
+/// when Laya is downloaded and this computer has `llama-server`, the server is started in the
+/// background, so a decision never waits for a model to load (R5.11 D2). Nothing is downloaded.
+pub(crate) fn decisor_server() -> Option<(String, String, String)> {
+    let models = &*LOCAL_MODELS;
+    if let Some((model, endpoint)) = models.decisor_sidecar.serving() {
+        return Some((
+            model,
+            format!("http://127.0.0.1:{}", endpoint.port),
+            endpoint.key,
+        ));
+    }
+    let root = root().ok()?;
+    if !installed(&root, LAYA) {
+        return None;
+    }
+    let recently_failed = models
+        .decisor_failed
+        .lock()
+        .is_ok_and(|f| f.is_some_and(|at| at.elapsed() < DECISOR_RETRY));
+    if recently_failed || tokio::runtime::Handle::try_current().is_err() {
+        return None;
+    }
+    let binary = runtime::locate(&root)?;
+    let dir = model_dir(&root, LAYA).ok()?;
+    tokio::spawn(async move {
+        let sidecar = &LOCAL_MODELS.decisor_sidecar;
+        // On the processor (report 05 §8): the Decisor never takes the card from the chat model.
+        let request = gpu::Request::new(gpu::Owner::Decisor, LAYA, 0, || sidecar.shutdown())
+            .on(gpu::Wanted::Processor);
+        let started = gpu()
+            .load(request, |target| {
+                sidecar.ensure_with(&binary, &dir, LAYA, target, sidecar::Mode::DECISION)
+            })
+            .await;
+        if let Err(e) = started {
+            log::warn!("the Decisor's model did not start: {e}");
+            if let Ok(mut f) = LOCAL_MODELS.decisor_failed.lock() {
+                *f = Some(std::time::Instant::now());
+            }
+        }
+    });
+    None
+}
+
 /// The graphics card's manager, for every part of the app that loads a local model (R5.5).
 pub(crate) fn gpu() -> &'static gpu::GpuMemory {
     &LOCAL_MODELS.gpu
@@ -334,7 +397,7 @@ pub(in crate::chat) use candle_chat::brief;
 #[cfg(feature = "local-models")]
 pub(in crate::chat::models) use candle_chat::endpoint;
 pub use catalog::{Entry, ModelFile, CATALOG};
-pub(crate) use catalog::{HARRIER, QWEN3_RERANKER};
+pub(crate) use catalog::{HARRIER, LAYA, QWEN3_RERANKER};
 pub(crate) use downloads::*;
 #[cfg(feature = "local-models")]
 pub(in crate::chat) use embedding::*;

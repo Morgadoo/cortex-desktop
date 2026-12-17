@@ -270,6 +270,7 @@ export type Command =
   | 'chat_set_checkpoint_settings'
   | 'chat_set_code_runs_allowed'
   | 'chat_set_conversation'
+  | 'chat_set_decisor_model'
   | 'chat_set_default_model'
   | 'chat_set_defaults'
   | 'chat_set_diagnostics_prefs'

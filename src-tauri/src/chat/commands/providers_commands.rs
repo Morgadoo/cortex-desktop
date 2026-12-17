@@ -315,6 +315,21 @@ pub(crate) async fn chat_set_local_device(
     .map_err(String::from)
 }
 
+/// Saves "Modelo do Decisor" for this computer: Laya, the generative model, or off (R5.11).
+#[tauri::command]
+pub(crate) async fn chat_set_decisor_model(
+    app: AppHandle,
+    choice: crate::chat::local_models::device::DecisorModel,
+) -> Result<crate::chat::local_models::device::ThisComputer, String> {
+    crate::chat::local_models::device::probe::set_decisor(
+        &config_dir(&app)?,
+        &crate::chat::local_models::root()?,
+        choice,
+    )
+    .await
+    .map_err(String::from)
+}
+
 /// Downloads the model the hardware table gives `profile` on this computer (with the projector
 /// for Equilibrado), reporting progress as `local-model-progress` events. The model's id.
 #[tauri::command]

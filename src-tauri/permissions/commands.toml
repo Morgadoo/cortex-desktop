@@ -355,6 +355,7 @@ commands.allow = [
   "chat_review_model",
   "chat_save_provider",
   "chat_set_backup_model",
+  "chat_set_decisor_model",
   "chat_set_default_model",
   "chat_set_defaults",
   "chat_set_local_device",

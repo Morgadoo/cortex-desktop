@@ -28,6 +28,18 @@ pub enum GpuVendor {
     Other,
 }
 
+/// The Decisor's local model on this computer (R5.11, "Modelo do Decisor"): Laya by default,
+/// R5.7's generative reader on the served chat model, or no local model at all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum DecisorModel {
+    #[default]
+    Laya,
+    Generative,
+    Off,
+}
+
 /// Whether a card has memory of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -519,6 +531,7 @@ pub(crate) struct Stored {
     pub failed: Vec<Failed>,
     pub hardware: Option<Hardware>,
     pub choices: BTreeMap<Profile, String>,
+    pub decisor: DecisorModel,
 }
 
 impl Stored {
@@ -655,6 +668,9 @@ pub struct ThisComputer {
     pub can_test: bool,
     /// The row of the hardware table this computer uses (R5.4).
     pub tier: Option<table::Tier>,
+    /// "Modelo do Decisor", and whether Laya is downloaded (R5.11).
+    pub decisor: DecisorModel,
+    pub decisor_installed: bool,
 }
 
 /// The view, from what was detected and what is stored. Pure.
@@ -695,6 +711,8 @@ pub(crate) fn view(hw: Hardware, cuda: bool, stored: &Stored, can_test: bool) ->
         test_outdated,
         can_test,
         tier,
+        decisor: stored.decisor,
+        decisor_installed: false,
     }
 }
 

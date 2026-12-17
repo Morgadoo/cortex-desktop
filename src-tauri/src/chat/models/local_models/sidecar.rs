@@ -46,6 +46,12 @@ impl Mode {
             "4096",
         ],
     };
+    /// The Decisor's decision model (R5.11): llama.cpp evaluates a Laya prompt in one
+    /// micro-batch, so the batch is the whole context; the Decisor cuts a state to fit.
+    pub(crate) const DECISION: Mode = Mode {
+        ctx: 4_096,
+        flags: &["--batch-size", "4096", "--ubatch-size", "4096"],
+    };
     /// Reranking; a query and a passage fit in one micro-batch.
     pub(crate) const RERANKER: Mode = Mode {
         ctx: 4_096,

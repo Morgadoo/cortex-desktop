@@ -268,6 +268,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_set_checkpoint_settings,
         crate::chat::commands::chat_set_code_runs_allowed,
         crate::chat::commands::chat_set_conversation,
+        crate::chat::commands::chat_set_decisor_model,
         crate::chat::commands::chat_set_default_model,
         crate::chat::commands::chat_set_defaults,
         crate::chat::commands::chat_set_diagnostics_prefs,
