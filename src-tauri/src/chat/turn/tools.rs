@@ -33,18 +33,33 @@ pub(in crate::chat::turn) fn protected_places(config_dir: &std::path::Path) -> V
     out
 }
 
-/// [`risk`], and the kernel's guardrail: a change that names the app's own data (where its
-/// evaluations, permissions and audit log live) is never made without the user.
+/// [`risk`], and what asks in every mode beyond it ([`always_asks`]).
 pub(in crate::chat::turn) fn risk_here(
     config_dir: Option<&std::path::Path>,
     tool: &ChatTool,
     input: &Value,
 ) -> Option<&'static str> {
-    risk(tool, input).or_else(|| {
-        config_dir
-            .filter(|d| cortex_kernel::approval::names_protected(tool, input, &protected_places(d)))
-            .map(|_| cortex_kernel::approval::PROTECTED)
-    })
+    risk(tool, input).or_else(|| always_asks(config_dir, tool, input))
+}
+
+/// Why a call asks in every mode, beyond the kernel's [`risk`]: it names the app's own data
+/// (where its evaluations, permissions and audit log live), which is never changed without the
+/// user; or it sends a message or pays, and the user turned on "always ask" for those
+/// (`settings::always_ask_to_send`, off by default).
+fn always_asks(
+    config_dir: Option<&std::path::Path>,
+    tool: &ChatTool,
+    input: &Value,
+) -> Option<&'static str> {
+    let dir = config_dir?;
+    if cortex_kernel::approval::names_protected(tool, input, &protected_places(dir)) {
+        return Some(cortex_kernel::approval::PROTECTED);
+    }
+    if tool.read_only || tool.connector_id.is_none() {
+        return None;
+    }
+    let outbound = cortex_kernel::approval::sends_or_pays(&tool.tool_name)?;
+    crate::settings::always_ask_to_send(dir).then(|| outbound.why())
 }
 pub use cortex_kernel::tool::{
     normalize_schema, safe_name, value_text, ChatTool, Outcome, ASK_USER,
@@ -302,9 +317,7 @@ pub(in crate::chat::turn) async fn execute_with(
         };
     }
     let config_dir = host.config_dir().ok();
-    let guarded = config_dir.as_deref().is_some_and(|d| {
-        cortex_kernel::approval::names_protected(tool, &input, &protected_places(d))
-    });
+    let always = always_asks(config_dir.as_deref(), tool, &input);
     if mode == ApprovalMode::Autonomous {
         if let Some(why) = risk_here(config_dir.as_deref(), tool, &input) {
             return Outcome {
@@ -318,7 +331,7 @@ pub(in crate::chat::turn) async fn execute_with(
     }
     // The rules' gate, then the Decisor's say, which can only make it stricter. A call the user
     // just approved has had its card.
-    let base = Level::asks(guarded || needs_approval(tool, &input, mode));
+    let base = Level::asks(always.is_some() || needs_approval(tool, &input, mode));
     let assessed = if asked {
         approval_risk::Assessed {
             level: base,
@@ -339,7 +352,7 @@ pub(in crate::chat::turn) async fn execute_with(
         let shown = untrusted_reason(host, tool, &input, &context);
         let why = crate::chat::approval::Why {
             note: None,
-            protected: guarded,
+            always,
             decisor: assessed.decisor,
             untrusted: shown.clone(),
         };

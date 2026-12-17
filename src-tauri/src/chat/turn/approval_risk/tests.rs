@@ -297,13 +297,13 @@ async fn the_card_says_when_the_chat_read_untrusted_content() {
 
     let host = TestHost::new();
     host.registry
-        .register(FakeConnector::new("proton_mail").listing(&["read_message"]));
+        .register(FakeConnector::new("email").listing(&["read_message"]));
     host.registry
         .register(FakeConnector::new("browser").listing(&["fetch"]));
     // The conversation read mail.
     host.registry
         .dispatch_with_transport(
-            "proton_mail",
+            "email",
             "read_message",
             json!({}),
             true,
@@ -327,4 +327,88 @@ async fn the_card_says_when_the_chat_read_untrusted_content() {
             && reasons[0].contains("this conversation has read content from mail"),
         "{reasons:?}"
     );
+}
+
+/// Turns on "always ask before sending messages and paying" in `host`'s data folder.
+fn always_ask_to_send(host: &TestHost) {
+    let dir = host
+        .dir
+        .path()
+        .join("accounts")
+        .join(crate::chat::LOCAL_ACCOUNT);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("settings.json"), r#"{"always_ask_to_send": true}"#).unwrap();
+}
+
+#[tokio::test]
+async fn with_the_setting_off_sending_follows_today_s_rules() {
+    let send = tool("email", "send_email");
+    let input = json!({"to": "someone@example.com", "body": "hi"});
+    // Ask mode asks for any change; Full auto and Edits on its own ask through the Decisor.
+    for mode in [
+        ApprovalMode::Ask,
+        ApprovalMode::AcceptEdits,
+        ApprovalMode::Auto,
+    ] {
+        let host = TestHost::new();
+        let out = run(
+            &host,
+            Arc::new(Decisor::new()),
+            &send,
+            input.clone(),
+            mode,
+            false,
+        )
+        .await;
+        assert!(out.text.contains("declined"), "{mode:?}: {}", out.text);
+    }
+    // A scheduled run allowed to make changes sends without asking (the call reaches the
+    // registry, which has no email connector here).
+    let host = TestHost::new();
+    let out = run(
+        &host,
+        Arc::new(Decisor::new()),
+        &send,
+        input,
+        ApprovalMode::Autonomous,
+        false,
+    )
+    .await;
+    assert!(host.approvals.lock().unwrap().is_empty());
+    assert!(!out.text.contains("nobody is watching"), "{}", out.text);
+}
+
+#[tokio::test]
+async fn with_the_setting_on_sending_and_paying_ask_in_every_mode_and_scheduled_runs_stop() {
+    let calls = [
+        (
+            tool("email", "send_email"),
+            "it sends something to other people or services",
+        ),
+        (tool("mcp-shop", "checkout"), "it spends money"),
+    ];
+    for (tool, why) in calls {
+        for mode in MODES {
+            let host = TestHost::new();
+            always_ask_to_send(&host);
+            // Even a Decisor sure it is routine cannot let it through.
+            let (decisor, _) = scripted(reply([1.0, 0.0, 0.0, 0.0]));
+            let out = run(&host, decisor, &tool, json!({"to": "a@b.c"}), mode, false).await;
+            assert!(out.is_error, "{mode:?}: {}", out.text);
+            let reasons = host.reasons.lock().unwrap().clone();
+            match mode {
+                ApprovalMode::Ask | ApprovalMode::AcceptEdits | ApprovalMode::Auto => {
+                    assert_eq!(reasons, [why], "{mode:?}");
+                }
+                ApprovalMode::Autonomous => {
+                    assert!(reasons.is_empty());
+                    assert!(out.text.contains("nobody is watching"), "{}", out.text);
+                    assert!(out.text.contains(why), "{}", out.text);
+                }
+                ApprovalMode::Plan | ApprovalMode::Unattended => {
+                    assert!(reasons.is_empty(), "{mode:?}");
+                }
+            }
+        }
+    }
 }

@@ -91,6 +91,49 @@ pub fn risk(tool: &ChatTool, input: &Value) -> Option<&'static str> {
         .map(|(_, why)| *why)
 }
 
+/// Words in a tool's name that send something to other people or services (the email
+/// connector's `send_email`, a messaging server's `send_message` or `post_message`), or that
+/// spend money. Matched as whole words, so `postgres_query` is not a post.
+const SENDS: &[&str] = &[
+    "send", "reply", "forward", "post", "publish", "share", "invite",
+];
+const PAYS: &[&str] = &["pay", "payment", "purchase", "buy", "checkout", "transfer"];
+
+/// A call that reaches other people or money.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outbound {
+    Sends,
+    Pays,
+}
+
+impl Outbound {
+    /// What the user is told when it asks.
+    pub fn why(self) -> &'static str {
+        match self {
+            Outbound::Sends => "it sends something to other people or services",
+            Outbound::Pays => "it spends money",
+        }
+    }
+}
+
+/// Whether a tool, by its name, sends messages or pays. The Decisor scores these as risky; with
+/// the user's "always ask" setting they ask in every mode.
+pub fn sends_or_pays(tool_name: &str) -> Option<Outbound> {
+    let name = tool_name.to_ascii_lowercase();
+    let words: Vec<&str> = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let named = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    if named(PAYS) {
+        Some(Outbound::Pays)
+    } else if named(SENDS) {
+        Some(Outbound::Sends)
+    } else {
+        None
+    }
+}
+
 /// Every string in a call's input, lowercased, whitespace squeezed.
 fn input_text(input: &Value) -> String {
     fn texts(value: &Value, out: &mut String) {

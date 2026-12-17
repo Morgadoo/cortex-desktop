@@ -19,6 +19,12 @@
 - [x] 3.3 `webview/pages/app/chat/approvals.ts` and `core/api.ts`: the Decisor's sentence by level and the untrusted-content line; a test that the sentence is shown
 - [x] 3.4 Translate the new strings into pt (tu), es, fr, de and ar; `npm run check:i18n`
 
+## 6. "Always ask before sending messages and paying"
+
+- [x] 6.1 `AccountSettings.always_ask_to_send` (off), `settings::always_ask_to_send`, `approval::sends_or_pays` shared with the heuristic, `always_asks` in `turn/tools.rs` (D5)
+- [x] 6.2 The switch under Tools (advanced) in the schema and `permissions.ts`; strings in five languages
+- [x] 6.3 Tests: off keeps today's behaviour (Decisor asks in Full auto, Autonomous sends); on asks in Ask, Edits on its own and Full auto and stops Plan, Unattended and Autonomous, even with a 0% Decisor score
+
 ## 4. In the app
 
 - [x] 4.1 On :99 with a fresh home and Haiku 5.5: a file deletion asks in Full auto; a Decisor-raised ask shows its sentence; screenshots

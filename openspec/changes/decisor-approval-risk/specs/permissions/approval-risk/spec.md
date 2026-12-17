@@ -46,3 +46,14 @@ When the chat's approval mode shows a card for a call that the untrusted-content
 #### Scenario: A command after reading a web page
 - **WHEN** a chat that read a web page asks to approve a call that sends data out
 - **THEN** the card says the conversation has read content from the web
+
+### Requirement: The user can make sending and paying always ask
+The app SHALL offer an advanced setting, off by default, to always ask before sending messages and paying. When it is on, a tool that sends email or messages or pays SHALL ask for approval in every approval mode in which someone is watching and SHALL be refused in scheduled runs, whatever the Decisor says. When it is off, those calls SHALL follow the approval mode and the Decisor as before.
+
+#### Scenario: Off by default
+- **WHEN** the setting is off and a scheduled run the user allowed to make changes sends an email
+- **THEN** it is sent without asking, as before
+
+#### Scenario: On
+- **WHEN** the setting is on and the model sends an email in Full auto, or a scheduled run tries to
+- **THEN** a card asks first in Full auto, and the scheduled run stops without sending

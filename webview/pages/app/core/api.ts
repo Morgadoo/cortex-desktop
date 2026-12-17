@@ -266,6 +266,8 @@ export interface AppSettings {
   bash_enabled: boolean;
   /** Folders approved for Code chats. Saving settings never changes it; `approveCodeFolder` does. */
   code_folders: string[];
+  /** Sending messages and paying ask in every approval mode, scheduled runs included. */
+  always_ask_to_send: boolean;
 }
 
 export function newId(): string {

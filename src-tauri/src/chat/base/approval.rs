@@ -16,13 +16,15 @@ use crate::tools::registry::ApprovalDecision;
 /// How long a call waits for the user to approve it.
 const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 
-/// Why a card asks, for the page to say: Auto's or the code gate's note, the app's own data,
+/// Why a card asks, for the page to say: Auto's or the code gate's note, what asks in every mode,
 /// the Decisor's raised level, and what the untrusted-content gate would ask about the call,
 /// since the user's yes on this card answers that gate too.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Why {
     pub note: Option<String>,
-    pub protected: bool,
+    /// Why it asks in every mode beyond the kernel's `risk`: the app's own data, or sending and
+    /// paying when the user asked for that.
+    pub always: Option<&'static str>,
     pub decisor: Option<RiskLevel>,
     pub untrusted: Option<ApprovalReason>,
 }
@@ -38,8 +40,8 @@ impl Why {
     /// One English line, for hosts with no card (the terminal, tests).
     pub(crate) fn summary(&self) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
-        if self.protected {
-            parts.push(cortex_kernel::approval::PROTECTED.into());
+        if let Some(why) = self.always {
+            parts.push(why.into());
         }
         if let Some(level) = self.decisor {
             parts.push(level.sentence().into());
@@ -56,8 +58,7 @@ impl Why {
 
     /// The card's main reason: what is hard to undo first, then the Decisor's, then the note.
     fn reason(&self, tool: &ChatTool, input: &Value) -> Option<Value> {
-        let risky = cortex_kernel::approval::risk(tool, input)
-            .or(self.protected.then_some(cortex_kernel::approval::PROTECTED));
+        let risky = cortex_kernel::approval::risk(tool, input).or(self.always);
         if let Some(why) = risky {
             return Some(json!({ "kind": "risky", "sources": [], "detail": why }));
         }

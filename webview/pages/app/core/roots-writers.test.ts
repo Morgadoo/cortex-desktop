@@ -13,7 +13,7 @@ import test from 'node:test';
 // The tests are bundled into a temporary folder and run from the repository's root.
 const APP = join(cwd(), 'webview', 'pages', 'app');
 const ALLOWED = ['settings/permissions.ts'];
-const GLOBAL = ['filesystem_allowed_roots', 'filesystem_write_enabled', 'bash_enabled'];
+const GLOBAL = ['filesystem_allowed_roots', 'filesystem_write_enabled', 'bash_enabled', 'always_ask_to_send'];
 
 /** Every interface source file, as a path under `pages/app` with `/` separators. */
 function sources(): string[] {

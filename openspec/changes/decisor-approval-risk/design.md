@@ -48,6 +48,10 @@ After the user answers, `execute` asks the registry again and sets `CallContext.
 
 `execute` fills `untrusted` from a new `ToolRegistry::untrusted_reason(...)`, which runs the same gate as `admit` (exposure, unvetted tools, always-allowed) without counting a followed link: `Tracker::gate` is split into a read-only `assess` and the counting `gate`. The card then shows the existing translated line "This conversation has read content from {0}, so the call needs your approval." under the main reason. The Decisor's reason is one of three fixed sentences, by level, so it can be translated; the Decisor's own free-text reason is not shown.
 
+### D5. "Always ask before sending messages and paying" (owner's choice)
+
+`AccountSettings.always_ask_to_send`, default false, shown under Tools behind "Show advanced options". `cortex_kernel::approval::sends_or_pays(tool_name)` is the one definition of a sending or paying tool (whole words of the name: send, reply, forward, post, publish, share, invite; pay, payment, purchase, buy, checkout, transfer), which covers the email connector's `send_email` and messaging or shop servers' tools; the Decisor's heuristic uses the same function. `turn/tools.rs::always_asks` returns its reason when the switch is on, next to the app's own data, so it joins `risk_here`: the base gate is Ask in Ask, Edits on its own and Full auto; Plan and Unattended refuse; Autonomous refuses ("nobody is watching"); Auto's model check is skipped as for destructive calls, so one card. Off, everything is as in D1–D4. The switch is read from the local account's file under the data folder on each call, so a scheduled run sees it too.
+
 ## Approval and sandbox
 
 The change runs no command and reads no file beyond the Decisor's own log. It only adds approval cards. Calls run exactly as before once approved. The local tier talks only to the sidecar on 127.0.0.1 that the user already runs; nothing leaves the computer.

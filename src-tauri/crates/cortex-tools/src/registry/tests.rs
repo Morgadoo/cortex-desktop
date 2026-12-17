@@ -1408,7 +1408,7 @@ fn a_call_s_scope_reaches_the_connector() {
 #[test]
 fn the_mode_s_card_can_say_what_the_untrusted_content_gate_would_ask() {
     let registry = ToolRegistry::new();
-    registry.register(FakeConnector::new("proton_mail").listing(&["read_message"]));
+    registry.register(FakeConnector::new("email").listing(&["read_message"]));
     registry.register(FakeConnector::new("browser").listing(&["fetch"]));
     let gate = Arc::new(Counting::default());
     registry.set_approval_gate(gate.clone());
@@ -1422,7 +1422,7 @@ fn the_mode_s_card_can_say_what_the_untrusted_content_gate_would_ask() {
     };
     assert_eq!(reason("browser", "fetch", None), None);
     assert!(block_on(registry.dispatch_with_transport(
-        "proton_mail",
+        "email",
         "read_message",
         json!({}),
         true,

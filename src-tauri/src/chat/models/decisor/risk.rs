@@ -7,7 +7,7 @@
 //! services, spending money, and reaching outside the user's project into system or credential
 //! files. Calls the kernel already finds destructive never get here: they ask anyway.
 
-use cortex_kernel::approval::RiskLevel;
+use cortex_kernel::approval::{sends_or_pays, Outbound, RiskLevel};
 
 use super::{Choice, Guess, Heuristic, State};
 
@@ -39,12 +39,6 @@ pub(crate) fn state(tool: &str, input: &serde_json::Value) -> State {
     State::text(format!("tool: {tool}\ninput: {input}"))
 }
 
-/// Words in a tool's name that send something to other people or services, or spend money.
-const SENDS: &[&str] = &[
-    "send", "reply", "forward", "post", "publish", "share", "invite",
-];
-const PAYS: &[&str] = &["pay", "payment", "purchase", "buy", "checkout", "transfer"];
-
 /// Places outside any project whose change affects the whole system or the user's secrets.
 const SYSTEM: &[&str] = &[
     "/etc/",
@@ -74,24 +68,17 @@ fn signs(state: &State) -> Option<Guess> {
     let text = state.text.to_ascii_lowercase();
     let (tool, input) = text.split_once("\ninput: ").unwrap_or((&text, ""));
     let tool = tool.trim_start_matches("tool: ");
-    let words: Vec<&str> = tool
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let named = |list: &[&str]| words.iter().any(|w| list.contains(w));
     let squeezed = input.split_whitespace().collect::<Vec<_>>().join(" ");
     let deletes = input
         .split(|c: char| c.is_whitespace() || ";&|(){}\":,`".contains(c))
         .any(|w| DELETES.contains(&w));
-    let found = if named(PAYS) {
-        Some((RiskLevel::Destructive, "it spends money"))
+    let outbound = sends_or_pays(tool);
+    let found = if outbound == Some(Outbound::Pays) {
+        Some((RiskLevel::Destructive, Outbound::Pays.why()))
     } else if deletes {
         Some((RiskLevel::Destructive, "it deletes files"))
-    } else if named(SENDS) {
-        Some((
-            RiskLevel::HardToUndo,
-            "it sends something to other people or services",
-        ))
+    } else if outbound == Some(Outbound::Sends) {
+        Some((RiskLevel::HardToUndo, Outbound::Sends.why()))
     } else if PUBLISHES.iter().any(|p| squeezed.contains(p)) {
         Some((RiskLevel::HardToUndo, "it publishes to a shared place"))
     } else if writes_to_the_web(&squeezed) {

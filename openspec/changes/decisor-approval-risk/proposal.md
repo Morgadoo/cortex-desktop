@@ -10,6 +10,7 @@ R3.12 left a follow-up too: when the chat's approval mode asks about a call, the
 - A new action-risk question for the Decisor, with a heuristic tier taken from the criteria Auto mode's check already uses (sending or publishing, spending money, system and credential files), and the local tier when a local model is being served. No cloud tier: tool inputs may hold personal data and the answer must come within a few hundred milliseconds.
 - The chat's tool path asks the Decisor about a call that can change something and that the mode would let run, with a 400 ms limit. A failure, a timeout or no answer leaves the base gate unchanged. Scheduled runs, where nobody can answer, do not consult it.
 - When the Decisor raises an ask, the approval card says why in one short sentence (one per level), translated into the five languages.
+- An advanced setting, "Always ask before sending messages and paying", off by default (the owner's rule: where several behaviours are valid, the user chooses). On, a tool that sends messages or pays (by name, one kernel definition the Decisor's heuristic also uses) asks in every mode and is refused in scheduled runs. It only adds to the base gate.
 - Every card the chat's approval mode shows also says when the chat read untrusted content and the untrusted-content gate would ask about the call, so the one "yes" that answers both gates is an informed one.
 
 ## Capabilities
@@ -29,7 +30,8 @@ None.
 - `src-tauri/src/chat/models/decisor/risk.rs` (new): the action-risk question and its heuristic.
 - `src-tauri/src/chat/turn/approval_risk.rs` (new), `turn/tools.rs`, `turn/host.rs`, `turn/subagents.rs`, `turn/engine/runner.rs`, `base/approval.rs`: asking the Decisor and the card's reasons.
 - `webview/pages/app/chat/approvals.ts`, `core/api.ts`: the Decisor's sentence and the untrusted-content line on the card; three new strings in five languages.
-- No new dependency, setting or network call. Decisions are logged to the Decisor's local log (a hash of the action, never its text), except in temporary chats.
+- `settings.rs`, `settings/schema.rs`, `webview/pages/app/settings/permissions.ts`: the new per-account switch under Tools (advanced), three new strings.
+- No new dependency or network call. Decisions are logged to the Decisor's local log (a hash of the action, never its text), except in temporary chats.
 
 ## Out of scope
 

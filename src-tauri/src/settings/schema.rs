@@ -481,6 +481,17 @@ const SETTINGS: &[SettingDef] = &[
         "approve allow trust without asking permission tools",
         Group,
     ),
+    // Sending messages and paying ask in every mode, scheduled runs included (R5.9). Advanced:
+    // the default (the Decisor asks in Full auto and Edits on its own) suits most people; the
+    // owner's rule is that a choice with several valid answers becomes an option.
+    setting(
+        "always-ask-to-send",
+        Some(Tools),
+        Advanced,
+        "Always ask before sending messages and paying",
+        "approve approval email message send pay payment purchase scheduled tasks confirm",
+        Switch { default: false },
+    ),
     setting(
         "restore-points",
         Some(Tools),
@@ -763,6 +774,10 @@ mod tests {
         );
         assert!(
             matches!(find("quick-ask-shortcut").value, Text { default } if default == device.search_shortcut)
+        );
+        let account = crate::settings::AccountSettings::default();
+        assert!(
+            matches!(find("always-ask-to-send").value, Switch { default } if default == account.always_ask_to_send)
         );
         let browser = crate::inapp_browser::Prefs::default();
         assert!(
