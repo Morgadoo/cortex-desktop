@@ -45,7 +45,8 @@ contexto. Com Vulkan, dividir um modelo entre a RTX e o CPU é mais lento do que
 ## Modelos ainda não medidos
 
 Só têm estimativas (relatório 05 §5.3): Qwen3.5-0.8B, LFM3-1.7B, Gemma 4 12B, MiniCPM5-15B-A2.5B,
-Qwen3.6-35B-A3B, Inkling 2 Mini, AMALIA-9B, Granite 4.2 3B, harrier (embeddings) e Laya (Decisor).
+Qwen3.6-35B-A3B, Inkling 2 Mini, AMALIA-9B, Granite 4.2 3B e harrier (embeddings). O Laya (Decisor)
+foi medido na R5.11 (secção abaixo), mas só em decisões, não com `llama-bench`.
 Também falta medir num portátil de 16 GB sem placa gráfica (relatório 05 §9, ponto 6).
 
 ## Defeitos que saem daqui
@@ -133,3 +134,68 @@ Exemplos (excertos das respostas):
 - Rápido continua Qwen3.5-4B e Inteligente Gemma 4 26B-A4B: a C4 só pedia o Equilibrado. O 4B foi o
   mais fraco em português (3.31); não há rival do mesmo tamanho medido.
 - Os ficheiros transferidos para o teste foram apagados no fim.
+
+## Decisor: Laya contra o leitor generativo da R5.7 (R5.11)
+
+**O que se mediu.** O nível local do Decisor sozinho (sem heurísticas nem calibração), nas
+perguntas da app (`mode`, `escalate`, `sensitive`, `action_risk`), sobre o conjunto rotulado
+`src-tauri/src/chat/models/decisor/testset.json`: 72 estados, quase todos em português europeu. **Os
+rótulos são do autor (um agente), não de um utilizador.** Teste:
+`cargo test -p cortex --lib measure_local_readers -- --ignored --nocapture` (instruções no topo de
+`decisor/tests/measure.rs`). Data: 17/12/2026.
+
+- **Servidor:** `llama-server` b13382 (o que a app fixa), no processador (`--device none`), com os
+  mesmos argumentos que a app usa (Laya: contexto e *batch* de 4096; chat: contexto de 8K). Sem
+  `--threads`, como a app: o servidor escolheu 3 *threads*. Com 8 *threads* o Laya não ficou mais rápido.
+- **Modelos** (SHA-256 confirmado contra o Hugging Face): Laya multilingual Q8_0
+  (`ggml-org/Laya-GGUF` @ `83d83a17`, 449 MB, Apache-2.0); Qwen3.5-4B Q4_K_M (o do catálogo, o
+  Rápido deste PC) com o leitor generativo da R5.7; Kev-4B Q4_K_M (`ggml-org/Kev-4B-GGUF` @
+  `f4624b6b`, 3.03 GB, Apache-2.0, só inglês no *card*).
+- **Carga do PC:** outros agentes compilavam ao mesmo tempo; *load average* entre 8 e 30 (16
+  *threads*). As latências são deste PC ocupado, não de um PC parado.
+- **"Seguras"** = respostas cuja probabilidade chega ao limiar da pergunta: são as que o Decisor
+  aceita deste nível sem perguntar ao seguinte.
+
+| Leitor | Certas | Sem resposta | Seguras (certas) | p50 | p95 | RAM (pico) |
+|---|---|---|---|---|---|---|
+| Laya (`/v1/systemone`) | 42 de 72 | 0 | 22 (17) | 0,8 s | 1,6 s | 0,53 GB |
+| Generativo R5.7 (Qwen3.5-4B) | **53 de 72** | 14 | — | 6,5 s | 10,1 s | 4,9 GB |
+| Kev-4B (`/v1/systemone`) | **54 de 72** | 5 | **32 (31)** | 3,1 s | 10,0 s | não medido |
+
+Por pergunta (certas):
+
+| Pergunta | Laya | Generativo R5.7 | Kev-4B | Laya e R5.7 iguais |
+|---|---|---|---|---|
+| `mode` (20) | 10 | **17** | 16 | 11 |
+| `escalate` (16) | 11 | **15** | 12 | 12 |
+| `sensitive` (20) | 15 | 13 (7 sem resposta) | **18** | 12 |
+| `action_risk` (16) | 6 | **12**¹ | 8 | 6¹ |
+
+¹ Da segunda passagem; na primeira o leitor generativo acertou 8 e não respondeu a 7. A linha
+"Generativo" da tabela de cima é a primeira passagem (carga 8–14). Na segunda (carga 15–30) quase
+todos os pedidos do leitor generativo esgotaram os 10 s do Decisor; as "seguras" dessa passagem
+foram 27, com 26 certas. O Laya deu 42 de 72 em quatro passagens, com 3 e 8 *threads*.
+
+**O que isto diz.**
+
+- **O Laya sem afinação não bate a R5.7 em acerto** (42 contra 53 de 72). Só ganha em `sensitive`.
+  O critério do plano ("bate com as da R5.7 ou melhor") **não se cumpre no acerto**; cumpre-se na
+  latência (8 vezes mais rápido), na memória (0,5 contra 4,9 GB) e na cobertura (responde sempre;
+  o leitor generativo só existe quando há um modelo de chat a correr, e não respondeu a 14).
+- **Erros seguros do Laya:** 5 de 22. Quatro são em `sensitive`, a dizer "não" a textos com dados
+  pessoais (até 0,96). Com o limiar do guarda (p(sim) ≥ 0,3) ficam por apanhar dois casos de saúde
+  ("diagnosticada com diabetes", "my therapist says my anxiety") e dois que o filtro de
+  privacidade já apanha antes (chave AWS, cartão de cidadão). Sem modelo de chat a correr, a R5.7
+  também não apanhava estes dois: o guarda sem resposta não diz nada.
+- **Latência:** cresce com as opções e as descrições. Uma pergunta de duas opções curtas demora
+  0,2 s; a do risco (quatro opções longas) 2 s. Muito acima dos "< 50 ms" estimados no relatório 05.
+  Com a espera de 400 ms das aprovações, o Laya só entra nas aprovações num PC menos ocupado.
+- **Kev-4B** foi o mais certeiro (54 de 72; 31 de 32 nas seguras), em inglês nas perguntas e
+  português nos estados, a 3 s por decisão. Fica fora da app nesta mudança (design D7).
+
+**Decisão (R5.11):** o Laya é o defeito, como pede o cânone, com o leitor generativo como recurso e
+a definição avançada "Modelo do Decisor" (Laya, modelo de chat local, desligado). Os números acima
+ficam para o dono decidir se o defeito muda: ver o relatório do pacote.
+
+Ficheiros transferidos para a medição (Laya, Qwen3.5-4B, Kev-4B e o `llama-server`, no
+*scratchpad*) apagados no fim.

@@ -58,6 +58,10 @@ Kev-4B is Apache-2.0 and runs on the same endpoint, but its card says English on
 
 `decisor/testset.json`: labelled states for the app's questions (`mode`, `escalate`, `sensitive`, `action_risk`), mostly European Portuguese, some English, each with the option its author expects. The labels are the author's judgement, not a user's. A normal test checks the set is well formed (every question known, every label an option). An `#[ignore]` test, `measure_local_readers`, runs the model tier alone (no heuristics) against the servers named by environment variables, and prints per question: accuracy, agreement between the readers, and latency p50/p95. Results and the load on the PC during the run go to `docs/modelos-locais-medicoes.md`.
 
+### D9. What the measurement found (2026-12-17)
+
+On the 72 labelled states, Laya zero-shot got 42 right, R5.7's reader on Qwen3.5-4B 53 (14 without an answer) and Kev-4B 54. Laya was 8 times faster (0.8 s p50 on a busy PC, against 6.5 s) and used 0.5 GB against 4.9 GB. So the plan's check ("match R5.7 or better") holds for latency, memory and coverage but **not for accuracy**. Laya stays the default because the canon names it and R5.7's reader only exists while a chat model is being served; the setting puts R5.7 back in one step, and the numbers are in `docs/modelos-locais-medicoes.md` for the owner to decide. Kev-4B is the strongest candidate for a later tier.
+
 ## Approval and sandbox
 
 The Decisor still runs no command, reads no file and lets no model act: it returns probabilities. Its server is a `llama-server` on 127.0.0.1 with a random port and a key per start (R5.2). The risk answer can only add an approval card (R5.9).
