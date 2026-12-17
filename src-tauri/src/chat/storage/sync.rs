@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 
 /// The folder Cortex makes inside the chosen one.
 pub const DIR_NAME: &str = "Cortex Sync";
-const MAGIC: &[u8] = b"LUMOSYNC1";
+const MAGIC: &[u8] = b"CRTXSYNC1";
 const CHECK_TEXT: &[u8] = b"cortex-sync-check";
 const PASSPHRASE: &str = "sync:passphrase";
 /// Larger files are left out (attachments live inside conversations already).
@@ -199,7 +199,7 @@ fn item_name(key: &[u8; 32], path: &str) -> String {
     let mut h = Sha256::new();
     h.update(key);
     h.update(path.as_bytes());
-    format!("{}.lumo", &hex(&h.finalize())[..40])
+    format!("{}.cortex", &hex(&h.finalize())[..40])
 }
 
 /// Opens the sync folder with `passphrase`: the first device sets it up, the others must give
@@ -511,7 +511,7 @@ fn read_remote(items_dir: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMa
     let mut remote_items: BTreeMap<String, Item> = BTreeMap::new();
     if let Ok(entries) = std::fs::read_dir(items_dir) {
         for e in entries.filter_map(Result::ok) {
-            if !e.file_name().to_string_lossy().ends_with(".lumo") {
+            if !e.file_name().to_string_lossy().ends_with(".cortex") {
                 continue;
             }
             let path = e.path();

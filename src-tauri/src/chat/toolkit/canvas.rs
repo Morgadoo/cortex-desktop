@@ -92,7 +92,7 @@ pub const APP_CSP: &str = "default-src 'none'; \
 // own files are allowed by the app scheme instead.
 
 /// A mini app made of several files (Vibe's apps with a file list): kept in the canvas as JSON
-/// `{"lumoAppFiles": [{"path": "index.html", "content": "…"}, …]}`. One-file apps stay HTML.
+/// `{"appFiles": [{"path": "index.html", "content": "…"}, …]}`. One-file apps stay HTML.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppFile {
     pub path: String,
@@ -101,7 +101,7 @@ pub struct AppFile {
 
 #[derive(Serialize, Deserialize)]
 struct Bundle {
-    #[serde(rename = "lumoAppFiles")]
+    #[serde(rename = "appFiles")]
     files: Vec<AppFile>,
 }
 

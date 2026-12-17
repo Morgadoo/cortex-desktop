@@ -65,7 +65,7 @@ function download(id: string) {
 function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLElement {
   const title = typeof part.arguments.title === 'string' && part.arguments.title ? part.arguments.title : 'App';
   // A multi-file app sends `files`; it is kept as the same bundle the app is stored as.
-  const code = Array.isArray(part.arguments.files) ? JSON.stringify({ lumoAppFiles: part.arguments.files }) : typeof part.arguments.content === 'string' ? part.arguments.content : '';
+  const code = Array.isArray(part.arguments.files) ? JSON.stringify({ appFiles: part.arguments.files }) : typeof part.arguments.content === 'string' ? part.arguments.content : '';
   const id = idOf(part);
   let version = 0;
   try {
