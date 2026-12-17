@@ -64,7 +64,8 @@ pub(crate) fn parse_cpuinfo(text: &str) -> (Option<String>, Vec<String>) {
 
 /// The processor's features as this program sees them, where `/proc/cpuinfo` does not exist.
 fn runtime_features() -> Vec<String> {
-    #[allow(unused_mut)]
+    // Which branch runs depends on the target, so clippy's vec! suggestion does not apply.
+    #[allow(unused_mut, clippy::vec_init_then_push)]
     let mut out: Vec<String> = Vec::new();
     #[cfg(target_arch = "x86_64")]
     {

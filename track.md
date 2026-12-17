@@ -16,8 +16,12 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R5.1** | `scripts/pt-pt-test/` | Fica `[~]` até o dono correr o teste cego de PT-PT (C4). |
-| ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
+| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1, R6.2, R6.3, R6.7, R6.9 e R6.10. A decorrer R6.4 e R6.8. Faltam R6.5 e R6.6, e os pacotes novos R6.11 (registo auditável), R6.12 (lista de domínios, C8) e R6.13 (snapshots, C10). |
+| ⏳ | **R7.0 `tts-default-replace`** | — | Urgente: o `tts-1` acaba a 6/1/2027 (A2). |
+| ⏳ | **C4 e R5.1** | `feat/ptpt-default-model` | O dono delegou a escolha. Faz-se por avaliação automática às cegas. |
+| ⏳ | **Avisos da GPL-3.0** | `feat/gpl-attribution-notice` | Ficheiro NOTICE e avisos legais no "Acerca de". O dono delegou a questão da atribuição. |
+| ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. R8.12 está a ser verificado. |
+| ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. Em 17/12 houve corridas presas e uma falha de clippy só no macOS, ambas corrigidas neste PR. |
 
 ## A seguir
 
@@ -125,6 +129,17 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-17 | R6.1 Ligação Podman / Docker | PR #110 |
 | 2026-12-17 | R5.4 tabela hardware → modelos | PR #111 |
 | 2026-12-17 | **R5 completa** (R5.1 à espera do C4); arquivo OpenSpec das 14 mudanças (63 specs válidas) | este PR |
+
+| 2026-12-17 | R6.7 assistente para criar agentes | PR #113 |
+| 2026-12-17 | R8.25 competências como artefactos | PR #114 |
+| 2026-12-17 | R6.2 imagem da máquina | PR #115 |
+| 2026-12-17 | R8.3 as Functions passam a hooks | PR #116 |
+| 2026-12-17 | R6.10 ponte MCP Apps | PR #117 |
+| 2026-12-17 | R6.9 bash das tarefas num contentor | PR #118 |
+| 2026-12-17 | R6.3 ciclo de vida das máquinas | PR #119 |
+| 2026-12-17 | R8.7 o candle passa a funcionalidade opcional | PR #120 |
+| 2026-12-17 | R8.11 botões de email | PR #121 |
+| 2026-12-17 | Auditoria de alinhamento: estado posto em dia, decisões registadas em DECISOES e 6 pacotes novos; correção do clippy no macOS | este PR |
 
 ## Bloqueado ou à espera
 
