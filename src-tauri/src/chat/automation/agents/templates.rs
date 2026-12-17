@@ -32,6 +32,7 @@ pub(in crate::chat) fn templates() -> Vec<Agent> {
         title: String::new(),
         can_manage_agents: false,
         reports_to: None,
+        machine: None,
         created_at: Utc::now(),
     };
     vec![

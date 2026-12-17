@@ -89,6 +89,11 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub reports_to: Option<String>,
+    /// Its machine (R6.3): set when the agent has one. Written only by the machine commands
+    /// (`agents::machine`); saving the agent keeps whatever is stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub machine: Option<crate::chat::machines::MachineConfig>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -126,7 +131,9 @@ pub fn find(config_dir: &Path, id: &str) -> Option<Agent> {
     load(config_dir).into_iter().find(|a| a.id == id)
 }
 
-pub(crate) fn save(config_dir: &Path, agent: Agent) -> Result<Vec<Agent>, ChatError> {
+/// Saves the agent. Its `machine` stays as stored: the editor does not know it, and only the
+/// machine commands may say an agent has one (a new agent has none).
+pub(crate) fn save(config_dir: &Path, mut agent: Agent) -> Result<Vec<Agent>, ChatError> {
     if !valid_id(&agent.id) {
         return Err(ChatError::Invalid("invalid agent id".into()));
     }
@@ -134,6 +141,10 @@ pub(crate) fn save(config_dir: &Path, agent: Agent) -> Result<Vec<Agent>, ChatEr
         return Err(ChatError::Invalid("An agent needs a name.".into()));
     }
     let mut agents = load(config_dir);
+    agent.machine = agents
+        .iter()
+        .find(|a| a.id == agent.id)
+        .and_then(|a| a.machine.clone());
     match agents.iter_mut().find(|a| a.id == agent.id) {
         Some(existing) => {
             crate::chat::versions::keep(config_dir, "agents", &agent.id, &*existing, &agent)?;
@@ -213,6 +224,7 @@ pub(in crate::chat) fn mode_for(
 mod budget;
 mod bundles;
 mod drafting;
+pub(crate) mod machine;
 mod needs;
 mod notebook;
 mod team;
@@ -487,6 +499,7 @@ mod tests {
             title: String::new(),
             can_manage_agents: false,
             reports_to: None,
+            machine: None,
             created_at: Utc::now(),
         };
         save(from.path(), agent).unwrap();
