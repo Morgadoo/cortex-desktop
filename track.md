@@ -191,7 +191,7 @@ Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 
 1. Fundo eu cada PR no `master`. **Desde 16/12, por ordem do dono, sem esperar pelo CI** ("temos de acelerar"): basta passarem as verificações locais; o CI do `master` é a rede de segurança.
 2. Quando um passo depende do dono (testes com pessoas, voz com microfone, parecer jurídico), avanço com a recomendação de `DECISOES.md` e anoto aqui. Exceção: R11 (servidor do Hub) não avança sem a equipa-piloto.
-3. Gateway `ai.novo3d.pt`: **só Sonnet, Haiku ou modelos mais baratos** (nunca Opus nem Fable). Tem também um modelo local, Qwen 3.8, mais lento, que se pode usar. Uso moderado: sem testes de carga.
+3. Gateway do dono: **só Sonnet, Haiku ou modelos mais baratos** (nunca Opus nem Fable). Tem também um modelo local, Qwen 3.8, mais lento, que se pode usar. Uso moderado: sem testes de carga.
 4. Descargas de modelos só em pastas temporárias ou de cache do projeto, com o espaço registado aqui.
 5. Não publico versões da app, não reescrevo histórico do git, não apago dados do dono.
 
