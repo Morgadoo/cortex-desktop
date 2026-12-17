@@ -13,8 +13,10 @@ set -eu
 screen="${CORTEX_SCREEN:-1280x800}"
 export DISPLAY=:1
 
-# Process 1 ignores SIGTERM unless it says otherwise: stop everything this script started.
-trap 'kill 0' TERM INT
+# Process 1 ignores SIGTERM unless it says otherwise: stop everything this script started, then
+# end with 0 (a clean stop). `kill 0` signals this script too, so the trap first ignores the
+# signal; otherwise it would run itself again until the shell crashed (exit code 139).
+trap 'trap "" TERM INT; kill 0; wait; exit 0' TERM INT
 
 Xvnc :1 -geometry "$screen" -depth 24 -desktop cortex \
     -localhost -rfbport 5900 -SecurityTypes None -AlwaysShared &
