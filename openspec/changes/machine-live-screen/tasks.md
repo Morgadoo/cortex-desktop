@@ -25,4 +25,4 @@
 ## 5. Review and checks
 
 - [x] 5.1 Security review of the diff; fix findings; record them in design.md
-- [ ] 5.2 CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, `bash scripts/openspec.sh validate machine-live-screen --strict`
+- [x] 5.2 CONTRIBUTING.md "Before you push", `LC_ALL=C bash scripts/generate-types.sh --check`, `bash scripts/openspec.sh validate machine-live-screen --strict`

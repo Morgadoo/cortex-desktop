@@ -217,8 +217,10 @@ fn message(b: &[u8]) -> Result<Step, RfbError> {
                 return Ok(Step::Wait);
             }
             let kept: Vec<[u8; 4]> = b[4..len]
-                .chunks_exact(4)
-                .map(|c| [c[0], c[1], c[2], c[3]])
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .copied()
                 .filter(|c| !INPUT_ENCODINGS.contains(&i32::from_be_bytes(*c)))
                 .collect();
             let count = u16::try_from(kept.len()).unwrap_or(u16::MAX);

@@ -239,6 +239,8 @@ async fn serve(s: Serve) {
 
 /// The WebSocket handshake, refused with 403 unless [`rfb::check_request`] passes.
 async fn handshake(tcp: TcpStream, path: &str, token: &str) -> Option<WebSocketStream<TcpStream>> {
+    // The callback's type is tungstenite's, and its error is the HTTP answer itself.
+    #[allow(clippy::result_large_err)]
     let check = |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
         let target = request.uri().path_and_query().map_or("", |p| p.as_str());
         let origin = request
