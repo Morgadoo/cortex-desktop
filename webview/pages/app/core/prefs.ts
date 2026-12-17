@@ -128,3 +128,9 @@ export const agentScreenOpensByItself = flag('cortex.agentScreenOpensByItself', 
  * sidebar and Ctrl+K show the Code pillar when it is on (`core/pillars.ts → codeVisible`).
  */
 export const programmer = flag('cortex.programmer', false);
+
+/**
+ * Whether the Activity list approves simple steps from its row (R6.18); off, every approval row
+ * opens its card. Irreversible steps always open their card.
+ */
+export const approveFromActivity = flag('cortex.approveFromActivity', true);

@@ -656,6 +656,17 @@ const SETTINGS: &[SettingDef] = &[
         "agent wizard new agent connections detect local model decisor private",
         Switch { default: true },
     ),
+    // The Activity list (R6.18) approves simple steps from its row; off, every approval opens
+    // its card. The owner's rule: two valid behaviours, the recommended default and a setting.
+    // Kept in the window's preferences (`cortex.approveFromActivity`).
+    setting(
+        "approve-from-activity",
+        Some(Agents),
+        Advanced,
+        "Approve simple steps from the Activity list",
+        "activity needs you approve approval inline list agents runs",
+        Switch { default: true },
+    ),
     setting(
         "vault",
         Some(Agents),

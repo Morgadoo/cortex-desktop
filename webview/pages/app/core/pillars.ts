@@ -76,7 +76,7 @@ export interface ChatPlace {
 }
 
 /** Pages that belong to a pillar; the others (Library's, Connections) keep the pillar in use. */
-const PAGE_PILLAR: Partial<Record<Page, Pillar>> = { agents: 'agents', scheduled: 'agents', projects: 'projects', chats: 'chat' };
+const PAGE_PILLAR: Partial<Record<Page, Pillar>> = { agents: 'agents', scheduled: 'agents', activity: 'agents', projects: 'projects', chats: 'chat' };
 
 /**
  * The pillar a view belongs to, or `null` for a view outside the pillars (it keeps the one in

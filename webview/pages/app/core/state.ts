@@ -7,10 +7,11 @@ import type { ConnectionGroup } from './connections';
 import type { LibraryTab } from './library';
 import type { ProjectTab } from './project-page';
 import { pillarOf, type Pillar } from './pillars';
-import type { CodeTask, Repo, TaskActivity } from './generated/ipc';
+import type { CodeTask, Repo, Task, TaskActivity } from './generated/ipc';
 
 // Knowledge outside a project is one page, the Library, at a tab (`core/library.ts`).
-export type Page = 'connections' | 'scheduled' | 'agents' | 'library' | 'chats' | 'projects';
+// `activity`: what needs the person, works and is done (`pages/activity.ts`, R6.18).
+export type Page = 'connections' | 'scheduled' | 'activity' | 'agents' | 'library' | 'chats' | 'projects';
 
 export type View =
   // `code`: the Code pillar's new session (a folder to work in), not a plain new chat.
@@ -118,6 +119,8 @@ export const state = {
   taskStatus: new Map<string, TaskActivity>(),
   /** When this window last received each code task's status, by task id: the board's last activity. */
   taskSeen: new Map<string, number>(),
+  /** The scheduled tasks, for the Activity list and its badge (`pages/activity.ts → watchActivity`). */
+  scheduledTasks: [] as Task[],
   history: [] as View[],
   future: [] as View[],
 };

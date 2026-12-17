@@ -25,13 +25,20 @@ import { openLibrary } from '../core/library';
 import { openConnections } from '../core/connections';
 import { openSearch } from './search';
 import { conversationLink, sectionHeading } from './nav';
+import { needsYouNow } from '../pages/activity';
+import { plural } from '../core/plural';
 
 // ---------------------------------------------------------------------------------------------
 // Sidebar
 
-/** `nav` names the entry, so the focus finds it again after the sidebar is redrawn. */
-function navItem(ic: string, label: string, active: boolean, onClick: () => void, nav?: string): HTMLElement {
-  return h('button', { class: `nav-link${active ? ' active' : ''}`, 'aria-current': active ? 'page' : undefined, 'data-nav': nav, on: { click: onClick } }, icon(ic, 18), h('span', { class: 'nav-label' }, label));
+/** `nav` names the entry, so the focus finds it again after the sidebar is redrawn; `count`, when above 0, is its badge. */
+function navItem(ic: string, label: string, active: boolean, onClick: () => void, nav?: string, count = 0): HTMLElement {
+  return h('button', { class: `nav-link${active ? ' active' : ''}`, 'aria-current': active ? 'page' : undefined, 'data-nav': nav, on: { click: onClick } }, icon(ic, 18), h('span', { class: 'nav-label' }, label), needsYouBadge(count));
+}
+
+/** The number of things that need the person (the Activity list's first group, R6.18). */
+function needsYouBadge(count: number): HTMLElement | null {
+  return count > 0 ? h('span', { class: 'nav-badge', title: plural(count, { one: '{0} thing needs you', other: '{0} things need you' }) }, String(count)) : null;
 }
 
 const PILLAR_ENTRY: Record<Pillar, { icon: string; label: string }> = {
@@ -136,6 +143,8 @@ function draw() {
   );
 
   const entries = navEntries(navConditions(), state.pillar);
+  // Seen from any pillar: the Agents entry carries the Activity list's count (R6.18).
+  const needs = needsYouNow();
   // A pillar is the current place unless a page outside the pillars (Library's, Connections) is shown.
   const outside = isLibraryPage(v) || isPage('connections');
   const pillarActive = (p: Pillar) => !outside && state.pillar === p;
@@ -145,25 +154,31 @@ function draw() {
 
   if (state.sidebarCollapsed) {
     const iconEntry = (ic: string, label: string, active: boolean, run: () => void, key: string) =>
-      h('button', { class: `icon-btn${active ? ' active' : ''}`, title: label, 'aria-label': label, 'aria-current': active ? 'page' : undefined, 'data-nav': key, on: { click: run } }, icon(ic, 18));
+      h(
+        'button',
+        { class: `icon-btn${active ? ' active' : ''}`, title: label, 'aria-label': label, 'aria-current': active ? 'page' : undefined, 'data-nav': key, on: { click: run } },
+        icon(ic, 18),
+        key === 'agents' ? needsYouBadge(needs) : null
+      );
     nav.append(iconEntry('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => iconEntry(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p)));
     hubs.append(...entries.bottom.map((b) => iconEntry(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b)));
     clear(sidebar, top, nav, h('span', { class: 'spacer' }), hubs);
     return;
   }
 
-  nav.append(navItem('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => navItem(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p)));
+  nav.append(navItem('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => navItem(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p, p === 'agents' ? needs : 0)));
   hubs.append(...entries.bottom.map((b) => navItem(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b)));
 
-  const list = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderCodeList() : state.pillar === 'agents' ? renderAgents(isPage('scheduled')) : renderConversations();
+  const list = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderCodeList() : state.pillar === 'agents' ? renderAgents(isPage('scheduled'), isPage('activity'), needs) : renderConversations();
   const scroll = h('div', { class: 'sidebar-scroll' }, list);
   clear(sidebar, top, nav, scroll, hubs, renderFooter());
 }
 
-/** The Agents pillar's list: the agents in their organisation, each with its latest runs, and Scheduled. */
-function renderAgents(scheduledActive: boolean): HTMLElement {
+/** The Agents pillar's list: Activity with its count, Scheduled, and the agents in their organisation, each with its latest runs. */
+function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: number): HTMLElement {
   const add = h('button', { class: 'icon-btn tiny', title: 'New agent', on: { click: () => void newAgent() } }, icon('plus', 15));
   const section = h('div', { class: 'sidebar-section' }, sectionHeading('Agents', add));
+  section.append(navItem('checklist', 'Activity', activityActive, () => navigate({ kind: 'page', page: 'activity' }), undefined, needs));
   section.append(navItem('clock', 'Scheduled', scheduledActive, () => navigate({ kind: 'page', page: 'scheduled' })));
   if (!state.agents.length) section.append(h('p', { class: 'sidebar-empty' }, 'No agents yet'));
   for (const agent of orgOrder(state.agents)) {
