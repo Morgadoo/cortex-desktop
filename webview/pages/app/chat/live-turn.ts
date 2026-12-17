@@ -15,7 +15,7 @@ import { fadeInFresh, renderGroup, renderStandalone, seconds, segmentParts } fro
 import { diffBlocks, extendBlocks, partKey } from './stream-blocks';
 import { invoke, reported, shown } from '../core/call';
 import { profileReference } from '../core/profiles';
-import { PRIVATE_CHAT } from './route-reason';
+import { PRIVATE_CHAT, PRIVATE_CHAT_BODY } from './route-reason';
 
 /**
  * A streaming text part, one Markdown block after another. The blocks always end the element, so
@@ -232,7 +232,7 @@ function privateCard(conversationId: string): HTMLElement {
     'div',
     { class: 'error-card notice' },
     icon('shield', 16),
-    h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), h('div', {}, PRIVATE_CHAT)),
+    h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), h('div', {}, PRIVATE_CHAT_BODY)),
     h('div', { class: 'error-actions' }, local, off)
   );
 }

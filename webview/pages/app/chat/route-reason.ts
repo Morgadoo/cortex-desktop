@@ -43,6 +43,9 @@ export const STAY_HERE_ERRORS = [
  */
 export const PRIVATE_CHAT = 'Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.';
 
+/** The card's text under its "Not sent" title: the same sentence without repeating the title. */
+export const PRIVATE_CHAT_BODY = 'Private is on and this model is not on this computer. Use the local model, or turn off Private.';
+
 /**
  * What the backend says when an image read outside a turn (a library's OCR, a recording turned
  * into a skill) has to stay on this computer and no model here reads images

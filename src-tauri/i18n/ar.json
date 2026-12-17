@@ -3762,5 +3762,6 @@
  "Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.": "لم يُرسل: الوضع الخاص يبقي هذا على هذا الحاسوب، ولا يوجد هنا نموذج للقيام به. نزّل واحدًا من الإعدادات ← النموذج، أو أوقف الوضع الخاص.",
  "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.": "لم تُرسل: الوضع الخاص مفعّل وهذا النموذج ليس على هذا الحاسوب. استخدم النموذج المحلي، أو أوقف الوضع الخاص.",
  "Use the local model": "استخدام النموذج المحلي",
- "Turn off Private": "إيقاف الوضع الخاص"
+ "Turn off Private": "إيقاف الوضع الخاص",
+ "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "الوضع الخاص مفعّل وهذا النموذج ليس على هذا الحاسوب. استخدم النموذج المحلي، أو أوقف الوضع الخاص."
 }

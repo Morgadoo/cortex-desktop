@@ -3762,5 +3762,6 @@
  "Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.": "No enviado: Privado mantiene esto en este ordenador, y aquí no hay ningún modelo que lo haga. Descarga uno en Configuración → Modelo, o desactiva Privado.",
  "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.": "No enviado: Privado está activado y este modelo no está en este ordenador. Usa el modelo local, o desactiva Privado.",
  "Use the local model": "Usar el modelo local",
- "Turn off Private": "Desactivar Privado"
+ "Turn off Private": "Desactivar Privado",
+ "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "Privado está activado y este modelo no está en este ordenador. Usa el modelo local, o desactiva Privado."
 }

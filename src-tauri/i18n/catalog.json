@@ -2437,6 +2437,7 @@
  "Private (on this computer)",
  "Private and offline, with a model you download.",
  "Private ICS link (https:// or webcal://) or a file",
+ "Private is on and this model is not on this computer. Use the local model, or turn off Private.",
  "Private keeps it on this computer",
  "Processor",
  "Processor: {0}",
