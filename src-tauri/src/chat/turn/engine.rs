@@ -319,7 +319,7 @@ async fn traced_turn(
     let id = request.conversation_id.as_str();
     let (mut conversation, named) = prepare_conversation(host, request, &config_dir).await?;
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
-    routing::record_route(host.as_ref(), &config_dir, request, run, &conversation);
+    routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
 
     // Some "models" are not models: an ACP agent, or a coding agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
@@ -358,7 +358,7 @@ async fn traced_turn(
         .as_ref()
         .and_then(|a| a.fallback_model.clone())
         .or_else(|| providers::load(&config_dir).backup_model)
-        .filter(|f| f != &request.model);
+        .filter(|f| f != &request.model && crate::chat::connect::may_take_over(&config_dir, f));
     // Preparing the turn is synchronous, so counting this thread's reads around it is exact. The
     // line is how a slow first token is told apart from a slow model (docs/performance.md).
     let started = std::time::Instant::now();
@@ -806,6 +806,8 @@ mod classification_tests;
 mod decision_tests;
 #[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod privado_tests;
 #[cfg(test)]
 mod turn_state_tests;
 #[cfg(test)]

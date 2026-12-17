@@ -196,6 +196,14 @@ async fn run(model_arg: Option<String>, resume: Option<String>) -> i32 {
             return 1;
         }
     };
+    // With Privado on the chat uses a model here, or does not start (R5.8).
+    reference = match crate::chat::connect::for_run(&config_dir, &reference).await {
+        Ok(model) => model,
+        Err(e) => {
+            eprintln!("cortex: {e}");
+            return 1;
+        }
+    };
     if let Err(e) = crate::chat::engine::connect_model(&config_dir, &reference).await {
         eprintln!("cortex: {e}");
         return 1;

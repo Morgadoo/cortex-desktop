@@ -3756,5 +3756,12 @@
  "always allow approve grant revoke permission tool chat without asking": "immer erlauben freigeben erteilen widerrufen berechtigung werkzeug chat ohne nachfrage",
  "Index rebuilt": "Index neu aufgebaut",
  "Rebuilt": "Neu aufgebaut",
- "In the agent’s machine": "In der Maschine des Agenten"
+ "In the agent’s machine": "In der Maschine des Agenten",
+ "Not read: Private keeps images on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model, or turn off Private.": "Nicht gelesen: Privat hält Bilder auf diesem Computer, und hier gibt es kein Modell, das Bilder liest. Lade das Modell Ausgewogen unter Einstellungen → Modell herunter oder schalte Privat aus.",
+ "Not read: this image is confidential and stays on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model.": "Nicht gelesen: Dieses Bild ist vertraulich und bleibt auf diesem Computer, und hier gibt es kein Modell, das Bilder liest. Lade das Modell Ausgewogen unter Einstellungen → Modell herunter.",
+ "Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.": "Nicht gesendet: Privat hält dies auf diesem Computer, und hier gibt es kein Modell, das es erledigen kann. Lade eines unter Einstellungen → Modell herunter oder schalte Privat aus.",
+ "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.": "Nicht gesendet: Privat ist an und dieses Modell ist nicht auf diesem Computer. Nutze das lokale Modell oder schalte Privat aus.",
+ "Use the local model": "Lokales Modell nutzen",
+ "Turn off Private": "Privat ausschalten",
+ "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "Privat ist an und dieses Modell ist nicht auf diesem Computer. Nutze das lokale Modell oder schalte Privat aus."
 }

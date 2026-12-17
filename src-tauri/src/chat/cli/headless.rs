@@ -282,6 +282,10 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
             }
         },
     };
+    let reference = match crate::chat::connect::for_run(&config_dir, &reference).await {
+        Ok(model) => model, // with Privado on, a model here (R5.8)
+        Err(e) => return end(export, Ending::UsageError, e.to_string()),
+    };
     export.model = reference.clone();
     // A model that cannot be reached at all is a settings problem, not a failed run.
     if let Err(e) = crate::chat::engine::connect_model(&config_dir, &reference).await {

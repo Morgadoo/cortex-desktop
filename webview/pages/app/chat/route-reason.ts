@@ -37,6 +37,29 @@ export const STAY_HERE_ERRORS = [
 ];
 
 /**
+ * What the backend says when, with Privado on, the person sends a message to a model picked by
+ * name that is not on this computer (`connect::PRIVATE_CHAT`). The error card offers the local
+ * model or turning Privado off; there is no way to send it anyway.
+ */
+export const PRIVATE_CHAT = 'Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.';
+
+/** The card's text under its "Not sent" title: the same sentence without repeating the title. */
+export const PRIVATE_CHAT_BODY = 'Private is on and this model is not on this computer. Use the local model, or turn off Private.';
+
+/**
+ * What the backend says when an image read outside a turn (a library's OCR, a recording turned
+ * into a skill) has to stay on this computer and no model here reads images
+ * (`models/image_reader.rs`). Listed so the error is translated.
+ */
+export const IMAGE_STAYS_ERRORS = [
+  'Not read: Private keeps images on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model, or turn off Private.',
+  'Not read: this image is confidential and stays on this computer, and there is no model here that reads images. Download the Balanced model under Settings → Model.',
+  // An errand the person asked for (a draft, a rewrite, a preview) with Privado on and no model
+  // here (`connect::PRIVATE_ERRAND`); background errands skip quietly instead.
+  'Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.',
+];
+
+/**
  * The notice before a reply when a cloud model answered without the confidential artifacts the
  * turn would have read (R5.10, `artifact_gate::left_out`): one sentence for one artifact, one for
  * several (`{0}` is the quoted titles, joined). Listed so the notice is translated by its pattern.

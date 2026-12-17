@@ -3,6 +3,31 @@
 
 use super::*;
 
+/// The model the task runs on, with Privado on the one here nearest to Equilibrado (R5.8);
+/// `None` when there is none, with the task recorded as failed and the person told why.
+async fn run_model(
+    app: &AppHandle,
+    config_dir: &std::path::Path,
+    task: &tasks::Task,
+    model: Option<String>,
+) -> Option<String> {
+    let found = match model {
+        Some(model) => crate::chat::connect::for_run(config_dir, &model).await,
+        None => Err(ChatError::Invalid("no model to run on".into())),
+    };
+    match found {
+        Ok(model) => Some(model),
+        Err(e) => {
+            warn!("scheduled task {} not run: {e}", task.title);
+            tasks::record(config_dir, &task.id, "", tasks::TaskStatus::Failed);
+            if crate::chat::connect::skipped(&e) {
+                notify(app, &task.title, &e.to_string());
+            }
+            None
+        }
+    }
+}
+
 /// Runs a scheduled task: a new unread conversation with the task's prompt, under its agent;
 /// `trigger` says what started it. Its start and end are recorded in the activity log (R6.11),
 /// the end with the id of the run its report carries (R6.8).
@@ -26,9 +51,7 @@ pub(in crate::chat) async fn run_task(
         .clone()
         .or_else(|| agent.as_ref().and_then(|a| a.model.clone()))
         .or(providers_file.default_model.clone());
-    let Some(model) = model else {
-        warn!("scheduled task {} has no model to run on", task.title);
-        tasks::record(&config_dir, &task.id, "", tasks::TaskStatus::Failed);
+    let Some(model) = run_model(&app, &config_dir, &task, model).await else {
         logged("", crate::chat::audit::Outcome::Failed, None);
         return;
     };

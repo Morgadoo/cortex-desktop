@@ -7,6 +7,7 @@ import { characterCount } from '../core/format';
 import { modalHeader } from '../ui/ui';
 import { choice, json } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
+import { translate } from '../core/i18n';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
 
@@ -212,7 +213,7 @@ export class LibrariesPage {
       try {
         const result = await reported(api.add(lib.id));
         if (result) {
-          if (result.errors.length) toast(result.errors.join(' '), 'error');
+          if (result.errors.length) toast(result.errors.map((e) => translate(e) ?? e).join(' '), 'error');
           else toast('Documents added.');
         }
       } catch {

@@ -276,7 +276,9 @@ pub(in crate::chat::multimedia) fn parse_draft(reply: &str) -> Result<Draft, Cha
     Ok(d)
 }
 
-/// Asks `model` (one that reads images) to turn the recording into a skill.
+/// Asks `model` (one that reads images) to turn the recording into a skill. The screenshots are
+/// the person's screen: with Privado on, or when new content is confidential, only a model on this
+/// computer that reads images sees them (`image_reader`).
 pub(in crate::chat) async fn draft(
     config_dir: &std::path::Path,
     model: &str,
@@ -288,6 +290,9 @@ pub(in crate::chat) async fn draft(
             "Nothing was recorded. Record the task again and change something on screen.".into(),
         ));
     }
+    let (model, gate) =
+        crate::chat::image_reader::for_image(config_dir, Some(model.to_string()), "Recording")
+            .await?;
     let chosen = pick(frames, SENT_FRAMES);
     let mut content = vec![UserContent::text(format!(
         "The user recorded themselves doing a task on their computer so that you can learn it. Below are {} \
@@ -327,7 +332,8 @@ pub(in crate::chat) async fn draft(
         }
     }
     let request = CompletionRequest::new(Message::User { content }).max_tokens(6_000u64);
-    let reply = crate::chat::connect::ask_text(config_dir, model, request, 240).await?;
+    let reply =
+        crate::chat::connect::ask_text_gated(config_dir, &model, request, 240, Some(&gate)).await?;
     parse_draft(&reply)
 }
 

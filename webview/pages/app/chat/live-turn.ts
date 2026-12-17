@@ -14,6 +14,8 @@ import { toolLabel } from './tool-labels';
 import { fadeInFresh, renderGroup, renderStandalone, seconds, segmentParts } from './transcript';
 import { diffBlocks, extendBlocks, partKey } from './stream-blocks';
 import { invoke, reported, shown } from '../core/call';
+import { profileReference } from '../core/profiles';
+import { PRIVATE_CHAT, PRIVATE_CHAT_BODY } from './route-reason';
 
 /**
  * A streaming text part, one Markdown block after another. The blocks always end the element, so
@@ -189,6 +191,7 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
     ];
   }
   if (!live.error) return [];
+  if (live.error === PRIVATE_CHAT) return [privateCard(conversationId)];
   const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), 'Continue');
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
@@ -203,6 +206,29 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
       h('div', { class: 'error-actions' }, copyErrorButton(live.error, conversationId), resume)
     ),
   ];
+}
+
+/**
+ * Privado refused a model picked by name that is not on this computer (R5.8,
+ * `connect::PRIVATE_CHAT`). Nothing was sent. The two ways on: the local model (Equilibrado,
+ * which Privado keeps here) or turning Privado off; then the message is sent again.
+ */
+function privateCard(conversationId: string): HTMLElement {
+  const again = () => void reported(api.send({ conversationId, text: '', model: state.model ?? profileReference('balanced'), speed: state.speed, approval: state.approval, resume: true })).catch(shown);
+  const local = h('button', { class: 'btn btn-primary btn-sm' }, icon('shield', 14), 'Use the local model');
+  local.addEventListener('click', () => {
+    state.model = profileReference('balanced');
+    state.speed = 'fast';
+    void api.setDefaultModel(state.model);
+    again();
+  });
+  const off = h('button', { class: 'btn btn-secondary btn-sm' }, 'Turn off Private');
+  off.addEventListener('click', async () => {
+    const view = await reported(api.modelProfiles());
+    await reported(api.setModelProfiles({ ...view.settings, private: false }));
+    again();
+  });
+  return h('div', { class: 'error-card notice' }, icon('shield', 16), h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), h('div', {}, PRIVATE_CHAT_BODY)), h('div', { class: 'error-actions' }, local, off));
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */

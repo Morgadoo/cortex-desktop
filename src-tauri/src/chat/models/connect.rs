@@ -70,6 +70,105 @@ pub(crate) async fn concrete(
     crate::chat::profiles::resolve_reference(config_dir, &routed).await
 }
 
+/// Said when Privado keeps an errand on this computer and there is no model here to do it. The
+/// window lists it so it is translated (`chat/route-reason.ts`).
+pub(crate) const PRIVATE_ERRAND: &str = "Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.";
+
+/// The model an errand outside a turn runs on (R5.8): the one `reference` stands for, except
+/// that with Privado on a model elsewhere gives way to the model here nearest to Rápido, and with
+/// none the errand is not sent ([`PRIVATE_ERRAND`]). A background errand skips quietly on that
+/// error ([`skipped`]); one the person asked for shows it.
+pub(crate) async fn errand(
+    config_dir: &std::path::Path,
+    reference: &str,
+) -> Result<String, ChatError> {
+    let concrete = concrete(config_dir, reference).await;
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    errand_on(&rungs, concrete).await
+}
+
+/// The model a run nobody watches turns on: a scheduled task, a Telegram message, the command
+/// line, another agent's message. As [`errand`], nearest to Equilibrado (the everyday profile):
+/// with Privado on and no model here, the run stops with [`PRIVATE_ERRAND`].
+pub(crate) async fn for_run(
+    config_dir: &std::path::Path,
+    reference: &str,
+) -> Result<String, ChatError> {
+    let concrete = concrete(config_dir, reference).await;
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    stay_local(&rungs, concrete, crate::chat::profiles::Profile::Balanced).await
+}
+
+/// Said when, with Privado on, the person sends a message to a model they picked by name that is
+/// not on this computer. The window offers "Use the local model" and "Turn off Private" with it
+/// (`chat/live-turn.ts`); there is no setting to send it anyway.
+pub(crate) const PRIVATE_CHAT: &str = "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.";
+
+/// A turn on `reference` refused with [`PRIVATE_CHAT`] when [`refuses_turn`] says so (R5.8).
+pub(crate) async fn refuse_turn(
+    config_dir: &std::path::Path,
+    reference: &str,
+) -> Result<(), ChatError> {
+    if refuses_turn(config_dir, reference).await {
+        return Err(ChatError::Invalid(PRIVATE_CHAT.into()));
+    }
+    Ok(())
+}
+
+/// Whether the backup model `backup` may take over a turn: with Privado on, only one here.
+pub(crate) fn may_take_over(config_dir: &std::path::Path, backup: &str) -> bool {
+    !providers::load(config_dir).profiles.private || crate::chat::profiles::runs_here(backup)
+}
+
+/// Whether a turn on `reference` must be refused before anything is sent: Privado is on and
+/// the model it stands for runs elsewhere (a cloud model or a coding agent program picked by
+/// name). A profile with no model here is left to its own error.
+async fn refuses_turn(config_dir: &std::path::Path, reference: &str) -> bool {
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    refuses_on(&rungs, concrete(config_dir, reference).await)
+}
+
+/// [`refuses_turn`] over the given rungs.
+pub(crate) fn refuses_on(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    concrete: Result<String, ChatError>,
+) -> bool {
+    rungs.private() && concrete.is_ok_and(|m| !rungs.runs_here(&m))
+}
+
+/// [`errand`] over the given rungs (the app's, or a test's). A reference that does not resolve
+/// with Privado on (a profile with no model here) is refused the same way.
+pub(crate) async fn errand_on(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    concrete: Result<String, ChatError>,
+) -> Result<String, ChatError> {
+    stay_local(rungs, concrete, crate::chat::profiles::Profile::Fast).await
+}
+
+/// `concrete` without Privado; with it, `concrete` when it runs here, else the model here nearest
+/// to `profile`, else [`PRIVATE_ERRAND`].
+async fn stay_local(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    concrete: Result<String, ChatError>,
+    profile: crate::chat::profiles::Profile,
+) -> Result<String, ChatError> {
+    if !rungs.private() {
+        return concrete;
+    }
+    if let Some(model) = concrete.ok().filter(|m| rungs.runs_here(m)) {
+        return Ok(model);
+    }
+    crate::chat::decisor::routing::stay_here(rungs, profile)
+        .await
+        .map(|(_, model)| model)
+        .ok_or_else(|| ChatError::Invalid(PRIVATE_ERRAND.into()))
+}
+
+/// Whether `error` is Privado holding an errand back: a background errand then does nothing.
+pub(crate) fn skipped(error: &ChatError) -> bool {
+    error.to_string() == PRIVATE_ERRAND
+}
+
 /// One request for a text, for the app's own errands (titles, follow-ups, translations,
 /// rewrites): when the model fails or does not answer in time, the backup model set under
 /// Providers is tried once, as chats do. The error is the first model's, in plain words.
@@ -91,6 +190,9 @@ pub(crate) async fn ask_text_gated(
     secs: u64,
     gate: Option<&crate::chat::artifact_gate::Gate>,
 ) -> Result<String, ChatError> {
+    // With Privado on, an errand runs here or not at all (R5.8).
+    let model = errand(config_dir, reference).await?;
+    let reference = model.as_str();
     let attempt = |reference: String, request: CompletionRequest| async move {
         let model = connect_model(config_dir, &reference).await?;
         let sent_to = concrete(config_dir, &reference).await?;
@@ -131,9 +233,13 @@ pub(crate) async fn ask_text_gated(
         }
         Err(e) => e,
     };
-    match providers::load(config_dir)
+    let file = providers::load(config_dir);
+    // With Privado on, a backup model in the cloud never takes over (R5.8).
+    let private = file.profiles.private;
+    match file
         .backup_model
         .filter(|b| b != reference)
+        .filter(|b| !private || crate::chat::profiles::runs_here(b))
         .filter(|b| gate.is_none_or(|g| g.fallback_allowed(b)))
     {
         Some(backup) => {
@@ -180,3 +286,6 @@ mod tests {
         assert!(!transient("The model gave no text back."));
     }
 }
+
+#[cfg(test)]
+mod errand_tests;

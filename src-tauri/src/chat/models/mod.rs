@@ -9,6 +9,7 @@ pub mod arena;
 pub mod artifact_gate;
 pub mod connect;
 pub mod decisor;
+pub mod image_reader;
 pub mod key_check;
 pub mod local_models;
 pub mod privacy;
