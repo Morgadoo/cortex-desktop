@@ -110,7 +110,7 @@ pub(super) async fn message_agent(
             workdir: None,
             folders: Vec::new(),
             connectors: None,
-            route_note: None,
+            route_notes: Vec::new(),
             route: None,
             tools_off: Vec::new(),
             max_steps: None,
@@ -190,11 +190,9 @@ pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) ->
     if let Some(agent) = agents::parse_route(&team, &reply) {
         info!("routed a new chat to {}", agent.name);
         request.agent_id = Some(agent.id.clone());
-        let note = format!("Cortex handed this chat to {}.", agent.name);
-        request.route_note = Some(match request.route_note.take() {
-            Some(before) => format!("{before} {note}"),
-            None => note,
-        });
+        request
+            .route_notes
+            .push(format!("Cortex handed this chat to {}.", agent.name));
     }
     request
 }
@@ -347,10 +345,21 @@ pub(super) fn needs(
 /// already holds such content stops instead. Pipes and external agents read no artifact.
 pub(super) async fn classification_route(
     host: &dyn Host,
+    request: TurnRequest,
+) -> Result<TurnRequest, ChatError> {
+    let dir = host.config_dir()?;
+    let rungs = crate::chat::decisor::routing::AppRungs::new(&dir);
+    classification_route_on(host, request, &rungs).await
+}
+
+/// [`classification_route`] over the given rungs: the models on this computer it may move to.
+pub(super) async fn classification_route_on(
+    host: &dyn Host,
     mut request: TurnRequest,
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
 ) -> Result<TurnRequest, ChatError> {
     use crate::chat::artifact_gate::{self, Reader};
-    use crate::chat::decisor::routing::{self, AppRungs, Mode};
+    use crate::chat::decisor::routing::{self, Mode};
     use crate::chat::decisor::Choice;
     if artifact_gate::reader_of(&request.model) == Reader::Here {
         return Ok(request);
@@ -385,7 +394,7 @@ pub(super) async fn classification_route(
         .as_ref()
         .and_then(|r| Mode::ALL.iter().find(|m| m.name() == r.profile))
         .map_or(crate::chat::profiles::Profile::Balanced, |m| m.profile());
-    if let Some((profile, model)) = routing::stay_here(&AppRungs::new(&dir), wanted).await {
+    if let Some((profile, model)) = routing::stay_here(rungs, wanted).await {
         info!("a confidential artifact keeps this turn on {model}");
         request.speed = request.speed.max(profile_speed(profile));
         let decision = request.route.take().and_then(|r| r.decision);

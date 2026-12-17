@@ -301,7 +301,7 @@ async fn the_turn_moves_here_or_says_what_it_left_out() {
     turn.model = CLOUD.into();
 
     // No model here: the turn stays on the cloud model, leaves the artifact out and says so once.
-    let left = classification_route(host.as_ref(), turn.clone())
+    let left = classification_route_on(host.as_ref(), turn.clone(), &Here(None))
         .await
         .unwrap();
     assert_eq!(left.model, CLOUD);
@@ -322,16 +322,10 @@ async fn the_turn_moves_here_or_says_what_it_left_out() {
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].starts_with("Left out:") && notes[0].contains("Salaries"));
 
-    // A model here (the Rápido pin): the turn moves to it.
-    providers::save(
-        &dir,
-        &providers::ProvidersFile {
-            router_fast: Some(HERE.into()),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    let moved = classification_route(host.as_ref(), turn).await.unwrap();
+    // A model here: the turn moves to it.
+    let moved = classification_route_on(host.as_ref(), turn, &Here(Some(HERE)))
+        .await
+        .unwrap();
     assert_eq!(moved.model, HERE);
     let route = moved.route.unwrap();
     assert_eq!(route.reason, crate::chat::store::RouteReason::Confidential);
@@ -350,10 +344,19 @@ async fn errands_outside_turns_ask_the_gate() {
         .unwrap();
     assert_eq!(model, CLOUD);
     classify(&host, &c.id, Classification::Confidential);
-    let err = artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()))
-        .await
-        .unwrap_err();
-    assert!(err.to_string().contains("Salaries"), "{err}");
+    // Whatever this machine has installed, the cloud model never gets it: the nearest model here
+    // or the sentence.
+    match artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone())).await {
+        Ok((model, _)) => assert!(model != CLOUD && crate::chat::profiles::runs_here(&model)),
+        Err(err) => assert!(err.to_string().contains("Salaries"), "{err}"),
+    }
+    // With the rungs given: none here, nothing; one here, that one.
+    let confidential = Classification::Confidential;
+    let fast = crate::chat::profiles::Profile::Fast;
+    let none = artifact_gate::model_on(&Here(None), Some(CLOUD.into()), confidential, fast).await;
+    assert_eq!(none, None);
+    let here = artifact_gate::model_on(&Here(Some(HERE)), Some(CLOUD.into()), confidential, fast);
+    assert_eq!(here.await.as_deref(), Some(HERE));
     let (model, _) = artifact_gate::for_errand(&dir, HERE, Some(c.id.clone()))
         .await
         .unwrap();
@@ -365,10 +368,8 @@ async fn errands_outside_turns_ask_the_gate() {
         notebook::find(&ArtifactStore::local(&dir), PROJECT).map(|e| e.classification),
         Some(Classification::Confidential)
     );
-    assert_eq!(
-        super::notebook::notebook_reader(&dir, PROJECT, CLOUD.into()).await,
-        None
-    );
+    let reader = super::notebook::notebook_reader(&dir, PROJECT, CLOUD.into()).await;
+    assert!(reader.is_none_or(|m| m != CLOUD && crate::chat::profiles::runs_here(&m)));
     assert_eq!(
         super::notebook::notebook_reader(&dir, PROJECT, HERE.into())
             .await
@@ -381,6 +382,48 @@ async fn errands_outside_turns_ask_the_gate() {
     chat.confidential = true;
     store::save_conversation(&dir, &chat).unwrap();
     assert_eq!(cards::refresh_card(host.as_ref(), "chat-2").await, None);
+}
+
+/// The models on this computer, as a test says: `None` for a machine with none. Nothing is
+/// looked up on the machine the test runs on.
+struct Here(Option<&'static str>);
+
+#[async_trait::async_trait]
+impl crate::chat::decisor::routing::Rungs for Here {
+    fn private(&self) -> bool {
+        false
+    }
+    async fn model(&self, _: crate::chat::profiles::Profile) -> Option<String> {
+        None
+    }
+    async fn local(&self, _: crate::chat::profiles::Profile) -> Option<String> {
+        self.0.map(String::from)
+    }
+}
+
+/// Every note before a reply is its own notice, so each is translated by its own pattern.
+#[tokio::test]
+async fn route_notes_are_separate_notices() {
+    let host = Arc::new(TestHost::new());
+    let mut turn = request("Hi", ApprovalMode::Auto);
+    host.model(
+        &turn.model,
+        MockCompletionModel::from_stream_turns(vec![says("ok")]).erase(),
+    );
+    turn.route_notes = vec![
+        "Sent from Team".into(),
+        "Cortex handed this chat to Ana.".into(),
+    ];
+    run(&host, &turn).await.unwrap();
+    let notes: Vec<String> = host
+        .events()
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatEvent::Notice { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes, ["Sent from Team", "Cortex handed this chat to Ana."]);
 }
 
 #[test]

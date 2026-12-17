@@ -515,7 +515,7 @@ async fn prepare_conversation(
     }
     conversation.updated_at = Utc::now();
     record_signal(&config_dir, request);
-    if let Some(note) = &request.route_note {
+    for note in &request.route_notes {
         conversation
             .notices
             .push((conversation.messages.len(), note.clone()));

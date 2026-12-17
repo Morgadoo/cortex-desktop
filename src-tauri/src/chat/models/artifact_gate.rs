@@ -165,11 +165,21 @@ pub(crate) async fn model_for(
     class: Classification,
     profile: crate::chat::profiles::Profile,
 ) -> Option<String> {
-    use crate::chat::decisor::routing::{stay_here, AppRungs};
+    let rungs = crate::chat::decisor::routing::AppRungs::new(config_dir);
+    model_on(&rungs, reference, class, profile).await
+}
+
+/// [`model_for`] over the given rungs (the app's, or a test's).
+pub(crate) async fn model_on(
+    rungs: &dyn crate::chat::decisor::routing::Rungs,
+    reference: Option<String>,
+    class: Classification,
+    profile: crate::chat::profiles::Profile,
+) -> Option<String> {
     if let Some(r) = reference.filter(|r| Gate::for_model(r).admits(class)) {
         return Some(r);
     }
-    stay_here(&AppRungs::new(config_dir), profile)
+    crate::chat::decisor::routing::stay_here(rungs, profile)
         .await
         .map(|(_, model)| model)
 }

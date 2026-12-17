@@ -30,7 +30,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         workdir: None,
         folders: Vec::new(),
         connectors: None,
-        route_note: None,
+        route_notes: Vec::new(),
         route: None,
         tools_off: Vec::new(),
         max_steps: None,

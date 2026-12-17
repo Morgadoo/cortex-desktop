@@ -3475,5 +3475,7 @@
  "Stays on this computer": "يبقى على هذا الحاسوب",
  "The person did not allow this app to use the model.": "لم يسمح الشخص لهذا التطبيق باستخدام النموذج.",
  "Unknown method: {0}": "طريقة غير معروفة: {0}",
- "What it sends can include the data in the app.": "قد يتضمن ما يرسله البيانات الموجودة في التطبيق."
+ "What it sends can include the data in the app.": "قد يتضمن ما يرسله البيانات الموجودة في التطبيق.",
+ "Sent from {0}": "أُرسلت من {0}",
+ "Cortex handed this chat to {0}.": "سلّم Cortex هذه المحادثة إلى {0}."
 }

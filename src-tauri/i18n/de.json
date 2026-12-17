@@ -3475,5 +3475,7 @@
  "Stays on this computer": "Bleibt auf diesem Computer",
  "The person did not allow this app to use the model.": "Die Person hat dieser App nicht erlaubt, das Modell zu verwenden.",
  "Unknown method: {0}": "Unbekannte Methode: {0}",
- "What it sends can include the data in the app.": "Was sie sendet, kann die Daten der App enthalten."
+ "What it sends can include the data in the app.": "Was sie sendet, kann die Daten der App enthalten.",
+ "Sent from {0}": "Gesendet von {0}",
+ "Cortex handed this chat to {0}.": "Cortex hat diesen Chat an {0} übergeben."
 }
