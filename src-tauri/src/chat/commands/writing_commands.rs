@@ -96,16 +96,17 @@ pub async fn chat_improve_text(
     Ok(out.to_string())
 }
 
-/// Every translation of interface text known for `code`.
+/// Every translation of interface text known for `code`. The app's window asks for its language's
+/// at startup ('' for English), so `code` is also kept as the language it is shown in, for what
+/// the backend writes with no window there (an agent run's report).
 #[tauri::command]
 pub fn chat_ui_translations(
     app: AppHandle,
     code: String,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
-    Ok(crate::chat::ui_language::translations(
-        &config_dir(&app)?,
-        &code,
-    ))
+    let config_dir = config_dir(&app)?;
+    crate::chat::ui_language::remember_shown(&config_dir, &code);
+    Ok(crate::chat::ui_language::translations(&config_dir, &code))
 }
 
 /// The translations for `code` of the few `strings` a small window shows (the quick-ask bar is not

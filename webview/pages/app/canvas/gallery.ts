@@ -46,7 +46,9 @@ import {
   typeOptions,
   kindDef,
   type OriginFilter,
+  agentChoices,
   originChoices,
+  takeWantedOrigin,
   shownCount,
   sourceLabel,
   timeLine,
@@ -63,7 +65,7 @@ import { fromTemplate, TEMPLATES, type TemplateId } from './templates';
 
 let describedBy = 0;
 
-/** A type's name in the interface language, for an option that also holds a count. */
+/** A name in the interface language, for an option that also holds a count or a group's label. */
 const typeName = (label: string) => translate(label) ?? label;
 
 /** Told when the row made an artifact here (a template, an imported file), to open it. */
@@ -165,10 +167,11 @@ export class GalleryPage {
   private kind: KindFilter = 'all';
   private query = '';
   private sort: GallerySort = 'newest';
-  private origin: OriginFilter = 'all';
+  /** Set by the agent page's Results (R6.8); every origin otherwise. */
+  private origin: OriginFilter = takeWantedOrigin() ?? 'all';
   private view: GalleryView = galleryView.get();
   private create = h('div', { class: 'gallery-create-slot' });
-  /** By repository or task; drawn only when some artifact came from a code task. */
+  /** By repository, task or agent; drawn only when some artifact came from a code task or an agent's run. */
   private originSelect = h('select', { class: 'input gallery-origin', 'aria-label': 'Origin', hidden: true });
   /** The type filter: only the types the user has, each with its count. */
   private typeSelect = h('select', { class: 'input gallery-kind', 'aria-label': 'Filter by type' });
@@ -279,7 +282,7 @@ export class GalleryPage {
     return this.items.filter((i) => !isSkill(i)).length;
   }
 
-  private sourceOf = (item: GalleryItem) => sourceLabel(item, state.conversations, state.projects);
+  private sourceOf = (item: GalleryItem) => sourceLabel(item, state.conversations, state.projects, state.agents);
 
   private renderCreate() {
     clear(this.create, createRow(this.created, this.project));
@@ -333,15 +336,29 @@ export class GalleryPage {
     if (perfOn) logInfo(`[Cortex perf] gallery: ${shown.length} cards drawn in ${Math.round(performance.now() - started)} ms (${this.view})`);
   }
 
-  /** The Origin filter: all, then each repository ("All of …") and its tasks; a choice gone falls back to all. */
+  /**
+   * The Origin filter: all, then each repository ("All of …") and its tasks, then the agents whose
+   * runs made artifacts (R6.8); a choice gone falls back to all.
+   */
   private renderOrigins() {
     const repos = originChoices(this.items);
+    const agents = agentChoices(this.items, state.agents);
     const values = new Set<string>(['all', ...repos.flatMap((r) => [r.value, ...r.tasks.map((t) => t.value)])]);
+    if (agents.length) for (const v of ['agents', ...agents.map((a) => a.value)]) values.add(v);
     if (!values.has(this.origin)) this.origin = 'all';
-    this.originSelect.hidden = !repos.length;
+    this.originSelect.hidden = !repos.length && !agents.length;
     clear(
       this.originSelect,
       h('option', { value: 'all' }, 'All origins'),
+      agents.length
+        ? h(
+            'optgroup',
+            // A label is an attribute, which the page's translation does not reach.
+            { label: typeName('Agent runs') },
+            h('option', { value: 'agents' }, 'All agent runs'),
+            agents.map((a) => h('option', { value: a.value }, a.name))
+          )
+        : null,
       repos.map((r) =>
         h(
           'optgroup',

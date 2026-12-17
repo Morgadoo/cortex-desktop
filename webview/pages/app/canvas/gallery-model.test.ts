@@ -23,6 +23,9 @@ import {
   kindLabel,
   needsSource,
   originChoices,
+  agentChoices,
+  takeWantedOrigin,
+  wantOrigin,
   pageBody,
   previewKey,
   previewKind,
@@ -51,6 +54,7 @@ function item(id: string, over: Partial<GalleryItem> = {}): GalleryItem {
     task: null,
     imported: null,
     classification: 'internal',
+    agentRun: null,
     ...over,
   };
 }
@@ -328,4 +332,39 @@ test('no script of an artifact runs in a miniature', () => {
   assert.ok(!inert.includes('markdownHooks'), 'no hook runs on a miniature');
   // Diagrams and slides are drawn in the offline frame and shown as SVG images.
   assert.match(previews, /data:image\/svg\+xml/);
+});
+
+/** R6.8: a run's report says which agent made it, and the Origin filter finds an agent's runs. */
+const run = (agentId: string, agentName: string) => ({ agentId, agentName, runId: `r-${agentId}`, taskId: 't1', trigger: 'manual' as const, startedAt: '2026-12-17T09:00:00Z', endedAt: '2026-12-17T09:00:41Z' });
+const RUN_ITEMS: GalleryItem[] = [
+  item('news', { title: 'Morning news', chatId: 'c-run', agentRun: run('noticias', 'Notícias') }),
+  item('mail', { title: 'Inbox digest', chatId: 'c-run2', agentRun: run('gone', 'Correio') }),
+  item('plain', { title: 'Plain', chatId: 'c1' }),
+];
+
+test('a run’s artifact says which agent made it, by its current name', () => {
+  const agents = [{ id: 'noticias', name: 'News desk' }];
+  assert.equal(sourceLabel(RUN_ITEMS[0]!, CHATS, PROJECTS, agents), 'From a run of the agent News desk');
+  // A deleted agent keeps the name it had when it ran.
+  assert.equal(sourceLabel(RUN_ITEMS[1]!, CHATS, PROJECTS, agents), 'From a run of the agent Correio');
+  assert.equal(sourceLabel(RUN_ITEMS[2]!, CHATS, PROJECTS, agents), 'From the chat Shop plans, in Renovation');
+});
+
+test('the Origin filter finds every agent run, or one agent’s', () => {
+  assert.deepEqual(agentChoices(RUN_ITEMS), [
+    { value: 'agent:gone', name: 'Correio' },
+    { value: 'agent:noticias', name: 'Notícias' },
+  ]);
+  assert.deepEqual(agentChoices(ITEMS), []);
+  const ids = (origin: 'agents' | `agent:${string}`) => filterGallery(RUN_ITEMS, { kind: 'all', query: '', sort: 'newest', origin }).map((i) => i.id);
+  assert.deepEqual(ids('agents').sort(), ['mail', 'news']);
+  assert.deepEqual(ids('agent:noticias'), ['news']);
+  assert.deepEqual(ids('agent:nobody'), []);
+});
+
+test('the agent page’s Results opens the gallery once on that agent', () => {
+  assert.equal(takeWantedOrigin(), null);
+  wantOrigin('agent:noticias');
+  assert.equal(takeWantedOrigin(), 'agent:noticias');
+  assert.equal(takeWantedOrigin(), null);
 });

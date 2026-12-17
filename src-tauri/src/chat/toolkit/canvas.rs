@@ -32,8 +32,8 @@ pub use frames::LIB_PREFIX;
 #[cfg(test)]
 use frames::{DIAGRAM_CSP, DIAGRAM_HTML, EDITOR_CSP, EDITOR_HTML, LIBRARIES};
 pub(in crate::chat) use snapshot::worth_snapshot;
-pub(in crate::chat) use stored::kind_of;
-use stored::{actor, canvas_of, content_files, language_of, type_of, Depth};
+use stored::{actor, canvas_of, language_of, Depth};
+pub(in crate::chat) use stored::{content_files, kind_of, type_of};
 pub(in crate::chat) use versions::{
     create_by_person, create_from_template, create_image, restore, version_file, Owner,
 };

@@ -94,6 +94,17 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub machine: Option<crate::chat::machines::MachineConfig>,
+    /// The classification its runs' results get (R6.8); `None`: the person's default for new
+    /// artifacts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    #[schemars(with = "Option<String>")]
+    pub results_classification: Option<cortex_artifacts::Classification>,
+    /// Its runs keep the text files they write as artifacts, besides the report (R6.8). Off: the
+    /// report only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<bool>", optional))]
+    pub keep_run_files: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -500,6 +511,8 @@ mod tests {
             can_manage_agents: false,
             reports_to: None,
             machine: None,
+            results_classification: None,
+            keep_run_files: false,
             created_at: Utc::now(),
         };
         save(from.path(), agent).unwrap();

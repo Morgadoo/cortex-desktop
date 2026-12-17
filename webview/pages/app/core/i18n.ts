@@ -279,8 +279,9 @@ export async function startUiLanguage() {
   try {
     const offered = (await tauriInvoke<[string, string][]>('chat_ui_languages')).map(([c]) => c);
     const code = effectiveLanguage(offered);
-    if (!code) return;
-    start(code, await tauriInvoke<Record<string, string>>('chat_ui_translations', { code }));
+    // Asked in English too: the backend keeps the language shown, for what it writes on its own.
+    const translations = await tauriInvoke<Record<string, string>>('chat_ui_translations', { code });
+    if (code) start(code, translations);
   } catch {
     /* English, as written */
   }

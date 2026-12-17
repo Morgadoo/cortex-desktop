@@ -84,7 +84,15 @@
     "origin": {
       "chatId": "c-71f0a2",
       "projectId": "p-loja",
-      "agentRunId": "run-88a1c4"
+      "agentRun": {
+        "agentId": "conformidade",
+        "agentName": "Conformidade",
+        "runId": "run-88a1c4",
+        "taskId": "t-relatorio",
+        "trigger": "schedule",
+        "startedAt": "2026-12-15T08:00:00Z",
+        "endedAt": "2026-12-15T08:01:12Z"
+      }
     },
     "derivedFrom": [
       {

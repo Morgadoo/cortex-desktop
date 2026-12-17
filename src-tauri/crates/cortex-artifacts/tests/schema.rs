@@ -274,3 +274,46 @@ fn a_code_task_origin_with_its_repository_is_valid_on_both_sides() {
     assert!(!validator.is_valid(&value));
     assert!(Envelope::from_value(value).is_err());
 }
+
+/// An agent run's origin (R6.8): both sides accept `origin.agentRun` with its fields, keep it on
+/// a round trip, and refuse an unknown trigger, an unknown field and a missing agent name.
+#[test]
+fn an_agent_run_origin_is_valid_on_both_sides() {
+    let validator = validator();
+    let mut value = read_json(&examples()[0]);
+    value["provenance"]["origin"] = serde_json::json!({
+        "chatId": "c-71f0a2",
+        "agentRun": {
+            "agentId": "noticias",
+            "agentName": "Notícias",
+            "runId": "0b9e5c1d-6a1f-4c55-9f0e-2d4b8a7c6e10",
+            "taskId": "t1",
+            "trigger": "manual",
+            "startedAt": "2026-12-17T09:00:00Z",
+            "endedAt": "2026-12-17T09:00:41Z"
+        }
+    });
+    assert!(validator.is_valid(&value), "the schema refuses agentRun");
+    let envelope = Envelope::from_value(value.clone()).expect("Rust reads agentRun");
+    envelope.validate().expect("semantic checks");
+    let written: Value = serde_json::from_str(&envelope.to_json()).expect("written JSON");
+    assert_eq!(written, value);
+
+    let refused = |change: &dyn Fn(&mut Value)| {
+        let mut bad = value.clone();
+        change(&mut bad["provenance"]["origin"]["agentRun"]);
+        assert!(!validator.is_valid(&bad), "the schema accepts {bad}");
+        assert!(
+            Envelope::from_value(bad.clone())
+                .and_then(|e| e.validate())
+                .is_err(),
+            "Rust accepts {bad}"
+        );
+    };
+    refused(&|run| run["trigger"] = Value::from("cron"));
+    refused(&|run| run["agent"] = Value::from("x"));
+    refused(&|run| run["agentName"] = Value::from(""));
+    refused(&|run| {
+        run.as_object_mut().unwrap().remove("endedAt");
+    });
+}

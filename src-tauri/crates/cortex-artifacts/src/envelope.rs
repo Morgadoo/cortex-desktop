@@ -224,13 +224,54 @@ pub struct Origin {
     )]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub repo_id: Option<LocalId>,
+    /// The agent run that made it (R6.8).
     #[serde(
         default,
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
     #[cfg_attr(feature = "typescript", ts(optional))]
-    pub agent_run_id: Option<LocalId>,
+    pub agent_run: Option<AgentRun>,
+}
+
+/// How an agent run was started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum RunTrigger {
+    /// Its task's schedule.
+    Schedule,
+    /// The person's Run now.
+    Manual,
+    /// New files in a watched folder.
+    Folder,
+    /// New items in a feed.
+    Feed,
+    /// The local API.
+    Api,
+}
+
+/// The run of a Cortex agent that made an artifact (`prov:wasGeneratedBy`): which agent, which
+/// run of which task, how it was started and when.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct AgentRun {
+    pub agent_id: LocalId,
+    /// The agent's name when it ran.
+    pub agent_name: String,
+    pub run_id: LocalId,
+    /// The scheduled task that ran.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub task_id: Option<LocalId>,
+    pub trigger: RunTrigger,
+    pub started_at: Timestamp,
+    pub ended_at: Timestamp,
 }
 
 /// How an artifact derives from another.

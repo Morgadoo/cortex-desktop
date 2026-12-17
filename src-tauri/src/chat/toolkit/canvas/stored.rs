@@ -37,7 +37,7 @@ pub(in crate::chat) fn kind_of(artifact_type: ArtifactType) -> Option<&'static s
     }
 }
 
-pub(super) fn type_of(kind: &str) -> ArtifactType {
+pub(in crate::chat) fn type_of(kind: &str) -> ArtifactType {
     match kind {
         "app" => ArtifactType::App,
         "sheet" => ArtifactType::Sheet,
@@ -173,7 +173,7 @@ fn text_source(path: &str, format: &str) -> Result<Source, ChatError> {
 /// `source/slides.md`, a code file `source/code.<extension of its language>`, a one-file app
 /// `source/index.html`, and a multi-file app each of its files under `source/`, with its entry
 /// page as the source. Images are not text and are saved by [`super::create_image`].
-pub(super) fn content_files(
+pub(in crate::chat) fn content_files(
     kind: &str,
     content: &str,
     language: Option<&str>,

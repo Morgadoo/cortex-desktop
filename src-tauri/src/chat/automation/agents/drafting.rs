@@ -133,6 +133,8 @@ pub(in crate::chat) fn parse_draft(
         can_manage_agents: false,
         reports_to: None,
         machine: None,
+        results_classification: None,
+        keep_run_files: false,
         created_at: Utc::now(),
         name,
     })

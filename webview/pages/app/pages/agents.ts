@@ -1,5 +1,9 @@
 /** The Agents pillar: the workforce overview, an agent's page, and the agent editor. */
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
+import type { Classification } from '../core/generated/ipc';
+import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
+import { wantOrigin } from '../canvas/gallery-model';
+import { libraryView } from '../core/library';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
@@ -125,6 +129,14 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
     const think = h('input', { type: 'checkbox', class: 'switch', checked: base?.think ?? false });
     const codeNetwork = h('input', { type: 'checkbox', class: 'switch', checked: base?.codeNetwork ?? false });
     const manages = h('input', { type: 'checkbox', class: 'switch', checked: base?.canManageAgents ?? false });
+    // What its runs leave in Artifacts (R6.8): the report always; its files when asked.
+    const keepFiles = h('input', { type: 'checkbox', class: 'switch', checked: base?.keepRunFiles ?? false });
+    const resultsClass = h(
+      'select',
+      { class: 'input', 'aria-label': 'Classification of its results' },
+      h('option', { value: '' }, 'As for new artifacts'),
+      CLASSIFICATIONS.map((c) => h('option', { value: c, selected: base?.resultsClassification === c }, CLASSIFICATION_LABEL[c]))
+    );
     const fallback = h(
       'select',
       { class: 'input' },
@@ -277,6 +289,8 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
           groupMode: pickedMembers.length ? groupMode.value : '',
           codeNetwork: codeNetwork.checked,
           canManageAgents: manages.checked,
+          keepRunFiles: keepFiles.checked,
+          resultsClassification: (resultsClass.value || undefined) as Classification | undefined,
           reportsTo: reportsTo.value || undefined,
           createdAt: existing?.createdAt ?? new Date().toISOString(),
         });
@@ -358,6 +372,14 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
           ),
           manages
         ),
+        h(
+          'div',
+          { class: 'setting-row' },
+          h('div', {}, h('strong', {}, 'Keep the files its runs write'), h('small', { class: 'muted' }, 'Each run of its tasks saves a report in Artifacts. Turn this on to also keep the text files a run writes there.')),
+          keepFiles
+        ),
+        h('label', { class: 'field-label', title: 'Confidential and Restricted results stay on this computer: only a model here reads them.' }, 'Classification of its results'),
+        resultsClass,
         h('label', { class: 'field-label', title: 'Added to your newest message on every request, so long chats do not drift from it' }, 'Reminder on every turn'),
         reminder,
         h('label', { class: 'field-label' }, 'Conversation starters (one a line)'),
@@ -649,6 +671,12 @@ export class AgentPage {
     }
     const chat = h('button', { class: 'btn btn-primary', title: `Chat with ${agent.name}` }, icon('chat', 16), 'Chat');
     chat.addEventListener('click', () => this.onChat(agent.id));
+    // Its runs' reports and files, in the gallery (R6.8).
+    const results = h('button', { class: 'btn btn-secondary', title: 'What its runs made: their reports, in Artifacts' }, icon('files', 15), 'Results');
+    results.addEventListener('click', () => {
+      wantOrigin(`agent:${agent.id}`);
+      navigate(libraryView('artifacts'));
+    });
     const edit = h('button', { class: 'btn btn-secondary' }, icon('edit', 15), 'Edit');
     edit.addEventListener('click', () => void editAgent(agent));
     const exportBtn = h('button', { class: 'btn btn-secondary', title: 'Save this agent, its notebook and its skills as one file' }, icon('download', 15), 'Export');
@@ -665,6 +693,7 @@ export class AgentPage {
       h(
         'div',
         { class: 'page-actions' },
+        results,
         exportBtn,
         h(
           'button',

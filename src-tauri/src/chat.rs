@@ -54,7 +54,7 @@ pub use multimedia::{animation, videogen};
 pub use multimedia::{audio, hex, media, recorder, video};
 pub mod automation;
 pub use automation::{
-    agent_market, agents, evals, history, learning, lifecycle, org, plugins, pr_watch,
+    agent_market, agents, evals, history, learning, lifecycle, org, plugins, pr_watch, run_results,
     skill_catalog, skill_manifest, skills, tasks, workflows,
 };
 pub mod integrations;
