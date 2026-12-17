@@ -13,6 +13,7 @@
 //!
 //! Inside a toolbox or distrobox (Cortex's own development setup), Podman runs on the host through
 //! `flatpak-spawn --host` or `distrobox-host-exec`; paths under the home folder are the same there.
+//! Finding Podman is `cortex_machines::detect`'s, shared with the Ligação "Podman / Docker".
 //!
 //! The image is built only when the user asks (Settings → Permissions → Agent workbench): it is
 //! a large download. Until then, and wherever Podman is missing, `run_code` uses bubblewrap as
@@ -98,6 +99,8 @@ pub(crate) fn set_enabled(config_dir: &Path, on: bool) -> Result<(), ChatError> 
 }
 
 /// How to start Podman: itself, or on the host from inside a toolbox or distrobox container.
+/// The candidates and the check are `cortex_machines::detect`'s; the answer is kept for the
+/// life of the process, as checking starts Podman.
 fn podman_prefix() -> Option<&'static [OsString]> {
     static PREFIX: OnceLock<Option<Vec<OsString>>> = OnceLock::new();
     PREFIX
@@ -105,34 +108,12 @@ fn podman_prefix() -> Option<&'static [OsString]> {
             if !cfg!(target_os = "linux") {
                 return None;
             }
-            let mut candidates: Vec<Vec<OsString>> = Vec::new();
-            if let Some(podman) = crate::chat::sandbox::find_program("podman") {
-                candidates.push(vec![podman.into_os_string()]);
-            }
-            let in_container =
-                Path::new("/run/.containerenv").exists() || Path::new("/run/.toolboxenv").exists();
-            if in_container {
-                if let Some(spawn) = crate::chat::sandbox::find_program("flatpak-spawn") {
-                    candidates.push(vec![
-                        spawn.into_os_string(),
-                        "--host".into(),
-                        "podman".into(),
-                    ]);
-                }
-                if let Some(exec) = crate::chat::sandbox::find_program("distrobox-host-exec") {
-                    candidates.push(vec![exec.into_os_string(), "podman".into()]);
-                }
-            }
-            candidates.into_iter().find(|prefix| {
-                std::process::Command::new(&prefix[0])
-                    .args(&prefix[1..])
-                    .args(["version", "--format", "{{.Client.Version}}"])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .is_ok_and(|s| s.success())
-            })
+            cortex_machines::detect::podman_prefixes(
+                &crate::chat::sandbox::find_program,
+                cortex_machines::detect::in_container(),
+            )
+            .into_iter()
+            .find(|prefix| cortex_machines::detect::answers(prefix))
         })
         .as_deref()
 }

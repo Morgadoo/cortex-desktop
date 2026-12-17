@@ -10,6 +10,10 @@
 //! Uses the platform's own tools: on Linux `xdotool` with ImageMagick `import` (X11), or `grim`
 //! with `ydotool` (and `wtype` for typing when ydotool is missing) on Wayland; on macOS
 //! `screencapture` and `cliclick`. When one is missing the tool says what to install.
+//!
+//! The screen is reached through [`Screen`]: today only [`HostScreen`], the user's own. An
+//! agent's machine (R6.4) brings another, and everything above it (the per-app rules, the
+//! scaling of coordinates, the screenshot after each action) stays the same.
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -419,8 +423,54 @@ pub(in crate::chat) fn shrink(
     ))
 }
 
-async fn screenshot(screens: &Screens, conversation_id: &str) -> Result<String, ChatError> {
-    let png = capture().await?;
+/// A screen the assistant sees and acts on.
+#[async_trait::async_trait]
+pub(crate) trait Screen: Send + Sync {
+    /// The screen as PNG bytes.
+    async fn capture(&self) -> Result<Vec<u8>, ChatError>;
+    /// One action other than a screenshot. `at` is the point in screen pixels, already mapped
+    /// from the screenshot, for the actions that take one.
+    async fn act(
+        &self,
+        action: &str,
+        at: Option<(i64, i64)>,
+        input: &Value,
+    ) -> Result<String, ChatError>;
+    /// The title of the window in front, for the per-app rules.
+    async fn active_window(&self) -> String;
+}
+
+/// The user's own screen, through the platform's tools.
+pub(crate) struct HostScreen;
+
+#[async_trait::async_trait]
+impl Screen for HostScreen {
+    async fn capture(&self) -> Result<Vec<u8>, ChatError> {
+        capture().await
+    }
+
+    async fn act(
+        &self,
+        action: &str,
+        at: Option<(i64, i64)>,
+        input: &Value,
+    ) -> Result<String, ChatError> {
+        act(action, at, input).await
+    }
+
+    async fn active_window(&self) -> String {
+        tokio::task::spawn_blocking(crate::chat::recorder::active_window)
+            .await
+            .unwrap_or_default()
+    }
+}
+
+async fn screenshot(
+    screen: &dyn Screen,
+    screens: &Screens,
+    conversation_id: &str,
+) -> Result<String, ChatError> {
+    let png = screen.capture().await?;
     let (data, scale, w, h) = shrink(&png, MAX_WIDTH)?;
     if let Ok(mut s) = screens.shots.lock() {
         s.insert(conversation_id.to_string(), data);
@@ -455,12 +505,16 @@ fn point(screens: &Screens, conversation_id: &str, input: &Value) -> Result<(i64
     ))
 }
 
-async fn act(
-    screens: &Screens,
-    conversation_id: &str,
-    action: &str,
-    input: &Value,
-) -> Result<String, ChatError> {
+/// Whether an action takes a point: the clicks and moves, and a scroll given one.
+fn takes_point(action: &str, input: &Value) -> bool {
+    matches!(action, "click" | "double_click" | "right_click" | "move")
+        || (action == "scroll" && input.get("x").is_some())
+}
+
+/// One action on the user's own screen; `at` is set for the actions that take a point.
+async fn act(action: &str, at: Option<(i64, i64)>, input: &Value) -> Result<String, ChatError> {
+    let at_point =
+        || at.ok_or_else(|| ChatError::Invalid("Give x and y from the latest screenshot.".into()));
     let mac = cfg!(target_os = "macos");
     let text = |k: &str| {
         input
@@ -470,13 +524,6 @@ async fn act(
             .to_string()
     };
     if wayland() {
-        let needs_point = matches!(action, "click" | "double_click" | "right_click" | "move")
-            || (action == "scroll" && input.get("x").is_some());
-        let at = if needs_point {
-            Some(point(screens, conversation_id, input)?)
-        } else {
-            None
-        };
         if action == "type" && text("text").is_empty() {
             return Err(ChatError::Invalid("Give the text to type.".into()));
         }
@@ -491,7 +538,7 @@ async fn act(
     }
     match action {
         "click" | "double_click" | "right_click" | "move" => {
-            let (x, y) = point(screens, conversation_id, input)?;
+            let (x, y) = at_point()?;
             if mac {
                 let verb = match action {
                     "click" => "c",
@@ -545,8 +592,7 @@ async fn act(
                 .clamp(1, 20)
                 .to_string();
             let down = text("direction") != "up";
-            if input.get("x").is_some() {
-                let (x, y) = point(screens, conversation_id, input)?;
+            if let Some((x, y)) = at {
                 if !mac {
                     output(
                         "xdotool",
@@ -574,8 +620,19 @@ async fn act(
     }
 }
 
-/// Runs one computer action; every action but a screenshot is followed by a fresh screenshot.
+/// Runs one computer action on the user's screen; every action but a screenshot is followed by
+/// a fresh screenshot.
 pub async fn run(
+    screens: &Screens,
+    conversation_id: &str,
+    input: &Value,
+) -> Result<String, ChatError> {
+    run_on(&HostScreen, screens, conversation_id, input).await
+}
+
+/// Runs one computer action on `screen`.
+pub(crate) async fn run_on(
+    screen: &dyn Screen,
     screens: &Screens,
     conversation_id: &str,
     input: &Value,
@@ -585,21 +642,24 @@ pub async fn run(
         .and_then(Value::as_str)
         .unwrap_or("screenshot");
     if action == "screenshot" {
-        return screenshot(screens, conversation_id).await;
+        return screenshot(screen, screens, conversation_id).await;
     }
     // Per-app rules: the window in front decides whether the action may run.
     if let Some(dir) = crate::reporting::early_config_dir() {
         let settings = load(&dir);
         if !settings.blocked_apps.is_empty() || !settings.only_apps.is_empty() {
-            let window = tokio::task::spawn_blocking(crate::chat::recorder::active_window)
-                .await
-                .unwrap_or_default();
+            let window = screen.active_window().await;
             app_allowed(&settings, &window)?;
         }
     }
-    let done = act(screens, conversation_id, action, input).await?;
+    let at = if takes_point(action, input) {
+        Some(point(screens, conversation_id, input)?)
+    } else {
+        None
+    };
+    let done = screen.act(action, at, input).await?;
     tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-    let shot = screenshot(screens, conversation_id)
+    let shot = screenshot(screen, screens, conversation_id)
         .await
         .unwrap_or_else(|e| format!("(No new screenshot: {e})"));
     Ok(format!("{done} {shot}"))
@@ -669,6 +729,81 @@ mod tests {
             &tool,
             &json!({ "action": "click" })
         ));
+    }
+
+    /// A screen that records what it was asked, as a machine's screen will be driven.
+    struct FakeScreen(Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl Screen for FakeScreen {
+        async fn capture(&self) -> Result<Vec<u8>, ChatError> {
+            self.0.lock().unwrap().push("capture".into());
+            let mut png = Vec::new();
+            image::DynamicImage::ImageRgb8(image::RgbImage::new(2560, 1600))
+                .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+                .unwrap();
+            Ok(png)
+        }
+        async fn act(
+            &self,
+            action: &str,
+            at: Option<(i64, i64)>,
+            _input: &Value,
+        ) -> Result<String, ChatError> {
+            self.0.lock().unwrap().push(format!("{action} {at:?}"));
+            Ok(format!("Done: {action}."))
+        }
+        async fn active_window(&self) -> String {
+            "Terminal".into()
+        }
+    }
+
+    #[tokio::test]
+    async fn actions_go_through_the_screen_with_mapped_points() {
+        let screen = FakeScreen(Mutex::new(Vec::new()));
+        let screens = Screens::default();
+        let shot = run_on(&screen, &screens, "c", &json!({ "action": "screenshot" }))
+            .await
+            .unwrap();
+        assert!(shot.contains("1280×800"), "{shot}");
+        assert!(take_image(&screens, "c").is_some());
+        let done = run_on(
+            &screen,
+            &screens,
+            "c",
+            &json!({ "action": "click", "x": 100, "y": 50 }),
+        )
+        .await
+        .unwrap();
+        assert!(
+            done.starts_with("Done: click. Screenshot attached"),
+            "{done}"
+        );
+        // Text and keys take no point; a click with no point never reaches the screen.
+        run_on(
+            &screen,
+            &screens,
+            "c",
+            &json!({ "action": "type", "text": "hi" }),
+        )
+        .await
+        .unwrap();
+        assert!(
+            run_on(&screen, &screens, "c", &json!({ "action": "click" }))
+                .await
+                .is_err()
+        );
+        let calls = screen.0.lock().unwrap().clone();
+        assert_eq!(
+            calls,
+            [
+                "capture",
+                "click Some((200, 100))",
+                "capture",
+                "type None",
+                "capture"
+            ]
+        );
     }
 
     #[test]
