@@ -1,0 +1,2 @@
+Available devices:
+  CUDA0: NVIDIA RTX 500 Ada Generation Laptop GPU (3789 MiB, 3707 MiB free)

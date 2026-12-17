@@ -1,0 +1,347 @@
+//! The fallback chain and the verdicts with simulated hardware (report 05 §6.2, §7.2).
+
+use super::*;
+
+const GB: u32 = 1024;
+
+/// A computer with `ram` GB, about a third of it in use, and these cards.
+fn computer(ram: u32, gpus: Vec<Gpu>) -> Hardware {
+    Hardware {
+        ram_total_mb: Some(ram * GB),
+        ram_free_mb: Some(ram * GB * 2 / 3),
+        gpus,
+        cpu: Cpu {
+            name: Some("Test CPU".into()),
+            threads: Some(8),
+            features: vec!["avx2".into()],
+        },
+        apple_silicon: false,
+    }
+}
+
+fn card(name: &str, vendor: GpuVendor, kind: GpuKind, vram_gb: Option<u32>, llama: &str) -> Gpu {
+    Gpu {
+        name: name.into(),
+        vendor,
+        kind,
+        vram_mb: vram_gb.map(|v| v * GB),
+        free_mb: None,
+        driver: Some("1.0".into()),
+        llama_device: Some(llama.into()),
+    }
+}
+
+fn nvidia(vram_gb: u32) -> Gpu {
+    card(
+        "NVIDIA Test",
+        GpuVendor::Nvidia,
+        GpuKind::Dedicated,
+        Some(vram_gb),
+        "Vulkan1",
+    )
+}
+
+fn igpu() -> Gpu {
+    card(
+        "Intel Graphics",
+        GpuVendor::Intel,
+        GpuKind::Integrated,
+        None,
+        "Vulkan0",
+    )
+}
+
+fn ids(chain: &[Device]) -> Vec<&str> {
+    chain.iter().map(|d| d.id.as_str()).collect()
+}
+
+fn verdict_of(v: &[ProfileVerdict], p: Profile) -> &ProfileVerdict {
+    v.iter().find(|x| x.profile == p).unwrap()
+}
+
+/// A test that measured `speeds` (device id, tok/s) with a 4B model.
+fn tested(speeds: &[(&str, f64)]) -> TestResult {
+    TestResult {
+        model: "local/qwen3.5-4b".into(),
+        billions: Some(4.0),
+        measured: speeds
+            .iter()
+            .map(|(id, s)| Measurement {
+                device_id: id.to_string(),
+                device_name: id.to_string(),
+                driver: if *id == CPU_ID {
+                    None
+                } else {
+                    Some("1.0".into())
+                },
+                tokens_per_second: *s,
+                prompt_per_second: None,
+            })
+            .collect(),
+        at: "2026-12-17T12:00:00Z".into(),
+    }
+}
+
+#[test]
+fn the_ladders_start_at_the_provisional_defaults() {
+    for p in Profile::ALL {
+        let default = crate::chat::local_models::provisional_default(p);
+        let first = ladder(p)[0];
+        let compact = first.name.to_lowercase().replace([' ', '-'], "");
+        assert!(compact.contains(default.family), "{p:?}: {}", first.name);
+        assert!(
+            first.name.contains(&format!("{}B", default.billions)),
+            "{p:?}"
+        );
+    }
+}
+
+#[test]
+fn no_gpu_runs_on_the_processor_and_inteligente_is_not_available() {
+    let hw = computer(16, vec![]);
+    let chain = chain(&hw, false);
+    assert_eq!(ids(&chain), ["cpu"]);
+    assert_eq!(chain[0].llama_device.as_deref(), Some("none"));
+    let device = automatic(&chain, &[], None).unwrap();
+    let v = verdicts(&hw, device, None);
+    assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Fits);
+    assert_eq!(verdict_of(&v, Profile::Balanced).model, "Qwen3.5-9B");
+    let smart = verdict_of(&v, Profile::Smart);
+    assert_eq!(smart.verdict, Verdict::NotAvailable);
+    assert_eq!(smart.needs_gb, Some(25), "(17 + 0.5) / 0.7, rounded up");
+    // An 8 GB laptop: the 9B does not fit, Equilibrado steps down to the 4B.
+    let small = computer(8, vec![]);
+    let v = verdicts(&small, &chain[0], None);
+    assert_eq!(verdict_of(&v, Profile::Balanced).model, "Qwen3.5-4B");
+    assert_eq!(
+        verdict_of(&v, Profile::Smart).verdict,
+        Verdict::NotAvailable
+    );
+    // 4 GB: only the 0.8B, as the canonical view says.
+    let mut tiny = computer(4, vec![]);
+    tiny.ram_free_mb = Some(2 * GB);
+    let v = verdicts(&tiny, &chain[0], None);
+    assert_eq!(verdict_of(&v, Profile::Fast).model, "Qwen3.5-0.8B");
+    assert_eq!(
+        verdict_of(&v, Profile::Balanced).verdict,
+        Verdict::NotAvailable
+    );
+}
+
+#[test]
+fn a_dedicated_card_of_each_size_comes_first() {
+    // (VRAM, whether Inteligente's 17 GB fits with 16 GB of RAM beside it.)
+    for (vram, smart_fits) in [(4, false), (8, false), (16, true), (24, true)] {
+        let hw = computer(16, vec![nvidia(vram)]);
+        let chain = chain(&hw, false);
+        assert_eq!(ids(&chain), ["gpu:NVIDIA Test", "cpu"], "{vram} GB");
+        let gpu = automatic(&chain, &[], None).unwrap();
+        assert_eq!(
+            (gpu.kind, gpu.backend),
+            (DeviceKind::DedicatedGpu, Backend::Vulkan)
+        );
+        assert_eq!(gpu.vram_mb, Some(vram * GB));
+        let v = verdicts(&hw, gpu, None);
+        assert_eq!(
+            verdict_of(&v, Profile::Fast).verdict,
+            Verdict::Fits,
+            "{vram} GB"
+        );
+        assert_eq!(
+            verdict_of(&v, Profile::Balanced).model,
+            "Qwen3.5-9B",
+            "{vram} GB"
+        );
+        let smart = verdict_of(&v, Profile::Smart).verdict;
+        assert_eq!(smart == Verdict::Fits, smart_fits, "{vram} GB: {smart:?}");
+    }
+    // The owner's PC: 4 GB card beside 22 of 30 GB free; Gemma 4 26B-A4B fits by offloading.
+    let mut owner = computer(30, vec![nvidia(4)]);
+    owner.ram_free_mb = Some(22 * GB);
+    let chain = chain(&owner, false);
+    let v = verdicts(&owner, &chain[0], None);
+    assert_eq!(verdict_of(&v, Profile::Smart).verdict, Verdict::Fits);
+}
+
+#[test]
+fn nvidia_uses_cuda_when_that_build_is_here_and_cards_are_ordered() {
+    let amd = card(
+        "Radeon",
+        GpuVendor::Amd,
+        GpuKind::Dedicated,
+        Some(24),
+        "Vulkan2",
+    );
+    let mut big = nvidia(16);
+    big.name = "NVIDIA Big".into();
+    let hw = computer(32, vec![igpu(), nvidia(8), amd, big]);
+    let chain = chain(&hw, true);
+    let order: Vec<_> = chain
+        .iter()
+        .map(|d| (d.name.as_str(), d.backend, d.vram_mb))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("NVIDIA Big", Backend::Cuda, Some(16 * GB)),
+            ("NVIDIA Test", Backend::Cuda, Some(8 * GB)),
+            ("Radeon", Backend::Vulkan, Some(24 * GB)),
+            ("Intel Graphics", Backend::Vulkan, None),
+            ("Test CPU", Backend::Cpu, None),
+        ]
+    );
+    assert!(chain[3].needs_gain);
+    // Two identical cards keep apart.
+    let twins = super::chain(&computer(32, vec![nvidia(8), nvidia(8)]), false);
+    assert_eq!(
+        ids(&twins),
+        ["gpu:NVIDIA Test", "gpu:NVIDIA Test (2)", "cpu"]
+    );
+}
+
+#[test]
+fn an_integrated_card_needs_a_measured_gain() {
+    let hw = computer(16, vec![igpu()]);
+    let chain = chain(&hw, false);
+    assert_eq!(ids(&chain), ["gpu:Intel Graphics", "cpu"]);
+    assert_eq!(chain[0].kind, DeviceKind::IntegratedGpu);
+    assert_eq!(automatic(&chain, &[], None).unwrap().id, "cpu", "untested");
+    let slower = tested(&[("gpu:Intel Graphics", 9.0), ("cpu", 12.0)]);
+    assert_eq!(automatic(&chain, &[], Some(&slower)).unwrap().id, "cpu");
+    let faster = tested(&[("gpu:Intel Graphics", 18.0), ("cpu", 12.0)]);
+    assert_eq!(
+        automatic(&chain, &[], Some(&faster)).unwrap().id,
+        "gpu:Intel Graphics"
+    );
+}
+
+#[test]
+fn a_failed_device_is_skipped_until_its_driver_changes() {
+    let mut hw = computer(16, vec![nvidia(8)]);
+    let failed = [Failed {
+        id: "gpu:NVIDIA Test".into(),
+        driver: Some("1.0".into()),
+    }];
+    assert_eq!(
+        automatic(&chain(&hw, false), &failed, None).unwrap().id,
+        "cpu"
+    );
+    hw.gpus[0].driver = Some("1.1".into());
+    assert_eq!(
+        automatic(&chain(&hw, false), &failed, None).unwrap().id,
+        "gpu:NVIDIA Test"
+    );
+    // The processor never counts as failed.
+    let cpu_failed = [Failed {
+        id: CPU_ID.into(),
+        driver: None,
+    }];
+    assert_eq!(
+        automatic(&chain(&computer(8, vec![]), false), &cpu_failed, None)
+            .unwrap()
+            .id,
+        "cpu"
+    );
+}
+
+#[test]
+fn apple_silicon_runs_on_metal_and_the_npu_is_never_chosen() {
+    let mut hw = computer(16, vec![]);
+    hw.apple_silicon = true;
+    hw.cpu.name = Some("Apple M3".into());
+    let chain = chain(&hw, false);
+    assert_eq!(ids(&chain), ["metal", "cpu"]);
+    assert_eq!(chain[0].backend, Backend::Metal);
+    // There is no NPU kind at all: nothing in the chain can be one.
+    assert!(chain.iter().all(|d| d.kind != DeviceKind::IntegratedGpu));
+}
+
+#[test]
+fn the_manual_choice_wins_while_the_device_is_here() {
+    let hw = computer(16, vec![nvidia(8)]);
+    let chain = chain(&hw, false);
+    assert_eq!(in_use(&chain, Some("cpu"), &[], None).unwrap().id, "cpu");
+    assert_eq!(
+        in_use(&chain, Some("gpu:Gone"), &[], None).unwrap().id,
+        "gpu:NVIDIA Test",
+        "a device no longer here falls back to Automático"
+    );
+}
+
+#[test]
+fn speeds_decide_the_verdicts_after_a_test() {
+    let hw = computer(32, vec![nvidia(24)]);
+    let chain = chain(&hw, false);
+    // 40 tok/s with the 4B: the 9B ≈ 40 × 4 / 9 × 0.8 ≈ 14.2 (slower); Gemma's 4B active, 40.
+    let test = tested(&[("gpu:NVIDIA Test", 40.0)]);
+    let v = verdicts(&hw, &chain[0], Some(&test));
+    assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Runs);
+    assert_eq!(verdict_of(&v, Profile::Fast).tokens_per_second, Some(40.0));
+    let balanced = verdict_of(&v, Profile::Balanced);
+    assert_eq!(balanced.verdict, Verdict::Slower);
+    assert!((balanced.tokens_per_second.unwrap() - 14.22).abs() < 0.01);
+    assert_eq!(verdict_of(&v, Profile::Smart).verdict, Verdict::Runs);
+    // Very slow: Rápido steps down the ladder until a model is usable.
+    let slow = tested(&[("cpu", 2.0)]);
+    let cpu_only = computer(16, vec![]);
+    let v = verdicts(&cpu_only, &chain[1], Some(&slow));
+    let fast = verdict_of(&v, Profile::Fast);
+    assert_eq!(
+        (fast.model.as_str(), fast.verdict),
+        ("Qwen3.5-0.8B", Verdict::Slower)
+    );
+    let balanced = verdict_of(&v, Profile::Balanced);
+    assert_eq!(balanced.verdict, Verdict::NotAvailable);
+    assert_eq!(balanced.needs_gb, None, "it fits; it is too slow");
+}
+
+#[test]
+fn the_view_marks_an_outdated_test_and_failed_devices() {
+    let hw = computer(16, vec![nvidia(8)]);
+    let stored = Stored {
+        test: Some(tested(&[("gpu:NVIDIA Test", 30.0)])),
+        failed: vec![],
+        ..Default::default()
+    };
+    let view = view(hw.clone(), false, &stored, true);
+    assert_eq!(view.automatic.as_deref(), Some("gpu:NVIDIA Test"));
+    assert_eq!(view.in_use.as_deref(), Some("gpu:NVIDIA Test"));
+    assert!(!view.test_outdated);
+    assert_eq!(view.profiles.len(), 3);
+    // A new driver: the result no longer describes this computer.
+    let mut updated = hw;
+    updated.gpus[0].driver = Some("2.0".into());
+    let view2 = super::view(updated.clone(), false, &stored, true);
+    assert!(view2.test_outdated);
+    let failed = Stored {
+        failed: vec![Failed {
+            id: "gpu:NVIDIA Test".into(),
+            driver: Some("2.0".into()),
+        }],
+        manual: Some("gpu:Gone".into()),
+        ..Default::default()
+    };
+    let view3 = super::view(updated, false, &failed, false);
+    assert_eq!(view3.failed, ["gpu:NVIDIA Test"]);
+    assert_eq!(view3.in_use.as_deref(), Some("cpu"));
+    assert_eq!(view3.manual, None);
+    assert!(!view3.can_test);
+}
+
+#[test]
+fn the_choice_and_the_test_are_kept_per_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("models");
+    assert_eq!(load(&root), Stored::default());
+    assert_eq!(llama_device(&root), None);
+    let stored = Stored {
+        manual: Some("cpu".into()),
+        llama_device: Some("none".into()),
+        test: Some(tested(&[("cpu", 12.0)])),
+        ..Default::default()
+    };
+    save(&root, &stored).unwrap();
+    assert!(dir.path().join("models/device.json").is_file());
+    assert_eq!(load(&root), stored);
+    assert_eq!(llama_device(&root).as_deref(), Some("none"));
+}

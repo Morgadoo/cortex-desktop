@@ -1,0 +1,7 @@
+# Excerpt of pci.ids from hwdata, version 2026.12.03 (the owner's PC).
+10de  NVIDIA Corporation
+	28ba  AD107GLM [RTX 500 Ada Generation Laptop GPU]
+1002  Advanced Micro Devices, Inc. [AMD/ATI]
+	744c  Navi 31 [Radeon RX 7900 XT/7900 XTX/7900 GRE/7900M]
+8086  Intel Corporation
+	7d51  Arrow Lake-P [Arc Pro 130T/140T]
