@@ -146,7 +146,7 @@ export async function feedsCard(): Promise<HTMLElement> {
     h('h3', {}, 'Feeds'),
     h('p', { class: 'muted' }, 'RSS and Atom feeds the assistant can read and summarise for you, in a chat or a scheduled task. A feed is fetched only when you add it and when the assistant reads it.'),
     list,
-    h('div', { class: 'calendar-add' }, address, add),
+    h('div', { class: 'row-inline' }, address, add),
     h('div', { class: 'card-actions' }, importButton, exportButton),
     markOnRead
   );

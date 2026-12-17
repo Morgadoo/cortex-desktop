@@ -19,5 +19,5 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate rss-feeds-tool --strict`; all pass
-- [ ] 4.2 In the app: subscribe to a public releases feed, ask the chat (claude-haiku-5-5) to summarise its latest items, take a screenshot; remove the subscription and the test chat
+- [x] 4.1 Run the checks in CONTRIBUTING.md "Before you push" and `bash scripts/openspec.sh validate rss-feeds-tool --strict`; all pass
+- [x] 4.2 In the app: subscribe to a public releases feed, ask the chat (claude-haiku-5-5) to summarise its latest items, take a screenshot; remove the subscription and the test chat
