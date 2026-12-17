@@ -145,10 +145,23 @@ pub(crate) fn save(config_dir: &Path, agent: Agent) -> Result<Vec<Agent>, ChatEr
     Ok(agents)
 }
 
-pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<Vec<Agent>, ChatError> {
+/// Removes the agent and, unless `keep_tasks`, the scheduled tasks that run as it: left behind,
+/// they would run as an agent that no longer exists (R6.7, where the wizard creates them).
+pub(crate) fn delete(
+    config_dir: &Path,
+    id: &str,
+    keep_tasks: bool,
+) -> Result<Vec<Agent>, ChatError> {
     let mut agents = load(config_dir);
     agents.retain(|a| a.id != id);
     AGENTS_FILE.save(config_dir, &agents)?;
+    if !keep_tasks {
+        for task in crate::chat::tasks::load(config_dir) {
+            if task.agent_id.as_deref() == Some(id) {
+                crate::chat::tasks::delete(config_dir, &task.id)?;
+            }
+        }
+    }
     Ok(agents)
 }
 
@@ -386,6 +399,61 @@ mod group_tests {
 
 #[cfg(test)]
 mod tests {
+    /// A daily task that runs as `agent`.
+    fn task_of(id: &str, agent: Option<&str>) -> crate::chat::tasks::Task {
+        crate::chat::tasks::Task {
+            id: id.into(),
+            title: "Morning summary".into(),
+            prompt: "Summarise my email.".into(),
+            frequency: crate::chat::tasks::Frequency::Daily {
+                time: "08:00".into(),
+            },
+            agent_id: agent.map(str::to_string),
+            model: None,
+            enabled: true,
+            allow_changes: false,
+            created_at: chrono::Utc::now(),
+            last_run: None,
+            last_conversation: None,
+            last_status: None,
+            next_run: None,
+            seen: None,
+            reply_in: None,
+            webhook: None,
+            comments: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn deleting_an_agent_deletes_its_scheduled_tasks_unless_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        for id in ["mail", "other"] {
+            super::save(
+                d,
+                super::Agent {
+                    id: id.into(),
+                    name: id.into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+        crate::chat::tasks::save(d, task_of("t1", Some("mail"))).unwrap();
+        crate::chat::tasks::save(d, task_of("t2", Some("other"))).unwrap();
+        crate::chat::tasks::save(d, task_of("t3", None)).unwrap();
+        super::delete(d, "mail", false).unwrap();
+        let left: Vec<String> = crate::chat::tasks::load(d)
+            .into_iter()
+            .map(|t| t.id)
+            .collect();
+        assert_eq!(left, vec!["t2", "t3"], "only the deleted agent's task goes");
+        // Kept on request: the task stays (and can be pointed at another agent).
+        super::delete(d, "other", true).unwrap();
+        assert_eq!(crate::chat::tasks::load(d).len(), 2);
+        assert!(super::load(d).is_empty());
+    }
+
     #[test]
     fn agents_travel_as_bundles() {
         let from = tempfile::tempdir().unwrap();
@@ -496,7 +564,7 @@ mod tests {
             }
         )
         .is_err());
-        assert!(delete(dir.path(), "a1").unwrap().is_empty());
+        assert!(delete(dir.path(), "a1", false).unwrap().is_empty());
     }
 
     #[test]

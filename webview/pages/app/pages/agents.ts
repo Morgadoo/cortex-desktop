@@ -2,7 +2,7 @@
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { confirmDialog, modal, toast } from '../ui/overlay';
+import { modal, toast } from '../ui/overlay';
 import { timeLabel } from '../core/clock';
 import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
@@ -14,7 +14,7 @@ import { openAgentMarket } from './agent-market';
 import { agentWizard } from './agent-wizard';
 import { localTemplate } from './agent-templates';
 import { editTask } from './tasks';
-import { agentName, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
+import { agentName, agentTasksNote, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { toolOffered } from '../core/features';
@@ -293,8 +293,9 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
             class: 'btn btn-danger',
             on: {
               click: async () => {
-                if (!(await confirmDialog('Delete agent?', `${existing.name} and its settings will be removed. Its conversations stay.`))) return;
-                state.agents = await api.deleteAgent(existing.id);
+                const choice = await confirmDeleteAgent(existing);
+                if (!choice) return;
+                state.agents = await api.deleteAgent(existing.id, choice.keepTasks);
                 changed();
                 close();
                 navigate({ kind: 'page', page: 'agents' });
@@ -391,6 +392,48 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
       )
     );
   }, false);
+}
+
+/**
+ * Asks before deleting an agent. Its scheduled tasks go with it by default (they would run as an
+ * agent that no longer exists); a checkbox keeps them, the owner's rule for a choice with two
+ * valid answers. `null` when cancelled.
+ */
+async function confirmDeleteAgent(agent: Agent): Promise<{ keepTasks: boolean } | null> {
+  const tasks = (await api.tasks().catch(() => [])).filter((t) => t.agentId === agent.id).length;
+  const keep = h('input', { type: 'checkbox' });
+  let ok = false;
+  await modal(
+    (close) =>
+      h(
+        'div',
+        { class: 'dialog-small' },
+        h('h2', {}, 'Delete agent?'),
+        h('p', { class: 'muted' }, `${agent.name} and its settings will be removed. Its conversations stay.`),
+        tasks ? h('p', { class: 'muted' }, agentTasksNote(tasks)) : null,
+        tasks ? h('label', { class: 'agent-delete-keep' }, keep, h('span', {}, 'Keep its scheduled tasks')) : null,
+        h(
+          'div',
+          { class: 'dialog-actions' },
+          h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'),
+          h(
+            'button',
+            {
+              class: 'btn btn-danger',
+              on: {
+                click: () => {
+                  ok = true;
+                  close();
+                },
+              },
+            },
+            'Delete'
+          )
+        )
+      ),
+    false
+  );
+  return ok ? { keepTasks: keep.checked } : null;
 }
 
 /** The workforce: every agent, what each is doing, and ready-made ones to add. */

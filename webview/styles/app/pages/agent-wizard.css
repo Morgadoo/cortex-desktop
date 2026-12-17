@@ -30,3 +30,4 @@
 /* The agent's page keeps its actions on screen at any width (n.º 19). */
 .agent-page .page-header{flex-wrap:wrap;gap:12px}
 .agent-page .page-actions{flex-wrap:wrap}
+.agent-delete-keep{display:flex;align-items:center;gap:8px;margin:4px 0 8px}

@@ -480,7 +480,7 @@ fn remove(
         moved.reports_to = target.reports_to.clone();
         agents::save(config_dir, moved)?;
     }
-    let left = agents::delete(config_dir, &target.id)?;
+    let left = agents::delete(config_dir, &target.id, false)?;
     Ok((
         format!("Removed **{}**.\n\n{}", target.name, tree(&left, manager)),
         true,

@@ -86,8 +86,10 @@ pub fn chat_save_agent(
 pub fn chat_delete_agent(
     app: AppHandle,
     id: String,
+    keep_tasks: Option<bool>,
 ) -> Result<Vec<crate::chat::agents::Agent>, String> {
-    crate::chat::agents::delete(&config_dir(&app)?, &id).map_err(String::from)
+    crate::chat::agents::delete(&config_dir(&app)?, &id, keep_tasks.unwrap_or(false))
+        .map_err(String::from)
 }
 
 /// Whether new chats go to the best-suited agent by themselves.
@@ -283,6 +285,7 @@ pub async fn chat_draft_agent(
     app: AppHandle,
     description: String,
     current: Option<crate::chat::agents::Agent>,
+    ui_language: Option<String>,
 ) -> Result<crate::chat::agents::Agent, String> {
     use rig_core::completion::CompletionRequest;
     let dir = config_dir(&app)?;
@@ -300,10 +303,19 @@ pub async fn chat_draft_agent(
         .collect();
     // With a draft already made, the description is a change to it (the builder is a conversation).
     let prompt = match &current {
-        Some(agent) => {
-            crate::chat::agents::refine_prompt(agent, description.trim(), &tools, &skills)
-        }
-        None => crate::chat::agents::draft_prompt(description.trim(), &tools, &skills),
+        Some(agent) => crate::chat::agents::refine_prompt(
+            agent,
+            description.trim(),
+            &tools,
+            &skills,
+            ui_language.as_deref(),
+        ),
+        None => crate::chat::agents::draft_prompt(
+            description.trim(),
+            &tools,
+            &skills,
+            ui_language.as_deref(),
+        ),
     };
     let request = CompletionRequest::new(rig_core::completion::Message::user(prompt));
     let text = engine::ask_text(&dir, &reference, request, 120).await?;

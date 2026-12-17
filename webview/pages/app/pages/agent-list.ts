@@ -3,6 +3,7 @@ import { api, type Agent } from '../core/api';
 import { h } from '../ui/h';
 import { changed, state } from '../core/state';
 import { json } from '../core/prefs';
+import { plural } from '../core/plural';
 
 export async function reloadAgents() {
   state.agents = await api.agents();
@@ -31,4 +32,9 @@ export function agentName(agent: Agent): (string | HTMLElement)[] {
 }
 export function avatar(agent: Agent, size: 'small' | 'large' = 'small'): HTMLElement {
   return h('span', { class: `agent-avatar ${size}` }, agent.avatar || agent.name.charAt(0).toUpperCase());
+}
+
+/** What deleting an agent also deletes: the scheduled tasks that run as it. */
+export function agentTasksNote(tasks: number): string {
+  return plural(tasks, { one: 'It also deletes its scheduled task.', other: 'It also deletes its {0} scheduled tasks.' });
 }
