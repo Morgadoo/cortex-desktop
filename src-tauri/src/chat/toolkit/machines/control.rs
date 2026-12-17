@@ -83,6 +83,9 @@ pub(crate) struct Snapshot {
     pub(crate) control: Control,
     /// How many times the person took the machine: an action compares it before and after.
     taken: u64,
+    /// `taken` when the agent's last action ended: the person took the machine since the agent
+    /// last looked when it differs.
+    seen: u64,
     countdown: Option<u32>,
     cancelled: bool,
     /// Actions of the agent waiting or counting down now, and when the last one ended.
@@ -137,6 +140,7 @@ impl Drop for Busy {
         self.0.send_if_modified(|s| {
             s.busy = s.busy.saturating_sub(1);
             s.last_action = Some(Instant::now());
+            s.seen = s.taken;
             false
         });
     }
@@ -236,7 +240,9 @@ impl Controls {
     }
 
     /// Waits until the agent may act, at most `limit`; how its action goes on, and the guard that
-    /// counts it as acting meanwhile.
+    /// counts it as acting meanwhile. The person held the machine if they took it since the
+    /// agent's last action ended (while this one waited, or before, while its approval card was
+    /// open): the agent's coordinates come from a screen it saw before.
     pub(crate) async fn wait_turn(&self, agent: &str, limit: Duration) -> (AfterWait, Busy) {
         let tx = self.entry(agent);
         tx.send_if_modified(|s| {
@@ -245,14 +251,18 @@ impl Controls {
         });
         let busy = Busy(Arc::clone(&tx));
         let mut rx = tx.subscribe();
-        let (start, taken) = {
+        let since = {
             let s = rx.borrow_and_update();
-            (s.control, s.taken)
+            if s.last_action.is_some() {
+                s.seen
+            } else {
+                s.taken - u64::from(s.control == Control::Person)
+            }
         };
         let free = tokio::time::timeout(limit, rx.wait_for(|s| policy::agent_may_act(s.control)))
             .await
             .is_ok_and(|r| r.is_ok());
-        let held = start == Control::Person || rx.borrow().taken != taken;
+        let held = rx.borrow().taken != since;
         (policy::after_wait(held, free), busy)
     }
 

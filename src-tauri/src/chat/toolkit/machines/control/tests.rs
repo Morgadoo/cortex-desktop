@@ -169,3 +169,24 @@ async fn changes_are_told_once() {
         ]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn taken_before_the_action_waited_still_means_look_again() {
+    // Found in the real run: the person took the machine while the agent's approval card was
+    // open, left the page (which paused the agent) and resumed it; the approved click must not
+    // land on a screen the agent has not seen.
+    let c = Controls::default();
+    drop(c.wait_turn("a1", LIMIT).await);
+    c.request("a1", ControlRequest::Take);
+    c.apply("a1", Change::StreamEnded);
+    assert_eq!(c.control("a1"), Control::Paused);
+    let waiting = tokio::spawn({
+        let c = c.clone();
+        async move { c.wait_turn("a1", LIMIT).await.0 }
+    });
+    tokio::task::yield_now().await;
+    c.request("a1", ControlRequest::Resume);
+    assert_eq!(waiting.await.unwrap(), AfterWait::LookAgain);
+    // The next action has looked again: it runs.
+    assert_eq!(c.wait_turn("a1", LIMIT).await.0, AfterWait::Run);
+}
