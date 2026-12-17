@@ -4,14 +4,16 @@
  * short startup test; and the advanced setting that chooses the device by hand. The words come
  * from `core/this-computer.ts`; the backend detects and judges.
  */
+import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { toast } from '../ui/overlay';
+import { confirmDialog, toast } from '../ui/overlay';
 import { button, card } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
-import type { ThisComputer } from '../core/generated/ipc';
-import { PROFILE_LABEL } from '../core/profiles';
-import { cardParts, deviceInUse, deviceName, deviceOptions, howChosen, memoryLine, processorParts, testLines, VERDICT, verdictNote } from '../core/this-computer';
+import type { Profile, ProfileVerdict, ThisComputer } from '../core/generated/ipc';
+import { reloadModels } from '../core/models';
+import { PROFILE_LABEL, PROFILES } from '../core/profiles';
+import { cardParts, deviceInUse, deviceName, deviceOptions, downloadQuestion, howChosen, memoryLine, modelChoices, offersDownload, processorParts, testLines, VERDICT, verdictNote } from '../core/this-computer';
 
 const TONE_ICON = { ok: 'check', slow: 'check', maybe: 'check', no: 'close' } as const;
 
@@ -23,7 +25,46 @@ const parts = (items: string[]) =>
     items.map((p) => h('span', {}, p))
   );
 
-function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running: boolean) {
+/** Downloads under way on this screen, with their progress in percent. */
+const downloading = new Map<Profile, number>();
+
+/**
+ * Downloads the model the hardware table gives `profile` here (with its projector for
+ * Equilibrado), asking first above 5 GB. Resolves when done; `false` when the person said no.
+ */
+export async function downloadProfileModel(profile: Profile, name: string, sizeMb: number): Promise<boolean> {
+  const ask = downloadQuestion(name, sizeMb);
+  if (ask && !(await confirmDialog(ask.title, ask.body, 'Download', false))) return false;
+  downloading.set(profile, 0);
+  try {
+    await call<string>('chat_download_profile_model', { profile });
+    toast(`${name} is ready.`);
+    void reloadModels().catch(() => undefined);
+    return true;
+  } finally {
+    downloading.delete(profile);
+  }
+}
+
+/** The Download button, or the progress, of one profile's model. */
+function downloadAction(p: ProfileVerdict, redraw: () => void) {
+  if (p.installed) return h('span', { class: 'chip-ok' }, icon('check', 13), 'Ready');
+  if (!offersDownload(p)) return null;
+  const pct = downloading.get(p.profile);
+  if (pct !== undefined) return h('small', { class: 'muted tc-progress', dataset: { progress: p.profile } }, `Downloading… ${pct}%`);
+  return button({
+    variant: 'secondary',
+    label: 'Download',
+    onClick: async () => {
+      const started = downloadProfileModel(p.profile, p.model, p.sizeMb).catch(shown);
+      redraw();
+      await started;
+      redraw();
+    },
+  });
+}
+
+function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running: boolean, redraw: () => void) {
   const device = deviceInUse(view);
   const hw = view.hardware;
   clear(
@@ -38,7 +79,8 @@ function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running:
           { class: `tc-profile tc-${v.tone}`, dataset: { profile: p.profile } },
           h('strong', {}, PROFILE_LABEL[p.profile]),
           h('span', { class: 'tc-verdict' }, icon(TONE_ICON[v.tone], 14), h('span', {}, v.label)),
-          h('small', { class: 'muted' }, verdictNote(p))
+          h('small', { class: 'muted' }, verdictNote(p)),
+          downloadAction(p, redraw)
         );
       })
     ),
@@ -75,21 +117,36 @@ function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running:
 export async function thisComputerCard(): Promise<HTMLElement> {
   const body = h('div', { class: 'this-computer' }, h('small', { class: 'muted' }, 'Looking at this computer…'));
   let view: ThisComputer | null = null;
+  // After a download the view is read again, so the row says "Ready".
+  const redraw = () => {
+    if (view) draw(body, view, rerun, false, redraw);
+    void invoke<ThisComputer>('chat_this_computer').then((v) => {
+      view = v;
+      draw(body, v, rerun, false, redraw);
+    }, shown);
+  };
   const rerun = async () => {
     if (!view) return;
-    draw(body, view, rerun, true);
+    draw(body, view, rerun, true, redraw);
     try {
       view = (await call<ThisComputer | null>('chat_device_test', { onlyIfNeverRun: false })) ?? view;
       toast('The test is done.');
     } catch {
       // Already shown.
     }
-    draw(body, view, rerun, false);
+    draw(body, view, rerun, false, redraw);
   };
+  void listen<{ profile?: Profile; done: number; total: number }>('local-model-progress', (e) => {
+    if (!e.profile || !downloading.has(e.profile)) return;
+    const pct = e.total ? Math.floor((e.done / e.total) * 100) : 0;
+    downloading.set(e.profile, pct);
+    const line = body.querySelector<HTMLElement>(`[data-progress="${e.profile}"]`);
+    if (line) line.textContent = `Downloading… ${pct}%`;
+  });
   void invoke<ThisComputer>('chat_this_computer').then(
     (v) => {
       view = v;
-      draw(body, v, rerun, false);
+      draw(body, v, rerun, false, redraw);
     },
     (e) => clear(body, h('p', { class: 'error-text' }, String(e)))
   );
@@ -111,5 +168,36 @@ export async function localDeviceCard(): Promise<HTMLElement> {
     h('h3', {}, 'Device for local models'),
     h('p', { class: 'muted' }, 'Where the built-in models run. Automatic takes a graphics card when there is one, integrated graphics only when the short test shows they are faster, and the processor otherwise.'),
     select
+  );
+}
+
+/**
+ * Advanced (R5.4): where the hardware table names more than one model for a profile here, the
+ * recommended one unless another is chosen. Kept per computer, like the device.
+ */
+export async function localModelChoiceCard(): Promise<HTMLElement> {
+  const view = await invoke<ThisComputer>('chat_this_computer');
+  const rows = PROFILES.map((profile) => {
+    const v = view.profiles.find((p) => p.profile === profile);
+    const choices = v ? modelChoices(v) : [];
+    if (!v || choices.length < 2) {
+      const only = v?.modelId ? v.model : 'Not available on this computer';
+      return h('div', { class: 'tc-choice' }, h('strong', {}, PROFILE_LABEL[profile]), h('span', { class: 'muted' }, only));
+    }
+    const current = v.options.findIndex((o) => o.id === v.modelId) > 0 ? (v.modelId ?? '') : '';
+    const select = h(
+      'select',
+      { class: 'input select-sm', 'aria-label': PROFILE_LABEL[profile] },
+      choices.map((c) => h('option', { value: c.value, selected: c.value === current }, c.label))
+    );
+    select.addEventListener('change', () => {
+      void call<ThisComputer>('chat_set_profile_model', { profile, id: select.value || null }).then(() => toast('Saved. Download the model on This computer can run, above Built-in models.'), shown);
+    });
+    return h('label', { class: 'tc-choice' }, h('strong', {}, PROFILE_LABEL[profile]), select);
+  });
+  return card(
+    h('h3', {}, 'Local model for each profile'),
+    h('p', { class: 'muted' }, 'With Private on, each profile uses the model this computer suits best. Where there is another good choice for this computer, you can pick it here.'),
+    h('div', { class: 'tc-choices' }, rows)
   );
 }

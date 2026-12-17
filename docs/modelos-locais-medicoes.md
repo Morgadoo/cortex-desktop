@@ -55,5 +55,5 @@ Também falta medir num portátil de 16 GB sem placa gráfica (relatório 05 §9
 | Equilibrado | Qwen3.5-9B | 12 tok/s com CUDA e metade das camadas na GPU; 8 no CPU. |
 | Inteligente | Gemma 4 26B-A4B | 16 tok/s com CUDA: mais rápido do que o Equilibrado, por ser MoE. |
 
-São **provisórios até à decisão C4** (teste cego de português europeu, que só o dono avalia). O
+Desde a R5.4 são a linha de 32 GB da tabela hardware → modelos (`local_models/device/table.rs`), que dá aos outros computadores os modelos do relatório 05 §7.2; os ficheiros (Unsloth, Q4_K_M, com o *mmproj* F16 do Equilibrado) estão fixados por SHA-256 em `local_models/catalog.rs`. São **provisórios até à decisão C4** (teste cego de português europeu, que só o dono avalia). O
 conjunto de teste está em [`scripts/pt-pt-test/`](../scripts/pt-pt-test/README.md).

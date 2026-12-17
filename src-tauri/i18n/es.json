@@ -1220,7 +1220,6 @@
  "No match": "Sin coincidencias",
  "No match.": "Sin coincidencias.",
  "No model matches.": "Ningún modelo coincide.",
- "No model on this computer yet: set one up under Settings → Model.": "Aún no hay ningún modelo en este ordenador: configura uno en Configuración → Modelo.",
  "No pages yet": "Todavía no hay páginas",
  "No passage matched.": "Ningún fragmento coincidió.",
  "No paused tasks.": "No hay tareas en pausa.",
@@ -3512,5 +3511,18 @@
  "This app runs as a Flatpak and cannot see Podman. Give it Podman’s socket with this command, then press Verify:": "Esta app se ejecuta como Flatpak y no ve Podman. Dale el socket de Podman con este comando y pulsa Verificar:",
  "Verify": "Verificar",
  "Which engine agents’ machines use when this computer has both.": "El motor que usan las máquinas de los agentes cuando este ordenador tiene los dos.",
- "Yes": "Sí"
+ "Yes": "Sí",
+ "Download {0} for Balanced, with image reading ({1})": "Descargar {0} para Equilibrado, con lectura de imágenes ({1})",
+ "Download {0} for Fast ({1})": "Descargar {0} para Rápido ({1})",
+ "Download {0} for Smart ({1})": "Descargar {0} para Inteligente ({1})",
+ "Download {0}?": "¿Descargar {0}?",
+ "Downloading… {0}%": "Descargando… {0}%",
+ "It takes {0}. It is downloaded once from Hugging Face and then works offline.": "Ocupa {0}. Se descarga una vez de Hugging Face y después funciona sin conexión.",
+ "Local model for each profile": "Modelo local de cada perfil",
+ "No model on this computer yet: download the one offered below.": "Aún no hay modelo en este ordenador: descarga el que aparece abajo.",
+ "Recommended: {0} ({1})": "Recomendado: {0} ({1})",
+ "Saved. Download the model on This computer can run, above Built-in models.": "Guardado. Descarga el modelo en Este ordenador puede ejecutar, encima de Modelos integrados.",
+ "With Private on, each profile uses the model this computer suits best. Where there is another good choice for this computer, you can pick it here.": "Con Privado activado, cada perfil usa el modelo que mejor se adapta a este ordenador. Cuando hay otra buena opción para este ordenador, puedes elegirla aquí.",
+ "{0} is ready.": "{0} está listo.",
+ "local model fast balanced smart alternative gemma qwen minicpm hardware table private": "modelo local rápido equilibrado inteligente alternativa gemma qwen minicpm hardware tabla privado"
 }

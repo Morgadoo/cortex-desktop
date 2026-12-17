@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Device, Hardware, ThisComputer } from './generated/ipc';
-import { cardParts, deviceInUse, deviceName, deviceOptions, howChosen, memoryLine, NOT_DETECTED, processorParts, testLines, VERDICT, verdictNote } from './this-computer';
+import {
+  cardParts,
+  deviceInUse,
+  deviceName,
+  deviceOptions,
+  downloadQuestion,
+  howChosen,
+  memoryLine,
+  modelChoices,
+  NOT_DETECTED,
+  offerLabel,
+  offersDownload,
+  privateOffers,
+  processorParts,
+  testLines,
+  VERDICT,
+  verdictNote,
+} from './this-computer';
 
 const cpu: Device = { id: 'cpu', name: 'Test CPU', kind: 'processor', backend: 'cpu', needsGain: false, vramMb: null, driver: null, llamaDevice: 'none' };
 const rtx: Device = { id: 'gpu:RTX', name: 'RTX', kind: 'dedicatedGpu', backend: 'vulkan', needsGain: false, vramMb: 4094, driver: '620', llamaDevice: 'Vulkan1' };
@@ -24,14 +41,29 @@ function plain(): ThisComputer {
     manual: null,
     inUse: 'cpu',
     profiles: [
-      { profile: 'fast', model: 'Qwen3.5-4B', verdict: 'fits', tokensPerSecond: null, needsGb: null },
-      { profile: 'balanced', model: 'Qwen3.5-9B', verdict: 'fits', tokensPerSecond: null, needsGb: null },
-      { profile: 'smart', model: 'Gemma 4 26B-A4B', verdict: 'notAvailable', tokensPerSecond: null, needsGb: 25 },
+      { profile: 'fast', model: 'Qwen3.5-4B', modelId: 'qwen3.5-4b', sizeMb: 2741, vision: false, installed: true, verdict: 'fits', tokensPerSecond: null, needsGb: null, options: [] },
+      { profile: 'balanced', model: 'Qwen3.5-9B', modelId: 'qwen3.5-9b', sizeMb: 6599, vision: true, installed: false, verdict: 'fits', tokensPerSecond: null, needsGb: null, options: [] },
+      {
+        profile: 'smart',
+        model: 'Gemma 4 26B-A4B',
+        modelId: 'gemma-4-26b-a4b',
+        sizeMb: 16948,
+        vision: false,
+        installed: false,
+        verdict: 'notAvailable',
+        tokensPerSecond: null,
+        needsGb: 25,
+        options: [
+          { id: 'gemma-4-26b-a4b', name: 'Gemma 4 26B-A4B', sizeMb: 16948 },
+          { id: 'qwen3.6-35b-a3b', name: 'Qwen3.6 35B-A3B', sizeMb: 22135 },
+        ],
+      },
     ],
     test: null,
     testOutdated: false,
     failed: [],
     canTest: true,
+    tier: 'ram32',
   };
 }
 
@@ -42,7 +74,7 @@ test('without a graphics card Inteligente is not available and says it uses the 
   assert.equal(VERDICT[smart.verdict].tone, 'no');
   assert.equal(verdictNote(smart), 'Gemma 4 26B-A4B needs about 25 GB of free memory. With Private off, this profile uses the cloud.');
   assert.equal(verdictNote({ ...smart, needsGb: null }), 'Gemma 4 26B-A4B is too slow here. With Private off, this profile uses the cloud.');
-  assert.equal(verdictNote(view.profiles[0]!), 'Qwen3.5-4B');
+  assert.equal(verdictNote(view.profiles[0]!), 'Qwen3.5-4B · 2.7 GB');
   assert.equal(VERDICT.fits.label, 'Should run');
 });
 
@@ -94,4 +126,44 @@ test('the test line says what ran, and when it is out of date', () => {
   };
   assert.deepEqual(testLines(tested), ['Tested with qwen2.5-0.5b on Test CPU: 42 tokens a second.']);
   assert.equal(testLines({ ...tested, testOutdated: true }).length, 2);
+});
+
+test('the screen offers the table model that is not downloaded and fits, asking above 5 GB', () => {
+  const [fast, balanced, smart] = plain().profiles;
+  assert.equal(offersDownload(fast!), false, 'already here');
+  assert.equal(offersDownload(balanced!), true);
+  assert.equal(offersDownload(smart!), false, 'it does not fit');
+  assert.equal(offersDownload({ ...smart!, modelId: null }), false);
+  assert.equal(verdictNote(balanced!), 'Qwen3.5-9B · 6.6 GB');
+  assert.equal(downloadQuestion('Qwen3.5 4B', 3413), null);
+  assert.deepEqual(downloadQuestion('Qwen3.5 9B', 6599), {
+    title: 'Download Qwen3.5 9B?',
+    body: 'It takes 6.6 GB. It is downloaded once from Hugging Face and then works offline.',
+  });
+});
+
+test('the advanced setting lists the recommended model first, then the alternatives', () => {
+  const smart = plain().profiles[2]!;
+  assert.deepEqual(modelChoices(smart), [
+    { value: '', label: 'Recommended: Gemma 4 26B-A4B (16.9 GB)' },
+    { value: 'qwen3.6-35b-a3b', label: 'Qwen3.6 35B-A3B (22.1 GB)' },
+  ]);
+  assert.deepEqual(modelChoices(plain().profiles[0]!), []);
+});
+
+test('with Privado on, the model menu offers what is missing, one whole line per profile', () => {
+  const here = [
+    { profile: 'fast' as const, notHere: false, id: 'qwen3.5-2b', name: 'Qwen3.5 2B', sizeMb: 1281, installed: true, fits: true },
+    { profile: 'balanced' as const, notHere: false, id: 'qwen3.5-4b', name: 'Qwen3.5 4B', sizeMb: 3413, installed: false, fits: true },
+    { profile: 'smart' as const, notHere: true, id: null, name: null, sizeMb: 0, installed: false, fits: false },
+  ];
+  // A model that does not fit in the free memory is not offered.
+  assert.deepEqual(privateOffers([{ ...here[1]!, fits: false }]), []);
+  const offers = privateOffers(here);
+  assert.deepEqual(
+    offers.map((o) => o.profile),
+    ['balanced']
+  );
+  assert.equal(offerLabel(offers[0]!), 'Download Qwen3.5 4B for Balanced, with image reading (3.4 GB)');
+  assert.equal(offerLabel(here[0]!), 'Download Qwen3.5 2B for Fast (1.3 GB)');
 });

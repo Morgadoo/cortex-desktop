@@ -348,6 +348,15 @@ const SETTINGS: &[SettingDef] = &[
         "device gpu graphics card vram cuda vulkan metal processor cpu automatic hardware",
         Group,
     ),
+    // R5.4: where the hardware table names two models, the recommended one unless chosen here.
+    setting(
+        "local-model-per-profile",
+        Some(Model),
+        Advanced,
+        "Local model for each profile",
+        "local model fast balanced smart alternative gemma qwen minicpm hardware table private",
+        Group,
+    ),
     setting(
         "backup-model",
         Some(Model),

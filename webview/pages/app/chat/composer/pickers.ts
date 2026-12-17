@@ -13,6 +13,8 @@ import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
 import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
 import { switchInput } from '../../ui/ui';
+import { offerLabel, privateOffers } from '../../core/this-computer';
+import { downloadProfileModel } from '../../settings/this-computer';
 
 /** Automático's model reference (`router.rs`). */
 const AUTO = 'auto/router';
@@ -134,9 +136,34 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
         'span',
         { class: 'mode-text' },
         h('strong', {}, 'Private (on this computer)'),
-        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: set one up under Settings → Model.' : 'Nothing leaves this computer.')
+        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: download the one offered below.' : 'Nothing leaves this computer.')
       ),
       privateSwitch
+    );
+    // With Privado on, the models the hardware table gives this computer and that are not here
+    // yet (R5.4): one click downloads each, asking first above 5 GB.
+    const offers = privateOn && view ? privateOffers(view.here) : [];
+    const offerRows = offers.map((m) =>
+      h(
+        'button',
+        {
+          class: 'menu-item profile-offer',
+          dataset: { offer: m.profile },
+          on: {
+            click: async (e: Event) => {
+              const row = e.currentTarget as HTMLButtonElement;
+              row.disabled = true;
+              row.querySelector('span')!.textContent = 'Downloading…';
+              await reported(downloadProfileModel(m.profile, m.name ?? '', m.sizeMb)).catch(() => false);
+              view = await api.modelProfiles().catch(() => view);
+              renderProfiles();
+              onPick();
+            },
+          },
+        },
+        icon('download', 16),
+        h('span', {}, offerLabel(m))
+      )
     );
     clear(
       body,
@@ -144,6 +171,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
       ...rows,
       h('div', { class: 'menu-sep' }),
       privateRow,
+      ...offerRows,
       showAdvanced.get() ? h('div', { class: 'menu-sep' }) : null,
       showAdvanced.get() ? h('button', { class: 'menu-item', on: { click: renderAll } }, icon('list', 16), h('span', {}, 'See all models'), icon('chevronRight', 14)) : null
     );

@@ -218,6 +218,9 @@ impl LocalServer for SidecarServer<'_> {
             &self.model_dir,
             &self.model,
             wanted,
+            crate::chat::local_models::chat_context(
+                self.model_dir.parent().unwrap_or(&self.model_dir),
+            ),
         )
         .await?;
         if on_card && loaded.placement == Placement::Cpu {
@@ -299,11 +302,63 @@ pub(crate) async fn this_computer(
     let binary = crate::chat::local_models::runtime::locate(models_root);
     let hardware = super::detect::detect(binary.as_deref()).await;
     let cuda = super::detect::is_cuda(&hardware);
-    let stored = super::load(models_root);
+    let stored = remember(models_root, &hardware)?;
     let can_test = crate::chat::profiles::local_choice(config_dir, Profile::Fast)
         .await
         .is_some();
-    Ok(super::view(hardware, cuda, &stored, can_test))
+    let mut view = super::view(hardware, cuda, &stored, can_test);
+    for p in &mut view.profiles {
+        p.installed = p
+            .model_id
+            .as_deref()
+            .is_some_and(|id| crate::chat::local_models::installed_for(models_root, id, p.vision));
+    }
+    Ok(view)
+}
+
+/// Keeps the detection for the hardware table, which reads it on every turn with Privado.
+fn remember(models_root: &Path, hardware: &Hardware) -> Result<super::Stored, ChatError> {
+    let mut stored = super::load(models_root);
+    if stored.hardware.as_ref() != Some(hardware) {
+        stored.hardware = Some(hardware.clone());
+        super::save(models_root, &stored)?;
+    }
+    Ok(stored)
+}
+
+/// What is stored, with a detection: the last one, or a new one when none was ever made (the
+/// first use of Privado, or of a profile's download; never at app start).
+pub(crate) async fn stored_with_hardware(models_root: &Path) -> super::Stored {
+    let stored = super::load(models_root);
+    if stored.hardware.is_some() {
+        return stored;
+    }
+    let binary = crate::chat::local_models::runtime::locate(models_root);
+    let hardware = super::detect::detect(binary.as_deref()).await;
+    remember(models_root, &hardware).unwrap_or_else(|e| {
+        log::warn!("the detected hardware could not be saved: {e}");
+        super::Stored {
+            hardware: Some(hardware),
+            ..stored
+        }
+    })
+}
+
+/// Chooses one of the table's models for `profile` on this computer (the advanced setting), or
+/// `None` for the recommended one.
+pub(crate) async fn set_choice(
+    config_dir: &Path,
+    models_root: &Path,
+    profile: Profile,
+    id: Option<String>,
+) -> Result<ThisComputer, ChatError> {
+    let mut stored = super::load(models_root);
+    match id.filter(|i| !i.is_empty()) {
+        Some(id) => stored.choices.insert(profile, id),
+        None => stored.choices.remove(&profile),
+    };
+    super::save(models_root, &stored)?;
+    this_computer(config_dir, models_root).await
 }
 
 /// Runs the startup test and stores its result; with `only_if_never_run`, does nothing when a
@@ -333,6 +388,7 @@ pub(crate) async fn run_test(
     let hardware = super::detect::detect(binary.as_deref()).await;
     let chain = super::chain(&hardware, super::detect::is_cuda(&hardware));
     let mut stored = super::load(models_root);
+    stored.hardware = Some(hardware.clone());
     let builtin = reference
         .strip_prefix(&format!("{}/", crate::chat::local_models::VENDOR))
         .map(str::to_string);

@@ -1220,7 +1220,6 @@
  "No match": "لا توجد نتيجة",
  "No match.": "لا توجد نتيجة.",
  "No model matches.": "لا يوجد نموذج مطابق.",
- "No model on this computer yet: set one up under Settings → Model.": "لا يوجد نموذج على هذا الحاسوب بعد: أعدّ واحدًا من الإعدادات ← النموذج.",
  "No pages yet": "لا توجد صفحات بعد",
  "No passage matched.": "لا توجد فقرة مطابقة.",
  "No paused tasks.": "لا توجد مهام متوقفة مؤقتاً.",
@@ -3512,5 +3511,18 @@
  "This app runs as a Flatpak and cannot see Podman. Give it Podman’s socket with this command, then press Verify:": "يعمل هذا التطبيق كـ Flatpak ولا يرى Podman. امنحه مقبس Podman بهذا الأمر ثم اضغط «تحقّق»:",
  "Verify": "تحقّق",
  "Which engine agents’ machines use when this computer has both.": "المحرّك الذي تستخدمه آلات الوكلاء عندما يتوفّر الاثنان على هذا الحاسوب.",
- "Yes": "نعم"
+ "Yes": "نعم",
+ "Download {0} for Balanced, with image reading ({1})": "تنزيل {0} لـ«متوازن»، مع قراءة الصور ({1})",
+ "Download {0} for Fast ({1})": "تنزيل {0} لـ«سريع» ({1})",
+ "Download {0} for Smart ({1})": "تنزيل {0} لـ«ذكي» ({1})",
+ "Download {0}?": "هل تريد تنزيل {0}؟",
+ "Downloading… {0}%": "جارٍ التنزيل… {0}٪",
+ "It takes {0}. It is downloaded once from Hugging Face and then works offline.": "يشغل {0}. يُنزَّل مرة واحدة من Hugging Face ثم يعمل دون اتصال.",
+ "Local model for each profile": "النموذج المحلي لكل ملف",
+ "No model on this computer yet: download the one offered below.": "لا يوجد نموذج على هذا الحاسوب بعد: نزّل النموذج المعروض أدناه.",
+ "Recommended: {0} ({1})": "مُوصى به: {0} ({1})",
+ "Saved. Download the model on This computer can run, above Built-in models.": "حُفظ. نزّل النموذج من «يستطيع هذا الحاسوب تشغيل»، فوق «النماذج المدمجة».",
+ "With Private on, each profile uses the model this computer suits best. Where there is another good choice for this computer, you can pick it here.": "عند تفعيل «خاص»، يستخدم كل ملف النموذج الأنسب لهذا الحاسوب. وإن وُجد خيار جيد آخر لهذا الحاسوب، يمكنك اختياره هنا.",
+ "{0} is ready.": "{0} جاهز.",
+ "local model fast balanced smart alternative gemma qwen minicpm hardware table private": "نموذج محلي سريع متوازن ذكي بديل gemma qwen minicpm عتاد جدول خاص"
 }

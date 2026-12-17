@@ -441,6 +441,7 @@ async fn the_chat_model_falls_back_to_the_processor_through_the_manager() {
         &model,
         "a",
         super::super::gpu::Wanted::InUse,
+        super::CONTEXT,
     )
     .await
     .unwrap()
@@ -462,4 +463,79 @@ async fn the_chat_model_falls_back_to_the_processor_through_the_manager() {
     assert!(starts[1]["args"]
         .to_string()
         .contains(r#""--device","none""#));
+}
+
+/// R5.4 with fakes: on an 8 GB computer, Equilibrado's table model is planned with its
+/// projector, and once its files are there it starts on the (fake) `llama-server` with
+/// `--mmproj` and the 8 GB tier's context.
+#[cfg(unix)]
+#[tokio::test]
+async fn equilibrado_on_8_gb_downloads_and_runs_the_4b_with_its_projector() {
+    use super::super::device::{self, Hardware, Stored};
+    use crate::chat::profiles::Profile;
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("models");
+    std::fs::create_dir_all(&root).unwrap();
+    let eight = Hardware {
+        ram_total_mb: Some(8 * 1024),
+        ram_free_mb: Some(6 * 1024),
+        ..Hardware::default()
+    };
+    device::save(
+        &root,
+        &Stored {
+            hardware: Some(eight),
+            ..Stored::default()
+        },
+    )
+    .unwrap();
+    // The pick, and what its download fetches.
+    let id = device::load(&root)
+        .model_for(Profile::Balanced)
+        .flatten()
+        .unwrap();
+    assert_eq!(id, "qwen3.5-4b");
+    let vision = device::Candidate::of(id, Profile::Balanced).unwrap().vision;
+    let files = super::super::files_to_fetch(super::super::entry(id).unwrap(), vision);
+    let names: Vec<&str> = files.iter().map(|f| f.name).collect();
+    assert_eq!(names, ["model.gguf", "mmproj.gguf"]);
+    // The download, faked: the files in place and the folder marked complete.
+    let dir = model_dir(&root, id);
+    for name in names {
+        std::fs::write(dir.join(name), b"").unwrap();
+    }
+    std::fs::write(dir.join(".complete"), b"").unwrap();
+    assert!(super::super::installed_for(&root, id, true));
+    // The run, through the graphics card's manager, as a chat turn starts it.
+    let context = super::super::chat_context(&root);
+    assert_eq!(context, 16_384);
+    let binary = fake(data.path());
+    let sidecar = Arc::new(quick());
+    let gpu = super::super::gpu::GpuMemory::new(Arc::new(EmptyCard));
+    let unload = {
+        let sidecar = sidecar.clone();
+        move || sidecar.shutdown()
+    };
+    let endpoint = super::super::server::serve(
+        &gpu,
+        &sidecar,
+        unload,
+        &binary,
+        &dir,
+        id,
+        super::super::gpu::Wanted::InUse,
+        context,
+    )
+    .await
+    .unwrap()
+    .value;
+    assert_eq!(
+        status_with(&endpoint, Some(&endpoint.key), "/v1/models").await,
+        200
+    );
+    let args = records(&dir)[0]["args"].to_string();
+    assert!(args.contains(r#""--ctx-size","16384""#), "{args}");
+    assert!(args.contains("--mmproj"), "{args}");
+    assert!(args.contains(r#""--alias","qwen3.5-4b""#), "{args}");
+    sidecar.shutdown();
 }

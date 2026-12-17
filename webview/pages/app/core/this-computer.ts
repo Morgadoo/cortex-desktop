@@ -4,8 +4,8 @@
  * judges (`local_models/device.rs`); this only phrases its view, so it is tested without a window.
  * Whatever no source could tell reads "Not detected".
  */
-import type { Device, Hardware, ProfileVerdict, ThisComputer, Verdict } from './generated/ipc';
-import { memorySize } from './format';
+import type { Device, Hardware, HereModel, ProfileVerdict, ThisComputer, Verdict } from './generated/ipc';
+import { fileSize, memorySize } from './format';
 import { plural } from './plural';
 
 export const NOT_DETECTED = 'Not detected';
@@ -18,9 +18,14 @@ export const VERDICT: Record<Verdict, { label: string; tone: 'ok' | 'slow' | 'ma
   notAvailable: { label: 'Not available on this computer', tone: 'no' },
 };
 
-/** The line under a profile: which model, and why it is not available. */
+/** A download size, given in MB (10⁶ bytes) as the catalogue lists it. */
+export function downloadSize(mb: number): string {
+  return fileSize(mb * 1_000_000);
+}
+
+/** The line under a profile: which model and its download, and why it is not available. */
 export function verdictNote(v: ProfileVerdict): string {
-  if (v.verdict !== 'notAvailable') return v.model;
+  if (v.verdict !== 'notAvailable') return `${v.model} · ${downloadSize(v.sizeMb)}`;
   return v.needsGb ? `${v.model} needs about ${v.needsGb} GB of free memory. With Private off, this profile uses the cloud.` : `${v.model} is too slow here. With Private off, this profile uses the cloud.`;
 }
 
@@ -82,4 +87,45 @@ export function testLines(view: ThisComputer): string[] {
 /** The choices of the advanced setting: "Automatic", then each device of the chain. */
 export function deviceOptions(view: ThisComputer): { value: string; label: string }[] {
   return [{ value: '', label: 'Automatic' }, ...view.devices.map((d) => ({ value: d.id, label: deviceName(d) }))];
+}
+
+/**
+ * Whether the screen offers to download a profile's model (R5.4): the hardware table gives the
+ * profile a model here, it is not downloaded yet, and it fits.
+ */
+export function offersDownload(v: ProfileVerdict): boolean {
+  return Boolean(v.modelId) && !v.installed && v.verdict !== 'notAvailable';
+}
+
+/** Above this, the window asks before downloading (report 05 §7.2). */
+export const ASK_ABOVE_MB = 5_000;
+
+/** The question before a large download, or null when the download starts at once. */
+export function downloadQuestion(name: string, sizeMb: number): { title: string; body: string } | null {
+  if (sizeMb <= ASK_ABOVE_MB) return null;
+  return { title: `Download ${name}?`, body: `It takes ${downloadSize(sizeMb)}. It is downloaded once from Hugging Face and then works offline.` };
+}
+
+/** The choices of the advanced setting for one profile: the recommended model, then the others. */
+export function modelChoices(v: ProfileVerdict): { value: string; label: string }[] {
+  return v.options.map((o, i) => ({ value: i === 0 ? '' : o.id, label: i === 0 ? `Recommended: ${o.name} (${downloadSize(o.sizeMb)})` : `${o.name} (${downloadSize(o.sizeMb)})` }));
+}
+
+/** The model menu's offers with Privado on: each profile whose model here fits and is not downloaded. */
+export function privateOffers(here: HereModel[]): HereModel[] {
+  return here.filter((m) => m.id && !m.installed && m.fits);
+}
+
+/** The model menu's line for one offer, whole for each profile so each is translated whole. */
+export function offerLabel(m: HereModel): string {
+  const name = m.name ?? '';
+  const size = downloadSize(m.sizeMb);
+  switch (m.profile) {
+    case 'fast':
+      return `Download ${name} for Fast (${size})`;
+    case 'balanced':
+      return `Download ${name} for Balanced, with image reading (${size})`;
+    case 'smart':
+      return `Download ${name} for Smart (${size})`;
+  }
 }

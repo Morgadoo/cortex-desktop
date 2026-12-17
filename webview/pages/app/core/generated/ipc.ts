@@ -749,6 +749,31 @@ appleSilicon: boolean,
 runtimeListed: boolean, };
 
 /**
+ * The model the hardware table gives a profile on this computer (R5.4).
+ */
+export type HereModel = { profile: Profile, 
+/**
+ * The tier has no model for the profile: "Não disponível neste computador".
+ */
+notHere: boolean, 
+/**
+ * The catalogue id; `None` when not here or when no detection could be made.
+ */
+id: string | null, name: string | null, 
+/**
+ * The download in MB, the projector included for Equilibrado.
+ */
+sizeMb: number, 
+/**
+ * Downloaded, with the projector when it needs one.
+ */
+installed: boolean, 
+/**
+ * It fits in the free memory the last detection found; the menu offers only those.
+ */
+fits: boolean, };
+
+/**
  * The result of an import: the artifact, or why the file was refused.
  */
 export type ImportOutcome = { "outcome": "imported" } & ImportedFile | { "outcome": "refused", reason: ImportRefusal, };
@@ -914,6 +939,11 @@ result: string | null, };
  * A model (`model:sonnet-5.5`).
  */
 export type ModelId = string;
+
+/**
+ * A model the advanced setting offers for a profile.
+ */
+export type ModelOption = { id: string, name: string, sizeMb: number, };
 
 /**
  * A model the composer can pick.
@@ -1124,17 +1154,38 @@ local: ProfileModels, };
 
 export type ProfileVerdict = { profile: Profile, 
 /**
- * The model judged: the one the profile would use here, or its default when none fits.
+ * The model judged: the one the profile uses here, or, when the tier has none for it, the
+ * smallest a larger computer would use.
  */
-model: string, verdict: Verdict, 
+model: string, 
+/**
+ * Its catalogue id; `None` when the tier has no model for the profile.
+ */
+modelId: string | null, 
+/**
+ * Its download in MB, the projector included for Equilibrado.
+ */
+sizeMb: number, 
+/**
+ * Equilibrado: it comes with its projector and reads images.
+ */
+vision: boolean, 
+/**
+ * Downloaded, with the projector when it needs one.
+ */
+installed: boolean, verdict: Verdict, 
 /**
  * Measured or estimated generation speed, after a test.
  */
 tokensPerSecond: number | null, 
 /**
- * The free memory the profile's default needs, when it is not available for lack of it.
+ * The free memory the model needs, when it is not available for lack of it.
  */
-needsGb: number | null, };
+needsGb: number | null, 
+/**
+ * The models the tier offers for the profile, recommended first, when there is a choice.
+ */
+options: Array<ModelOption>, };
 
 /**
  * What the picker and the settings card show.
@@ -1163,7 +1214,11 @@ cloudModels: Array<ModelView>,
 /**
  * The models on this computer, for the settings card's suggestions.
  */
-localModels: Array<ModelView>, };
+localModels: Array<ModelView>, 
+/**
+ * What the hardware table gives each profile here, downloaded or not (R5.4).
+ */
+here: Array<HereModel>, };
 
 export type Project = { id: string, name: string, 
 /**
@@ -1726,7 +1781,16 @@ failed: Array<string>,
 /**
  * Whether a local model is there for the test to run.
  */
-canTest: boolean, };
+canTest: boolean, 
+/**
+ * The row of the hardware table this computer uses (R5.4).
+ */
+tier: Tier | null, };
+
+/**
+ * What kind of computer this is, for choosing models.
+ */
+export type Tier = "ram4" | "ram8" | "ram16" | "ram32" | "gpu8" | "gpu16" | "apple16" | "apple32" | "apple64";
 
 /**
  * An RFC 3339 time in UTC, written with `Z`.

@@ -365,3 +365,99 @@ fn without_a_default_size_decides() {
         ]
     );
 }
+
+/// What the hardware table says about `profile` on a computer with `ram_gb` and no card.
+fn here_on(ram_gb: u32, profile: Profile) -> Here {
+    use crate::chat::local_models::device::{Hardware, Stored};
+    let stored = Stored {
+        hardware: Some(Hardware {
+            ram_total_mb: Some(ram_gb * 1024),
+            ram_free_mb: Some(ram_gb * 512),
+            ..Hardware::default()
+        }),
+        ..Stored::default()
+    };
+    match stored.model_for(profile) {
+        None => Here::Unknown,
+        Some(None) => Here::Unavailable,
+        Some(Some(id)) => Here::Model(id),
+    }
+}
+
+#[test]
+fn private_picks_the_hardware_tables_model() {
+    let settings = ProfileSettings {
+        private: true,
+        ..Default::default()
+    };
+    // An 8 GB computer with its two table models downloaded, and other models beside them.
+    let models = [
+        model("local", "qwen2.5-0.5b"),
+        model("local", "qwen3.5-2b"),
+        model("local", "qwen3.5-4b"),
+        model("ollama", "qwen3.5:9b"),
+    ];
+    let pick = |p| pick_private(p, &settings, &models, here_on(8, p));
+    assert_eq!(pick(Profile::Fast), Some("local/qwen3.5-2b".into()));
+    assert_eq!(pick(Profile::Balanced), Some("local/qwen3.5-4b".into()));
+    // Inteligente has no model on 8 GB: not available, whatever is installed.
+    assert_eq!(pick(Profile::Smart), None);
+    // On 32 GB (this PC) the same models give R5.1's row, found on a local server by name.
+    let pick32 = |p| pick_private(p, &settings, &models, here_on(32, p));
+    assert_eq!(pick32(Profile::Balanced), Some("ollama/qwen3.5:9b".into()));
+    // The person's choice wins over the table, even where the tier has no model.
+    let mut chosen = settings.clone();
+    chosen.local.smart = Some("ollama/qwen3.5:9b".into());
+    assert_eq!(
+        pick_private(Profile::Smart, &chosen, &models, here_on(8, Profile::Smart)),
+        Some("ollama/qwen3.5:9b".into())
+    );
+}
+
+#[test]
+fn private_without_the_tables_model_keeps_working_and_unknown_hardware_changes_nothing() {
+    let settings = ProfileSettings {
+        private: true,
+        ..Default::default()
+    };
+    // Only an older model here: Privado still answers with it while the download is offered.
+    let old = [model("local", "qwen2.5-1.5b")];
+    assert_eq!(
+        pick_private(
+            Profile::Balanced,
+            &settings,
+            &old,
+            here_on(8, Profile::Balanced)
+        ),
+        Some("local/qwen2.5-1.5b".into())
+    );
+    // Nothing here at all: no model, so the turn asks for the download.
+    assert_eq!(
+        pick_private(Profile::Fast, &settings, &[], here_on(8, Profile::Fast)),
+        None
+    );
+    // No detection: exactly the choice made before the table.
+    let models = [
+        model("ollama", "qwen3.5:2b"),
+        model("ollama", "qwen3.5:4b"),
+        model("ollama", "gemma4:26b"),
+    ];
+    for p in Profile::ALL {
+        assert_eq!(
+            pick_private(p, &settings, &models, Here::Unknown),
+            pick_local(p, &settings, &models),
+            "{p:?}"
+        );
+    }
+    // A cloud model is never picked.
+    let cloud = [model("openai", "qwen3.5-4b")];
+    assert_eq!(
+        pick_private(
+            Profile::Balanced,
+            &settings,
+            &cloud,
+            here_on(8, Profile::Balanced)
+        ),
+        None
+    );
+}
