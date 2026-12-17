@@ -10,12 +10,19 @@
 //! [`screen_for`] gives an agent's machine screen or an error, never another screen: an agent
 //! with a machine whose machine is stopped, gone or unreachable gets a sentence saying so, and
 //! the person's screen is not touched.
+//!
+//! [`run`] also follows who holds the machine (R6.6, [`super::control`]): an action waits while
+//! the person holds it or the agent is paused, the point it clicks is marked on the live screen,
+//! and an irreversible action waits the review pause, which the person can cancel.
 
 use std::ffi::OsString;
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use cortex_machines::policy::{self, AfterWait};
+
+use super::control::Review;
 use super::lifecycle::Manager;
 use super::MachineState;
 use crate::chat::computer::{self, Screen, Screens};
@@ -32,6 +39,24 @@ pub(crate) const NOT_RUNNING: &str = "This agent's machine is not running, so no
 
 const UNREACHABLE: &str =
     "This agent's machine cannot be reached (Podman is not available), so nothing was done.";
+
+/// What the model is told when the person held its machine while its action waited.
+pub(crate) const TOOK_OVER: &str = "The user took control of your machine and has given it \
+    back; nothing was done. The screen may have changed: take a screenshot before you act.";
+
+/// … when nobody gave the machine back in time.
+const STILL_HELD: &str = "The user has had your machine for a long time (in control or with you \
+    paused), so nothing was done. Stop and wait for the user's message.";
+
+/// … when the person cancelled the review pause, or stopped the agent during it.
+pub(crate) const CANCELLED: &str = "The user cancelled this action before it ran; nothing was \
+    done. Do not try it again unless the user asks.";
+const STOPPED: &str = "The user stopped you before this action ran; nothing was done. Take a \
+    screenshot before you act again.";
+
+/// … appended when the person took the machine while the action ran.
+const TAKEN_DURING: &str = "The user took control of your machine while this ran: take a \
+    screenshot before you act again.";
 
 /// The longest one command inside the machine may take; a hung `import` or xdotool ends here.
 const EXEC_LIMIT: Duration = Duration::from_secs(30);
@@ -138,7 +163,9 @@ pub(crate) async fn screen_for<'a>(
     }
 }
 
-/// Runs one `computer` call on `agent`'s machine (all but [`START`], which the turn runs).
+/// Runs one `computer` call on `agent`'s machine (all but [`START`], which the turn runs), once
+/// the agent holds it: waiting while the person holds it or the agent is paused, marking the
+/// point it clicks, and holding an irreversible action for the review pause.
 pub(crate) async fn run(
     manager: &Manager<'_>,
     agent: &str,
@@ -146,8 +173,42 @@ pub(crate) async fn run(
     conversation_id: &str,
     input: &Value,
 ) -> Result<String, ChatError> {
+    let controls = &manager.machines.controls;
+    let (after, _busy) = controls.wait_turn(agent, policy::WAIT_LIMIT).await;
+    match after {
+        AfterWait::Run => {}
+        AfterWait::LookAgain => return Err(ChatError::Invalid(TOOK_OVER.into())),
+        AfterWait::GaveUp => return Err(ChatError::Invalid(STILL_HELD.into())),
+    }
     let screen = screen_for(manager, agent).await?;
-    computer::run_on(&screen, screens, conversation_id, input).await
+    let at = computer::target(screens, conversation_id, input)?.map(|(x, y)| {
+        let pixel = |v: i64| i32::try_from(v).unwrap_or(i32::MAX);
+        (pixel(x), pixel(y))
+    });
+    if let Some(point) = at {
+        controls.mark(agent, point);
+    }
+    let reads = input.get("action").and_then(Value::as_str) == Some("screenshot");
+    if !reads && cortex_kernel::approval::machine_outbound(input).is_some() {
+        match controls.review(agent, at, review_pause()).await {
+            Review::Go => {}
+            Review::Cancelled => return Err(ChatError::Invalid(CANCELLED.into())),
+            Review::Stopped => return Err(ChatError::Invalid(STOPPED.into())),
+        }
+    }
+    let taken = controls.taken(agent);
+    let done = computer::run_on(&screen, screens, conversation_id, input).await?;
+    if controls.taken(agent) != taken {
+        return Ok(format!("{done} {TAKEN_DURING}"));
+    }
+    Ok(done)
+}
+
+/// The review pause the person set (Settings → Permissions → Computer use), or the default.
+fn review_pause() -> Duration {
+    let setting = crate::reporting::early_config_dir()
+        .and_then(|dir| computer::load(&dir).review_pause);
+    policy::review_pause(setting)
 }
 
 #[cfg(test)]

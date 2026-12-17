@@ -283,3 +283,106 @@ async fn a_run_of_refusals_ends_the_session() {
     );
     assert_eq!(s.machines.streams.live(), 0);
 }
+
+/// Connects the panel and the fake machine, past the RFB handshake; the machine's end.
+async fn handshaken(s: &Setup, opened: &MachineScreenSession) -> (Client, tokio::io::DuplexStream) {
+    let mut ws = connect(&opened.url, APP).await.unwrap();
+    let mut vnc = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(v) = s.fake.vnc.lock().unwrap().pop() {
+                return v;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let mut hello = b"RFB 003.008\n".to_vec();
+    hello.extend([1, 0]);
+    ws.send(Message::binary(hello)).await.unwrap();
+    let mut got = [0u8; 14];
+    vnc.read_exact(&mut got).await.unwrap();
+    (ws, vnc)
+}
+
+const KEY_A: [u8; 8] = [4, 1, 0, 0, 0, 0, 0, 0x61];
+const CLICK: [u8; 6] = [5, 1, 0, 10, 0, 20];
+const UPDATE: [u8; 10] = [3, 1, 0, 0, 0, 0, 5, 0, 3, 32];
+
+/// Sends `input` then an update request; what reached the machine up to the request's end.
+async fn reaches(ws: &mut Client, vnc: &mut tokio::io::DuplexStream, input: &[u8]) -> Vec<u8> {
+    let mut sent = input.to_vec();
+    sent.extend(UPDATE);
+    ws.send(Message::binary(sent)).await.unwrap();
+    let mut got = Vec::new();
+    let mut buf = [0u8; 256];
+    while !got.ends_with(&UPDATE) {
+        let n = tokio::time::timeout(Duration::from_secs(5), vnc.read(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        got.extend(&buf[..n]);
+    }
+    got.truncate(got.len() - UPDATE.len());
+    got
+}
+
+#[tokio::test]
+async fn input_reaches_the_machine_only_while_the_person_holds_it() {
+    use crate::chat::machines::control::ControlRequest;
+    let s = Setup::running("agent-1").await;
+    let opened = s.open("agent-1").await;
+    let (mut ws, mut vnc) = handshaken(&s, &opened).await;
+    let controls = &s.machines.controls;
+    let mut input = KEY_A.to_vec();
+    input.extend(CLICK);
+
+    assert!(reaches(&mut ws, &mut vnc, &input).await.is_empty(), "agent holds it");
+    controls.request("agent-1", ControlRequest::Pause);
+    assert!(reaches(&mut ws, &mut vnc, &input).await.is_empty(), "paused");
+
+    controls.request("agent-1", ControlRequest::Take);
+    assert_eq!(reaches(&mut ws, &mut vnc, &input).await, input, "person holds it");
+
+    // Giving it back lets go of the key and the button, then drops input again.
+    controls.request("agent-1", ControlRequest::GiveBack);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let mut release = vec![4, 0, 0, 0, 0, 0, 0, 0x61];
+    release.extend([5, 0, 0, 10, 0, 20]);
+    assert_eq!(reaches(&mut ws, &mut vnc, &input).await, release);
+}
+
+#[tokio::test]
+async fn a_click_while_the_agent_acts_pauses_it() {
+    let s = Setup::running("agent-1").await;
+    let opened = s.open("agent-1").await;
+    let (mut ws, mut vnc) = handshaken(&s, &opened).await;
+    let controls = &s.machines.controls;
+    // Idle: a click changes nothing.
+    assert!(reaches(&mut ws, &mut vnc, &CLICK).await.is_empty());
+    assert_eq!(controls.control("agent-1"), policy::Control::Agent);
+    // Acting (an action of it just ended): the click pauses it and still does not reach it.
+    drop(controls.wait_turn("agent-1", Duration::from_secs(1)).await);
+    assert!(reaches(&mut ws, &mut vnc, &CLICK).await.is_empty());
+    assert_eq!(controls.control("agent-1"), policy::Control::Paused);
+}
+
+#[tokio::test]
+async fn closing_the_screen_while_holding_the_machine_pauses_the_agent() {
+    use crate::chat::machines::control::ControlRequest;
+    let s = Setup::running("agent-1").await;
+    let opened = s.open("agent-1").await;
+    let (_ws, _vnc) = handshaken(&s, &opened).await;
+    s.machines.controls.request("agent-1", ControlRequest::Take);
+    close(&s.machines, &opened.session);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while s.machines.controls.control("agent-1") != policy::Control::Paused {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // Stopping the machine gives it back to the agent.
+    s.manager().stop("agent-1").await;
+    assert_eq!(s.machines.controls.control("agent-1"), policy::Control::Agent);
+}

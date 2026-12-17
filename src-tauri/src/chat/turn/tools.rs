@@ -217,6 +217,7 @@ async fn on_machine(
     let (machines, image) = (state.part::<Machines>(), state.part::<MachineImage>());
     let manager = Manager::podman(&machines, &image, &config_dir);
     if input.get("action").and_then(Value::as_str) != Some(screen::START) {
+        crate::chat::machines::control::forward_to(&machines, host.app());
         let screens = state.part::<crate::chat::computer::Screens>();
         return screen::run(&manager, agent, &screens, conversation_id, input).await;
     }

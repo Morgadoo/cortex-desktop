@@ -197,6 +197,32 @@ pub(crate) fn chat_agent_machine_screen_close(app: AppHandle, session: String) {
     crate::chat::machines::stream::close(&machines, &session);
 }
 
+/// Who holds the agent's machine (R6.6), after `request` if one is given: take control, give it
+/// back, pause or resume the agent, or cancel its review pause.
+#[tauri::command]
+pub(crate) fn chat_agent_machine_control(
+    app: AppHandle,
+    id: String,
+    request: Option<crate::chat::machines::control::ControlRequest>,
+) -> Result<cortex_machines::policy::Control, String> {
+    if !crate::chat::store::valid_id(&id) {
+        return Err("Invalid agent id.".into());
+    }
+    let machines = app.state::<ChatState>().part();
+    crate::chat::machines::control::forward_to(&machines, Some(&app));
+    Ok(crate::chat::machines::control::request(
+        &machines, &id, request,
+    ))
+}
+
+/// Esc twice in the window: pauses every agent acting on its machine; the ones paused.
+#[tauri::command]
+pub(crate) fn chat_agent_machines_pause(app: AppHandle) -> Vec<String> {
+    let machines = app.state::<ChatState>().part();
+    crate::chat::machines::control::forward_to(&machines, Some(&app));
+    crate::chat::machines::control::pause_acting(&machines)
+}
+
 /// Lets the agent's machine reach the internet, or not, from its next start.
 #[tauri::command]
 pub(crate) fn chat_agent_machine_network(

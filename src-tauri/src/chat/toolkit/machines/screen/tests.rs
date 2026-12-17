@@ -164,3 +164,80 @@ fn the_machine_s_tool_asks_for_an_intent_and_can_start_it() {
     assert!(actions.contains(&json!("click")));
     assert!(tool.parameters["properties"]["intent"].is_object());
 }
+
+/// How many xdotool commands reached the machine.
+fn xdotools(setup: &Setup) -> usize {
+    setup
+        .calls_since_start()
+        .iter()
+        .filter(|c| c[0] == "exec" && c.get(2).map(String::as_str) == Some("xdotool"))
+        .count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_agent_waits_while_the_person_holds_its_machine_and_is_told() {
+    use crate::chat::machines::control::ControlRequest;
+    let setup = Setup::new(Fake::new());
+    setup.running("a1").await;
+    let (screens, manager) = (Screens::default(), setup.manager());
+    run(&manager, "a1", &screens, "c", &json!({ "action": "screenshot" }))
+        .await
+        .unwrap();
+    let controls = &setup.machines.controls;
+    controls.request("a1", ControlRequest::Take);
+    let click = json!({ "action": "click", "x": 10, "y": 10, "intent": "click the field" });
+    let person = async {
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        assert_eq!(xdotools(&setup), 0, "nothing ran while the person held it");
+        controls.request("a1", ControlRequest::GiveBack);
+    };
+    let (result, ()) = tokio::join!(run(&manager, "a1", &screens, "c", &click), person);
+    assert_eq!(result.unwrap_err().to_string(), TOOK_OVER);
+    assert_eq!(xdotools(&setup), 0, "old coordinates are not used");
+    // The next action runs.
+    run(&manager, "a1", &screens, "c", &click).await.unwrap();
+    assert_eq!(xdotools(&setup), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_irreversible_action_waits_the_review_pause_and_can_be_cancelled() {
+    use crate::chat::machines::control::{ControlEvent, ControlRequest};
+    let setup = Setup::new(Fake::new());
+    setup.running("a1").await;
+    let (screens, manager) = (Screens::default(), setup.manager());
+    run(&manager, "a1", &screens, "c", &json!({ "action": "screenshot" }))
+        .await
+        .unwrap();
+    let controls = &setup.machines.controls;
+    let mut events = controls.events();
+    let submit =
+        json!({ "action": "click", "x": 30, "y": 40, "intent": "submit the form", "irreversible": true });
+    let person = async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(xdotools(&setup), 0, "it waits the pause");
+        controls.request("a1", ControlRequest::Cancel);
+    };
+    let (result, ()) = tokio::join!(run(&manager, "a1", &screens, "c", &submit), person);
+    assert_eq!(result.unwrap_err().to_string(), CANCELLED);
+    assert_eq!(xdotools(&setup), 0);
+    // The point was marked, then the countdown showed it.
+    assert_eq!(
+        events.recv().await.unwrap(),
+        ControlEvent::Mark { agent: "a1".into(), x: 30, y: 40 }
+    );
+    assert!(matches!(
+        events.recv().await.unwrap(),
+        ControlEvent::Countdown { seconds: 3..=5, x: Some(30), y: Some(40), .. }
+    ));
+
+    // Not cancelled: it runs once the pause is over.
+    let started = tokio::time::Instant::now();
+    run(&manager, "a1", &screens, "c", &submit).await.unwrap();
+    assert!(started.elapsed() >= Duration::from_secs(3));
+    assert_eq!(xdotools(&setup), 1);
+    // A reversible click does not wait.
+    let started = tokio::time::Instant::now();
+    let click = json!({ "action": "click", "x": 1, "y": 1, "intent": "click the field" });
+    run(&manager, "a1", &screens, "c", &click).await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(3));
+}

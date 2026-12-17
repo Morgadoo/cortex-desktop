@@ -76,6 +76,9 @@ pub struct ComputerSettings {
     pub blocked_apps: Vec<String>,
     /// When set, the only windows it may act in.
     pub only_apps: Vec<String>,
+    /// Seconds an irreversible action on an agent's machine waits, with "Cancel" (R6.6): 3 to 5,
+    /// 4 when unset (`cortex_machines::policy::review_pause`).
+    pub review_pause: Option<u8>,
 }
 
 /// Whether an action may run with `window` in front, under the per-app rules.
@@ -538,6 +541,20 @@ fn point(screens: &Screens, conversation_id: &str, input: &Value) -> Result<(i64
     ))
 }
 
+/// Where an action will land on the screen, for the ones that take a point (R6.6 marks it).
+pub(in crate::chat::toolkit) fn target(
+    screens: &Screens,
+    conversation_id: &str,
+    input: &Value,
+) -> Result<Option<(i64, i64)>, ChatError> {
+    let action = input.get("action").and_then(Value::as_str).unwrap_or("");
+    if takes_point(action, input) {
+        point(screens, conversation_id, input).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
 /// Whether an action takes a point: the clicks and moves, and a scroll given one.
 fn takes_point(action: &str, input: &Value) -> bool {
     matches!(action, "click" | "double_click" | "right_click" | "move")
@@ -764,6 +781,7 @@ mod tests {
             enabled: true,
             blocked_apps: vec!["Bank".into(), "  ".into()],
             only_apps: vec![],
+            review_pause: None,
         };
         assert!(app_allowed(&blocked, "My Bank - Firefox")
             .unwrap_err()
@@ -774,6 +792,7 @@ mod tests {
             enabled: true,
             blocked_apps: vec![],
             only_apps: vec!["gimp".into(), "Terminal".into()],
+            review_pause: None,
         };
         assert!(app_allowed(&only, "image.png - GIMP").is_ok());
         assert!(app_allowed(&only, "Inbox - Mail")
