@@ -23,7 +23,7 @@ use crate::chat::error::ChatError;
 use crate::chat::store::chat_dir;
 
 /// The files of the build context, in the order they are hashed: the recipe and what it copies.
-const FILES: [(&str, &str); 5] = [
+const FILES: [(&str, &str); 6] = [
     (
         "Containerfile",
         include_str!("../../../../assets/desktop/Containerfile"),
@@ -43,6 +43,10 @@ const FILES: [(&str, &str); 5] = [
     (
         "chromium-policy.json",
         include_str!("../../../../assets/desktop/chromium-policy.json"),
+    ),
+    (
+        "openbox-menu.xml",
+        include_str!("../../../../assets/desktop/openbox-menu.xml"),
     ),
 ];
 
