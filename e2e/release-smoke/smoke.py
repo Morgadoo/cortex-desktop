@@ -498,6 +498,10 @@ class Smoke:
 
 
 def main():
+    # It deletes the app's profile folders: only on a CI runner, or with a HOME made for it.
+    if not os.environ.get("CI") and not os.environ.get("CORTEX_SMOKE_THROWAWAY_HOME"):
+        sys.exit("smoke.py replaces Cortex's profile in this HOME. Run it on a CI runner, or set "
+                 "CORTEX_SMOKE_THROWAWAY_HOME=1 with HOME (and XDG_*) pointing at a throwaway folder.")
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--app", required=True, help="the installed executable")
     p.add_argument("--out", required=True, help="where screenshots, logs and summary.txt go")
