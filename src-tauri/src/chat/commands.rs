@@ -33,6 +33,8 @@ mod decision_commands;
 pub(crate) use decision_commands::*;
 mod notebook_commands;
 pub(crate) use notebook_commands::*;
+mod project_task_commands;
+pub(crate) use project_task_commands::*;
 mod project_folder_commands;
 pub(crate) use project_folder_commands::*;
 mod providers_commands;

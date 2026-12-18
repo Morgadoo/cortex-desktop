@@ -11,6 +11,10 @@ pub fn start(app: AppHandle) {
         tokio::time::sleep(Duration::from_secs(5)).await;
         let mut ticks: u64 = 0;
         loop {
+            // Reminders first (R4.9): one that is due must not wait for a library to sync.
+            if let Ok(config_dir) = crate::settings::get_config_dir(&app) {
+                show_reminders(&app, &config_dir);
+            }
             // Mirrored library folders: at start, then every 10 minutes.
             if ticks.is_multiple_of(20) {
                 if let Ok(config_dir) = crate::settings::get_config_dir(&app) {
@@ -173,4 +177,36 @@ pub(in crate::chat::automation) async fn maintenance(
         due.review = Some(crate::chat::learning::review_task(config_dir));
     }
     due
+}
+
+/// Shows a desktop notification for every reminder that is due and tells the window its lists
+/// changed. Nothing else happens: no model runs and nothing leaves the computer.
+fn show_reminders(app: &AppHandle, config_dir: &Path) {
+    use crate::chat::host::Host;
+    let fired = crate::chat::project_tasks::stored::fire_reminders(config_dir, Utc::now());
+    if fired.is_empty() {
+        return;
+    }
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    let host = crate::chat::host::TauriHost::new(app.clone());
+    for f in fired {
+        // One missed while the app was closed says when it was for.
+        let title = if f.reminder.late {
+            let at = f.reminder.at.with_timezone(&chrono::Local);
+            ui_text("Reminder for {0}").replace("{0}", &at.format("%d/%m %H:%M").to_string())
+        } else {
+            ui_text("Reminder")
+        };
+        let body = if f.project.is_empty() {
+            f.reminder.title.clone()
+        } else {
+            format!("{}\n{}", f.reminder.title, f.project)
+        };
+        info!("reminder shown");
+        crate::chat::engine::notify(app, &title, &body);
+        host.emit(crate::chat::engine::ChatEvent::Tasks {
+            conversation_id: String::new(),
+            project_id: f.project_id,
+        });
+    }
 }

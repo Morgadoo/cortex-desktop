@@ -142,3 +142,9 @@ export const approveFromActivity = flag('cortex.approveFromActivity', true);
 export const homeShowsToday = flag('cortex.home.today', true);
 export const homeShowsProjects = flag('cortex.home.projects', true);
 export const homeShowsResults = flag('cortex.home.results', true);
+
+/**
+ * Where a project's page opens (R4.9): at its tasks by default; on, at its notebook, as before
+ * tasks existed. An advanced option in the project's settings.
+ */
+export const projectOpensAtNotebook = flag('cortex.project.opensAtNotebook', false);

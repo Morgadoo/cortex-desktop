@@ -1,0 +1,86 @@
+/* ------------------------------------------------------------------ Tasks and the next step (R4.9) */
+/* A task list on the project page's Tasks tab and on the Projects page (pages/project-tasks.ts),
+   and what the assistant did to one, in an answer (chat/todo-cards.ts). Tokens only. */
+
+.ptask-list-panel { display: flex; flex-direction: column; gap: 12px; }
+.own-tasks { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+.own-tasks h2 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); }
+
+.ptask-next { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--accent-soft); border-radius: var(--radius-lg); background: var(--accent-soft); }
+.ptask-next.suggested { background: var(--bg-elevated); border-style: dashed; border-color: var(--border-strong); }
+.ptask-next-label { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--accent-strong); }
+.ptask-next.suggested .ptask-next-label { color: var(--text-secondary); }
+.ptask-next-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ptask-next-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text); overflow-wrap: anywhere; }
+.ptask-next-actions { display: flex; gap: 6px; }
+
+.ptask-add { display: flex; }
+.ptask-add-input { flex: 1; }
+.ptask-empty { margin: 4px 2px; }
+
+.ptask-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
+.ptask-row + .ptask-row { border-top: 1px solid var(--border); }
+.ptask-line { display: flex; align-items: center; gap: 12px; padding: 0 14px; min-height: 46px; }
+.ptask-check { appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border: 1.5px solid var(--border-strong); border-radius: 50%; background: transparent; cursor: pointer; position: relative; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.ptask-check:hover { border-color: var(--accent); }
+.ptask-check:checked { background: var(--accent); border-color: var(--accent); }
+.ptask-check:checked::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--on-solid); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ptask-check:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.ptask-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 0; border: 0; background: none; font: inherit; color: var(--text); text-align: start; cursor: pointer; justify-content: center; }
+div.ptask-main { cursor: default; }
+.ptask-title { overflow-wrap: anywhere; }
+.ptask-row.done .ptask-title { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+.ptask-row.open { background: var(--bg-hover); }
+.ptask-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.ptask-meta > span, .todo-when { display: inline-flex; align-items: center; gap: 4px; }
+.ptask-next-mark { color: var(--accent-strong); font-weight: var(--fw-medium); }
+.ptask-due.overdue { color: var(--danger); }
+.ptask-due.overdue strong { font-weight: var(--fw-semibold); }
+
+.ptask-details { display: flex; flex-direction: column; gap: 10px; padding: 2px 14px 14px 46px; }
+.ptask-fields { display: flex; gap: 16px; flex-wrap: wrap; }
+.ptask-field { display: flex; flex-direction: column; gap: 4px; }
+.ptask-field-pair { display: flex; gap: 6px; }
+.ptask-note { min-height: 0; height: 58px; resize: vertical; }
+.ptask-fields input[type="date"] { width: 150px; }
+.ptask-fields input[type="time"] { width: 104px; }
+.ptask-details .input.invalid { border-color: var(--danger); }
+.ptask-quick, .ptask-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ptask-hint { margin: 0; font-size: var(--fs-xs); }
+.ptask-done-toggle { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: var(--fs-sm); color: var(--text-secondary); cursor: pointer; }
+.ptask-done-toggle:hover { background: var(--bg-hover); color: var(--text); }
+
+/* The Projects page: each project's next step and state. */
+.project-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.project-row-next { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+.project-row-next span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-row-next svg { flex: none; color: var(--accent-strong); }
+.project-row.resting .project-row-name { color: var(--text-secondary); }
+
+/* In an answer. */
+.todo-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); font-size: var(--fs-sm); color: var(--text); }
+.todo-line > svg { flex: none; color: var(--success); }
+.todo-line.pending { opacity: .7; }
+.todo-line.error > svg, .todo-line.pending > svg { color: var(--text-muted); }
+.todo-line.undone .todo-text { color: var(--text-muted); text-decoration: line-through; }
+.todo-text { min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.todo-text:hover { text-decoration: underline; }
+.todo-when { color: var(--text-secondary); }
+.todo-actions { margin-inline-start: auto; display: inline-flex; gap: 6px; }
+.todo-proposals { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; padding: 12px 14px; border: 1px solid var(--accent-soft); border-radius: var(--radius-md); background: var(--bg-elevated); }
+.todo-proposals > .todo-line { margin: 0; padding: 0; border: 0; background: none; }
+.todo-proposals > p { margin: 0; }
+.todo-proposals-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.todo-proposal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.todo-proposal-list li { display: flex; align-items: center; gap: 10px; }
+.todo-proposal-list label { flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+.todo-proposals-actions { display: flex; gap: 6px; }
+
+/* Hoje: a task due or reminding today, and a project's next step. */
+.today-row.task.overdue .today-time { color: var(--danger); font-weight: var(--fw-medium); }
+.today-next { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.today-next svg { flex: none; color: var(--accent-strong); }
+
+@media (max-width: 640px) {
+  .ptask-details { padding-inline-start: 12px; }
+}

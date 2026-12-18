@@ -136,7 +136,9 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
             | builtins::SEARCH_CHATS
             | builtins::SEARCH_PROJECT
             | builtins::PROPOSE_DECISION
-    ) {
+            | builtins::LIST_TODOS
+    ) || builtins::TODO_WRITES.contains(&name)
+    {
         let project = store::load_conversation(r.config_dir, r.id)
             .ok()
             .and_then(|c| c.project_id);
@@ -153,7 +155,7 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
             map.insert("_conversation".into(), Value::String(r.id.to_string()));
             // A proposed decision cites the user's message it answers.
             map.remove("_message");
-            if name == builtins::PROPOSE_DECISION {
+            if name == builtins::PROPOSE_DECISION || builtins::TODO_WRITES.contains(&name) {
                 if let Some(index) = store::load_conversation(r.config_dir, r.id)
                     .ok()
                     .and_then(|c| store::last_prompt(&c))
@@ -163,6 +165,19 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
             }
         }
     }
+}
+
+/// Tells the window a task list changed: the one the hidden `_project` names, the person's own
+/// when it is empty.
+fn tasks_changed(r: &Runner<'_>, arguments: &Value) {
+    r.host.emit(ChatEvent::Tasks {
+        conversation_id: r.id.to_string(),
+        project_id: arguments
+            .get("_project")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    });
 }
 
 #[allow(unused_variables, unused_mut)]
@@ -185,6 +200,9 @@ fn on_builtin<'a>(
                     | builtins::PROPOSE_DECISION
                     | builtins::SAVE_SKILL
                     | builtins::WEB_SEARCH
+                    | builtins::ADD_TODO
+                    | builtins::UPDATE_TODO
+                    | builtins::PROPOSE_TODOS
             )
         {
             return tools::Outcome::err(crate::chat::artifact_gate::KEPT_IN.to_string());
@@ -266,8 +284,8 @@ fn on_builtin<'a>(
                     None,
                     &arguments,
                     asked,
-                    "Plan mode changes nothing: describe what you would schedule or save, and the user can switch modes to go ahead.",
-                    "Nobody is watching this scheduled run to approve scheduling tasks or saving skills; describe what you would have done instead.",
+                    "Plan mode changes nothing: describe what you would schedule, save or delete, and the user can switch modes to go ahead.",
+                    "Nobody is watching this scheduled run to approve scheduling tasks, saving skills or deleting tasks; describe what you would have done instead.",
                 )
                 .await
             {
@@ -277,6 +295,9 @@ fn on_builtin<'a>(
         let mut arguments = arguments;
         set_hidden_arguments(r, name, &mut arguments);
         let mut outcome = builtins::run_gated(r.config_dir, name, &arguments, r.gate).await;
+        if builtins::TODO_WRITES.contains(&name) && !outcome.is_error {
+            tasks_changed(r, &arguments);
+        }
         if name == builtins::PROPOSE_DECISION && !outcome.is_error {
             if let Some(project) = arguments.get("_project").and_then(Value::as_str) {
                 r.host.emit(ChatEvent::Decisions {

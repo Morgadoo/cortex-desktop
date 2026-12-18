@@ -24,6 +24,23 @@ pub const SEARCH_PROJECT: &str = "search_project";
 /// A decision for the project's log, which waits for the person (R4.4); offered with
 /// `search_project`.
 pub const PROPOSE_DECISION: &str = "propose_decision";
+/// The tasks of the chat's project, or the person's own outside one (R4.9). Named "todo" so no
+/// model confuses them with `schedule_task`, which runs the assistant later.
+pub const LIST_TODOS: &str = "list_todos";
+pub const ADD_TODO: &str = "add_todo";
+pub const COMPLETE_TODO: &str = "complete_todo";
+pub const UPDATE_TODO: &str = "update_todo";
+/// Tasks that wait for the person to accept them.
+pub const PROPOSE_TODOS: &str = "propose_todos";
+pub const DELETE_TODO: &str = "delete_todo";
+/// The tools that change a task list.
+pub const TODO_WRITES: &[&str] = &[
+    ADD_TODO,
+    COMPLETE_TODO,
+    UPDATE_TODO,
+    PROPOSE_TODOS,
+    DELETE_TODO,
+];
 pub const NOTIFY: &str = "notify";
 pub const CALENDAR_EVENTS: &str = "calendar_events";
 pub const FIND_CONTACT: &str = "find_contact";
@@ -62,4 +79,10 @@ pub const NAMES: &[&str] = &[
     READ_CHAT,
     SEARCH_PROJECT,
     PROPOSE_DECISION,
+    LIST_TODOS,
+    ADD_TODO,
+    COMPLETE_TODO,
+    UPDATE_TODO,
+    PROPOSE_TODOS,
+    DELETE_TODO,
 ];

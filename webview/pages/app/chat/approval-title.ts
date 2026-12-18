@@ -29,6 +29,7 @@ const ASKS: Record<string, Ask> = {
   browser__fetch: { assistant: 'Allow the assistant to send a web request?', agent: (n) => `Allow the agent ${n} to send a web request?` },
   browser__navigate: { assistant: 'Allow the assistant to open a page?', agent: (n) => `Allow the agent ${n} to open a page?` },
   schedule_task: { assistant: 'Allow the assistant to schedule a task?', agent: (n) => `Allow the agent ${n} to schedule a task?` },
+  delete_todo: { assistant: 'Allow the assistant to delete a task from your list?', agent: (n) => `Allow the agent ${n} to delete a task from your list?` },
   save_skill: { assistant: 'Allow the assistant to save a skill?', agent: (n) => `Allow the agent ${n} to save a skill?` },
 };
 

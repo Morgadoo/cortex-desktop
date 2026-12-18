@@ -29,14 +29,18 @@ export async function call<T = unknown>(command: Command, args?: TauriInvokeArgs
 
 /**
  * Waits for `pending`, work whose failure the user should see that is not a plain command (an
- * `api` wrapper, a refresh, reading a file); on failure shows the error as `call` does and rejects
- * with it.
+ * `api` wrapper, a refresh, reading a file); on failure shows the error as `call` does, or the
+ * sentence `say` has for it, and rejects with it.
  */
-export async function reported<T>(pending: T | Promise<T>): Promise<T> {
+export async function reported<T>(pending: T | Promise<T>, say?: (message: string) => string | null): Promise<T> {
   try {
     return await pending;
   } catch (e) {
-    throw showError(e);
+    // `say` knows the failures that have a sentence of their own (a refusal the backend names by code).
+    const known = say?.(String(e));
+    if (!known) throw showError(e);
+    reportError(known);
+    throw e;
   }
 }
 

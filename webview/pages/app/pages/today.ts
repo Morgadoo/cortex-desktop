@@ -3,10 +3,13 @@
  * the person, today's runs and events, the active projects and the recent results
  * (`today-model.ts` decides which show). It redraws from the state on every change and reads
  * today's planned runs and calendar events once per day, again when the scheduled tasks change,
- * and when the person refreshes a linked calendar: all from this computer.
+ * and when the person refreshes a linked calendar; and the task lists' overview (R4.9) whenever a
+ * list changes: all from this computer.
  */
-import { call, invoke } from '../core/call';
-import type { TodayCalendar } from '../core/generated/ipc';
+import { api } from '../core/api';
+import { call, invoke, reported } from '../core/call';
+import { refusalText } from '../core/tasks';
+import type { TasksOverview, TodayCalendar } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
 import { homeShowsProjects, homeShowsResults, homeShowsToday, showAdvanced } from '../core/prefs';
 import { daysAgo, timeLabel } from '../core/clock';
@@ -28,7 +31,7 @@ import { readToday, todaySections, type PlannedRun, type ProjectItem, type Secti
 /** Puts a message in the message box, for the person to finish and send. */
 export type Fill = (text: string) => void;
 
-/** The example a first reminder starts from: the assistant turns it into a scheduled task. */
+/** The example a first reminder starts from: the assistant adds a task that notifies at that time (R4.9). */
 const REMINDER_EXAMPLE = 'Remind me today at 17:00 to call Ana';
 
 /** Today's date as the interface language writes it: "quinta-feira, 17 de dezembro". */
@@ -85,7 +88,23 @@ function working(s: Extract<Section, { id: 'working' }>): HTMLElement {
   return h('section', { class: 'today-section', 'data-section': 'working' }, heading('Working', more), h('div', { class: 'today-rows' }, s.rows.map(activityLine)));
 }
 
+/** A task due or reminding today: it opens its list, and Done ticks it from here. */
+function taskLine(item: Extract<TodayItem, { kind: 'task' }>): HTMLElement {
+  const project = item.projectId ? state.projects.find((p) => p.id === item.projectId) : undefined;
+  const open = () => (item.projectId ? openProject(item.projectId, 'tasks') : navigate({ kind: 'page', page: 'projects' }));
+  const done = button({ variant: 'secondary', size: 'sm', icon: 'check', label: 'Mark as done', onClick: () => void reported(api.setTaskDone(item.projectId, item.taskId, true), refusalText).catch(() => undefined) });
+  done.addEventListener('click', (e) => e.stopPropagation());
+  return h(
+    'div',
+    { class: `today-row task${item.overdue ? ' overdue' : ''}`, role: 'button', tabindex: 0, 'data-today': item.key, on: { click: open, keydown: (e: KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget && open() } },
+    h('span', { class: 'today-time' }, item.timed ? timeLabel(item.at) : item.overdue ? 'Overdue' : 'Due today'),
+    h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, item.title), project ? h('span', { class: 'today-detail no-translate' }, project.name) : h('span', { class: 'today-detail' }, 'Your tasks')),
+    done
+  );
+}
+
 function todayLine(item: TodayItem): HTMLElement {
+  if (item.kind === 'task') return taskLine(item);
   if (item.kind === 'event') {
     return h(
       'div',
@@ -126,10 +145,11 @@ function projectLine(item: ProjectItem): HTMLElement {
   const p = item.project;
   const last = item.chatId ? (item.chatTitle ?? 'A confidential chat') : 'No chats yet';
   // The latest chat and when, on one line; the title is the person's own text.
+  // The next step the person chose says more than the latest chat's title (R4.9).
   const detail = h(
     'span',
     { class: 'today-detail' },
-    h('span', { class: item.chatTitle ? 'no-translate today-clip' : 'today-clip' }, last),
+    item.next ? h('span', { class: 'today-next' }, icon('star', 12), h('span', { class: 'no-translate today-clip' }, item.next)) : h('span', { class: item.chatTitle ? 'no-translate today-clip' : 'today-clip' }, last),
     item.at ? h('span', { class: 'today-when' }, daysAgo(item.at)) : null,
     item.at ? h('span', { class: 'today-when' }, timeLabel(item.at)) : null
   );
@@ -188,6 +208,9 @@ export class TodayPanel {
   readonly el = h('div', { class: 'today', 'aria-label': 'Today' });
   private planned: PlannedRun[] | null = null;
   private calendar: TodayCalendar | null = null;
+  private tasks: TasksOverview | null = null;
+  /** The task lists' changes the overview was read at. */
+  private tasksFor: string | null = null;
   /** What the reads were made for: the day and the scheduled tasks as they were. */
   private readFor: { day: string; tasks: unknown } | null = null;
   /** The chats with a live turn at the last redraw: a turn that ends may have scheduled a task. */
@@ -199,12 +222,14 @@ export class TodayPanel {
 
   update() {
     this.maybeRead();
+    this.maybeReadTasks();
     const sections = todaySections(
       {
         activity: activityInput(),
         projects: state.projects,
         planned: this.planned,
         calendar: this.calendar,
+        tasks: this.tasks,
         advanced: showAdvanced.get(),
         shown: { today: homeShowsToday.get(), projects: homeShowsProjects.get(), results: homeShowsResults.get() },
         place: workPlace.get(),
@@ -251,6 +276,20 @@ export class TodayPanel {
       if (r.planned.some((run) => !known.has(run.taskId))) void loadScheduled();
       this.update();
     });
+  }
+
+  /** Reads the task lists' overview again when a list changed, or a new day began. */
+  private maybeReadTasks() {
+    const key = `${new Date().toDateString()}|${[...state.tasks].join()}`;
+    if (key === this.tasksFor) return;
+    this.tasksFor = key;
+    void api.tasksOverview().then(
+      (overview) => {
+        this.tasks = overview;
+        this.update();
+      },
+      () => undefined // Without it the screen still draws, as before tasks existed.
+    );
   }
 
   /** "Read the calendar again": the one network read here, and only on the person's request. */

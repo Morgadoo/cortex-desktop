@@ -1,27 +1,29 @@
 /**
  * A project's page (Projetos pillar, roadmap R4.1, report 08 §4.4, report 04 L2): its name, its
- * instructions in sight and editable, New chat, and the tabs Notebook · Decisions · Files · Chats ·
- * Memories. The tabs and their order are in `core/project-page.ts`; what each tab shows is a panel
+ * instructions in sight and editable, New chat, and the tabs Tasks · Notebook · Decisions · Files ·
+ * Chats · Memories. The tabs and their order are in `core/project-page.ts`; what each tab shows is a panel
  * in `PANELS` below, so a later package fills a tab by replacing one entry (design D4 of
  * `project-page`).
  */
-import { api, type Project } from '../core/api';
+import { api, type Project, type ProjectState } from '../core/api';
 import { reported } from '../core/call';
-import { DEFAULT_PROJECT_TAB, nextTab, openProject, PROJECT_TABS, type ProjectTab } from '../core/project-page';
+import { defaultTab, nextTab, openProject, PROJECT_TABS, type ProjectTab } from '../core/project-page';
 import { openLibrary } from '../core/library';
 import { changed, navigate, state } from '../core/state';
 import { composer } from '../chat/composer/index';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { button, emptyState, iconButton } from '../ui/ui';
-import { projectSettings } from './project-settings';
+import { badge, button, emptyState, iconButton } from '../ui/ui';
+import { PROJECT_STATES, projectSettings } from './project-settings';
 import { filesCount, filesPanel } from './project-files';
 import { notebookPanel } from './project-notebook';
 import { decisionsCount, decisionsPanel } from './project-decisions';
+import { tasksCount, tasksPanel } from './project-tasks';
 import { chatsCount, chatsPanel, memoriesCount, memoriesPanel, type PanelContext, type ProjectPanel } from './project-panels';
 
-/** What each tab shows. The Notebook is R4.3's, the Decisions R4.4's and Files R4.6's. */
+/** What each tab shows. The Notebook is R4.3's, the Decisions R4.4's, Files R4.6's and Tasks R4.9's. */
 const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
+  tasks: tasksPanel,
   notebook: notebookPanel,
   decisions: decisionsPanel,
   files: filesPanel,
@@ -31,6 +33,7 @@ const PANELS: Record<ProjectTab, (ctx: PanelContext) => ProjectPanel> = {
 
 /** The counts the tab row shows before a tab is opened, read once when the page opens. */
 const COUNTS: Partial<Record<ProjectTab, (ctx: PanelContext) => Promise<number | null> | number | null>> = {
+  tasks: tasksCount,
   decisions: decisionsCount,
   chats: chatsCount,
   memories: memoriesCount,
@@ -51,6 +54,9 @@ export class ProjectHome {
   /** What the header and the tab row were drawn from, so a redraw for something else leaves them. */
   private drawnHead = '';
   private drawnTabs = '';
+  /** Whether the project is active, paused or finished (R4.9), read with its tasks. */
+  private status: ProjectState = 'active';
+  private statusFor: number | null = null;
   private readonly ctx: PanelContext;
 
   constructor(private readonly id: string) {
@@ -78,7 +84,7 @@ export class ProjectHome {
   /** The tab in the view, or the default one. */
   private wantedTab(): ProjectTab {
     const v = state.view;
-    return (v.kind === 'project' && v.tab) || DEFAULT_PROJECT_TAB;
+    return (v.kind === 'project' && v.tab) || defaultTab();
   }
 
   update() {
@@ -99,6 +105,7 @@ export class ProjectHome {
       return;
     }
     if (!this.el.contains(this.head)) clear(this.el, this.head, this.tabRow, this.panelEl);
+    this.readStatus();
     this.renderHead(project);
     const tab = this.wantedTab();
     if (tab !== this.tab) {
@@ -115,6 +122,21 @@ export class ProjectHome {
     this.panel?.dispose?.();
     this.panel = null;
     this.tab = null;
+  }
+
+  /** Reads the project's state again when its task list changed. */
+  private readStatus() {
+    const stamp = state.tasks.get(this.id) ?? 0;
+    if (stamp === this.statusFor) return;
+    this.statusFor = stamp;
+    void api.projectTasks(this.id).then(
+      (list) => {
+        if (list.state === this.status) return;
+        this.status = list.state;
+        this.update();
+      },
+      () => undefined
+    );
   }
 
   private async loadCounts() {
@@ -138,7 +160,7 @@ export class ProjectHome {
   // Header: name, actions, instructions
 
   private renderHead(project: Project) {
-    const key = JSON.stringify([project.name, project.icon, project.instructions, this.draft !== null]);
+    const key = JSON.stringify([project.name, project.icon, project.instructions, this.draft !== null, this.status]);
     if (key === this.drawnHead) return;
     this.drawnHead = key;
     const title = h(
@@ -146,6 +168,8 @@ export class ProjectHome {
       { class: 'project-title' },
       h('span', { class: 'project-title-icon', 'aria-hidden': 'true' }, project.icon ? project.icon : icon('folder', 22)),
       h('h1', {}, project.name),
+      // Said only when it is not the usual: a paused or finished project.
+      this.status !== 'active' ? badge(PROJECT_STATES.find((s) => s.id === this.status)!.label) : null,
       h(
         'div',
         { class: 'page-actions' },

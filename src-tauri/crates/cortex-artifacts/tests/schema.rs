@@ -201,7 +201,7 @@ fn rust_types_equal_the_schema_types_in_order() {
     assert_eq!(rust_type_groups(), schema_groups);
     assert_eq!(
         schema_groups.iter().map(Vec::len).collect::<Vec<_>>(),
-        [15, 11, 4]
+        [15, 12, 4]
     );
 }
 

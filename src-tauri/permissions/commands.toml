@@ -342,6 +342,22 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-project-task-commands"
+description = "A project's tasks and the person's own list (R4.9) (src/chat/commands/project_task_commands.rs)"
+commands.allow = [
+  "chat_add_task",
+  "chat_edit_task",
+  "chat_remove_task",
+  "chat_restore_task",
+  "chat_review_tasks",
+  "chat_set_next_task",
+  "chat_set_project_state",
+  "chat_set_task_done",
+  "chat_tasks",
+  "chat_tasks_overview",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-providers-commands"
 description = "Model providers, models, local models and usage. (src/chat/commands/providers_commands.rs)"
 commands.allow = [

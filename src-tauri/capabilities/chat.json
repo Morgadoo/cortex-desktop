@@ -25,6 +25,7 @@
     "allow-chat-commands-decision-commands",
     "allow-chat-commands-notebook-commands",
     "allow-chat-commands-project-folder-commands",
+    "allow-chat-commands-project-task-commands",
     "allow-chat-commands-providers-commands",
     "allow-chat-commands-recording-commands",
     "allow-chat-commands-search-commands",

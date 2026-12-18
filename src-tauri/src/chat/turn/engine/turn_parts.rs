@@ -319,6 +319,11 @@ pub(super) fn tools_for_turn(
     if !conversation.temporary {
         offered.push(crate::chat::proposals::definition());
     }
+    // The task list of the chat's project, or the person's own (R4.9). A temporary chat leaves
+    // nothing behind, so it gets none.
+    if !conversation.temporary {
+        offered.extend(builtins::todo_tools());
+    }
     // An agent with a machine gets the machine's screen below; no one else gets the person's
     // screen unless computer use is on.
     let has_machine = agent.is_some_and(|a| a.machine.is_some());

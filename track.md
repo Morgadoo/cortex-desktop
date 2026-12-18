@@ -17,6 +17,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
 | ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.13, R6.18, R6.19 e R6.21 a R6.23. Faltam R6.14–R6.17 (agentes externos, opcionais) e R6.20 `run-outputs-bar`. |
+| ⏳ | **R4.9** `project-tasks` | `feat/project-tasks` | Tarefas e próximo passo nos projetos (auditoria UX 17/12, U3-03 e U1-08; pedido do dono): aba Tarefas, "As tuas tarefas", estado do projeto, ferramentas `…_todo` com anular e propostas a aceitar, lembretes que só notificam (sem modelo), e as tarefas de hoje e o próximo passo no ecrã Hoje. Por fundir. |
 | ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. |
 | ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. Em 17/12 houve corridas presas e uma falha de clippy só no macOS, ambas corrigidas neste PR. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |

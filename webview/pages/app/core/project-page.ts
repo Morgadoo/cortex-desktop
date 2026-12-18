@@ -1,13 +1,14 @@
 /**
- * The project page (Projetos pillar, roadmap R4.1, report 08 §4.4): its tabs in the canon's order,
+ * The project page (Projetos pillar, roadmap R4.1, report 08 §4.4): its tabs, Tasks first (R4.9),
  * the view that shows it, which chats and facts belong to a project, and the keys that move along
  * the tab row. No DOM here, so the rules are unit-tested; `pages/project-home.ts` draws what this
  * module says.
  */
+import { projectOpensAtNotebook } from './prefs';
 import { navigate, type View } from './state';
 
-/** The page's tabs: Caderno, Decisões, Ficheiros, Chats, Memórias. */
-export type ProjectTab = 'notebook' | 'decisions' | 'files' | 'chats' | 'memories';
+/** The page's tabs: Tarefas, Caderno, Decisões, Ficheiros, Chats, Memórias. */
+export type ProjectTab = 'tasks' | 'notebook' | 'decisions' | 'files' | 'chats' | 'memories';
 
 export interface ProjectTabDef {
   id: ProjectTab;
@@ -16,10 +17,12 @@ export interface ProjectTabDef {
 }
 
 /**
- * The tabs in the canon's order (report 08 §4.4, R4's "Feito quando"). A later package adds a tab
- * here, and TypeScript then asks for its panel in `pages/project-home.ts → PANELS`.
+ * The tabs: what there is to do first (R4.9), then the canon's order (report 08 §4.4, R4's "Feito
+ * quando"). A later package adds a tab here, and TypeScript then asks for its panel in
+ * `pages/project-home.ts → PANELS`.
  */
 export const PROJECT_TABS: readonly ProjectTabDef[] = [
+  { id: 'tasks', label: 'Tasks', icon: 'checklist' },
   { id: 'notebook', label: 'Notebook', icon: 'book' },
   { id: 'decisions', label: 'Decisions', icon: 'check' },
   { id: 'files', label: 'Files', icon: 'files' },
@@ -27,11 +30,16 @@ export const PROJECT_TABS: readonly ProjectTabDef[] = [
   { id: 'memories', label: 'Memories', icon: 'brain' },
 ];
 
-/** Where a project opens: its notebook, what is known about it so far (R4.3). */
-export const DEFAULT_PROJECT_TAB: ProjectTab = 'notebook';
+/**
+ * Where a project opens: what there is to do and its next step (R4.9), or its notebook (R4.3)
+ * for the person who chose that in the project's settings.
+ */
+export function defaultTab(): ProjectTab {
+  return projectOpensAtNotebook.get() ? 'notebook' : 'tasks';
+}
 
 /** The view of a project's page at `tab`. */
-export function projectView(id: string, tab: ProjectTab = DEFAULT_PROJECT_TAB): View {
+export function projectView(id: string, tab: ProjectTab = defaultTab()): View {
   return { kind: 'project', id, tab };
 }
 

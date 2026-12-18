@@ -44,6 +44,8 @@ pub enum ArtifactType {
     Instruction,
     ProjectNotebook,
     Decision,
+    /// A project's tasks, or the person's own (R4.9).
+    TaskList,
     Template,
     Policy,
     Source,
@@ -54,7 +56,7 @@ pub enum ArtifactType {
 
 impl ArtifactType {
     /// Every type, in the schema's order.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Document,
         Self::Sheet,
         Self::Slides,
@@ -79,6 +81,7 @@ impl ArtifactType {
         Self::Instruction,
         Self::ProjectNotebook,
         Self::Decision,
+        Self::TaskList,
         Self::Template,
         Self::Policy,
         Self::Source,
@@ -113,6 +116,7 @@ impl ArtifactType {
             | Self::Instruction
             | Self::ProjectNotebook
             | Self::Decision
+            | Self::TaskList
             | Self::Template
             | Self::Policy => TypeGroup::Internal,
             Self::Source | Self::Recipe | Self::Topic | Self::Entity => TypeGroup::Hub,
@@ -146,6 +150,7 @@ impl ArtifactType {
             Self::Instruction => "instruction",
             Self::ProjectNotebook => "project-notebook",
             Self::Decision => "decision",
+            Self::TaskList => "task-list",
             Self::Template => "template",
             Self::Policy => "policy",
             Self::Source => "source",

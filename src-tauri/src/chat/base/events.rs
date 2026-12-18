@@ -91,6 +91,14 @@ pub enum ChatEvent {
         conversation_id: String,
         project_id: String,
     },
+    /// A task list changed (R4.9): a task was added, ticked, proposed, reviewed or reminded of,
+    /// or the next step or the project's state changed. `project_id` is empty for the person's
+    /// own list. An open Tasks tab, the Projects page and the chat's task cards read it again.
+    #[serde(rename_all = "camelCase")]
+    Tasks {
+        conversation_id: String,
+        project_id: String,
+    },
     /// A sub-agent of a `delegate` call started, moved on, or finished.
     #[serde(rename_all = "camelCase")]
     Subagent {

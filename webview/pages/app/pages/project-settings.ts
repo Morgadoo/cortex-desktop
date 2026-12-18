@@ -1,18 +1,40 @@
 /**
- * A project's settings dialog: what is not on its page (R4.1): name, icon, tone and whether new
- * chats see the project's other chats. The instructions and files are on the project's page
+ * A project's settings dialog: what is not on its page (R4.1): name, icon, tone, whether the
+ * project is active, paused or finished (R4.9), and whether new chats see the project's other
+ * chats. With advanced options on, also whether projects open at their notebook. The instructions and files are on the project's page
  * (`pages/project-home.ts`). Opened from the page's header and the sidebar row's menu.
  */
-import { api } from '../core/api';
+import { api, type ProjectState } from '../core/api';
+import { reported } from '../core/call';
+import { refusalText } from '../core/tasks';
+import { projectOpensAtNotebook, showAdvanced } from '../core/prefs';
 import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { changed, state } from '../core/state';
 import { modalHeader } from '../ui/ui';
 
-export function projectSettings(id: string) {
+/** The states a project can be in, as the dialog and the Projects page name them. */
+export const PROJECT_STATES: readonly { id: ProjectState; label: string }[] = [
+  { id: 'active', label: 'Active' },
+  { id: 'paused', label: 'Paused' },
+  { id: 'done', label: 'Concluded' },
+];
+
+export async function projectSettings(id: string) {
   const project = state.projects.find((p) => p.id === id);
   if (!project) return;
+  // The state lives with the project's tasks (design D1 of `project-tasks`).
+  const was: ProjectState = await api.projectTasks(id).then(
+    (l) => l.state,
+    () => 'active' as const
+  );
   return modal((close) => {
+    const status = h(
+      'select',
+      { class: 'input', 'aria-label': 'State' },
+      PROJECT_STATES.map((s) => h('option', { value: s.id, selected: s.id === was }, s.label))
+    );
+    const opensAt = h('input', { type: 'checkbox', class: 'switch', checked: projectOpensAtNotebook.get(), 'aria-label': 'Open projects at the notebook' });
     const name = h('input', { class: 'input', value: project.name, 'aria-label': 'Name' });
     const projIcon = h('input', { class: 'input avatar-input', value: project.icon || '📁', maxlength: 4, 'aria-label': 'Icon' });
     const tone = h(
@@ -41,6 +63,8 @@ export function projectSettings(id: string) {
         tone: tone.value,
         shareMode: share.checked ? 'cards' : 'off',
       });
+      if (status.value !== was) await reported(api.setProjectState(id, status.value as ProjectState), refusalText).catch(() => undefined);
+      projectOpensAtNotebook.set(opensAt.checked);
       close();
       changed();
     };
@@ -49,9 +73,15 @@ export function projectSettings(id: string) {
       { class: 'dialog-small wide' },
       modalHeader('Project settings', close, { flush: true }),
       h('div', { class: 'freq-row' }, h('div', { class: 'grow' }, h('label', { class: 'field-label' }, 'Name'), name), h('div', {}, h('label', { class: 'field-label' }, 'Icon'), projIcon)),
+      h('label', { class: 'field-label' }, 'State'),
+      status,
       h('label', { class: 'field-label' }, 'Tone'),
       tone,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Use other chats as context'), h('small', { class: 'muted' }, "New conversations see short summaries of this project's other conversations.")), share),
+      // In doubt, so a setting (design D9): every project opens at its tasks, or at its notebook as before.
+      showAdvanced.get()
+        ? h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Open projects at the notebook'), h('small', { class: 'muted' }, 'Every project opens at its Notebook tab instead of its tasks. Applies on this computer.')), opensAt)
+        : null,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, 'Save'))
     );
   });
