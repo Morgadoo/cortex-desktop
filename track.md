@@ -17,9 +17,9 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
 | ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.13, R6.18, R6.19, R6.21, R6.22 e R6.23 (a falha da auditoria de 18/12 corrigida em `run-end-and-canon`: cada saída de uma execução regista o fim, e o arranque fecha as que ficaram "running"). Faltam R6.14–R6.17 (agentes externos, opcionais) e R6.20 `run-outputs-bar`. |
-| ⏳ | **`naming-and-ia`** | — | Nomes coerentes (Rápido, Tarefa, Chat, Máquina) e a pílula de aprovação fora do Chat, que fecha a R0.8. |
-| ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. |
-| ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. A auditoria de 18/12 viu o macOS vermelho há 9 corridas e 13 corridas em fila; o #153 pô-lo verde nos três sistemas. Exigir o CI antes de fundir está à espera do dono. |
+| ⏭️ | **Versão pessoal 1** | [`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md) | A linha de chegada (decisão F4). Ordem: V1.1 `e2e-in-ci`, teste manual da R1.4, R8.9, V1.2 `data-migrations`, R5.12, V1.3 `release-smoke-windows-macos`, R6.20, V1.4 `v1-walkthrough`. O que está fora dela espera. |
+| ⏳ | **R8a** | — | Os cortes primeiro: R8.2 (feito), R8.5, R8.6, R8.9, R8.10 e R8.28. Antes da versão pessoal 1 só a R8.9, porque muda dados em disco; o resto fica para depois dela. As ligações novas (R8b) ficam para depois de R9. |
+| ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. A auditoria de 18/12 viu o macOS vermelho há 9 corridas e 13 corridas em fila; o #153 pô-lo verde nos três sistemas. Desde 18/12 cada fusão espera pelo CI (decisão F3). |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
@@ -187,17 +187,15 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-18 | CI do `master` verde outra vez nos três sistemas (clippy do macOS, teste da hora em 12 horas, medida da interface sem `node_modules`) | PR #153 |
 | 2026-12-18 | Auditoria independente; arquivo OpenSpec das 6 mudanças (#152–#158, 95 specs válidas); plano posto em dia com a verdade do código (108 de 187 linhas feitas) | este PR |
 | 2026-12-18 | `today-and-privado` (auditoria de 18/12, M1, C9, C10, M4, M7): o Hoje mostra as tarefas por fazer, o "Amanhã" e quantas tarefas tem cada projeto; com o Privado ligado o compositor diz que modelo local responde (ou "Sem modelo local", com a transferência); "Desligar o Privado" já não envia; um "Olá" leva 24 ferramentas em vez de 36 (cerca de 3 100 tokens de definições em vez de 6 800, opção avançada para enviar todas); sugestões de rotinas por perfil | este PR |
+| 2026-12-18 | Decisões F1–F6 (delegadas pelo dono, princípio "simples para pessoas normais") e a versão pessoal 1: Decider Flash fora do defeito (R5.16), beta sem migração e nada no canal `updater` até à v1, CI antes de cada fusão, sem reescrever o histórico, agente de código "Cortex"; pacotes V1.1–V1.4 no plano | `DECISOES.md` §F, `docs/versao-pessoal-1.md`, este PR |
 
 ## Bloqueado ou à espera
 
 | Estado | O quê | De quem depende | Bloqueia |
 |---|---|---|---|
 | 💬 | Testar os nomes "Artefactos" e "Receita de dados" com três pessoas não técnicas | Dono | R2 (só os nomes na interface) |
-| 💬 | A beta pública `v0.6.0-beta.3` e o seu canal de atualizações contra "sem migrações" | Dono | A primeira versão pública |
-| 💬 | Voltar a exigir o CI verde para fundir (muda a regra de autonomia n.º 1) | Dono | Todas as fusões |
-| 💬 | Definir a "versão pessoal 1" | Dono | A ordem de R6 a R12 |
-| 💬 | Reescrever o histórico do git; o nome "Cortex" | Dono | Promover o repositório |
-| 💬 | Decider Flash como Decisor por defeito (+3,8 GB de RAM) | Dono | Nada; fica o modelo local |
+| 💬 | O nome "Cortex" como nome público da app | Dono | Promover o repositório |
+| 💬 | Certificados para assinar o programa no macOS e no Windows (custo novo) | Dono | Bloqueio 5 da versão pessoal 1 |
 | 💬 | Equipa-piloto de 3 a 5 pessoas para o Hub | Dono | R11 |
 | 💬 | Parecer jurídico sobre cópias de páginas de terceiros; condições de uso da API da DGEG | Dono | R10 (partilha de cópias); receitas de exemplo |
 
@@ -207,9 +205,9 @@ Decisões pequenas que não estavam em `DECISOES.md`. As de produto vão para l�
 
 | Data | Decisão | Porquê |
 |---|---|---|
-| 2026-12-16 | **Sem migrações** até à primeira versão pública | O dono confirmou que ninguém usa a app ainda. A 18/12 a auditoria lembrou a beta pública `v0.6.0-beta.3`: a regra está à espera do dono. |
+| 2026-12-16 | **Sem migrações** até à primeira versão pública | O dono confirmou que ninguém usa a app ainda. Decidido a 18/12 (F2): vale até à versão pessoal 1; a beta `v0.6.0-beta.3` é de teste e não se migra. |
 | 2026-12-16 | O OpenSpec **não** é dependência do projeto; corre por `scripts/openspec.sh` com `npx` | Como dependência trazia uma versão do `tar` com três avisos de segurança graves. |
-| 2026-12-16 | Os PRs são fundidos por mim logo depois das verificações locais, sem esperar pelo CI | Pedido explícito do dono para acelerar. |
+| 2026-12-16 | Os PRs são fundidos por mim logo depois das verificações locais, sem esperar pelo CI | Pedido explícito do dono para acelerar. **Acabou a 18/12 (F3):** cada fusão espera pelo CI. |
 | 2026-12-16 | Quadro branco e 3D ficam em R8 como pacotes opcionais (decisão B4) | Assumido até indicação em contrário. |
 | 2026-12-16 | A persona programadora dos relatórios chama-se "Tiago" | Tinha o primeiro nome do dono; o repositório é público. |
 
@@ -242,7 +240,7 @@ Coisas que surgiram durante o trabalho e que convém não perder.
 
 Perguntei antes de o dono sair e ele respondeu "podes, está tudo autorizado":
 
-1. Fundo eu cada PR no `master`. **Desde 16/12, por ordem do dono, sem esperar pelo CI** ("temos de acelerar"): basta passarem as verificações locais; o CI do `master` é a rede de segurança.
+1. Fundo eu cada PR no `master`. **Desde 18/12 (decisão F3), só depois de o CI passar:** Rust, Webview, macOS e Windows. De 16/12 a 18/12 fundia-se com as verificações locais.
 2. Quando um passo depende do dono (testes com pessoas, voz com microfone, parecer jurídico), avanço com a recomendação de `DECISOES.md` e anoto aqui. Exceção: R11 (servidor do Hub) não avança sem a equipa-piloto.
 3. Gateway do dono: **só Sonnet, Haiku ou modelos mais baratos** (nunca Opus nem Fable). Tem também um modelo local, Qwen 3.8, mais lento, que se pode usar. Uso moderado: sem testes de carga.
 4. Descargas de modelos só em pastas temporárias ou de cache do projeto, com o espaço registado aqui.

@@ -26,7 +26,7 @@ O trabalho é implementar o roteiro **R0 a R12**, fase a fase, até ao fim, segu
 - **Uma ideia, um sítio.** Não criar um segundo lugar para a mesma coisa.
 - **Nunca prometer o que a app não faz.** Se uma funcionalidade precisa de uma Ligação, a app oferece-a nesse momento.
 - **O utilizador manda.** Ações irreversíveis pedem confirmação. O que corre comandos ou age sozinho é aprovado e isolado.
-- **Sem migrações, por agora.** A app ainda está em desenvolvimento e ninguém a usa. Pode-se mudar formatos de dados e definições sem migrar o que existe. Esta regra acaba quando houver a primeira versão publicada para utilizadores.
+- **Sem migrações, por agora.** A app ainda está em desenvolvimento e ninguém a usa. Pode-se mudar formatos de dados e definições sem migrar o que existe. Esta regra acaba na [versão pessoal 1](docs/versao-pessoal-1.md), a primeira versão pública: a beta `v0.6.0-beta.3` é de teste e não se migra.
 - **Aprofundar os pilares antes de alargar.** Não acrescentar funcionalidades fora do roteiro.
 
 ## Onde está a verdade
@@ -36,6 +36,7 @@ O trabalho é implementar o roteiro **R0 a R12**, fase a fase, até ao fim, segu
 | Que nomes e decisões valem? | [`docs/reports/VISAO-CANONICA.md`](docs/reports/VISAO-CANONICA.md) |
 | O que foi decidido pelo dono? | [`docs/reports/DECISOES.md`](docs/reports/DECISOES.md) |
 | O que fazer e por que ordem? | [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md) |
+| O que entra na primeira versão pública? | [`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md) |
 | O que está em curso, feito ou bloqueado, e que notas surgiram? | [`track.md`](track.md) |
 | Porquê, e com que detalhe? | Relatórios [`docs/reports/00`](docs/reports/00-relatorio-principal.md) a `10`; resumo em [`SINTESE.md`](docs/reports/SINTESE.md) |
 | Como se planeia cada alteração? | OpenSpec: `openspec/config.yaml` e `openspec/changes/` |

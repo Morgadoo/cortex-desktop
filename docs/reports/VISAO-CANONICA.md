@@ -22,6 +22,7 @@ Este ficheiro fixa os termos e as decisões comuns. Quando um relatório diz out
 | Repositório | Um projeto de código | Projeto de código, workspace |
 | Tarefa (de código) | Chat + worktree + branch + PR + estado; campo `code_task_id` | Sessão, task_id |
 | Agente | Assistente autónomo com instruções, ligações, agenda e máquina | (os outros 4 sentidos passam a "subagente", "agente externo (ACP)", "modo agente" eliminado, "persona") |
+| Cortex (agente de código) | O agente de código nativo, que corre uma tarefa de código quando a pessoa não escolhe um agente externo (decisão F6, 18/12/2026) | Cortex Code (é um produto da Snowflake) |
 | Máquina (do agente) | Contentor ou VM dedicada com ecrã, browser e apps | Ambiente, sandbox, environment |
 | Decisor | Modelo de decisão (tipo Jev) que encaminha, aprova e escala | Router, classificador (em texto para o utilizador) |
 | Perfil de modelo | Rápido · Equilibrado · Inteligente, cada um na cloud ou **Privado (no computador)** | "Mais inteligente", tiers |
