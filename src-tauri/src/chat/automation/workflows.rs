@@ -66,7 +66,7 @@ fn builtins() -> Vec<Workflow> {
         make(
             "builtin-code-review",
             "Review my changes",
-            "Review the uncommitted changes in a coding session.",
+            "Review the uncommitted changes in a Code chat.",
             &[
                 "Look at the uncommitted changes in the folder (git diff).",
                 "Check each change for bugs, missed edge cases and unclear names.",

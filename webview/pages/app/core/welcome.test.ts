@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { KeyCheck, ProviderView } from './generated/ipc';
-import { connectService, finishWelcome, homeSuggestions, nextStep, PLACE_SUGGESTION, PLACES, previousStep, shouldShowWelcome, STEPS, welcomeDone, welcomeResume, workPlace, type Step } from './welcome';
+import { cloudNotice, connectService, INITIAL_WHERE, WHERE, finishWelcome, homeSuggestions, nextStep, PLACE_SUGGESTION, PLACES, previousStep, shouldShowWelcome, STEPS, welcomeDone, welcomeResume, workPlace, type Step } from './welcome';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -106,4 +106,11 @@ test('the home screen suggests exactly four everyday tasks, the place first (R2.
     assert.equal(shown[0]!.text, PLACE_SUGGESTION[place], place);
     assert.deepEqual(new Set(shown.map((s) => s.text)), new Set(none.map((s) => s.text)), place);
   }
+});
+
+test('the service step picks nothing, puts this computer first, and says where data goes', () => {
+  assert.equal(INITIAL_WHERE, '');
+  assert.deepEqual([...WHERE], ['local', 'cloud']);
+  assert.equal(cloudNotice('Anthropic'), 'What you write, and the files you share, are sent to Anthropic.');
+  assert.match(cloudNotice(null), /sent to the service you choose/);
 });

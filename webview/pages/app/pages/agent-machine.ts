@@ -31,7 +31,8 @@ const ACTION: Record<MachineAction, { label: string; icon: string; variant: 'pri
 };
 
 /** The Machine section of agent `id`'s page. */
-export function agentMachine(id: string): HTMLElement {
+/** `rows`: the agent's other machine rows (web sign-ins, files and packages), drawn at the card's foot. */
+export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLElement {
   const badge = h('span', {});
   const note = h('p', { class: 'muted agent-machine-note' });
   const progress = h('p', { class: 'muted agent-machine-step', hidden: true });
@@ -40,7 +41,7 @@ export function agentMachine(id: string): HTMLElement {
   const screen = agentScreen(id, () => draw(current));
   const network = machineNetwork(id);
   const points = machinePoints(id, (now) => draw(now));
-  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.bar, screen.el, network.el, points.el, options);
+  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.bar, screen.el, network.el, points.el, options, rows);
   let busy = false;
   let screenOpenedBefore = false;
 

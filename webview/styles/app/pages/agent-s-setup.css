@@ -28,3 +28,7 @@
 .flow-node.approval{border-color:color-mix(in srgb,var(--status-pending) 60%,transparent);background:color-mix(in srgb,var(--status-pending) 12%,transparent)}
 .flow-index{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;border-radius:10px;background:var(--bg-hover);font-size:var(--fs-2xs);font-weight:var(--fw-bold)}
 .flow-arrow{margin-left:14px;height:14px;color:var(--text-muted);display:flex}
+/* The machine's rows (web sign-ins, files and packages): inside the Machine card, or under a "Machine" title. */
+.agent-machine .agent-machine-rows{margin:var(--space-3) 0 0;max-width:none;border-top:1px solid var(--border)}
+.agent-panel .agent-machine-rows{margin:0}
+.agent-panel-group{margin-top:var(--space-4)}

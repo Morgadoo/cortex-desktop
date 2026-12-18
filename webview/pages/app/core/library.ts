@@ -31,9 +31,14 @@ export interface SectionDef {
   empty: { title: string; body: string; action: string | null };
   /** What the section says in a project scope when it cannot belong to a project (R4.8); `null` when it can. */
   unscoped: string | null;
+  /** Its group, in tab order: what the assistant knows about you, your files, what it can do, what it made. */
+  group: LibraryGroup;
 }
 
-/** Every section, in tab order. */
+/** The Library's groups (package naming-and-ia): a thin separator starts each one after the first. */
+export type LibraryGroup = 'you' | 'files' | 'abilities' | 'made';
+
+/** Every section, in tab order: memories first (UX audit), then by group. */
 export const LIBRARY_SECTIONS: readonly SectionDef[] = [
   {
     id: 'memories',
@@ -43,24 +48,7 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'basic',
     empty: { title: 'No memories yet', body: 'The assistant saves lasting facts as you chat, like your role and how you like answers. You can also add one yourself.', action: 'Add a memory' },
     unscoped: null,
-  },
-  {
-    id: 'pages',
-    label: 'Pages',
-    icon: 'book',
-    description: 'Longer notes the assistant recalls when they are relevant.',
-    level: 'basic',
-    empty: { title: 'No pages yet', body: 'Pages hold longer context: a client, a trip, how you like reports. Ask “keep this as a knowledge page” in a chat, or write one.', action: 'New page' },
-    unscoped: 'Pages are not kept per project: every chat can use them.',
-  },
-  {
-    id: 'files',
-    label: 'File libraries',
-    icon: 'library',
-    description: 'Collections of documents the assistant searches and cites.',
-    level: 'basic',
-    empty: { title: 'No file libraries yet', body: 'Create a library and add documents or a folder; the assistant searches them when it answers.', action: 'New library' },
-    unscoped: null,
+    group: 'you',
   },
   {
     id: 'instructions',
@@ -70,6 +58,27 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'basic',
     empty: { title: 'No instructions yet', body: 'Tell the assistant your name, the tone you prefer and anything it should always do.', action: 'Edit instructions' },
     unscoped: null,
+    group: 'you',
+  },
+  {
+    id: 'pages',
+    label: 'Pages',
+    icon: 'book',
+    description: 'Longer notes the assistant recalls when they are relevant.',
+    level: 'basic',
+    empty: { title: 'No pages yet', body: 'Pages hold longer context: a client, a trip, how you like reports. Ask “keep this as a knowledge page” in a chat, or write one.', action: 'New page' },
+    unscoped: 'Pages are not kept per project: every chat can use them.',
+    group: 'you',
+  },
+  {
+    id: 'files',
+    label: 'File libraries',
+    icon: 'library',
+    description: 'Collections of documents the assistant searches and cites.',
+    level: 'basic',
+    empty: { title: 'No file libraries yet', body: 'Create a library and add documents or a folder; the assistant searches them when it answers.', action: 'New library' },
+    unscoped: null,
+    group: 'files',
   },
   {
     id: 'skills',
@@ -79,6 +88,7 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'content',
     empty: { title: 'No skills yet', body: 'A skill teaches the assistant how to do one kind of task. Write one, import one, or show it by recording a task.', action: 'New skill' },
     unscoped: 'Skills are not kept per project: every chat can use them.',
+    group: 'abilities',
   },
   {
     id: 'workflows',
@@ -88,6 +98,7 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'content',
     empty: { title: 'No workflows yet', body: 'Describe work you repeat and the assistant turns it into steps you run from the + menu.', action: 'New workflow' },
     unscoped: 'Workflows are not kept per project: you can run them in any chat.',
+    group: 'abilities',
   },
   // The Artefactos gallery (R2.12, report 09 §9.2), which replaced Resources and Apps.
   {
@@ -98,6 +109,7 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'basic',
     empty: { title: 'No artifacts yet', body: 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.', action: null },
     unscoped: null,
+    group: 'made',
   },
   {
     id: 'sources',
@@ -107,6 +119,7 @@ export const LIBRARY_SECTIONS: readonly SectionDef[] = [
     level: 'reserved',
     empty: { title: 'Coming soon', body: 'Sources will list the pages and documents your knowledge comes from.', action: null },
     unscoped: null,
+    group: 'made',
   },
 ];
 
@@ -240,4 +253,16 @@ export function libraryView(tab: LibraryTab = 'all', scope: LibraryScope = 'all'
 export function openLibrary(tab: LibraryTab = 'all', scope?: LibraryScope) {
   if (scope !== undefined) libraryScope.set(scope);
   navigate(libraryView(tab, scope ?? rememberedScope(state.projects)));
+}
+
+/**
+ * Whether the tab at `i` of `tabs` starts a group, after the first group, so a thin separator goes
+ * before it. "All" belongs to no group.
+ */
+export function startsGroup(tabs: readonly LibraryTab[], i: number): boolean {
+  const t = tabs[i];
+  if (!t || t === 'all') return false;
+  const before = tabs.slice(0, i).filter((x): x is LibrarySection => x !== 'all');
+  const previous = before[before.length - 1];
+  return previous !== undefined && sectionDef(previous).group !== sectionDef(t).group;
 }

@@ -41,3 +41,36 @@ pub struct ConnectorState {
     #[serde(default)]
     pub exposed_conversations: HashMap<String, crate::exposure::Exposure>,
 }
+
+/// Connectors that start off on a new profile: the shell runs commands on this computer, so a
+/// person turns it on when they want it (package naming-and-ia, UX audit M3). A profile that
+/// already saved its connector state keeps it.
+pub const OFF_ON_A_NEW_PROFILE: &[&str] = &["bash"];
+
+impl ConnectorState {
+    /// The state of a profile that never saved one.
+    pub fn for_new_profile() -> Self {
+        Self {
+            disabled_connectors: OFF_ON_A_NEW_PROFILE
+                .iter()
+                .map(|c| (*c).to_string())
+                .collect(),
+            ..Self::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_profile_starts_with_the_shell_off_and_a_saved_one_keeps_its_choice() {
+        assert!(ConnectorState::for_new_profile()
+            .disabled_connectors
+            .contains("bash"));
+        // A saved state without the shell in it (turned on, or saved before this default) stays on.
+        let saved: ConnectorState = serde_json::from_str(r#"{"disabled_connectors":[]}"#).unwrap();
+        assert!(!saved.disabled_connectors.contains("bash"));
+    }
+}

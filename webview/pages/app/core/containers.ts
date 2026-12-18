@@ -50,8 +50,12 @@ export function engineLine(s: ContainersStatus): string {
   return s.version ? `${name} ${s.version}` : name;
 }
 
-/** The facts under the heading, as label and value. */
-export function facts(s: ContainersStatus): [string, string][] {
+/**
+ * The facts under the heading, as label and value. Rootless, how it was reached and the socket's
+ * path are for programmers: none with advanced options off (UX audit M3).
+ */
+export function facts(s: ContainersStatus, advanced = true): [string, string][] {
+  if (!advanced) return [];
   const out: [string, string][] = [];
   if (s.state === 'ready' && s.rootless !== null) out.push(['Rootless', s.rootless ? 'Yes' : 'No']);
   if (s.via) out.push(['Reached through', VIA[s.via]]);

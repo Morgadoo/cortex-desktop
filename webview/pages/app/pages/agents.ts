@@ -12,7 +12,7 @@ import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
 import { TasksPage } from './tasks';
-import { agentPanel } from './agentpanel';
+import { agentMachineRows, agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
 import { modalHeader, switchInput } from '../ui/ui';
 import { agentWizard } from './agent-wizard';
@@ -642,7 +642,7 @@ export class AgentPage {
     this.key = `agent:${id}`;
     const tasks = new TasksPage(id);
     tasks.el.classList.add('embedded');
-    this.el.append(this.head, this.stats, agentMachine(id), agentPanel(id), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
+    this.el.append(this.head, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
       this.update();

@@ -82,7 +82,7 @@ export function pageItems(input: PaletteInput): PaletteItem[] {
   return [
     ...input.pillars.map((p) => page(p, PILLAR_ITEM[p].title, PILLAR_ITEM[p].icon, { kind: 'pillar', pillar: p }, { shortcut: p, suggested: p === 'agents' })),
     page('activity', 'Activity', 'checklist', { kind: 'page', page: 'activity' }, { keywords: ['Needs you', 'runs'], suggested: true }),
-    page('scheduled', 'Scheduled', 'clock', { kind: 'page', page: 'scheduled' }, { keywords: ['tasks', 'reminders'] }),
+    page('scheduled', 'Routines', 'clock', { kind: 'page', page: 'scheduled' }, { keywords: ['scheduled', 'tasks', 'reminders'] }),
     page('library', 'Library', 'library', { kind: 'library' }),
     page('memories', 'Memories', 'sparkle', { kind: 'library', tab: 'memories' }),
     page('instructions', 'Instructions', 'edit', { kind: 'library', tab: 'instructions' }),

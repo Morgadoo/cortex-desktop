@@ -1,7 +1,9 @@
 /**
  * An agent's own setup at a glance, as in Vibe: Instructions, Context (its files), Memory (its
- * notebook) and Scheduled (its tasks), each one click from editing. Shown on the agent's page and
- * on its new-chat page.
+ * notebook) and Routines, each one click from editing; then what belongs to its machine (its web
+ * sign-ins, its files and packages), grouped under "Machine", the canon's one name for the
+ * agent's computer (package naming-and-ia; the mechanisms stay apart for now). Shown on the
+ * agent's page, where the rows join the Machine card, and on its new-chat page.
  */
 import { api, type Agent } from '../core/api';
 import { clear, h } from '../ui/h';
@@ -161,7 +163,7 @@ function viewMemory(agent: Agent) {
 
 /** Forgets the files and packages the agent's code kept. */
 async function resetEnv(agent: Agent) {
-  if (!(await confirmDialog(`Clear ${agent.name}'s files and packages?`, 'Its files and installed packages are removed; its chats stay.', 'Reset'))) return;
+  if (!(await confirmDialog(`Clear ${agent.name}'s files and packages?`, 'Its files and installed packages are removed; its chats stay.', 'Clear'))) return;
   await call('chat_reset_agent_env', { id: agent.id }).then(() => toast(`${agent.name} starts again with no files or packages.`), shown);
 }
 
@@ -215,13 +217,41 @@ function browserSession(agent: Agent) {
   });
 }
 
-/** The rows for `agent`; refreshes itself after a change. */
-export function agentPanel(agentId: string): HTMLElement {
+/** One row of the panel: an icon, a label, a detail and the action it opens. */
+function panelRow(ic: string, label: string, detail: string, action: string, onClick: () => void): HTMLElement {
+  return h(
+    'button',
+    { class: 'agent-panel-row', on: { click: onClick } },
+    icon(ic, 18),
+    h('span', { class: 'agent-panel-label' }, label),
+    detail ? h('span', { class: 'agent-panel-detail' }, detail) : null,
+    h('span', { class: 'spacer' }),
+    h('span', { class: 'agent-panel-action' }, action)
+  );
+}
+
+/** The machine's rows: the sites the agent signed in to, and the files and packages its code keeps. */
+export function agentMachineRows(agentId: string): HTMLElement {
+  const el = h('div', { class: 'agent-panel agent-machine-rows' });
+  const agent = state.agents.find((a) => a.id === agentId);
+  if (!agent) return el;
+  el.append(
+    panelRow('globe', 'Web sign-ins', 'the sites it signed in to', 'Sign in', () => void browserSession(agent)),
+    panelRow('terminal', 'Files and packages', agent.codeNetwork ? 'kept across its chats · online' : 'kept across its chats', 'Clear', () => void resetEnv(agent))
+  );
+  return el;
+}
+
+/**
+ * The rows for `agent`; refreshes itself after a change. `machineRows: false` when the page draws
+ * them inside the Machine card instead (`agentMachineRows`).
+ */
+export function agentPanel(agentId: string, { machineRows = true }: { machineRows?: boolean } = {}): HTMLElement {
   const el = h('div', { class: 'agent-panel' });
   const render = async () => {
     const agent = state.agents.find((a) => a.id === agentId);
     if (!agent) return void clear(el);
-    const [files, notebook, tasks] = await Promise.all([
+    const [files, notebook, routines] = await Promise.all([
       invoke<Library[]>('chat_list_libraries')
         .then((ls) => ls.filter((l) => agent.libraries?.includes(l.id)).reduce((n, l) => n + l.documents.length, 0))
         .catch(() => 0),
@@ -230,30 +260,18 @@ export function agentPanel(agentId: string): HTMLElement {
         .then((t) => t.filter((x) => x.agentId === agent.id).length)
         .catch(() => 0),
     ]);
-    const row = (ic: string, label: string, detail: string, action: string, onClick: () => void) =>
-      h(
-        'button',
-        { class: 'agent-panel-row', on: { click: onClick } },
-        icon(ic, 18),
-        h('span', { class: 'agent-panel-label' }, label),
-        detail ? h('span', { class: 'agent-panel-detail' }, detail) : null,
-        h('span', { class: 'spacer' }),
-        h('span', { class: 'agent-panel-action' }, action)
-      );
     const again = () => void render();
     clear(
       el,
-      row('edit', 'Instructions', agent.instructions.trim() ? plural(agent.instructions.trim().split(/\s+/).length, { one: '{0} word', other: '{0} words' }) : '', agent.instructions.trim() ? 'Edit' : 'Add', () =>
+      panelRow('edit', 'Instructions', agent.instructions.trim() ? plural(agent.instructions.trim().split(/\s+/).length, { one: '{0} word', other: '{0} words' }) : '', agent.instructions.trim() ? 'Edit' : 'Add', () =>
         editInstructions(agent, again)
       ),
-      row('files', 'Context', files ? plural(files, { one: '{0} file', other: '{0} files' }) : '', files ? 'View' : 'Add', () => viewFiles(agent, again)),
-      row('brain', 'Memory', notebook.trim() ? `${notebook.trim().split('\n').filter(Boolean).length} notes` : '', 'View', () => viewMemory(agent)),
-      row('globe', 'Browser', 'the sites it signed in to', 'Sign in', () => void browserSession(agent)),
-      row('terminal', 'Files and packages', agent.codeNetwork ? 'kept across its chats · online' : 'kept across its chats', 'Reset', () => void resetEnv(agent)),
-      row(
+      panelRow('files', 'Context', files ? plural(files, { one: '{0} file', other: '{0} files' }) : '', files ? 'View' : 'Add', () => viewFiles(agent, again)),
+      panelRow('brain', 'Memory', notebook.trim() ? `${notebook.trim().split('\n').filter(Boolean).length} notes` : '', 'View', () => viewMemory(agent)),
+      panelRow(
         'clock',
-        'Scheduled',
-        tasks ? plural(tasks, { one: '{0} task', other: '{0} tasks' }) : '',
+        'Routines',
+        routines ? plural(routines, { one: '{0} routine', other: '{0} routines' }) : '',
         'Add',
         () =>
           void editTask(
@@ -264,7 +282,9 @@ export function agentPanel(agentId: string): HTMLElement {
             },
             { agentId: agent.id }
           )
-      )
+      ),
+      machineRows ? h('div', { class: 'section-title agent-panel-group' }, 'Machine') : null,
+      machineRows ? agentMachineRows(agent.id) : null
     );
   };
   void render();

@@ -9,6 +9,7 @@ import { toast } from '../../ui/overlay';
 import { button, card } from '../../ui/ui';
 import { call, invoke } from '../../core/call';
 import { showAdvanced } from '../../core/prefs';
+import { advancedParts } from '../../core/connections';
 import { engineLine, facts, NEXT_STEP, PREFERENCE, STATE } from '../../core/containers';
 import type { ContainersStatus, Preference } from '../../core/generated/ipc';
 
@@ -36,14 +37,15 @@ function drawStatus(body: HTMLElement, s: ContainersStatus) {
         )
       )
     : null;
+  const shown = facts(s, advancedParts(showAdvanced.get()).engineFacts);
   clear(
     body,
     h('div', { class: 'containers-head' }, h('strong', {}, engineLine(s)), h('span', { class: `status-badge tone-${state.tone}` }, state.label)),
-    facts(s).length
+    shown.length
       ? h(
           'dl',
           { class: 'containers-facts' },
-          facts(s).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)])
+          shown.flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)])
         )
       : null,
     h('p', { class: 'containers-next' }, step.text),

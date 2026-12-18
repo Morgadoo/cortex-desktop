@@ -10,7 +10,7 @@ import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { navigate, state, type View } from '../core/state';
 import { showAdvanced } from '../core/prefs';
-import { CONNECTION_GROUPS, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
+import { advancedParts, CONNECTION_GROUPS, connectionsView, groupOf, openConnections, type ConnectionGroup } from '../core/connections';
 import { listen } from '../../../shared/tauri';
 import { CONNECTOR_CATEGORIES, FEATURED_MCP_SERVERS, RESERVED_CONNECTIONS, type ConnectorCatalogEntry } from '../../../shared/connector-catalog';
 import { button, card, emptyState, segmented } from '../ui/ui';
@@ -25,6 +25,8 @@ import { mcpCard, openApiCard } from './connections/custom';
 import { openCatalogSetup } from './connections/catalog-setup';
 import { serverFor } from './connections/catalog-servers';
 import { plural } from '../core/plural';
+import { openSettings, type Section } from '../settings/index';
+import type { SettingId } from '../core/generated/settings';
 
 // ---------------------------------------------------------------------------------------------
 
@@ -40,6 +42,12 @@ const READINESS: Record<string, string> = {
 
 /** The Email connector's id, kept from when it reached only Proton Mail Bridge. */
 const EMAIL_CONNECTOR = 'email';
+
+/** Where Settings sets up a built-in connection that needs it: folders, and the shell. */
+const SET_UP_IN: Record<string, [Section, SettingId]> = {
+  filesystem: ['privacy', 'files'],
+  bash: ['tools', 'terminal'],
+};
 
 /** Connectors the user has expanded, kept while the list re-renders. */
 const openConnectors = new Set<string>();
@@ -77,17 +85,21 @@ export class ConnectionsPage {
   private unlisten: Promise<() => void>;
 
   constructor() {
-    // Everyone could add an MCP server from here before; it stays one click away, in Custom.
-    const add = button({ variant: 'primary', icon: 'plus', label: 'Add MCP server', onClick: () => openConnections('custom') });
-    this.el.append(pageHeader('Connections', 'What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.', add), this.groupBar, this.body);
+    // MCP is a programmer's word (UX audit M3, U3-06): the button shows with advanced options on,
+    // and Custom stays reachable from Ctrl+K and the settings search.
+    this.el.append(pageHeader('Connections', 'What the assistant can reach beyond this computer: your apps, the web, messengers and your own servers.', this.addButton), this.groupBar, this.body);
     this.unlisten = listen('connectors:changed', () => void this.load());
     this.showGroup();
     void this.load();
   }
 
+  /** "Add MCP server", shown with advanced options on (`update` keeps it in step). */
+  private addButton = button({ variant: 'primary', icon: 'plus', label: 'Add MCP server', onClick: () => openConnections('custom') });
+
   /** The groups as tabs; Custom is advanced, so it shows with the switch on or when asked for. */
   private showGroup() {
-    const shownGroups = CONNECTION_GROUPS.filter((g) => g.id !== 'custom' || showAdvanced.get() || this.group === 'custom');
+    this.addButton.hidden = !advancedParts(showAdvanced.get()).addMcpServer;
+    const shownGroups = CONNECTION_GROUPS.filter((g) => g.id !== 'custom' || advancedParts(showAdvanced.get()).customTab || this.group === 'custom');
     clear(
       this.groupBar,
       // Kept in the view without a history entry, so back leaves the page rather than the tab.
@@ -114,7 +126,10 @@ export class ConnectionsPage {
         this.render();
       });
       const calendars = h('div', {});
-      into.append(h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)), this.tabs, this.list, calendars);
+      // The search is for long lists: advanced options only (M3). Apps is drawn again when they change.
+      this.filter = '';
+      const toolbar = advancedParts(showAdvanced.get()).search ? h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)) : null;
+      into.append(...(toolbar ? [toolbar] : []), this.tabs, this.list, calendars);
       clear(calendars, await cards(containersCard, calendarCard));
       return;
     }
@@ -260,7 +275,7 @@ export class ConnectionsPage {
           : h('span', { class: 'connector-icon fallback' }, icon(c.id === 'bash' ? 'terminal' : c.id === 'filesystem' ? 'file' : c.id === 'browser' ? 'globe' : 'plug', 18)),
         h('span', { class: 'connector-text' }, h('strong', {}, c.display_name), h('small', { class: 'muted' }, c.description ?? plural(c.tools.length, { one: '{0} tool', other: '{0} tools' }))),
         h('span', { class: `status-badge ${ready ? 'ok' : 'warn'}` }, READINESS[c.readiness.state] ?? c.readiness.state),
-        c.id === EMAIL_CONNECTOR ? this.emailButton(c, ready) : !ready && c.id.startsWith('mcp-') ? this.connectButton(c) : null,
+        c.id === EMAIL_CONNECTOR ? this.emailButton(c, ready) : !ready && c.id.startsWith('mcp-') ? this.connectButton(c) : !ready ? this.setUpButton(c) : null,
         toggle
       ),
       h(
@@ -356,6 +371,29 @@ export class ConnectionsPage {
       if (attempt) void reported(api.cancelConnection(c.id, attempt)).catch(shown);
     });
     return h('span', { class: 'connector-actions' }, button, cancel);
+  }
+
+  /**
+   * "Set up" on a built-in connection that needs setup (U3-06: no dead end): the Settings card that
+   * sets it up, else the connection's own details, which say what it needs.
+   */
+  private setUpButton(c: ConnectorManifest): HTMLElement {
+    const where = SET_UP_IN[c.id];
+    return h(
+      'button',
+      {
+        class: 'btn btn-secondary btn-sm',
+        on: {
+          click: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (where) void openSettings(where[0], where[1]);
+            else (e.currentTarget as HTMLElement).closest('details')?.toggleAttribute('open', true);
+          },
+        },
+      },
+      'Set up'
+    );
   }
 
   /** Opens the Email connector's server settings. */

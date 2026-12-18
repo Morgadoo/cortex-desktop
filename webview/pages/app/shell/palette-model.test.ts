@@ -248,7 +248,7 @@ test('Run now runs the task and says so; a failed run says nothing more', async 
   const r = recorder();
   const t = paletteItems(input()).find((i) => i.id === 'task:t1')!;
   await runPalette(t.run, r.fx);
-  assert.deepEqual(r.calls, ['run t1', 'toast Running “Morning summary”. It will appear in your conversations.']);
+  assert.deepEqual(r.calls, ['run t1', 'toast Running “Morning summary”. It will appear in your chats.']);
   const failing = recorder();
   failing.fx.runTask = async () => {
     throw new Error('This task is already running.');

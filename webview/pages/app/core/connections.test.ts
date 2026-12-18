@@ -10,7 +10,7 @@ import { cwd } from 'node:process';
 import test from 'node:test';
 import CATALOG from '../../../shared/connector-catalog.json';
 import { RESERVED_CONNECTIONS } from '../../../shared/connector-catalog';
-import { CONNECTION_GROUPS, HUB_TEXT, connectionGroupFor, connectionsView, groupOf, openConnections } from './connections';
+import { advancedParts, CONNECTION_GROUPS, HUB_TEXT, connectionGroupFor, connectionsView, groupOf, openConnections } from './connections';
 import { state } from './state';
 import { SETTINGS } from '../settings/schema';
 
@@ -136,4 +136,9 @@ test('the catalogue reserves the Hub type, shown but not addable', () => {
   // The Hub is not offered among the servers that can be added.
   assert.ok(!CATALOG.featured.some((e) => e.id === 'hub'));
   assert.ok(!CATALOG.builtin.some((e) => e.id === 'hub'));
+});
+
+test('Ligações in simple mode hides MCP, the search and the engine facts; advanced shows them', () => {
+  assert.deepEqual(advancedParts(false), { addMcpServer: false, search: false, customTab: false, engineFacts: false });
+  assert.deepEqual(advancedParts(true), { addMcpServer: true, search: true, customTab: true, engineFacts: true });
 });

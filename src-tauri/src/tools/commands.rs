@@ -302,11 +302,14 @@ pub async fn remove_mcp_server(
 /// later names (for a Code chat, or to add to one chat) is believed only if the user chose it.
 #[tauri::command]
 pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
+    // The dialog's title in the interface's language, as the page's own text is.
+    let ui_text = crate::chat::ui_language::shown_text(&crate::settings::get_config_dir(&app)?);
+    let title = ui_text("Choose a folder");
     tokio::task::spawn_blocking(move || {
         let picked = app
             .dialog()
             .file()
-            .set_title("Select folder")
+            .set_title(title)
             .blocking_pick_folder()
             .map(crate::support::dialogs::local_path)
             .filter(|path| !path.is_empty());

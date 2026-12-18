@@ -1,4 +1,4 @@
-/** Scheduled tasks: the list, its tabs and the task editor. */
+/** Routines (once called scheduled tasks): the list, its tabs and the routine editor. */
 import { api, newId, type Frequency, type Task } from '../core/api';
 import { DEFAULT_POLICY, runOptions } from './task-run-options';
 import { clear, h } from '../ui/h';
@@ -223,7 +223,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
     return h(
       'div',
       { class: 'dialog-small wide task-editor' },
-      modalHeader(existing ? 'Edit task' : 'New task', close, { flush: true }),
+      modalHeader(existing ? 'Edit routine' : 'New routine', close, { flush: true }),
       h('label', { class: 'field-label' }, 'Title'),
       title,
       h('label', { class: 'field-label' }, 'Instructions'),
@@ -261,7 +261,7 @@ export class TasksPage {
   /** `agentId` narrows the page to one agent's tasks. */
   constructor(private agentId: string | null = null) {
     this.key = `page:scheduled:${agentId ?? ''}`;
-    const create = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'New task');
+    const create = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'New routine');
     create.addEventListener('click', () => void editTask(null, (t) => this.set(t), agentId ? { agentId } : undefined));
     const search = h('input', { class: 'input', placeholder: 'Search routines' });
     search.addEventListener('input', () => {
@@ -388,7 +388,7 @@ export class TasksPage {
     const remove = h('button', { class: 'icon-btn small', title: 'Delete' }, icon('trash', 15));
     remove.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (await confirmDialog('Delete task?', `“${t.title}” will stop running.`)) this.set(await api.deleteTask(t.id));
+      if (await confirmDialog('Delete routine?', `“${t.title}” will stop running.`)) this.set(await api.deleteTask(t.id));
     });
     // Comments (LobeHub): notes on the task that every run follows.
     const comments = h(
