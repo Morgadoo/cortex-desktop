@@ -238,10 +238,15 @@ pub fn startup(app: &AppHandle) {
     if in_flatpak() {
         return;
     }
-    // The user can turn the check at start off (Settings → General → Privacy).
-    if crate::settings::get_config_dir(app)
-        .is_ok_and(|dir| !crate::reporting::load_prefs(&dir).update_checks)
-    {
+    // Only when the person turned it on (the welcome or Settings → Updates), and never in Privado,
+    // which promises that nothing leaves the computer. Checking from the menu always works.
+    let Ok(dir) = crate::settings::get_config_dir(app) else {
+        return;
+    };
+    if !automatic_check(
+        crate::reporting::load_prefs(&dir).update_checks,
+        crate::chat::providers::load(&dir).profiles.private,
+    ) {
         return;
     }
     // Acquire the update guard before spawning to prevent concurrent manual checks.
@@ -252,6 +257,12 @@ pub fn startup(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         run_check(&app, true).await;
     });
+}
+
+/// Whether the app looks for an update by itself at start: the person turned it on, and Privado is
+/// off.
+fn automatic_check(turned_on: bool, privado: bool) -> bool {
+    turned_on && !privado
 }
 
 async fn run_check(app: &AppHandle, startup: bool) {
@@ -354,6 +365,14 @@ mod tests {
             UpdateChannel::Stable
         };
         assert_eq!(UpdateChannel::default(), expected);
+    }
+
+    #[test]
+    fn only_a_person_who_turned_it_on_gets_automatic_checks_and_never_in_privado() {
+        assert!(automatic_check(true, false));
+        assert!(!automatic_check(false, false));
+        assert!(!automatic_check(true, true));
+        assert!(!automatic_check(false, true));
     }
 
     #[test]

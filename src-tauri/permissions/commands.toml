@@ -423,6 +423,7 @@ commands.allow = [
   "chat_api_server_log",
   "chat_audit_summary",
   "chat_audit_view",
+  "chat_check_for_updates",
   "chat_check_vector_store",
   "chat_clear_audit",
   "chat_diagnostics_prefs",

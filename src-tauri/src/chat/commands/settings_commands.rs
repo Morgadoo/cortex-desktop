@@ -297,6 +297,13 @@ pub fn chat_set_diagnostics_prefs(
     crate::reporting::save_prefs(&crate::settings::get_config_dir(&app)?, &prefs)
 }
 
+/// Looks for a newer version now, because the person asked (Settings → Updates → Check now):
+/// the same check as the app menu's, which works whatever the automatic setting says.
+#[tauri::command]
+pub async fn chat_check_for_updates(app: AppHandle) {
+    crate::updater::check_and_prompt(&app).await;
+}
+
 /// The local API's latest requests, newest first.
 #[tauri::command]
 pub fn chat_api_server_log(

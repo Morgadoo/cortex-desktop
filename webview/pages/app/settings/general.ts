@@ -205,7 +205,10 @@ async function chatDefaultsCard(): Promise<HTMLElement> {
   );
 }
 
-/** Update checks, and a diagnostics file for bug reports that holds no content. */
+/**
+ * Update checks (off until the person turns them on; Privado skips them), a check on request, and
+ * a diagnostics file for bug reports that holds no content.
+ */
 async function diagnosticsCard(): Promise<HTMLElement> {
   type Prefs = { updateChecks: boolean; updateChannel: 'stable' | 'preview' };
   const prefs = await invoke<Prefs>('chat_diagnostics_prefs');
@@ -225,6 +228,7 @@ async function diagnosticsCard(): Promise<HTMLElement> {
       .then(() => toast(prefs.updateChannel === 'preview' ? 'You will get previews as they are published.' : 'You will get stable releases only.'))
       .catch(shown);
   });
+  const checkNow = button({ variant: 'secondary', label: 'Check now', onClick: () => void call('chat_check_for_updates').catch(shown) });
   const exportBtn = h('button', { class: 'btn btn-secondary' }, icon('download', 14), 'Export diagnostics');
   exportBtn.addEventListener(
     'click',
@@ -237,13 +241,14 @@ async function diagnosticsCard(): Promise<HTMLElement> {
     h('h3', {}, 'Updates and diagnostics'),
     h('p', { class: 'muted' }, 'Cortex sends nothing about you or your use. Conversations, files and keys stay on this computer; requests go only to the providers and services you set up.'),
     row(
-      'Check for updates at start',
-      'Asks the update server whether a newer version exists. Check for Updates in the app menu works either way.',
+      'Check for updates automatically',
+      'When on, Cortex asks GitHub at each start whether a newer version exists. Off by default, and skipped in Privado.',
       switchInput(prefs.updateChecks, (v) => {
         prefs.updateChecks = v;
         persist();
       })
     ),
+    row('Check for updates now', 'Asks GitHub once, now. Works whether automatic checks are on or off.', checkNow),
     row(
       'Update channel',
       'Stable gets published releases. Preview also gets pre-releases to try new features early; they may have rough edges. Going back to Stable takes effect at the next stable release newer than the version you have.',

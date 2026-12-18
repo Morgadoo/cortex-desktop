@@ -64,6 +64,7 @@ export type Command =
   | 'chat_calendar_today'
   | 'chat_cancel'
   | 'chat_cancel_local_model'
+  | 'chat_check_for_updates'
   | 'chat_check_provider_key'
   | 'chat_check_vector_store'
   | 'chat_checkpoint_create'

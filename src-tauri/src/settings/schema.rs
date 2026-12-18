@@ -641,9 +641,9 @@ const SETTINGS: &[SettingDef] = &[
         "check-for-updates-at-start",
         Some(Updates),
         Advanced,
-        "Check for updates at start",
-        "update upgrade new version startup",
-        Switch { default: true },
+        "Check for updates automatically",
+        "update upgrade new version startup automatic check now",
+        Switch { default: false },
     ),
     setting(
         "reset",

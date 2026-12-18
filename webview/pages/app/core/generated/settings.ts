@@ -894,11 +894,11 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "check-for-updates-at-start",
       section: "updates",
       level: "advanced",
-      label: "Check for updates at start",
-      keywords: "update upgrade new version startup",
+      label: "Check for updates automatically",
+      keywords: "update upgrade new version startup automatic check now",
       value: {
         type: "switch",
-        default: true
+        default: false
       }
     },
     {
