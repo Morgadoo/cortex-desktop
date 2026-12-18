@@ -146,7 +146,7 @@ impl FilesystemCore {
             .map_err(|e| ToolError::InvalidInput(format!("invalid glob pattern: {e}")))?;
 
         'outer: for root in search_roots {
-            for entry in WalkDir::new(&root)
+            for entry in WalkDir::new(root)
                 .into_iter()
                 .filter_entry(|e| {
                     // Nor a file the session is kept from, nor a link or hard link to one.
@@ -184,7 +184,7 @@ impl FilesystemCore {
         let mut results = Vec::new();
         let needle = lowercase(query);
         'outer: for root in search_roots {
-            for entry in WalkDir::new(&root)
+            for entry in WalkDir::new(root)
                 .into_iter()
                 .filter_entry(|e| {
                     // Nor a file the session is kept from, nor a link or hard link to one.
