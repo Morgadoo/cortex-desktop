@@ -1,4 +1,5 @@
 /** The Agents pillar: the workforce overview, an agent's page, and the agent editor. */
+import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
 import type { Classification, GalleryItem } from '../core/generated/ipc';
 import { runItem, runItems } from './agent-runs';
@@ -91,7 +92,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset): Promis
       'select',
       { class: 'input' },
       h('option', { value: '' }, 'The model chosen in the composer'),
-      state.models.map((m) => h('option', { value: m.reference, selected: base?.model === m.reference }, `${m.providerLabel} · ${m.name}`))
+      state.models.map((m) => h('option', { value: m.reference, selected: base?.model === m.reference }, modelOptionLabel(m)))
     );
     // A policy per tool, as open.bot's: allowed, ask first, or blocked.
     const chosen = new Set(base?.tools ?? []);
@@ -143,7 +144,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset): Promis
       'select',
       { class: 'input' },
       h('option', { value: '' }, 'None'),
-      state.models.map((m) => h('option', { value: m.reference, selected: base?.fallbackModel === m.reference }, `${m.providerLabel} · ${m.name}`))
+      state.models.map((m) => h('option', { value: m.reference, selected: base?.fallbackModel === m.reference }, modelOptionLabel(m)))
     );
     const budget = h('input', { class: 'input', type: 'number', min: '0', step: '0.5', value: base?.monthlyBudget ? String(base.monthlyBudget) : '', placeholder: 'No limit' });
     // Conversation starters, one a line, shown on the agent's new-chat page.

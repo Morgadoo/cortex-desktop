@@ -58,6 +58,13 @@ pub async fn chat_code_changes(
     })
     .await
     .map_err(|e| e.to_string())?;
+    // Another task of the repository that changed the same files: the panel says so.
+    if let Some(task) = task.clone() {
+        changes.overlaps =
+            tokio::task::spawn_blocking(move || crate::chat::code::overlaps(&config, &task))
+                .await
+                .map_err(|e| e.to_string())?;
+    }
     changes.task = task;
     Ok(changes)
 }

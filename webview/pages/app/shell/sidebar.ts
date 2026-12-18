@@ -26,7 +26,7 @@ import { openConnections } from '../core/connections';
 import { openSearch } from './search';
 import { conversationLink, sectionHeading } from './nav';
 import { needsYouNow } from '../pages/activity';
-import { plural } from '../core/plural';
+import { needsYouTitle } from '../core/work-state';
 
 // ---------------------------------------------------------------------------------------------
 // Sidebar
@@ -36,9 +36,13 @@ function navItem(ic: string, label: string, active: boolean, onClick: () => void
   return h('button', { class: `nav-link${active ? ' active' : ''}`, 'aria-current': active ? 'page' : undefined, 'data-nav': nav, on: { click: onClick } }, icon(ic, 18), h('span', { class: 'nav-label' }, label), needsYouBadge(count));
 }
 
-/** The number of things that need the person (the Activity list's first group, R6.18). */
+/**
+ * The number of things waiting for the person's approval or answer (the Activity list's first
+ * group, R6.18), agents', routines' and code tasks' alike; work to review or running is not
+ * counted, so the number always means "Needs you".
+ */
 function needsYouBadge(count: number): HTMLElement | null {
-  return count > 0 ? h('span', { class: 'nav-badge', title: plural(count, { one: '{0} thing needs you', other: '{0} things need you' }) }, String(count)) : null;
+  return count > 0 ? h('span', { class: 'nav-badge', title: needsYouTitle(count) }, String(count)) : null;
 }
 
 const PILLAR_ENTRY: Record<Pillar, { icon: string; label: string }> = {

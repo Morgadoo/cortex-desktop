@@ -17,8 +17,10 @@ use crate::chat::scheduled_runs::{self, ScheduledRuns};
 use crate::tools::approvals;
 use crate::tools::registry::ApprovalDecision;
 
-/// How long a call waits for the user to approve it.
-const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
+/// How long a call waits for the user to approve it. The connectors' gate
+/// (`tools/approvals.rs`) waits as long, so a card left open while the user works in another
+/// task is never refused for them after two minutes.
+pub(crate) const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 
 /// Why a card asks, for the page to say: Auto's or the code gate's note, what asks in every mode,
 /// the Decisor's raised level, and what the untrusted-content gate would ask about the call,

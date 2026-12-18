@@ -205,8 +205,33 @@ pub(in crate::chat) fn observe(app: &AppHandle, event: &ChatEvent) {
     }
 }
 
+/// One approval card open in `conversation`'s turn, for as long as it lives: its code task
+/// needs the user ("Precisa de ti") until the card is answered, times out or the call is
+/// dropped. For cards asked outside the turn's host (the connectors' gate).
+pub(crate) struct UserWait {
+    app: AppHandle,
+    conversation: String,
+}
+
+impl UserWait {
+    pub(crate) fn begin(app: &AppHandle, conversation: &str) -> Self {
+        waiting(app, conversation, Some(Waiting::Approval));
+        Self {
+            app: app.clone(),
+            conversation: conversation.to_string(),
+        }
+    }
+}
+
+impl Drop for UserWait {
+    fn drop(&mut self) {
+        waiting(&self.app, &self.conversation, None);
+    }
+}
+
 /// The turn in `conversation` starts (`Some`) or stops (`None`) waiting for the user, as the
-/// turn's host reports approvals, which have no chat event.
+/// turn's host reports approvals, which have no chat event. Each `Some(Approval)` counts one
+/// open card and each `None` one answered.
 pub(in crate::chat) fn waiting(app: &AppHandle, conversation: &str, why: Option<Waiting>) {
     let signal = why.map_or(Signal::Resumed, Signal::Waiting);
     let changed = slots(app).runs().observe(conversation, signal);

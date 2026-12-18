@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityOf, applyTaskStatus, badge, groupCodeList } from './code-status';
+import { activityOf, applyTaskStatus, badge, groupCodeList, startsWaiting, waitingNotice } from './code-status';
 import type { CodeTask, Repo, TaskActivity, TaskPr } from '../core/generated/ipc';
 import { state } from '../core/state';
 
@@ -91,31 +91,48 @@ test('a status comes from the backend, else from the task record', () => {
   assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null } }), statuses), { kind: 'running' });
 });
 
-test('each status has its badge', () => {
-  const cases: [TaskActivity, string, string][] = [
+test('each status has its badge, in the shared vocabulary', () => {
+  const ran = { lastRun: { end: 'noChanges', at: '', changes: null } } as const;
+  const cases: [TaskActivity, string, string, { lastRun: CodeTask['lastRun'] }?][] = [
     [{ kind: 'queued', position: 2 }, 'Queued · 2', 'queued'],
     [{ kind: 'running' }, 'Working', 'running'],
     [{ kind: 'needsYou', reason: 'approval' }, 'Needs you', 'needs'],
     [{ kind: 'needsYou', reason: 'question' }, 'Needs you', 'needs'],
-    [{ kind: 'needsYou', reason: 'failed' }, 'Needs you', 'needs'],
+    [{ kind: 'needsYou', reason: 'failed' }, 'Interrupted', 'needs'],
     [{ kind: 'toReview' }, 'To review', 'review'],
-    [{ kind: 'idle' }, 'Inactive', 'idle'],
+    // A task that never ran reads as the board's column says: queued, not "Inactive".
+    [{ kind: 'idle' }, 'Queued', 'queued'],
+    [{ kind: 'idle' }, 'Completed', 'merged', ran],
     [{ kind: 'archived' }, 'Archived task', 'idle'],
   ];
-  for (const [activity, label, tone] of cases) {
-    const b = badge(activity);
-    assert.equal(b.label, label);
+  for (const [activity, label, tone, over] of cases) {
+    const b = badge(activity, over);
+    assert.equal(b.label, label, JSON.stringify(activity));
     assert.equal(b.tone, tone);
     assert.ok(b.title.length > 10);
   }
   assert.match(badge({ kind: 'needsYou', reason: 'failed' }).title, /failed/);
+  // The queue says why it waits, with the limit and where to change it.
+  assert.match(badge({ kind: 'queued', position: 2 }, undefined, 3).title, /Number 2 in the queue.*at most 3 at a time.*Settings/);
+  assert.match(badge({ kind: 'idle' }).title, /Not started yet/);
+});
+
+test('a task starts waiting once, for an approval or an answer, never for a failure', () => {
+  assert.equal(startsWaiting({ kind: 'running' }, { kind: 'needsYou', reason: 'approval' }), true);
+  assert.equal(startsWaiting(undefined, { kind: 'needsYou', reason: 'question' }), true);
+  assert.equal(startsWaiting({ kind: 'needsYou', reason: 'approval' }, { kind: 'needsYou', reason: 'approval' }), false, 'a second card is not news');
+  assert.equal(startsWaiting({ kind: 'needsYou', reason: 'approval' }, { kind: 'needsYou', reason: 'question' }), true);
+  assert.equal(startsWaiting({ kind: 'running' }, { kind: 'needsYou', reason: 'failed' }), false);
+  assert.equal(startsWaiting({ kind: 'needsYou', reason: 'approval' }, { kind: 'running' }), false);
+  assert.match(waitingNotice('Fix the tests', 'approval'), /“Fix the tests” needs you: .*approval/);
+  assert.match(waitingNotice('Fix the tests', 'question'), /answer/);
 });
 
 test('a status event changes the task badge, and an unknown task asks for a reload', () => {
   state.codeTasks = [task('a', 'r1')];
   state.taskStatus = new Map();
-  const label = () => badge(activityOf(state.codeTasks[0]!, state.taskStatus)).label;
-  assert.equal(label(), 'Inactive');
+  const label = () => badge(activityOf(state.codeTasks[0]!, state.taskStatus), state.codeTasks[0]!).label;
+  assert.equal(label(), 'Queued');
   assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'queued', position: 1 }, lastRun: null }), false);
   assert.equal(label(), 'Queued · 1');
   applyTaskStatus({ taskId: 'a', activity: { kind: 'running' }, lastRun: null });
@@ -133,8 +150,8 @@ test('pull requests, merges and orphans have their badges, from events or the re
     [{ kind: 'prOpen', ci: 'running' }, 'CI running', 'queued'],
     [{ kind: 'prOpen', ci: 'failing' }, 'CI failing', 'needs'],
     [{ kind: 'prOpen', ci: 'passing' }, 'CI passed', 'review'],
-    [{ kind: 'merged' }, 'Merged', 'merged'],
-    [{ kind: 'orphan' }, 'Orphaned', 'needs'],
+    [{ kind: 'merged' }, 'Completed', 'merged'],
+    [{ kind: 'orphan' }, 'Interrupted', 'needs'],
   ];
   for (const [activity, label, tone] of cases) assert.deepEqual([badge(activity).label, badge(activity).tone], [label, tone]);
   const none = new Map<string, TaskActivity>();

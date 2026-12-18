@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityList, needsYouCount, problemText, simpleApproval, type ActivityInput } from './activity-model';
+import { activityList, needsYouCount, problemText, ROW_STATE, simpleApproval, type ActivityInput } from './activity-model';
 import type { ApprovalRequest } from '../core/api';
 import type { Agent, CodeTask, ConversationSummary, Task, TaskActivity } from '../core/generated/ipc';
 
@@ -106,11 +106,12 @@ test('a paused scheduled run is one row, folded into its approval, and stands al
   assert.equal(reloaded.needsYou[0]!.action, 'review');
 });
 
-test('a failed scheduled run needs you until its chat is opened, then is done', () => {
+test('a failed routine run ended Interrupted, read or not; it never waits in Needs you', () => {
   const tasks = [task('t1', { lastStatus: 'failed', lastConversation: 'run-t1', lastRun: hoursAgo(2) })];
   const unread = activityList(input({ tasks, conversations: [chat('run-t1', { taskId: 't1', unread: true })] }), NOW);
-  assert.equal(unread.needsYou[0]?.kind, 'failed');
-  assert.equal(unread.done.length, 0);
+  assert.equal(unread.needsYou.length, 0);
+  assert.equal(unread.done[0]?.kind, 'failed');
+  assert.equal(ROW_STATE[unread.done[0]!.kind], 'interrupted');
   const read = activityList(input({ tasks, conversations: [chat('run-t1', { taskId: 't1', unread: false })] }), NOW);
   assert.equal(read.needsYou.length, 0);
   assert.equal(read.done[0]?.conversationId, 'run-t1');
@@ -162,25 +163,59 @@ test('a finished scheduled agent run lands in Done with its report link', () => 
   assert.equal(report.title, 'Weekly AI news');
 });
 
-test('code tasks: to review needs you; a PR or a merge is done, with the PR', () => {
+test('code tasks: to review and open PRs in To review, as on the board; a merge is done', () => {
   const pr = { url: 'https://example.com/pr/7', checkedAt: hoursAgo(2), ci: 'passing' } as CodeTask['pr'];
+  const merged = { at: hoursAgo(3), via: 'local', commit: 'c', into: 'main', result: null } as CodeTask['merged'];
   const tasks: { task: CodeTask; activity: TaskActivity }[] = [
     { task: codeTask('r', { lastRun: { end: 'changes', at: hoursAgo(1), changes: null } }), activity: { kind: 'toReview' } },
     { task: codeTask('p', { pr }), activity: { kind: 'prOpen', ci: 'passing' } },
     { task: codeTask('f', { pr }), activity: { kind: 'prOpen', ci: 'failing' } },
+    { task: codeTask('m', { merged }), activity: { kind: 'merged' } },
+    { task: codeTask('x', { lastRun: { end: 'failed', at: hoursAgo(1), changes: null } }), activity: { kind: 'needsYou', reason: 'failed' } },
   ];
   const groups = activityList(input({ codeTasks: tasks }), NOW);
+  assert.deepEqual(groups.needsYou, [], 'nothing here waits for an approval or an answer');
   assert.deepEqual(
-    groups.needsYou.map((r) => [r.codeTaskId, r.action]),
+    groups.toReview.map((r) => [r.codeTaskId, r.action, ROW_STATE[r.kind]]),
     [
-      ['r', 'review'],
-      ['f', 'open'],
+      ['r', 'review', 'toReview'],
+      ['p', 'pr', 'toReview'],
+      ['f', 'pr', 'toReview'],
     ]
   );
   assert.deepEqual(
-    groups.done.map((r) => [r.codeTaskId, r.action, r.prUrl]),
-    [['p', 'pr', 'https://example.com/pr/7']]
+    groups.done.map((r) => [r.codeTaskId, ROW_STATE[r.kind]]),
+    [
+      ['x', 'interrupted'],
+      ['m', 'done'],
+    ]
   );
+  assert.equal(needsYouCount(input({ codeTasks: tasks })), 0, 'the badge counts no work to review');
+});
+
+test('a code task waiting for approval is in Needs you even before its card reaches the window', () => {
+  const tasks: { task: CodeTask; activity: TaskActivity }[] = [
+    { task: codeTask('w'), activity: { kind: 'needsYou', reason: 'approval' } },
+    { task: codeTask('q'), activity: { kind: 'needsYou', reason: 'question' } },
+    { task: codeTask('run'), activity: { kind: 'running' } },
+    { task: codeTask('next'), activity: { kind: 'queued', position: 1 } },
+  ];
+  const groups = activityList(input({ codeTasks: tasks }), NOW);
+  assert.deepEqual(
+    groups.needsYou.map((r) => [r.codeTaskId, r.kind]),
+    [
+      ['w', 'approval'],
+      ['q', 'question'],
+    ]
+  );
+  assert.deepEqual(
+    groups.working.map((r) => [r.codeTaskId, ROW_STATE[r.kind]]),
+    [
+      ['run', 'working'],
+      ['next', 'queued'],
+    ]
+  );
+  assert.equal(needsYouCount(input({ codeTasks: tasks })), 2);
 });
 
 test('Done keeps 7 days; older rows wait behind "Show more"; archived chats are left out', () => {
@@ -228,11 +263,13 @@ test('a run whose steps were refused is listed as failed with why, never as fini
   const ok = done.find((r) => r.conversationId === 'run-ok')!;
   assert.equal(ok.kind, 'finished');
   assert.equal(ok.problem, null);
-  // Unread, the failure needs the person first, with the same reason.
+  // Unread, the failure is listed with the same reason, as Interrupted, not as waiting for the person.
   const unread = input({ ...data, conversations: [chat('run-bad', { taskId: 't1', agentId: 'a1', unread: true })] });
-  const needs = activityList(unread, NOW).needsYou[0]!;
-  assert.equal(needs.kind, 'failed');
-  assert.deepEqual(needs.problem, { kind: 'stepsFailed', count: 2 });
+  const listed = activityList(unread, NOW);
+  assert.equal(listed.needsYou.length, 0);
+  const ended = listed.done.find((r) => r.conversationId === 'run-bad')!;
+  assert.equal(ended.kind, 'failed');
+  assert.deepEqual(ended.problem, { kind: 'stepsFailed', count: 2 });
 });
 
 test('a run that ended before its turn, or under a closed app, reads as failed, never as working (R6.23)', () => {

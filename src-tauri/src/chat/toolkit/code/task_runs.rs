@@ -360,9 +360,13 @@ pub(crate) fn save_settings(
 pub(crate) enum Signal {
     /// The turn started (or went on after a wait).
     Running,
+    /// The turn waits for the user: one more approval card, or a question.
     Waiting(Waiting),
-    /// A wait ended: the question was answered, the approval given or refused.
+    /// A wait its host reported ended: one approval card was answered (or went away).
     Resumed,
+    /// A tool call ended: the question it asked, if any, was answered. Approval cards are
+    /// counted apart, so another call ending beside a card leaves the task waiting.
+    ToolEnded,
     /// The turn hit an error; it ends next.
     Failed,
 }
@@ -377,7 +381,7 @@ pub(crate) fn signal(event: &ChatEvent) -> Option<(&str, Signal)> {
         } => Some((conversation_id, Signal::Waiting(Waiting::Question))),
         ChatEvent::ToolEnd {
             conversation_id, ..
-        } => Some((conversation_id, Signal::Resumed)),
+        } => Some((conversation_id, Signal::ToolEnded)),
         ChatEvent::Error {
             conversation_id, ..
         } => Some((conversation_id, Signal::Failed)),
@@ -389,8 +393,25 @@ pub(crate) fn signal(event: &ChatEvent) -> Option<(&str, Signal)> {
 #[derive(Debug, Clone)]
 struct Running {
     task: String,
-    waiting: Option<Waiting>,
+    /// Approval cards open now. Parallel calls can each show one; the task needs the user until
+    /// the last is answered, whatever path asked (the turn's host or the connectors' gate).
+    approvals: u32,
+    /// A question (`ask_user`) waits for an answer.
+    question: bool,
     failed: bool,
+}
+
+impl Running {
+    /// Why the turn waits for the user, if it does: an approval first, then a question.
+    fn waiting(&self) -> Option<Waiting> {
+        if self.approvals > 0 {
+            Some(Waiting::Approval)
+        } else if self.question {
+            Some(Waiting::Question)
+        } else {
+            None
+        }
+    }
 }
 
 /// What [`Runs::end`] tells about the turn that ended.
@@ -495,21 +516,29 @@ impl<T> Runs<T> {
     /// the turn's state. A conversation that is not a running task turn is ignored.
     pub(crate) fn observe(&mut self, conversation: &str, signal: Signal) -> Option<String> {
         let run = self.running.get_mut(conversation)?;
-        let before = (run.waiting, run.failed);
+        let before = run.waiting();
         match signal {
-            Signal::Running | Signal::Resumed => run.waiting = None,
-            Signal::Waiting(why) => run.waiting = Some(why),
+            Signal::Running => {
+                run.approvals = 0;
+                run.question = false;
+            }
+            Signal::Waiting(Waiting::Approval) => run.approvals += 1,
+            Signal::Waiting(Waiting::Question) => run.question = true,
+            // A failed run is not a live wait; it shows once the turn ends.
+            Signal::Waiting(Waiting::Failed) => {}
+            Signal::Resumed => run.approvals = run.approvals.saturating_sub(1),
+            Signal::ToolEnded => run.question = false,
             Signal::Failed => run.failed = true,
         }
         // A failure shows once the turn ends, as the task's resting status.
-        (before.0 != run.waiting).then(|| run.task.clone())
+        (before != run.waiting()).then(|| run.task.clone())
     }
 
     /// The live status of `task`: the most urgent of its turns' (waiting, then running, then
     /// queued), or `None` when none of them is queued or running.
     pub(crate) fn live(&self, task: &str) -> Option<TaskActivity> {
         let mine = || self.running.values().filter(|r| r.task == task);
-        if let Some(reason) = mine().find_map(|r| r.waiting) {
+        if let Some(reason) = mine().find_map(Running::waiting) {
             return Some(TaskActivity::NeedsYou { reason });
         }
         if mine().next().is_some() {
@@ -543,7 +572,8 @@ impl<T> Runs<T> {
             conversation.to_string(),
             Running {
                 task: task.to_string(),
-                waiting: None,
+                approvals: 0,
+                question: false,
                 failed: false,
             },
         );

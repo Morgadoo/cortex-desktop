@@ -2,7 +2,7 @@
 import type { ApprovalMode, ApprovalRequest, ChatEvent, Agent, ConversationSummary, Instructions, UsageTotals, Skill, Model, Part, Project, Speed } from './api';
 import { merge, noTopics, type Topic, type Topics } from './change-topics';
 import { perfFrame } from './perf';
-import { choice, flag } from './prefs';
+import { choice, flag, json } from './prefs';
 import type { ConnectionGroup } from './connections';
 import type { LibraryTab } from './library';
 import type { ProjectTab } from './project-page';
@@ -71,11 +71,23 @@ export function endSteps(turn: LiveTurn) {
   if (last >= 0 && turn.ends[last] === undefined) turn.ends[last] = Date.now();
 }
 
-/** The Code approval mode (the pill, Code only), remembered per device; Auto unless chosen. */
+/**
+ * The Code approval mode (the pill, Code only): the one new chats start with, remembered per
+ * device; Auto unless chosen. A chat that has its own (picked in it) keeps it, so asking first in
+ * one task does not make the others ask (change `parallel-work-clarity`).
+ */
 const approvalMode = choice<ApprovalMode>('cortex.mode', ['ask', 'accept_edits', 'plan', 'auto'], 'auto');
+const MODES: readonly ApprovalMode[] = ['ask', 'accept_edits', 'plan', 'auto'];
+const chatModes = json<Record<string, ApprovalMode>>('cortex.chatModes', () => ({}));
 
 function storedMode(): ApprovalMode {
   return approvalMode.get();
+}
+
+/** The Code mode of chat `conversationId`: its own, else the one new chats start with. */
+export function modeOf(conversationId: string | null): ApprovalMode {
+  const own = conversationId ? chatModes.get()[conversationId] : undefined;
+  return own && MODES.includes(own) ? own : storedMode();
 }
 
 export const state = {
@@ -86,6 +98,8 @@ export const state = {
   projects: [] as Project[],
   models: [] as Model[],
   model: null as string | null,
+  /** The model new chats start with (`chat_set_default_model`); a chat keeps its own (`core/models.ts → pickModel`). */
+  defaultModel: null as string | null,
   speed: 'fast' as Speed,
   // Auto by default: the assistant decides when to ask (remembered per device).
   approval: storedMode(),
@@ -121,6 +135,8 @@ export const state = {
   taskStatus: new Map<string, TaskActivity>(),
   /** When this window last received each code task's status, by task id: the board's last activity. */
   taskSeen: new Map<string, number>(),
+  /** How many code task turns run at once (Settings), for the queue's explanation. */
+  taskLimit: 3,
   /** The scheduled tasks, for the Activity list and its badge (`pages/activity.ts → watchActivity`). */
   scheduledTasks: [] as Task[],
   history: [] as View[],
@@ -396,10 +412,16 @@ export const chatApproval = choice<'ask' | 'auto'>('cortex.chatApproval', ['ask'
  */
 export function approvalNow(conversationId: string | null): ApprovalMode {
   const inCode = conversationId ? Boolean(state.conversations.find((c) => c.id === conversationId)?.workdir) : pillarOf(state.view, state.conversations) === 'code';
-  return inCode ? state.approval : chatApproval.get();
+  if (!inCode) return chatApproval.get();
+  return conversationId ? modeOf(conversationId) : state.approval;
 }
 
-export function setMode(mode: ApprovalMode) {
+/**
+ * Picks the Code mode shown on the pill: chat `conversationId`'s own when the pill is in a saved
+ * chat, else the one new chats start with.
+ */
+export function setMode(mode: ApprovalMode, conversationId: string | null = null) {
   state.approval = mode;
-  approvalMode.set(mode);
+  if (conversationId && state.conversations.some((c) => c.id === conversationId)) chatModes.set({ ...chatModes.get(), [conversationId]: mode });
+  else approvalMode.set(mode);
 }

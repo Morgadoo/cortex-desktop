@@ -11,7 +11,7 @@ import { viewCache } from './views';
 import { call, reported } from '../core/call';
 import { toolOffered } from '../core/features';
 import type { CodeTask, Repo } from '../core/generated/ipc';
-import { answeringModel } from './composer/answering';
+import { answeringModel, keepChatModel } from './composer/answering';
 import { privateSendModel } from './composer/private-answer';
 import { privateKnown, privateView } from './composer/private-badge';
 
@@ -88,6 +88,8 @@ export async function send(text: string, conversationId: string | null, images: 
       })
     );
     if (!conversationId) newChatFolders.length = 0;
+    // The chat keeps the model it was sent with, before the list reloads (`composer/answering.ts`).
+    keepChatModel(id, state.conversations, model);
     if (temporary) temporaryChats.add(id);
     temporaryNext = temporaryByDefault();
     void refreshConversations();

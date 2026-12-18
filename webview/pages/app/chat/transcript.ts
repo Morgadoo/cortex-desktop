@@ -434,13 +434,24 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   return step;
 }
 
-function renderReasoning(text: string, live: boolean, duration: number | undefined): HTMLElement {
+/** Thoughts the person opened, by group and step, so a redraw while it streams keeps them open. */
+const thoughtsOpen = new Set<string>();
+
+/**
+ * A thought among other steps: its title, and the model's raw thinking folded under it (change
+ * `parallel-work-clarity`): a reasoning model's notes to itself are long and in its own words, so
+ * they open only when the person asks.
+ */
+function renderReasoning(text: string, live: boolean, duration: number | undefined, key: string): HTMLElement {
   const took = seconds(duration);
+  const raw = h('details', { class: 'step-raw reasoning-raw', open: thoughtsOpen.has(key) });
+  raw.addEventListener('toggle', () => (raw.open ? thoughtsOpen.add(key) : thoughtsOpen.delete(key)));
+  raw.append(h('summary', { class: 'app-text' }, 'Show the thinking'), h('div', { class: 'reasoning-text' }, text.trim()));
   return h(
     'div',
     { class: 'step' },
     h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, icon(live ? 'brain' : 'checkCircle', 16)), h('span', { class: 'step-title' }, live ? 'Thinking' : took ? `Thought for ${took}` : 'Thought')),
-    h('div', { class: 'step-content reasoning-text' }, text.trim())
+    h('div', { class: 'step-content' }, raw)
   );
 }
 
@@ -595,7 +606,9 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
   const isTail = live && indices[indices.length - 1] === parts.length - 1;
   const groupKey = `${key}:${groupIndex}`;
   const choice = groupOpen.get(groupKey);
-  const open = choice && choice.running === isTail ? choice.open : isTail;
+  // A group that is only a thought stays folded while it streams: its title says "Thinking".
+  const onlyThought = members.every((p) => p.kind === 'reasoning');
+  const open = choice && choice.running === isTail ? choice.open : isTail && !onlyThought;
   const details = h('details', { class: 'activity', open });
   details.addEventListener('toggle', () => groupOpen.set(groupKey, { open: details.open, running: isTail }));
   const timeline = h('div', { class: 'timeline' });
@@ -607,7 +620,7 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
       const stepLive = isTail && index === parts.length - 1;
       // A group that is only a thought: its title names it, so the thought shows without a second one (D8).
       if (p.kind === 'reasoning' && members.length === 1) timeline.append(h('div', { class: 'step-content reasoning-text' }, p.text.trim()));
-      else if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms));
+      else if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms, `${groupKey}:${index}`));
       j += 1;
       continue;
     }

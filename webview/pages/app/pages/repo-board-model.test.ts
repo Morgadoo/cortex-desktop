@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { archivedCount, boardColumns, columnOf, lastActivity, moveFocus, type Column } from './repo-board-model';
+import { archivedCount, boardColumns, columnOf, lastActivity, moveFocus, type Column, visibleColumns } from './repo-board-model';
 import { applyTaskStatus } from '../chat/code-status';
 import type { CodeTask, TaskActivity } from '../core/generated/ipc';
 import { state } from '../core/state';
@@ -37,25 +37,38 @@ function task(id: string, over: Partial<CodeTask> = {}): CodeTask {
 
 const ids = (columns: Record<Column, CodeTask[]>) => Object.fromEntries(Object.entries(columns).map(([c, ts]) => [c, ts.map((t) => t.id)]));
 
-test('each status maps to its column', () => {
-  const cases: [TaskActivity, Column][] = [
+test('each status maps to its column, the state of the shared vocabulary', () => {
+  const ran = { lastRun: { end: 'noChanges', at: '', changes: null } } as const;
+  const cases: [TaskActivity, Column, Partial<CodeTask>?][] = [
     [{ kind: 'queued', position: 1 }, 'queued'],
+    // Never ran: its first message starts it, so it is queued, as its badge says.
     [{ kind: 'idle' }, 'queued'],
+    // Ran and left nothing to review: completed.
+    [{ kind: 'idle' }, 'done', ran],
     [{ kind: 'running' }, 'working'],
     [{ kind: 'needsYou', reason: 'approval' }, 'needsYou'],
     [{ kind: 'needsYou', reason: 'question' }, 'needsYou'],
-    [{ kind: 'needsYou', reason: 'failed' }, 'needsYou'],
+    // A failed run waits for no approval or answer: it was interrupted.
+    [{ kind: 'needsYou', reason: 'failed' }, 'interrupted'],
     [{ kind: 'toReview' }, 'toReview'],
     [{ kind: 'archived' }, 'done'],
-    // R3.8: a PR waits for review, a failing check for the user; merged is done; an orphan needs the user.
+    // R3.8: a PR waits for review, whatever its checks say (its badge says that); merged is done;
+    // an orphan's folder is gone.
     [{ kind: 'prOpen', ci: 'none' }, 'toReview'],
     [{ kind: 'prOpen', ci: 'running' }, 'toReview'],
     [{ kind: 'prOpen', ci: 'passing' }, 'toReview'],
-    [{ kind: 'prOpen', ci: 'failing' }, 'needsYou'],
+    [{ kind: 'prOpen', ci: 'failing' }, 'toReview'],
     [{ kind: 'merged' }, 'done'],
-    [{ kind: 'orphan' }, 'needsYou'],
+    [{ kind: 'orphan' }, 'interrupted'],
   ];
-  for (const [activity, column] of cases) assert.equal(columnOf(activity), column, JSON.stringify(activity));
+  for (const [activity, column, over] of cases) assert.equal(columnOf(activity, task('x', over)), column, JSON.stringify(activity));
+});
+
+test('Interrupted shows only when a task is there', () => {
+  const failed = task('f', { lastRun: { end: 'failed', at: '', changes: null } });
+  const none = new Map<string, TaskActivity>();
+  assert.deepEqual(visibleColumns(boardColumns('r', [task('a')], none, new Map(), false)), ['queued', 'working', 'needsYou', 'toReview', 'done']);
+  assert.deepEqual(visibleColumns(boardColumns('r', [task('a'), failed], none, new Map(), false)), ['queued', 'working', 'needsYou', 'toReview', 'done', 'interrupted']);
 });
 
 test('three tasks in three states fill three columns; other repositories stay off', () => {
@@ -66,7 +79,7 @@ test('three tasks in three states fill three columns; other repositories stay of
     ['c', { kind: 'toReview' }],
     ['x', { kind: 'running' }],
   ]);
-  assert.deepEqual(ids(boardColumns('r', tasks, statuses, new Map(), false)), { queued: [], working: ['a'], needsYou: ['b'], toReview: ['c'], done: [] });
+  assert.deepEqual(ids(boardColumns('r', tasks, statuses, new Map(), false)), { queued: [], working: ['a'], needsYou: ['b'], toReview: ['c'], done: [], interrupted: [] });
 });
 
 test('a status event moves a card', () => {
@@ -102,10 +115,14 @@ test('archived tasks are hidden unless asked for, and then are done', () => {
 test('a column puts the most recent activity first', () => {
   const old = task('old', { updatedAt: '2026-12-01T00:00:00Z' });
   const ran = task('ran', { updatedAt: '2026-12-01T00:00:00Z', lastRun: { end: 'noChanges', at: '2026-12-15T00:00:00Z', changes: null } });
+  const ranBefore = task('ranBefore', { updatedAt: '2026-12-01T00:00:00Z', lastRun: { end: 'noChanges', at: '2026-12-10T00:00:00Z', changes: null } });
+  const fresh = task('fresh', { updatedAt: '2026-12-12T00:00:00Z' });
   const seen = task('seen', { updatedAt: '2026-12-01T00:00:00Z' });
   const at = new Map([['seen', Date.parse('2026-12-16T00:00:00Z')]]);
   assert.equal(lastActivity(ran, new Map()), Date.parse('2026-12-15T00:00:00Z'));
-  assert.deepEqual(ids(boardColumns('r', [old, ran, seen], new Map(), at, false)).queued, ['seen', 'ran', 'old']);
+  const columns = ids(boardColumns('r', [old, ran, ranBefore, fresh, seen], new Map(), at, false));
+  assert.deepEqual(columns.queued, ['seen', 'fresh', 'old']);
+  assert.deepEqual(columns.done, ['ran', 'ranBefore']);
 });
 
 test('the arrow keys move between cards', () => {

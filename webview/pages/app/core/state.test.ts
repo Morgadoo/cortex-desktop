@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatEvent, Part } from './api';
-import { applyEvent, eventTopic, replyPending, state } from './state';
+import { applyEvent, approvalNow, eventTopic, modeOf, replyPending, setMode, state } from './state';
 
 /** An event without its conversation, per variant (`Omit` over the whole union would merge them). */
 type Bare = ChatEvent extends infer E ? (E extends ChatEvent ? Omit<E, 'conversationId'> : never) : never;
@@ -111,4 +111,31 @@ test('a sent message counts as answering until its turn starts, and after', () =
   send({ type: 'error', message: 'no' });
   assert.equal(state.awaiting.has(id), false);
   state.live.delete(id);
+});
+
+test('each Code chat keeps its own mode; a new one starts with the last picked outside a chat', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const before = { storage: g.localStorage, conversations: state.conversations, approval: state.approval };
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  try {
+    state.conversations = [
+      { id: 'a', workdir: '/w/a' },
+      { id: 'b', workdir: '/w/b' },
+    ] as typeof state.conversations;
+    assert.equal(modeOf('a'), 'auto');
+    // Asking first in task A, as in the parallel demo, leaves task B in Automatic.
+    setMode('ask', 'a');
+    assert.equal(approvalNow('a'), 'ask');
+    assert.equal(approvalNow('b'), 'auto');
+    // Picked on the Code home, the mode is the one new chats start with; A keeps its own.
+    setMode('accept_edits', null);
+    assert.equal(modeOf('b'), 'accept_edits');
+    assert.equal(modeOf('a'), 'ask');
+    assert.equal(modeOf('new'), 'accept_edits');
+  } finally {
+    g.localStorage = before.storage;
+    state.conversations = before.conversations;
+    state.approval = before.approval;
+  }
 });

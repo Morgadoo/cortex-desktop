@@ -8,6 +8,7 @@ import { invoke, reported } from '../../core/call';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
+import { pickModel } from '../../core/models';
 import { composer } from './current';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
@@ -60,17 +61,17 @@ export async function moveToProject(conversationId: string | null) {
 /**
  * The model menu: the three profiles (Rápido, Equilibrado, Inteligente) with the model each uses
  * now and the Privado switch; with advanced options on, "See all models" opens the full list
- * (folded and named by `core/model-list.ts`), where a model is pinned. Picking either saves it as
- * the default model.
+ * (folded and named by `core/model-list.ts`), where a model is pinned. Picking either keeps it as
+ * the open chat's model, or in a new chat as the default model (`core/models.ts → pickModel`).
  */
 export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
   let view = await api.modelProfiles().catch(() => null);
   const body = h('div', { class: 'model-body' });
   const pick = (reference: string) => {
-    state.model = reference;
+    // The open chat's own model; in a new chat, the default new chats start with.
+    pickModel(reference, composer.conversationId);
     // A profile carries its own thinking level; a leftover one from a pinned model would ride along.
     if (profileOf(reference) || reference === AUTO) state.speed = 'fast';
-    void api.setDefaultModel(reference);
     close();
     onPick();
   };

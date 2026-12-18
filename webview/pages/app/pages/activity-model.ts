@@ -1,6 +1,10 @@
 /**
- * The Activity list's model (R6.18): what needs the person, what is working and what is done,
- * across agent runs, scheduled runs and code tasks, built from what the window already holds.
+ * The Activity list's model (R6.18): what needs the person, what is working, what waits for review
+ * and what ended, across agent runs, routine runs and code tasks, built from what the window
+ * already holds. Each row carries its state in the shared vocabulary (`core/work-state.ts`), so
+ * Activity says what the board and the sidebar say: "Needs you" is only an approval or an
+ * answer the person owes; a code task with changes is "To review"; a failed run ended
+ * "Interrupted" (change `parallel-work-clarity`).
  * Each item is listed once, in one group, with where it runs, its model and one action. A
  * confidential chat's row carries no title and no question (R5.10); no row carries a call's
  * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
@@ -11,9 +15,22 @@ import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
 import { runModel, runPlace, type RunPlace } from './agent-runs-model';
+import { codeTaskState, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
 export type RowKind = 'approval' | 'paused' | 'question' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
+
+/** Each row kind's state in the shared vocabulary. */
+export const ROW_STATE: Record<RowKind, WorkState> = {
+  approval: 'needsYou',
+  paused: 'needsYou',
+  question: 'needsYou',
+  failed: 'interrupted',
+  review: 'toReview',
+  running: 'working',
+  queued: 'queued',
+  finished: 'done',
+};
 
 /** What it is: a plain chat (only its approvals are listed), an agent's run, a scheduled run or a code task. */
 export type RowSource = 'chat' | 'agent' | 'scheduled' | 'code';
@@ -51,8 +68,12 @@ export interface ActivityRow {
 }
 
 export interface ActivityGroups {
+  /** Waiting for an approval or an answer, and nothing else. */
   needsYou: ActivityRow[];
+  /** Working, and queued to start. */
   working: ActivityRow[];
+  /** Code tasks that finished with changes, or whose pull request is open. */
+  toReview: ActivityRow[];
   /** Done within the window. */
   done: ActivityRow[];
   /** Done before the window: "Show more". */
@@ -107,17 +128,19 @@ const time = (at: string | null | undefined): number => (at ? Date.parse(at) || 
 export function activityList(input: ActivityInput, now: number, window = DONE_WINDOW_MS): ActivityGroups {
   const ctx = new Context(input);
   const needsYou = ctx.needsYou();
+  const toReview = ctx.toReview();
   const working = ctx.working();
-  const finished = ctx.done().sort((a, b) => b.at - a.at);
+  const finished = [...ctx.interrupted(), ...ctx.done()].sort((a, b) => b.at - a.at);
   return {
     needsYou,
     working: working.sort((a, b) => a.at - b.at),
+    toReview: toReview.sort((a, b) => b.at - a.at),
     done: finished.filter((r) => now - r.at <= window),
     older: finished.filter((r) => now - r.at > window),
   };
 }
 
-/** The badge's number: how many rows need the person. */
+/** The badge's number: how many rows wait for the person's approval or answer. */
 export function needsYouCount(input: ActivityInput): number {
   return new Context(input).needsYou().length;
 }
@@ -210,13 +233,39 @@ class Context {
       rows.push(this.row('question', 'open', turn.startedAt, id));
       this.mark(id);
     }
+    // A code task whose status says it waits, when its card is not in this window's list.
     for (const { task, activity } of this.input.codeTasks) {
-      if (this.codeListed.has(task.id)) continue;
-      const review = activity.kind === 'toReview';
-      const needs = review || activity.kind === 'needsYou' || activity.kind === 'orphan' || (activity.kind === 'prOpen' && activity.ci === 'failing');
-      if (!needs) continue;
+      if (this.codeListed.has(task.id) || activity.kind !== 'needsYou' || activity.reason === 'failed') continue;
       const chat = task.conversations[0] ?? null;
-      rows.push(this.row(review ? 'review' : 'failed', review ? 'review' : 'open', time(task.lastRun?.at) || time(task.pr?.checkedAt), chat, { codeTaskId: task.id, key: `code:${task.id}` }));
+      rows.push(this.row(activity.reason === 'question' ? 'question' : 'approval', 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}` }));
+      this.mark(chat);
+      this.codeListed.add(task.id);
+    }
+    // In the order they asked; approvals the window heard of have no time, and keep theirs.
+    return rows;
+  }
+
+  /** Code tasks to review: changes from their last run, or an open pull request. */
+  toReview(): ActivityRow[] {
+    const rows: ActivityRow[] = [];
+    for (const { task, activity } of this.input.codeTasks) {
+      if (this.codeListed.has(task.id) || codeTaskState(activity, task) !== 'toReview') continue;
+      const chat = task.conversations[0] ?? null;
+      const pr = activity.kind === 'prOpen' ? task.pr : null;
+      rows.push(this.row('review', pr ? 'pr' : 'review', time(task.lastRun?.at) || time(task.pr?.checkedAt), chat, { codeTaskId: task.id, prUrl: pr?.url ?? null, key: `code:${task.id}` }));
+      this.mark(chat);
+      this.codeListed.add(task.id);
+    }
+    return rows;
+  }
+
+  /** What stopped before finishing: code tasks whose run failed or whose folder is gone, and routine runs that failed and were not opened yet. */
+  interrupted(): ActivityRow[] {
+    const rows: ActivityRow[] = [];
+    for (const { task, activity } of this.input.codeTasks) {
+      if (this.codeListed.has(task.id) || codeTaskState(activity, task) !== 'interrupted') continue;
+      const chat = task.conversations[0] ?? null;
+      rows.push(this.row('failed', 'open', time(task.lastRun?.at) || time(task.updatedAt), chat, { codeTaskId: task.id, key: `code:${task.id}` }));
       this.mark(chat);
       this.codeListed.add(task.id);
     }
@@ -224,10 +273,10 @@ class Context {
       const id = t.lastConversation;
       if (!id || this.listed.has(id) || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
       if (!this.chats.get(id)?.unread || this.input.live.has(id)) continue;
-      rows.push(this.row('failed', 'open', time(t.lastRun), id, { problem: runEnd(t, id)?.problem ?? null }));
+      const end = runEnd(t, id);
+      rows.push(this.row('failed', 'open', time(t.lastRun) || time(end?.at) || time(this.chats.get(id)?.updatedAt), id, { problem: end?.problem ?? null }));
       this.mark(id);
     }
-    // In the order they asked; approvals the window heard of have no time, and keep theirs.
     return rows;
   }
 

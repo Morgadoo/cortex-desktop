@@ -1,4 +1,5 @@
 /** Settings cards for models: each provider's key and models, the model profiles, and the backup, review and Auto models. */
+import { modelOptionLabel } from '../core/model-list';
 import type { Model, Provider } from '../core/api';
 import type { ProfileChoice, ProfileModels, ProfileSettings } from '../core/generated/ipc';
 import { PROFILE_LABEL, PROFILE_PROMISE, PROFILES } from '../core/profiles';
@@ -29,7 +30,7 @@ export async function backupModelCard(): Promise<HTMLElement> {
     'select',
     { class: 'input' },
     h('option', { value: '' }, 'None: show the error'),
-    state.models.map((m) => h('option', { value: m.reference, selected: m.reference === current }, `${m.providerLabel} · ${m.name}`))
+    state.models.map((m) => h('option', { value: m.reference, selected: m.reference === current }, modelOptionLabel(m)))
   );
   select.addEventListener(
     'change',
@@ -52,7 +53,7 @@ export async function reviewModelCard(): Promise<HTMLElement> {
     'select',
     { class: 'input' },
     h('option', { value: '' }, "The chat's own model"),
-    state.models.map((m) => h('option', { value: m.reference, selected: m.reference === current }, `${m.providerLabel} · ${m.name}`))
+    state.models.map((m) => h('option', { value: m.reference, selected: m.reference === current }, modelOptionLabel(m)))
   );
   select.addEventListener(
     'change',
@@ -77,7 +78,7 @@ export async function autoModelCard(): Promise<HTMLElement> {
       'select',
       { class: 'input' },
       h('option', { value: '' }, 'Not set'),
-      choices.map((m) => h('option', { value: m.reference, selected: m.reference === current }, `${m.providerLabel} · ${m.name}`))
+      choices.map((m) => h('option', { value: m.reference, selected: m.reference === current }, modelOptionLabel(m)))
     );
   const fastSel = pick(fast);
   const strongSel = pick(strong);

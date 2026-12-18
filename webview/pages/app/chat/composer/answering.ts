@@ -4,9 +4,10 @@
  * included), whatever the composer had chosen; anywhere else, the composer's model. The composer
  * shows this one, and a message sends it, so what the button says is what answers.
  *
- * A code task keeps its model (change `dogfood-fixes-1`): opening its chat brings back the model
- * it last ran with, so a model used in another chat never answers the task silently. Choosing
- * another model in the task's chat is how it changes.
+ * Each chat keeps its model (changes `dogfood-fixes-1` for code tasks, `parallel-work-clarity`
+ * for every chat): opening a chat brings back the model it last ran with or was given, so a model
+ * picked in another task never answers this one silently. Choosing another model in a chat changes
+ * that chat only; choosing one in a new chat sets the default that new chats start with.
  */
 import type { Agent, ConversationSummary } from '../../core/api';
 
@@ -29,17 +30,24 @@ export function answeringModel(place: ComposerPlace, chosen: string | null, conv
   return agentModel(place, conversations, agents)?.model ?? chosen;
 }
 
-/** The model a code task's chat last ran with, when it is still offered; `null` for any other chat. */
-export function taskModel(conversationId: string | null, conversations: readonly ConversationSummary[], available: readonly { reference: string }[]): string | null {
-  const chat = conversationId ? conversations.find((c) => c.id === conversationId) : undefined;
-  const model = chat?.codeTaskId ? chat.model : null;
+/** The model a chat last ran with or was given, when it is still offered; `null` for a new chat or one with none. */
+export function chatModel(conversationId: string | null, conversations: readonly ConversationSummary[], available: readonly { reference: string }[]): string | null {
+  const model = conversationId ? conversations.find((c) => c.id === conversationId)?.model : null;
   return model && available.some((m) => m.reference === model) ? model : null;
 }
 
-/** Records a model chosen in a code task's chat as the task's, so reopening the chat keeps it; true when it did. */
-export function keepTaskModel(conversationId: string | null, conversations: ConversationSummary[], model: string | null): boolean {
+/**
+ * The model the composer shows in `conversationId`: the chat's own, else the default model (a
+ * new chat, or a task that never ran), else what it showed before the models loaded.
+ */
+export function composerModel(conversationId: string | null, conversations: readonly ConversationSummary[], available: readonly { reference: string }[], defaultModel: string | null, current: string | null): string | null {
+  return chatModel(conversationId, conversations, available) ?? defaultModel ?? current;
+}
+
+/** Records `model` as the chat's own, so reopening it keeps it; true when the chat is known. */
+export function keepChatModel(conversationId: string | null, conversations: ConversationSummary[], model: string | null): boolean {
   const chat = conversationId ? conversations.find((c) => c.id === conversationId) : undefined;
-  if (!chat?.codeTaskId || !model) return false;
+  if (!chat || !model) return false;
   chat.model = model;
   return true;
 }

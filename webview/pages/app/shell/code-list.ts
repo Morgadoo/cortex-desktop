@@ -1,13 +1,15 @@
 /**
  * The Código pillar's sidebar list (report 08 §5.4): each repository a header that folds, with
- * its count of active tasks; under it each task with its status badge (A trabalhar, Precisa de
- * ti, Para rever, Inativa, queued with its place); archived tasks behind a row of their own; and
+ * its count of active tasks; under it each task with its status badge in the shared vocabulary
+ * (`core/work-state.ts`: Na fila with its place, A trabalhar, Precisa de ti, Para rever,
+ * Concluída, Interrompida) and its full name on hover; archived tasks behind a row of their own; and
  * the Code chats that belong to no task under "No repository". The statuses come from the
  * backend (`chat_task_states`, then `chat://code-task` as they change); nothing here polls.
  */
 import { groupCodeList, taskBadge, type RepoGroup } from '../chat/code-status';
 import type { CodeTask } from '../core/generated/ipc';
 import { plural } from '../core/plural';
+import { activeTasksTitle } from '../core/work-state';
 import { json } from '../core/prefs';
 import { changed, navigate, state } from '../core/state';
 import { h } from '../ui/h';
@@ -38,7 +40,7 @@ function taskRow(task: CodeTask): HTMLElement[] {
       title: `${task.title}\n${task.branch}`,
       on: { click: () => first && navigate({ kind: 'chat', id: first }) },
     },
-    h('span', { class: 'conv-title no-translate' }, task.title),
+    h('span', { class: 'conv-title no-translate', title: task.title }, task.title),
     running ? h('span', { class: 'dots small' }) : null,
     taskBadge(task)
   );
@@ -64,7 +66,7 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
     },
     h('span', { class: `code-repo-chevron${folded ? ' folded' : ''}` }, icon('chevron', 14)),
     h('span', { class: 'conv-title no-translate' }, repo.name),
-    h('span', { class: 'code-repo-count app-text', title: plural(count, { one: 'One active task', other: '{0} active tasks' }) }, String(count))
+    h('span', { class: 'code-repo-count app-text', title: activeTasksTitle(count) }, String(count))
   );
   // Beside the header, not in it: a button cannot hold another, and the header's text is the user's.
   const board = h(

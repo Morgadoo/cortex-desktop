@@ -14,6 +14,8 @@
 #               keyboard, Back and Forward over tabs, instructions saved, a project fact, the
 #               Chats tab against a seeded profile, and the Library's project scope (R4.8)
 #   code-offline  the Code pillar without a model: the journey writes the tasks' changes itself
+#   parallel    two code tasks at once against the test model, one waiting for an approval: the
+#               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
 #
@@ -55,7 +57,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|projects|code-offline|perf|ci) ;;
+    first-run|everyday|projects|code-offline|parallel|perf|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -186,7 +188,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:everyday|ci:projects|ci:code-offline) return 0 ;;
+        all:*|ci:first-run|ci:everyday|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
     esac
     return 1
 }
@@ -248,6 +250,17 @@ for variant in code code-offline; do
         stop_driver "$variant"
     fi
 done
+if wants parallel; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/parallel.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver parallel
+    unset OPENAI_API_KEY
+fi
 if wants projects; then
     profile
     start_driver

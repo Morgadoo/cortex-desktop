@@ -42,6 +42,39 @@ export interface Changes {
   generated: string[];
   /** The chat's code task, while its worktree is there. */
   task: CodeTask | null;
+  /** The repository's other active tasks that changed a file this task changed too. */
+  overlaps?: TaskOverlap[];
+}
+
+/** Another task of the same repository and the files both changed (`code/overlaps.rs`). */
+export interface TaskOverlap {
+  taskId: string;
+  title: string;
+  files: string[];
+}
+
+/**
+ * A calm line per other task that changed the same files: merging both will need a look, but
+ * nothing is blocked; each task keeps its own branch (change `parallel-work-clarity`).
+ */
+export function overlapNote(overlaps: readonly TaskOverlap[]): HTMLElement | null {
+  if (!overlaps.length) return null;
+  return h(
+    'div',
+    { class: 'changes-overlap', role: 'note' },
+    overlaps.map((o) =>
+      h(
+        'p',
+        {},
+        icon('info', 14),
+        h(
+          'span',
+          {},
+          plural(o.files.length, { one: 'This task and “{1}” changed the same file: {2}.', other: 'This task and “{1}” changed the same {0} files: {2}.' }, o.title, o.files.slice(0, 3).join(', ') + (o.files.length > 3 ? '…' : ''))
+        )
+      )
+    )
+  );
 }
 
 export const loadChanges = (conversationId: string, mode: ChangesMode = 'uncommitted', checkpoint: number | null = null) => invoke<Changes>('chat_code_changes', { conversationId, mode, checkpoint });
@@ -146,6 +179,8 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     const bar = reviewBar(conversationId, close);
     const list = h('div', { class: 'changes-files' });
     const view = h('div', { class: 'changes-diff' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Reading changes'));
+    // Other tasks that changed the same files, said once above the diff.
+    const overlapSlot = h('div', { class: 'changes-overlap-slot' });
     const title = h('span', { class: 'muted' }, folder);
     const refresh = iconButton({ icon: 'retry', title: 'Refresh' });
     // Unified or Split, as in Vibe's diff viewer; remembered for next time.
@@ -229,6 +264,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       }
       const changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, generated: [], task: null }) as Changes);
       task = changes.task;
+      clear(overlapSlot, overlapNote(changes.overlaps ?? []));
       modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
       showPr();
       if (task) void deliverables.reload();
@@ -439,6 +475,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       // The task's deliverables, then its pull request, on one line under the header.
       h('div', { class: 'changes-bar' }, deliverables.el, prBar),
       bar.el,
+      overlapSlot,
       h('div', { class: 'changes-body' }, list, view)
     );
   }, true);

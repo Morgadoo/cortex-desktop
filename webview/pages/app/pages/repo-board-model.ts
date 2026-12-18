@@ -6,45 +6,22 @@
  */
 import type { CodeTask, TaskActivity } from '../core/generated/ipc';
 import { activityOf } from '../chat/code-status';
+import { codeTaskState, WORK_STATES, type WorkState } from '../core/work-state';
 
-export type Column = 'queued' | 'working' | 'needsYou' | 'toReview' | 'done';
+/** A column is a state of the shared vocabulary (`core/work-state.ts`). */
+export type Column = WorkState;
 
-/** The columns, left to right. */
-export const COLUMNS: readonly Column[] = ['queued', 'working', 'needsYou', 'toReview', 'done'];
+/** The columns, left to right. Interrupted shows only when a task is there (`visibleColumns`). */
+export const COLUMNS: readonly Column[] = WORK_STATES;
 
-/**
- * The column of a status (design D2). Exhaustive on purpose: a status kind added later is a type
- * error here until it has a column.
- */
-export function columnOf(activity: TaskActivity): Column {
-  switch (activity.kind) {
-    case 'queued':
-    case 'idle':
-      // Nothing running and nothing to review: the next step is the user's message.
-      return 'queued';
-    case 'running':
-      return 'working';
-    case 'needsYou':
-    case 'orphan':
-      // An orphan's worktree is gone: the user restores or forgets it.
-      return 'needsYou';
-    case 'prOpen':
-      // A pull request waits for review; a failing check waits for the user ("Fix CI").
-      return activity.ci === 'failing' ? 'needsYou' : 'toReview';
-    case 'toReview':
-      return 'toReview';
-    case 'merged':
-    case 'archived':
-      return 'done';
-    default:
-      return unknownKind(activity);
-  }
+/** The column of a task's status: its state in the shared vocabulary. */
+export function columnOf(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = { lastRun: null }): Column {
+  return codeTaskState(activity, task);
 }
 
-function unknownKind(activity: never): Column {
-  // A status from a newer backend: shown where the user looks first rather than lost.
-  void activity;
-  return 'needsYou';
+/** The columns the board draws: all but an empty Interrupted, which would only add width. */
+export function visibleColumns(columns: Record<Column, readonly CodeTask[]>): Column[] {
+  return COLUMNS.filter((c) => c !== 'interrupted' || columns[c].length > 0);
 }
 
 /** When a task last did something: the newest of the status the page last received, its last run's end and its record's change. */
@@ -63,11 +40,11 @@ export function archivedCount(repoId: string, tasks: readonly CodeTask[]): numbe
  * when `showArchived`.
  */
 export function boardColumns(repoId: string, tasks: readonly CodeTask[], statuses: ReadonlyMap<string, TaskActivity>, seen: ReadonlyMap<string, number>, showArchived: boolean): Record<Column, CodeTask[]> {
-  const out: Record<Column, CodeTask[]> = { queued: [], working: [], needsYou: [], toReview: [], done: [] };
+  const out: Record<Column, CodeTask[]> = { queued: [], working: [], needsYou: [], toReview: [], done: [], interrupted: [] };
   for (const task of tasks) {
     if (task.repoId !== repoId) continue;
     if (task.state === 'archived' && !showArchived) continue;
-    out[columnOf(activityOf(task, statuses))].push(task);
+    out[columnOf(activityOf(task, statuses), task)].push(task);
   }
   for (const column of COLUMNS) out[column].sort((a, b) => lastActivity(b, seen) - lastActivity(a, seen));
   return out;
