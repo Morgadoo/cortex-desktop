@@ -19,6 +19,11 @@ menu and the tray.
 Updates only go forward. Someone on `0.6.0-beta.2` who switches back to Stable stays where they
 are until a stable release newer than that (`0.6.0`) comes out.
 
+**Until versão pessoal 1, tag nothing** ([`versao-pessoal-1.md`](versao-pessoal-1.md), decision F2
+in `docs/reports/DECISOES.md`). Any tag, a pre-release too, replaces the `updater` release's
+manifest that installed betas read. `v0.6.0-beta.3` is a test build without an upgrade path: its
+data is not migrated. Versão pessoal 1 is the first release whose data later versions migrate.
+
 ## One-time setup
 
 Update packages are signed, and the app installs only what verifies against the public key it

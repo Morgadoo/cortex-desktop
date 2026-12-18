@@ -1,6 +1,6 @@
 # Plano de implementação — Cortex Desktop (R0 a R12)
 
-**Criado a:** 16 de dezembro de 2026 · **Serve:** [`goal.md`](../goal.md) · **Fases fixadas por:** [`docs/reports/VISAO-CANONICA.md`](reports/VISAO-CANONICA.md) §6 · **Decisões:** [`docs/reports/DECISOES.md`](reports/DECISOES.md)
+**Criado a:** 16 de dezembro de 2026 · **Serve:** [`goal.md`](../goal.md) · **Fases fixadas por:** [`docs/reports/VISAO-CANONICA.md`](reports/VISAO-CANONICA.md) §6 · **Decisões:** [`docs/reports/DECISOES.md`](reports/DECISOES.md) · **Linha de chegada:** [`docs/versao-pessoal-1.md`](versao-pessoal-1.md)
 
 ## Como ler e atualizar este plano
 
@@ -22,12 +22,12 @@
 | Fase | Objetivo numa linha | Depende de | Pacotes | Estado |
 |---|---|---|---|---|
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` |
-| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[~]` 11 de 12; falta R0.8 (a pílula de aprovação ainda está no Chat) |
+| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` (a R0.8 fechou no `naming-and-ia`, #161) |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[~]` 7 de 8; falta o teste manual da R1.4 na app |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 22 | `[x]` |
-| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 17 | `[~]` 13 de 17; falta o ACP (R3.13–R3.16) |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 17 | `[~]` 13 de 17; falta o ACP (R3.13–R3.16), fora da versão pessoal 1 |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 9 | `[x]` |
-| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 15 | `[~]` 14 de 15; falta R5.12 |
+| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 16 | `[~]` 14 de 16; falta R5.12 e R5.16 (opcional, fora da versão pessoal 1) |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 23 | `[~]` 18 de 23 |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 11 | `[~]` 1 de 11 (R7.0) |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 29 | `[~]` 10 de 29 |
@@ -35,8 +35,11 @@
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 8 | `[!]` |
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` |
+| V1 Versão pessoal 1 | Fechar a primeira versão pública: e2e no CI, migrações, teste de fumo, percurso de uma pessoa | R1.4, R5.12, R6.20, R8.9 | 4 | `[ ]` |
 
-**Contagem (18/12):** 109 de 187 linhas feitas (3 da Preparação e 184 pacotes), 2 em curso, 10 bloqueadas, 66 por fazer.
+**Contagem (18/12, depois das decisões F1–F6):** 110 de 192 linhas feitas (3 da Preparação e 189 pacotes), 1 em curso (R1.4), 9 bloqueadas, 72 por fazer. Saiu a linha repetida da R0.8; entraram R5.16 e V1.1–V1.4; a R3.16 deixou de estar bloqueada.
+
+**A linha de chegada** é a [versão pessoal 1](versao-pessoal-1.md): os pacotes que entram, o que fica de fora e o que bloqueia a publicação. Até lá, os pacotes fora dela esperam.
 
 ## Caminho crítico
 
@@ -97,7 +100,6 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 | R0.5 `untranslated-strings` | As frases que ficavam em inglês passam pelo tradutor; "tu" em toda a interface | `scripts/ui-strings.mjs`, `src-tauri/i18n/*.json`, `webview/pages/app/chat/composer/` | 03 §5 n.º 4; 04 Q3–Q5 | S | `npm run check:i18n`; teste Rust das 5 línguas | `[x]` |
 | R0.6 `decode-folder-names` | Descodificar nome e caminho da pasta; recusar `.git` | `webview/pages/app/chat/home-view.ts`, `webview/pages/app/chat/send.ts` | 03 §5 n.º 5 | S | Pasta com espaços mostra o nome certo; `.git` é recusada | `[x]` |
 | R0.7 `confirm-folder-access` | Confirmação antes de uma pasta ganhar acesso permanente | `webview/pages/app/chat/home-view.ts` | 03 §5 n.º 5; 00 §4.3 | S | O diálogo aparece; cancelar não grava nada | `[x]` |
-| R0.8 `hide-think-and-approval-pill` | "Pensar" só quando o modelo suporta; pílula de aprovação fora do Chat | `webview/pages/app/chat/composer/composer.ts`, `pickers.ts` | 03 §5 n.º 12–13; 04 Q2 | S | Modelo sem raciocínio não mostra "Pensar"; o Chat não mostra a pílula | `[~]` "Pensar" feito; a pílula ainda está no Chat; corrige-se em `naming-and-ia` (em curso) |
 | R0.8 `hide-think-and-approval-pill` | "Pensar" só quando o modelo suporta; pílula de aprovação fora do Chat | `webview/pages/app/chat/composer/composer.ts`, `modes.ts`, `core/state.ts` (`approvalNow`) | 03 §5 n.º 12–13; 04 Q2; auditoria R7, U3-08 | S | Modelo sem raciocínio não mostra "Pensar"; o Chat não mostra a pílula (só o Código, `modePillShown`); um chat fora do Código envia "Pergunta antes de agir" salvo escolha em Definições → Privacidade (avançado). Estava marcado `[x]` sem a pílula ter saído do Chat; fechado de facto no pacote `naming-and-ia` | `[x]` |
 | R0.9 `projects-share-chats-default` | Projetos novos partilham chats por defeito | `webview/pages/app/shell/projects.ts`, `src-tauri/crates/cortex-store/` | 00 §11 n.º 6; C2 | S | Criar projeto: partilha ligada | `[x]` |
 | R0.10 `advanced-options-pref` | Preferência "Mostrar opções avançadas", desligada para todos; esconde tokens e Depuração | `webview/pages/app/core/prefs.ts`, `webview/pages/app/chat/chat-view.ts` | 03 §6; 00 §11 n.º 3 | S | Desligada: sem tokens nem Depuração; ligada: voltam | `[x]` |
@@ -205,7 +207,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.13 `acp-client-v1-complete` | Lista de agentes conhecidos posta em dia (`claude-agent-acp`, `gemini --acp`, Codex, goose, OpenCode, Qwen, Mistral Vibe); início de sessão do agente; planos e diffs do agente; "Permitir sempre" respeitado; rótulos que respeitam as marcas ("Claude Agent", não "Claude Code") | `src-tauri/src/chat/models/acp.rs`, `agent_cli.rs`, `docs/live-checks.md` | pedido do dono 17/12; relatório ACP | R3.10 | M | Um agente ACP real numa tarefa: início de sessão, plano e diff visíveis | `[ ]` |
 | R3.14 `acp-registry-catalog` | Catálogo de agentes do registo oficial ACP (npx, uvx ou binário com sha256), descarregado só quando a pessoa abre o catálogo; nada vem instalado; binários proprietários nunca são distribuídos | `src-tauri/src/chat/models/acp_registry.rs`, `webview/pages/app/pages/code-agents.ts` | pedido do dono 17/12; T3 Code | R3.13 | L | Instalar um agente do catálogo e usá-lo numa tarefa; sem rede até abrir o catálogo | `[ ]` |
 | R3.15 `agent-provider-profile` | Fornecedor por agente: ambiente limpo, só as chaves do cofre que a pessoa der a esse agente, `llama-server` local quando o agente o aceita | `agent_process.rs`, `acp.rs` | pedido do dono 17/12 | R3.13 | M | Teste: o agente não vê variáveis da app nem outras chaves | `[ ]` |
-| R3.16 `default-agent-name` | Nome do agente nativo e agente por defeito por repositório (o nome "Cortex Code" é da Snowflake no registo ACP: a decidir com o dono) | `webview/pages/app/chat/task-agent.ts` | pedido do dono 17/12 | R3.13 | S | Captura do "Executado por" | `[!]` |
+| R3.16 `default-agent-name` | Agente por defeito por repositório. O nome do agente nativo ficou decidido a 18/12 (F6): "Cortex", como a app já mostra em "Executada por" nas 5 línguas | `webview/pages/app/chat/task-agent.ts` | pedido do dono 17/12; DECISOES F6 | R3.13 | S | Captura do "Executada por" com o agente por defeito do repositório | `[ ]` fora da versão pessoal 1 |
 | R3.17 `code-run-in-worktree` | Numa tarefa de código, `run_code` corre no worktree como o `run` da Shell; o prompt manda correr os testes na pasta, nunca numa cópia; sem a bancada, os comandos sem rede correm com os programas do computador sob bubblewrap (definição avançada para o contentor simples); uma aprovação por tarefa; a revisão mostra ficheiros novos, apagados e renomeados por inteiro | `toolkit/code/`, `src-tauri/src/tools/connectors/bash.rs`, `chat/grants.json`, `webview/pages/app/pages/code*.ts` | auditoria UX 17/12 (U2-06, U2-13) | R6.9, R3.5 | M | Testes da pasta e da aprovação por tarefa; um ficheiro novo aparece inteiro na revisão | `[x]` |
 
 **Soma:** 3 S + 8 M + 1 L = 33–56 dias (6,6–11,2 semanas) contra 4–5. Os pacotes R3.13–R3.16 (agentes externos por ACP, pedido do dono a 17/12) somam 1 S + 2 M + 1 L, mais 12–21 dias. R3.17 (auditoria UX de 17/12) soma 1 M, mais 3–5 dias. As "N variantes" de `R3.10` não usam `models/arena.rs` (que a decisão A3 apaga, R8.2): são N tarefas de código em paralelo, que o quadro de Código já permite. O `bash` em contentor (C1) está em `R6.9`; até lá, a tarefa fica limitada pelas raízes de `R1.4`.
@@ -267,8 +269,9 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R5.13 `decisor-testset-check` | Ensaio escrito: linhas de base "só comprimento" e "só palavras" na medição; 68 casos novos com comprimento igual entre opções, de outro autor, nunca usados para ajustar; medir de novo Laya, leitor generativo e centróides sobre vetores do harrier; outros modelos de decisão | `docs/modelos-locais-medicoes.md`, `decisor/tests/measure.rs`, `decisor/testset-heldout.json`, `decisor/vectors.rs` | análise JEPA §2 n.º 1 e 3 | R5.11 | S | Nos casos novos, "só comprimento" fica no acaso; tabela das leituras com latência; decisão escrita sobre os centróides | `[x]` "só comprimento" 29 de 68 (acaso 26); leitor generativo 52, centróides 53, Laya 25; o defeito fica; os centróides passam no encaminhamento (31 de 32) e entram como opção avançada "Rápido (vetores)"; o Decider Flash v1.3 (fora da app) acertou 57 (#157) |
 | R5.14 `vector-store-privacy` | Com o Privado ligado nada vai para um Qdrant fora deste computador; bibliotecas com classificação (uma confidencial nunca sai nem chega a um modelo na cloud); confirmação antes de copiar para um Qdrant noutro sítio; cada cópia no registo auditável | `grounding/embeddings/qdrant.rs`, `reach.rs`, `webview/pages/app/pages/libraries.ts` | auditoria independente 18/12 (C3) | R5.6, R5.10, R6.11 | M | Testes do Privado e das bibliotecas confidenciais; trocar para um Qdrant noutro sítio pede confirmação | `[x]` #155 |
 | R5.15 `network-egress-inventory` | Inventário das saídas de rede (`docs/network.md`) com `scripts/check-network.py` no CI; mini-apps só com bibliotecas da app (sem CDN nem fontes da Google); sem procura de atualizações antes de a pessoa escolher; o Privado passa todas as ligações por uma porta única (`chat/models/egress.rs`) | `docs/network.md`, `scripts/check-network.py`, `chat/toolkit/canvas.rs`, `chat/models/egress.rs` | auditoria independente 18/12 (C4, M8, F3) | R1.7, R5.8 | M | Um destino novo no código faz falhar a verificação; primeiro arranque sem pedido ao servidor de atualizações | `[x]` #158, #159 |
+| R5.16 `decider-flash-option` | Decider Flash v1.3 (Apache-2.0, 4B) como opção avançada do Decisor, nunca por defeito; descarregado só quando a pessoa o escolhe | `src-tauri/src/chat/models/decisor/`, `local_models/catalog.rs`, `webview/pages/app/settings/models.ts` | R5.13; DECISOES F1 | R5.13 | S | Escolher a opção descarrega o modelo e o Decisor usa-o; o defeito não muda (teste) | `[ ]` fora da versão pessoal 1 |
 
-**Soma:** 1 S + 8 M + 1 L = 31–52 dias (6,2–10,4 semanas) contra 3–4. R5.11–R5.13 (auditoria de 17/12 e análise JEPA) somam 1 S + 2 M, mais 7–12 dias; R5.14 e R5.15 (auditoria independente de 18/12, privacidade) somam 2 M, mais 6–10 dias. `R5.5` e `R5.7` são pré-requisitos de R7.
+**Soma:** 1 S + 8 M + 1 L = 31–52 dias (6,2–10,4 semanas) contra 3–4. R5.11–R5.13 (auditoria de 17/12 e análise JEPA) somam 1 S + 2 M, mais 7–12 dias; R5.14 e R5.15 (auditoria independente de 18/12, privacidade) somam 2 M, mais 6–10 dias. R5.16 (Decider Flash como opção avançada, decisão F1) soma 1 S, mais 1–2 dias, depois da versão pessoal 1. `R5.5` e `R5.7` são pré-requisitos de R7.
 
 ---
 
@@ -348,7 +351,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 
 ## R8 — Emagrecer (contínuo)
 
-**Ordem (auditoria de 2026-12-17):** primeiro os cortes e as funcionalidades opcionais (R8a: R8.2, R8.5, R8.6, R8.9, R8.10, R8.28); as ligações e os tipos novos (R8b: R8.14–R8.24, R8.26) só depois de R9, para não tirarem tempo a R7 e R9–R12.
+**Ordem (auditoria de 2026-12-17):** primeiro os cortes e as funcionalidades opcionais (R8a: R8.2, R8.5, R8.6, R8.9, R8.10, R8.28); as ligações e os tipos novos (R8b: R8.14–R8.24, R8.26) só depois de R9, para não tirarem tempo a R7 e R9–R12. **Versão pessoal 1 (18/12):** de R8a só a R8.9 entra antes da v1, porque muda dados em disco; as outras não mudam o que a pessoa vê e ficam para depois.
 
 **Objetivo:** apagar cerca de 6 500 linhas, pôr cerca de 13 000 em funcionalidades opcionais, acrescentar ligações de base e os pacotes opcionais de artefactos. Os pacotes não têm ordem entre blocos: encaixam nos intervalos das outras fases, depois de R2.
 
@@ -506,11 +509,32 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 
 ---
 
+## Versão pessoal 1
+
+**Objetivo:** fechar a primeira versão pública, a primeira cujos dados passam para as versões seguintes. O âmbito, o que fica de fora e os bloqueios estão em [`versao-pessoal-1.md`](versao-pessoal-1.md) (decisão F4). Estes pacotes são novos; os outros que a v1 precisa já estão nas fases (R1.4, R5.12, R6.20, R8.9).
+
+**Feito quando:**
+- O CI do `master` está verde em todos os sistemas e corre as jornadas e2e.
+- Uma pasta de dados de antes da v1 fica de lado numa cópia, sem estragar nada, e a app diz-o numa frase.
+- A app abre no Windows e no macOS a partir do instalador e o Privado responde sem rede.
+- Uma pessoa sem conhecimentos técnicos percorre a app num perfil novo sem ficar presa.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| V1.1 `e2e-in-ci` | As jornadas de `e2e/user-journeys/` correm no CI, num ecrã virtual, com um perfil de teste; uma jornada partida faz falhar o CI | `.github/workflows/ci.yml`, `e2e/` | auditoria independente 18/12 (R5, recomendação 9) | — | M | Partir um passo de propósito faz o CI falhar | `[ ]` |
+| V1.2 `data-migrations` | Versão de formato em cada ficheiro e base de dados guardados; passos de migração com teste; uma pasta de antes da v1 (beta `v0.6.0-beta.3`) vai para uma cópia ao lado e a app começa limpa, com aviso; última revisão dos campos do envelope v1 | `src-tauri/crates/cortex-store/`, `src-tauri/src/settings/`, `CONTRIBUTING.md` regra 9 | DECISOES F2; risco 3 e 4 deste plano | R8.9 | M | Teste com uma pasta de dados da beta e outra da v1; nada se perde | `[ ]` |
+| V1.3 `release-smoke-windows-macos` | Construir os instaladores (Flatpak, AppImage, NSIS e MSI, DMG) sem publicar, e abrir cada um: boas-vindas, um chat, o Privado | `.github/workflows/release.yml`, `docs/releasing.md` | auditoria independente 18/12 (F4) | R5.12 | M | Capturas no Windows e no macOS; uma instalação nova sem rede corre o Privado | `[ ]` |
+| V1.4 `v1-walkthrough` | Percurso de uma pessoa não técnica num perfil novo (ou guião equivalente), as correções que dele saírem, `changelog.md` e as notas da versão | `docs/`, `changelog.md` | auditoria independente 18/12 (F7); princípio do dono 18/12 | V1.1–V1.3, R1.4, R6.20 | S | Lista das dúvidas e palavras estranhas, cada uma corrigida ou explicada | `[ ]` |
+
+**Soma:** 1 S + 3 M = 10–17 dias (2–3,4 semanas). Com R1.4, R5.12, R6.20 e R8.9, a v1 pede 18–31 dias.
+
+---
+
 ## Trilhos transversais
 
 Verifica cada trilho em todos os PR.
 
-**Sem migrações, por agora.** A app não tem utilizadores: até à primeira versão pública, os formatos em disco e as definições podem mudar livremente e os pacotes substituem em vez de migrar. Esta regra tem de ser revista antes de publicar uma versão.
+**Sem migrações, até à versão pessoal 1.** A app não tem utilizadores: até à [versão pessoal 1](versao-pessoal-1.md), os formatos em disco e as definições podem mudar livremente e os pacotes substituem em vez de migrar. A beta `v0.6.0-beta.3` é uma versão de teste, sem caminho de atualização (decisão F2). A partir da v1, um formato muda só com migração (V1.2).
 
 ### T1 — Envelope v1 e lista de tipos
 Estado a 18/12 (auditoria independente): cada caixa diz o que é verdade hoje.
@@ -542,13 +566,13 @@ Obrigatória em tudo o que corre comandos, abre rede ou deixa um modelo agir (ma
 - [x] O que vem de fora (páginas, ecrã da máquina, texto de fontes) conta como não confiável.
 - [x] Chaves e segredos ficam no cofre: nunca em prompts, registos, receitas ou dentro de uma máquina.
 - [x] O Decisor só pode tornar uma aprovação mais frequente. *Teste da R5.9.*
-- [x] Nenhuma chamada de rede a algo que não configuraste; sem telemetria. *Desde o #155 e o #158, com `scripts/check-network.py` no CI. O canal de atualizações da beta pública continua por decidir pelo dono.*
+- [x] Nenhuma chamada de rede a algo que não configuraste; sem telemetria. *Desde o #155 e o #158, com `scripts/check-network.py` no CI. Canal de atualizações: nada novo nele até à versão pessoal 1 (decisão F2).*
 - [~] Correr `/security-review` no branch e pôr o resultado no PR. *Feito nos pacotes marcados com revisão de segurança; não está registado em todos.*
 
 ### T5 — Testes
 A interface tem 57 testes para cerca de 26 000 linhas. Regra a partir de R1:
 - [x] Lógica nova na interface (listas por modo, mapas, filtros, estados) traz um `.test.ts`. *90 ficheiros `.test.ts` a 18/12.*
-- [~] Um fluxo novo num pilar traz um passo em `e2e/user-journeys/`. *Há jornadas de Código e Projetos, mas não correm no CI.*
+- [~] Um fluxo novo num pilar traz um passo em `e2e/user-journeys/`. *Há jornadas de Código e Projetos, mas não correm no CI; passam a correr com a V1.1.*
 - [x] Rust novo traz testes ao lado; o código de tarefas usa repositórios temporários (`toolkit/code/tests.rs`).
 - [x] Os comandos ficam finos; a lógica testa-se na camada de baixo.
 - [x] Nunca enfraqueças um teste para o fazer passar.
@@ -563,7 +587,7 @@ A interface tem 57 testes para cerca de 26 000 linhas. Regra a partir de R1:
 ### T7 — Notas de versão
 - [ ] Cada PR com efeito visível acrescenta uma linha em `changelog.md`. *O `changelog.md` quase não mudou desde 16/12.*
 - [ ] No fim de cada fase, revê a secção e diz o que mudou de sítio.
-- [ ] Publicar uma versão é decisão do dono; antes, revê a regra "sem migrações". *Há uma beta pública `v0.6.0-beta.3` (22/11) com canal de atualizações; a decisão está com o dono.*
+- [x] Publicar uma versão é decisão do dono; antes, revê a regra "sem migrações". *Revista a 18/12 (F2): a beta `v0.6.0-beta.3` (22/11) é de teste e não se migra; a versão pessoal 1 é a primeira migrada; nada novo no canal `updater` antes dela. Publicar a v1 continua a ser decisão do dono.*
 
 ---
 
@@ -611,6 +635,8 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 
 ## O que depende do dono
 
+> **18/12/2026:** o dono delegou as decisões pendentes no responsável, com um princípio: uma app simples para pessoas normais, com tudo o resto nas opções avançadas. As decisões F1–F6 estão em [`DECISOES.md`](reports/DECISOES.md) §F e aqui marcadas `[x]`.
+>
 > **Dono ausente (16/12/2026), com tudo autorizado.** Enquanto não voltar, cada linha abaixo segue a recomendação de [`DECISOES.md`](reports/DECISOES.md) ou o valor por defeito escrito na última coluna, e a escolha fica registada em [`track.md`](../track.md). As exceções são R11, que não avança sem a equipa-piloto, e o que `goal.md` manda sempre perguntar (publicar uma versão, apagar dados do dono, reescrever histórico, custos novos).
 
 | O quê | Bloqueia | Estado ou valor por defeito |
@@ -631,15 +657,16 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | Arranjar a equipa-piloto de 3 a 5 pessoas, por quatro semanas | R11 | `[ ]` |
 | Decidir a licença do servidor: GPL-3.0 ou AGPL-3.0 (C17) | R11 | `[ ]` |
 | Revogar a chave antiga da Google e fechar os alertas de segredos (D1) | Nenhuma fase; fazer já | `[x]` feito a 17/12 (`DECISOES.md`) |
-| Nome do agente de código nativo ("Cortex Code" já é da Snowflake no registo ACP) | `R3.16` | Enquanto o dono não responde: fica "Cortex", como hoje em "Executado por" |
+| Nome do agente de código nativo ("Cortex Code" já é da Snowflake no registo ACP) | `R3.16` | `[x]` decidido a 18/12 (F6): "Cortex", como a app já mostra |
 | Autorizar custos novos (modelos na cloud para testes, serviços pagos) | Quando surgir | — |
 | Publicar uma versão da app | Quando surgir; rever antes "sem migrações" | — |
-| A beta pública `v0.6.0-beta.3` e o seu canal de atualizações contra a regra "sem migrações": retirar o canal ou fixar a versão a partir da qual há migrações (auditoria F2) | A primeira versão pública; quem já instalou a beta | `[ ]` |
-| Voltar a exigir o CI verde para fundir (auditoria, recomendação 2; muda a regra de autonomia n.º 1) | Todas as fusões | `[ ]` enquanto o dono não responde, funde-se com as verificações locais |
-| Definir a "versão pessoal 1": lista fechada do que entra e do que fica de fora (auditoria F1) | Ordem de R6 a R12 | `[ ]` |
-| Decider Flash como Decisor por defeito (acertou 57 de 68 na R5.13, contra 52 do modelo local; mais 3,8 GB de RAM) | R5.11, R5.13 | `[ ]` enquanto o dono não responde: fica o modelo local |
-| Reescrever o histórico do git (o nome do gateway em 2 commits antigos) | Só se o repositório for promovido | `[ ]` |
+| A beta pública `v0.6.0-beta.3` e o seu canal de atualizações contra a regra "sem migrações": retirar o canal ou fixar a versão a partir da qual há migrações (auditoria F2) | A primeira versão pública; quem já instalou a beta | `[x]` decidido a 18/12 (F2): versão de teste, sem migração; a v1 é a primeira migrada; nada novo no canal `updater` antes dela; o aviso nas notas da beta fica com o responsável |
+| Voltar a exigir o CI verde para fundir (auditoria, recomendação 2; muda a regra de autonomia n.º 1) | Todas as fusões | `[x]` decidido a 18/12 (F3): cada fusão espera por Rust, Webview, macOS e Windows |
+| Definir a "versão pessoal 1": lista fechada do que entra e do que fica de fora (auditoria F1) | Ordem de R6 a R12 | `[x]` decidido a 18/12 (F4): [`versao-pessoal-1.md`](versao-pessoal-1.md) |
+| Decider Flash como Decisor por defeito (acertou 57 de 68 na R5.13, contra 52 do modelo local; mais 3,8 GB de RAM) | R5.11, R5.13 | `[x]` decidido a 18/12 (F1): não; fica o defeito leve; opção avançada em R5.16, depois da v1 |
+| Reescrever o histórico do git (o nome do gateway em 2 commits antigos) | Só se o repositório for promovido | `[x]` decidido a 18/12 (F5): não se reescreve; o anfitrião não é segredo e nunca entrou uma chave; fica a verificação de privacidade do diff antes de fundir |
 | O nome "Cortex" | Nome público da app | `[ ]` |
+| Certificados para assinar o programa no macOS (Apple Developer ID) e no Windows (custo novo) | Bloqueio 5 da versão pessoal 1 | `[ ]` enquanto o dono não responde: as atualizações continuam assinadas e a página de transferência explica o primeiro arranque |
 
 ---
 
@@ -679,4 +706,5 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-17 | R5.1 (C4), R6.4, R6.5, R6.6, R6.8, R6.11, R7.0, R8.12 e correções | A máquina do agente: o agente usa o computador só dentro dela, o ecrã ao vivo (só ver), assumir e devolver o controlo com pausa antes de ações irreversíveis; resultados das execuções como artefactos com versões; registo auditável cifrado com cadeia de hashes; voz por defeito trocada do `tts-1`; Equilibrado = Gemma 4 12B depois do teste cego C4; Home Assistant, Gitea e Forgejo no catálogo; aviso GPL; modelos de imagem e ditado retirados trocados; leitura de imagens no Privado; avisos do Windows | #123–#126, #128–#130, #132–#136 |
 | 2026-12-18 | R2.20, R2.21, R3.17, R5.11, R6.12, R6.13, R6.18, R6.19, R6.21, R6.22, R6.23, R8.2 | Fundidos: aprovação pelo mensageiro (#138), regras das agendas com pausa para aprovação (#139), polimento da interface dos agentes, fora do plano (#140), mercado, arena, widget web e Hex apagados (#141), lista Atividade "Precisa de ti / A trabalhar / Terminado" (#142), rede das máquinas por lista de domínios com proxy (#143), Laya como opção avançada do Decisor (#144), correções rápidas da auditoria UX (#145), ecrã "Hoje" (#146), confiança nas execuções sem supervisão (#147), testes no worktree da tarefa (#148), ícones Phosphor (#149), pontos de restauro do disco das máquinas (#150). Decisões do dono: primeiro o pessoal; ícones Phosphor e não Heroicons, pela cobertura (94 de 94 contra 77 de 94) e pelo estado preenchido; vidro que desfoca sempre, opaco onde o motor não desfoca; Laya opcional, com o modelo local por defeito. Em R6 falta R6.14–R6.17 (opcionais) e R6.20 | #138–#150 |
 | 2026-12-18 | R2.22, R4.9, R5.13, R5.14, R5.15, R9.16; auditoria independente | Fundidos: tarefas e próximo passo nos projetos (#152), paleta Ctrl+K e Esc para parar uma resposta (#154), Qdrant e bibliotecas confidenciais no Privado (#155), autoteste de recuperação (#156), medição justa do Decisor com casos de outro autor (#157), inventário das saídas de rede, mini-apps sem CDN, atualizações só por escolha e Privado com porta única (#158, #159); o #153 pôs o CI do `master` verde outra vez nos três sistemas. Auditoria independente (só leitura): produto no caminho certo, processo a fundir mais depressa do que verifica; das 8 linhas "feito" confrontadas, R0.8 e R6.23 não se confirmaram (voltam a `[~]`), R1.4 estava incoerente com a fase, R4.9 e D1 desatualizados, R6.11 com o caminho errado; trilhos T1–T7 marcados pela primeira vez. Decisões do dono por tomar: a beta pública e as migrações, o CI antes de fundir, a "versão pessoal 1", o histórico do git, o nome "Cortex" e o Decider Flash como Decisor por defeito. 108 de 187 linhas feitas | #152–#159 |
-| 2026-12-18 | `today-and-privado` (auditoria de 18/12: M1, C9, C10, M4, M7) | O Hoje mostra as tarefas por fazer (primeiro as de hoje e as atrasadas), quantas tarefas tem cada projeto ativo e uma secção "Amanhã" com rotinas e tarefas de amanhã; com o Privado ligado, o compositor diz que modelo local responde ou "Sem modelo local" com a transferência; desligar o Privado já não envia (opção avançada para "Desligar e enviar para …"); um pedido leva só as ferramentas principais e carrega as outras quando precisa (opção avançada para enviar todas); sugestões de rotinas por perfil, a pessoal com resumo da manhã, contas e prazos, planear a semana, tempo e leitura | este PR |
+| 2026-12-18 | `today-and-privado` (auditoria de 18/12: M1, C9, C10, M4, M7) | O Hoje mostra as tarefas por fazer (primeiro as de hoje e as atrasadas), quantas tarefas tem cada projeto ativo e uma secção "Amanhã" com rotinas e tarefas de amanhã; com o Privado ligado, o compositor diz que modelo local responde ou "Sem modelo local" com a transferência; desligar o Privado já não envia (opção avançada para "Desligar e enviar para …"); um pedido leva só as ferramentas principais e carrega as outras quando precisa (opção avançada para enviar todas); sugestões de rotinas por perfil, a pessoal com resumo da manhã, contas e prazos, planear a semana, tempo e leitura | #163 |
+| 2026-12-18 | Decisões F1–F6 e versão pessoal 1 | O dono delegou as decisões pendentes, com o princípio "simples para pessoas normais, tudo o resto nas opções avançadas". Decidido: o Decider Flash não é o defeito (R5.16, opção avançada, depois da v1); a beta `v0.6.0-beta.3` é de teste, sem migração, e nada novo no canal `updater` até à v1; o CI passa antes de cada fusão; não se reescreve o histórico do git; o agente de código nativo chama-se "Cortex" (já era o nome mostrado; a R3.16 deixa de estar bloqueada). Escrita a [versão pessoal 1](versao-pessoal-1.md), com os pacotes novos V1.1–V1.4. Fundido antes: `today-and-privado` (#163). Saiu a linha repetida da R0.8; a R0 fica `[x]`. 110 de 192 linhas feitas | este PR |

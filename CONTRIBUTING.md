@@ -67,9 +67,10 @@ These keep the code base easy to change; reviews hold changes to them.
 8. **Model output reaches the page only through `ui/markdown.ts`**, which sanitises it; `h()`
    inserts strings as text. `npm run lint` rejects `innerHTML` anywhere else.
 9. **Data formats will be a promise.** File names under the config folder, JSON field names,
-   keychain names and stored preference keys are what users will have on disk. Until the first
-   public release the app has no users, so these may change without a migration; from that
-   release on, change them only with one.
+   keychain names and stored preference keys are what users will have on disk. Until versão
+   pessoal 1 ([`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md)), the first public release,
+   the app has no users, so these may change without a migration; from that release on, change
+   them only with one. The `v0.6.0-beta.3` pre-release is a test build and is not migrated.
 10. **Comments say why**, not what. Every file opens with a `//!` (Rust) or `/** */` (TypeScript)
     comment saying what it is for.
 
@@ -104,6 +105,10 @@ request has merged.
   `npm run i18n:catalog`, and need translations (`scripts/translate_ui.py`) before the Rust test
   that checks every language passes.
 - Keep pull requests focused; a large change goes in as a series that each leave the app working.
+- A pull request merges only when every CI check has passed: Rust, Webview, and the macOS and
+  Windows builds. Local checks do not replace them.
+- Before merging, scan the diff for personal data: local paths, real names, private host names.
+  Nothing personal goes into a public repository; history is not rewritten to remove it later.
 
 ## Reporting problems
 
