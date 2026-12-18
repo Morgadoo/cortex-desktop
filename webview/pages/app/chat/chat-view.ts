@@ -47,6 +47,7 @@ import { visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
 import { columnWidthButton } from './column-width';
 import { scrollBehavior } from '../ui/motion';
+import { ChatMachineScreen } from './machine-screen';
 
 /**
  * "Ask about this": the selection as a quote, unless it comes from a confidential or restricted
@@ -66,6 +67,8 @@ export class ChatView {
   readonly key: string;
   private conversation: Conversation | null = null;
   private header = h('header', { class: 'chat-header' });
+  /** The agent's computer, live beside the steps, for an agent with one (`agent-computer-ux`). */
+  private machineScreen = new ChatMachineScreen(this.id, () => this.el.offsetParent !== null, () => this.conversation?.agentId);
   private scroller = h('div', { class: 'chat-scroll' });
   private transcript = h('div', { class: 'transcript' });
   private liveSlot = h('div', {});
@@ -185,6 +188,7 @@ export class ChatView {
     this.renderTranscript();
     this.update();
     if (scroll) this.scrollToBottom(false);
+    void this.machineScreen.sync();
   }
 
   addOptimistic(text: string, images: { mediaType: string; data: string }[] = []) {
@@ -376,6 +380,7 @@ export class ChatView {
         { class: 'header-actions' },
         // What the chat uses from its project, in both modes (R4's "O topo do chat diz o que está a usar").
         project ? this.usingButton(project, `${summary?.updatedAt ?? ''}:${c?.turns.length ?? 0}`) : null,
+        this.machineScreen.button(),
         columnWidthButton(), // Normal or full width, in both modes.
         // Simple mode keeps the title and Share (`simple-mode.ts`); a Code chat's header is `renderCodeHeader`.
         visible('header', showAdvanced.get()).flatMap((id) => {
@@ -601,6 +606,7 @@ export class ChatView {
     if (this.conversation && (replyPending(this.id) !== this.drawnPending || showAdvanced.get() !== this.drawnAdvanced)) this.renderTranscript();
     this.renderHeader();
     const live = this.patchLive();
+    if (live) void this.machineScreen.sync(); // A turn that starts the machine shows its screen.
     // Only this chat's approvals; another chat that waits gets a pointer, never its card.
     const approval = renderApprovals(this.id);
     const question = live?.question ? renderQuestion(this.id, live.question) : null;

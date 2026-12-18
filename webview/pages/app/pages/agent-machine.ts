@@ -30,6 +30,14 @@ const ACTION: Record<MachineAction, { label: string; icon: string; variant: 'pri
   destroy: { label: 'Destroy', icon: 'trash', variant: 'danger' },
 };
 
+/** Agents whose machine the wizard asked for: made when their page is first shown. */
+const toCreate = new Set<string>();
+
+/** Has agent `id`'s machine made as its page opens, showing each build step there. */
+export function createMachineWhenShown(id: string): void {
+  toCreate.add(id);
+}
+
 /** The Machine section of agent `id`'s page. */
 /** `rows`: the agent's other machine rows (web sign-ins, files and packages), drawn at the card's foot. */
 export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLElement {
@@ -150,6 +158,8 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
     await refresh();
   };
 
-  void refresh();
+  // Asked for in the wizard: made now, where its steps show.
+  if (toCreate.delete(id)) void run('create');
+  else void refresh();
   return el;
 }
