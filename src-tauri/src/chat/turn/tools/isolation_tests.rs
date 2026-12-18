@@ -562,6 +562,22 @@ async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
             0,
             "a command in the sandbox runs on its own"
         );
+        // The chat has read a command's output now; an edit in the worktree still runs on its
+        // own (in the dogfood every edit after a command asked).
+        let after = call(
+            &s.host,
+            task,
+            &write,
+            ApprovalMode::Auto,
+            json!({ "path": task.tree.join("after.txt"), "content": "y" }),
+        )
+        .await;
+        assert!(!after.is_error, "{}", after.text);
+        assert_eq!(
+            asked(&s.host),
+            0,
+            "an edit after reading a command's output"
+        );
     }
     let pushed = call(
         &s.host,

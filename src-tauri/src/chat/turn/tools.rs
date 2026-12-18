@@ -469,7 +469,13 @@ pub(in crate::chat::turn) async fn execute_with(
         // Offline in its sandbox, a task's command can send nothing, and a command that only
         // reads sends nothing either: the gate's question about untrusted content is answered
         // (hidden text still asks).
-        context.confirmed = task || task_commands::reads_only(tool, &input, task);
+        // So is a code task's file call in Automatic (change `dogfood-fixes-1`): the Filesystem
+        // tools reach only the task's worktree, and its commands run offline in the sandbox.
+        context.confirmed = task
+            || task_commands::reads_only(tool, &input, task)
+            || (mode == ApprovalMode::Auto
+                && tool.connector_id.as_deref() == Some("filesystem")
+                && task_commands::in_task(scope));
         granted || mode_approves(tool, mode)
     };
     let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
