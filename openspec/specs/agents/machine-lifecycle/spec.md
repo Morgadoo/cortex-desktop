@@ -21,17 +21,6 @@ The app SHALL give an agent at most one machine: a container named after the age
 - **WHEN** a container with the machine's name exists without the label
 - **THEN** the app reports an error and does not touch it
 
-### Requirement: Machines are created locked down, without network by default
-A machine SHALL run rootless with the person's user mapped in, without capabilities or new privileges, with a process limit, and with no network unless the agent's network setting is on. The network setting SHALL be off for a new machine, SHALL be changeable per agent with a one-line warning, and SHALL take effect the next time the machine starts.
-
-#### Scenario: Network off by default
-- **WHEN** a machine is created for an agent
-- **THEN** its container is created with `--network none`, `--cap-drop=all`, `no-new-privileges` and `--userns=keep-id`
-
-#### Scenario: Network turned on
-- **WHEN** the person turns the agent's network on and starts the stopped machine
-- **THEN** the container is recreated without `--network none` and the home volume is kept
-
 ### Requirement: Start, stop and destroy
 The app SHALL start, stop and destroy an agent's machine on request. Destroying SHALL remove its container and its home volume after the person confirms, and the agent SHALL no longer have a machine.
 
@@ -78,3 +67,18 @@ The agent's page SHALL show its machine's state (none, building, stopped, runnin
 #### Scenario: No Podman
 - **WHEN** Podman cannot be reached
 - **THEN** the page says machines need Podman and offers no action
+
+### Requirement: Machines are created locked down, with network only through the app's proxy
+A machine SHALL run rootless with the person's user mapped in, with no capability except `CAP_SYS_CHROOT` (which Chromium's sandbox needs), no new privileges, a process limit, and `--network none` in every network mode. Its network mode SHALL be "Sem rede", "Só domínios aprovados" (the default, with an empty list) or "Internet aberta"; entering "Sem rede" SHALL cut the network at once, and leaving it SHALL apply at the next start.
+
+#### Scenario: Network off by default
+- **WHEN** a machine is created for an agent
+- **THEN** its container is created with `--network none`, `--cap-drop=all`, `--cap-add=SYS_CHROOT`, `no-new-privileges` and `--userns=keep-id`, and nothing outside the machine can be reached until the person approves a domain
+
+#### Scenario: Approved domains turned on
+- **WHEN** the person changes a stopped machine from "Sem rede" to "Só domínios aprovados" and starts it
+- **THEN** the container is recreated, still with `--network none`, with the relay folder mounted and the proxy settings, and the home volume is kept
+
+#### Scenario: Sem rede
+- **WHEN** the agent's mode is "Sem rede"
+- **THEN** the container has no relay folder and no proxy settings
