@@ -186,3 +186,11 @@ button.question-option:hover .icon { opacity: 1; }
 .streaming > :last-child::after { content: ""; display: inline-block; width: 8px; height: 15px; margin-left: 3px; background: var(--accent); border-radius: 2px; vertical-align: -2px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
+/* Privado is on (private-badge.ts): a calm mark beside the model, not an alarm. */
+.private-badge { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-strong); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; }
+.private-badge:hover { background: var(--bg-hover); }
+.private-badge:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.private-explain { max-width: 300px; }
+.private-explain .menu-note { margin: 4px 8px 6px; white-space: normal; line-height: var(--lh-snug); }
+/* The chat at the window's full width (column-width.ts); a side panel still narrows it. */
+html[data-column="full"] :is(.chat-column, .sticky-prompt, .chat-bottom) { max-width: none; }

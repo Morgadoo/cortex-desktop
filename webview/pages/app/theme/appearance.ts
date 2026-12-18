@@ -347,6 +347,7 @@ export function applyBackdrop() {
   const preset = BACKDROPS.find((b) => b.id === id);
   const layer = id === 'custom' ? (image ? `url("${image}") center / cover no-repeat` : '') : (preset?.css ?? '');
   document.documentElement.dataset.material = storedMaterial();
+  document.documentElement.dataset.blur = blurDrawn(windowBlurHint(), cssSupports) ? 'on' : 'off';
   main.classList.toggle('has-backdrop', Boolean(layer));
   main.style.setProperty('--backdrop', layer || 'none');
   main.style.setProperty('--backdrop-veil', String(id === 'custom' ? backdropVeil() : 0));
@@ -354,6 +355,25 @@ export function applyBackdrop() {
 
 const MATERIAL_KEY = 'cortex.material';
 export type Material = 'solid' | 'glass';
+
+/**
+ * Whether the engine draws `backdrop-filter`. The backend's hint comes first (`window.cortexBlur`,
+ * `webview.rs`): WebKitGTK says it supports the filter even where, without compositing, it draws
+ * nothing. Then the engine's own answer, prefixed or not. Where it is not drawn, every translucent
+ * surface turns opaque (`data-blur="off"`, glass.css), whatever the material (UX audit U3-01).
+ */
+export function blurDrawn(hint: boolean | undefined, supports: (property: string, value: string) => boolean): boolean {
+  if (hint === false) return false;
+  return supports('backdrop-filter', 'blur(1px)') || supports('-webkit-backdrop-filter', 'blur(1px)');
+}
+
+function windowBlurHint(): boolean | undefined {
+  return (window as { cortexBlur?: boolean }).cortexBlur;
+}
+
+function cssSupports(property: string, value: string): boolean {
+  return typeof CSS !== 'undefined' && CSS.supports(property, value);
+}
 
 /** A light Liquid Glass touch (glass.css), the default, or solid surfaces. */
 export function storedMaterial(): Material {

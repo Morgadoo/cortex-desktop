@@ -36,6 +36,8 @@
   --primary-btn: var(--accent);
   --primary-btn-text: var(--accent-contrast);
   --success: #34d399;
+  /* Success as text on its own soft tint (a "Ready" badge): >= 4.5:1 on it (UX audit U3-18). */
+  --success-text: #34d399;
   --danger: #ff7f81;
   --warning: #ffb900;
   /* Text on a solid danger or success fill (the error toast, a done check): >= 4.5:1. */
@@ -80,6 +82,7 @@
   --primary-btn: var(--accent);
   --primary-btn-text: var(--accent-contrast);
   --success: #047857;
+  --success-text: #065f46;
   --danger: #c10007;
   --warning: #9a4300;
   --danger-contrast: #ffffff;
@@ -221,6 +224,28 @@ html[data-material="glass"][data-theme="light"] {
   --glass-rim-top: rgba(255, 255, 255, 0.95);
   --glass-shadow: 0 8px 28px rgba(40, 30, 80, 0.10);
   --glass-blur: blur(22px) saturate(1.6);
+}
+
+/* Where the engine draws no backdrop blur (html[data-blur="off"], appearance.ts): every surface
+   is opaque. Without compositing WebKitGTK also blends a translucent fill badly: text showed through
+   a 96%, even a 99%, white panel (UX audit U3-01). Glass keeps its rim and shadow. As specific as
+   the light theme's glass block and after it, so it wins in both themes. */
+html[data-blur="off"][data-material] {
+  --glass-tint: var(--bg-elevated);
+  --glass-tint-input: var(--bg-input);
+  --glass-blur: none;
+}
+
+/* A picture behind the conversation: the text column sits on a soft, blurred panel of the page's
+   colour, so messages read on any picture (as Onyx's chat does). Opaque enough on its own where
+   no blur is drawn. */
+:root {
+  --backdrop-panel: color-mix(in srgb, var(--bg) 58%, transparent);
+  --backdrop-panel-blur: blur(18px) saturate(1.2);
+}
+html[data-blur="off"] {
+  --backdrop-panel: var(--bg);
+  --backdrop-panel-blur: none;
 }
 
 /* ================================================================== 3. The other pages */

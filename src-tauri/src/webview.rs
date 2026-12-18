@@ -22,9 +22,40 @@ pub(crate) fn features_script() -> String {
         "local-models",
     ];
     format!(
-        "window.cortexFeatures = {};",
-        serde_json::to_string(features).unwrap_or_else(|_| "[]".into())
+        "window.cortexFeatures = {}; window.cortexBlur = {};",
+        serde_json::to_string(features).unwrap_or_else(|_| "[]".into()),
+        backdrop_blur_renders()
     )
+}
+
+/// Whether this window's engine draws `backdrop-filter`, as `window.cortexBlur`: the glass
+/// material blurs what is behind a surface only where it does (`theme/appearance.ts`).
+///
+/// WebKitGTK answers `CSS.supports('backdrop-filter', …)` with yes even when it draws no blur:
+/// without accelerated compositing (no GPU render node, or compositing or the DMA-BUF renderer
+/// turned off by its environment variables) the filter is skipped and a translucent surface
+/// shows the text behind it sharp. Tested with WebKitGTK 2.54 under X11: blur drawn with the
+/// DMA-BUF renderer, none with `WEBKIT_DISABLE_DMABUF_RENDERER=1`. macOS and Windows always draw it.
+fn backdrop_blur_renders() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    let set = |name: &str| std::env::var(name).is_ok_and(|v| !v.is_empty() && v != "0");
+    let render_node = std::fs::read_dir("/dev/dri").is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with("renderD"))
+    });
+    blur_renders_on_linux(
+        set("WEBKIT_DISABLE_DMABUF_RENDERER"),
+        set("WEBKIT_DISABLE_COMPOSITING_MODE"),
+        render_node,
+    )
+}
+
+/// WebKitGTK composites, and so blurs, with a GPU render node and neither switch turned off.
+fn blur_renders_on_linux(dmabuf_off: bool, compositing_off: bool, render_node: bool) -> bool {
+    render_node && !dmabuf_off && !compositing_off
 }
 
 /// Whether `url` is one of the application's own bundled pages.
@@ -174,6 +205,21 @@ mod tests {
 
     fn classify_str(url: &str) -> Navigation {
         classify(&url.parse().unwrap())
+    }
+
+    #[test]
+    fn blur_is_promised_only_where_webkitgtk_composites() {
+        assert!(blur_renders_on_linux(false, false, true));
+        assert!(
+            !blur_renders_on_linux(true, false, true),
+            "DMA-BUF renderer off"
+        );
+        assert!(!blur_renders_on_linux(false, true, true), "compositing off");
+        assert!(
+            !blur_renders_on_linux(false, false, false),
+            "no GPU render node"
+        );
+        assert!(features_script().contains("window.cortexBlur = "));
     }
 
     #[test]

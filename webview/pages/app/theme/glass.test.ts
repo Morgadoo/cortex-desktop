@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
 import test from 'node:test';
+import { blurDrawn, storedMaterial } from './appearance';
 
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const GLASS = strip(readFileSync(join(cwd(), 'webview', 'static', 'styles', 'glass.css'), 'utf8'));
@@ -55,4 +56,35 @@ test('every glass surface whose text is meant for a solid fill gets a text colou
       );
     }
   }
+});
+
+test('where no blur is drawn, every surface glass tints is opaque and unblurred', () => {
+  const off = rules(GLASS).filter(([selector]) => selector.includes('html[data-blur="off"]'));
+  const unblurred = off.find(([, body]) => /backdrop-filter:\s*none/.test(body));
+  assert.ok(unblurred, 'glass.css turns no blur off');
+  for (const surface of tinted()) assert.ok(unblurred[0].includes(`.${surface}`), `.${surface} keeps a blur that is not drawn`);
+  // The tint itself becomes the solid surface (tokens.css).
+  const tokens = strip(readFileSync(join(cwd(), 'webview', 'static', 'styles', 'tokens.css'), 'utf8'));
+  // As specific as the light theme's glass block (and after it), or the light theme stays translucent.
+  assert.match(tokens, /html\[data-blur="off"\]\[data-material\]\s*\{[^}]*--glass-tint:\s*var\(--bg-elevated\)[^}]*--glass-tint-input:\s*var\(--bg-input\)/);
+  assert.ok(tokens.indexOf('html[data-blur="off"][data-material]') > tokens.indexOf('html[data-material="glass"][data-theme="light"]'));
+  // Menus, dialogs and the palette (a .modal) take the opaque surface in either material.
+  const opaque = off.find(([, body]) => /background:\s*var\(--bg-elevated\)/.test(body));
+  for (const surface of ['menu', 'flyout', 'modal']) assert.ok(opaque?.[0].includes(`.${surface}`), `.${surface} is not opaque without blur`);
+});
+
+test('the material per engine: glass stays the default, and blurs only where the engine draws it', () => {
+  const all = () => true;
+  const none = () => false;
+  const prefixedOnly = (property: string) => property.startsWith('-webkit-');
+  // WebKitGTK without compositing: the backend says no, whatever CSS.supports claims.
+  assert.equal(blurDrawn(false, all), false);
+  // Composited WebKitGTK, WebKit on macOS (prefixed), WebView2.
+  assert.equal(blurDrawn(true, all), true);
+  assert.equal(blurDrawn(undefined, prefixedOnly), true);
+  // An engine with no backdrop-filter at all.
+  assert.equal(blurDrawn(undefined, none), false);
+  assert.equal(blurDrawn(true, none), false);
+  // The stored choice is untouched: glass unless the person chose solid.
+  assert.equal(storedMaterial(), 'glass');
 });

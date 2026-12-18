@@ -33,7 +33,7 @@ const THEMES = {
 };
 
 /** Text tokens, and the surfaces text sits on. */
-const TEXT = ['--text', '--text-secondary', '--text-muted', '--accent', '--accent-strong', '--danger', '--success', '--warning'];
+const TEXT = ['--text', '--text-secondary', '--text-muted', '--accent', '--accent-strong', '--danger', '--success', '--success-text', '--warning'];
 const SURFACES = ['--bg', '--bg-sidebar', '--bg-elevated', '--bg-input', '--bg-bubble', '--bg-code'];
 /** Text that sits on a hovered or selected row: menu entries (with their hints) and sidebar rows. */
 const ROW_TEXT = ['--text', '--text-secondary', '--text-muted', '--accent-strong', '--danger'];
@@ -107,6 +107,15 @@ for (const [theme, tokens] of Object.entries(THEMES)) {
     for (const fg of ROW_TEXT)
       for (const tint of ['--bg-hover', '--bg-active']) for (const under of ['--bg-elevated', '--bg-sidebar']) pairs.push([`${fg} on ${tint} over ${under}`, color(tokens, fg), over(color(tokens, tint), opaque(under))]);
     pairs.push(['--accent-strong on --accent-soft over --bg', color(tokens, '--accent-strong'), over(color(tokens, '--accent-soft'), opaque('--bg'))]);
+    // Status badges: the text on its own colour at 14% (settings.css .status-badge), UX audit U3-18.
+    for (const [ink, tone] of [
+      ['--success-text', '--success'],
+      ['--warning', '--warning'],
+    ] as const)
+      for (const under of ['--bg', '--bg-elevated']) {
+        const [r, g, b] = color(tokens, tone);
+        pairs.push([`${ink} on ${tone} 14% over ${under}`, color(tokens, ink), over([r, g, b, 0.14], opaque(under))]);
+      }
     assert.deepEqual(failures(pairs, AA_TEXT), []);
   });
 

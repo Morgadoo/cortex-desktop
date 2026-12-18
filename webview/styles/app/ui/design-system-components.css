@@ -45,7 +45,7 @@
 
 /* Status badges by tone. */
 .status-badge.tone-accent { color: var(--accent-strong); background: var(--accent-soft); }
-.status-badge.tone-success { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.status-badge.tone-success { color: var(--success-text); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .status-badge.tone-warning { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
 .status-badge.tone-danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 

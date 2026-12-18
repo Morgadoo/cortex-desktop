@@ -52,3 +52,10 @@
 .app-file.active{background:var(--bg-active);color:var(--text)}
 .app-code-files .app-code{flex:1;margin:0;overflow:auto}
 
+/* Messages on a soft blurred panel over the picture (tokens.css --backdrop-panel), from the top of
+   the chat to its foot, behind the column and the composer alike. Under the chat's children (z-index
+   -1 in the chat's own stacking context), so it never covers them. */
+.main.has-backdrop .chat::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:50%;translate:-50% 0;width:min(100%,868px);background:var(--backdrop-panel);-webkit-backdrop-filter:var(--backdrop-panel-blur);backdrop-filter:var(--backdrop-panel-blur);box-shadow:0 0 0 1px var(--border);pointer-events:none}
+/* Centred, like the column, in what the side panel leaves. */
+.main.has-backdrop .chat.with-panel::before{left:calc((100% - var(--panel-w)) / 2);width:min(100% - var(--panel-w),688px)}
+html[data-column="full"] .main.has-backdrop .chat::before{width:100%}
