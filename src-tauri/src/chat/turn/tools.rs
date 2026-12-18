@@ -585,6 +585,8 @@ pub(in crate::chat::turn) use task_commands::from_run_code;
 use task_commands::grant_here;
 
 #[cfg(test)]
+mod isolation_tests;
+#[cfg(test)]
 mod machine_tests;
 #[cfg(test)]
 mod paused_tests;
