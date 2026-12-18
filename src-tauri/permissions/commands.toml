@@ -206,6 +206,7 @@ commands.allow = [
   "chat_set_params",
   "chat_signal",
   "chat_steer",
+  "chat_widget_state",
 ]
 
 [[permission]]

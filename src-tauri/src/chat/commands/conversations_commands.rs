@@ -1,4 +1,4 @@
-//! Conversations: listing, sending, steering, editing, rating, branching, deleting exchanges, the trash, and completing the message being typed.
+//! Conversations: listing, sending, steering, editing, rating, an answer widget's state, branching, deleting exchanges, the trash, and completing the message being typed.
 
 use super::*;
 
@@ -274,6 +274,18 @@ pub fn chat_bookmark(app: AppHandle, id: String, index: usize, on: bool) -> Resu
     let mut conversation = store::load_conversation(&dir, &id)?;
     store::set_bookmark(&mut conversation, index, on)?;
     store::save_conversation(&dir, &conversation).map_err(String::from)
+}
+
+/// What the person did to an answer's timer (paused it, added a minute), so it comes back as
+/// they left it.
+#[tauri::command]
+pub fn chat_widget_state(
+    app: AppHandle,
+    id: String,
+    call_id: String,
+    state: serde_json::Value,
+) -> Result<(), String> {
+    crate::chat::widgets::set_state(&config_dir(&app)?, &id, &call_id, state).map_err(String::from)
 }
 
 /// Why a reply was rated down, kept with the conversation.

@@ -6,6 +6,8 @@ pub const REMEMBER: &str = "remember";
 pub const FORGET: &str = "forget";
 pub const USE_SKILL: &str = "use_skill";
 pub const UPDATE_PLAN: &str = "update_plan";
+/// An answer widget: a chart, a timer, a clock, a countdown or key figures (`toolkit/widgets.rs`).
+pub const SHOW: &str = "show";
 /// Run by the engine, which holds the model the workers need.
 pub const DELEGATE: &str = "delegate";
 /// Run by the engine, which knows the conversation the canvas belongs to.
@@ -68,6 +70,7 @@ pub const NAMES: &[&str] = &[
     FORGET,
     USE_SKILL,
     UPDATE_PLAN,
+    SHOW,
     SCHEDULE_TASK,
     SEARCH_LIBRARY,
     READ_DOCUMENT,

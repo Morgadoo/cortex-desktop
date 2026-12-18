@@ -1,0 +1,79 @@
+{
+  "$defs": {
+    "ChartType": {
+      "enum": [
+        "bar",
+        "line",
+        "pie"
+      ],
+      "type": "string"
+    },
+    "Series": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "",
+          "maxLength": 60,
+          "type": "string"
+        },
+        "values": {
+          "description": "One per label.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Numbers as a picture: a small table of labels and one or more series.",
+  "properties": {
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 60,
+      "minItems": 1,
+      "type": "array"
+    },
+    "series": {
+      "items": {
+        "$ref": "#/$defs/Series"
+      },
+      "maxItems": 12,
+      "minItems": 1,
+      "type": "array"
+    },
+    "title": {
+      "maxLength": 120,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "$ref": "#/$defs/ChartType"
+    },
+    "unit": {
+      "maxLength": 12,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "labels",
+    "series"
+  ],
+  "title": "Chart",
+  "type": "object"
+}

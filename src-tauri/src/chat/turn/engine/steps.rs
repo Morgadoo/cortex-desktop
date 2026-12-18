@@ -423,7 +423,11 @@ impl Steps for TurnSteps<'_> {
 
         let mut results = Vec::with_capacity(calls.len());
         for (call, outcome) in calls.iter().zip(outcomes) {
-            let mut outcome = outcome.unwrap_or_else(cancelled_outcome);
+            let mut outcome = shown_widget(
+                conversation,
+                call,
+                outcome.unwrap_or_else(cancelled_outcome),
+            );
             // The same failing call again and again: the model is told at the third, and the
             // turn ends at the fifth.
             let error = outcome.is_error.then_some(outcome.text.as_str());
@@ -664,6 +668,26 @@ fn waits_on_user(
                     agents::mode_for(agent, name, request.approval),
                 )
         })
+}
+
+/// A `show` call that drew a widget keeps its record (when it was shown); past the widgets one
+/// answer may show, it is refused and the model answers in text.
+fn shown_widget(
+    conversation: &mut store::Conversation,
+    call: &ToolCall,
+    outcome: tools::Outcome,
+) -> tools::Outcome {
+    if call.function.name.as_str() != builtins::SHOW || outcome.is_error {
+        return outcome;
+    }
+    if crate::chat::widgets::answer_is_full(conversation) {
+        return tools::Outcome::err(format!(
+            "At most {} widgets per answer; say the rest in text.",
+            crate::chat::widgets::MAX_PER_ANSWER
+        ));
+    }
+    crate::chat::widgets::record(conversation, &call.id.to_string());
+    outcome
 }
 
 /// What `find_tools` found joins the conversation's loaded tools; what `unload_tools` names

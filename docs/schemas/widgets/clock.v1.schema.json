@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The time now, here or in other time zones.",
+  "properties": {
+    "zones": {
+      "description": "IANA time zones; none shows the local time.",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 6,
+      "type": "array"
+    }
+  },
+  "title": "Clock",
+  "type": "object"
+}

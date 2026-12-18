@@ -111,6 +111,11 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         arguments: Value::Object(call.function.arguments.clone()),
                         output: None,
                         is_error: false,
+                        widget: conversation
+                            .widgets
+                            .iter()
+                            .find(|w| w.call_id == call.id.to_string())
+                            .cloned(),
                     }),
                     _ => None,
                 });

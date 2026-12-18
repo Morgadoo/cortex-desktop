@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The time left until a day or a local date and time.",
+  "properties": {
+    "label": {
+      "maxLength": 60,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to": {
+      "description": "`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM[:SS]` in local time, or RFC 3339 with an offset.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "to"
+  ],
+  "title": "Countdown",
+  "type": "object"
+}

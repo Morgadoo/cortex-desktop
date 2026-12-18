@@ -65,6 +65,16 @@ const SETTINGS: &[SettingDef] = &[
         "follow up questions suggestions",
         Switch { default: true },
     ),
+    // Change `answer-widgets-core`: a chart, a timer or key figures in an answer, when they help
+    // more than text. On for everyone; turning it off takes the tool out of every request.
+    setting(
+        "answer-widgets",
+        Some(Profile),
+        Advanced,
+        "Widgets in answers",
+        "charts graphs timer clock countdown figures stats cards visual",
+        Switch { default: true },
+    ),
     setting(
         "autocomplete-as-you-type",
         Some(Profile),
@@ -908,6 +918,9 @@ mod tests {
         );
         assert!(
             matches!(find("send-all-tools").value, Switch { default } if default == account.send_all_tools)
+        );
+        assert!(
+            matches!(find("answer-widgets").value, Switch { default } if default == !account.answer_widgets_off)
         );
         let browser = crate::inapp_browser::Prefs::default();
         assert!(

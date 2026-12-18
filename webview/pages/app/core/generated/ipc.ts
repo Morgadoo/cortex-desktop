@@ -1357,7 +1357,11 @@ export type Part = { "kind": "text", text: string, } | { "kind": "notice", text:
 /**
  * How long the model thought, in milliseconds, when measured.
  */
-ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind": "tool", callId: string, name: string, arguments: Record<string, unknown>, output: string | null, isError: boolean, };
+ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind": "tool", callId: string, name: string, arguments: Record<string, unknown>, output: string | null, isError: boolean, 
+/**
+ * An answer widget's record, for a `show` call that drew one.
+ */
+widget?: WidgetRecord, };
 
 /**
  * A run waiting for the person, as the page and other ways to answer see it.
@@ -2557,6 +2561,30 @@ export type Visibility = "private" | "project" | "organization";
  * Why a task needs the user.
  */
 export type Waiting = "approval" | "question" | "failed";
+
+/**
+ * One answer widget's own record (change `answer-widgets-core`). The model's parameters are in
+ * the `show` call, which the conversation keeps as it was; this holds what the model never
+ * reads. Unknown fields are ignored, so an older build reads a newer record.
+ */
+export type WidgetRecord = { 
+/**
+ * The `show` call this widget came from; each branch has its own calls, so its own widgets.
+ */
+callId: string, 
+/**
+ * The version of the widget kind's parameters when it was shown.
+ */
+v: number, 
+/**
+ * When it was shown: a timer counts from here.
+ */
+at: string, 
+/**
+ * What the person changed since, checked by the widget's kind before it is written (a
+ * paused timer, for one).
+ */
+state?: Record<string, unknown>, };
 
 /**
  * A workflow as the app shows it: with its production version, when one is marked.

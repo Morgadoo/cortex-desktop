@@ -472,3 +472,53 @@ fn a_projects_sources_round_trip() {
     let json = serde_json::to_string(&load_projects(dir.path())).unwrap();
     assert!(json.contains(r#""sources":[]"#));
 }
+
+/// Answer widgets (change `answer-widgets-core`): a chat saved before them loads as it was, and
+/// a widget's record reaches the page on its `show` call, without a new conversation format.
+#[test]
+fn chats_from_before_widgets_load_and_records_reach_the_tool_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Conversation::new("w".into(), None, None);
+    c.messages.push(Message::user("a chart, please"));
+    c.messages.push(tool_call_message("call_w", "show"));
+    c.messages.push(Message::tool_result(
+        CallId::from_wire("call_w"),
+        ToolName::new("show").unwrap(),
+        "Shown: bar chart.",
+    ));
+    // Nothing to write while there are no widgets: an old chat's file keeps its shape.
+    let plain = serde_json::to_value(&c).unwrap();
+    assert!(plain.get("widgets").is_none());
+    assert_eq!(c.schema, SCHEMA, "the conversation format does not change");
+
+    // A file written before widgets existed, as plain JSON.
+    let folder = dir.path().join("chat").join("conversations");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("w.json"), plain.to_string()).unwrap();
+    let old = load_conversation(dir.path(), "w").unwrap();
+    assert!(old.widgets.is_empty());
+    let tool = |c: &Conversation| match &turns(c)[1].parts[0] {
+        Part::Tool { widget, .. } => widget.clone(),
+        other => panic!("expected the show call, got {other:?}"),
+    };
+    assert_eq!(tool(&old), None);
+
+    // A newer record, with a field this build does not know, still loads.
+    let mut with = plain.clone();
+    with["widgets"] = serde_json::json!([{
+        "callId": "call_w", "v": 1, "at": "2026-12-18T10:00:00Z",
+        "state": { "status": "paused", "leftMs": 1000 }, "later": true
+    }]);
+    std::fs::write(folder.join("w.json"), with.to_string()).unwrap();
+    let new = load_conversation(dir.path(), "w").unwrap();
+    let record = tool(&new).expect("the record is on its call");
+    assert_eq!((record.call_id.as_str(), record.v), ("call_w", 1));
+    assert_eq!(record.state.unwrap()["status"], "paused");
+
+    // And it round-trips through a save.
+    save_conversation(dir.path(), &new).unwrap();
+    assert_eq!(
+        load_conversation(dir.path(), "w").unwrap().widgets,
+        new.widgets
+    );
+}

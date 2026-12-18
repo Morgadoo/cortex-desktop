@@ -140,6 +140,10 @@ pub struct Conversation {
     /// Tools loaded on demand with `find_tools`, kept for the rest of the conversation.
     #[serde(default)]
     pub loaded_tools: Vec<String>,
+    /// The answer widgets shown in this chat (`show` calls), by call id: when each was shown and
+    /// what the person did to it since. The widget's parameters stay in the tool call itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub widgets: Vec<WidgetRecord>,
     /// Model settings for this conversation only (temperature, reply length, instructions).
     #[serde(default, skip_serializing_if = "ChatParams::is_empty")]
     pub params: ChatParams,
@@ -215,6 +219,26 @@ fn yes() -> bool {
     true
 }
 
+/// One answer widget's own record (change `answer-widgets-core`). The model's parameters are in
+/// the `show` call, which the conversation keeps as it was; this holds what the model never
+/// reads. Unknown fields are ignored, so an older build reads a newer record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct WidgetRecord {
+    /// The `show` call this widget came from; each branch has its own calls, so its own widgets.
+    pub call_id: String,
+    /// The version of the widget kind's parameters when it was shown.
+    pub v: u16,
+    /// When it was shown: a timer counts from here.
+    pub at: DateTime<Utc>,
+    /// What the person changed since, checked by the widget's kind before it is written (a
+    /// paused timer, for one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional, type = "Record<string, unknown>"))]
+    pub state: Option<Value>,
+}
+
 impl Conversation {
     pub fn new(id: String, project_id: Option<String>, model: Option<String>) -> Self {
         let now = Utc::now();
@@ -245,6 +269,7 @@ impl Conversation {
             notices: Vec::new(),
             routes: Vec::new(),
             loaded_tools: Vec::new(),
+            widgets: Vec::new(),
             params: ChatParams::default(),
             ratings: Vec::new(),
             rating_reasons: Vec::new(),
