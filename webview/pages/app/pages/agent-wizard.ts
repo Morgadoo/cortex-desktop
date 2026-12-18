@@ -4,6 +4,7 @@
  * comes back here), and when it runs. Nothing is saved before "Create agent"; "Advanced" opens
  * the full form instead. The rules are in `agent-wizard-model.ts`; this file draws them.
  */
+import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -253,7 +254,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
         'select',
         { class: 'input small', 'aria-label': 'Model' },
         h('option', { value: '' }, 'The default model'),
-        state.models.map((m) => h('option', { value: m.reference, selected: wizard.model === m.reference }, `${m.providerLabel} · ${m.name}`))
+        state.models.map((m) => h('option', { value: m.reference, selected: wizard.model === m.reference }, modelOptionLabel(m)))
       );
       model.addEventListener('change', () => (wizard.model = model.value || null));
       return [
