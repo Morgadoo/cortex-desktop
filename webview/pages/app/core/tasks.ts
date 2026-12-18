@@ -261,3 +261,29 @@ export function proposalStates(result: TodoResult, list: TaskList): { waiting: P
   const added = mine.filter((t): t is ProjectTask => t?.status === 'open' || t?.status === 'done');
   return { waiting, added, declined: mine.length - waiting.length - added.length };
 }
+
+/**
+ * Why the backend refused a change to a task list, by the code its message ends with
+ * (`[task:<code>]`, `project_tasks.rs → Refusal`): the message itself is English, for the model.
+ */
+const REFUSALS: Record<string, string> = {
+  'empty-title': 'Write what there is to do.',
+  'no-such-task': 'This task is no longer in the list.',
+  'still-proposal': 'This task is still a suggestion. Add it to the list first.',
+  'not-proposal': 'This task was already added or left out.',
+  'already-listed': 'This task is already in the list.',
+  'done-next': 'A task that is done cannot be the next step.',
+  'already-next': 'This task is already the next step.',
+  'no-such-project': 'This project no longer exists.',
+  'bad-day': 'The day was not understood.',
+  'bad-time': 'The time was not understood.',
+  'bad-minutes': 'The reminder is too far away.',
+  'no-change': 'Nothing to change was given.',
+  'no-proposals': 'No tasks were given.',
+};
+
+/** The sentence for a refused change, for the person; `null` when `message` is not one. */
+export function refusalText(message: string | null | undefined): string | null {
+  const code = /\[task:([a-z-]+)\]/.exec(message ?? '')?.[1];
+  return code ? (REFUSALS[code] ?? null) : null;
+}

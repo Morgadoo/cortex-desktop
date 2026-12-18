@@ -6,6 +6,7 @@
  */
 import { api, type ProjectState } from '../core/api';
 import { reported } from '../core/call';
+import { refusalText } from '../core/tasks';
 import { projectOpensAtNotebook, showAdvanced } from '../core/prefs';
 import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
@@ -62,7 +63,7 @@ export async function projectSettings(id: string) {
         tone: tone.value,
         shareMode: share.checked ? 'cards' : 'off',
       });
-      if (status.value !== was) await reported(api.setProjectState(id, status.value as ProjectState)).catch(() => undefined);
+      if (status.value !== was) await reported(api.setProjectState(id, status.value as ProjectState), refusalText).catch(() => undefined);
       projectOpensAtNotebook.set(opensAt.checked);
       close();
       changed();

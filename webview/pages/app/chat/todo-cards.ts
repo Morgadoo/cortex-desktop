@@ -11,7 +11,7 @@ import { interfaceLanguage } from '../core/i18n';
 import { plural } from '../core/plural';
 import { openProject } from '../core/project-page';
 import { navigate, state, subscribe } from '../core/state';
-import { dueLabel, OWN_LIST, proposalStates, remindLabel, todoResult, undoOf, type TodoResult, type ToolTask } from '../core/tasks';
+import { dueLabel, OWN_LIST, proposalStates, refusalText, remindLabel, todoResult, undoOf, type TodoResult, type ToolTask } from '../core/tasks';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
@@ -62,7 +62,7 @@ function openList(id: string) {
 /** The due day and reminder of a task, as the muted end of its line. */
 function when(task: ToolTask): HTMLElement[] {
   const language = interfaceLanguage();
-  return [task.due ? h('span', { class: 'todo-when' }, icon('calendar', 12), dueLabel(task.due, language)) : null, task.remindAt ? h('span', { class: 'todo-when' }, icon('clock', 12), remindLabel(task.remindAt, language)) : null].filter(
+  return [task.due ? h('span', { class: 'todo-when' }, icon('calendar', 12), dueLabel(task.due, language)) : null, task.remindAt ? h('span', { class: 'todo-when' }, icon('bell', 12), remindLabel(task.remindAt, language)) : null].filter(
     (e): e is HTMLElement => e !== null
   );
 }
@@ -105,7 +105,7 @@ function line(part: ToolPart, result: TodoResult): HTMLElement {
   const el = h('div', { class: 'todo-line', 'data-todo': part.name }, icon(part.name === 'delete_todo' ? 'trash' : result.suggestedNext ? 'star' : 'checkCircle', 14), text, result.task ? when(result.task) : null, actions);
   const act = async (work: Promise<TaskList>) => {
     try {
-      await reported(work);
+      await reported(work, refusalText);
     } catch {
       /* Already shown. */
     }
@@ -168,7 +168,7 @@ function fillProposals(el: HTMLElement, result: TodoResult, list: TaskList | nul
   const review = async (accept: string[]) => {
     const decline = waiting.map((t) => t.id).filter((id) => !accept.includes(id));
     try {
-      await reported(api.reviewTasks(result.list, accept, decline));
+      await reported(api.reviewTasks(result.list, accept, decline), refusalText);
     } catch {
       /* Already shown. */
     }
@@ -198,9 +198,9 @@ export function renderTodo(part: ToolPart): HTMLElement {
   if (part.output === null) return h('div', { class: 'todo-line pending' }, icon('wait', 14), h('span', {}, PENDING[part.name] ?? 'Updating a task…'));
   const result = part.isError ? null : todoResult(part.output);
   if (!result) {
-    // The tool's own words say why (a day it could not read, a task that is gone).
-    const why = (part.output ?? '').split('\n')[0]!.slice(0, 160);
-    return h('div', { class: 'todo-line error' }, icon('info', 14), h('span', {}, FAILED[part.name] ?? 'The task was not changed'), why ? h('span', { class: 'muted no-translate' }, why) : null);
+    // Why, in the person's language when the tool named its refusal; its other words are for the model.
+    const why = refusalText(part.output);
+    return h('div', { class: 'todo-line error' }, icon('info', 14), h('span', {}, FAILED[part.name] ?? 'The task was not changed'), why ? h('span', { class: 'muted' }, why) : null);
   }
   if (part.name === 'propose_todos') return result.proposed.length ? proposals(result) : h('div', { class: 'todo-line' }, icon('info', 14), h('span', {}, 'These tasks are already in the list.'));
   return line(part, result);

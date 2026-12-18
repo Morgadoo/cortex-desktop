@@ -346,3 +346,27 @@ fn the_overview_gives_what_is_due_today_and_each_list_s_next_step() {
     let east = overview(&lists, today, |at| (at + Duration::hours(5)).date_naive());
     assert!(east.reminders.is_empty());
 }
+
+#[test]
+fn every_refusal_has_a_code_the_window_translates() {
+    let window = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../webview/pages/app/core/tasks.ts"),
+    )
+    .expect("core/tasks.ts");
+    let mut codes = std::collections::BTreeSet::new();
+    for refusal in Refusal::ALL {
+        let code = refusal.code();
+        assert!(codes.insert(code), "{code} is used twice");
+        let said = ChatError::from(refusal).to_string();
+        assert!(said.ends_with(&format!("[task:{code}]")), "{said}");
+        assert!(
+            window.contains(&format!("'{code}':")),
+            "core/tasks.ts has no sentence for {code}"
+        );
+    }
+    let given = Refusal::BadDay.given("sexta").to_string();
+    assert!(
+        given.contains("\"sexta\"") && given.ends_with("[task:bad-day]"),
+        "{given}"
+    );
+}

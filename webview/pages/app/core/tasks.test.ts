@@ -6,7 +6,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ProjectTask, TaskList, TasksOverview } from './generated/ipc';
-import { activeNextSteps, byState, dueLabel, groups, localDay, openCount, overdue, pageSuggestion, parseDay, parseTime, proposalStates, quickReminders, remindAt, remindLabel, stateOf, todayTasks, todoResult, undoOf } from './tasks';
+import {
+  activeNextSteps,
+  byState,
+  dueLabel,
+  groups,
+  localDay,
+  openCount,
+  overdue,
+  pageSuggestion,
+  parseDay,
+  parseTime,
+  proposalStates,
+  quickReminders,
+  refusalText,
+  remindAt,
+  remindLabel,
+  stateOf,
+  todayTasks,
+  todoResult,
+  undoOf,
+} from './tasks';
 
 const NOW = new Date(2026, 11, 18, 12, 0);
 
@@ -183,4 +203,12 @@ test('proposals show as waiting, added or left out, as the list has them now', (
   const result = todoResult(JSON.stringify({ list: 'clients', proposed: ['a', 'b', 'c', 'd'] }))!;
   const now = proposalStates(result, list([task('a', { status: 'proposed' }), task('b'), task('c', { status: 'declined' })]));
   assert.deepEqual([now.waiting.map((t) => t.id), now.added.map((t) => t.id), now.declined], [['a'], ['b'], 2], 'a deleted one counts as left out');
+});
+
+test('a refusal is known by its code, whatever its English words', () => {
+  assert.equal(refusalText('This task is not a proposal. [task:not-proposal]'), 'This task was already added or left out.');
+  assert.equal(refusalText('Error: Write the day as YYYY-MM-DD. You gave "sexta". [task:bad-day]'), 'The day was not understood.');
+  assert.equal(refusalText('The disk is full.'), null, 'any other failure keeps its own words');
+  assert.equal(refusalText('Something new. [task:not-known-yet]'), null);
+  assert.equal(refusalText(null), null);
 });

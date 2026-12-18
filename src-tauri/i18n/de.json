@@ -4081,5 +4081,17 @@
  "Add {0} task": "{0, plural, one {# Aufgabe hinzufügen} other {# Aufgaben hinzufügen}}",
  "Add {0} tasks": "{0, plural, one {# Aufgabe hinzufügen} other {# Aufgaben hinzufügen}}",
  "Mark as done": "Erledigen",
- "Reminded": "Erinnert"
+ "Reminded": "Erinnert",
+ "Write what there is to do.": "Schreib auf, was zu tun ist.",
+ "This task is no longer in the list.": "Diese Aufgabe steht nicht mehr auf der Liste.",
+ "This task is still a suggestion. Add it to the list first.": "Diese Aufgabe ist noch ein Vorschlag. Füge sie zuerst zur Liste hinzu.",
+ "This task was already added or left out.": "Diese Aufgabe wurde bereits hinzugefügt oder weggelassen.",
+ "This task is already in the list.": "Diese Aufgabe steht schon auf der Liste.",
+ "A task that is done cannot be the next step.": "Eine erledigte Aufgabe kann nicht der nächste Schritt sein.",
+ "This task is already the next step.": "Diese Aufgabe ist schon der nächste Schritt.",
+ "The day was not understood.": "Der Tag wurde nicht verstanden.",
+ "The time was not understood.": "Die Uhrzeit wurde nicht verstanden.",
+ "The reminder is too far away.": "Die Erinnerung liegt zu weit in der Zukunft.",
+ "Nothing to change was given.": "Es wurde nicht angegeben, was geändert werden soll.",
+ "No tasks were given.": "Es wurden keine Aufgaben angegeben."
 }

@@ -3110,7 +3110,7 @@
  "The Decisor asks first: this may be hard to undo.": "يسأل المُقرِّر أولًا: قد يصعب التراجع عن هذا.",
  "The Decisor asks first: this may go beyond what you asked.": "يسأل المُقرِّر أولًا: قد يتجاوز هذا ما طلبته.",
  "The folders, libraries and links this project draws on, kept with the project. Chats do not read them; they read the reference files above.": "المجلدات والمكتبات والروابط التي يعتمد عليها هذا المشروع، محفوظة معه. لا تقرؤها المحادثات؛ بل تقرأ الملفات المرجعية أعلاه.",
- "This project no longer exists.": "هذا المشروع لم يعد موجودًا.",
+ "This project no longer exists.": "لم يعد هذا المشروع موجودًا.",
  "Write a web address that starts with http:// or https://.": "اكتب عنوان ويب يبدأ بـ http:// أو https://.",
  "{0} artifacts copied to the folder.": "{0, plural, zero {لم يُنسخ أي عنصر إلى المجلد.} one {نُسخ عنصر واحد إلى المجلد.} two {نُسخ عنصران إلى المجلد.} few {نُسخت # عناصر إلى المجلد.} many {نُسخ # عنصرًا إلى المجلد.} other {نُسخ # عنصر إلى المجلد.}}",
  "{0} artifacts could not be copied.": "{0, plural, zero {لم يتعذّر نسخ أي عنصر.} one {تعذّر نسخ عنصر واحد.} two {تعذّر نسخ عنصرين.} few {تعذّر نسخ # عناصر.} many {تعذّر نسخ # عنصرًا.} other {تعذّر نسخ # عنصر.}}",
@@ -4081,5 +4081,17 @@
  "Add {0} task": "{0, plural, zero {لا مهام للإضافة} one {إضافة مهمة واحدة} two {إضافة مهمتين} few {إضافة # مهام} many {إضافة # مهمة} other {إضافة # مهمة}}",
  "Add {0} tasks": "{0, plural, zero {لا مهام للإضافة} one {إضافة مهمة واحدة} two {إضافة مهمتين} few {إضافة # مهام} many {إضافة # مهمة} other {إضافة # مهمة}}",
  "Mark as done": "إنجاز",
- "Reminded": "تم التذكير"
+ "Reminded": "تم التذكير",
+ "Write what there is to do.": "اكتب ما يجب فعله.",
+ "This task is no longer in the list.": "لم تعد هذه المهمة في القائمة.",
+ "This task is still a suggestion. Add it to the list first.": "ما زالت هذه المهمة اقتراحًا. أضفها إلى القائمة أولًا.",
+ "This task was already added or left out.": "سبق أن أُضيفت هذه المهمة أو تُركت.",
+ "This task is already in the list.": "هذه المهمة موجودة في القائمة.",
+ "A task that is done cannot be the next step.": "لا يمكن أن تكون مهمة منجزة هي الخطوة التالية.",
+ "This task is already the next step.": "هذه المهمة هي الخطوة التالية بالفعل.",
+ "The day was not understood.": "لم يُفهم اليوم.",
+ "The time was not understood.": "لم يُفهم الوقت.",
+ "The reminder is too far away.": "موعد التذكير بعيد جدًا.",
+ "Nothing to change was given.": "لم يُذكر ما يجب تغييره.",
+ "No tasks were given.": "لم تُذكر أي مهام."
 }

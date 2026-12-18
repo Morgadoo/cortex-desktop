@@ -8,6 +8,7 @@
  */
 import { api } from '../core/api';
 import { call, invoke, reported } from '../core/call';
+import { refusalText } from '../core/tasks';
 import type { TasksOverview, TodayCalendar } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
 import { homeShowsProjects, homeShowsResults, homeShowsToday, showAdvanced } from '../core/prefs';
@@ -91,7 +92,7 @@ function working(s: Extract<Section, { id: 'working' }>): HTMLElement {
 function taskLine(item: Extract<TodayItem, { kind: 'task' }>): HTMLElement {
   const project = item.projectId ? state.projects.find((p) => p.id === item.projectId) : undefined;
   const open = () => (item.projectId ? openProject(item.projectId, 'tasks') : navigate({ kind: 'page', page: 'projects' }));
-  const done = button({ variant: 'secondary', size: 'sm', icon: 'check', label: 'Mark as done', onClick: () => void reported(api.setTaskDone(item.projectId, item.taskId, true)).catch(() => undefined) });
+  const done = button({ variant: 'secondary', size: 'sm', icon: 'check', label: 'Mark as done', onClick: () => void reported(api.setTaskDone(item.projectId, item.taskId, true), refusalText).catch(() => undefined) });
   done.addEventListener('click', (e) => e.stopPropagation());
   return h(
     'div',

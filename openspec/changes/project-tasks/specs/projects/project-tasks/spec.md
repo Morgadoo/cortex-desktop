@@ -96,6 +96,17 @@ A task the assistant added or completed SHALL show in the answer with its title 
 - **WHEN** the person chooses Undo on "Tarefa adicionada: Enviar a proposta"
 - **THEN** the task leaves the list and the line says it was undone
 
+### Requirement: A refused change is said in the person's language
+Every refusal of a change to a task list, from the window or from a tool, SHALL carry a code from a closed set, and the window SHALL show the person that refusal as a sentence in the interface language, never the English message written for the model.
+
+#### Scenario: Accepting a proposal twice
+- **WHEN** the person accepts a proposed task that was already accepted, with the interface in Portuguese
+- **THEN** the message shown is "Esta tarefa já foi adicionada ou deixada de fora."
+
+#### Scenario: A tool call that could not be read
+- **WHEN** the model calls `add_todo` with a due day of "sexta"
+- **THEN** the model gets the English correction with what it gave, and the card in the answer says the day was not understood, in the interface language
+
 ### Requirement: Tasks proposed from a chat wait for the person
 `propose_todos` SHALL file its tasks as proposals. A proposal SHALL NOT be in the list, be a next step or remind until the person accepts it, in the chat's card or in the tab's "Para rever" box; the person MAY decline it, and a declined title SHALL NOT be proposed again. A title that an open or proposed task already has SHALL NOT be proposed.
 

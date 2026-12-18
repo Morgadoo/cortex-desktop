@@ -14,21 +14,17 @@ use super::{ADD_TODO, COMPLETE_TODO, DELETE_TODO, LIST_TODOS, PROPOSE_TODOS, UPD
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::error::ChatError;
 use crate::chat::project_tasks::stored::{self, Author, Owner};
-use crate::chat::project_tasks::{AddedBy, Details, List, Status, Task, TaskEdit, TaskSource};
+use crate::chat::project_tasks::{
+    AddedBy, Details, List, Refusal, Status, Task, TaskEdit, TaskSource,
+};
 use crate::chat::store;
 
 /// Tasks one `propose_todos` call may file.
 const MAX_PROPOSALS: usize = 15;
 
-/// What the call asks for that cannot be done, in words the model can act on.
-fn invalid(why: impl Into<String>) -> ChatError {
-    ChatError::Invalid(why.into())
-}
-
 /// A day as the model writes it: `YYYY-MM-DD`.
 fn day(text: &str) -> Result<NaiveDate, ChatError> {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d")
-        .map_err(|_| invalid(format!("Write the day as YYYY-MM-DD, not \"{text}\".")))
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|_| Refusal::BadDay.given(text))
 }
 
 /// A local date and time as the model writes it (`YYYY-MM-DD HH:MM`, a `T` also read), as the
@@ -40,11 +36,7 @@ pub(super) fn moment<Z: TimeZone>(text: &str, zone: &Z) -> Result<DateTime<Utc>,
         .ok()
         .and_then(|local| zone.from_local_datetime(&local).earliest())
         .map(|at| at.with_timezone(&Utc))
-        .ok_or_else(|| {
-            invalid(format!(
-                "Write the time as YYYY-MM-DD HH:MM in local time, not \"{text}\"."
-            ))
-        })
+        .ok_or_else(|| Refusal::BadTime.given(&text))
 }
 
 /// When a task should remind, from `remind_at` or `remind_in_minutes`: `None` when the call
@@ -52,7 +44,7 @@ pub(super) fn moment<Z: TimeZone>(text: &str, zone: &Z) -> Result<DateTime<Utc>,
 fn reminder(args: &Value, now: DateTime<Utc>) -> Result<Option<Option<DateTime<Utc>>>, ChatError> {
     if let Some(minutes) = args.get("remind_in_minutes").and_then(Value::as_i64) {
         if !(1..=525_600).contains(&minutes) {
-            return Err(invalid("remind_in_minutes must be between 1 and 525600."));
+            return Err(Refusal::BadMinutes.into());
         }
         return Ok(Some(Some(now + chrono::Duration::minutes(minutes))));
     }
@@ -139,7 +131,7 @@ pub(super) fn todo(config_dir: &Path, name: &str, args: &Value) -> Outcome {
         UPDATE_TODO => update(&artifacts, &call, args, now),
         PROPOSE_TODOS => propose(&artifacts, &call, args, now),
         DELETE_TODO => delete(&artifacts, &call, args),
-        _ => Err(invalid(format!("Unknown task tool {name}."))),
+        _ => Err(ChatError::Internal(format!("Unknown task tool {name}."))),
     };
     match result {
         Ok(value) => ok(serde_json::to_string_pretty(&value).unwrap_or_default()),
@@ -231,9 +223,7 @@ fn update(
     };
     let suggest = args.get("next_step").and_then(Value::as_bool) == Some(true);
     if edit == TaskEdit::default() && !suggest {
-        return Err(invalid(
-            "Say what to change: title, note, due, remind_at or next_step.",
-        ));
+        return Err(Refusal::NoChange.into());
     }
     let (_, list) = stored::update(artifacts, call.owner, call.author(), "Changed", |list| {
         if edit != TaskEdit::default() {
@@ -268,7 +258,7 @@ fn propose(
         .map(|a| a.iter().take(MAX_PROPOSALS).collect())
         .unwrap_or_default();
     if wanted.is_empty() {
-        return Err(invalid("Give the tasks to propose."));
+        return Err(Refusal::NoProposals.into());
     }
     let mut parsed = Vec::new();
     for task in wanted {

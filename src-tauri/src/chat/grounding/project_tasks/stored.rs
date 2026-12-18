@@ -64,7 +64,7 @@ impl<'a> Owner<'a> {
             .iter()
             .find(|p| p.id == id)
             .map(Owner::Project)
-            .ok_or_else(|| ChatError::Invalid("There is no such project.".into()))
+            .ok_or_else(|| super::Refusal::NoSuchProject.into())
     }
 
     /// The project's id; empty for the person's own list.
@@ -120,7 +120,7 @@ fn find(store: &ArtifactStore, owner: &str) -> Option<Envelope> {
 fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<List, ChatError> {
     let version = envelope
         .head_version()
-        .ok_or_else(|| ChatError::Invalid("The task list has no version.".into()))?;
+        .ok_or_else(|| ChatError::Internal("The task list has no version.".into()))?;
     Ok(store
         .file(version, SOURCE)?
         .and_then(|b| serde_json::from_slice(&b).ok())

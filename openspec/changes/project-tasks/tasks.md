@@ -27,6 +27,7 @@
 - [x] 4.4 `chat/todo-cards.ts`: pills with Undo and the proposals card; tool labels (D4)
 - [x] 4.5 Styles on tokens; strings in five languages with plural forms
 - [x] 4.6 Hoje: today's tasks in "Today" with Done, the next step in "Active projects", paused projects left out; tests in `today-model.test.ts` (D7)
+- [x] 4.7 Refusals by code, said in the interface language (toast and failed card); the `bell` icon for reminders
 
 ## 5. Checks
 

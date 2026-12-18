@@ -122,6 +122,98 @@ pub struct Details {
     pub source: Option<TaskSource>,
 }
 
+/// Why a change to a task list is refused: a closed set. The message is English, for the model
+/// that reads a tool's answer, and ends with the refusal's code (`[task:<code>]`), which the
+/// window turns into a sentence in the person's language (`core/tasks.ts → refusalText`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    EmptyTitle,
+    NoSuchTask,
+    StillProposal,
+    NotProposal,
+    AlreadyListed,
+    DoneNext,
+    AlreadyNext,
+    NoSuchProject,
+    BadDay,
+    BadTime,
+    BadMinutes,
+    NoChange,
+    NoProposals,
+}
+
+impl Refusal {
+    /// Every refusal, for the test that the window has a sentence for each.
+    #[cfg(test)]
+    pub(crate) const ALL: [Self; 13] = [
+        Self::EmptyTitle,
+        Self::NoSuchTask,
+        Self::StillProposal,
+        Self::NotProposal,
+        Self::AlreadyListed,
+        Self::DoneNext,
+        Self::AlreadyNext,
+        Self::NoSuchProject,
+        Self::BadDay,
+        Self::BadTime,
+        Self::BadMinutes,
+        Self::NoChange,
+        Self::NoProposals,
+    ];
+
+    /// The code the window knows this refusal by.
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::EmptyTitle => "empty-title",
+            Self::NoSuchTask => "no-such-task",
+            Self::StillProposal => "still-proposal",
+            Self::NotProposal => "not-proposal",
+            Self::AlreadyListed => "already-listed",
+            Self::DoneNext => "done-next",
+            Self::AlreadyNext => "already-next",
+            Self::NoSuchProject => "no-such-project",
+            Self::BadDay => "bad-day",
+            Self::BadTime => "bad-time",
+            Self::BadMinutes => "bad-minutes",
+            Self::NoChange => "no-change",
+            Self::NoProposals => "no-proposals",
+        }
+    }
+
+    fn text(self) -> &'static str {
+        match self {
+            Self::EmptyTitle => "Write what there is to do.",
+            Self::NoSuchTask => "There is no such task.",
+            Self::StillProposal => "This task is still a proposal: accept it first.",
+            Self::NotProposal => "This task is not a proposal.",
+            Self::AlreadyListed => "This task is already in the list.",
+            Self::DoneNext => "A task that is done cannot be the next step.",
+            Self::AlreadyNext => "This task is already the next step.",
+            Self::NoSuchProject => "There is no such project.",
+            Self::BadDay => "Write the day as YYYY-MM-DD.",
+            Self::BadTime => "Write the time as YYYY-MM-DD HH:MM in local time.",
+            Self::BadMinutes => "remind_in_minutes must be between 1 and 525600.",
+            Self::NoChange => "Say what to change: title, note, due, remind_at or next_step.",
+            Self::NoProposals => "Give the tasks to propose.",
+        }
+    }
+
+    /// The refusal with what was given, for the model to correct ("not \"sexta\"").
+    pub(crate) fn given(self, what: &str) -> ChatError {
+        ChatError::Invalid(format!(
+            "{} You gave \"{what}\". [task:{}]",
+            self.text(),
+            self.code()
+        ))
+    }
+}
+
+impl From<Refusal> for ChatError {
+    fn from(refusal: Refusal) -> Self {
+        ChatError::Invalid(format!("{} [task:{}]", refusal.text(), refusal.code()))
+    }
+}
+
 /// A change to a task: each field is left alone when `None`; `Some(None)` clears a day or a time.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -180,7 +272,7 @@ pub struct Reminder {
 fn clean(title: &str) -> Result<String, ChatError> {
     let one_line = title.split_whitespace().collect::<Vec<_>>().join(" ");
     if one_line.is_empty() {
-        return Err(ChatError::Invalid("Write what there is to do.".into()));
+        return Err(Refusal::EmptyTitle.into());
     }
     Ok(clip(&one_line, TITLE_CHARS))
 }
@@ -194,7 +286,7 @@ impl List {
         self.tasks
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or_else(|| ChatError::Invalid("There is no such task.".into()))
+            .ok_or_else(|| Refusal::NoSuchTask.into())
     }
 
     /// A task of the list proper (open or done), not a proposal.
@@ -203,9 +295,7 @@ impl List {
         if matches!(task.status, Status::Open | Status::Done) {
             Ok(task)
         } else {
-            Err(ChatError::Invalid(
-                "This task is still a proposal: accept it first.".into(),
-            ))
+            Err(Refusal::StillProposal.into())
         }
     }
 
@@ -311,7 +401,7 @@ impl List {
         let title = title.map(clean).transpose()?;
         let task = self.get_mut(id)?;
         if task.status != Status::Proposed {
-            return Err(ChatError::Invalid("This task is not a proposal.".into()));
+            return Err(Refusal::NotProposal.into());
         }
         if let Some(title) = title {
             task.title = title;
@@ -325,7 +415,7 @@ impl List {
     pub(crate) fn decline(&mut self, id: &str, now: DateTime<Utc>) -> Result<(), ChatError> {
         let task = self.get_mut(id)?;
         if task.status != Status::Proposed {
-            return Err(ChatError::Invalid("This task is not a proposal.".into()));
+            return Err(Refusal::NotProposal.into());
         }
         task.status = Status::Declined;
         task.changed_at = now;
@@ -396,7 +486,7 @@ impl List {
             .tasks
             .iter()
             .position(|t| t.id == id)
-            .ok_or_else(|| ChatError::Invalid("There is no such task.".into()))?;
+            .ok_or(Refusal::NoSuchTask)?;
         self.forget_next(id);
         Ok(self.tasks.remove(at))
     }
@@ -404,9 +494,7 @@ impl List {
     /// Puts back a task that was removed (Undo), where its age places it.
     pub(crate) fn restore(&mut self, task: Task) -> Result<(), ChatError> {
         if task.id.is_empty() || self.get(&task.id).is_some() {
-            return Err(ChatError::Invalid(
-                "This task is already in the list.".into(),
-            ));
+            return Err(Refusal::AlreadyListed.into());
         }
         let at = self
             .tasks
@@ -431,9 +519,7 @@ impl List {
     pub(crate) fn set_next(&mut self, id: Option<&str>) -> Result<(), ChatError> {
         if let Some(id) = id {
             if self.listed_mut(id)?.status != Status::Open {
-                return Err(ChatError::Invalid(
-                    "A task that is done cannot be the next step.".into(),
-                ));
+                return Err(Refusal::DoneNext.into());
             }
         }
         self.next = id.map(str::to_string);
@@ -444,14 +530,10 @@ impl List {
     /// Cortex suggests a next step. It changes nothing the project shows as chosen.
     pub(crate) fn suggest_next(&mut self, id: &str) -> Result<(), ChatError> {
         if self.listed_mut(id)?.status != Status::Open {
-            return Err(ChatError::Invalid(
-                "A task that is done cannot be the next step.".into(),
-            ));
+            return Err(Refusal::DoneNext.into());
         }
         if self.next.as_deref() == Some(id) {
-            return Err(ChatError::Invalid(
-                "This task is already the next step.".into(),
-            ));
+            return Err(Refusal::AlreadyNext.into());
         }
         self.suggested_next = Some(id.to_string());
         Ok(())

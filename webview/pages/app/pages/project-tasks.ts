@@ -12,7 +12,7 @@ import { nextRunLabel } from '../core/clock';
 import { interfaceLanguage } from '../core/i18n';
 import { plural } from '../core/plural';
 import { state } from '../core/state';
-import { dueLabel, groups, localDay, openCount, overdue, parseDay, parseTime, quickReminders, remindAt, remindLabel, type TaskGroups } from '../core/tasks';
+import { dueLabel, groups, localDay, openCount, overdue, parseDay, parseTime, quickReminders, refusalText, remindAt, remindLabel, type TaskGroups } from '../core/tasks';
 import { UNDO_MS } from '../core/undo';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -45,7 +45,7 @@ function meta(task: ProjectTask, isNext: boolean): HTMLElement | null {
       ? h(
           'span',
           { class: 'ptask-remind', title: task.remindedAt ? 'You were reminded' : 'You get a notification at this time' },
-          icon(task.remindedAt ? 'check' : 'clock', 12),
+          icon(task.remindedAt ? 'check' : 'bell', 12),
           task.remindedAt ? h('span', {}, 'Reminded') : null,
           h('span', {}, remindLabel(task.remindAt, language))
         )
@@ -72,7 +72,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
   };
   const run = async (work: Promise<TaskList>): Promise<boolean> => {
     try {
-      set(await reported(work));
+      set(await reported(work, refusalText));
       return true;
     } catch {
       return false; // Already shown.

@@ -129,6 +129,10 @@ Guidance in the prompt when the tools are offered: add a task or a reminder when
 
 A finished answer's elements are kept by the transcript, so each pill and card follows its list itself (`subscribe` to the window's state, for as long as it is on the page) and draws again when a `tasks` event arrives: Undo disappears once the person changed the task elsewhere, and the proposals card becomes its outcome the moment they are reviewed. (Found in the app check: without it the card kept offering "Add 3 tasks" after they were added.)
 
+**Refusals.** `project_tasks::Refusal` is the closed set of reasons a change is refused (13: no such task, not a proposal, a day that could not be read…). Its message stays English, because the model reads a tool's answer, and ends with `[task:<code>]`; `core/tasks.ts → refusalText` maps the code to a sentence the catalog translates, used by the toast of a refused command (`reported(work, refusalText)`) and by the failed card. This follows `RunProblem` (a kind from the backend, the sentence in the window) within the text channel tools have. A Rust test reads `core/tasks.ts` and fails when a code has no sentence.
+
+A reminder is drawn with the `bell` icon, vendored from Phosphor by `scripts/vendor-icons.mjs` (regular and fill).
+
 ### D5. Reminders
 
 `scheduler.rs` calls `project_tasks::stored::fire_reminders(config_dir, now)` first in each tick: for every list it takes the due reminders, saves the list (one version, "Reminded"), and returns `{ title, list name, late }`. The loop shows one desktop notification per reminder (title "Lembrete", translated, body the task's title and the project) and emits `Tasks`. `late` is true when it is more than five minutes past its time (the app was closed or the computer asleep): the body then says when it was for. A reminder fires once, whatever happens later; changing its time arms it again. No model, no network.
