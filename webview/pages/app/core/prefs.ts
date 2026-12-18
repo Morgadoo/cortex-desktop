@@ -134,3 +134,11 @@ export const programmer = flag('cortex.programmer', false);
  * opens its card. Irreversible steps always open their card.
  */
 export const approveFromActivity = flag('cortex.approveFromActivity', true);
+
+/**
+ * The Hoje start screen's optional sections (Settings → Appearance, advanced): today's runs and
+ * events, the active projects and the recent results. All on by default; "Needs you" always shows.
+ */
+export const homeShowsToday = flag('cortex.home.today', true);
+export const homeShowsProjects = flag('cortex.home.projects', true);
+export const homeShowsResults = flag('cortex.home.results', true);

@@ -22,7 +22,7 @@ import { icon } from '../ui/icons';
 import { activityList, needsYouCount, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
 
 /** What the model reads, from the state. */
-function activityInput(): ActivityInput {
+export function activityInput(): ActivityInput {
   return {
     approvals: state.approvals,
     live: state.live,
@@ -39,7 +39,8 @@ export function needsYouNow(): number {
   return needsYouCount(activityInput());
 }
 
-async function loadScheduled() {
+/** Reads the scheduled tasks again into the state (Hoje, when the assistant scheduled one). */
+export async function loadScheduled() {
   state.scheduledTasks = await api.tasks().catch(() => state.scheduledTasks);
   changed();
 }
@@ -59,7 +60,7 @@ export function watchActivity() {
   });
 }
 
-const SOURCE: Record<RowSource, { label: string; icon: string }> = {
+export const SOURCE: Record<RowSource, { label: string; icon: string }> = {
   chat: { label: 'Chat', icon: 'chat' },
   agent: { label: 'Agent run', icon: 'user' },
   scheduled: { label: 'Scheduled run', icon: 'clock' },
@@ -72,7 +73,7 @@ const PLACE: Record<RowPlace, string> = {
   worktree: 'In a code worktree',
 };
 
-const STATUS: Record<RowKind, string> = {
+export const STATUS: Record<RowKind, string> = {
   approval: 'Waiting for your approval',
   paused: 'Paused: waiting for your approval',
   question: 'Waiting for your answer',
@@ -98,7 +99,7 @@ function modelName(ref: string): string {
 }
 
 /** Opens what a row is about: its chat (where the card or the review is). */
-function openRow(row: ActivityRow) {
+export function openRow(row: ActivityRow) {
   if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
 }
 
@@ -134,7 +135,7 @@ async function approve(row: ActivityRow, button: HTMLButtonElement) {
   changed();
 }
 
-function actionButton(row: ActivityRow): HTMLElement {
+export function actionButton(row: ActivityRow): HTMLElement {
   const run = (e: MouseEvent) => {
     e.stopPropagation();
     if (row.action === 'approve') void approve(row, e.currentTarget as HTMLButtonElement);

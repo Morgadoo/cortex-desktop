@@ -1,4 +1,10 @@
-/** The home screen: greeting, four suggestions, the connect banner, set-up when no model exists; for Code, the Código home (`code-home.ts`) around a quick session in a folder. */
+/**
+ * The home screen. A plain new chat opens Hoje: the greeting and today's date, the message box, then
+ * what needs the person, today, the active projects and recent results (`pages/today.ts`); a new
+ * profile gets its first steps and four suggestions there. A project's or an agent's new chat keeps
+ * its own title and starters; set-up replaces the message box when no model exists; for Code, the
+ * Código home (`code-home.ts`) around a quick session in a folder.
+ */
 import { api } from '../core/api';
 import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
@@ -10,7 +16,7 @@ import { openConnections } from '../core/connections';
 import { openSettings } from '../settings/index';
 import { button } from '../ui/ui';
 import { textPref, workdir } from '../core/prefs';
-import { homeSuggestions, workPlace } from '../core/welcome';
+import { dateLine, TodayPanel } from '../pages/today';
 import { openWelcome } from '../pages/welcome';
 import { confirmDialog, toast } from '../ui/overlay';
 import { viewCache } from './views';
@@ -20,6 +26,12 @@ import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from '
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
 import { avatarText } from '../ui/avatar-text';
+
+/** Puts a message from Hoje (a suggestion, a reminder's example) in the box, in the interface language, as the button reads. */
+function fill(text: string) {
+  composer.setText(translate(text) ?? text);
+  composer.focus();
+}
 
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
@@ -131,30 +143,10 @@ export class HomeView {
           )
         )
       : null;
-    const suggestions =
-      code || agent
-        ? starters
-        : h(
-            'div',
-            { class: 'suggestions' },
-            homeSuggestions(workPlace.get()).map((s) =>
-              h(
-                'button',
-                {
-                  class: 'suggestion',
-                  on: {
-                    click: () => {
-                      // The message in the interface language, as the button reads.
-                      composer.setText(translate(s.text) ?? s.text);
-                      composer.focus();
-                    },
-                  },
-                },
-                icon(s.icon, 17),
-                s.text
-              )
-            )
-          );
+    // Hoje only on the plain new chat: a project's new chat is about that project.
+    const hoje = !code && !agent && !project;
+    if (hoje) this.today ??= new TodayPanel(fill);
+    const suggestions = code || agent ? starters : hoje ? this.today!.el : null;
     const ghost = h(
       'button',
       { class: `temp-toggle icon-only${temporaryNext ? ' on' : ''}`, title: temporaryNext ? 'Temporary chat: on (not saved to history)' : 'Temporary chat' },
@@ -173,6 +165,8 @@ export class HomeView {
       return;
     }
     this.el.classList.remove('code-home');
+    // Hoje grows below the message box, so it starts at the top instead of the middle.
+    this.el.classList.toggle('hoje', hoje && !noModels);
     clear(
       this.el,
       ghost,
@@ -181,6 +175,7 @@ export class HomeView {
         { class: 'home-inner' },
         agent ? h('span', { class: 'agent-avatar large' }, avatarText(agent.avatar, agent.name)) : h('div', { class: 'brand-mark' }),
         title,
+        hoje ? h('p', { class: 'home-date' }, dateLine()) : null,
         noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, banner, composer.el),
         noModels ? null : worktreeToggle,
         noModels ? null : suggestions,
@@ -193,8 +188,11 @@ export class HomeView {
   update() {
     // The models load after the first render; redraw once whether a provider exists is known.
     if ((state.models.length === 0) !== this.noModels) this.build();
+    else this.today?.update();
     composer.renderBar();
   }
+
+  private today: TodayPanel | null = null;
 
   private noModels = state.models.length === 0;
 }

@@ -1,0 +1,263 @@
+/**
+ * The Hoje (Today) start screen's sections, under the greeting and the message box: what needs
+ * the person, today's runs and events, the active projects and the recent results
+ * (`today-model.ts` decides which show). It redraws from the state on every change and reads
+ * today's planned runs and calendar events once per day, again when the scheduled tasks change,
+ * and when the person refreshes a linked calendar: all from this computer.
+ */
+import { call, invoke } from '../core/call';
+import type { TodayCalendar } from '../core/generated/ipc';
+import { changed, navigate, state } from '../core/state';
+import { homeShowsProjects, homeShowsResults, homeShowsToday, showAdvanced } from '../core/prefs';
+import { daysAgo, timeLabel } from '../core/clock';
+import { plural } from '../core/plural';
+import { interfaceLanguage } from '../core/i18n';
+import { openProject } from '../core/project-page';
+import { workPlace } from '../core/welcome';
+import { clear, h } from '../ui/h';
+import { icon } from '../ui/icons';
+import { button } from '../ui/ui';
+import { toast } from '../ui/overlay';
+import { avatarText } from '../ui/avatar-text';
+import { activityInput, actionButton, loadScheduled, openRow, SOURCE, STATUS } from './activity';
+import type { ActivityRow } from './activity-model';
+import { newAgent } from './agents';
+import { newProject } from './projects';
+import { readToday, todaySections, type PlannedRun, type ProjectItem, type Section, type TodayItem } from './today-model';
+
+/** Puts a message in the message box, for the person to finish and send. */
+export type Fill = (text: string) => void;
+
+/** The example a first reminder starts from: the assistant turns it into a scheduled task. */
+const REMINDER_EXAMPLE = 'Remind me today at 17:00 to call Ana';
+
+/** Today's date as the interface language writes it: "quinta-feira, 17 de dezembro". */
+export function dateLine(now = new Date()): string {
+  return new Intl.DateTimeFormat(interfaceLanguage(), { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+}
+
+/** When the linked calendars were last read, as one sentence. */
+function calendarRead(unread: number, at: number | null): string {
+  if (unread || at === null) return 'Calendar not read yet';
+  if (new Date(at).toDateString() === new Date().toDateString()) return `Calendar read at ${timeLabel(at)}`;
+  return `Calendar read on ${new Date(at).toLocaleDateString(interfaceLanguage(), { day: 'numeric', month: 'numeric' })}`;
+}
+
+function heading(text: string, extra?: HTMLElement | null): HTMLElement {
+  return h('div', { class: 'today-heading' }, h('h2', {}, text), extra ?? null);
+}
+
+/** A section's quiet link to its full list. */
+function seeAll(label: string, go: () => void): HTMLElement {
+  return h('button', { class: 'btn btn-link btn-sm today-see-all', on: { click: go } }, label);
+}
+
+/** One line that teaches the next step, with its one action. */
+function teach(text: string, action: HTMLElement): HTMLElement {
+  return h('div', { class: 'today-teach' }, h('p', {}, text), action);
+}
+
+function activityLine(row: ActivityRow): HTMLElement {
+  const confidential = row.title === null && Boolean(row.conversationId && state.conversations.find((c) => c.id === row.conversationId)?.confidential);
+  const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
+  // Translated in pieces the interface already has: the source's label and the time apart.
+  const detail = row.detail
+    ? h('span', { class: 'today-detail' }, row.detail)
+    : row.kind === 'finished'
+      ? h('span', { class: 'today-detail' }, h('span', {}, SOURCE[row.source].label), h('span', { class: 'today-when' }, daysAgo(row.at)), h('span', { class: 'today-when' }, timeLabel(row.at)))
+      : h('span', { class: 'today-detail' }, STATUS[row.kind]);
+  return h(
+    'div',
+    { class: `today-row ${row.kind}`, role: 'button', tabindex: 0, 'data-today': row.key, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
+    h('span', { class: 'today-icon' }, icon(SOURCE[row.source].icon, 16)),
+    h('div', { class: 'today-text' }, h('strong', { class: row.title ? 'no-translate' : '' }, title), detail),
+    actionButton(row)
+  );
+}
+
+function needsYou(s: Extract<Section, { id: 'needsYou' }>): HTMLElement {
+  const more = s.total > s.rows.length ? seeAll(plural(s.total, { one: 'See all {0} in Activity', other: 'See all {0} in Activity' }), () => navigate({ kind: 'page', page: 'activity' })) : null;
+  return h('section', { class: 'today-section needs-you', 'data-section': 'needsYou' }, heading('Needs you', more), h('div', { class: 'today-rows' }, s.rows.map(activityLine)));
+}
+
+function working(s: Extract<Section, { id: 'working' }>): HTMLElement {
+  const more = s.total > s.rows.length ? seeAll('Open Activity', () => navigate({ kind: 'page', page: 'activity' })) : null;
+  return h('section', { class: 'today-section', 'data-section': 'working' }, heading('Working', more), h('div', { class: 'today-rows' }, s.rows.map(activityLine)));
+}
+
+function todayLine(item: TodayItem): HTMLElement {
+  if (item.kind === 'event') {
+    return h(
+      'div',
+      { class: 'today-row event', 'data-today': item.key },
+      h('span', { class: 'today-time' }, item.allDay ? 'All day' : timeLabel(item.at)),
+      h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, item.title), h('span', { class: 'today-detail no-translate' }, item.calendar))
+    );
+  }
+  const agent = item.agentId ? state.agents.find((a) => a.id === item.agentId) : undefined;
+  const open = () => navigate({ kind: 'page', page: 'scheduled' });
+  return h(
+    'div',
+    { class: 'today-row run', role: 'button', tabindex: 0, 'data-today': item.key, on: { click: open, keydown: (e: KeyboardEvent) => e.key === 'Enter' && open() } },
+    h('span', { class: 'today-time' }, timeLabel(item.at)),
+    h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, item.title), agent ? h('span', { class: 'today-detail no-translate' }, agent.name) : h('span', { class: 'today-detail' }, 'Scheduled task'))
+  );
+}
+
+function today(s: Extract<Section, { id: 'today' }>, fill: Fill, refresh: () => void): HTMLElement {
+  // A linked calendar is read only when asked: say when, and offer to read it again.
+  const cal = s.calendar;
+  const read = cal?.links
+    ? h(
+        'span',
+        { class: 'today-calendar-read' },
+        h('span', { class: 'muted' }, calendarRead(cal.unread, cal.readAt)),
+        h('button', { class: 'icon-btn small', title: 'Read the calendar again', 'aria-label': 'Read the calendar again', on: { click: refresh } }, icon('retry', 14))
+      )
+    : null;
+  let body: HTMLElement;
+  if (s.empty === 'firstReminder') body = teach('Nothing is scheduled today. Ask for a reminder and it shows here.', button({ variant: 'secondary', size: 'sm', label: 'Try it', onClick: () => fill(REMINDER_EXAMPLE) }));
+  else if (s.empty === 'nothingLeft') body = h('p', { class: 'today-quiet' }, 'Nothing else today.');
+  else body = h('div', { class: 'today-rows' }, s.items.map(todayLine), s.more ? h('p', { class: 'today-quiet' }, plural(s.more, { one: 'And {0} more today', other: 'And {0} more today' })) : null);
+  return h('section', { class: 'today-section', 'data-section': 'today' }, heading('Today', read), body);
+}
+
+function projectLine(item: ProjectItem): HTMLElement {
+  const p = item.project;
+  const last = item.chatId ? (item.chatTitle ?? 'A confidential chat') : 'No chats yet';
+  // The latest chat and when, on one line; the title is the person's own text.
+  const detail = h(
+    'span',
+    { class: 'today-detail' },
+    h('span', { class: item.chatTitle ? 'no-translate today-clip' : 'today-clip' }, last),
+    item.at ? h('span', { class: 'today-when' }, daysAgo(item.at)) : null,
+    item.at ? h('span', { class: 'today-when' }, timeLabel(item.at)) : null
+  );
+  const go = () => openProject(p.id);
+  const resume = item.chatId
+    ? button({ variant: 'secondary', size: 'sm', label: 'Continue', onClick: () => navigate({ kind: 'chat', id: item.chatId! }) })
+    : button({ variant: 'secondary', size: 'sm', label: 'New chat', onClick: () => navigate({ kind: 'home', projectId: p.id }) });
+  resume.addEventListener('click', (e) => e.stopPropagation());
+  return h(
+    'div',
+    { class: 'today-row project', role: 'button', tabindex: 0, 'data-today': `project:${p.id}`, on: { click: go, keydown: (e: KeyboardEvent) => e.key === 'Enter' && go() } },
+    h('span', { class: 'today-icon' }, p.icon ? avatarText(p.icon, p.name) : icon('folder', 16)),
+    h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, p.name), detail),
+    resume
+  );
+}
+
+function projects(s: Extract<Section, { id: 'projects' }>): HTMLElement {
+  const more = s.total > s.items.length ? seeAll('All projects', () => navigate({ kind: 'page', page: 'projects' })) : null;
+  const body = s.items.length
+    ? h('div', { class: 'today-rows' }, s.items.map(projectLine))
+    : teach('A project keeps the chats, files and decisions of one piece of work together.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New project', onClick: () => void newProject() }));
+  return h('section', { class: 'today-section', 'data-section': 'projects' }, heading('Active projects', more), body);
+}
+
+function results(s: Extract<Section, { id: 'results' }>): HTMLElement {
+  const body = s.rows.length
+    ? h('div', { class: 'today-rows' }, s.rows.map(activityLine))
+    : teach('An agent works for you on a schedule, such as a news summary every morning. Its results show here.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New agent', onClick: () => void newAgent() }));
+  return h('section', { class: 'today-section', 'data-section': 'results' }, heading('Recent results'), body);
+}
+
+/** A fresh profile: the three first steps, then the everyday suggestions. */
+function start(s: Extract<Section, { id: 'start' }>, fill: Fill): HTMLElement {
+  return h(
+    'section',
+    { class: 'today-section start', 'data-section': 'start' },
+    heading('Get started'),
+    h(
+      'div',
+      { class: 'today-rows' },
+      teach('A project keeps the chats, files and decisions of one piece of work together.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New project', onClick: () => void newProject() })),
+      teach('An agent works for you on a schedule, such as a news summary every morning.', button({ variant: 'secondary', size: 'sm', icon: 'plus', label: 'New agent', onClick: () => void newAgent() })),
+      teach('Ask for a reminder and it shows here on the day.', button({ variant: 'secondary', size: 'sm', label: 'Try it', onClick: () => fill(REMINDER_EXAMPLE) }))
+    ),
+    h(
+      'div',
+      { class: 'suggestions' },
+      s.suggestions.map((sug) => h('button', { class: 'suggestion', on: { click: () => fill(sug.text) } }, icon(sug.icon, 17), sug.text))
+    )
+  );
+}
+
+/** The sections, kept between redraws of the home screen so its reads are not repeated. */
+export class TodayPanel {
+  readonly el = h('div', { class: 'today', 'aria-label': 'Today' });
+  private planned: PlannedRun[] | null = null;
+  private calendar: TodayCalendar | null = null;
+  /** What the reads were made for: the day and the scheduled tasks as they were. */
+  private readFor: { day: string; tasks: unknown } | null = null;
+  /** The chats with a live turn at the last redraw: a turn that ends may have scheduled a task. */
+  private liveKey = '';
+
+  constructor(private fill: Fill) {
+    this.update();
+  }
+
+  update() {
+    this.maybeRead();
+    const sections = todaySections(
+      {
+        activity: activityInput(),
+        projects: state.projects,
+        planned: this.planned,
+        calendar: this.calendar,
+        advanced: showAdvanced.get(),
+        shown: { today: homeShowsToday.get(), projects: homeShowsProjects.get(), results: homeShowsResults.get() },
+        place: workPlace.get(),
+      },
+      Date.now()
+    );
+    clear(
+      this.el,
+      sections.map((s) => {
+        switch (s.id) {
+          case 'needsYou':
+            return needsYou(s);
+          case 'working':
+            return working(s);
+          case 'today':
+            return today(s, this.fill, () => void this.refreshCalendar());
+          case 'projects':
+            return projects(s);
+          case 'results':
+            return results(s);
+          case 'start':
+            return start(s, this.fill);
+        }
+      })
+    );
+  }
+
+  /** Reads again on a new day, or when the scheduled tasks changed (a new reminder, a run). */
+  private maybeRead() {
+    const live = [...state.live.keys()].sort().join();
+    if (live !== this.liveKey) {
+      this.liveKey = live;
+      this.readFor = null;
+    }
+    const day = new Date().toDateString();
+    if (this.readFor && this.readFor.day === day && this.readFor.tasks === state.scheduledTasks) return;
+    this.readFor = { day, tasks: state.scheduledTasks };
+    void readToday((command, args) => invoke(command, args), new Date()).then((r) => {
+      this.planned = r.planned;
+      this.calendar = r.calendar;
+      // The assistant's `schedule_task` sends no event: a run of a task the window has not
+      // heard of means the list is behind, so read it again (once: then it knows the task).
+      const known = new Set(state.scheduledTasks.map((t) => t.id));
+      if (r.planned.some((run) => !known.has(run.taskId))) void loadScheduled();
+      this.update();
+    });
+  }
+
+  /** "Read the calendar again": the one network read here, and only on the person's request. */
+  private async refreshCalendar() {
+    const problems = await call<string[]>('chat_calendar_refresh').catch(() => null);
+    if (problems?.length) toast(problems.join('\n'));
+    this.readFor = null;
+    changed();
+  }
+}

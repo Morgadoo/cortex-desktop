@@ -10,6 +10,7 @@ import { appearanceCards } from './appearance';
 import { audioCards } from './audio';
 import type { Card, CardContext, Drawn } from './card';
 import { generalCards } from './general';
+import { homeCards } from './home';
 import { permissionCards } from './permissions';
 import { profileCards } from './profile';
 import { providerCards } from './providers';
@@ -19,6 +20,7 @@ export const CARDS: Record<SettingId, Card> = {
   ...profileCards,
   ...activityLogCards,
   ...appearanceCards,
+  ...homeCards,
   ...providerCards,
   ...audioCards,
   ...permissionCards,

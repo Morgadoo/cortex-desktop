@@ -1,0 +1,34 @@
+/* ------------------------------------------------------------------ Hoje, the start screen */
+/* Calm sections under the message box (pages/today.ts): a quiet heading, a few rows, one action
+   each. Surfaces and colours are tokens only; the material (glass or solid) is the theme's. */
+
+.home.hoje { align-items: flex-start; }
+.home.hoje .home-inner { margin-top: 6vh; gap: 18px; }
+.home-date { margin: -14px 0 0; color: var(--text-secondary); font-size: var(--fs-md); }
+.today { display: flex; flex-direction: column; gap: 22px; padding: 4px 0 32px; }
+.today-section { display: flex; flex-direction: column; gap: 4px; }
+.today-heading { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+.today-heading h2 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); letter-spacing: 0.01em; }
+.today-heading > :last-child:not(h2) { margin-left: auto; }
+.today-see-all { padding: 0; }
+.today-calendar-read { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); }
+.today-rows { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }
+.today-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: var(--target-min); }
+.today-row + .today-row, .today-rows > .today-teach + .today-teach { border-top: 1px solid var(--border); }
+.today-row[role="button"] { cursor: pointer; }
+.today-row[role="button"]:hover { background: var(--bg-hover); }
+.today-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.today-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: var(--radius-md); background: var(--bg-hover); color: var(--text-muted); }
+.needs-you .today-icon { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.today-time { width: 96px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.today-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.today-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
+.today-detail { display: flex; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--text-secondary); }
+.today-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.today-when { flex-shrink: 0; color: var(--text-muted); font-size: var(--fs-xs); align-self: center; }
+.today-teach { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.today-teach p { flex: 1; margin: 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+.today-section > .today-teach { border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); }
+.today-quiet { margin: 0; padding: 6px 2px; font-size: var(--fs-sm); color: var(--text-muted); }
+.today-rows > .today-quiet { padding: 8px 12px; border-top: 1px solid var(--border); }
+.today-section.start .suggestions { margin-top: 10px; }
