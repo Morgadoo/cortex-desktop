@@ -8,7 +8,7 @@ import { row } from './row';
 import { call, invoke } from '../core/call';
 
 interface ApiServerView {
-  settings: { enabled: boolean; port: number };
+  settings: { enabled: boolean; port: number; confidentialLibraries: boolean };
   status: { running: boolean; address: string | null; error: string | null };
   token: string | null;
 }
@@ -18,9 +18,9 @@ export async function apiServerCard(): Promise<HTMLElement> {
   const body = h('div', {});
   const render = (view: ApiServerView) => {
     const port = h('input', { class: 'input small', type: 'number', min: '1024', max: '65535', value: String(view.settings.port), style: { width: '110px' } });
-    const save = async (enabled: boolean, regenerateToken = false) => {
+    const save = async (enabled: boolean, regenerateToken = false, confidentialLibraries = view.settings.confidentialLibraries) => {
       try {
-        render(await call<ApiServerView>('chat_save_api_server', { settings: { enabled, port: Number(port.value) || 8484 }, regenerateToken }));
+        render(await call<ApiServerView>('chat_save_api_server', { settings: { enabled, port: Number(port.value) || 8484, confidentialLibraries }, regenerateToken }));
       } catch {
         // Already shown.
       }
@@ -40,6 +40,12 @@ export async function apiServerCard(): Promise<HTMLElement> {
                 `curl ${s.address}/chat/completions \\\n  -H "Authorization: Bearer ${view.token.slice(0, 9)}…" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model": "${state.model ?? 'vendor/model'}", "messages": [{"role": "user", "content": "Hello"}]}'\n\n# As an MCP server, e.g. for Claude Code:\nclaude mcp add --transport http cortex ${s.address.replace(/\/v1$/, '')}/mcp \\\n  --header "Authorization: Bearer ${view.token.slice(0, 9)}…"`
               )
             : null,
+          // Off by default: a client here may hand what it gets to a model in the cloud (R5.10).
+          row(
+            'Confidential libraries',
+            'Let the MCP library search return confidential libraries. The app that asks may send them on to a model in the cloud.',
+            switchInput(view.settings.confidentialLibraries, (v) => void save(true, false, v))
+          ),
           h('div', { class: 'card-actions' }, logButton(), h('button', { class: 'btn btn-secondary', on: { click: () => void save(true, true) } }, 'New API key')),
         ]
       : [];

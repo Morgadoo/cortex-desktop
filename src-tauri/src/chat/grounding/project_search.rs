@@ -549,7 +549,8 @@ async fn search_via(
         )
         .await;
         note = note.or(library_note);
-        for p in passages {
+        // The project's library may be confidential (R5.10).
+        for p in crate::chat::libraries::readable(config_dir, passages, gate) {
             library.push(docs.len());
             docs.push(Doc {
                 origin: Origin::Library {

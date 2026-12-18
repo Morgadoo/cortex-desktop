@@ -10,6 +10,8 @@ import { call, invoke, reported, shown } from '../core/call';
 import { translate } from '../core/i18n';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
+import { classificationBadge, classificationItems } from '../canvas/classification';
+import type { Classification } from '../core/generated/ipc';
 
 interface Doc {
   id: string;
@@ -30,6 +32,8 @@ export interface Library {
   /** Connectors whose documents (MCP resources) are mirrored into the library. */
   connectors?: string[];
   syncedAt?: string;
+  /** Who may read it (R5.10): confidential stays with models on this computer and off a vector store elsewhere. */
+  classification?: Classification;
 }
 
 interface SyncReport {
@@ -156,7 +160,7 @@ export class LibrariesPage {
       h(
         'header',
         { class: 'page-header' },
-        h('div', {}, h('h1', {}, 'Libraries'), h('p', { class: 'muted' }, 'Collections of documents the assistant searches when answering, and cites. Everything stays on this device.')),
+        h('div', {}, h('h1', {}, 'Libraries'), h('p', { class: 'muted' }, 'Collections of documents the assistant searches when answering, and cites. They stay on this device unless you set a Qdrant server elsewhere for semantic search.')),
         only ? null : h('div', { class: 'page-actions' }, create)
       ),
       this.body
@@ -409,6 +413,25 @@ export class LibrariesPage {
           )
         )
       : null;
+    // Who may read it, as for an artifact: a confidential library stays on this computer.
+    const classify = h('button', { class: 'btn btn-secondary', title: 'Who may read this library' }, icon('shield', 15), 'Classification', classificationBadge(lib.classification, true));
+    classify.addEventListener('click', () => {
+      const close = popover(
+        classify,
+        h(
+          'div',
+          { class: 'menu' },
+          classificationItems(
+            lib.classification ?? 'internal',
+            () => close(),
+            async (c) => {
+              await call('chat_set_library_classification', { id: lib.id, classification: c }).catch(shown);
+              await this.load();
+            }
+          )
+        )
+      );
+    });
     const remove = h('button', { class: 'btn btn-danger' }, 'Delete library');
     remove.addEventListener('click', async () => {
       if (!(await confirmDialog('Delete library?', `“${lib.name}” and its ${lib.documents.length} documents will be removed from this device.`))) return;
@@ -556,7 +579,7 @@ export class LibrariesPage {
     clear(
       this.body,
       tabs,
-      h('div', { class: 'library-actions' }, add, addFolder, addConnector, addPage, importZip, h('span', { class: 'spacer' }), remove),
+      h('div', { class: 'library-actions' }, add, addFolder, addConnector, addPage, importZip, h('span', { class: 'spacer' }), classify, remove),
       folders,
       connectors,
       docs,

@@ -146,6 +146,56 @@ pub(super) async fn mcp_answer(ctx: &Ctx, message: &Value) -> Option<Value> {
     })
 }
 
+/// Says what was left out of a library search for a client of the local API.
+const CONFIDENTIAL_LEFT_OUT: &str = "Confidential libraries were left out: they stay on this computer. The person can allow them under Settings → Local API.";
+
+/// `search_libraries`: passages of the libraries (or the one named), without confidential
+/// libraries' unless the person allowed them for the local API. Its client runs on this computer
+/// but may hand the text to a model in the cloud, so the default keeps R5.10's promise.
+pub(super) async fn search_libraries(config_dir: &Path, query: &str, library: &str) -> Value {
+    if query.is_empty() {
+        return tool_text("Give a query.", true);
+    }
+    let libraries = crate::chat::libraries::list(config_dir);
+    let only: Vec<String> = match library {
+        "" => Vec::new(),
+        l => libraries
+            .iter()
+            .filter(|x| x.name.eq_ignore_ascii_case(l))
+            .map(|x| x.id.clone())
+            .collect(),
+    };
+    let (mut passages, note) = crate::chat::embeddings::search(config_dir, &only, query, 8).await;
+    let before = passages.len();
+    if !load(config_dir).confidential_libraries {
+        passages.retain(|p| {
+            !libraries
+                .iter()
+                .any(|l| l.name == p.library && l.classification.stays_here())
+        });
+    }
+    let left_out = (passages.len() < before).then_some(CONFIDENTIAL_LEFT_OUT);
+    if passages.is_empty() {
+        return tool_text(left_out.unwrap_or("No passage matched."), false);
+    }
+    let mut out: Vec<String> = passages
+        .iter()
+        .map(|p| {
+            format!(
+                "[{} — {}, passage {}]\n{}",
+                p.document,
+                p.library,
+                p.passage + 1,
+                p.text
+            )
+        })
+        .collect();
+    for note in [note.as_deref(), left_out].into_iter().flatten() {
+        out.insert(0, note.to_string());
+    }
+    tool_text(out.join("\n\n"), false)
+}
+
 pub(super) async fn mcp_call(ctx: &Ctx, name: &str, args: &Value) -> Value {
     let text = |k: &str| {
         args.get(k)
@@ -156,39 +206,7 @@ pub(super) async fn mcp_call(ctx: &Ctx, name: &str, args: &Value) -> Value {
     };
     match name {
         "search_libraries" => {
-            let query = text("query");
-            if query.is_empty() {
-                return tool_text("Give a query.", true);
-            }
-            let only: Vec<String> = match text("library") {
-                l if l.is_empty() => Vec::new(),
-                l => crate::chat::libraries::list(&ctx.config_dir)
-                    .into_iter()
-                    .filter(|x| x.name.eq_ignore_ascii_case(&l))
-                    .map(|x| x.id)
-                    .collect(),
-            };
-            let (passages, note) =
-                crate::chat::embeddings::search(&ctx.config_dir, &only, &query, 8).await;
-            if passages.is_empty() {
-                return tool_text("No passage matched.", false);
-            }
-            let mut out: Vec<String> = passages
-                .iter()
-                .map(|p| {
-                    format!(
-                        "[{} — {}, passage {}]\n{}",
-                        p.document,
-                        p.library,
-                        p.passage + 1,
-                        p.text
-                    )
-                })
-                .collect();
-            if let Some(note) = note {
-                out.insert(0, note);
-            }
-            tool_text(out.join("\n\n"), false)
+            search_libraries(&ctx.config_dir, &text("query"), &text("library")).await
         }
         "ask" => {
             let prompt = text("prompt");
@@ -288,5 +306,65 @@ pub(super) async fn mcp_call(ctx: &Ctx, name: &str, args: &Value) -> Value {
             )
         }
         other => tool_text(format!("Unknown tool {other}."), true),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn confidential_libraries_stay_out_of_the_local_api_unless_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = crate::chat::libraries::create(dir.path(), "Handbook", "").unwrap();
+        crate::chat::libraries::add_text(
+            dir.path(),
+            &open.id,
+            "rota.txt",
+            "The rota changes on Monday.",
+        )
+        .unwrap();
+        let closed = crate::chat::libraries::create(dir.path(), "Salaries", "").unwrap();
+        crate::chat::libraries::add_text(
+            dir.path(),
+            &closed.id,
+            "pay.txt",
+            "Marta's rota bonus is secret.",
+        )
+        .unwrap();
+        crate::chat::libraries::set_classification(
+            dir.path(),
+            &closed.id,
+            cortex_artifacts::Classification::Confidential,
+        )
+        .unwrap();
+        let text = |v: Value| v.to_string();
+        let found = text(search_libraries(dir.path(), "rota", "").await);
+        assert!(
+            found.contains("Monday") && !found.contains("Marta"),
+            "{found}"
+        );
+        assert!(
+            found.contains("Confidential libraries were left out"),
+            "{found}"
+        );
+        let named = text(search_libraries(dir.path(), "rota", "Salaries").await);
+        assert!(
+            !named.contains("Marta") && named.contains("left out"),
+            "{named}"
+        );
+        save(
+            dir.path(),
+            &ApiServerSettings {
+                confidential_libraries: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let allowed = text(search_libraries(dir.path(), "rota", "").await);
+        assert!(
+            allowed.contains("Marta") && !allowed.contains("left out"),
+            "{allowed}"
+        );
     }
 }

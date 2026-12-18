@@ -19,7 +19,9 @@
 //! Where the vectors are searched (Open WebUI's choice of vector database): on this computer,
 //! from the per-document cache (the default; nothing to run), or in a Qdrant server, local or
 //! Qdrant Cloud, for large libraries. With Qdrant, vectors are still cached here, so changing
-//! stores never embeds again; Qdrant holds a copy of each passage and answers the searches.
+//! stores never embeds again; Qdrant holds a copy of each passage, text and vector, and answers
+//! the searches. A Qdrant elsewhere gets no confidential library and, with Privado on, nothing
+//! (`reach.rs`).
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -34,10 +36,12 @@ use crate::chat::libraries::{self, Passage};
 use crate::chat::store::write_json;
 
 pub(crate) mod local;
+pub mod reach;
 mod rerank;
 pub(crate) mod space;
 
 use local::{LocalServer, Sidecars};
+use reach::Reach;
 #[cfg(test)]
 use rerank::{parse_rerank, rerank};
 
@@ -92,6 +96,7 @@ impl Default for EmbeddingSettings {
 }
 
 impl EmbeddingSettings {
+    /// Whether Qdrant is the chosen store; [`Reach`] says what may go to it.
     fn uses_qdrant(&self) -> bool {
         self.vector_store == "qdrant" && !self.qdrant_url.is_empty()
     }
@@ -431,8 +436,9 @@ async fn index_at(
         }
         break;
     }
-    if settings.uses_qdrant() {
-        qdrant::sync(config_dir, settings, dimension).await?;
+    let reach = Reach::now(config_dir, settings);
+    if reach.uses_qdrant() {
+        qdrant::sync(config_dir, settings, dimension, reach).await?;
     }
     Ok(done)
 }
@@ -458,9 +464,45 @@ async fn semantic(
             "The embedding server changed the width of its vectors during the search.".into(),
         ));
     }
-    if settings.uses_qdrant() {
-        return qdrant::search(config_dir, settings, only, &question, k).await;
+    let reach = Reach::now(config_dir, settings);
+    if !reach.uses_qdrant() {
+        return nearest_here(config_dir, settings, only, &question, k);
     }
+    // Libraries Qdrant holds are searched there; the ones kept here (confidential, with a
+    // Qdrant elsewhere), here, and both lists merged by their cosine scores.
+    let (there, here): (Vec<_>, Vec<_>) = libraries::list(config_dir)
+        .into_iter()
+        .filter(|l| only.is_empty() || only.contains(&l.id))
+        .partition(|l| reach.sends(l));
+    let ids = |ls: Vec<libraries::Library>| ls.into_iter().map(|l| l.id).collect::<Vec<_>>();
+    let mut hits = Vec::new();
+    if !there.is_empty() {
+        hits = qdrant::search(config_dir, settings, &ids(there), &question, k).await?;
+    }
+    if !here.is_empty() {
+        hits.extend(nearest_here(
+            config_dir,
+            settings,
+            &ids(here),
+            &question,
+            k,
+        )?);
+        hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+        hits.truncate(k);
+    }
+    Ok(hits)
+}
+
+/// The `k` passages nearest to `question` in the given libraries (all when empty), from the
+/// vectors cached on this computer.
+fn nearest_here(
+    config_dir: &Path,
+    settings: &EmbeddingSettings,
+    only: &[String],
+    question: &[f32],
+    k: usize,
+) -> Result<Vec<Passage>, ChatError> {
+    let dimension = question.len();
     let mut scored: Vec<(f32, Passage)> = Vec::new();
     for library in libraries::list(config_dir)
         .into_iter()
@@ -484,7 +526,7 @@ async fn semantic(
                 continue;
             };
             for (i, (passage, vector)) in passages.into_iter().zip(vectors).enumerate() {
-                let similarity = cosine(&question, &vector);
+                let similarity = cosine(question, &vector);
                 scored.push((
                     similarity,
                     Passage {
@@ -539,7 +581,12 @@ pub(in crate::chat::grounding) async fn search_via(
         match semantic(local, config_dir, &settings, only, query, pool * 3).await {
             // Meaning first: it decides ties, which come from a passage that only shares
             // common words with the question.
-            Ok(meaning) => fuse(&[meaning, keyword], pool),
+            Ok(meaning) => {
+                if Reach::now(config_dir, &settings) == Reach::HeldBack {
+                    note.get_or_insert_with(|| reach::HELD_BACK.into());
+                }
+                fuse(&[meaning, keyword], pool)
+            }
             Err(e) => {
                 log::warn!("semantic search failed, keyword search only: {e}");
                 note = Some(format!(
@@ -570,6 +617,8 @@ pub(in crate::chat::grounding) use rerank::{order as rerank_order, resolve as re
 /// Qdrant as the vector store, over its REST API.
 pub mod qdrant;
 
+#[cfg(test)]
+mod reach_tests;
 #[cfg(test)]
 pub(in crate::chat::grounding) mod retrieval_tests;
 

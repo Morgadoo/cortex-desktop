@@ -59,8 +59,8 @@ pub async fn run(config_dir: &Path, name: &str, args: &Value) -> Outcome {
     run_gated(config_dir, name, args, &gate).await
 }
 
-/// [`run`] for a turn whose model `gate` is built for: the tools that return other chats' or
-/// artifacts' text put it through the gate.
+/// [`run`] for a turn whose model `gate` is built for: the tools that return other chats',
+/// artifacts' or libraries' text put it through the gate.
 pub(crate) async fn run_gated(
     config_dir: &Path,
     name: &str,
@@ -85,7 +85,7 @@ pub(crate) async fn run_gated(
         KNOWLEDGE_WRITE => knowledge_write(config_dir, args).await,
         KNOWLEDGE_READ => knowledge_read(config_dir, args).await,
         KNOWLEDGE_SEARCH => knowledge_search(config_dir, args).await,
-        READ_DOCUMENT => read_document(config_dir, args).await,
+        READ_DOCUMENT => read_document(config_dir, args, gate).await,
         PROPOSE_DECISION => propose_decision(config_dir, args),
         LIST_TODOS | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS | DELETE_TODO => {
             todos::todo(config_dir, name, args)
@@ -100,7 +100,7 @@ pub(crate) async fn run_gated(
         SAVE_SKILL => save_skill(config_dir, args).await,
         CALENDAR_EVENTS => calendar_events(config_dir, args).await,
         FIND_CONTACT => find_contact(config_dir, args).await,
-        SEARCH_LIBRARY => search_library(config_dir, args).await,
+        SEARCH_LIBRARY => search_library(config_dir, args, gate).await,
         UPDATE_PLAN => update_plan(config_dir, args).await,
         USE_SKILL => use_skill(config_dir, args, gate).await,
         _ => err(format!("Unknown built-in tool {name}.")),

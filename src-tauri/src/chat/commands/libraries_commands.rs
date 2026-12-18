@@ -340,6 +340,18 @@ pub fn chat_upload_to_library(
     Ok(library.name)
 }
 
+/// Sets who may read a library (R5.10): a confidential one goes to models on this computer only
+/// and never to a vector store elsewhere.
+#[tauri::command]
+pub fn chat_set_library_classification(
+    app: AppHandle,
+    id: String,
+    classification: cortex_artifacts::Classification,
+) -> Result<crate::chat::libraries::Library, String> {
+    crate::chat::libraries::set_classification(&config_dir(&app)?, &id, classification)
+        .map_err(String::from)
+}
+
 /// The indexed text of a library document, for its preview.
 #[tauri::command]
 pub fn chat_document_text(
