@@ -12,7 +12,11 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:document]` in the last user message: a `canvas` tool call that writes a document, then,
   once the tool's result comes back, a one-line reply;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
-  retries, so a routine's run fails at once.
+  retries, so a routine's run fails at once;
+- `[mock:command]` in the last user message: a call to the offered tool that runs a shell
+  command that writes a file (`echo ready > ready.txt`; a read-only one would run without asking), which asks for approval in "Asks before editing", then a one-line reply;
+- `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
+  a journey sees a task working while another waits.
 
 It serves the chat-completions route and the Responses route, since which one the client picks
 depends on the model's catalog row, and an embeddings route of zero vectors. `GET /__mock/requests` lists what it was asked (path, model,
@@ -29,6 +33,9 @@ REPLY = "Hello from the test model. This reply never left the test machine."
 DOCUMENT_TITLE = "Packing list"
 DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
+COMMAND_REPLY = "The command ran."
+SLOW_REPLY = " ".join(["Working"] + ["slowly"] * 54 + ["done."])
+SLOW_DELAY = 0.8
 MODELS = ["test-model"]
 # Between streamed pieces, so a reply is seen arriving rather than all at once.
 PIECE_DELAY = 0.02
@@ -79,10 +86,33 @@ def offers(body, name):
     return False
 
 
+def tool_params(t):
+    """A tool's name and parameter names, in the chat-completions or the Responses shape."""
+    fn = t.get("function") or t
+    props = ((fn.get("parameters") or {}).get("properties") or {})
+    return fn.get("name") or "", set(props)
+
+
+def shell_tool(body):
+    """The offered tool that runs one shell command and waits for it: it takes a `command`, and is
+    not the one for background commands."""
+    found = [name for name, params in map(tool_params, body.get("tools") or []) if "command" in params]
+    found.sort(key=lambda n: ("start" in n or "background" in n, len(n)))
+    return found[0] if found else None
+
+
 def decide(body, raw):
     """What to answer: ("fail", None), ("tool", (name, args)) or ("text", reply)."""
     if "[mock:fail]" in raw:
         return "fail", None
+    if "[mock:command]" in last_user(body):
+        name = shell_tool(body)
+        if tool_answered(body) or not name:
+            return "text", COMMAND_REPLY if name else "No command tool was offered."
+        sys.stderr.write(f"mock-model: calling {name}\n")
+        return "tool", (name, {"command": "echo ready > ready.txt"})
+    if "[mock:slow]" in last_user(body):
+        return "slow", SLOW_REPLY
     if "[mock:document]" in last_user(body):
         if tool_answered(body):
             return "text", DOCUMENT_REPLY
@@ -154,6 +184,8 @@ class Handler(BaseHTTPRequestHandler):
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
+        delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
+        kind = "text" if kind == "slow" else kind
         model = body.get("model") or MODELS[0]
         usage = {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
         if not body.get("stream"):
@@ -174,7 +206,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             for piece in pieces(value):
                 self.event(chunk({"content": piece}))
-                time.sleep(PIECE_DELAY)
+                time.sleep(delay)
             self.event(chunk({}, "stop"))
         self.event({"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [], "usage": usage})
         self.wfile.write(b"data: [DONE]\n\n")
@@ -187,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
         kind, value = decide(body, raw)
         if kind == "fail":
             return self.fail()
+        delay = SLOW_DELAY if kind == "slow" else PIECE_DELAY
+        kind = "text" if kind == "slow" else kind
         model = body.get("model") or MODELS[0]
         if kind == "tool":
             name, args = value
@@ -211,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
             send("response.content_part.added", {"item_id": item["id"], "output_index": 0, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": []}})
             for piece in pieces(value):
                 send("response.output_text.delta", {"item_id": item["id"], "output_index": 0, "content_index": 0, "delta": piece})
-                time.sleep(PIECE_DELAY)
+                time.sleep(delay)
             send("response.output_text.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "text": value})
             send("response.content_part.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "part": item["content"][0]})
             send("response.output_item.done", {"output_index": 0, "item": item})

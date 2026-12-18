@@ -216,7 +216,7 @@ PROMPTS = {
 def _():
     open_task(NOTES)
     # Edits on its own: files change without asking, every command asks first.
-    js("[...document.querySelectorAll('.composer button')].find((b) => b.textContent.trim() === 'Does it all').click()")
+    js("[...document.querySelectorAll('.composer button')].find((b) => ['Automatic', 'Does it all', 'Edits on its own', 'Asks before editing', 'Only plans'].includes(b.textContent.trim())).click()")
     wait_for(lambda: qs(".menu"), 5)
     js("[...document.querySelectorAll('.menu button, .menu .menu-item')].find((b) => b.textContent.includes('Edits on its own')).click()")
     time.sleep(0.5)
