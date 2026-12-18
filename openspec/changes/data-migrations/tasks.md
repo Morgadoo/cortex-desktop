@@ -29,4 +29,4 @@
 - [x] 5.1 Strings in five languages, glossary-clean
 - [x] 5.2 App check on a fresh profile made to look pre-v1, on its own display: the notice shows, the old folder intact; screenshots
 - [x] 5.3 Plan: V1.2 done
-- [ ] 5.4 CONTRIBUTING "Before you push", `check-network.py`, `generate-types.sh --check` (LC_ALL=C), `openspec validate data-migrations --strict`
+- [x] 5.4 CONTRIBUTING "Before you push", `check-network.py`, `generate-types.sh --check` (LC_ALL=C), `openspec validate data-migrations --strict`
