@@ -27,7 +27,10 @@ pub(in crate::chat::turn) fn effect(name: &str) -> Effect {
     match name {
         // A proposal decides nothing until the person accepts it: like a note, it never asks.
         REMEMBER | FORGET | KNOWLEDGE_WRITE | PROPOSE_DECISION => Effect::Memory,
-        SCHEDULE_TASK | SAVE_SKILL => Effect::Standing,
+        // A task added, ticked or changed shows in the chat and is undone with one click, and a
+        // proposal waits for the person: none asks (R4.9). Deleting has no way back.
+        ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS => Effect::Memory,
+        SCHEDULE_TASK | SAVE_SKILL | DELETE_TODO => Effect::Standing,
         _ => Effect::Reads,
     }
 }
@@ -84,6 +87,9 @@ pub(crate) async fn run_gated(
         KNOWLEDGE_SEARCH => knowledge_search(config_dir, args).await,
         READ_DOCUMENT => read_document(config_dir, args).await,
         PROPOSE_DECISION => propose_decision(config_dir, args),
+        LIST_TODOS | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS | DELETE_TODO => {
+            todos::todo(config_dir, name, args)
+        }
         MEMORY_SEARCH => memory_search(config_dir, args).await,
         QUERY_TRACES => query_traces(config_dir, args).await,
         GET_RUN => get_run(config_dir, args).await,
@@ -144,10 +150,12 @@ const READ_CHAT_LIMIT: usize = 24_000;
 mod insight;
 mod recall;
 mod schemas;
+mod todos;
 mod work;
 use insight::*;
 use recall::*;
 pub(in crate::chat::turn) use schemas::*;
+pub(in crate::chat::turn) use todos::todo_tools;
 pub(crate) use work::*;
 
 #[cfg(test)]

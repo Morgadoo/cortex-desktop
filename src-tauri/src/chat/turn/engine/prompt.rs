@@ -261,6 +261,17 @@ fn tool_guidance(tools: &[ChatTool]) -> String {
              accept it on the project's Decisions tab; do not propose suggestions or questions.",
         );
     }
+    if tools.iter().any(|t| t.name == builtins::ADD_TODO) {
+        guidance.push_str(
+            "\n\nThe user keeps a task list (this project's in a project chat, otherwise their \
+             own). When they ask to add a task, add it with `add_todo`. When they ask to be \
+             reminded of something (\"remind me…\", \"lembra-me…\"), that is `add_todo` with \
+             `remind_at` or `remind_in_minutes`: it only notifies them. Use `schedule_task` only \
+             when they want you to do work at that time. When they ask to turn a conversation or \
+             a plan into tasks, call `propose_todos` once with all of them, and do not repeat \
+             them in your answer: the chat shows them to accept. Never add tasks nobody asked for.",
+        );
+    }
     if tools.iter().any(|t| t.name == builtins::DELEGATE) {
         guidance.push_str(
             "\n\nFor work with several steps, show a plan with `update_plan` first and keep it \

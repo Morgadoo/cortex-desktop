@@ -206,7 +206,7 @@
         },
         {
           "title": "Internal types",
-          "description": "What Cortex keeps to work: skills, tools, agents, workflows, Biblioteca entries, project notebooks, decisions, organization templates and policies.",
+          "description": "What Cortex keeps to work: skills, tools, agents, workflows, Biblioteca entries, project notebooks, decisions, task lists, organization templates and policies.",
           "enum": [
             "skill",
             "tool",
@@ -217,6 +217,7 @@
             "instruction",
             "project-notebook",
             "decision",
+            "task-list",
             "template",
             "policy"
           ]

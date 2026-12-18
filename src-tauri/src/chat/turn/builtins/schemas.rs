@@ -170,10 +170,10 @@ fn work_tools(out: &mut Vec<ChatTool>) {
     ));
     out.push(tool(
         SCHEDULE_TASK,
-        "Schedule a prompt to run automatically, when the user asks for something recurring or \
-         later (\"every Monday at 9, send me…\", \"tomorrow at 8 remind me…\"). Each run \
-         starts a new conversation with the prompt (or, with `in_this_chat`, continues this \
-         one). Write the prompt so it stands alone. Times are the user's local time.",
+        "Schedule work for YOU to do later or repeatedly (\"every Monday at 9, send me…\"). Each \
+         run starts a new conversation with the prompt (or, with `in_this_chat`, continues this \
+         one). Write the prompt so it stands alone. Times are the user's local time. Not for a \
+         plain reminder (\"remind me to call Rui\"): that is `add_todo`, which only notifies.",
         json!({
             "type": "object",
             "properties": {

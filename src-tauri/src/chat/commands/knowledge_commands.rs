@@ -172,6 +172,8 @@ pub(crate) fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Proj
     notebook::delete(&ArtifactStore::local(&dir), &id).map_err(String::from)?;
     crate::chat::decision_log::stored::delete(&ArtifactStore::local(&dir), &id)
         .map_err(String::from)?;
+    crate::chat::project_tasks::stored::delete(&ArtifactStore::local(&dir), &id)
+        .map_err(String::from)?;
     crate::chat::project_folder::stop(&dir, &id)?;
     for summary in store::list_conversations(&dir) {
         if summary.project_id.as_deref() == Some(id.as_str()) {

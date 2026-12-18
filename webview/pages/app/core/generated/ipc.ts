@@ -7,6 +7,11 @@ export type Access = "view" | "comment" | "edit" | "manage";
  */
 export type Actor = { id: AuthorId, model?: ModelId, onBehalfOf?: UserId, };
 
+/**
+ * Who wrote a task: the person, or Cortex in a chat.
+ */
+export type AddedBy = { "kind": "person" } | { "kind": "cortex", model: string | null, };
+
 export type Agent = { id: string, name: string, 
 /**
  * Its job title ("3D Artist", "QA Lead"), shown next to its name: the role that sets its
@@ -198,7 +203,7 @@ export type AiGenerated = "none" | "assisted" | "generated";
  * The closed v1 vocabulary of types (design D3). A new type needs a new schema version; a
  * variant is a `subtype`.
  */
-export type ArtifactType = "document" | "sheet" | "slides" | "app" | "image" | "diagram" | "code" | "whiteboard" | "data" | "model3d" | "page" | "audio" | "video" | "notebook" | "form" | "skill" | "tool" | "agent" | "workflow" | "memory" | "knowledge-page" | "instruction" | "project-notebook" | "decision" | "template" | "policy" | "source" | "recipe" | "topic" | "entity";
+export type ArtifactType = "document" | "sheet" | "slides" | "app" | "image" | "diagram" | "code" | "whiteboard" | "data" | "model3d" | "page" | "audio" | "video" | "notebook" | "form" | "skill" | "tool" | "agent" | "workflow" | "memory" | "knowledge-page" | "instruction" | "project-notebook" | "decision" | "task-list" | "template" | "policy" | "source" | "recipe" | "topic" | "entity";
 
 /**
  * Another file of the current content. Its hash lives in the version tree, not here.
@@ -245,7 +250,7 @@ export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
 
 /**
  * Model settings for one conversation; unset ones follow the model's defaults.
@@ -931,6 +936,15 @@ export type LeftOut = { what: LeftKind, count: number, };
 export type License = string;
 
 /**
+ * A list as the overview gives it: whose it is, its state, how much is open and its next step.
+ */
+export type ListSummary = { 
+/**
+ * Empty for the person's own list.
+ */
+projectId: string, state: ProjectState, open: number, next: ProjectTask | null, };
+
+/**
  * The production version's parts that run.
  */
 export type LiveWorkflow = { at: string, name: string, steps: Array<string>, };
@@ -1504,6 +1518,37 @@ name: string, added: string, };
 export type ProjectSourceKind = "folder" | "library" | "link";
 
 /**
+ * Whether the project is being worked on.
+ */
+export type ProjectState = "active" | "paused" | "done";
+
+/**
+ * One task.
+ */
+export type ProjectTask = { 
+/**
+ * Unique in its list.
+ */
+id: string, title: string, note: string, 
+/**
+ * The day it is due, in the person's calendar.
+ */
+due: string | null, 
+/**
+ * When to notify the person. Nothing else happens then.
+ */
+remindAt: string | null, 
+/**
+ * When the notification was shown; a reminder fires once.
+ */
+remindedAt: string | null, status: ProjectTaskStatus, by: AddedBy, source: TaskSource | null, createdAt: string, changedAt: string, doneAt: string | null, };
+
+/**
+ * Where a task stands. Only `Open` and `Done` are the list.
+ */
+export type ProjectTaskStatus = "proposed" | "open" | "done" | "declined";
+
+/**
  * Who made the artifact, where, and from what (W3C PROV-aligned, design D4.1).
  */
 export type Provenance = { createdBy: Actor, origin?: Origin, derivedFrom?: Array<Derivation>, sources?: Array<SourceRef>, aiGenerated: AiGenerated, };
@@ -1983,6 +2028,11 @@ export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "
 export type TaskCommand = "setup" | "run" | "test";
 
 /**
+ * A change to a task: each field is left alone when `None`; `Some(None)` clears a day or a time.
+ */
+export type TaskEdit = { title?: string, note?: string, due?: string | null, remindAt?: string | null, };
+
+/**
  * What a task's worktree was given: its configuration as read when the worktree was made, the
  * ports it holds and the files copied for its processes.
  */
@@ -2009,6 +2059,23 @@ files: string | null, setup: SetupState, };
  * the variables its processes get.
  */
 export type TaskEnvironmentView = { taskId: string, environment: TaskEnvironment, approved: boolean, variables: Array<PortVariable>, };
+
+/**
+ * A list of tasks: a project's, or the person's own.
+ */
+export type TaskList = { 
+/**
+ * In the order they were added.
+ */
+tasks: Array<ProjectTask>, 
+/**
+ * The next step: an open task the person chose.
+ */
+next: string | null, 
+/**
+ * A next step Cortex suggested, waiting for the person.
+ */
+suggestedNext: string | null, state: ProjectState, };
 
 /**
  * The code task an artifact was made in, as the gallery and the task's deliverables show it.
@@ -2045,6 +2112,15 @@ export type TaskPr = { forge: Forge, number: number, url: string, title: string,
 head: string | null, checkedAt: string, };
 
 /**
+ * A task with the list it is in.
+ */
+export type TaskRef = { 
+/**
+ * Empty for the person's own list.
+ */
+projectId: string, task: ProjectTask, };
+
+/**
  * One run of a task, as it ended.
  */
 export type TaskRun = { 
@@ -2075,6 +2151,11 @@ shellImage: string,
 shellPrograms: ShellPrograms, };
 
 /**
+ * Where a task came from: a chat and, when known, the message.
+ */
+export type TaskSource = { chat: string, title: string, message: number | null, };
+
+/**
  * Where a task is in its life. What it is doing (running, waiting, to review, its pull request)
  * is its status ([`super::TaskActivity`]).
  */
@@ -2084,6 +2165,19 @@ export type TaskState = "active" | "archived" | "orphan";
  * How a task's latest run went, as saved in `tasks.json` and shown on the Tasks page.
  */
 export type TaskStatus = "running" | "ok" | "failed" | "skipped" | "timed_out" | "unknown";
+
+/**
+ * Today across every list: what the "Hoje" screen and the Projects page read.
+ */
+export type TasksOverview = { lists: Array<ListSummary>, 
+/**
+ * Open tasks due today or earlier, soonest first.
+ */
+due: Array<TaskRef>, 
+/**
+ * Open tasks whose reminder is today, earliest first.
+ */
+reminders: Array<TaskRef>, };
 
 /**
  * The last startup test.
