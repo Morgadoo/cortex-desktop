@@ -101,7 +101,9 @@ sign-in and settings overlay) was removed; data it left on disk is kept under it
 
 ## Where data lives
 
-In the app's config folder (see the README for each platform). Files under `chat/` are sealed
+In the app's config folder (see the README for each platform). Each format's version, the
+manifest `data-format.json` that records them, and what start does with a folder from before v1
+or from a newer version are in [data-formats.md](data-formats.md). Files under `chat/` are sealed
 when the user turns on encryption at rest (`storage/at_rest.rs`; `chat/artifact-store` always
 is), except the folders other
 programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
@@ -137,8 +139,8 @@ name of its own (`agents/<id>`, `memories/all`) is an **item**: an internal arti
 `source/items/<name>.json`, found through `items.json` at the store's root (`{"formatVersion": 1,
 "items": {name: id}}`, derived and rebuilt from the manifests when lost). A workflow's production
 version is the version whose `channel` is `production`. `chat/versions/` is no longer written or
-read. The format versions V1.2 `data-migrations` reads: `schemaVersion` in each `artifact.json`
-and `formatVersion` in `items.json`.
+read. Their versions, `schemaVersion` in each `artifact.json` and `formatVersion` in
+`items.json`, are the `artifactStore` format's ([data-formats.md](data-formats.md)).
 
 `chat/page-reads/<year-month>.jsonl` (`storage/page_reads.rs`) is a promise to later versions:
 one web page read per line, by the reader, the `browser` connector's `fetch` and `navigate`,

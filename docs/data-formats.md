@@ -1,0 +1,110 @@
+# Data formats
+
+What Cortex keeps on disk, and the version of each format. From versão pessoal 1 (v1), a stored
+format changes only with a migration step (CONTRIBUTING rule 9). The mechanism is
+`cortex_store::data_folder` (V1.2 `data-migrations`; design in
+`openspec/changes/data-migrations/design.md`).
+
+## The manifest: `data-format.json`
+
+At the root of the data folder (see the README for each platform's path), plain JSON, never
+sealed:
+
+```json
+{
+  "formatVersion": 1,
+  "writtenBy": "1.0.0",
+  "formats": { "settings": 1, "connections": 1, "conversations": 2, "library": 1, "automation": 1,
+               "toolkit": 1, "models": 1, "integrations": 1, "activity": 1, "artifactStore": 1,
+               "machines": 1, "encryption": 1 }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `formatVersion` | The manifest's own layout. Above 1: written by a newer app, refused |
+| `writtenBy` | The app version that made the folder or last migrated it |
+| `formats` | One version per format (below). A format missing is recorded at its current version with no step; an unknown key is refused |
+
+It is also the **v1 marker**: v1 writes it on its first start in an empty folder, and no build
+before v1 did. A folder with files and no manifest was made before v1.
+
+## At start
+
+Before anything else reads the folder (`src-tauri/src/data_folder.rs`, called first in
+`app::before_any_window`):
+
+1. **Empty folder** (no files, or only `.DS_Store`, `Thumbs.db`, `desktop.ini`): the manifest is
+   written with every format at its current version.
+2. **No manifest, files present** (before v1, such as the beta `v0.6.0-beta.3`): a release build
+   renames the folder to `<folder>-antes-da-v1-<YYYY-MM-DD>` beside it (`-2`, `-3`… when taken),
+   starts with an empty folder, and leaves `data-notice.json` for the window: one dialog with
+   **Open the old folder** and **Continue**. Nothing is deleted. A debug build never moves it; it
+   logs what a release would do. `CORTEX_PRE_V1=move` sets it aside, `CORTEX_PRE_V1=adopt` writes
+   the manifest and keeps the data as v1.
+3. **A version above this app's**, an unknown format, or a manifest that cannot be read: one
+   dialog ("Cortex can't open your data"), then quit. Nothing writes to the folder.
+4. The at-rest key is unlocked.
+5. **A version below the current one:** the migration steps run in order (D2). Before the first,
+   what they touch and the manifest are copied to `data-backups/<YYYY-MM-DD-HHMMSS>/` with
+   `backup.json`; the two newest backups are kept. If a step fails, everything is put back from
+   the backup and a dialog says so; the app does not start on the data.
+
+## Adding a migration step
+
+When a change alters a stored format after v1:
+
+1. Raise the format's version in `Format::current` (and the file's own version, if it has one).
+2. Add a `Migration { format, from, touches, run }` to `data_folder::migrate::steps`, where
+   `touches` lists every path the step may change, relative to the data folder.
+3. Test it on a folder at the old version: the result, and that a failure puts it back.
+
+A step may read and write sealed files: it runs with the key in hand. It must not need the
+network, a window or a model.
+
+## Formats
+
+The data folder (`~/.config/io.github.morgadoo.cortex-desktop` on Linux,
+`~/Library/Application Support/…` on macOS, `%APPDATA%\…` on Windows). "Own version" is a
+version inside the files themselves, which must equal the manifest's.
+
+| Format | Files | Owner | Version | Own version |
+|---|---|---|---|---|
+| `settings` | `settings.json`, `accounts/<id>/settings.json`, `diagnostics.json`, `reset-pending`, `chat/dictation.json`, `chat/browser.json` | `settings.rs`, `reporting.rs`, `reset.rs`, `dictation.rs`, `inapp_browser.rs` | 1 | — |
+| `connections` | `accounts/<id>/mcp_servers.json`, `connector_state.json`, `mcp_tools/`, `proton_mail.json` | `tools/` | 1 | — |
+| `conversations` | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `project-folders.json`, `instructions.json`, `sync.json` | `cortex-store::store`, `storage/` | 2 | each conversation's `schema` (2; older ones are upgraded when read) |
+| `library` | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 1 | — |
+| `automation` | `chat/agents.json`, `agents/`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json`, `code-tasks.json`, `agent-routing.json`, `repos/`, `skills/` (root) | `automation/`, `toolkit/code/` | 1 | — |
+| `toolkit` | `chat/sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json`, `agent-envs/`, `hooks.json`, `tool-outputs/`, `vault.json`, `audio.json` | `toolkit/`, `turn/`, `storage/vault.rs`, `multimedia/` | 1 | — |
+| `models` | `chat/providers.json`, `privacy.json`, `acp-agents.json`, `decisor-log.json`; `models/device.json`, `models/decisor-vectors.json` | `models/` | 1 | `decisor-log.json`: `v` (1) |
+| `integrations` | `chat/slack.json`, `discord.json`, `telegram.json`, `api-server.json`, `shares/` | `integrations/` | 1 | — |
+| `activity` | `chat/audit/`, `page-reads/`, `recent-files.json`, `traces.db` | `storage/`, `cortex-traces` | 1 | page reads: `v` per line (1); `traces.db`: SQLite `user_version` (1) |
+| `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1) |
+| `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
+| `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | — |
+
+Also in the data folder, and not formats of their own:
+
+| Path | What | Why it has no version |
+|---|---|---|
+| `data-format.json` | the manifest | it is the versions |
+| `data-notice.json` | the notice the window shows once | read once and deleted |
+| `data-backups/` | copies made before a migration | copies of other formats, with their versions in `backup.json` |
+| `cache/` (trial copies of the data), `chat/previews/`, `chat/favicons/`, `chat/quarantine/` | caches | rebuilt when lost or unreadable |
+| `chat/canvases/`, `chat/versions/` | written before R2.11 and R8.9; no longer read | left on disk by earlier builds |
+
+### Outside the data folder
+
+| Where | What | Version |
+|---|---|---|
+| The OS keychain, service `io.github.morgadoo.cortex-desktop` (on Windows, DPAPI files under `%LOCALAPPDATA%\…\secrets`) | provider keys, connector credentials, the at-rest key | Not files Cortex lays out: one secret per name. The names are the format (rule 9). The old folder set aside before v1 stays readable, because the same at-rest key is kept |
+| The local data folder (`~/.local/share/…`, `%LOCALAPPDATA%\…`, `~/Library/Application Support/…`) | local models, code tasks' worktrees, logs | Downloads, git checkouts and logs: not moved with the data folder and not migrated |
+| The window's local storage (in the local data folder) | per-device conveniences: theme, language, "welcome done", panel widths (`core/prefs.ts`, keys `cortex.*`) | None: each value is checked when read and falls back to its default (`choice`, `flag`) |
+
+## The artifact envelope v1
+
+`docs/schemas/artifact-envelope-v1.schema.json`, reviewed before v1 (design D6 of
+`data-migrations`): no field renamed or dropped. Every struct refuses unknown fields, so **any
+new field in `artifact.json` is `schemaVersion` 2**, with a migration step for the
+`artifactStore` format. The one known inconsistency, a version's `created` beside the
+artifact's `createdAt`, is left for that v2.
