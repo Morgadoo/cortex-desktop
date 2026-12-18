@@ -27,6 +27,7 @@ src-tauri/src/chat/integrations/share.rs | connects nowhere: a UDP "connect" tha
 src-tauri/src/chat/integrations/slack.rs
 src-tauri/src/chat/integrations/telegram.rs
 src-tauri/src/chat/models/decisor/local.rs
+src-tauri/src/chat/models/decisor/vectors.rs | reaches only this computer: it refuses any embedding server that `decisor::local::on_this_computer` rejects
 src-tauri/src/chat/models/local_models/device/probe.rs
 src-tauri/src/chat/models/local_models/downloads.rs
 src-tauri/src/chat/models/local_models/runtime.rs
