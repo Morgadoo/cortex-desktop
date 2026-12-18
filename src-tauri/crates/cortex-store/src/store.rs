@@ -351,13 +351,17 @@ pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Resu
     write_json(&path, conversation)
 }
 
-/// Deletes the temporary conversations a previous session left behind.
-pub fn purge_temporary(config_dir: &Path) {
+/// Deletes the temporary conversations a previous session left behind, except those in `keep`:
+/// the conversations of runs still going in another process (a `cortex-desktop -p` started
+/// before the app opened), which would otherwise lose their conversation mid-run.
+pub fn purge_temporary(config_dir: &Path, keep: &std::collections::HashSet<String>) {
     let Ok(entries) = std::fs::read_dir(conversations_dir(config_dir)) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
-        if read_json::<Conversation>(&entry.path()).is_some_and(|c| c.temporary) {
+        if read_json::<Conversation>(&entry.path())
+            .is_some_and(|c| c.temporary && !keep.contains(&c.id))
+        {
             let _ = std::fs::remove_file(entry.path());
         }
     }
