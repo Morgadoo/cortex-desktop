@@ -21,6 +21,7 @@ import { ChatView } from '../chat/chat-view';
 import { turnEnded } from '../chat/turn-end';
 import { clear, h } from '../ui/h';
 import { toast } from '../ui/overlay';
+import { installGlassLight } from '../ui/glass-light';
 import { startUiLanguage } from '../core/i18n';
 import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
@@ -351,6 +352,8 @@ async function start() {
   watchMachineControl();
   // Esc stops the open chat's reply when nothing else answers it (U2-12).
   watchEscToStop();
+  // The glass material's light near the pointer, and the pause of its glow (ui/glass-light.ts).
+  installGlassLight();
   void listen<ApprovalRequest>('tool:approval_request', (request) => {
     state.approvals.push(request);
     changed();

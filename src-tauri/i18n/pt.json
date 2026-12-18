@@ -84,6 +84,7 @@
  "(prefers-color-scheme: dark)": "(prefers-color-scheme: dark)",
  "(prefers-color-scheme: light)": "(prefers-color-scheme: light)",
  "(prefers-reduced-motion: reduce)": "(prefers-reduced-motion: reduce)",
+ "(prefers-reduced-transparency: reduce)": "(prefers-reduced-transparency: reduce)",
  "+{0} more": "+{0} mais",
  ", count: {0}": ", contagem: {0}",
  "--header \"Authorization: Bearer {4}…\"": "--header \"Authorization: Bearer {4}…\"",

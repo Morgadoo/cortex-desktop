@@ -40,6 +40,7 @@
  "(prefers-color-scheme: dark)",
  "(prefers-color-scheme: light)",
  "(prefers-reduced-motion: reduce)",
+ "(prefers-reduced-transparency: reduce)",
  "(The user dismissed the question; continue with your best judgement.)",
  "(The user skipped this question. Choose what fits best yourself, say what you chose, and go on without asking it again.)",
  "{0} · {1} · since {2}",

@@ -231,6 +231,21 @@ html[data-material="glass"] {
   --glass-blur: blur(22px) saturate(1.7);
   --glass-bar-glint: rgba(255, 255, 255, 0.03);
   --glass-button-glint: rgba(255, 255, 255, 0.35);
+  /* Light in the glass (openspec glass-light, glass.css): a still field of the accent and a violet
+     behind the main column; the rim lit near the pointer; the light of a hovered row; the ring and
+     bloom round the composer while the AI works. Held so --text-muted stays AA on the worst stack
+     (theme/tokens.test.ts). */
+  --glass-ambient-1: color-mix(in srgb, var(--accent) 5%, transparent);
+  --glass-ambient-2: rgba(139, 109, 255, 0.045);
+  --glass-rim-hot: rgba(255, 255, 255, 0.5);
+  --glass-rim-tint: color-mix(in srgb, var(--accent-strong) 35%, transparent);
+  --glass-hover-light: rgba(255, 255, 255, 0.03);
+  --glass-glow-1: var(--accent);
+  --glass-glow-2: #5b9cff;
+  --glass-glow-3: #a78bfa;
+  --glass-bloom: color-mix(in srgb, var(--accent) 17%, transparent);
+  --glass-bloom-wide: rgba(91, 156, 255, 0.05);
+  --glass-ring-alpha: 0.7;
 }
 html[data-material="glass"][data-theme="light"] {
   --glass-tint: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
@@ -239,6 +254,18 @@ html[data-material="glass"][data-theme="light"] {
   --glass-rim-top: rgba(255, 255, 255, 0.95);
   --glass-shadow: 0 8px 28px rgba(40, 30, 80, 0.10);
   --glass-blur: blur(22px) saturate(1.6);
+  /* On a pale page the light is the accent's, a shade weaker, and the rim is tinted, not white. */
+  --glass-ambient-1: color-mix(in srgb, var(--accent) 5%, transparent);
+  --glass-ambient-2: rgba(124, 58, 237, 0.03);
+  --glass-rim-hot: color-mix(in srgb, var(--accent) 32%, transparent);
+  --glass-rim-tint: rgba(37, 99, 235, 0.18);
+  --glass-hover-light: color-mix(in srgb, var(--accent) 4%, transparent);
+  --glass-glow-1: #14b8a6;
+  --glass-glow-2: #3b82f6;
+  --glass-glow-3: #8b5cf6;
+  --glass-bloom: color-mix(in srgb, var(--accent) 11%, transparent);
+  --glass-bloom-wide: rgba(59, 130, 246, 0.035);
+  --glass-ring-alpha: 0.6;
 }
 
 /* Where the engine draws no backdrop blur (html[data-blur="off"], appearance.ts): every surface

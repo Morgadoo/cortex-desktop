@@ -190,3 +190,66 @@ test('the default palette is the tokens.css theme', () => {
     assert.equal(THEMES[theme].get('--accent'), graphite.accent[theme]);
   }
 });
+
+// ------------------------------------------------------------------ light in the glass (openspec glass-light)
+
+const GLASS_LIGHT = {
+  dark: block('html[data-material="glass"]'),
+  light: block('html[data-material="glass"][data-theme="light"]'),
+};
+const GLASS_CSS = readFileSync(join(cwd(), 'webview', 'static', 'styles', 'glass.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** A light token: a colour, or `color-mix(in srgb, var(--x) N%, transparent)` of a theme colour. */
+function lightColor(theme: 'dark' | 'light', name: string): Rgba {
+  const value = GLASS_LIGHT[theme].get(name);
+  assert.ok(value, `glass token ${name} is missing (${theme})`);
+  const mix = value.match(/^color-mix\(in srgb,\s*var\((--[\w-]+)\)\s+([\d.]+)%,\s*transparent\)$/);
+  if (mix) {
+    const [r, g, b] = color(THEMES[theme], mix[1]!);
+    return [r, g, b, Number(mix[2]) / 100];
+  }
+  const c = parseColor(value.startsWith('var(') ? (THEMES[theme].get(value.slice(4, -1)) ?? '') : value);
+  assert.ok(c, `glass token ${name} is not a colour: ${value}`);
+  return c;
+}
+
+/** erfc, to 1e-7 (Abramowitz and Stegun 7.1.26): how a blurred shadow falls off. */
+function erfc(x: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-x * x);
+  return x >= 0 ? y : 2 - y;
+}
+
+/** How much of a `0 0 <blur> <spread>` shadow is left `d` px outside the box (blur = 2σ). */
+const shadowAt = (blur: number, spread: number, d: number) => 0.5 * erfc((d - spread) / ((blur / 2) * Math.SQRT2));
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme} glass: text stays AA on the worst stack of light`, () => {
+    const t = THEMES[theme];
+    const opaque = (name: string) => over(color(t, name), parseColor('#808080')!);
+    const lay = (top: Rgba, base: Rgba) => over(top, base);
+    // Both fields of ambient light at their peak, together (they never meet; counted as if they did).
+    const page = lay(lightColor(theme, '--glass-ambient-2'), lay(lightColor(theme, '--glass-ambient-1'), opaque('--bg')));
+    // The composer's glass over that page: its placeholder.
+    const tint = GLASS_LIGHT[theme].get('--glass-tint-input')!.match(/var\((--[\w-]+)\)\s+([\d.]+)%/)!;
+    const [ir, ig, ib] = color(t, tint[1]!);
+    const composer = lay([ir, ig, ib, Number(tint[2]) / 100], page);
+    // The bloom round the composer, where the line under it starts (8 px below: its padding).
+    const shadows = [...GLASS_CSS.matchAll(/0 0 (\d+)px (\d+)px var\((--glass-bloom[\w-]*)\)/g)];
+    assert.equal(shadows.length, 2, 'the bloom is not two shadows any more: update this test');
+    let bloomed = page;
+    for (const [, blur, spread, token] of shadows) {
+      const [r, g, b, a] = lightColor(theme, token!);
+      bloomed = lay([r, g, b, a * shadowAt(Number(blur), Number(spread), 8)], bloomed);
+    }
+    // A hovered row in a menu or the sidebar: the hover fill, then the hover light at its peak.
+    const pairs: [string, Rgba, Rgba][] = [];
+    for (const fg of ['--text', '--text-secondary', '--text-muted']) {
+      pairs.push([`${fg} on the ambient light`, color(t, fg), page]);
+      pairs.push([`${fg} in the composer`, color(t, fg), composer]);
+      pairs.push([`${fg} under the bloom`, color(t, fg), bloomed]);
+      for (const under of ['--bg-elevated', '--bg-sidebar']) pairs.push([`${fg} on a lit row over ${under}`, color(t, fg), lay(lightColor(theme, '--glass-hover-light'), lay(color(t, '--bg-hover'), opaque(under)))]);
+    }
+    assert.deepEqual(failures(pairs, AA_TEXT), []);
+  });
+}
