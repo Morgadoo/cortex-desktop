@@ -4236,5 +4236,7 @@
  "In the task’s sandbox": "في المساحة المعزولة للمهمة",
  "On this computer, asking each time": "على هذا الحاسوب، مع السؤال في كل مرة",
  "Run commands": "تشغيل الأوامر",
- "Start background commands": "تشغيل الأوامر في الخلفية"
+ "Start background commands": "تشغيل الأوامر في الخلفية",
+ "Exit code {0}": "رمز الخروج {0}",
+ "Was stopped": "أُوقِف"
 }
