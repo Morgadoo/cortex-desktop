@@ -26,6 +26,7 @@ const GLYPHS = {
   archive: 'archive',
   arrowDown: 'arrow-down',
   back: 'caret-left',
+  bell: 'bell',
   bolt: 'lightning',
   book: 'book-open',
   bookmark: 'bookmark-simple',
@@ -132,6 +133,7 @@ const DERIVED = {
 
 /** Icons that also come in Phosphor's fill weight, for the selected place or a pressed button. */
 const FILLED = [
+  'bell',
   'bolt',
   'bookmark',
   'chat',
