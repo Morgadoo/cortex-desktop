@@ -38,6 +38,7 @@ export const KERNEL_REASONS = [
   'it sends something to other people or services',
   'it spends money',
   "it touches the app's own data (its evaluations, permissions and audit log)",
+  "it runs on this computer, outside the task's sandbox",
   'it does not say what it does',
   'this goes beyond what you asked',
 ] as const;

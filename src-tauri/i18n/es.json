@@ -4215,5 +4215,6 @@
  "{0} open tasks": "{0, plural, one {# tarea pendiente} many {# tareas pendientes} other {# tareas pendientes}}",
  "Versions": "Versiones",
  "Saved {0}": "Guardada el {0}",
- "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Se ejecuta la versión guardada el {0}. Los cambios guardados siguen en borrador hasta que los marques."
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Se ejecuta la versión guardada el {0}. Los cambios guardados siguen en borrador hasta que los marques.",
+ "it runs on this computer, outside the task's sandbox": "se ejecuta en este ordenador, fuera del espacio aislado de la tarea"
 }

@@ -4215,5 +4215,6 @@
  "{0} open tasks": "{0, plural, one {# tâche à faire} many {# de tâches à faire} other {# tâches à faire}}",
  "Versions": "Versions",
  "Saved {0}": "Enregistrée le {0}",
- "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Exécute la version enregistrée le {0}. Les modifications enregistrées restent un brouillon jusqu'à ce que vous les marquiez."
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Exécute la version enregistrée le {0}. Les modifications enregistrées restent un brouillon jusqu'à ce que vous les marquiez.",
+ "it runs on this computer, outside the task's sandbox": "il s’exécute sur cet ordinateur, hors du bac à sable de la tâche"
 }

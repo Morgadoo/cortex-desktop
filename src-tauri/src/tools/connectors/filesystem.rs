@@ -348,6 +348,19 @@ impl FilesystemConnector {
         Self::with_protected(allowed_roots, Vec::new(), Vec::new(), write_enabled)
     }
 
+    /// As [`Self::from_settings`] lays it out with nothing open to every chat: the app's data in
+    /// `data` is refused, except its `worktrees` folder, where code tasks work.
+    #[cfg(test)]
+    pub(crate) fn in_app_data(data: &std::path::Path) -> Self {
+        let protected = data.canonicalize().unwrap_or_else(|_| data.to_path_buf());
+        Self::with_protected(
+            Vec::new(),
+            vec![protected],
+            vec![data.join("worktrees")],
+            false,
+        )
+    }
+
     fn with_protected(
         allowed_roots: Vec<PathBuf>,
         protected: Vec<PathBuf>,

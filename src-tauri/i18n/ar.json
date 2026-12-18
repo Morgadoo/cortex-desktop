@@ -4215,5 +4215,6 @@
  "{0} open tasks": "{0, plural, zero {لا مهام مفتوحة} one {مهمة مفتوحة واحدة} two {مهمتان مفتوحتان} few {# مهام مفتوحة} many {# مهمة مفتوحة} other {# مهمة مفتوحة}}",
  "Versions": "الإصدارات",
  "Saved {0}": "حُفظت في {0}",
- "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "يشغّل النسخة المحفوظة في {0}. تبقى التعديلات المحفوظة مسودةً حتى تعلّمها."
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "يشغّل النسخة المحفوظة في {0}. تبقى التعديلات المحفوظة مسودةً حتى تعلّمها.",
+ "it runs on this computer, outside the task's sandbox": "يعمل على هذا الحاسوب، خارج المساحة المعزولة للمهمة"
 }
