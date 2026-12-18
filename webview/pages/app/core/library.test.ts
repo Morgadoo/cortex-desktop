@@ -193,8 +193,10 @@ test('knowledge is reached only through the Library', () => {
     ['chat/composer/plus-menu.ts', "openLibrary('skills')"],
     ['chat/transcript.ts', "openLibrary('memories')"],
     ['chat/searchmode.ts', "openLibrary('pages')"],
-    ['shell/search.ts', "openLibrary('workflows')"],
-    ['shell/search.ts', "openLibrary('artifacts')"],
+    // Ctrl+K: its items name the tab, and `palette-run.ts` opens it through openLibrary.
+    ['shell/palette-items.ts', "{ kind: 'library', tab: 'workflows' }"],
+    ['shell/palette-items.ts', "{ kind: 'library', tab: 'artifacts' }"],
+    ['shell/palette-run.ts', 'fx.openLibrary(action.tab)'],
   ];
   for (const [file, call] of wayIn) assert.ok(readFileSync(join(APP, file), 'utf8').includes(call), `${file} does not call ${call}`);
 });
