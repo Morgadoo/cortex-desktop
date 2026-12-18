@@ -2,6 +2,77 @@
 
 use super::*;
 
+/// The most lines one read returns; a longer file is read in windows.
+const MAX_READ_LINES: usize = 2_000;
+
+/// The lines a read asked for, 1-based and inclusive as the model writes them. `start`, `offset`
+/// and `line` are taken for `start_line`, and `end` for `end_line`: weaker models write the
+/// names other tools use, and a number they meant as a line must never be read as a byte.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LineWindow {
+    start: usize,
+    end: Option<usize>,
+    limit: Option<usize>,
+}
+
+impl LineWindow {
+    const FIRST: Self = Self {
+        start: 1,
+        end: None,
+        limit: None,
+    };
+
+    fn from_input(input: &Value) -> Result<Option<Self>, ToolError> {
+        let number = |names: &[&str]| {
+            names
+                .iter()
+                .find_map(|n| input.get(*n).and_then(Value::as_u64))
+                .map(|n| n as usize)
+        };
+        let start = number(&["start_line", "start", "offset", "line"]);
+        let end = number(&["end_line", "end"]);
+        let limit = number(&["limit", "max_lines"]);
+        if start.is_none() && end.is_none() && limit.is_none() {
+            return Ok(None);
+        }
+        let start = start.unwrap_or(1).max(1);
+        if end.is_some_and(|end| end < start) {
+            return Err(ToolError::InvalidInput(
+                "end_line must be at least start_line".into(),
+            ));
+        }
+        Ok(Some(Self { start, end, limit }))
+    }
+
+    /// The 0-based lines to return, `to` excluded, within the file and the per-read cap.
+    fn range(self, total: usize) -> (usize, usize) {
+        let from = (self.start - 1).min(total);
+        let wanted = match (self.end, self.limit) {
+            (Some(end), _) => end + 1 - self.start,
+            (None, Some(limit)) => limit.max(1),
+            (None, None) => MAX_READ_LINES,
+        };
+        (from, (from + wanted.min(MAX_READ_LINES)).min(total))
+    }
+}
+
+/// Folders a search walks past unless it starts inside one: dependencies, virtual environments
+/// and build output, which a code task's worktree now gets from its main checkout
+/// (`dogfood-fixes-1`) and which would bury the project's own files and take minutes to read.
+const SKIPPED_FOLDERS: &[&str] = &[".git", "node_modules", ".venv", "venv", "__pycache__"];
+
+/// Whether `entry` is a folder [`SKIPPED_FOLDERS`] names, or one marked as a cache (Cargo's
+/// `target` has a `CACHEDIR.TAG`), below the search's root.
+fn is_build_folder(entry: &walkdir::DirEntry) -> bool {
+    entry.depth() > 0
+        && entry.file_type().is_dir()
+        && (entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| SKIPPED_FOLDERS.contains(&name))
+            || entry.path().join("CACHEDIR.TAG").is_file())
+}
+
 impl FilesystemCore {
     pub(super) async fn fs_search(&self, input: Value, reach: &Reach) -> Result<Value, ToolError> {
         let query = input
@@ -9,7 +80,12 @@ impl FilesystemCore {
             .and_then(Value::as_str)
             .ok_or_else(|| ToolError::InvalidInput("query is required".into()))?;
 
-        let mode = input.get("mode").and_then(Value::as_str).unwrap_or("name");
+        // Content by default: a model looking for `this.runs` means the text, and a name search
+        // that finds nothing read as "it is not there" (change `dogfood-fixes-1`).
+        let mode = input
+            .get("mode")
+            .and_then(Value::as_str)
+            .unwrap_or("content");
 
         let max_results = input
             .get("max_results")
@@ -20,107 +96,147 @@ impl FilesystemCore {
 
         let root = input.get("root").and_then(Value::as_str);
         let search_roots = self.search_roots(root, reach)?;
+
+        let search = |mode: &str| match mode {
+            "name" => self.search_names(query, &search_roots, reach, max_results),
+            "content" => Ok(self.search_contents(query, &search_roots, reach, max_results)),
+            other => Err(ToolError::InvalidInput(format!(
+                "unsupported search mode: {other}; use content or name"
+            ))),
+        };
+        let results = search(mode)?;
+        let mut answer = json!({ "results": results, "count": results.len(), "mode": mode });
+        // Never a silent zero: say what the other kind of search finds.
+        if results.is_empty() {
+            let other = if mode == "name" { "content" } else { "name" };
+            let found = search(other).map(|r| r.len()).unwrap_or(0);
+            answer["note"] = json!(match (mode, found) {
+                (_, 0) => format!("Nothing matches `{query}`, in file names or in file contents."),
+                ("name", n) => format!(
+                    "No file name matches, but {n}{} lines contain the text: search again with \
+                     mode: content.",
+                    if n >= max_results { "+" } else { "" }
+                ),
+                (_, n) => format!(
+                    "No file contains the text, but {n}{} file names match: search again with \
+                     mode: name.",
+                    if n >= max_results { "+" } else { "" }
+                ),
+            });
+        }
+        Ok(answer)
+    }
+
+    /// Files and folders under `roots` whose name matches `query` (a glob, or a part of the name).
+    fn search_names(
+        &self,
+        query: &str,
+        search_roots: &[PathBuf],
+        reach: &Reach,
+        max_results: usize,
+    ) -> Result<Vec<Value>, ToolError> {
         let protected = self.protected_paths();
-
         let mut results = Vec::new();
+        let pattern = if query.contains('*') || query.contains('?') {
+            query.to_string()
+        } else {
+            format!("*{query}*")
+        };
+        let glob = Pattern::new(&pattern)
+            .map_err(|e| ToolError::InvalidInput(format!("invalid glob pattern: {e}")))?;
 
-        match mode {
-            "name" => {
-                let pattern = if query.contains('*') || query.contains('?') {
-                    query.to_string()
-                } else {
-                    format!("*{query}*")
-                };
-                let glob = Pattern::new(&pattern)
-                    .map_err(|e| ToolError::InvalidInput(format!("invalid glob pattern: {e}")))?;
+        'outer: for root in search_roots {
+            for entry in WalkDir::new(&root)
+                .into_iter()
+                .filter_entry(|e| {
+                    // Nor a file the session is kept from, nor a link or hard link to one.
+                    !FilesystemCore::is_protected(&protected, e.path())
+                        && !is_build_folder(e)
+                        && (e.file_type().is_dir() || !reach.hidden.covers(e.path()))
+                })
+                .filter_map(|e| e.ok())
+            {
+                if results.len() >= max_results {
+                    break 'outer;
+                }
+                let path = entry.path();
+                let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if glob.matches(file_name) {
+                    results.push(json!({
+                        "path": path.display().to_string(),
+                        "name": file_name,
+                    }));
+                }
+            }
+        }
+        Ok(results)
+    }
 
-                'outer: for root in search_roots {
-                    for entry in WalkDir::new(&root)
-                        .into_iter()
-                        .filter_entry(|e| {
-                            // Nor a file the session is kept from, nor a link or hard link to one.
-                            !FilesystemCore::is_protected(&protected, e.path())
-                                && (e.file_type().is_dir() || !reach.hidden.covers(e.path()))
-                        })
-                        .filter_map(|e| e.ok())
-                    {
+    /// Lines under `roots` that contain `query`, ignoring case.
+    fn search_contents(
+        &self,
+        query: &str,
+        search_roots: &[PathBuf],
+        reach: &Reach,
+        max_results: usize,
+    ) -> Vec<Value> {
+        let protected = self.protected_paths();
+        let mut results = Vec::new();
+        let needle = lowercase(query);
+        'outer: for root in search_roots {
+            for entry in WalkDir::new(&root)
+                .into_iter()
+                .filter_entry(|e| {
+                    // Nor a file the session is kept from, nor a link or hard link to one.
+                    !FilesystemCore::is_protected(&protected, e.path())
+                        && !is_build_folder(e)
+                        && (e.file_type().is_dir() || !reach.hidden.covers(e.path()))
+                })
+                .filter_map(|e| e.ok())
+            {
+                if results.len() >= max_results {
+                    break 'outer;
+                }
+                // A symlink can point outside the root, and its contents would leak
+                // through the snippet without the root check fs_read applies.
+                if entry.path_is_symlink() {
+                    continue;
+                }
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                if let Ok(meta) = path.metadata() {
+                    if meta.len() > self.max_file_size_bytes {
+                        continue;
+                    }
+                }
+                if let Ok(file) = std::fs::File::open(path) {
+                    let mut reader = BufReader::new(file);
+                    let mut header = vec![0u8; 512];
+                    let n = reader.read(&mut header).unwrap_or(0);
+                    if is_binary(&header[..n]) {
+                        continue;
+                    }
+                    reader.seek(SeekFrom::Start(0)).ok();
+                    for (line_no, line) in reader.lines().enumerate() {
                         if results.len() >= max_results {
                             break 'outer;
                         }
-                        let path = entry.path();
-                        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                        if glob.matches(file_name) {
+                        // Not UTF-8 (Latin-1 and the like): skip the file, not the search.
+                        let Ok(line) = line else { break };
+                        if let Some(start) = find_ignoring_case(&line, &needle) {
                             results.push(json!({
                                 "path": path.display().to_string(),
-                                "name": file_name,
+                                "line": line_no + 1,
+                                "snippet": snippet_around(&line, start),
                             }));
                         }
                     }
                 }
             }
-            "content" => {
-                let needle = lowercase(query);
-                'outer: for root in search_roots {
-                    for entry in WalkDir::new(&root)
-                        .into_iter()
-                        .filter_entry(|e| {
-                            // Nor a file the session is kept from, nor a link or hard link to one.
-                            !FilesystemCore::is_protected(&protected, e.path())
-                                && (e.file_type().is_dir() || !reach.hidden.covers(e.path()))
-                        })
-                        .filter_map(|e| e.ok())
-                    {
-                        if results.len() >= max_results {
-                            break 'outer;
-                        }
-                        // A symlink can point outside the root, and its contents would leak
-                        // through the snippet without the root check fs_read applies.
-                        if entry.path_is_symlink() {
-                            continue;
-                        }
-                        let path = entry.path();
-                        if !path.is_file() {
-                            continue;
-                        }
-                        if let Ok(meta) = path.metadata() {
-                            if meta.len() > self.max_file_size_bytes {
-                                continue;
-                            }
-                        }
-                        if let Ok(file) = std::fs::File::open(path) {
-                            let mut reader = BufReader::new(file);
-                            let mut header = vec![0u8; 512];
-                            let n = reader.read(&mut header).unwrap_or(0);
-                            if is_binary(&header[..n]) {
-                                continue;
-                            }
-                            reader.seek(SeekFrom::Start(0)).ok();
-                            for (line_no, line) in reader.lines().enumerate() {
-                                if results.len() >= max_results {
-                                    break 'outer;
-                                }
-                                // Not UTF-8 (Latin-1 and the like): skip the file, not the search.
-                                let Ok(line) = line else { break };
-                                if let Some(start) = find_ignoring_case(&line, &needle) {
-                                    results.push(json!({
-                                        "path": path.display().to_string(),
-                                        "line": line_no + 1,
-                                        "snippet": snippet_around(&line, start),
-                                    }));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            other => {
-                return Err(ToolError::InvalidInput(format!(
-                    "unsupported search mode: {other}"
-                )));
-            }
         }
-
-        Ok(json!({ "results": results, "count": results.len() }))
+        results
     }
 
     pub(super) async fn fs_read(&self, input: Value, reach: &Reach) -> Result<Value, ToolError> {
@@ -143,16 +259,7 @@ impl FilesystemCore {
             .metadata()
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
 
-        let start = input.get("start").and_then(Value::as_u64).unwrap_or(0);
-        let end = input
-            .get("end")
-            .and_then(Value::as_u64)
-            .unwrap_or(meta.len());
-
-        if end < start {
-            return Err(ToolError::InvalidInput("end must be >= start".into()));
-        }
-
+        let window = LineWindow::from_input(&input)?;
         let mut file =
             std::fs::File::open(&path).map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
         let mut header = [0; 16];
@@ -165,9 +272,9 @@ impl FilesystemCore {
             return Err(ToolError::InvalidInput("format must be raw or file".into()));
         }
         if format == "file" {
-            if start != 0 || end != meta.len() {
+            if window.is_some() {
                 return Err(ToolError::InvalidInput(
-                    "File processing requires a whole file; omit start and end.".into(),
+                    "File processing reads a whole file; omit the line numbers.".into(),
                 ));
             }
             if meta.len() > self.max_file_size_bytes {
@@ -204,37 +311,57 @@ impl FilesystemCore {
                 "data": STANDARD.encode(&bytes),
             }));
         }
-        file.seek(SeekFrom::Start(start))
+        file.rewind()
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-
-        let to_read = (end - start).min(self.max_file_size_bytes) as usize;
         let mut buffer = Vec::new();
-        let read = file
-            .take(to_read as u64)
+        file.take(self.max_file_size_bytes)
             .read_to_end(&mut buffer)
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
 
         let binary = is_binary(&buffer);
-        let content = if binary {
-            json!({
-                "encoding": "base64",
-                "content": STANDARD.encode(&buffer),
-            })
-        } else {
-            json!({
-                "encoding": "utf-8",
-                "content": String::from_utf8_lossy(&buffer).to_string(),
-            })
-        };
-
-        Ok(json!({
+        if binary {
+            if window.is_some() {
+                return Err(ToolError::InvalidInput(
+                    "This is a binary file: it has no lines. Use format: file.".into(),
+                ));
+            }
+            return Ok(json!({
+                "path": path.display().to_string(),
+                "size": meta.len(),
+                "binary": true,
+                "content": { "encoding": "base64", "content": STANDARD.encode(&buffer) },
+            }));
+        }
+        let text = String::from_utf8_lossy(&buffer);
+        let lines = text_edits::lines_of(&text);
+        let total = lines.len();
+        let mut result = json!({
             "path": path.display().to_string(),
             "size": meta.len(),
-            "start": start,
-            "end": start + read as u64,
-            "binary": binary,
-            "content": content,
-        }))
+            "binary": false,
+            "total_lines": total,
+        });
+        // A whole file that fits comes back as it is; lines asked for, or a file too long to send
+        // whole, come back numbered, with where to go on.
+        match window.or((total > MAX_READ_LINES).then_some(LineWindow::FIRST)) {
+            None => {
+                result["content"] = json!({ "encoding": "utf-8", "content": text });
+            }
+            Some(window) => {
+                let (from, to) = window.range(total);
+                result["content"] = json!({
+                    "encoding": "utf-8",
+                    "content": text_edits::numbered(&lines, from, to),
+                });
+                result["start_line"] = json!(from + 1);
+                result["end_line"] = json!(to);
+                result["numbered"] = json!(true);
+                if to < total {
+                    result["next_line"] = json!(to + 1);
+                }
+            }
+        }
+        Ok(result)
     }
 
     pub(super) async fn fs_write(&self, input: Value, reach: &Reach) -> Result<Value, ToolError> {
@@ -350,22 +477,25 @@ impl FilesystemCore {
         let original = std::fs::read_to_string(&path)
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
 
+        // An ambiguous `old_string` is refused, never applied at its first place: the model may
+        // have meant another (change `dogfood-fixes-1`). A miss says what is closest.
+        let found = text_edits::matches(&original, old_string);
+        if found.is_empty() {
+            return Err(ToolError::InvalidInput(text_edits::miss_hint(
+                &original, old_string, new_string,
+            )));
+        }
+        if found.len() > 1 && !replace_all {
+            return Err(ToolError::InvalidInput(text_edits::ambiguous(
+                &original, &found,
+            )));
+        }
         let (updated, replacements) = if replace_all {
-            if !original.contains(old_string) {
-                return Err(ToolError::InvalidInput(
-                    "old_string was not found in file".into(),
-                ));
-            }
-            let count = original.matches(old_string).count();
-            (original.replace(old_string, new_string), count)
-        } else if let Some(index) = original.find(old_string) {
-            let mut edited = original.clone();
-            edited.replace_range(index..index + old_string.len(), new_string);
-            (edited, 1)
+            (original.replace(old_string, new_string), found.len())
         } else {
-            return Err(ToolError::InvalidInput(
-                "old_string was not found in file".into(),
-            ));
+            let mut edited = original.clone();
+            edited.replace_range(found[0]..found[0] + old_string.len(), new_string);
+            (edited, 1)
         };
 
         if updated.len() as u64 > self.max_file_size_bytes {
@@ -377,10 +507,12 @@ impl FilesystemCore {
 
         std::fs::write(&path, &updated).map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
 
+        // The lines around the (first) change, so the model checks it without reading again.
         Ok(json!({
             "path": path.display().to_string(),
             "replacements": replacements,
             "bytes_written": updated.len(),
+            "snippet": text_edits::snippet(&updated, found[0], new_string),
         }))
     }
 }

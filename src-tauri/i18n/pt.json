@@ -4246,5 +4246,11 @@
  "Turned off": "Desligadas",
  "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "Reduzidas mantém transições curtas, sem movimento; desligadas mostra tudo de imediato, também o texto de uma resposta.",
  "text size font zoom scale contrast accessibility": "tamanho do texto tipo de letra zoom escala contraste acessibilidade",
- "animation motion reduce movement transitions fade streaming text accessibility": "animação animações movimento reduzir transições desvanecer texto em streaming acessibilidade"
+ "animation motion reduce movement transitions fade streaming text accessibility": "animação animações movimento reduzir transições desvanecer texto em streaming acessibilidade",
+ "Edit failed": "{0, plural, one {A edição falhou} many {# edições falharam} other {# edições falharam}}",
+ "{0} edits failed": "{0, plural, one {A edição falhou} many {# edições falharam} other {# edições falharam}}",
+ "Could not write the file": "{0, plural, one {Não foi possível escrever o ficheiro} many {Não foi possível escrever # ficheiros} other {Não foi possível escrever # ficheiros}}",
+ "Could not write {0} files": "{0, plural, one {Não foi possível escrever o ficheiro} many {Não foi possível escrever # ficheiros} other {Não foi possível escrever # ficheiros}}",
+ "{0} call failed": "{0, plural, one {# falhou} many {# falharam} other {# falharam}}",
+ "{0} calls failed": "{0, plural, one {# falhou} many {# falharam} other {# falharam}}"
 }

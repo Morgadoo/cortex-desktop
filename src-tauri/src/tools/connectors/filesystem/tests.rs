@@ -476,7 +476,7 @@ async fn writing_is_denied_when_write_access_is_disabled() {
 
 impl FilesystemCore {
     /// What a call outside any session reaches.
-    fn global(&self) -> Reach {
+    pub(super) fn global(&self) -> Reach {
         self.reach(&SessionScope::global())
     }
 }

@@ -4246,5 +4246,11 @@
  "Turned off": "Aus",
  "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "Reduziert behält kurze Überblendungen ohne Bewegung; Aus zeigt alles sofort, auch den Text einer Antwort.",
  "text size font zoom scale contrast accessibility": "textgröße schrift zoom skalierung kontrast barrierefreiheit",
- "animation motion reduce movement transitions fade streaming text accessibility": "animation animationen bewegung reduzieren übergänge überblendung streaming-text barrierefreiheit"
+ "animation motion reduce movement transitions fade streaming text accessibility": "animation animationen bewegung reduzieren übergänge überblendung streaming-text barrierefreiheit",
+ "Edit failed": "{0, plural, one {Bearbeitung fehlgeschlagen} other {# Bearbeitungen fehlgeschlagen}}",
+ "{0} edits failed": "{0, plural, one {Bearbeitung fehlgeschlagen} other {# Bearbeitungen fehlgeschlagen}}",
+ "Could not write the file": "{0, plural, one {Datei konnte nicht geschrieben werden} other {# Dateien konnten nicht geschrieben werden}}",
+ "Could not write {0} files": "{0, plural, one {Datei konnte nicht geschrieben werden} other {# Dateien konnten nicht geschrieben werden}}",
+ "{0} call failed": "{0, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}",
+ "{0} calls failed": "{0, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}"
 }

@@ -4246,5 +4246,11 @@
  "Turned off": "متوقفة",
  "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "المخففة تُبقي على تلاشٍ قصير بلا حركة؛ والمتوقفة تعرض كل شيء دفعة واحدة، ومنه نص الإجابة.",
  "text size font zoom scale contrast accessibility": "حجم النص الخط التكبير المقياس التباين إمكانية الوصول",
- "animation motion reduce movement transitions fade streaming text accessibility": "رسوم متحركة الحركة تقليل الانتقالات التلاشي النص المتدفق إمكانية الوصول"
+ "animation motion reduce movement transitions fade streaming text accessibility": "رسوم متحركة الحركة تقليل الانتقالات التلاشي النص المتدفق إمكانية الوصول",
+ "Edit failed": "{0, plural, zero {لم يفشل أي تعديل} one {فشل التعديل} two {فشل تعديلان} few {فشلت # تعديلات} many {فشل # تعديلًا} other {فشل # تعديل}}",
+ "{0} edits failed": "{0, plural, zero {لم يفشل أي تعديل} one {فشل التعديل} two {فشل تعديلان} few {فشلت # تعديلات} many {فشل # تعديلًا} other {فشل # تعديل}}",
+ "Could not write the file": "{0, plural, zero {لم يُكتب أي ملف} one {تعذّرت كتابة الملف} two {تعذّرت كتابة ملفين} few {تعذّرت كتابة # ملفات} many {تعذّرت كتابة # ملفًا} other {تعذّرت كتابة # ملف}}",
+ "Could not write {0} files": "{0, plural, zero {لم يُكتب أي ملف} one {تعذّرت كتابة الملف} two {تعذّرت كتابة ملفين} few {تعذّرت كتابة # ملفات} many {تعذّرت كتابة # ملفًا} other {تعذّرت كتابة # ملف}}",
+ "{0} call failed": "{0, plural, zero {لم يفشل شيء} one {فشل واحد} two {فشل اثنان} few {فشل #} many {فشل #} other {فشل #}}",
+ "{0} calls failed": "{0, plural, zero {لم يفشل شيء} one {فشل واحد} two {فشل اثنان} few {فشل #} many {فشل #} other {فشل #}}"
 }

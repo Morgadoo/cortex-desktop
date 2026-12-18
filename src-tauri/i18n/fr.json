@@ -4246,5 +4246,11 @@
  "Turned off": "Désactivées",
  "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "Réduites garde de courts fondus sans mouvement ; désactivées affiche tout d’un coup, y compris le texte d’une réponse.",
  "text size font zoom scale contrast accessibility": "taille du texte police zoom échelle contraste accessibilité",
- "animation motion reduce movement transitions fade streaming text accessibility": "animation animations mouvement réduire transitions fondu texte en streaming accessibilité"
+ "animation motion reduce movement transitions fade streaming text accessibility": "animation animations mouvement réduire transitions fondu texte en streaming accessibilité",
+ "Edit failed": "{0, plural, one {La modification a échoué} many {# modifications ont échoué} other {# modifications ont échoué}}",
+ "{0} edits failed": "{0, plural, one {La modification a échoué} many {# modifications ont échoué} other {# modifications ont échoué}}",
+ "Could not write the file": "{0, plural, one {Impossible d’écrire le fichier} many {Impossible d’écrire # fichiers} other {Impossible d’écrire # fichiers}}",
+ "Could not write {0} files": "{0, plural, one {Impossible d’écrire le fichier} many {Impossible d’écrire # fichiers} other {Impossible d’écrire # fichiers}}",
+ "{0} call failed": "{0, plural, one {# a échoué} many {# ont échoué} other {# ont échoué}}",
+ "{0} calls failed": "{0, plural, one {# a échoué} many {# ont échoué} other {# ont échoué}}"
 }
