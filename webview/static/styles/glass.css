@@ -67,3 +67,162 @@ html[data-blur="off"] :is(.menu, .flyout, .modal, .sticky-prompt) {
 html[data-blur="off"] .chat > .chat-header {
   background: var(--bg) !important;
 }
+
+/* ================================================================== Light (openspec glass-light)
+   The glass had nothing behind it to bend: a blur of a flat colour is the same flat colour. A
+   still, faint field of light behind the main column gives the tint, the blur and the rim
+   something to work with; the rim of a floating surface lights up where the pointer is nearest;
+   the row under the pointer is lit from it; and a ring of light travels round the composer while
+   the AI works. Calm: at rest nothing moves and nothing glows. Only `opacity` and `transform`
+   animate, a loop runs only under html.ai-working, and html.ai-paused (window hidden or in the
+   background) stops it where it is (ui/glass-light.ts). Off with high contrast; the pointer light
+   also needs full motion and a drawn blur (without compositing every repaint costs a core). */
+
+/* The pointer's position over a hovered row, written by ui/glass-light.ts at most 30 times a
+   second. Not inherited, so a write restyles the row alone, not what is inside it. (The rim's
+   --mx, --my and --near must inherit: WebKit gives a `::before` only the initial value of a
+   non-inherited one, even with `inherit`. The script writes them only near an edge.) */
+@property --hx { syntax: '<length-percentage>'; inherits: false; initial-value: 50%; }
+@property --hy { syntax: '<length-percentage>'; inherits: false; initial-value: 50%; }
+
+/* 1. Ambient light: the accent at the top right, a violet at the bottom left, about 5 %. Painted
+   once with the page; it never animates. Several stops, so 8-bit colour shows no rings. No
+   `filter: blur` (measured: without compositing it halved the frame rate near it). A picture
+   behind the conversation (Appearance) is its own light. */
+html[data-material="glass"]:not([data-contrast="high"]) .main:not(.has-backdrop) {
+  background-image:
+    radial-gradient(37.5% 35% at 82.5% 5%, var(--glass-ambient-1), color-mix(in srgb, var(--glass-ambient-1) 60%, transparent) 40%, color-mix(in srgb, var(--glass-ambient-1) 22%, transparent) 70%, transparent),
+    radial-gradient(30% 30% at 12% 95%, var(--glass-ambient-2), color-mix(in srgb, var(--glass-ambient-2) 60%, transparent) 40%, color-mix(in srgb, var(--glass-ambient-2) 22%, transparent) 70%, transparent);
+}
+
+/* 2. Rim light: a 1.5 px ring on the composer, a popover (menus) and a dialog, lit where the
+   pointer is nearest, from 90 px away (and inside, within 160 px of its edge). The light catching the edge of the glass is the only
+   refraction a webview can draw. */
+html[data-material="glass"] :is(.composer-box, .modal) {
+  position: relative;
+}
+/* Its own stacking context even where no blur is drawn, so the glow's bloom (z-index -1) sits
+   just behind the box's content and not behind the page. */
+html[data-material="glass"] .composer-box {
+  isolation: isolate;
+}
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) :is(.composer-box, .popover, .modal)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--near, 0);
+  background:
+    radial-gradient(130px circle at var(--mx, 50%) var(--my, 0%), var(--glass-rim-hot), transparent 70%),
+    radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), var(--glass-rim-tint), transparent 70%);
+  -webkit-mask: linear-gradient(var(--mask-opaque) 0 0) content-box, linear-gradient(var(--mask-opaque) 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(var(--mask-opaque) 0 0) content-box exclude, linear-gradient(var(--mask-opaque) 0 0);
+  transition: opacity var(--dur) var(--ease);
+}
+/* On the box's border, not inside it (the composer clips nothing; a dialog clips to its padding). */
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) .composer-box::before {
+  inset: -1px;
+}
+/* A popover is the box round its menu, which carries the radius. */
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) .popover::before {
+  border-radius: var(--radius-lg);
+}
+
+/* 3. Hover light: the hovered row, card or quiet button is lit from the pointer (3 % to 4 %),
+   over its usual hover fill. Only that element gets --hx/--hy, so one element repaints a frame. */
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) .hover-lit:hover {
+  background-image: radial-gradient(160px circle at var(--hx) var(--hy), var(--glass-hover-light), transparent 70%);
+}
+
+/* 4. While the AI works (streaming or a tool running): a thin ring of the accent and two
+   neighbours travels round the composer, and a soft bloom breathes behind it. Composited: a
+   still conic gradient turns (transform) inside a still mask, and a still shadow changes its
+   opacity. Reduced motion, or no compositing: the ring and the bloom stand still. Off: none. */
+.composer-glow {
+  display: none;
+}
+html[data-material="glass"]:not([data-contrast="high"], [data-motion="off"]) .composer-glow {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.composer-glow-ring {
+  position: absolute;
+  inset: -1.5px;
+  z-index: 1;
+  overflow: hidden;
+  padding: 1.5px;
+  border-radius: calc(var(--radius-xl) + 1.5px);
+  -webkit-mask: linear-gradient(var(--mask-opaque) 0 0) content-box, linear-gradient(var(--mask-opaque) 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(var(--mask-opaque) 0 0) content-box exclude, linear-gradient(var(--mask-opaque) 0 0);
+  opacity: 0;
+  transition: opacity calc(var(--dur-slow) * 2) var(--ease);
+}
+.composer-glow-spin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% + 60px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(transparent 0 6%, var(--glass-glow-1) 16%, var(--glass-glow-2) 24%, transparent 36% 54%, var(--glass-glow-3) 64%, var(--glass-glow-1) 72%, transparent 84%);
+  transform: rotate(15deg);
+  animation: glass-glow-spin 4.2s linear infinite paused;
+}
+/* Behind the box's content, outside its edge (a shadow is drawn outside the box only). */
+.composer-glow-bloom {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 0 18px 1px var(--glass-bloom), 0 0 56px 8px var(--glass-bloom-wide);
+  opacity: 0;
+  transition: opacity calc(var(--dur-slow) * 2.7) var(--ease);
+}
+html.ai-working .composer-glow-ring {
+  opacity: var(--glass-ring-alpha);
+}
+html.ai-working .composer-glow-spin {
+  animation-play-state: running;
+  will-change: transform;
+}
+html.ai-working .composer-glow-bloom {
+  opacity: 1;
+  animation: glass-glow-breathe 3.2s ease-in-out infinite;
+}
+html.ai-paused .composer-glow :is(.composer-glow-spin, .composer-glow-bloom) {
+  animation-play-state: paused;
+}
+html:is([data-motion="reduced"], [data-blur="off"]).ai-working .composer-glow-spin {
+  animation: none;
+  will-change: auto;
+}
+html[data-motion="reduced"].ai-working .composer-glow-ring {
+  opacity: calc(var(--glass-ring-alpha) * 0.8);
+}
+html:is([data-motion="reduced"], [data-blur="off"]).ai-working .composer-glow-bloom {
+  animation: none;
+  opacity: 0.6;
+}
+@keyframes glass-glow-spin {
+  from { transform: rotate(15deg); }
+  to { transform: rotate(375deg); }
+}
+@keyframes glass-glow-breathe {
+  50% { opacity: 0.5; }
+}
+
+/* Less transparency asked for: no light at all, as with high contrast (above the gated rules,
+   whatever their specificity). */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-material="glass"] .main:not(.has-backdrop) { background-image: none !important; }
+  html[data-material="glass"] :is(.composer-box, .popover, .modal)::before { content: none !important; }
+  html[data-material="glass"] .composer-glow { display: none !important; }
+}

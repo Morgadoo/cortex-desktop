@@ -88,3 +88,50 @@ test('the material per engine: glass stays the default, and blurs only where the
   // The stored choice is untouched: glass unless the person chose solid.
   assert.equal(storedMaterial(), 'glass');
 });
+
+// ------------------------------------------------------------------ light (openspec glass-light)
+
+/** glass.css's light section: everything after its heading. */
+const LIGHT = GLASS.slice(GLASS.indexOf('@property --hx'));
+
+test('the light animates only opacity and transform, and nothing that repaints each frame', () => {
+  const frames = [...LIGHT.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g)];
+  assert.ok(frames.length >= 2, 'no keyframes found in the light section');
+  for (const [, name, body] of frames) {
+    for (const [, decls] of body!.matchAll(/\{([^{}]*)\}/g)) {
+      for (const prop of [...decls!.matchAll(/([\w-]+)\s*:/g)].map((m) => m[1])) assert.ok(prop === 'opacity' || prop === 'transform', `@keyframes ${name} animates ${prop}`);
+    }
+  }
+  // No transition or animation of a filter, a background position or a mask.
+  for (const [selector, body] of rules(LIGHT)) {
+    for (const m of body.matchAll(/(?:transition|animation)[\w-]*\s*:\s*([^;]+)/g)) assert.ok(!/filter|background|mask/.test(m[1]!), `${selector} animates ${m[1]}`);
+  }
+});
+
+test('a loop runs only while the AI works, and stops while the window is in the background', () => {
+  for (const [selector, body] of rules(LIGHT)) {
+    if (/animation-play-state:\s*running/.test(body) || /animation:[^;]*infinite(?![^;]*paused)/.test(body)) assert.ok(selector.includes('html.ai-working'), `${selector} loops outside html.ai-working`);
+  }
+  const pause = rules(LIGHT).find(([selector]) => selector.includes('html.ai-paused'));
+  assert.ok(pause && /animation-play-state:\s*paused/.test(pause[1]), 'nothing pauses the glow in the background');
+});
+
+test('the light is the glass material’s only, and moves nothing without full motion', () => {
+  for (const [selector, body] of rules(LIGHT)) {
+    if (/^@property|^from|^to|^\d+%|^@keyframes/.test(selector)) continue;
+    for (const part of selector.split(/,(?![^()]*\))/).map((s) => s.trim())) {
+      // The glow's own parts are drawn only inside .composer-glow, which only glass shows.
+      if (part === '.composer-glow' && /display:\s*none/.test(body)) continue;
+      if (/\.composer-glow(-[\w-]+)?( :is\([^)]*\))?$/.test(part) && part !== '.composer-glow') continue;
+      assert.ok(part.includes('html[data-material="glass"]'), `${part} applies outside the glass material`);
+    }
+    // The pointer's light (the rim, the hover light) needs full motion and a drawn blur.
+    if (/::before|\.hover-lit/.test(selector) && !/content:\s*none/.test(body) && !/^html\[data-material="glass"\] :is\(/.test(selector))
+      assert.ok(selector.includes('[data-motion="full"]') && selector.includes('[data-blur="off"]'), selector);
+  }
+  // With animations off, the glow is not drawn at all; high contrast lights nothing.
+  const shown = rules(LIGHT).find(([selector, body]) => selector.endsWith('.composer-glow') && /display:\s*block/.test(body));
+  assert.ok(shown?.[0].includes('[data-motion="off"]') && shown[0].includes('[data-contrast="high"]'), 'the glow shows with animations off or high contrast');
+  // Reduced motion, or no compositing: the ring stands still.
+  assert.ok(rules(LIGHT).some(([selector, body]) => selector.includes('[data-motion="reduced"]') && selector.includes('[data-blur="off"]') && selector.endsWith('.composer-glow-spin') && /animation:\s*none/.test(body)));
+});

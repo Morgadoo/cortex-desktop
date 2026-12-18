@@ -27,6 +27,7 @@ import { agentModel, composerModel } from './answering';
 import { readableName } from '../../core/model-list';
 import { escStopsReply } from '../esc-order';
 import { sentence } from '../../core/i18n';
+import { setAiWorking } from '../../ui/glass-light';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
 /** The app's own `/` commands (Open WebUI's built-in slash commands). */
 export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?: boolean }[] = [
@@ -215,7 +216,10 @@ export class Composer {
       e.preventDefault();
       this.acceptSuggestion();
     });
-    this.el = h('div', { class: 'composer' }, h('div', { class: 'composer-box' }, this.chips, this.hint, this.liveEl, this.textarea, this.bar));
+    // The glow while the AI works (glass only, static/styles/glass.css): a ring of light that
+    // travels round the box and a soft bloom behind it. Drawn nowhere else, and never read aloud.
+    const glow = h('div', { class: 'composer-glow', 'aria-hidden': 'true' }, h('div', { class: 'composer-glow-ring' }, h('div', { class: 'composer-glow-spin' })), h('div', { class: 'composer-glow-bloom' }));
+    this.el = h('div', { class: 'composer' }, h('div', { class: 'composer-box' }, this.chips, this.hint, this.liveEl, this.textarea, this.bar, glow));
     // Files dropped on the composer are attached like picked ones.
     let depth = 0;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
@@ -427,6 +431,7 @@ export class Composer {
 
   renderBar() {
     const running = this.running();
+    setAiWorking(running);
     if (this.conversationId && queued.has(this.conversationId) && running !== this.chipsDrawnRunning) this.renderChips();
     this.textarea.placeholder = running ? 'Steer the task: Enter sends it now, Alt+Enter queues it for after' : this.image ? 'Describe the image you want…' : this.placeholder;
     const plus = h('button', { class: 'icon-btn', title: 'Add' }, icon('plus', 18));
