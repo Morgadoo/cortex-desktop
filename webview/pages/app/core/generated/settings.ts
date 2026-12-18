@@ -44,6 +44,7 @@ export type SettingId =
   | "activity-log-retention"
   | "allowed-in-chats"
   | "always-allow-live-panels"
+  | "recently-deleted"
   | "storage-and-backups"
   | "new-chats-are-temporary"
   | "terminal"
@@ -589,11 +590,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
+      id: "recently-deleted",
+      section: "privacy",
+      level: "basic",
+      label: "Recently deleted",
+      keywords: "trash bin restore undo deleted chats conversations",
+      value: {
+        type: "group"
+      }
+    },
+    {
       id: "storage-and-backups",
       section: "privacy",
       level: "advanced",
       label: "Storage and backups",
-      keywords: "backup restore damaged files recently deleted trash",
+      keywords: "backup restore damaged files",
       value: {
         type: "group"
       }

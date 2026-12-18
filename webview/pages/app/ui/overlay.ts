@@ -233,3 +233,20 @@ export function toast(message: string, kind: 'info' | 'error' = 'info') {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.remove(), kind === 'error' ? 6000 : 3000);
 }
+
+/**
+ * A toast with an Undo button (UX audit U1-05), for `ms` (about 8 s, `core/undo.ts`). Undo runs
+ * `undo` once and closes the toast; another toast replaces it.
+ */
+export function undoToast(message: string, undo: () => void, ms: number): void {
+  document.querySelector('.toast')?.remove();
+  const action = h('button', { class: 'toast-action', type: 'button' }, 'Undo');
+  const el = h('div', { class: 'toast toast-info toast-with-action', role: 'status' }, h('span', {}, message), action);
+  action.addEventListener('click', () => {
+    el.remove();
+    undo();
+  });
+  document.body.append(el);
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.remove(), ms);
+}
