@@ -629,6 +629,9 @@ fn track_loaded_tools(
     }
 }
 
+/// The tools whose result is a command's output.
+const COMMAND_TOOLS: &[&str] = &["bash__run", "terminal_read", "run_code", "run_script"];
+
 /// A tool result's content: its text, cut to its start and end when long (the whole kept in a
 /// file), and for computer use, the screenshot taken with it.
 fn result_content(
@@ -643,6 +646,10 @@ fn result_content(
     // which is what the model reads, with how to read the rest.
     if text.chars().count() > context::MAX_RESULT_CHARS {
         match save_tool_output(config_dir, id, &call.id.to_string(), &text) {
+            // A command's errors and summary are at its end, so its end is the longer part.
+            Ok(()) if COMMAND_TOOLS.contains(&call.function.name.as_str()) => {
+                text = context::command_head_and_tail(&text, &call.id.to_string())
+            }
             Ok(()) => text = context::head_and_tail(&text, &call.id.to_string()),
             Err(e) => warn!("could not keep a long tool output: {e}"),
         }
