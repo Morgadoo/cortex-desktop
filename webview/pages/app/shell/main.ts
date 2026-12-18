@@ -50,7 +50,7 @@ import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
 import { applyTaskStatus, loadCodeTasks, refreshBadges, startsWaiting, waitingNotice } from '../chat/code-status';
 import { reconcileTasks } from '../chat/task-pr';
-import type { CodeTaskStatus, TaskActivity } from '../core/generated/ipc';
+import type { CodeTaskStatus, ConversationSummary, TaskActivity } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
 import { ActivityPage, watchActivity } from '../pages/activity';
@@ -333,6 +333,41 @@ async function start() {
       return () => {
         state.live.delete(id);
         navigate(from, false);
+      };
+    },
+    background: (ids) => {
+      const at = new Date().toISOString();
+      const fake = ids.map(
+        (id): ConversationSummary => ({
+          id,
+          title: id,
+          archived: false,
+          tags: [],
+          projectId: null,
+          workdir: null,
+          agentId: null,
+          taskId: null,
+          codeTaskId: null,
+          unread: false,
+          pinned: false,
+          createdAt: at,
+          updatedAt: at,
+          tokens: 0,
+          cost: 0,
+          estimatedCost: 0,
+          model: null,
+          preview: '',
+          bookmarks: [],
+          shareWithProject: false,
+          confidential: false,
+        })
+      );
+      state.conversations = [...fake, ...state.conversations];
+      changed();
+      return () => {
+        for (const id of ids) state.live.delete(id);
+        state.conversations = state.conversations.filter((c) => !ids.includes(c.id));
+        changed();
       };
     },
   });
