@@ -207,6 +207,23 @@ pub(in crate::chat) fn is_image(path: &Path) -> Option<&'static str> {
     }
 }
 
+/// Text as a library keeps it: spaces collapsed within each line and at most one blank line in
+/// a row. Line breaks stay, so headings, lists and tables keep their shape for the preview, for
+/// `read_document`, and for the retrieval self-test, which asks each heading for its section.
+pub(in crate::chat) fn tidy(text: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !line.is_empty() || lines.last().is_some_and(|l| !l.is_empty()) {
+            lines.push(line);
+        }
+    }
+    while lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    lines.join("\n")
+}
+
 /// Adds text already extracted (from a file, or read from an image) as a document.
 pub(in crate::chat) fn add_text(
     config_dir: &Path,
@@ -215,7 +232,7 @@ pub(in crate::chat) fn add_text(
     text: &str,
 ) -> Result<Library, ChatError> {
     let mut library = load(config_dir, library_id)?;
-    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = tidy(text);
     if text.trim().is_empty() {
         return Err(ChatError::Invalid(format!("{name} has no readable text.")));
     }
@@ -865,13 +882,18 @@ mod tests {
         )]);
         assert_eq!(office_text(&odt, "odt").unwrap(), "Heading\nOne two");
         assert!(office_text(b"not a zip", "docx").is_err());
-        // Libraries index them too.
+        // Libraries index them too, keeping their line breaks.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("report.docx");
         crate::chat::at_rest::write(&path, &docx).unwrap();
         assert_eq!(
             extract(&path).unwrap(),
-            "Quarterly report & plan Revenue 12 €"
+            "Quarterly report & plan\nRevenue 12 €"
+        );
+        assert_eq!(
+            tidy("  # Title \n\n\n\nBody   text\t here\n\n"),
+            "# Title\n\nBody text here",
+            "spaces collapse within lines, one blank line at most"
         );
     }
 
