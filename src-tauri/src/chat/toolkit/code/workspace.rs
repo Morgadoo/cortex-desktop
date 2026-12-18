@@ -33,6 +33,9 @@ pub struct Changes {
     /// The chat's code task, while its worktree is there; filled in by the command, which knows
     /// the chat.
     pub task: Option<super::CodeTask>,
+    /// The repository's other active tasks that changed a file this task changed too; filled
+    /// in by the command for a task's worktree (change `parallel-work-clarity`).
+    pub overlaps: Vec<super::TaskOverlap>,
 }
 
 /// Where a linked worktree came from, worked out from git: the main checkout, the branch and the
@@ -174,6 +177,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
             truncated: false,
             generated: Vec::new(),
             task: None,
+            overlaps: Vec::new(),
         };
     };
     let with_range = |args: &[&str]| -> Vec<String> {
@@ -246,6 +250,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
         truncated,
         generated,
         task: None,
+        overlaps: Vec::new(),
     }
 }
 

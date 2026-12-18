@@ -244,6 +244,7 @@ mod environment;
 mod folders;
 mod generated;
 mod integration;
+mod overlaps;
 mod pull_requests;
 mod task_pr;
 mod task_runs;
@@ -263,6 +264,7 @@ pub(in crate::chat) use environment::{
 pub use environment::{SetupState, TaskCommand, TaskEnvironmentView};
 pub use folders::*;
 pub use integration::*;
+pub use overlaps::*;
 pub use pull_requests::*;
 pub use task_pr::*;
 pub use task_runs::*;

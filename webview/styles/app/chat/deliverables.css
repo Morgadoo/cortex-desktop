@@ -11,3 +11,6 @@
 .deliverable-row .btn { flex: none; }
 .deliverables-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-xs); }
 .deliverable-copy .input { width: 100%; font-family: var(--font-mono); }
+/* Another task changed the same files (chat/changes.ts → overlapNote): a calm note, not an alarm. */
+.changes-overlap { display: flex; flex-direction: column; gap: 2px; margin: 0 16px 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-secondary); font-size: var(--fs-sm); }
+.changes-overlap p { display: flex; align-items: center; gap: 6px; margin: 0; }
