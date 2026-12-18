@@ -399,6 +399,7 @@ async fn traced_turn(
     );
 
     let estimate_at_start = conversation.usage.estimated_cost;
+    let base = review::base(request, &conversation);
     let mut steps = TurnSteps {
         evidence,
         limit: None,
@@ -440,6 +441,7 @@ async fn traced_turn(
         used_tools: false,
         go_on: false,
         tests: Default::default(),
+        base,
         note: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
@@ -787,6 +789,7 @@ mod prompt;
 mod reflection;
 mod request;
 mod results;
+mod review;
 mod routing;
 mod runner;
 mod scheduled;

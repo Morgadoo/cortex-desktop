@@ -119,6 +119,16 @@ pub(crate) fn uncommitted(dir: &Path) -> Option<Vec<String>> {
         .map(|status| status.lines().map(str::to_string).collect())
 }
 
+/// The commit `dir`'s repository is at; `None` where it is not a git repository with one.
+pub(crate) fn head(dir: &Path) -> Option<String> {
+    git(dir, &["rev-parse", "HEAD"]).map(|head| head.trim().to_string())
+}
+
+/// What changed in `dir`'s tracked files since the commit `base`, committed or not.
+pub(crate) fn diff_since(dir: &Path, base: &str) -> Option<String> {
+    git(dir, &["diff", "--no-color", "--no-ext-diff", base])
+}
+
 /// The command that runs the tests of the project in `dir`: the one its `cortex.json` names,
 /// or the usual one for its files.
 pub(crate) fn tests_command(dir: &Path) -> Option<String> {

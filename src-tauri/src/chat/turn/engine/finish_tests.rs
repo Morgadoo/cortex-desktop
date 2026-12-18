@@ -248,3 +248,65 @@ async fn a_provider_failure_does_not_end_a_run_nobody_watches() {
     assert!(run(&host, &asked).await.is_err());
     assert_eq!(model.requests().len(), 1);
 }
+
+/// Before a run nobody watches ends, the model reads the task against the diff with nothing
+/// else in its context, and what it lists joins the check; left out, no such call is made.
+#[tokio::test]
+async fn the_changes_are_read_against_the_task_before_the_run_ends() {
+    let repository = || {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("kv.proto"), "message Pair {}\n").unwrap();
+        let git = |args: &[&str]| {
+            let done = std::process::Command::new("git")
+                .arg("-C")
+                .arg(dir.path())
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "start"]);
+        dir
+    };
+    let write = || {
+        calls(
+            "filesystem__fs_write",
+            json!({ "path": "kv.proto", "content": "message Pair { string val = 1; }\n" }),
+        )
+    };
+    let prepared = |dir: &tempfile::TempDir, turns| {
+        let (host, model, mut asked) = unwatched(turns);
+        host.registry
+            .register(crate::tools::connectors::FilesystemConnector::new(
+                Vec::new(),
+                false,
+            ));
+        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        asked.unwatched = Some(Unwatched::Container);
+        *host.answer.lock().unwrap() = ApprovalDecision::Once;
+        asked.workdir = Some(dir.path().display().to_string());
+        (host, model, asked)
+    };
+
+    // The mock answers a streamed turn only, so the review's own call gets no list here
+    // (what a list adds to the check is tested with the review); what it was sent is read.
+    let dir = repository();
+    let (host, model, asked) = prepared(&dir, vec![write(), says(CLAIM), says(SUMMARY)]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 4, "{:#?}", texts(&host));
+    // The reviewer saw the task and the diff, and nothing of the work.
+    let review = history(&model, 2);
+    assert!(review.contains("## Task"), "{review}");
+    assert!(review.contains("string val = 1"), "{review}");
+    assert!(!review.contains("the server is running"), "{review}");
+    assert_eq!(texts(&host).last().unwrap(), SUMMARY);
+
+    let dir = repository();
+    let (host, model, mut asked) = prepared(&dir, vec![write(), says(CLAIM), says(SUMMARY)]);
+    asked.without = vec![WITHOUT_REVIEW.to_string()];
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+}

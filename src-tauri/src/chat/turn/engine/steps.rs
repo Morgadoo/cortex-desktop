@@ -54,6 +54,9 @@ pub(super) struct TurnSteps<'a> {
     pub(super) go_on: bool,
     /// What the next request tells the model about its last reply; not saved.
     pub(super) note: Option<String>,
+    /// The commit a run nobody watches began at, until its changes are reviewed against the
+    /// task ([`super::review`]).
+    pub(super) base: Option<String>,
     /// The file changes of this turn since its tests last ran ([`super::finish`]).
     pub(super) tests: cortex_kernel::verify::TestWatch,
 }
@@ -400,6 +403,7 @@ impl Steps for TurnSteps<'_> {
             let reply = self.answer(last);
             if matches!(reply, Reply::Answered) && !self.halted() {
                 self.judge_reply(last, replied);
+                self.review().await;
             }
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
