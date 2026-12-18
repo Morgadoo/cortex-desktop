@@ -4,7 +4,7 @@ Cortex Desktop includes or downloads the following software, under its own licen
 
 ## llama.cpp
 
-`llama-server` and its libraries, from [llama.cpp](https://github.com/ggml-org/llama.cpp), run the built-in chat models. The Flatpak includes the prebuilt release; other builds download the same release, pinned by tag and SHA-256, the first time a built-in chat model is used (`src-tauri/src/chat/models/local_models/llama-release.json`).
+`llama-server` and its libraries, from [llama.cpp](https://github.com/ggml-org/llama.cpp), run the built-in chat models. Every package includes them, in a `llama.cpp` folder among the app's resources: the prebuilt release, pinned by tag and SHA-256 in `src-tauri/src/chat/models/local_models/llama-release.json`, or, for Intel Macs, which that release has no build for, `llama-server` built from the pinned commit. A build without them (a development build) downloads the same pinned release the first time a built-in chat model is used. The Windows build also includes LLVM's OpenMP runtime (`libomp.dll`), under the Apache License 2.0 with LLVM Exceptions, whose text is in the `LICENSE-LLVM-OpenMP` file in that folder.
 
 ```
 MIT License
