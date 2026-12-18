@@ -12,7 +12,8 @@ check keeps the list of what can leave honest. It fails when:
     it says why on its line, after a `|` (it reaches only this computer, or another file asks
     the gate for it).
 
-Comments, test modules and test files do not count: they never run in the app. Hosts reserved
+Comments, test modules, test files and held-out test sets (`*-heldout.json`) do not count: they
+never run in the app. Hosts reserved
 for examples (`.example`, `.test`, `.invalid`, `example.com`) and this computer (`localhost`,
 `127.0.0.1`, `[::1]`, the app's own `cortexapp.localhost`) are never destinations.
 
@@ -81,7 +82,7 @@ def is_test_file(rel):
         or "benches" in parts
         or "examples" in parts
         or name in ("tests.rs", "test_utils.rs")
-        or name.endswith(("_tests.rs", "_test.rs", ".test.ts", ".spec.ts"))
+        or name.endswith(("_tests.rs", "_test.rs", ".test.ts", ".spec.ts", "-heldout.json"))
     )
 
 
