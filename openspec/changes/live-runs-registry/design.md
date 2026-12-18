@@ -64,7 +64,7 @@ The window's own runs write no events: the window already has them in memory (`C
 
 ### D7. The app's poller
 
-A task started in `commands.rs::setup` lists `chat/live-runs/` every 1 s while any outside run is live, else every 5 s (one `read_dir`; `run.json` is read only when its modification time changed). For each outside run it reads `events.jsonl` from its offset, renames each event's conversation to `run:<id>`, records it in `ChatState` (so a window that opens later is replayed) and emits it on `chat://event`. When the list changes it emits `chat://live-runs`. When a run ends with no `done`/`error` event read (a `-p` drops its events at the end, or the run was interrupted), the poller emits the closing event itself. Commands: `chat_live_runs` (the list) and `chat_live_run_events(id)` (what the run streamed so far, from the file, for a window that opens mid-run).
+A task started in `commands.rs::setup` lists `chat/live-runs/` every 1 s while any outside run is live, else every 5 s (one `read_dir` and each small `run.json`; reading only on a changed modification time saved little and missed same-second writes, so it reads them all). For each outside run it reads `events.jsonl` from its offset, renames each event's conversation to `run:<id>`, emits it on `chat://event`. When the list changes it emits `chat://live-runs`. When a run ends with no `done`/`error` event read (a `-p` drops its events at the end, or the run was interrupted), the poller emits the closing event itself. Commands: `chat_live_runs` (the list) and `chat_live_run_events(id)` (what the run streamed so far, from the file, for a window that opens mid-run).
 
 The `notify` crate is not used (design §2.4): polling one small folder costs one `read_dir` per second.
 
@@ -72,7 +72,7 @@ The `notify` crate is not used (design §2.4): polling one small folder costs on
 
 - `state.liveRuns` holds the list; `shell/main.ts` keeps it from `chat://live-runs` and folds `run:` events into `state.live` like any turn, without notifications, unread marks or conversation reloads.
 - `activity-model.ts` takes `liveRuns`: a live one is a **Working** row, an ended one an **Ended** row (in the last 24 h, as the registry keeps them), an interrupted one an Ended row with "Interrupted". `RowSource` gains `terminal` and `external`; a routine's run from another process shows as `scheduled`. The row's place says "In the terminal" and the model is the run's.
-- Hoje's Working section and the Agents pillar's count use the same rows. The design's separate "A correr agora" strip on Hoje is the existing Working section (R6.18 already puts it there): one idea, one place.
+- Hoje's Working section and the Activity entry's quiet count (beside Agents, when nothing needs the person) use the same rows. The design's separate "A correr agora" strip on Hoje is the existing Working section (R6.18 already puts it there): one idea, one place. Working shows only in advanced mode; a run started outside the window brings it in simple mode too, since nothing else in the window says it runs.
 - Opening a row opens `{ kind: 'run', id }`: `chat/run-view.ts` shows a header (title, origin, model, state, elapsed, "Read only") and the run's stream through `LiveTurnView`, the renderer the chat uses. No composer, no buttons: control is R13.13.
 - **Setting:** "Show runs started outside the app" (`cortex.showOutsideRuns`, advanced, on). Off, the window ignores the list; the registry is still written, because other readers (the purge fix) need it.
 
