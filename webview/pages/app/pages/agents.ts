@@ -19,7 +19,7 @@ import { modalHeader, switchInput } from '../ui/ui';
 import { agentWizard } from './agent-wizard';
 import type { WizardPreset } from './agent-wizard-model';
 import { agentSchedules } from './agent-schedules';
-import { agentState, spendLabel, spentValue, STATE_LABEL } from './agent-status';
+import { agentState, spendLabel, spendNote, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
 import { agentName, agentTasksNote, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
@@ -709,13 +709,14 @@ export class AgentPage {
         chat
       )
     );
-    const stat = (value: string, label: string) => h('div', { class: 'agent-stat' }, h('strong', {}, value), h('small', { class: 'muted' }, label));
+    const stat = (value: string, label: string, note = '') =>
+      h('div', { class: 'agent-stat', title: note || undefined }, h('strong', {}, value), h('small', { class: 'muted' }, label), note ? h('small', { class: 'muted agent-stat-note' }, note) : null);
     const s = this.spend;
     clear(
       this.stats,
       stat(String(s?.runs ?? 0), 'chats this month'),
       stat(compactCount(s?.tokens ?? 0), 'tokens this month'),
-      stat(spentValue(s), agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month'),
+      stat(spentValue(s), agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month', spendNote(s)),
       agent.model
         ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
         : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')

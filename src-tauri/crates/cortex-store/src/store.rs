@@ -394,6 +394,9 @@ pub struct ConversationSummary {
     pub tokens: u64,
     #[serde(default)]
     pub cost: f64,
+    /// The conservative estimate for calls to a model nobody prices (`UsageTotals`).
+    #[serde(default)]
+    pub estimated_cost: f64,
     /// The model the conversation last used, for usage by model.
     #[serde(default)]
     pub model: Option<String>,

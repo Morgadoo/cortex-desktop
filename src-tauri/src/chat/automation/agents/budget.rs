@@ -20,15 +20,20 @@ pub struct Spend {
     /// the page then says the cost is unknown rather than "$0" (U2-17).
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub unpriced_tokens: u64,
+    /// What those calls would cost at the conservative price the budget counts them at
+    /// (`pricing::ESTIMATE`, change `agent-computer-ux`).
+    pub estimated_cost: f64,
 }
 
-/// Whether a chat's tokens went to a model elsewhere at a price nobody reported.
+/// Whether a chat's tokens went to a model elsewhere at a price nobody reported: counted at an
+/// estimate, or from before the estimate existed.
 fn unpriced(c: &crate::chat::store::ConversationSummary) -> bool {
-    c.tokens > 0
-        && c.cost <= 0.0
-        && c.model
-            .as_deref()
-            .is_some_and(|m| !crate::chat::profiles::runs_here(m))
+    c.estimated_cost > 0.0
+        || (c.tokens > 0
+            && c.cost <= 0.0
+            && c.model
+                .as_deref()
+                .is_some_and(|m| !crate::chat::profiles::runs_here(m)))
 }
 
 pub(in crate::chat) fn spend_this_month(
@@ -48,6 +53,7 @@ pub(in crate::chat) fn spend_this_month(
         entry.runs += 1;
         entry.tokens += c.tokens;
         entry.cost += c.cost;
+        entry.estimated_cost += c.estimated_cost;
         if unpriced(&c) {
             entry.unpriced_tokens += c.tokens;
         }
@@ -55,13 +61,10 @@ pub(in crate::chat) fn spend_this_month(
     out
 }
 
-/// Refuses a turn when the agent's monthly budget is used up.
-pub(in crate::chat) fn check_budget(config_dir: &Path, agent: &Agent) -> Result<(), ChatError> {
-    let Some(budget) = agent.monthly_budget.filter(|b| *b > 0.0) else {
-        return Ok(());
-    };
-    // The trace database knows each run's cost; before any run is traced this month, the
-    // conversations are added up as before.
+/// What `agent` has spent this calendar month, known costs and estimates: the larger of the
+/// trace database's total and its conversations', so a run traced before prices were known
+/// (or a chat whose estimate the traces do not hold) still counts.
+fn spent_this_month(config_dir: &Path, agent: &str) -> f64 {
     let month_start = {
         use chrono::{Datelike, TimeZone};
         let now = Utc::now();
@@ -69,12 +72,26 @@ pub(in crate::chat) fn check_budget(config_dir: &Path, agent: &Agent) -> Result<
             .single()
             .unwrap_or(now)
     };
-    let spent =
-        crate::chat::traces::agent_cost(config_dir, &agent.id, month_start).unwrap_or_else(|| {
-            spend_this_month(config_dir)
-                .get(&agent.id)
-                .map_or(0.0, |s| s.cost)
-        });
+    let chats = spend_this_month(config_dir)
+        .get(agent)
+        .map_or(0.0, |s| s.cost + s.estimated_cost);
+    let traced = crate::chat::traces::agent_cost(config_dir, agent, month_start).unwrap_or(0.0);
+    chats.max(traced)
+}
+
+/// What is left of the agent's monthly budget, in US dollars, when it has one; at most zero once
+/// it is spent. The turn stops there ([`crate::chat::turn`]'s limits).
+pub(in crate::chat) fn left_this_month(config_dir: &Path, agent: &Agent) -> Option<f64> {
+    let budget = agent.monthly_budget.filter(|b| *b > 0.0)?;
+    Some(budget - spent_this_month(config_dir, &agent.id))
+}
+
+/// Refuses a turn when the agent's monthly budget is used up.
+pub(in crate::chat) fn check_budget(config_dir: &Path, agent: &Agent) -> Result<(), ChatError> {
+    let Some(budget) = agent.monthly_budget.filter(|b| *b > 0.0) else {
+        return Ok(());
+    };
+    let spent = spent_this_month(config_dir, &agent.id);
     if spent >= budget {
         return Err(ChatError::Invalid(format!(
             "{} has used its monthly budget (${spent:.2} of ${budget:.2}). Raise the budget on its page to continue.",
@@ -129,5 +146,43 @@ mod tests {
         assert_eq!(spend.unpriced_tokens, 134_000);
         assert_eq!(spend.tokens, 140_000);
         assert!((spend.cost - 0.25).abs() < 1e-9);
+    }
+
+    /// An estimate counts against the budget, and what is left is what the turn may spend.
+    #[test]
+    fn estimates_count_against_the_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let mut c = crate::chat::store::Conversation::new(
+            "44444444-4444-4444-8444-444444444444".into(),
+            None,
+            Some("openai/no-such-model".into()),
+        );
+        c.agent_id = Some("brief".into());
+        c.usage.input_tokens = 100_000;
+        c.usage.cost = 0.5;
+        c.usage.estimated_cost = 1.0;
+        crate::chat::store::save_conversation(d, &c).unwrap();
+        let spend = &spend_this_month(d)["brief"];
+        assert!((spend.estimated_cost - 1.0).abs() < 1e-9);
+        assert_eq!(spend.unpriced_tokens, 100_000);
+        let agent = Agent {
+            id: "brief".into(),
+            name: "Brief".into(),
+            monthly_budget: Some(2.0),
+            ..Agent::default()
+        };
+        let left = left_this_month(d, &agent).unwrap();
+        assert!((left - 0.5).abs() < 1e-9);
+        assert!(check_budget(d, &agent).is_ok());
+        let tight = Agent {
+            monthly_budget: Some(1.5),
+            ..agent.clone()
+        };
+        assert!(
+            check_budget(d, &tight).is_err(),
+            "1.5 spent with the estimate"
+        );
+        assert!(left_this_month(d, &Agent::default()).is_none());
     }
 }

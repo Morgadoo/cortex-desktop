@@ -15,6 +15,7 @@ import { toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { card } from '../ui/ui';
 import { embeddingCard, extractionCard, localModelsCard, mediaCard } from './models';
+import { modelPricesCard } from './model-prices';
 import { decisorModelCard, localDeviceCard, localModelChoiceCard, thisComputerCard } from './this-computer';
 import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
@@ -322,6 +323,7 @@ export const providerCards = {
   'model-profiles': async (ctx) => profilesCard(await ctx.once('providers', () => api.providers())),
   // The models that step in for another: the backup, the reviewer and Auto's pair.
   'backup-model': async () => [await backupModelCard(), await reviewModelCard(), await autoModelCard()],
+  'model-prices': modelPricesCard,
   'images-and-voice': mediaCard,
   'document-extraction': extractionCard,
   // The list itself is on the Code home now (`chat/code-home.ts`).

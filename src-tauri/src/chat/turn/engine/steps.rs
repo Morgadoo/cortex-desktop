@@ -142,8 +142,7 @@ impl TurnSteps<'_> {
             step_system = redactions.redact(&step_system);
         }
         if last_step {
-            let spent = self_budget.spent(conversation.usage.cost);
-            step_system.push_str(super::limits::last_step_note(spent));
+            step_system.push_str(self_budget.last_note(conversation.usage.charged()));
         }
         // An agent's reminder rides on the newest message the user typed, every request; it is
         // not saved with the conversation.
@@ -208,6 +207,7 @@ impl Steps for TurnSteps<'_> {
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
+        let mut estimate: f64;
         let response = loop {
             attempt += 1;
             sent_out(config_dir, id, run, model_ref, &call, gate);
@@ -235,22 +235,11 @@ impl Steps for TurnSteps<'_> {
             }
 
             thought_ms = thought_millis(thinking);
-            let finished = stream.finish().await;
-            crate::chat::traces::model_call(
-                config_dir,
-                run,
-                step,
-                model_ref,
-                call_started.elapsed().as_millis() as u64,
-                finished.as_ref().ok().map(|response| &response.usage),
-                finished.as_ref().err().map(|e| {
-                    if e.is_retryable() {
-                        "transient"
-                    } else {
-                        "failed"
-                    }
-                }),
-            );
+            let mut finished = stream.finish().await;
+            let failure = finished.as_ref().err().map(|e| e.is_retryable());
+            let usage = finished.as_mut().ok().map(|response| &mut response.usage);
+            let took = call_started.elapsed().as_millis() as u64;
+            estimate = price_and_trace(config_dir, run, step, model_ref, took, usage, failure);
             match finished {
                 Ok(response) => {
                     break response;
@@ -287,6 +276,7 @@ impl Steps for TurnSteps<'_> {
             }
         };
         conversation.usage.add(&response.usage);
+        conversation.usage.estimated_cost += estimate;
         host.emit(ChatEvent::Usage {
             conversation_id: id.into(),
             usage: conversation.usage.clone(),
@@ -478,7 +468,7 @@ impl Steps for TurnSteps<'_> {
     }
 
     fn over_budget(&self) -> bool {
-        self.budget.spent(self.conversation.usage.cost)
+        self.budget.spent(self.conversation.usage.charged())
     }
 }
 
@@ -771,4 +761,26 @@ pub(super) fn restore_streamed(
     };
     let ready: String = held.drain(..cut).collect();
     redactions.restore(&ready)
+}
+
+/// Prices a finished call that its provider did not price, by its maker's or the person's price
+/// (change `agent-computer-ux`), then traces it; what it costs at the conservative price when
+/// nobody prices its model. `failure`: whether a failed call may be retried.
+fn price_and_trace(
+    config_dir: &std::path::Path,
+    run: &str,
+    step: usize,
+    model_ref: &str,
+    took_ms: u64,
+    usage: Option<&mut rig_core::completion::Usage>,
+    failure: Option<bool>,
+) -> f64 {
+    let mut estimate = 0.0;
+    let usage = usage.map(|usage| {
+        estimate = crate::chat::pricing::settle(config_dir, model_ref, usage);
+        &*usage
+    });
+    let outcome = failure.map(|retry| if retry { "transient" } else { "failed" });
+    crate::chat::traces::model_call(config_dir, run, step, model_ref, took_ms, usage, outcome);
+    estimate
 }

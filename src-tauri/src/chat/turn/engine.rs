@@ -399,6 +399,9 @@ async fn traced_turn(
         &conversation,
         || crate::chat::code::load_settings(&config_dir),
         request.max_steps,
+        agent
+            .as_ref()
+            .and_then(|a| agents::left_this_month(&config_dir, a)),
     );
 
     let mut steps = TurnSteps {
@@ -776,6 +779,8 @@ use turn_parts::*;
 mod audit_tests;
 #[cfg(test)]
 mod background_tests;
+#[cfg(test)]
+mod budget_tests;
 #[cfg(test)]
 mod cache_tests;
 #[cfg(test)]

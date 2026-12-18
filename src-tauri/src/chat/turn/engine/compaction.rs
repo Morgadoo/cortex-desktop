@@ -55,8 +55,10 @@ pub(super) async fn compact_if_needed(
         Vec::new(),
     );
     match tokio::time::timeout(std::time::Duration::from_secs(120), model.call(request)).await {
-        Ok(Ok(response)) if !response.text().trim().is_empty() => {
+        Ok(Ok(mut response)) if !response.text().trim().is_empty() => {
             info!("compacted conversation {id} up to message {point}");
+            conversation.usage.estimated_cost +=
+                crate::chat::pricing::settle(config_dir, reference, &mut response.usage);
             conversation.usage.add(&response.usage);
             conversation.summary = Some(context::Summary {
                 text: response.text().trim().to_string(),

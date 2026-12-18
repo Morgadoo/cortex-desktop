@@ -168,7 +168,7 @@ export class ChatView {
         pinned: false,
         turns: [],
         running: true,
-        usage: { inputTokens: 0, outputTokens: 0, cost: 0, contextTokens: 0, cachedTokens: 0 },
+        usage: { inputTokens: 0, outputTokens: 0, cost: 0, estimatedCost: 0, contextTokens: 0, cachedTokens: 0 },
         compactedBefore: null,
         agentId: null,
         archived: false,
@@ -772,16 +772,21 @@ function usageMeter(id: string, live: { usage: UsageTotals; window: number } | u
   if (!usage || !(usage.inputTokens || usage.outputTokens)) return null;
   const pct = live?.window ? Math.min(100, Math.round((usage.contextTokens / live.window) * 100)) : null;
   const money = (n: number) => `$${n.toFixed(n < 0.01 ? 4 : 2)}`;
+  // A model nobody prices is counted at a high estimate (change `agent-computer-ux`): shown as such.
+  const estimate = usage.estimatedCost ?? 0;
+  const charged = usage.cost + estimate;
+  const shown = charged > 0 ? `${estimate > 0 ? '≈ ' : ''}${money(charged)}` : '';
   const lines = [
     pct !== null && live ? `Context: ${usage.contextTokens.toLocaleString()} of ${live.window.toLocaleString()} tokens (${pct}%)` : '',
     `Used: ${usage.inputTokens.toLocaleString()} in, ${usage.outputTokens.toLocaleString()} out`,
     usage.cost > 0 ? `Cost: ${money(usage.cost)}` : '',
+    estimate > 0 ? `Estimate for a model with no known price: ${money(estimate)}` : '',
   ].filter(Boolean);
   const total = Math.round((usage.inputTokens + usage.outputTokens) / 1000);
   return h(
     'button',
     { class: 'usage-meter', title: `${lines.join('. ')}. Click to see what fills the context.`, on: { click: () => void showContext(id) } },
     pct !== null ? h('span', { class: 'ring', style: { '--pct': String(pct) } }) : null,
-    h('span', {}, `${total}k tokens${usage.cost > 0 ? ` · ${money(usage.cost)}` : ''}`)
+    h('span', {}, `${total}k tokens${shown ? ` · ${shown}` : ''}`)
   );
 }

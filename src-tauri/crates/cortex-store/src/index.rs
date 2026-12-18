@@ -85,6 +85,7 @@ pub fn summarize(c: &Conversation) -> ConversationSummary {
         updated_at: c.updated_at,
         tokens: c.usage.input_tokens + c.usage.output_tokens,
         cost: c.usage.cost,
+        estimated_cost: c.usage.estimated_cost,
         model: c.model.clone(),
         preview: preview(c),
         bookmarks: c.bookmarks.clone(),
