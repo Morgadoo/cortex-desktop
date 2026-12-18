@@ -35,5 +35,5 @@
 - [x] 6.1 e2e `parallel` journey (mock model: `[mock:command]`, `[mock:slow]`) in CI
 - [x] 6.2 Parallel demo again (4 tasks and a routine, gateway models), screenshots and video
 - [x] 6.3 Translations in pt, es, fr, de, ar; glossary clean
-- [x] 6.4 Plan: R6.24
+- [x] 6.4 Plan: R6.26
 - [x] 6.5 CONTRIBUTING "Before you push", `scripts/check-network.py`, `LC_ALL=C generate-types.sh --check`, `openspec validate parallel-work-clarity --strict`

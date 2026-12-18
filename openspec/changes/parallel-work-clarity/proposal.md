@@ -1,6 +1,6 @@
 ## Why
 
-Roadmap phase **R6** (Agentes), package R6.24 `parallel-work-clarity`, from the owner's parallel demo of 18/12: four code tasks and a routine running at once, on `local/mistral-5-nano` and one task on `claude-haiku-5-5`. The demo showed the app could not be trusted to say what was going on:
+Roadmap phase **R6** (Agentes), package R6.26 `parallel-work-clarity`, from the owner's parallel demo of 18/12: four code tasks and a routine running at once, on `local/mistral-5-nano` and one task on `claude-haiku-5-5`. The demo showed the app could not be trusted to say what was going on:
 
 - Picking a model in one task changed it in another task; so did picking a mode, which made Automatic tasks show edit cards.
 - A task waiting for an approval still read "A trabalhar": the connectors' untrusted-content card did not mark the task, and two cards open at once, or another call ending beside them, flipped it back.
