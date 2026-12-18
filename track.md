@@ -8,7 +8,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 **Estados:** ⏳ em curso · ⏭️ a seguir · ✅ feito · ⛔ bloqueado · 💬 à espera do dono
 
-Última atualização: 2026-12-17
+Última atualização: 2026-12-18
 
 ---
 
@@ -16,12 +16,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.11. A decorrer R6.19 e R6.21 (linhas abaixo). Faltam R6.12 (lista de domínios, C8), R6.13 (snapshots, C10), R6.14–R6.18 e R6.20. |
-| ⏳ | **R5.11** `decisor-laya` | branch `feat/decisor-laya` | Laya no nível local do Decisor (`/v1/systemone`) e definição "Modelo do Decisor". Medido: o Laya acerta 42 de 72, a R5.7 64, a cascata 58–63; o defeito é o modelo de chat local e o Laya fica opção avançada. |
-| ⏳ | **R6.19** `schedule-run-policy` | a decorrer | Agenda com "Correr agora", uma vez, de hora a hora, diária ou cron; uma execução falhada corre uma vez ao abrir; pausa e aviso quando precisa de aprovação. |
-| ⏳ | **R6.22** `today-home` | `feat/today-home` | Ecrã "Hoje" no novo chat: Precisa de ti (modelo de R6.18), execuções, lembretes e eventos de hoje (calendário só de ficheiros e cópias locais), projetos ativos com "Continuar", resultados recentes; secções opcionais em Aparência (avançado). Pedido do dono / auditoria UX 17/12. |
-| ⏳ | **R6.21** `needs-you-messenger` | a decorrer | Aprovar ou recusar um pedido do agente pelo mensageiro (Telegram), com o mesmo registo. |
-| ⏳ | **R8.2** `remove-markets-arena` | `feat/remove-markets-arena` | Mercado de agentes, catálogo de competências, importação de plugins, arena, widget web e Hex apagados; o servidor local da API fica. "N variantes" = N tarefas de código em paralelo (nada usava a arena). Ficheiros destas funcionalidades ficam no disco (sem migrações). |
+| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.13, R6.18, R6.19 e R6.21 a R6.23. Faltam R6.14–R6.17 (agentes externos, opcionais) e R6.20 `run-outputs-bar`. |
 | ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. |
 | ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. Em 17/12 houve corridas presas e uma falha de clippy só no macOS, ambas corrigidas neste PR. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
@@ -37,9 +32,9 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 7. ⏭️ Seguimentos da R5.10 (`artifact-classification-policy`): caminhos que a porta da classificação ainda não cobre: texto que o modelo escreve nas ferramentas das Ligações e dos conectores (um email, uma chamada MCP) depois de ler um artefacto confidencial (hoje só as regras de aprovação da R5.9 o travam); cópias feitas antes de reclassificar (a pasta do projeto, ficheiros exportados, cartões já gerados) ficam onde estão; os hooks do utilizador recebem o texto do turno sem passar pela porta. Resposta de um modelo local verificada só nos testes (na app só o caso sem modelo local).
 8. ⏭️ Teste manual da R1.4 na app (duas sessões de código com pastas diferentes; worktree não mexe nas permissões globais).
 9. ⏭️ Seguimentos de #123–#136 (detalhes no `design.md` de cada mudança arquivada):
-   - R6.4: a pista `irreversible` e as palavras da intenção vêm do modelo, por isso um modelo que não as dê salta o cartão e a pausa da R6.6; as razões do cartão de aprovação vêm do núcleo em inglês; o cartão de um agente diz "Permitir Computer to use Computer?".
+   - R6.4: a pista `irreversible` e as palavras da intenção vêm do modelo, por isso um modelo que não as dê salta o cartão e a pausa da R6.6; as razões em inglês e o "Permitir Computer to use Computer?" do cartão foram corrigidos no #140.
    - R6.5: o comentário de `start-desktop.sh` sobre "socket e senha por sessão" está desatualizado; corrige-se na próxima mudança da imagem.
-   - R6.6: o ícone de um agente aparece como um quadrado vazio; a transcrição de uma execução parece repetir-se depois de pausar e retomar.
+   - R6.6: o ícone vazio do agente e a transcrição repetida depois de pausar e retomar foram corrigidos no #140.
    - R6.11: os limites conhecidos do registo (sem registo de saída para voz, imagem, vídeo, embeddings e servidor local; escritas da linha de comandos fora do bloqueio; nada registado sem a chave).
    - Leitura de imagens no Privado: a classificação das imagens é a predefinição para novos artefactos, não uma própria.
    - R5.1: a velocidade do Gemma 4 12B neste PC não foi medida.
@@ -168,6 +163,20 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-17 | Leitura de imagens no Privado fica neste computador | PR #135 |
 | 2026-12-17 | R6.6 assumir e devolver o controlo da máquina, pausa antes de ações irreversíveis | PR #136 |
 | 2026-12-17 | Arquivo OpenSpec das 11 mudanças (#123–#136); estado posto em dia | este PR |
+| 2026-12-18 | R6.21 aprovar ou recusar pelo mensageiro | PR #138 |
+| 2026-12-18 | R6.19 regras das agendas, pausa para aprovação | PR #139 |
+| 2026-12-18 | Polimento da interface dos agentes (cartão de aprovação em frases inteiras, avatares, passos sem repetição) | PR #140 |
+| 2026-12-18 | R8.2 mercado, arena, widget web e Hex apagados | PR #141 |
+| 2026-12-18 | R6.18 lista Atividade: Precisa de ti, A trabalhar, Terminado | PR #142 |
+| 2026-12-18 | R6.12 rede das máquinas por lista de domínios aprovados (C8) | PR #143 |
+| 2026-12-18 | R5.11 Laya como opção avançada do Decisor; por defeito o modelo local | PR #144 |
+| 2026-12-18 | R2.20 correções rápidas da auditoria UX (Privado sem modelo, vidro que desfoca sempre) | PR #145 |
+| 2026-12-18 | R6.22 ecrã "Hoje" | PR #146 |
+| 2026-12-18 | R6.23 confiança nas execuções sem supervisão | PR #147 |
+| 2026-12-18 | R3.17 os testes correm no worktree da tarefa | PR #148 |
+| 2026-12-18 | R2.21 ícones Phosphor (decisão do dono, em DECISOES) | PR #149 |
+| 2026-12-18 | R6.13 pontos de restauro do disco das máquinas (C10) | PR #150 |
+| 2026-12-18 | Arquivo OpenSpec das 13 mudanças (#138–#150); estado posto em dia (104 de 180 pacotes feitos) | este PR |
 
 ## Bloqueado ou à espera
 
