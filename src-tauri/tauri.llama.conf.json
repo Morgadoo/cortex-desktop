@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "resources": {
+      "llama.cpp": "llama.cpp"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libgomp1", "libssl3 | libssl3t64"],
+        "recommends": ["gnome-keyring | kwalletd6 | kwalletd5", "libvulkan1"]
+      },
+      "rpm": {
+        "depends": ["libgomp", "openssl-libs"],
+        "recommends": ["gnome-keyring", "vulkan-loader"]
+      }
+    }
+  }
+}

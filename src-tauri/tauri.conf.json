@@ -44,7 +44,8 @@
     "copyright": "Copyright (C) Proton AG and the Cortex Desktop contributors. GPL-3.0-only.",
     "resources": {
       "../LICENSE": "LICENSE",
-      "../NOTICE": "NOTICE"
+      "../NOTICE": "NOTICE",
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
     },
     "icon": [
       "icons/32x32.png",

@@ -127,6 +127,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The pinned llama-server, put inside every package by tauri.llama.conf.json (decision B6,
+      # R5.12), so Privado runs a built-in model with no download. The archive is checked against
+      # the pin; Intel Macs, which llama.cpp publishes no build for, get one built from the pinned
+      # commit.
+      - name: llama-server for the packages
+        shell: bash
+        run: node scripts/fetch-llama-server.mjs --target ${{ matrix.target }}
       # The repository's release settings on top of tauri.conf.json: update packages on, its own
       # update signing key, and no code-signing identity of the original project's.
       # A pre-release on Windows makes only the NSIS installer (which the updater uses): an MSI's
@@ -155,7 +162,7 @@ jobs:
           CORTEX_RELEASES_REPO: ${{ github.repository }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
