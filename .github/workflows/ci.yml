@@ -1,9 +1,10 @@
 name: CI
 
 # Validates every change: the webview (types, build, translations), the Rust core (format,
-# lints, unit and integration tests), and live tests against real servers and real models that
-# no unit test can stand in for: Qdrant and Apache Tika as service containers, and the built-in
-# chat, speech and embedding models downloaded from Hugging Face.
+# lints, unit and integration tests), the user journeys (the built app driven like a person, on
+# a virtual display, against a stand-in model), and live tests against real servers and real
+# models that no unit test can stand in for: Qdrant and Apache Tika as service containers, and
+# the built-in chat, speech and embedding models downloaded from Hugging Face.
 #
 # Only what a change can affect runs. The `changes` job (on a hosted runner, so it never waits in
 # the self-hosted runner's queue) sorts the changed files: a pull request that only touches
@@ -42,6 +43,7 @@ jobs:
       live: ${{ steps.sort.outputs.live }}
       media: ${{ steps.sort.outputs.media }}
       local: ${{ steps.sort.outputs.local }}
+      e2e: ${{ steps.sort.outputs.e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,14 +57,14 @@ jobs:
         run: |
           # Everything runs when there is nothing reliable to compare with: a manual run, the
           # first push of a branch, or a base the checkout does not have.
-          all() { printf 'webview=true\nrust=true\nlive=true\nmedia=true\nlocal=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
+          all() { printf 'webview=true\nrust=true\nlive=true\nmedia=true\nlocal=true\ne2e=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
           [ "$EVENT" = workflow_dispatch ] && all
           case "$BASE" in ''|0000000000000000000000000000000000000000) all ;; esac
           git cat-file -e "$BASE^{commit}" 2>/dev/null || all
           files=$(git diff --name-only "$BASE" "$HEAD")
           printf 'Changed files:\n%s\n' "$files"
 
-          webview=false rust=false live=false media=false local=false
+          webview=false rust=false live=false media=false local=false e2e=false
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
@@ -93,9 +95,14 @@ jobs:
               # Plans whose cited tests and measures the Rust job checks.
               docs/agent-kernel-plan.md|docs/codebase-improvements-plan.md)
                 rust=true ;;
-              # Documentation, plans, specs, agent skills, packaging (its own workflow), the
-              # browser extension and end-to-end journeys (not run here): nothing to build.
-              *.md|docs/*|openspec/*|.agents/*|.claude/*|flatpak/*|extension/*|e2e/*|LICENSE|.github/*|.githooks/*)
+              # The user journeys themselves (their README is documentation).
+              e2e/*.md)
+                ;;
+              e2e/*)
+                e2e=true ;;
+              # Documentation, plans, specs, agent skills, packaging (its own workflow) and the
+              # browser extension: nothing to build.
+              *.md|docs/*|openspec/*|.agents/*|.claude/*|flatpak/*|extension/*|LICENSE|.github/*|.githooks/*)
                 ;;
               # Anything not listed above runs everything, so a new folder is never skipped silently.
               *)
@@ -104,7 +111,9 @@ jobs:
           done <<< "$files"
           # Master always runs the live tests of what it builds.
           [ "$EVENT" = push ] && [ "$rust" = true ] && live=true
-          printf 'webview=%s\nrust=%s\nlive=%s\nmedia=%s\nlocal=%s\n' "$webview" "$rust" "$live" "$media" "$local" | tee -a "$GITHUB_OUTPUT"
+          # Any change to the app's code can break a journey.
+          { [ "$webview" = true ] || [ "$rust" = true ]; } && e2e=true
+          printf 'webview=%s\nrust=%s\nlive=%s\nmedia=%s\nlocal=%s\ne2e=%s\n' "$webview" "$rust" "$live" "$media" "$local" "$e2e" | tee -a "$GITHUB_OUTPUT"
 
   webview:
     name: Webview (types, format, lints, build, translations, tests)
@@ -208,6 +217,73 @@ jobs:
       # Every test docs/agent-kernel-plan.md cites as evidence must exist and pass.
       - name: The kernel plan's evidence
         run: python3 scripts/check-kernel-plan.py
+
+  e2e:
+    # The journeys of e2e/user-journeys/ that need no paid model: the debug build, driven through
+    # tauri-driver on a virtual display, with a Secret Service on the run's own session bus
+    # (gnome-keyring in a throwaway folder) and e2e/user-journeys/mock_model.py standing in for
+    # the cloud service. A broken journey fails this job; its screenshots and logs are kept.
+    name: User journeys (Linux, test model)
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: cortex-desktop-ci
+    timeout-minutes: 45
+    env:
+      OUT: ${{ github.workspace }}/e2e/user-journeys/out
+    steps:
+      - uses: actions/checkout@v4
+      # The debug build and its cache outgrow the runner's free disk, as in the Rust job.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: System libraries, the virtual display, WebKit's WebDriver and a keyring
+        run: |
+          # As in the Rust job: a mirror that is briefly down should not fail the run.
+          for try in 1 2 3; do sudo apt-get update -o Acquire::Retries=3 && break; sleep 20; done || true
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config cmake libssl-dev \
+            libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev \
+            xvfb xauth dbus webkit2gtk-driver gnome-keyring imagemagick fonts-dejavu-core \
+            python3-venv
+      - uses: dtolnay/rust-toolchain@stable
+      # Its own cache: a plain debug build of the app, not the Rust job's test build.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: cortex-e2e
+      - name: tauri-driver
+        uses: actions/cache@v4
+        id: driver
+        with:
+          path: ~/.cargo/bin/tauri-driver
+          key: tauri-driver-2.2.0-${{ runner.os }}
+      - if: steps.driver.outputs.cache-hit != 'true'
+        run: cargo install tauri-driver --version 2.2.0 --locked
+      - name: Selenium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/e2e-venv"
+          "$RUNNER_TEMP/e2e-venv/bin/pip" install --quiet 'selenium==4.*'
+          echo "$RUNNER_TEMP/e2e-venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build:webview
+      - name: Build the app (debug)
+        working-directory: src-tauri
+        run: cargo build
+      - name: The journeys
+        run: e2e/user-journeys/run.sh ci
+      - name: Keep the screenshots and logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-journeys-${{ github.run_id }}-${{ github.run_attempt }}
+          path: e2e/user-journeys/out
+          retention-days: 14
+          if-no-files-found: ignore
 
   platforms:
     # The Windows- and macOS-only code (#[cfg(windows)], #[cfg(target_os = "macos")]) is never
