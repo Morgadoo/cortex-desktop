@@ -85,6 +85,15 @@ export interface ConnectDeps {
   save(vendor: string, key: string): Promise<void>;
 }
 
+/**
+ * What "Check and continue" saves for a provider. A save replaces its settings, so the address and
+ * the models already set stay: without them the key was checked at the saved address and the
+ * chats then went to the provider's default one.
+ */
+export function serviceSave(vendor: string, key: string, kept: ProviderView['settings'] | undefined) {
+  return { vendor, enabled: true, apiKey: key, baseUrl: kept?.baseUrl ?? null, customModels: kept?.customModels ?? [] };
+}
+
 /** Checks `key` with `vendor` and saves it only when the provider accepts it. */
 export async function connectService(deps: ConnectDeps, vendor: string, key: string): Promise<ConnectResult> {
   const trimmed = key.trim();
