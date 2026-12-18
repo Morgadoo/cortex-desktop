@@ -211,6 +211,11 @@ export type Asset = { path: ContentPath, mediaType: MediaType, };
 export type AuthorId = string;
 
 /**
+ * When the app makes restore points by itself (advanced setting, per machine).
+ */
+export type AutoPoints = "off" | "risky" | "everyRun";
+
+/**
  * How `llama-server` reaches a device.
  */
 export type Backend = "cuda" | "vulkan" | "metal" | "cpu";
@@ -949,7 +954,12 @@ network: MachineNetwork,
 /**
  * The approved domains, each `example.com` or `*.example.com` (`cortex_machines::allowlist`).
  */
-domains: Array<string>, };
+domains: Array<string>, 
+/**
+ * When the app makes restore points of the machine's disk by itself, and how many it
+ * keeps (R6.13).
+ */
+restore: RestoreSettings, };
 
 /**
  * What a build reports while it runs, as the event `chat://machine-image`.
@@ -1238,6 +1248,16 @@ until: string, };
  * A grant on top of visibility; recorded everywhere, enforced only where a server checks it.
  */
 export type Permission = { who: GranteeId, can: Access, };
+
+/**
+ * What creating a restore point did, as the window hears it.
+ */
+export type PointOutcome = { "outcome": "done", point: RestorePoint, } | { "outcome": "lowSpace", free: number, needed: number, };
+
+/**
+ * What made a restore point.
+ */
+export type PointTrigger = "manual" | "giveBack" | "beforeRun" | "beforeRestore";
 
 /**
  * A port a task holds, and the name `cortex.json` gave it.
@@ -1596,6 +1616,38 @@ ports: Array<string>,
  * Env files to copy from the main checkout, relative to its root.
  */
 env: Array<string>, };
+
+/**
+ * What going back to a restore point did, as the window hears it.
+ */
+export type RestoreOutcome = { "outcome": "done", state: MachineState, undo: number, } | { "outcome": "lowSpace", free: number, needed: number, };
+
+/**
+ * A restore point as the agent's page lists it.
+ */
+export type RestorePoint = { number: number, 
+/**
+ * The person's name for it; empty when they gave none or the app made it.
+ */
+name: string, trigger: PointTrigger, 
+/**
+ * When it was made (RFC 3339, as Podman writes it).
+ */
+createdAt: string, 
+/**
+ * The home's size when it was made. On a filesystem that shares blocks the point takes
+ * less until the home changes.
+ */
+bytes: number, };
+
+/**
+ * A machine's restore-point settings (`MachineConfig.restore`).
+ */
+export type RestoreSettings = { auto: AutoPoints, 
+/**
+ * How many automatic points the machine keeps.
+ */
+keep: number, };
 
 /**
  * How a run's session began.

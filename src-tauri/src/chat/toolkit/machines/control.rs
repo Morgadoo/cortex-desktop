@@ -197,6 +197,33 @@ impl Controls {
         after
     }
 
+    /// Whether `agent` is acting on its machine now.
+    pub(crate) fn acting(&self, agent: &str) -> bool {
+        self.entry(agent).borrow().acting()
+    }
+
+    /// The person went back to a restore point of `agent`'s machine (R6.13): what the agent saw
+    /// is gone, so its next action looks again, as after the person held the machine; and an
+    /// agent that was acting stays paused until the person resumes it.
+    pub(crate) fn disk_restored(&self, agent: &str, was_acting: bool) {
+        let tx = self.entry(agent);
+        let mut paused = false;
+        tx.send_modify(|s| {
+            s.taken += 1;
+            if was_acting && s.control == Control::Agent {
+                s.control = Control::Paused;
+                paused = true;
+            }
+        });
+        if paused {
+            self.emit(ControlEvent::State {
+                agent: agent.to_string(),
+                control: Control::Paused,
+                cause: "disk_restored",
+            });
+        }
+    }
+
     /// The window's request for `agent`'s machine; who holds it after.
     pub(crate) fn request(&self, agent: &str, request: ControlRequest) -> Control {
         let change = match request {

@@ -42,10 +42,12 @@ fn strings(args: Vec<OsString>) -> Vec<String> {
 const OFF: MachineConfig = MachineConfig {
     network: MachineNetwork::None,
     domains: Vec::new(),
+    restore: cortex_machines::snapshots::RestoreSettings::DEFAULT,
 };
 const ON: MachineConfig = MachineConfig {
     network: MachineNetwork::Approved,
     domains: Vec::new(),
+    restore: cortex_machines::snapshots::RestoreSettings::DEFAULT,
 };
 
 #[test]
@@ -88,6 +90,7 @@ fn the_create_command_line_is_locked_down_and_labelled() {
         &MachineConfig {
             network: MachineNetwork::Open,
             domains: vec![],
+            ..Default::default()
         },
     ] {
         let on = strings(create_args("a1", config, tag, Path::new("/n/a1")));

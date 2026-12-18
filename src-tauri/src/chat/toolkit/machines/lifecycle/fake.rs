@@ -1,6 +1,7 @@
 //! A fake Podman for the machine tests (here, in `machines::screen` and in
 //! `automation/agents/machine`): it keeps containers and volumes as the real one would, answers
-//! `exec` only for a running machine, and records every call.
+//! `exec` only for a running machine, and records every call. A volume has labels and, in place
+//! of files, one text that `unshare cp` copies (the restore points' tests, R6.13).
 
 use super::*;
 use std::sync::Mutex;
@@ -14,12 +15,30 @@ pub(crate) struct Container {
     pub(crate) exit: i64,
 }
 
+/// A volume: its labels as `key=value`, and its files as one text.
+#[derive(Clone, Default)]
+pub(crate) struct Volume {
+    pub(crate) name: String,
+    pub(crate) labels: Vec<String>,
+    pub(crate) files: String,
+}
+
+/// Where the fake keeps a volume's files.
+pub(crate) fn mountpoint(name: &str) -> String {
+    format!("/volumes/{name}/_data")
+}
+
 /// A Podman that remembers what it was asked to make.
 pub(crate) struct Fake {
     pub(crate) reachable: bool,
     pub(crate) image_exists: bool,
     pub(crate) containers: Mutex<Vec<Container>>,
-    pub(crate) volumes: Mutex<Vec<(String, String)>>,
+    pub(crate) volumes: Mutex<Vec<Volume>>,
+    /// Free bytes where the volumes are, and whether the filesystem shares blocks.
+    pub(crate) free: Mutex<u64>,
+    pub(crate) reflink: bool,
+    /// Every copy fails.
+    pub(crate) copy_fails: bool,
     pub(crate) calls: Mutex<Vec<Vec<String>>>,
     /// The machine's end of each relay `pipe` started (R6.5): what the test reads is what
     /// reached the machine's VNC; what it writes is the machine's screen.
@@ -33,6 +52,9 @@ impl Fake {
             image_exists: true,
             containers: Mutex::new(Vec::new()),
             volumes: Mutex::new(Vec::new()),
+            free: Mutex::new(100 << 30),
+            reflink: true,
+            copy_fails: false,
             calls: Mutex::new(Vec::new()),
             vnc: Mutex::new(Vec::new()),
         }
@@ -54,6 +76,50 @@ impl Fake {
             .iter()
             .find(|c| c.name == name)
             .cloned()
+    }
+
+    /// The files of the volume `name`, if it exists.
+    pub(crate) fn files(&self, name: &str) -> Option<String> {
+        let volumes = self.volumes.lock().unwrap();
+        volumes
+            .iter()
+            .find(|v| v.name == name)
+            .map(|v| v.files.clone())
+    }
+
+    /// Writes the files of the volume `name`, as the machine would.
+    pub(crate) fn write(&self, name: &str, files: &str) {
+        let mut volumes = self.volumes.lock().unwrap();
+        let volume = volumes.iter_mut().find(|v| v.name == name);
+        volume.expect("the volume exists").files = files.into();
+    }
+
+    /// `podman unshare …`: the size and free space of a volume's folder, and the copy of one
+    /// volume's files into another.
+    fn unshare(&self, a: &[String]) -> Result<String, ChatError> {
+        let mut volumes = self.volumes.lock().unwrap();
+        let at = |volumes: &[Volume], path: &str| {
+            let path = path.trim_end_matches(['/', '.']);
+            volumes.iter().position(|v| mountpoint(&v.name) == path)
+        };
+        let missing = || ChatError::Internal("no such file or directory".into());
+        match a[1].as_str() {
+            "du" => {
+                let i = at(&volumes, &a[4]).ok_or_else(missing)?;
+                Ok(format!("{}\t{}\n", volumes[i].files.len(), a[4]))
+            }
+            "stat" => Ok(format!("{} 4096\n", *self.free.lock().unwrap() / 4096)),
+            "cp" => {
+                if self.copy_fails || (a[3] == "--reflink=always" && !self.reflink) {
+                    return Err(ChatError::Internal("cp: Operation not supported".into()));
+                }
+                let from = at(&volumes, &a[5]).ok_or_else(missing)?;
+                let to = at(&volumes, &a[6]).ok_or_else(missing)?;
+                volumes[to].files = volumes[from].files.clone();
+                Ok(String::new())
+            }
+            other => Err(ChatError::Internal(format!("unexpected unshare {other}"))),
+        }
     }
 
     /// A container someone else made, without the app's label.
@@ -106,6 +172,26 @@ impl Runner for Fake {
         match (a[0].as_str(), a[1].as_str()) {
             ("image", "exists") => self.image_exists,
             ("container", "exists") => self.container(&a[2]).is_some(),
+            ("pause" | "unpause", id) => {
+                let mut containers = self.containers.lock().unwrap();
+                let (from, to) = if a[0] == "pause" {
+                    ("running", "paused")
+                } else {
+                    ("paused", "running")
+                };
+                match find(&mut containers, id) {
+                    Some(c) if c.state == from => {
+                        c.state = to;
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            ("volume", "rm") => {
+                let mut volumes = self.volumes.lock().unwrap();
+                volumes.retain(|v| Some(&v.name) != a.last());
+                true
+            }
             _ => true,
         }
     }
@@ -149,6 +235,10 @@ impl Runner for Fake {
             "stop" => {
                 let c = find(&mut containers, &last)
                     .ok_or(ChatError::Internal("no such container".into()))?;
+                // Podman refuses to stop a frozen container (measured on 6.2).
+                if c.state == "paused" {
+                    return Err(ChatError::Internal("container state improper".into()));
+                }
                 c.state = "exited";
                 c.exit = 139;
                 Ok(last)
@@ -157,28 +247,62 @@ impl Runner for Fake {
                 containers.retain(|c| c.id != last && c.name != last);
                 Ok(last)
             }
+            "unshare" => {
+                drop(containers);
+                self.unshare(&a)
+            }
             "volume" => {
                 let mut volumes = self.volumes.lock().unwrap();
+                let flag = |name: &str| a.iter().position(|x| x == name).map(|i| a[i + 1].clone());
                 match a[1].as_str() {
                     "create" => {
-                        if !volumes.iter().any(|(n, _)| *n == last) {
-                            let label =
-                                a[a.iter().position(|x| x == "--label").unwrap() + 1].clone();
-                            volumes.push((last.clone(), label));
+                        if !volumes.iter().any(|v| v.name == last) {
+                            let labels = a.windows(2).filter(|w| w[0] == "--label");
+                            volumes.push(Volume {
+                                name: last.clone(),
+                                labels: labels.map(|w| w[1].clone()).collect(),
+                                files: String::new(),
+                            });
+                        } else if !a.iter().any(|x| x == "--ignore") {
+                            return Err(ChatError::Internal("volume already exists".into()));
                         }
                         Ok(last)
                     }
                     "ls" => {
-                        let filter = a[a.iter().position(|x| x == "--filter").unwrap() + 1].clone();
+                        let filter = flag("--filter").unwrap();
                         let label = filter.strip_prefix("label=").unwrap();
-                        Ok(volumes
+                        let mine = volumes
                             .iter()
-                            .filter(|(_, l)| l == label)
-                            .map(|(n, _)| format!("{n}\n"))
-                            .collect())
+                            .filter(|v| v.labels.iter().any(|l| l == label));
+                        if flag("--format").as_deref() != Some("json") {
+                            return Ok(mine.map(|v| format!("{}\n", v.name)).collect());
+                        }
+                        let rows: Vec<serde_json::Value> = mine
+                            .map(|v| {
+                                let labels: serde_json::Map<String, serde_json::Value> = v
+                                    .labels
+                                    .iter()
+                                    .filter_map(|l| l.split_once('='))
+                                    .map(|(k, v)| (k.to_string(), v.into()))
+                                    .collect();
+                                serde_json::json!({
+                                    "Name": v.name, "Mountpoint": mountpoint(&v.name),
+                                    "CreatedAt": "2026-12-18T10:00:00Z", "Labels": labels,
+                                })
+                            })
+                            .collect();
+                        Ok(serde_json::to_string(&rows).unwrap())
                     }
+                    "inspect" => match volumes.iter().find(|v| v.name == last) {
+                        Some(v) => Ok(format!("{}\n", mountpoint(&v.name))),
+                        None => Err(ChatError::Internal("no such volume".into())),
+                    },
                     "rm" => {
-                        volumes.retain(|(n, _)| *n != last);
+                        let before = volumes.len();
+                        volumes.retain(|v| v.name != last);
+                        if volumes.len() == before && !a.iter().any(|x| x == "--force") {
+                            return Err(ChatError::Internal("no such volume".into()));
+                        }
                         Ok(last)
                     }
                     _ => Err(ChatError::Internal("unknown volume command".into())),

@@ -42,3 +42,16 @@
 .agent-net-blocked { display: flex; flex-direction: column; gap: var(--space-1); }
 .agent-net-blocked-row { display: flex; align-items: center; gap: var(--space-2); }
 .agent-net-host { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* The restore points of its disk (pages/agent-machine-points.ts, R6.13). */
+.agent-points { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.agent-points[hidden], .agent-points:empty { display: none; }
+.agent-points-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; }
+.agent-points-note { margin: 0; font-size: var(--fs-sm); }
+.agent-points-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.agent-points-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; }
+.agent-points-what { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.agent-points-meta { display: flex; flex-wrap: wrap; column-gap: var(--space-2); }
+.agent-points-options { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.agent-points-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.agent-points-option > div { display: flex; flex-direction: column; min-width: 0; }
+.agent-points-option select { width: auto; flex: none; }

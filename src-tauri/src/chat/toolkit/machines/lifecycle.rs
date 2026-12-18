@@ -16,6 +16,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use cortex_machines::egress::MachineNetwork;
+use cortex_machines::snapshots::AGENT_LABEL;
 
 use super::image::{self, ImageEvent, ImageStatus, MachineImage, Runner};
 use super::{MachineConfig, MachineStart, MachineState, Machines};
@@ -31,7 +32,6 @@ fn error(e: ChatError) -> MachineState {
 /// How many machines may run at the same time (decision C11).
 pub(crate) const LIMIT: usize = 2;
 
-const AGENT_LABEL: &str = "cortex.machine.agent";
 const NETWORK_LABEL: &str = "cortex.machine.network";
 const IMAGE_LABEL: &str = "cortex.machine.image";
 
@@ -57,10 +57,10 @@ fn relayed(config: &MachineConfig) -> bool {
 
 /// The volume that holds the machine's home, kept when the container is recreated.
 pub(crate) fn volume_name(agent: &str) -> String {
-    format!("cortex-agent-{agent}-home")
+    cortex_machines::snapshots::home_volume(agent)
 }
 
-fn args(parts: &[&str]) -> Vec<OsString> {
+pub(super) fn args(parts: &[&str]) -> Vec<OsString> {
     parts.iter().map(OsString::from).collect()
 }
 
@@ -239,7 +239,7 @@ impl Manager<'_> {
         parse_list(&self.runner.output(&list_args()).await?)
     }
 
-    async fn mine(&self, agent: &str) -> Result<Option<Found>, ChatError> {
+    pub(super) async fn mine(&self, agent: &str) -> Result<Option<Found>, ChatError> {
         Ok(self.list().await?.into_iter().find(|m| m.agent == agent))
     }
 
@@ -407,6 +407,11 @@ impl Manager<'_> {
             return MachineState::Unavailable;
         }
         let _one = self.machines.changing.lock().await;
+        self.stop_held(agent).await
+    }
+
+    /// [`stop`](Self::stop) for a caller that already holds the one-change-at-a-time lock.
+    pub(super) async fn stop_held(&self, agent: &str) -> MachineState {
         // Its live screen and its proxy end with it, before Podman is asked, and it goes back
         // to the agent.
         self.machines.streams.end_agent(agent);
@@ -430,7 +435,8 @@ impl Manager<'_> {
         }
     }
 
-    /// Removes the agent's labelled containers and home volumes.
+    /// Removes the agent's labelled containers and volumes: its home and its restore points
+    /// (R6.13), which carry the same label.
     pub(crate) async fn destroy(&self, agent: &str) -> Result<(), ChatError> {
         if !self.runner.reachable() {
             return Err(ChatError::Invalid("Podman cannot be reached.".into()));
