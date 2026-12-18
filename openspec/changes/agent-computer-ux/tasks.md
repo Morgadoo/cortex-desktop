@@ -36,5 +36,5 @@
 
 - [x] 6.1 New strings in pt, es, fr, de, ar
 - [x] 6.2 Plan row R6.27 and track.md
-- [ ] 6.3 Verify in the app: wizard choice, chat with the screen, grouped asks, a scheduled run's report with skipped sites, budget with a real cost; screenshots and a short video
-- [ ] 6.4 Run the checks in CONTRIBUTING.md "Before you push", check-network, measure-plan, generate-types and generate-commands `--check`, `openspec validate agent-computer-ux --strict`
+- [x] 6.3 Verify in the app: wizard choice, chat with the screen, grouped asks, a scheduled run's report with skipped sites, budget with a real cost; screenshots and a short video
+- [x] 6.4 Run the checks in CONTRIBUTING.md "Before you push", check-network, measure-plan, generate-types and generate-commands `--check`, `openspec validate agent-computer-ux --strict`
