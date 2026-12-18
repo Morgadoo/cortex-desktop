@@ -418,7 +418,9 @@ pub(in crate::chat::turn) async fn execute_with(
     // just approved has had its card.
     let base =
         Level::asks(always.is_some() || outside.is_some() || needs_approval(tool, &input, mode));
-    let assessed = if asked {
+    // Automatic in a task's sandbox: the sandbox holds what the Decisor would weigh, and what is
+    // hard to undo still asks through the kernel's rules (change `dogfood-fixes-1`).
+    let assessed = if asked || (mode == ApprovalMode::Auto && sandboxed) {
         approval_risk::Assessed {
             level: base,
             decisor: None,

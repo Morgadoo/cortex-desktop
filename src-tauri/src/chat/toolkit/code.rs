@@ -271,6 +271,8 @@ pub use workspace::*;
 pub use worktrees::*;
 
 #[cfg(test)]
+mod prompt_tests;
+#[cfg(test)]
 mod testing;
 #[cfg(test)]
 mod tests;
