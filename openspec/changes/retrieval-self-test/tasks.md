@@ -19,10 +19,10 @@
 
 ## 4. Measure
 
-- [ ] 4.1 `scripts/retrieval-self-test.sh` and the ignored developer test on `docs/reports` with the real harrier and Qwen3 reranker
-- [ ] 4.2 Margin: AUC, accuracy by third, R@10 lost and reranking time saved if the top third skipped the reranker; decide the skip by the 1-point rule (D6)
-- [ ] 4.3 8-bit vectors: recall and sizes (D7)
-- [ ] 4.4 Numbers in `docs/modelos-locais-medicoes.md`
+- [x] 4.1 `scripts/retrieval-self-test.sh` and the ignored developer test on `docs/reports` with the real harrier and Qwen3 reranker
+- [x] 4.2 Margin: AUC, accuracy by third, R@10 lost and reranking time saved if the top third skipped the reranker; decide the skip by the 1-point rule (D6)
+- [x] 4.3 8-bit vectors: recall and sizes (D7)
+- [x] 4.4 Numbers in `docs/modelos-locais-medicoes.md`
 
 ## 5. Tests
 
@@ -30,5 +30,5 @@
 
 ## 6. Verify
 
-- [ ] 6.1 App check on its own Xvfb: a library with Markdown documents, advanced details, "Testar a pesquisa", too few headings
-- [ ] 6.2 CONTRIBUTING "Before you push", `generate-types.sh --check` (LC_ALL=C), `openspec validate retrieval-self-test --strict`
+- [x] 6.1 App check on its own Xvfb: a library with Markdown documents, advanced details, "Testar a pesquisa", too few headings
+- [x] 6.2 CONTRIBUTING "Before you push", `generate-types.sh --check` (LC_ALL=C), `openspec validate retrieval-self-test --strict`

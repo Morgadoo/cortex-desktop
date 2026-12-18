@@ -56,3 +56,14 @@ The repository SHALL test the self-test on its own `docs/reports` Markdown: word
 #### Scenario: A model change
 - **WHEN** a developer runs `scripts/retrieval-self-test.sh` with the models downloaded
 - **THEN** it prints R@1, R@10 and MRR for words alone, meaning alone and search, the margin's AUC and accuracy by third, the cost and saving of skipping the reranker in the top third, and meaning alone with 8-bit vectors
+
+### Requirement: A sure first result skips the reranker
+When the setting "skip the reranker when the search is sure" is on (the default), library search SHALL not call the reranker when the embedding model is harrier and meaning's first result leads its second by at least the measured margin; the fused order SHALL stand. Other embedding models SHALL always be reranked. The self-test SHALL follow the same rule.
+
+#### Scenario: Setting on, sure result
+- **WHEN** harrier's first result leads by a wide margin and the setting is on
+- **THEN** the reranker is not called and the fused order is the answer
+
+#### Scenario: Setting off
+- **WHEN** the setting is off
+- **THEN** the reranker runs as before
