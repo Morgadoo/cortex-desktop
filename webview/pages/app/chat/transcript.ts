@@ -1,4 +1,5 @@
 /** A conversation's transcript: tool steps, results, reasoning and the parts of an answer (user turns are in user-turn.ts). */
+import { renderTodo, TODO_TOOLS } from './todo-cards';
 import { api, type Part } from '../core/api';
 import { renderPageView } from './coderun';
 import { h } from '../ui/h';
@@ -518,7 +519,7 @@ function standalone(part: Part): boolean {
   if (part.name === 'canvas') return !(part.isError && editCount(part.arguments));
   // A tool whose MCP server shows an interface (R6.10): the interface stands in the answer.
   if (showsView(part)) return true;
-  return ['browser_view', 'browser_act', 'generate_image', 'generate_video', 'make_animation', 'run_code', ...KNOWLEDGE_TOOLS].includes(part.name);
+  return ['browser_view', 'browser_act', 'generate_image', 'generate_video', 'make_animation', 'run_code', ...KNOWLEDGE_TOOLS, ...TODO_TOOLS].includes(part.name);
 }
 
 /** The parts cut into what is drawn: each run of activity is one group, the rest stand alone. */
@@ -564,6 +565,8 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
   if (part.name === 'generate_video' || part.name === 'make_animation') return renderVideo(part, live, conversationId);
   // Knowledge read and written shows as pills in the answer (Vibe's knowledge pills).
   if (KNOWLEDGE_TOOLS.includes(part.name)) return knowledgePill(part);
+  // What it did to the task list stands in the answer too, with Undo (R4.9).
+  if (TODO_TOOLS.includes(part.name)) return renderTodo(part);
   return renderCodeRun(part, live, conversationId);
 }
 

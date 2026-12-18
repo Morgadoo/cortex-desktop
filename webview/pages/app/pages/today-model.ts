@@ -1,12 +1,14 @@
 /**
  * The Hoje (Today) start screen's model, without the window: which sections show, in which
  * order, with which items, and what an empty one teaches. It is built only from what the window
- * already holds plus two local reads (today's planned runs and calendar events), so it makes no
+ * already holds plus local reads (today's planned runs and calendar events, and the overview of
+ * the task lists, R4.9), so it makes no
  * network call and costs nothing to rebuild on every change. "Needs you", "Working" and the
  * recent results are the Activity list's own rows (`activity-model.ts`, R6.18): one rule for
  * what needs the person, in one place. A confidential chat never lends its title (R5.10).
  */
-import type { ConversationSummary, Project, Task, TodayCalendar } from '../core/generated/ipc';
+import type { ConversationSummary, Project, Task, TasksOverview, TodayCalendar } from '../core/generated/ipc';
+import { activeNextSteps, stateOf, todayTasks, type TodayTask } from '../core/tasks';
 import { activityList, type ActivityInput, type ActivityRow } from './activity-model';
 import { homeSuggestions, type Place, type Suggestion } from '../core/welcome';
 
@@ -16,8 +18,14 @@ export interface PlannedRun {
   at: string;
 }
 
-/** One line of the "Today" section: a planned run or a calendar event. */
-export type TodayItem = { kind: 'run'; key: string; at: number; taskId: string; title: string; agentId: string | null } | { kind: 'event'; key: string; at: number; allDay: boolean; title: string; calendar: string };
+/**
+ * One line of the "Today" section: a planned run, a calendar event, or a task of the person's
+ * that is due (today or before) or reminds today (R4.9); `timed` says whether `at` is a time to show.
+ */
+export type TodayItem =
+  | { kind: 'task'; key: string; at: number; timed: boolean; overdue: boolean; title: string; projectId: string; taskId: string }
+  | { kind: 'run'; key: string; at: number; taskId: string; title: string; agentId: string | null }
+  | { kind: 'event'; key: string; at: number; allDay: boolean; title: string; calendar: string };
 
 /** An active project, with its latest chat (`null` title when that chat is confidential). */
 export interface ProjectItem {
@@ -27,6 +35,8 @@ export interface ProjectItem {
   confidential: boolean;
   /** When its latest chat changed; 0 for a project with no chat yet. */
   at: number;
+  /** The next step the person chose for it (R4.9), when there is one. */
+  next: string | null;
 }
 
 /** What an empty "Today" teaches: ask for a first reminder, or nothing is left today. */
@@ -56,6 +66,8 @@ export interface TodayInput {
   planned: readonly PlannedRun[] | null;
   /** Today's calendar events; `null` while they load. */
   calendar: TodayCalendar | null;
+  /** Every task list's overview (R4.9); absent or `null` while it loads: tasks then join when it arrives. */
+  tasks?: TasksOverview | null;
   advanced: boolean;
   shown: Shown;
   place: Place | '';
@@ -70,33 +82,43 @@ export function freshStart(input: TodayInput): boolean {
   return !a.conversations.some((c) => !c.archived) && input.projects.length === 0 && a.agents.length === 0 && a.tasks.length === 0;
 }
 
-/** The projects by their latest chat, newest first; projects without chats after, in their order. */
-export function activeProjects(projects: readonly Project[], conversations: readonly ConversationSummary[]): ProjectItem[] {
+/**
+ * The projects by their latest chat, newest first; projects without chats after, in their order.
+ * A project the person paused or finished is not active (R4.9), and each carries its next step.
+ */
+export function activeProjects(projects: readonly Project[], conversations: readonly ConversationSummary[], tasks: TasksOverview | null = null): ProjectItem[] {
+  const next = activeNextSteps(tasks);
   const latest = new Map<string, ConversationSummary>();
   for (const c of conversations) {
     if (!c.projectId || c.archived) continue;
     const seen = latest.get(c.projectId);
     if (!seen || c.updatedAt > seen.updatedAt) latest.set(c.projectId, c);
   }
-  const items = projects.map((project, order) => {
-    const chat = latest.get(project.id);
-    return {
-      item: {
-        project,
-        chatId: chat?.id ?? null,
-        chatTitle: chat && !chat.confidential ? chat.title : null,
-        confidential: Boolean(chat?.confidential),
-        at: chat ? Date.parse(chat.updatedAt) || 0 : 0,
-      },
-      order,
-    };
-  });
+  const items = projects
+    .filter((p) => stateOf(tasks, p.id) === 'active')
+    .map((project, order) => {
+      const chat = latest.get(project.id);
+      return {
+        item: {
+          project,
+          chatId: chat?.id ?? null,
+          chatTitle: chat && !chat.confidential ? chat.title : null,
+          confidential: Boolean(chat?.confidential),
+          at: chat ? Date.parse(chat.updatedAt) || 0 : 0,
+          next: next.get(project.id)?.title ?? null,
+        },
+        order,
+      };
+    });
   items.sort((a, b) => b.item.at - a.item.at || a.order - b.order);
   return items.map((i) => i.item);
 }
 
-/** Today's planned runs and events in one list: day-long events first, then by time. */
-export function todayItems(planned: readonly PlannedRun[], tasks: readonly Task[], calendar: TodayCalendar | null): TodayItem[] {
+/**
+ * Today's planned runs, events and tasks in one list: day-long events first, then the tasks that
+ * are due with no time (overdue first), then everything with a time, by that time.
+ */
+export function todayItems(planned: readonly PlannedRun[], tasks: readonly Task[], calendar: TodayCalendar | null, todos: readonly TodayTask[] = []): TodayItem[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const items: TodayItem[] = [];
   for (const run of planned) {
@@ -107,13 +129,16 @@ export function todayItems(planned: readonly PlannedRun[], tasks: readonly Task[
   for (const [i, e] of (calendar?.events ?? []).entries()) {
     items.push({ kind: 'event', key: `event:${i}:${e.at}`, at: Date.parse(e.at), allDay: e.allDay, title: e.title, calendar: e.calendar });
   }
-  const allDay = (i: TodayItem) => i.kind === 'event' && i.allDay;
-  return items.sort((a, b) => Number(allDay(b)) - Number(allDay(a)) || a.at - b.at);
+  for (const t of todos) items.push({ kind: 'task', key: t.key, at: t.at ?? 0, timed: t.at !== null, overdue: t.overdue, title: t.task.title, projectId: t.projectId, taskId: t.task.id });
+  // 0: a day-long event; 1: a task due with no time; 2: what has a time.
+  const rank = (i: TodayItem) => (i.kind === 'event' && i.allDay ? 0 : i.kind === 'task' && !i.timed ? 1 : 2);
+  const late = (i: TodayItem) => Number(i.kind === 'task' && i.overdue);
+  return items.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? late(b) - late(a) : a.at - b.at));
 }
 
-function todaySection(input: TodayInput): Section | null {
+function todaySection(input: TodayInput, now: number): Section | null {
   if (input.planned === null || input.calendar === null) return null;
-  const all = todayItems(input.planned, input.activity.tasks, input.calendar);
+  const all = todayItems(input.planned, input.activity.tasks, input.calendar, todayTasks(input.tasks ?? null, new Date(now)));
   const links = input.calendar.linksReadAt !== null || input.calendar.linksUnread > 0;
   const calendar = input.calendar.connected ? { readAt: input.calendar.linksReadAt ? Date.parse(input.calendar.linksReadAt) : null, unread: input.calendar.linksUnread, links } : null;
   // Nothing scheduled and no calendar: teach the first reminder. Something scheduled, just not
@@ -139,11 +164,11 @@ export function todaySections(input: TodayInput, now: number): Section[] {
   }
   if (input.advanced && groups.working.length) sections.push({ id: 'working', rows: groups.working.slice(0, LIMITS.working), total: groups.working.length });
   if (input.shown.today) {
-    const today = todaySection(input);
+    const today = todaySection(input, now);
     if (today) sections.push(today);
   }
   if (input.shown.projects) {
-    const projects = activeProjects(input.projects, input.activity.conversations);
+    const projects = activeProjects(input.projects, input.activity.conversations, input.tasks ?? null);
     sections.push({ id: 'projects', items: projects.slice(0, LIMITS.projects), total: projects.length });
   }
   if (input.shown.results) {

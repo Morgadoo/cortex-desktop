@@ -8,7 +8,7 @@ import test from 'node:test';
 import { activeProjects, dayWindow, readToday, todayItems, todaySections, type Section, type TodayCommand, type TodayInput } from './today-model';
 import type { ActivityInput } from './activity-model';
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, ConversationSummary, Project, Task, TodayCalendar } from '../core/generated/ipc';
+import type { Agent, ConversationSummary, Project, ProjectTask, Task, TasksOverview, TodayCalendar } from '../core/generated/ipc';
 
 const NOW = Date.parse('2026-12-17T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -197,4 +197,44 @@ test('a failed read counts as empty, so the screen still draws', async () => {
   const reads = await readToday(() => Promise.reject(new Error('down')), new Date(NOW));
   assert.deepEqual(reads.planned, []);
   assert.equal(reads.calendar.connected, false);
+});
+
+/** A project task for the overview fixtures (R4.9). */
+function todo(id: string, over: Partial<ProjectTask> = {}): ProjectTask {
+  return { id, title: `Todo ${id}`, note: '', due: null, remindAt: null, remindedAt: null, status: 'open', by: { kind: 'person' }, source: null, createdAt: hoursAgo(30), changedAt: hoursAgo(30), doneAt: null, ...over };
+}
+
+test('tasks due or reminding today join Today, and a project shows its next step (R4.9)', () => {
+  const day = dayWindow(new Date(NOW)).day;
+  const due = todo('due', { due: day });
+  const timed = todo('timed', { remindAt: new Date(NOW + 2 * 3_600_000).toISOString() });
+  const tasks: TasksOverview = {
+    lists: [
+      { projectId: 'p1', state: 'active', open: 2, next: due },
+      { projectId: 'p2', state: 'paused', open: 0, next: null },
+    ],
+    due: [{ projectId: 'p1', task: due }],
+    reminders: [{ projectId: '', task: timed }],
+  };
+  const sections = todaySections(busy({ tasks, projects: [project('p1', { name: 'Trip to Porto' }), project('p2')] }), NOW);
+  const today = find(sections, 'today')!;
+  const mine = today.items.filter((i) => i.kind === 'task');
+  assert.deepEqual(
+    mine.map((i) => [i.kind === 'task' && i.taskId, i.kind === 'task' && i.timed, i.kind === 'task' && i.projectId]),
+    [
+      ['due', false, 'p1'],
+      ['timed', true, ''],
+    ]
+  );
+  assert.equal(today.items[0]!.key, mine[0]!.key, 'a task due with no time comes before what has a time');
+  assert.equal(today.empty, null);
+  const projects = find(sections, 'projects')!;
+  assert.deepEqual(
+    projects.items.map((i) => [i.project.id, i.next]),
+    [['p1', 'Todo due']],
+    'the paused project is not active'
+  );
+  // Without the overview (still loading, or a failed read) the screen is as before.
+  assert.ok(!find(todaySections(busy(), NOW), 'today')!.items.some((i) => i.kind === 'task'));
+  assert.equal(find(todaySections(busy(), NOW), 'projects')!.items[0]!.next, null);
 });

@@ -109,6 +109,7 @@ export const TOOL_GROUPS: { label: string; icon: string; names: string[]; hint: 
   { label: 'Run code', icon: 'terminal', names: ['run_code'], hint: 'Python and JavaScript in a sandbox' },
   { label: 'Sub-agents', icon: 'workflow', names: ['delegate'], hint: 'Research in parallel' },
   { label: 'Message agents', icon: 'chat', names: ['message_agent'], hint: 'Ask your other agents' },
+  { label: 'Tasks and reminders', icon: 'checklist', names: ['list_todos', 'add_todo', 'complete_todo', 'update_todo', 'propose_todos', 'delete_todo'], hint: 'Your task list, and reminders that only notify' },
   { label: 'Schedule tasks', icon: 'clock', names: ['schedule_task'], hint: 'Runs at set times' },
   { label: 'Knowledge', icon: 'book', names: ['remember', 'forget', 'knowledge_write'], hint: 'Save what it learns about you' },
 ].filter((g) => g.names.some(toolOffered));
