@@ -49,10 +49,8 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 pub(crate) fn prompt(dir: &str) -> String {
     let path = Path::new(dir);
     let mut out = format!(
-        "\n\nThis is a coding session in the folder `{dir}`. Read the code before changing it, \
-         keep changes focused, run the project's own build and test commands to check your work, \
-         and report what you changed. Run tests and programs with the shell tool `run`: it starts \
-         in this folder, so what it reports is about this code, never a copy of it."
+        "\n\nThis is a coding session in the folder `{dir}`. Commands and file tools start in \
+         it: use paths relative to it (`src/main.rs`), never this folder's full path."
     );
     if let Some(test) = test_command(path) {
         out.push_str(&format!(
@@ -90,6 +88,41 @@ pub(crate) fn prompt(dir: &str) -> String {
         ));
     }
     out
+}
+
+/// How to work in a coding session (change `dogfood-fixes-1`), in about 250 tokens: the harness
+/// study found a short prompt that says only what the model has (Oppi's, ~230 tokens) does
+/// better than a long one, above all with weaker models. Each line answers a failure from the
+/// dogfood: asking the user to run commands, proposing tasks instead of doing them, editing the
+/// plan unasked, repeating a failed edit, and claiming an edit that failed. `has_run`: the shell
+/// tool is on offer, so the prompt never names a tool the model does not have.
+pub(crate) fn work_rules(has_run: bool) -> String {
+    let mut rules = String::from(
+        "\n\nHow to work here:\n\
+         - Do what was asked until it is done; do not stop to ask permission for work that is \
+         already part of the request, and do not answer with a list of proposed tasks instead of \
+         doing them.\n\
+         - Explore first: search file contents for the names you need, then read the lines around \
+         each hit by line number.\n\
+         - Edit with exact text copied from what you read (without the line numbers). An edit \
+         that succeeds shows the changed lines, so there is no need to read the file again. If \
+         an edit fails, read the lines it shows and fix old_string; never repeat the same call.\n\
+         - If a step fails twice, stop and think of other causes before trying something else.\n\
+         - Keep changes focused; do not edit plans, changelogs or other files you were not asked \
+         to change.\n",
+    );
+    if has_run {
+        rules.push_str(
+            "- Run the project's checks (tests, type checks, build) yourself with `run` and fix \
+             what fails; never ask the user to run a command. Commands that only read run \
+             without asking.\n",
+        );
+    }
+    rules.push_str(
+        "- End with a short summary: what you changed, what you checked and how, and anything \
+         left undone. Never say a change was made when its tool call failed.",
+    );
+    rules
 }
 
 /// The test command `cortex.json` in `dir` names (R3.5's Testes), when the file is a valid plain
