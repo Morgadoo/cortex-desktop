@@ -44,13 +44,6 @@ The page SHALL show the project's icon and name, a New chat button that opens a 
 - **WHEN** a project has no instructions
 - **THEN** the page says what instructions are for and offers to add them
 
-### Requirement: The page has five tabs in the canon's order
-The page SHALL show the tabs Notebook, Decisions, Files, Chats and Memories (Caderno, Decisões, Ficheiros, Chats, Memórias), in that order, with a count on a tab whose content the page has counted. A project SHALL open at the Notebook tab.
-
-#### Scenario: Opening a project
-- **WHEN** the page of a project opens
-- **THEN** the five tabs show in order and the Notebook tab is selected
-
 ### Requirement: The Chats tab lists the project's chats
 The Chats tab SHALL list the project's chats that are not archived, newest first, and only those; choosing one SHALL open it. An empty Chats tab SHALL offer New chat.
 
@@ -108,3 +101,14 @@ Opening a tab SHALL be recorded in the navigation history, so Back returns to th
 #### Scenario: Back from a chat
 - **WHEN** the user opens a chat from the Chats tab and presses Back
 - **THEN** the project's page is shown at the Chats tab
+
+### Requirement: The page has six tabs, Tasks first
+The page SHALL show the tabs Tasks, Notebook, Decisions, Files, Chats and Memories (Tarefas, Caderno, Decisões, Ficheiros, Chats, Memórias), in that order, with a count on a tab whose content the page has counted; the Tasks tab SHALL count the open tasks. A project SHALL open at the Tasks tab, unless the person chose, in the project's settings behind "Mostrar opções avançadas", that projects open at the Notebook.
+
+#### Scenario: Opening a project
+- **WHEN** the page of a project opens
+- **THEN** the six tabs show in order and the Tasks tab is selected
+
+#### Scenario: The person prefers the Notebook
+- **WHEN** the person set projects to open at the Notebook and opens a project
+- **THEN** the Notebook tab is selected

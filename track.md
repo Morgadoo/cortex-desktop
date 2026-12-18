@@ -16,10 +16,10 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
-| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.13, R6.18, R6.19 e R6.21 a R6.23. Faltam R6.14–R6.17 (agentes externos, opcionais) e R6.20 `run-outputs-bar`. |
-| ⏳ | **R4.9** `project-tasks` | `feat/project-tasks` | Tarefas e próximo passo nos projetos (auditoria UX 17/12, U3-03 e U1-08; pedido do dono): aba Tarefas, "As tuas tarefas", estado do projeto, ferramentas `…_todo` com anular e propostas a aceitar, lembretes que só notificam (sem modelo), e as tarefas de hoje e o próximo passo no ecrã Hoje. Por fundir. |
+| ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.13, R6.18, R6.19, R6.21 e R6.22. A R6.23 voltou a em curso: uma execução que pára antes do turno fica "A trabalhar" (auditoria de 18/12). Faltam R6.14–R6.17 (agentes externos, opcionais) e R6.20 `run-outputs-bar`. |
+| ⏳ | **`naming-and-ia`** | — | Nomes coerentes (Rápido, Tarefa, Chat, Máquina) e a pílula de aprovação fora do Chat, que fecha a R0.8. |
 | ⏳ | **R8a** | — | Os cortes primeiro: R8.2, R8.5, R8.6, R8.9, R8.10 e R8.28. As ligações novas (R8b) ficam para depois de R9. |
-| ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. Em 17/12 houve corridas presas e uma falha de clippy só no macOS, ambas corrigidas neste PR. |
+| ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. A auditoria de 18/12 viu o macOS vermelho há 9 corridas e 13 corridas em fila; o #153 pô-lo verde nos três sistemas. Exigir o CI antes de fundir está à espera do dono. |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |
 
 ## A seguir
@@ -178,13 +178,25 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-18 | R2.21 ícones Phosphor (decisão do dono, em DECISOES) | PR #149 |
 | 2026-12-18 | R6.13 pontos de restauro do disco das máquinas (C10) | PR #150 |
 | 2026-12-18 | Arquivo OpenSpec das 13 mudanças (#138–#150); estado posto em dia (104 de 180 pacotes feitos) | este PR |
+| 2026-12-18 | R4.9 tarefas e próximo passo nos projetos | PR #152 |
+| 2026-12-18 | R2.22 paleta Ctrl+K e Esc para parar uma resposta | PR #154 |
+| 2026-12-18 | R5.14 o Qdrant e as bibliotecas confidenciais respeitam o Privado (auditoria independente) | PR #155 |
+| 2026-12-18 | R9.16 autoteste de recuperação | PR #156 |
+| 2026-12-18 | R5.13 medição justa do Decisor, com casos de outro autor | PR #157 |
+| 2026-12-18 | R5.15 inventário das saídas de rede, mini-apps sem CDN, atualizações só por escolha, Privado com porta única (auditoria independente) | PRs #158, #159 |
+| 2026-12-18 | CI do `master` verde outra vez nos três sistemas (clippy do macOS, teste da hora em 12 horas, medida da interface sem `node_modules`) | PR #153 |
+| 2026-12-18 | Auditoria independente; arquivo OpenSpec das 6 mudanças (#152–#158, 95 specs válidas); plano posto em dia com a verdade do código (108 de 187 linhas feitas) | este PR |
 
 ## Bloqueado ou à espera
 
 | Estado | O quê | De quem depende | Bloqueia |
 |---|---|---|---|
 | 💬 | Testar os nomes "Artefactos" e "Receita de dados" com três pessoas não técnicas | Dono | R2 (só os nomes na interface) |
-| 💬 | Revogar a chave OAuth antiga da Google e fechar os alertas de segredos #1 e #2 | Dono | Nada no roteiro |
+| 💬 | A beta pública `v0.6.0-beta.3` e o seu canal de atualizações contra "sem migrações" | Dono | A primeira versão pública |
+| 💬 | Voltar a exigir o CI verde para fundir (muda a regra de autonomia n.º 1) | Dono | Todas as fusões |
+| 💬 | Definir a "versão pessoal 1" | Dono | A ordem de R6 a R12 |
+| 💬 | Reescrever o histórico do git; o nome "Cortex" | Dono | Promover o repositório |
+| 💬 | Decider Flash como Decisor por defeito (+3,8 GB de RAM) | Dono | Nada; fica o modelo local |
 | 💬 | Equipa-piloto de 3 a 5 pessoas para o Hub | Dono | R11 |
 | 💬 | Parecer jurídico sobre cópias de páginas de terceiros; condições de uso da API da DGEG | Dono | R10 (partilha de cópias); receitas de exemplo |
 
@@ -194,7 +206,7 @@ Decisões pequenas que não estavam em `DECISOES.md`. As de produto vão para l�
 
 | Data | Decisão | Porquê |
 |---|---|---|
-| 2026-12-16 | **Sem migrações** até à primeira versão pública | O dono confirmou que ninguém usa a app ainda. |
+| 2026-12-16 | **Sem migrações** até à primeira versão pública | O dono confirmou que ninguém usa a app ainda. A 18/12 a auditoria lembrou a beta pública `v0.6.0-beta.3`: a regra está à espera do dono. |
 | 2026-12-16 | O OpenSpec **não** é dependência do projeto; corre por `scripts/openspec.sh` com `npx` | Como dependência trazia uma versão do `tar` com três avisos de segurança graves. |
 | 2026-12-16 | Os PRs são fundidos por mim logo depois das verificações locais, sem esperar pelo CI | Pedido explícito do dono para acelerar. |
 | 2026-12-16 | Quadro branco e 3D ficam em R8 como pacotes opcionais (decisão B4) | Assumido até indicação em contrário. |
@@ -204,6 +216,7 @@ Decisões pequenas que não estavam em `DECISOES.md`. As de produto vão para l�
 
 Coisas que surgiram durante o trabalho e que convém não perder.
 
+- **Auditoria independente (18/12):** o produto está no caminho certo; o processo funde mais depressa do que verifica (cerca de 150 PRs em três dias, quase todos sem esperar pelo CI nem por uma pessoa a usar a app). Das 8 linhas "feito" confrontadas com o código, R6.12, R8.4 e R8.7 confirmaram-se; R0.8 (a pílula continua no Chat) e R6.23 (execução falhada como "A trabalhar") não, e voltam a em curso; R1.4 estava `[~]` com a fase em `[x]`; R4.9 e D1 estavam desatualizados; a R6.11 vive em `chat/storage/audit`. Corrigido no mesmo dia: o Qdrant e as CDN das mini-apps (#155, #158), a procura de atualizações antes de a pessoa escolher (#158), o inventário das saídas de rede com teste (#158), o CI do `master` (#153) e o estado do plano e deste ficheiro (este PR). **O que fica:** a falha da R6.23 (em `turn/engine/scheduled.rs`, uma execução que pára antes do turno não regista o fim e fica "running"; o arranque também não limpa esse estado); a pílula de aprovação no Chat (`naming-and-ia`); o teste manual da R1.4; o tipo `task-list` do #152 entrou como `type` sem passar pelo cânone (T1); erros crus com caminhos (C7), frases em inglês (C8), "Privado" ao lado de um modelo da cloud (C9, C10); jornadas e2e no CI e um verificador que não seja o autor (R5); o `changelog.md` parado (T7); as decisões do dono acima.
 - **R6.22 (`feat/today-home`):** a ferramenta `schedule_task` do assistente não emite evento; quem precisa da lista de tarefas agendadas tem de a reler quando um turno acaba (o Hoje faz isso). As ligações de calendário (ICS) passam a ter uma cópia local selada (`chat/calendar-copies.json`), escrita só quando a app já lê a ligação (ferramenta, Ligações, "Ler outra vez" no Hoje), para o Hoje não ir à rede.
 - **R6.8 (`feat/agent-run-artifacts`):** cada execução de uma tarefa com agente (agenda, "Executar agora", pasta vigiada, feed, API local) deixa no armazém um relatório (Documento `run-report`: o pedido, as ferramentas usadas com contagem, o estado e a resposta, sem entradas nem saídas das ferramentas) com `origin.agentRun` (agente, execução, tarefa, gatilho, início e fim), que substitui o `agentRunId` do envelope. Uma nova execução da mesma tarefa pelo mesmo agente acrescenta uma versão. Por defeito só o relatório; a opção avançada do agente "Guardar os ficheiros que as suas execuções escrevem" guarda também os ficheiros de texto (até 10, 1 MiB cada). A classificação vem do agente (opção avançada) ou da predefinição da pessoa, e passa a confidencial se o chat leu conteúdo confidencial. Galeria: "De uma execução do agente X" e o grupo "Execuções de agentes" no filtro Origem; botão "Resultados" na página do agente. Os títulos do relatório seguem a língua da interface, mesmo numa execução agendada: a janela pede as traduções ao arrancar e o backend guarda essa língua em `chat/ui-language.json`; os textos `ui_text("…")` do backend entram no catálogo.
 - **R8.25 (`feat/skills-manifest`):** cada gravação de uma competência regista-a também no armazém como artefacto `skill` (o `SKILL.md` como fonte, o envelope como manifesto), com a origem na proveniência (pessoa, assistente e chat, ficheiro ou ligação de onde veio). A pasta `skills/` continua a ser o que o runtime lê. A classificação vem da predefinição para novos artefactos e o portão de R5.10 aplica-se: `use_skill` recusa e a lista do prompt omite uma competência confidencial a um modelo na cloud. A galeria mostra as competências só na escolha "Competências" do filtro Tipo (em "Todos os tipos" continuam de fora); apagar fica em Competências. Sem migração: as competências antigas ganham manifesto na próxima gravação e até lá contam como `internal`.

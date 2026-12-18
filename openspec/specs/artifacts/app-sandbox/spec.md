@@ -47,13 +47,6 @@ A mini app SHALL NOT be able to open network connections, load images or media f
 - **WHEN** the same app runs in its own window
 - **THEN** the same restrictions apply
 
-### Requirement: Published libraries still load
-A mini app SHALL still be able to load scripts and styles from the content delivery hosts the model is told to use, until the app ships its own library set.
-
-#### Scenario: App using a charting library
-- **WHEN** an app loads a charting library from one of those hosts and the computer is online
-- **THEN** the app runs and draws its chart
-
 ### Requirement: No Internet permission for apps yet
 The app SHALL NOT offer a way to give a mini app network access, and SHALL tell the model that apps run without network access.
 
@@ -165,3 +158,18 @@ Every call a mini app makes to a Ligação SHALL pass the same approval rules, p
 #### Scenario: A call loop
 - **WHEN** an allowed app calls tools more than 30 times in a minute
 - **THEN** the further calls are refused until the minute passes
+
+### Requirement: Mini apps load only libraries built into the app
+A mini app SHALL load scripts, styles and fonts only from its own files, inline code and the libraries the app ships (Chart.js and D3, at `/_vendor/chart.js` and `/_vendor/d3.js`); its policy SHALL name no remote host. The model SHALL be told to use those libraries and a system font stack. When an app's page is served, a CDN address of a built-in library of the same major version SHALL be replaced by the bundled copy.
+
+#### Scenario: App using the built-in charting library offline
+- **WHEN** the computer has no network and an app loads `/_vendor/chart.js` and draws a chart
+- **THEN** the chart is drawn and no request leaves the computer
+
+#### Scenario: App written for a CDN
+- **WHEN** an app's page loads Chart.js 4 from `cdn.jsdelivr.net`
+- **THEN** the page is served with the bundled copy's address instead
+
+#### Scenario: A remote script or font
+- **WHEN** an app loads a script from a CDN that is not a built-in library, or a web font from Google Fonts
+- **THEN** the request is refused by the app's policy

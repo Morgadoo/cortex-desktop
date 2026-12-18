@@ -22,19 +22,21 @@
 | Fase | Objetivo numa linha | Depende de | Pacotes | Estado |
 |---|---|---|---|---|
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` |
-| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` |
-| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[x]` |
-| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 21 | `[x]` |
+| R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[~]` 11 de 12; falta R0.8 (a pílula de aprovação ainda está no Chat) |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[~]` 7 de 8; falta o teste manual da R1.4 na app |
+| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 22 | `[x]` |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 17 | `[~]` 13 de 17; falta o ACP (R3.13–R3.16) |
-| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 8 | `[x]` |
-| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 13 | `[~]` 12 de 13; falta R5.12 |
-| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 23 | `[~]` 18 de 23 |
-| R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 11 | `[ ]` |
+| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 9 | `[x]` |
+| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 15 | `[~]` 14 de 15; falta R5.12 |
+| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 23 | `[~]` 17 de 23; R6.23 com uma falha por corrigir |
+| R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 11 | `[~]` 1 de 11 (R7.0) |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 29 | `[~]` 10 de 29 |
-| R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.9, R4, R5 | 15 | `[ ]` |
+| R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.9, R4, R5 | 17 | `[~]` 1 de 17 (R9.16) |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 8 | `[!]` |
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` |
+
+**Contagem (18/12):** 108 de 187 linhas feitas (3 da Preparação e 184 pacotes), 3 em curso, 10 bloqueadas, 66 por fazer.
 
 ## Caminho crítico
 
@@ -95,7 +97,7 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 | R0.5 `untranslated-strings` | As frases que ficavam em inglês passam pelo tradutor; "tu" em toda a interface | `scripts/ui-strings.mjs`, `src-tauri/i18n/*.json`, `webview/pages/app/chat/composer/` | 03 §5 n.º 4; 04 Q3–Q5 | S | `npm run check:i18n`; teste Rust das 5 línguas | `[x]` |
 | R0.6 `decode-folder-names` | Descodificar nome e caminho da pasta; recusar `.git` | `webview/pages/app/chat/home-view.ts`, `webview/pages/app/chat/send.ts` | 03 §5 n.º 5 | S | Pasta com espaços mostra o nome certo; `.git` é recusada | `[x]` |
 | R0.7 `confirm-folder-access` | Confirmação antes de uma pasta ganhar acesso permanente | `webview/pages/app/chat/home-view.ts` | 03 §5 n.º 5; 00 §4.3 | S | O diálogo aparece; cancelar não grava nada | `[x]` |
-| R0.8 `hide-think-and-approval-pill` | "Pensar" só quando o modelo suporta; pílula de aprovação fora do Chat | `webview/pages/app/chat/composer/composer.ts`, `pickers.ts` | 03 §5 n.º 12–13; 04 Q2 | S | Modelo sem raciocínio não mostra "Pensar"; o Chat não mostra a pílula | `[x]` |
+| R0.8 `hide-think-and-approval-pill` | "Pensar" só quando o modelo suporta; pílula de aprovação fora do Chat | `webview/pages/app/chat/composer/composer.ts`, `pickers.ts` | 03 §5 n.º 12–13; 04 Q2 | S | Modelo sem raciocínio não mostra "Pensar"; o Chat não mostra a pílula | `[~]` "Pensar" feito; a pílula ainda está no Chat; corrige-se em `naming-and-ia` (em curso) |
 | R0.9 `projects-share-chats-default` | Projetos novos partilham chats por defeito | `webview/pages/app/shell/projects.ts`, `src-tauri/crates/cortex-store/` | 00 §11 n.º 6; C2 | S | Criar projeto: partilha ligada | `[x]` |
 | R0.10 `advanced-options-pref` | Preferência "Mostrar opções avançadas", desligada para todos; esconde tokens e Depuração | `webview/pages/app/core/prefs.ts`, `webview/pages/app/chat/chat-view.ts` | 03 §6; 00 §11 n.º 3 | S | Desligada: sem tokens nem Depuração; ligada: voltam | `[x]` |
 | R0.11 `default-tts-model` | Trocar a voz por defeito `tts-1` (acaba a 6/1/2027) | `src-tauri/src/chat/multimedia/audio.rs` | 06 §9.1 f0; A2 | S | Teste do valor por defeito; "ler em voz alta" funciona | `[x]` |
@@ -121,10 +123,10 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 | R1.1 `perf-baseline` | Medição do turno e do render, com números de base escritos; fixa o orçamento de desempenho | `src-tauri/src/chat/turn/engine.rs`, `webview/pages/app/shell/main.ts`, `docs/` | 02 §5.4 f0, §1.7 | — | S | Números reproduzíveis com um comando documentado | `[x]` |
 | R1.2 `turn-state-cache` | Cache de estado em `ChatState` com invalidação por escrita; resumo de projeto guardado no fim do turno | `src-tauri/src/chat/turn/engine.rs`, `src-tauri/crates/cortex-store/` | 02 §5.4 f1 | R1.1 | M | Teste: segundo turno sem leituras repetidas; editar instruções reflete-se no turno seguinte | `[x]` |
 | R1.3 `incremental-streaming-render` | Só o último bloco de Markdown é redesenhado; barra lateral parada; tradução só em nós novos | `webview/pages/app/chat/chat-view.ts`, `webview/pages/app/shell/main.ts`, `webview/pages/app/core/i18n.ts` | 02 §5.4 f1, §1.7 | R1.1 | M | Teste `.test.ts` do render incremental; resposta longa na app | `[x]` |
-| R1.4 `session-scope-permissions` | `Scope { roots, network, runtime }` por sessão no registo de ferramentas; raiz de ficheiros por conversa | `src-tauri/crates/cortex-tools/`, `src-tauri/src/tools/connectors/`, `webview/pages/app/chat/send.ts` | 02 §5.1 n.º 3, §5.2; 08 §7 f0 | — | M | Teste: sessão A não lê a raiz da sessão B; revisão de segurança | `[~]` |
+| R1.4 `session-scope-permissions` | `Scope { roots, network, runtime }` por sessão no registo de ferramentas; raiz de ficheiros por conversa | `src-tauri/crates/cortex-tools/`, `src-tauri/src/tools/connectors/`, `webview/pages/app/chat/send.ts` | 02 §5.1 n.º 3, §5.2; 08 §7 f0 | — | M | Teste: sessão A não lê a raiz da sessão B; revisão de segurança | `[~]` fundido (#27) com testes e revisão de segurança; falta o teste manual na app |
 | R1.5 `canvas-targeted-edits` | A ferramenta `canvas` ganha operações (`replace`, `insert`, `delete` por âncora; `set_cells`) | `src-tauri/src/chat/toolkit/canvas.rs`, `sheets.rs` | 09 §14 R1, §9.3 | — | M | Testes das operações; mudar uma frase num documento longo sem o reescrever | `[x]` |
 | R1.6 `artifact-envelope-v1` | **Envelope v1** (`artifact.json`, chaves em inglês) e **lista fechada de tipos**: 15, mais os internos e os 4 do Hub. Esquema JSON publicado e tipos Rust; sem interface | novo módulo `artifacts` em `src-tauri/crates/cortex-store/`, `docs/` | 09 §6.1, §5.2, §15 n.º 1–3; 10 §6.2 R2; B2, B3 | — | M | Testes de ida e volta e de validação contra o esquema; dono revê os nomes dos campos | `[x]` |
-| R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[x]` |
+| R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[x]` a auditoria de 18/12 viu scripts de três CDN e fontes da Google ainda permitidos; fechado no #158 (`APP_CSP` só com a app, bibliotecas incluídas) |
 | R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[x]` |
 
 **Soma:** 3 S + 5 M = 18–31 dias (3,6–6,2 semanas) contra 2 semanas. O núcleo do cânone (R1.1–R1.4) dá 10–17 dias; o resto vem dos relatórios 09 e 10. `R1.6` é obrigatório antes de R2. Em `R1.7`, se as aplicações precisarem de rede, a permissão é a decidir na proposta.
@@ -168,7 +170,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R2.19 `a11y-typography-tokens` | Tamanhos de letra por tokens; alvos ≥ 32 px; `role="menu"` e `aria-label` nos ícones | `webview/styles/app/**/*.css`, `webview/pages/app/ui/overlay.ts`, `ui.ts` | 04 M8 | — | M | Lint sem `font-size` em px; navegar os menus com teclado | `[x]` |
 | R2.20 `ux-quick-fixes` | Bloqueio e ganhos rápidos da auditoria UX: o cartão do Privado oferece transferir um modelo quando não há nenhum; vidro que desfoca sempre, opaco onde o motor não desenha o desfoque; painel suave sob o texto com imagem de fundo; largura do chat normal ou inteira; plurais, datas e "Esvaziar"; "Eliminados recentemente" no básico com "Anular"; marca "Privado" no compositor; contraste AA; `dir="auto"` | `webview/pages/app/`, `webview/styles/app/`, `src-tauri/src/chat/models/` | auditoria UX 17/12 (U1-01, U1-04, U1-05, U1-14, U3-01, U3-07, U3-13, U3-17, U3-18); pedido do dono 17/12 | R2.18 | M | Capturas com e sem desfoque; `npm run check:i18n` | `[x]` |
 | R2.21 `icon-set` | Ícones do Phosphor 2.1.1 (MIT), peso regular e preenchido no lugar selecionado e nos botões premidos; só os glifos usados são copiados; `spinner` e `pause`; mais ícones espelhados em direita-para-esquerda | `webview/pages/app/ui/icons.ts`, `ui/icon-glyphs.ts`, `scripts/vendor-icons.mjs` | pedido do dono 18/12 | R2.19 | M | Teste: cada nome de ícone usado existe; capturas | `[x]` |
-| R2.22 `palette-and-stop` | Ctrl+K encontra conversas, projetos, agentes ("Correr agora" nas tarefas), páginas e definições, com ações (novo chat, projeto, agente, Privado, largura, tema); ordem: exata e prefixo, depois recentes, depois aproximada; teclado e leitor de ecrã; Esc para uma resposta, com ordem definida (menu, diálogo, paleta, campo, painel) e Esc duas vezes intacto | `webview/pages/app/shell/palette-*.ts`, `shell/search.ts`, `chat/esc-order.ts`, `chat/stop-on-esc.ts` | auditoria UX 17/12 (U2-11, U2-12) | R2.20 | M | Testes da ordem, das fontes, das ações e da ordem do Esc; correr um agente e parar uma resposta com Esc na app | `[ ]` |
+| R2.22 `palette-and-stop` | Ctrl+K encontra conversas, projetos, agentes ("Correr agora" nas tarefas), páginas e definições, com ações (novo chat, projeto, agente, Privado, largura, tema); ordem: exata e prefixo, depois recentes, depois aproximada; teclado e leitor de ecrã; Esc para uma resposta, com ordem definida (menu, diálogo, paleta, campo, painel) e Esc duas vezes intacto | `webview/pages/app/shell/palette-*.ts`, `shell/search.ts`, `chat/esc-order.ts`, `chat/stop-on-esc.ts` | auditoria UX 17/12 (U2-11, U2-12) | R2.20 | M | Testes da ordem, das fontes, das ações e da ordem do Esc; correr um agente e parar uma resposta com Esc na app | `[x]` #154 |
 
 **Soma:** 3 S + 13 M + 3 L = 60–101 dias (12–20 semanas) contra 3–4. O cânone diz que os tipos essenciais entram "em R2 a R4", por isso `R2.14` a `R2.16` podem deslizar até R4, e `R2.18` e `R2.19` para R8; sem esses cinco ficam 45–76 dias (9–15 semanas). Antes de começar R2, pede ao dono para corrigir a duração no cânone ou escolher o que desliza. R2.20 a R2.22 (auditoria UX de 17/12 e pedido do dono de 18/12) somam 3 M, mais 9–15 dias.
 
@@ -230,9 +232,9 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R4.6 `project-files-artifacts` | Aba Ficheiros com os artefactos do projeto; "Guardar numa pasta à minha escolha" (em claro, serve para git); campo `fontes` no projeto | `project-home.ts`, módulo `artifacts` | 09 §14 R4, §6.3; 10 §6.2 R4 | R4.1, R2.11 | M | A pasta escolhida lê-se fora do Cortex; teste do modo em claro | `[x]` |
 | R4.7 `office-import-templates` | Importar DOCX, PPTX e XLSX como artefactos; modelos de documento e de apresentação | `src-tauri/src/chat/toolkit/`, módulo `artifacts` | 09 §14 R4, §12 | R2.11 | M | Testes com ficheiros de exemplo; importar e editar | `[x]` |
 | R4.8 `library-project-scope` | Âmbito "tudo / este projeto" na Biblioteca | `webview/pages/app/pages/knowledge.ts`, `libraries.ts` | 04 L3 | R2.10, R4.1 | S | O filtro mostra só o que é do projeto | `[x]` |
-| R4.9 `project-tasks` | Tarefas e próximo passo no projeto (auditoria UX 17/12, U3-03 e U1-08; pedido do dono): tarefas com prazo e lembrete que só notifica, um próximo passo escolhido pela pessoa, estado do projeto (ativo, em pausa, concluído), aba Tarefas, "As tuas tarefas" fora de projetos, ferramentas `…_todo` com anular e propostas a aceitar, e as tarefas de hoje no ecrã Hoje | novo `src-tauri/src/chat/grounding/project_tasks.rs`, `turn/builtins/todos.rs`, `commands/project_task_commands.rs`, `webview/pages/app/pages/project-tasks.ts`, `core/tasks.ts`, `chat/todo-cards.ts` | auditoria UX 17/12 (U3-03, U1-08); 08 §4.4 | R4.1, R4.4, R6.22 | M | Testes do modelo, das ferramentas (anular, aprovação de apagar), das propostas e dos lembretes (uma vez, também depois de a app estar fechada; Privado); criar tarefas à mão e pelo chat na app | `[ ]` |
+| R4.9 `project-tasks` | Tarefas e próximo passo no projeto (auditoria UX 17/12, U3-03 e U1-08; pedido do dono): tarefas com prazo e lembrete que só notifica, um próximo passo escolhido pela pessoa, estado do projeto (ativo, em pausa, concluído), aba Tarefas, "As tuas tarefas" fora de projetos, ferramentas `…_todo` com anular e propostas a aceitar, e as tarefas de hoje no ecrã Hoje | novo `src-tauri/src/chat/grounding/project_tasks.rs`, `turn/builtins/todos.rs`, `commands/project_task_commands.rs`, `webview/pages/app/pages/project-tasks.ts`, `core/tasks.ts`, `chat/todo-cards.ts` | auditoria UX 17/12 (U3-03, U1-08); 08 §4.4 | R4.1, R4.4, R6.22 | M | Testes do modelo, das ferramentas (anular, aprovação de apagar), das propostas e dos lembretes (uma vez, também depois de a app estar fechada; Privado); criar tarefas à mão e pelo chat na app | `[x]` #152 |
 
-**Soma:** 1 S + 7 M = 22–37 dias (4,4–7,4 semanas) contra 3–4. O relatório 08 só contava dois blocos M; a diferença vem da página do projeto e dos itens de artefactos do relatório 09.
+**Soma:** 1 S + 7 M = 22–37 dias (4,4–7,4 semanas) contra 3–4. O relatório 08 só contava dois blocos M; a diferença vem da página do projeto e dos itens de artefactos do relatório 09. R4.9 (auditoria UX de 17/12) soma 1 M, mais 3–5 dias.
 
 ---
 
@@ -261,9 +263,11 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R5.10 `artifact-classification-policy` | `classification` decide que perfis leem um artefacto; capacidade `model` das aplicações, com o perfil Rápido | módulo `artifacts`, `webview/pages/app/canvas/` | 09 §14 R5, §11.2 | R2.11, R5.8, R1.7 | M | Artefacto confidencial não chega a um modelo na cloud (teste) | `[x]` |
 | R5.11 `decisor-laya` | O Decisor do cânone: Laya (e Kev-4B, se servir) como nível local, no lugar do modelo generativo com gramática da R5.7; mesmas perguntas, calibração e registo | `src-tauri/src/chat/models/decisor/` | Cânone §3; 05; auditoria 2026-12-17 | R5.7 | M | As decisões do conjunto de teste batem com as da R5.7 ou melhor; latência medida | `[x]` medido: o Laya acerta 42 de 72 e a R5.7 64; por defeito fica o modelo local, o Laya é opção avançada (`docs/modelos-locais-medicoes.md`) |
 | R5.12 `bundle-llama-server` | Incluir o `llama-server` fixado nos pacotes deb, rpm, macOS e Windows (o Flatpak já o traz), em vez de o descarregar no primeiro uso (B6) | pipeline de release, `src-tauri/tauri.conf.json` | B6; seguimento da R5.2 | R5.2 | M | Uma instalação nova sem rede corre o Privado | `[ ]` |
-| R5.13 `decisor-testset-check` | Ensaio escrito: linhas de base "só comprimento" e "só palavras" na medição; 68 casos novos com comprimento igual entre opções, de outro autor, nunca usados para ajustar; medir de novo Laya, leitor generativo e centróides sobre vetores do harrier; outros modelos de decisão | `docs/modelos-locais-medicoes.md`, `decisor/tests/measure.rs`, `decisor/testset-heldout.json`, `decisor/vectors.rs` | análise JEPA §2 n.º 1 e 3 | R5.11 | S | Nos casos novos, "só comprimento" fica no acaso; tabela das leituras com latência; decisão escrita sobre os centróides | `[x]` "só comprimento" 29 de 68 (acaso 26); leitor generativo 52, centróides 53, Laya 25; o defeito fica; os centróides passam no encaminhamento (31 de 32) e entram como opção avançada "Rápido (vetores)"; o Decider Flash v1.3 (fora da app) acertou 57 |
+| R5.13 `decisor-testset-check` | Ensaio escrito: linhas de base "só comprimento" e "só palavras" na medição; 68 casos novos com comprimento igual entre opções, de outro autor, nunca usados para ajustar; medir de novo Laya, leitor generativo e centróides sobre vetores do harrier; outros modelos de decisão | `docs/modelos-locais-medicoes.md`, `decisor/tests/measure.rs`, `decisor/testset-heldout.json`, `decisor/vectors.rs` | análise JEPA §2 n.º 1 e 3 | R5.11 | S | Nos casos novos, "só comprimento" fica no acaso; tabela das leituras com latência; decisão escrita sobre os centróides | `[x]` "só comprimento" 29 de 68 (acaso 26); leitor generativo 52, centróides 53, Laya 25; o defeito fica; os centróides passam no encaminhamento (31 de 32) e entram como opção avançada "Rápido (vetores)"; o Decider Flash v1.3 (fora da app) acertou 57 (#157) |
+| R5.14 `vector-store-privacy` | Com o Privado ligado nada vai para um Qdrant fora deste computador; bibliotecas com classificação (uma confidencial nunca sai nem chega a um modelo na cloud); confirmação antes de copiar para um Qdrant noutro sítio; cada cópia no registo auditável | `grounding/embeddings/qdrant.rs`, `reach.rs`, `webview/pages/app/pages/libraries.ts` | auditoria independente 18/12 (C3) | R5.6, R5.10, R6.11 | M | Testes do Privado e das bibliotecas confidenciais; trocar para um Qdrant noutro sítio pede confirmação | `[x]` #155 |
+| R5.15 `network-egress-inventory` | Inventário das saídas de rede (`docs/network.md`) com `scripts/check-network.py` no CI; mini-apps só com bibliotecas da app (sem CDN nem fontes da Google); sem procura de atualizações antes de a pessoa escolher; o Privado passa todas as ligações por uma porta única (`chat/models/egress.rs`) | `docs/network.md`, `scripts/check-network.py`, `chat/toolkit/canvas.rs`, `chat/models/egress.rs` | auditoria independente 18/12 (C4, M8, F3) | R1.7, R5.8 | M | Um destino novo no código faz falhar a verificação; primeiro arranque sem pedido ao servidor de atualizações | `[x]` #158, #159 |
 
-**Soma:** 1 S + 8 M + 1 L = 31–52 dias (6,2–10,4 semanas) contra 3–4. `R5.5` e `R5.7` são pré-requisitos de R7.
+**Soma:** 1 S + 8 M + 1 L = 31–52 dias (6,2–10,4 semanas) contra 3–4. R5.11–R5.13 (auditoria de 17/12 e análise JEPA) somam 1 S + 2 M, mais 7–12 dias; R5.14 e R5.15 (auditoria independente de 18/12, privacidade) somam 2 M, mais 6–10 dias. `R5.5` e `R5.7` são pré-requisitos de R7.
 
 ---
 
@@ -290,7 +294,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R6.8 `agent-run-artifacts` | Resultados de uma execução como artefactos com versões (`origin.agentRun`), com relatório | `src-tauri/src/chat/automation/`, módulo `artifacts` | 09 §14 R6 | R2.11, R6.3 | M | O resultado aparece na galeria com a origem | `[x]` |
 | R6.9 `task-bash-container` | O `bash` das tarefas de código corre em contentor Podman (C1): escrita só no worktree e caches, sem `$HOME`; bubblewrap como recurso | `src-tauri/src/tools/connectors/bash.rs`, `toolkit/sandbox.rs`, `cortex-machines` | 08 §5.5, §7 f6; 02 §5.4 f3 | R6.1, R3.2 | M | Teste: escrever fora do worktree falha; revisão de segurança | `[x]` |
 | R6.10 `mcp-apps-bridge` | Protocolo MCP Apps no anfitrião (B12); capacidade `connections` das aplicações; `model` e `connections` juntos só no avançado (B13) | `webview/pages/app/canvas/`, `src-tauri/src/chat/toolkit/` | 09 §11.2, §14 R6 | R1.7, R5.10 | L | Testes das permissões da ponte; painel com dados vivos; revisão de segurança | `[x]` |
-| R6.11 `audit-log` | Registo auditável de cada ação da IA: ferramentas e argumentos, rota e modelo, o que saiu para a cloud (fornecedor e o quê), aprovações (quem, quando, "permitir sempre" com lista e revogação), execuções dos agentes; cadeia de hashes, sempre cifrado, sem segredos nem conteúdo confidencial (só id e hash), vista na interface e exportação | `src-tauri/src/chat/audit/`, `cortex-kernel/src/approval.rs`, `webview/pages/app/settings/` | Auditoria 2026-12-17 §7; 07 §6.8; 09 §6 | R5.9 | L | Testes da cadeia e da privacidade; ver e exportar na app | `[x]` |
+| R6.11 `audit-log` | Registo auditável de cada ação da IA: ferramentas e argumentos, rota e modelo, o que saiu para a cloud (fornecedor e o quê), aprovações (quem, quando, "permitir sempre" com lista e revogação), execuções dos agentes; cadeia de hashes, sempre cifrado, sem segredos nem conteúdo confidencial (só id e hash), vista na interface e exportação | `src-tauri/src/chat/storage/audit/`, `cortex-kernel/src/approval.rs`, `webview/pages/app/settings/` | Auditoria 2026-12-17 §7; 07 §6.8; 09 §6 | R5.9 | L | Testes da cadeia e da privacidade; ver e exportar na app | `[x]` |
 | R6.12 `machine-domain-allowlist` | Rede das máquinas por lista de domínios aprovados, vazia no início (C8), no lugar do interruptor ligado/desligado da R6.3; proxy local, sem saída direta | `toolkit/machines/`, `cortex-machines` | C8; 07 §10, F3 | R6.3 | L | Teste: domínio fora da lista falha; revisão de segurança | `[x]` |
 | R6.13 `machine-disk-snapshots` | Pontos de restauro do disco de uma máquina (Podman sem root), criar e voltar (C10) | `toolkit/machines/` | C10; 07 §10 | R6.3 | M | Criar, estragar e voltar na app | `[x]` |
 | R6.14 `external-agent-governance` | Cada ferramenta de um agente externo (ACP) passa pelo registo auditável de R6.11; o Cortex oferece ficheiros e terminal ao agente, para que as ações passem pelas suas aprovações | `acp.rs`, `chat/base/approval.rs` | pedido do dono 17/12 | R6.11, R3.13 | L | Teste: uma escrita do agente externo aparece no registo e pede aprovação | `[ ]` |
@@ -302,11 +306,11 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R6.20 `run-outputs-bar` | Barra de cada execução: onde corre (computador ou máquina), modelo, esforço e resultados ao lado | `webview/pages/app/pages/agent*.ts` | pedido do dono 17/12; Raycast Agents | R6.8 | S | Captura | `[ ]` |
 | R6.21 `needs-you-messenger` | Aprovar ou recusar um pedido do agente pelo mensageiro (Telegram), com o mesmo registo | `integrations/`, `chat/base/approval.rs` | pedido do dono 17/12; Raycast Agents | R6.11 | M | Aprovar pelo mensageiro numa execução real | `[x]` |
 | R6.22 `today-home` | Ecrã "Hoje" no novo chat: "Precisa de ti" (modelo de R6.18), execuções e lembretes de hoje e eventos do calendário (só cópias locais), projetos ativos com "Continuar", resultados recentes; estados vazios que ensinam; secções opcionais em Aparência (avançado) | `webview/pages/app/pages/today*.ts`, `chat/home-view.ts`, `grounding/calendar/copies.rs` | pedido do dono / auditoria UX 17/12 (U3-02) | R6.18 | M | Testes do modelo e das cópias; capturas vazio e com dados, claro e escuro, pt e outra língua | `[x]` |
-| R6.23 `ux-unattended-trust` | Confiar numa execução sem estar a ver: a agenda que pausa para aprovação pede em vez de recusar (código, comandos de fundo, ferramentas "perguntar primeiro"); uma execução falhada diz que falhou e porquê; o "Avançado" do assistente leva a agenda, as ligações e o modelo, e o agente só recebe as ferramentas das suas ligações; o compositor mostra e usa o modelo do agente; "Custo desconhecido" em vez de $0; textos do Telegram coerentes e chamadas à espera no presente | `chat/automation/`, `webview/pages/app/pages/agent*.ts`, `webview/pages/app/chat/` | auditoria UX 17/12 (U2-01–U2-05, U2-08, U2-09, U2-17) | R6.19, R6.21 | M | Testes da pausa e da falha; capturas do assistente e do compositor | `[x]` |
+| R6.23 `ux-unattended-trust` | Confiar numa execução sem estar a ver: a agenda que pausa para aprovação pede em vez de recusar (código, comandos de fundo, ferramentas "perguntar primeiro"); uma execução falhada diz que falhou e porquê; o "Avançado" do assistente leva a agenda, as ligações e o modelo, e o agente só recebe as ferramentas das suas ligações; o compositor mostra e usa o modelo do agente; "Custo desconhecido" em vez de $0; textos do Telegram coerentes e chamadas à espera no presente | `chat/automation/`, `webview/pages/app/pages/agent*.ts`, `webview/pages/app/chat/` | auditoria UX 17/12 (U2-01–U2-05, U2-08, U2-09, U2-17) | R6.19, R6.21 | M | Testes da pausa e da falha; capturas do assistente e do compositor | `[~]` fundido (#147); a auditoria de 18/12 viu uma execução falhada como "A trabalhar": confirmado no código, uma execução que pára antes do turno (por exemplo, sem conseguir criar a conversa com o disco cheio) não regista o fim e fica "running" para sempre (`turn/engine/scheduled.rs`) |
 
 **Soma:** 9 M + 1 L = 33–55 dias (6,6–11 semanas) contra 3–4. R6.14–R6.17 (governo de agentes externos e extensões de assistentes, pedido do dono a 17/12) somam 2 M + 2 L, mais 14–24 dias. R6.18–R6.21 (lista "Precisa de ti", regras das agendas, barra da execução e aprovação pelo mensageiro, inspirados no Raycast) somam 1 S + 3 M, mais 10–17 dias. R6.22 e R6.23 (ecrã "Hoje" e confiança nas execuções sem supervisão, auditoria UX de 17/12) somam 2 M, mais 6–10 dias. Só o relatório 02 já dava 4–6 semanas à máquina.
 
-**O que falta em R6 (18/12):** R6.14–R6.17 (governo dos agentes externos e as extensões para ligar e migrar assistentes, todas opcionais e desligadas por defeito) e R6.20 `run-outputs-bar`, que não está feita: a página do agente ainda não tem a barra da execução, embora cada linha da Atividade (R6.18) já diga onde corre e com que modelo. O resto de R6 está fundido.
+**O que falta em R6 (18/12):** R6.14–R6.17 (governo dos agentes externos e as extensões para ligar e migrar assistentes, todas opcionais e desligadas por defeito) e R6.20 `run-outputs-bar`, que não está feita: a página do agente ainda não tem a barra da execução, embora cada linha da Atividade (R6.18) já diga onde corre e com que modelo. O resto de R6 está fundido, mas a R6.23 tem uma falha confirmada pela auditoria de 18/12: uma execução que pára antes do turno fica "A trabalhar" para sempre.
 
 **Fora de R6, sem fase no cânone (a decidir com o dono):** do F2 do relatório 07 ficam fora o Docker completo, a pausa por inatividade, o replay e o orçamento em horas; do F3, o intermediário de credenciais. A lista de domínios (C8, com o proxy de F3) e os pontos de restauro do disco (C10) já estão feitos em R6.12 e R6.13: a máquina nasce sem rede e só chega, pelo proxy da app, aos domínios que a pessoa aprova. A "gravação da máquina" (09 R6) depende do replay e fica de fora.
 
@@ -418,8 +422,8 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R9.13 `page-citations` | Citações com o número da página | `grounding/libraries.rs` (`Passage`) | relatório LightOn | R9.4 | M | Uma citação abre a página certa | `[ ]` |
 | R9.14 `extract-fields` | Extrair campos com um esquema, com a página de onde veio cada valor | `turn/builtins/`, `grounding/` | relatório LightOn | R9.12, R9.13 | M | Extrair os campos de uma fatura de exemplo | `[ ]` |
 | R9.15 `late-interaction-check` | Ensaio escrito: mLateOn contra o harrier atual, em português | `docs/` | relatório LightOn | R7.3 | S | Relatório com números | `[ ]` |
-| R9.16 `retrieval-self-test` | Teste de recuperação sem etiquetas: títulos contra as passagens da sua secção, nos documentos do próprio utilizador; dá R@10 e a margem; serve a R9.15 e qualquer troca de modelo | `src-tauri/src/chat/grounding/` (testes), `docs/` | análise JEPA de 18/12, §2 n.º 2 e 4 | R5.6 | S | Nos relatórios do projeto, separa o harrier de um modelo pior (na análise: 45,9 contra 29,7) | `[x]` |
-| R9.17 `vectors-8bit` | Guardar os vetores das passagens a 8 bits (um quarto do espaço); só depois da primeira versão pública, com migração | `grounding/embeddings.rs`, `space.rs` | análise JEPA, §2 n.º 8; medido na R9.16 | R9.16, primeira versão pública | S | O autoteste da R9.16 não perde mais de 0,5 pontos de R@10 | `[ ]` |
+| R9.16 `retrieval-self-test` | Teste de recuperação sem etiquetas: títulos contra as passagens da sua secção, nos documentos do próprio utilizador; dá R@10 e a margem; serve a R9.15 e qualquer troca de modelo | `src-tauri/src/chat/grounding/` (testes), `docs/` | análise JEPA de 18/12, §2 n.º 2 e 4 | R5.6 | S | Nos relatórios do projeto, separa o harrier de um modelo pior (na análise: 45,9 contra 29,7) | `[x]` #156 |
+| R9.17 `vectors-8bit` | Guardar os vetores das passagens a 8 bits (um quarto do espaço); só depois da primeira versão pública, com migração | `grounding/embeddings.rs`, `space.rs` | análise JEPA, §2 n.º 8; medido na R9.16 | R9.16, primeira versão pública | S | O autoteste da R9.16 não perde mais de 0,5 pontos de R@10 | `[ ]` medido na R9.16: sem perda; espera pela primeira versão pública |
 
 **Soma:** 3 S + 6 M + 1 L = 27–46 dias (5,4–9,2 semanas) contra 3–4. R9.11–R9.15 (OCR local, citações por página e extração, pedido do dono a 17/12) somam 1 S + 4 M, mais 15–25 dias. R9.16–R9.17 (autoteste de recuperação e vetores a 8 bits, da análise JEPA de 18/12) somam 2 S, mais 2–4 dias. O nome "Receita de dados" precisa do teste com pessoas (B7).
 
@@ -508,56 +512,57 @@ Verifica cada trilho em todos os PR.
 **Sem migrações, por agora.** A app não tem utilizadores: até à primeira versão pública, os formatos em disco e as definições podem mudar livremente e os pacotes substituem em vez de migrar. Esta regra tem de ser revista antes de publicar uma versão.
 
 ### T1 — Envelope v1 e lista de tipos
-- [ ] `R1.6` fundido antes do primeiro pacote de R2.
-- [ ] O dono reviu os nomes dos campos (B3) e a lista de 15 tipos, mais os internos e os 4 do Hub (B2).
-- [ ] Qualquer coisa nova que a app guarde (caderno, decisão, competência, fonte) nasce no envelope.
-- [ ] Um tipo novo é um `subtype`, não um valor novo de `type`; mudar a lista é mudar primeiro o cânone.
-- [ ] Onde ficam os campos próprios do Hub (`extensions` com prefixo `hub:`): a decidir na proposta de `R9.2`.
+Estado a 18/12 (auditoria independente): cada caixa diz o que é verdade hoje.
+- [x] `R1.6` fundido antes do primeiro pacote de R2.
+- [x] O dono reviu os nomes dos campos (B3) e a lista de 15 tipos, mais os internos e os 4 do Hub (B2). *Revisto por delegação do dono (`track.md`), não por ele.*
+- [x] Qualquer coisa nova que a app guarde (caderno, decisão, competência, fonte) nasce no envelope. *Caderno, decisões, competências, resultados das execuções e tarefas.*
+- [ ] Um tipo novo é um `subtype`, não um valor novo de `type`; mudar a lista é mudar primeiro o cânone. *Falhou no #152: `task-list` entrou como `type` interno sem passar pelo cânone.*
+- [ ] Onde ficam os campos próprios do Hub (`extensions` com prefixo `hub:`): a decidir na proposta de `R9.2`. *R9.2 por fazer.*
 
 ### T2 — Traduções nas 5 línguas
-- [ ] Nenhuma frase nova fora do catálogo: `npm run i18n:catalog`, depois `scripts/translate_ui.py`.
-- [ ] `npm run check:i18n` e o teste Rust de todas as línguas passam.
-- [ ] Português europeu, "tu", termos do cânone §2.
-- [ ] Frases inteiras com `{0}`, sem concatenação (regra automática a partir de `R2.18`).
-- [ ] Modelos de agentes e fluxos incluídos têm tradução humana.
+- [~] Nenhuma frase nova fora do catálogo: `npm run i18n:catalog`, depois `scripts/translate_ui.py`. *Imposto pelo `check:i18n`, mas a auditoria ainda viu frases em inglês na app (C8).*
+- [x] `npm run check:i18n` e o teste Rust de todas as línguas passam.
+- [~] Português europeu, "tu", termos do cânone §2. *O "tu" está; os termos não: "conversa", "sessão" e "conector" ainda aparecem no `pt.json` (auditoria R1).*
+- [x] Frases inteiras com `{0}`, sem concatenação (regra automática a partir de `R2.18`).
+- [ ] Modelos de agentes e fluxos incluídos têm tradução humana. *Traduzidos por modelo, sem revisão humana.*
 
 ### T3 — Orçamento de desempenho
-- [ ] `R1.1` fixa os números de base e os limites; ficam escritos em `docs/`.
-- [ ] Um turno não faz leituras repetidas do disco.
-- [ ] O streaming não reconstrói a barra lateral nem o Markdown inteiro.
-- [ ] Voz: menos de 800 ms do fim da fala ao primeiro áudio (medido por `R7.2`).
-- [ ] Um desenhador pesado só é carregado quando o artefacto é aberto.
-- [ ] Um pacote que piore um número de base explica porquê no PR.
+- [x] `R1.1` fixa os números de base e os limites; ficam escritos em `docs/`.
+- [x] Um turno não faz leituras repetidas do disco. *R1.2.*
+- [x] O streaming não reconstrói a barra lateral nem o Markdown inteiro. *R1.3.*
+- [ ] Voz: menos de 800 ms do fim da fala ao primeiro áudio (medido por `R7.2`). *R7.2 por fazer.*
+- [ ] Um desenhador pesado só é carregado quando o artefacto é aberto. *Por verificar; os desenhadores opcionais da R8 ainda não existem.*
+- [x] Um pacote que piore um número de base explica porquê no PR. *`measure-plan.py --check` corre no CI. Falta o tempo até à primeira palavra no Privado (auditoria F6).*
 
 ### T4 — Revisão de segurança
 Obrigatória em tudo o que corre comandos, abre rede ou deixa um modelo agir (marcado "revisão de segurança" nas tabelas).
-- [ ] O que age passa pela porta única de aprovação; ações irreversíveis pedem confirmação.
-- [ ] Permissões calculadas por sessão ou agente, nunca das definições globais.
-- [ ] O que vem de fora (páginas, ecrã da máquina, texto de fontes) conta como não confiável.
-- [ ] Chaves e segredos ficam no cofre: nunca em prompts, registos, receitas ou dentro de uma máquina.
-- [ ] O Decisor só pode tornar uma aprovação mais frequente.
-- [ ] Nenhuma chamada de rede a algo que não configuraste; sem telemetria.
-- [ ] Correr `/security-review` no branch e pôr o resultado no PR.
+- [x] O que age passa pela porta única de aprovação; ações irreversíveis pedem confirmação.
+- [~] Permissões calculadas por sessão ou agente, nunca das definições globais. *R1.4 fundida; falta o teste manual na app.*
+- [x] O que vem de fora (páginas, ecrã da máquina, texto de fontes) conta como não confiável.
+- [x] Chaves e segredos ficam no cofre: nunca em prompts, registos, receitas ou dentro de uma máquina.
+- [x] O Decisor só pode tornar uma aprovação mais frequente. *Teste da R5.9.*
+- [x] Nenhuma chamada de rede a algo que não configuraste; sem telemetria. *Desde o #155 e o #158, com `scripts/check-network.py` no CI. O canal de atualizações da beta pública continua por decidir pelo dono.*
+- [~] Correr `/security-review` no branch e pôr o resultado no PR. *Feito nos pacotes marcados com revisão de segurança; não está registado em todos.*
 
 ### T5 — Testes
 A interface tem 57 testes para cerca de 26 000 linhas. Regra a partir de R1:
-- [ ] Lógica nova na interface (listas por modo, mapas, filtros, estados) traz um `.test.ts`.
-- [ ] Um fluxo novo num pilar traz um passo em `e2e/user-journeys/`.
-- [ ] Rust novo traz testes ao lado; o código de tarefas usa repositórios temporários (`toolkit/code/tests.rs`).
-- [ ] Os comandos ficam finos; a lógica testa-se na camada de baixo.
-- [ ] Nunca enfraqueças um teste para o fazer passar.
-- [ ] Antes de marcar `[x]`: verificações de `CONTRIBUTING.md`, e a app real aberta nos temas claro e escuro, com capturas no PR.
+- [x] Lógica nova na interface (listas por modo, mapas, filtros, estados) traz um `.test.ts`. *90 ficheiros `.test.ts` a 18/12.*
+- [~] Um fluxo novo num pilar traz um passo em `e2e/user-journeys/`. *Há jornadas de Código e Projetos, mas não correm no CI.*
+- [x] Rust novo traz testes ao lado; o código de tarefas usa repositórios temporários (`toolkit/code/tests.rs`).
+- [x] Os comandos ficam finos; a lógica testa-se na camada de baixo.
+- [x] Nunca enfraqueças um teste para o fazer passar.
+- [~] Antes de marcar `[x]`: verificações de `CONTRIBUTING.md`, e a app real aberta nos temas claro e escuro, com capturas no PR. *Quem verifica na app é quem escreveu o pacote; a R0.8 e a R6.23 estavam `[x]` sem o estarem (auditoria R5).*
 
 ### T6 — Documentação
-- [ ] `docs/architecture.md` atualizado quando nasce um crate, uma pasta ou um formato em disco.
-- [ ] Alteração OpenSpec arquivada depois da fusão.
-- [ ] Estado e registo de progresso deste plano atualizados no mesmo dia.
-- [ ] Uma decisão nova do dono entra em `DECISOES.md`; um termo novo entra primeiro no cânone.
+- [x] `docs/architecture.md` atualizado quando nasce um crate, uma pasta ou um formato em disco.
+- [x] Alteração OpenSpec arquivada depois da fusão.
+- [~] Estado e registo de progresso deste plano atualizados no mesmo dia. *A auditoria de 18/12 encontrou o plano atrasado (C5); posto em dia a 18/12.*
+- [x] Uma decisão nova do dono entra em `DECISOES.md`; um termo novo entra primeiro no cânone.
 
 ### T7 — Notas de versão
-- [ ] Cada PR com efeito visível acrescenta uma linha em `changelog.md`.
+- [ ] Cada PR com efeito visível acrescenta uma linha em `changelog.md`. *O `changelog.md` quase não mudou desde 16/12.*
 - [ ] No fim de cada fase, revê a secção e diz o que mudou de sítio.
-- [ ] Publicar uma versão é decisão do dono; antes, revê a regra "sem migrações".
+- [ ] Publicar uma versão é decisão do dono; antes, revê a regra "sem migrações". *Há uma beta pública `v0.6.0-beta.3` (22/11) com canal de atualizações; a decisão está com o dono.*
 
 ---
 
@@ -624,10 +629,16 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | Parecer jurídico sobre partilhar cópias de páginas de terceiros (E2) | `R10.3` | Enquanto o dono não responde: a equipa partilha só a referência e o hash, não a cópia |
 | Arranjar a equipa-piloto de 3 a 5 pessoas, por quatro semanas | R11 | `[ ]` |
 | Decidir a licença do servidor: GPL-3.0 ou AGPL-3.0 (C17) | R11 | `[ ]` |
-| Revogar a chave antiga da Google e fechar os alertas de segredos (D1) | Nenhuma fase; fazer já | `[ ]` |
+| Revogar a chave antiga da Google e fechar os alertas de segredos (D1) | Nenhuma fase; fazer já | `[x]` feito a 17/12 (`DECISOES.md`) |
 | Nome do agente de código nativo ("Cortex Code" já é da Snowflake no registo ACP) | `R3.16` | Enquanto o dono não responde: fica "Cortex", como hoje em "Executado por" |
 | Autorizar custos novos (modelos na cloud para testes, serviços pagos) | Quando surgir | — |
 | Publicar uma versão da app | Quando surgir; rever antes "sem migrações" | — |
+| A beta pública `v0.6.0-beta.3` e o seu canal de atualizações contra a regra "sem migrações": retirar o canal ou fixar a versão a partir da qual há migrações (auditoria F2) | A primeira versão pública; quem já instalou a beta | `[ ]` |
+| Voltar a exigir o CI verde para fundir (auditoria, recomendação 2; muda a regra de autonomia n.º 1) | Todas as fusões | `[ ]` enquanto o dono não responde, funde-se com as verificações locais |
+| Definir a "versão pessoal 1": lista fechada do que entra e do que fica de fora (auditoria F1) | Ordem de R6 a R12 | `[ ]` |
+| Decider Flash como Decisor por defeito (acertou 57 de 68 na R5.13, contra 52 do modelo local; mais 3,8 GB de RAM) | R5.11, R5.13 | `[ ]` enquanto o dono não responde: fica o modelo local |
+| Reescrever o histórico do git (o nome do gateway em 2 commits antigos) | Só se o repositório for promovido | `[ ]` |
+| O nome "Cortex" | Nome público da app | `[ ]` |
 
 ---
 
@@ -666,3 +677,4 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-17 | Decisão do dono: primeiro o pessoal | O foco fica no agente pessoal local, que ajuda a gerir os projetos do dia a dia. O servidor (R10, R11) fica para depois de o pessoal estar estável; a visão do dono fica registada em `DECISOES.md`. Novos pacotes R6.18–R6.21, inspirados no Raycast | este PR |
 | 2026-12-17 | R5.1 (C4), R6.4, R6.5, R6.6, R6.8, R6.11, R7.0, R8.12 e correções | A máquina do agente: o agente usa o computador só dentro dela, o ecrã ao vivo (só ver), assumir e devolver o controlo com pausa antes de ações irreversíveis; resultados das execuções como artefactos com versões; registo auditável cifrado com cadeia de hashes; voz por defeito trocada do `tts-1`; Equilibrado = Gemma 4 12B depois do teste cego C4; Home Assistant, Gitea e Forgejo no catálogo; aviso GPL; modelos de imagem e ditado retirados trocados; leitura de imagens no Privado; avisos do Windows | #123–#126, #128–#130, #132–#136 |
 | 2026-12-18 | R2.20, R2.21, R3.17, R5.11, R6.12, R6.13, R6.18, R6.19, R6.21, R6.22, R6.23, R8.2 | Fundidos: aprovação pelo mensageiro (#138), regras das agendas com pausa para aprovação (#139), polimento da interface dos agentes, fora do plano (#140), mercado, arena, widget web e Hex apagados (#141), lista Atividade "Precisa de ti / A trabalhar / Terminado" (#142), rede das máquinas por lista de domínios com proxy (#143), Laya como opção avançada do Decisor (#144), correções rápidas da auditoria UX (#145), ecrã "Hoje" (#146), confiança nas execuções sem supervisão (#147), testes no worktree da tarefa (#148), ícones Phosphor (#149), pontos de restauro do disco das máquinas (#150). Decisões do dono: primeiro o pessoal; ícones Phosphor e não Heroicons, pela cobertura (94 de 94 contra 77 de 94) e pelo estado preenchido; vidro que desfoca sempre, opaco onde o motor não desfoca; Laya opcional, com o modelo local por defeito. Em R6 falta R6.14–R6.17 (opcionais) e R6.20 | #138–#150 |
+| 2026-12-18 | R2.22, R4.9, R5.13, R5.14, R5.15, R9.16; auditoria independente | Fundidos: tarefas e próximo passo nos projetos (#152), paleta Ctrl+K e Esc para parar uma resposta (#154), Qdrant e bibliotecas confidenciais no Privado (#155), autoteste de recuperação (#156), medição justa do Decisor com casos de outro autor (#157), inventário das saídas de rede, mini-apps sem CDN, atualizações só por escolha e Privado com porta única (#158, #159); o #153 pôs o CI do `master` verde outra vez nos três sistemas. Auditoria independente (só leitura): produto no caminho certo, processo a fundir mais depressa do que verifica; das 8 linhas "feito" confrontadas, R0.8 e R6.23 não se confirmaram (voltam a `[~]`), R1.4 estava incoerente com a fase, R4.9 e D1 desatualizados, R6.11 com o caminho errado; trilhos T1–T7 marcados pela primeira vez. Decisões do dono por tomar: a beta pública e as migrações, o CI antes de fundir, a "versão pessoal 1", o histórico do git, o nome "Cortex" e o Decider Flash como Decisor por defeito. 108 de 187 linhas feitas | #152–#159 |
