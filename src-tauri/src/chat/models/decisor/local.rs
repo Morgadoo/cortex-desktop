@@ -3,7 +3,8 @@
 //! Two readers (R5.11): a native decision model, Laya, on `/v1/systemone` (`systemone.rs`), and,
 //! as its fallback, the first token's log probabilities of the chat model `llama-server` already
 //! serves (report 05 §4.5, the path without `/v1/systemone`; R5.7). "Modelo do Decisor" picks
-//! (`pick`). Whatever the reader, the tier only talks to this computer (`on_this_computer`), so
+//! (`pick`). With "Rápido (vetores)" (R5.13) a source's fast first pass (`vectors.rs`) answers
+//! the routing questions when it is clearly sure, and the generative reader the rest. Whatever the reader, the tier only talks to this computer (`on_this_computer`), so
 //! Privado holds through it.
 //!
 //! The generative reader's steps each avoids a way such reads go silently wrong (privatemode-decisions `AGENTS.md`):
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
-use super::{prompt_body, systemone, Guess, Question, State, PREAMBLE};
+use super::{prompt_body, systemone, vectors, Guess, Question, State, PREAMBLE};
 use crate::chat::error::ChatError;
 use crate::chat::local_models::device::DecisorModel;
 
@@ -64,6 +65,12 @@ pub(crate) enum Api {
 #[async_trait]
 pub(crate) trait LocalSource: Send + Sync {
     async fn endpoint(&self) -> Option<LocalEndpoint>;
+
+    /// A fast first answer before any server is read ("Rápido (vetores)", R5.13); `None` to go
+    /// on to the endpoint's reader.
+    async fn fast(&self, _state: &State, _question: &Question) -> Option<Guess> {
+        None
+    }
 }
 
 /// A fixed address: a server the user runs, or a test's.
@@ -107,10 +114,70 @@ impl LocalSource for SidecarSource {
             },
         )
     }
+
+    /// With "Rápido (vetores)": the centroids on harrier's server when it is ready and the sums
+    /// are seeded. The first uses start harrier and seed the sums in the background, so no
+    /// decision waits; until then the generative reader answers.
+    async fn fast(&self, state: &State, question: &Question) -> Option<Guess> {
+        use crate::chat::local_models as models;
+        if models::decisor_model() != DecisorModel::Vectors
+            || !vectors::QUESTIONS.contains(&question.id.as_str())
+        {
+            return None;
+        }
+        let (root, embedder) = vectors_embedder()?;
+        if vectors::load(&root, &embedder.model).is_none() {
+            if let Ok(lock) = models::decisor_vectors_lock().try_lock() {
+                tokio::spawn(async move {
+                    let _lock = lock;
+                    if let Err(e) = vectors::seed(&root, &embedder).await {
+                        log::warn!("the Decisor's vectors could not be seeded: {e}");
+                    }
+                });
+            }
+            return None;
+        }
+        vectors::guess(&root, &embedder, state, question).await
+    }
 }
 
-/// The endpoint for `choice`: the generative model alone (the default; Laya is not even asked,
-/// so it is not started); Laya, falling back to the generative model while Laya is not ready or
+/// The models folder and harrier's server, when "Rápido (vetores)" can read now.
+fn vectors_embedder() -> Option<(std::path::PathBuf, vectors::Embedder)> {
+    use crate::chat::local_models as models;
+    let root = models::root().ok()?;
+    let (base_url, key) = models::decisor_vectors_server()?;
+    Some((
+        root,
+        vectors::Embedder {
+            base_url,
+            key: Some(key),
+            model: models::HARRIER.to_string(),
+        },
+    ))
+}
+
+/// The person corrected or confirmed Automático's profile for `text`: with "Rápido (vetores)",
+/// the message's vector is added to that profile's sum in the background. Only the sum is kept.
+pub(crate) fn learn_in_background(question: &'static str, option: String, text: String) {
+    use crate::chat::local_models as models;
+    if models::decisor_model() != DecisorModel::Vectors
+        || tokio::runtime::Handle::try_current().is_err()
+    {
+        return;
+    }
+    let Some((root, embedder)) = vectors_embedder() else {
+        return;
+    };
+    tokio::spawn(async move {
+        let _lock = models::decisor_vectors_lock().lock().await;
+        if let Err(e) = vectors::learn(&root, &embedder, question, &option, &text).await {
+            log::warn!("the Decisor's vectors did not learn: {e}");
+        }
+    });
+}
+
+/// The endpoint for `choice`: the generative model alone (the default, and "Rápido (vetores)",
+/// whose first pass is the source's `fast`; Laya is not even asked, so it is not started); Laya, falling back to the generative model while Laya is not ready or
 /// not downloaded; or none. Pure, so the selection is tested without servers.
 pub(crate) fn pick(
     choice: DecisorModel,
@@ -119,7 +186,7 @@ pub(crate) fn pick(
 ) -> Option<LocalEndpoint> {
     match choice {
         DecisorModel::Laya => laya().or_else(generative),
-        DecisorModel::Generative => generative(),
+        DecisorModel::Generative | DecisorModel::Vectors => generative(),
         DecisorModel::Off => None,
     }
 }
@@ -169,6 +236,9 @@ impl LocalTier {
     /// The model's answer, or `None` when there is no server, it fails, or its read is not
     /// reliable. Why is logged at debug level: falling through is normal.
     pub(crate) async fn guess(&self, state: &State, question: &Question) -> Option<Guess> {
+        if let Some(guess) = self.source.fast(state, question).await {
+            return Some(guess);
+        }
         let endpoint = self.source.endpoint().await?;
         if !on_this_computer(&endpoint.base_url) {
             log::warn!("the local Decisor tier refused an address off this computer");

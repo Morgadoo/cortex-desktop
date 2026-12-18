@@ -3812,7 +3812,6 @@
  "Asked about a blocked domain": "A demandé pour un domaine bloqué",
  "The agent {0} tried to reach {1}": "L’agent {0} a tenté d’accéder à {1}",
  "Decisor": "Décideur",
- "decisor laya decision router routing privacy risk approval local model generative off": "décideur laya décision routage confidentialité risque approbation modèle local génératif désactivé",
  "Decisor model": "Modèle du Décideur",
  "Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.": "Laya n’est pas encore téléchargé. Téléchargez-le dans Modèles intégrés, sous Décideur ; d’ici là, c’est le modèle de chat local qui décide.",
  "Saved. The next decision uses it.": "Enregistré. La prochaine décision l’utilise.",
@@ -4148,5 +4147,7 @@
  "Finds the right section among the first 10 in {1}% of cases ({0} heading).": "{0, plural, one {Trouve la bonne section parmi les 10 premiers dans {1} % des cas (# titre).} many {Trouve la bonne section parmi les 10 premiers dans {1} % des cas (# de titres).} other {Trouve la bonne section parmi les 10 premiers dans {1} % des cas (# titres).}}",
  "This library has {0} heading that says what its section is about; the test needs {1}.": "{0, plural, one {Cette bibliothèque a # titre qui dit de quoi parle sa section ; le test en demande {1}.} many {Cette bibliothèque a # de titres qui disent de quoi parle leur section ; le test en demande {1}.} other {Cette bibliothèque a # titres qui disent de quoi parle leur section ; le test en demande {1}.}}",
  "Skip the reranker when the search is sure": "Ignorer le reclasseur quand la recherche est sûre",
- "When harrier's first result is far ahead of the second, its order stands and the answer comes sooner. Measured on the search self-test: no recall lost, a third of the reranking time saved.": "Quand le premier résultat de harrier devance nettement le deuxième, son ordre est gardé et la réponse arrive plus tôt. Mesuré sur le test de la recherche : aucun résultat perdu, un tiers du temps de reclassement gagné."
+ "When harrier's first result is far ahead of the second, its order stands and the answer comes sooner. Measured on the search self-test: no recall lost, a third of the reranking time saved.": "Quand le premier résultat de harrier devance nettement le deuxième, son ordre est gardé et la réponse arrive plus tôt. Mesuré sur le test de la recherche : aucun résultat perdu, un tiers du temps de reclassement gagné.",
+ "Fast (vectors): routing from the search model, the chat model for the rest": "Rapide (vecteurs) : routage par le modèle de recherche, le modèle de chat pour le reste",
+ "Harrier is not downloaded yet. Download it in Built-in models, under Embeddings; until then the local chat model decides.": "Harrier n’est pas encore téléchargé. Téléchargez-le dans Modèles intégrés, sous Embeddings ; d’ici là, c’est le modèle de chat local qui décide."
 }

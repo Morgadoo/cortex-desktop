@@ -603,5 +603,6 @@ async fn the_sidecar_source_never_starts_a_server() {
     assert_eq!(crate::chat::local_models::serving(), None);
 }
 
+mod baselines;
 mod laya;
 mod measure;

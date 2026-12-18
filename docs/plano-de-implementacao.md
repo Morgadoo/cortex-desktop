@@ -27,7 +27,7 @@
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 21 | `[x]` |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 17 | `[~]` 13 de 17; falta o ACP (R3.13–R3.16) |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 8 | `[x]` |
-| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 12 | `[~]` 11 de 12; falta R5.12 |
+| R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 13 | `[~]` 12 de 13; falta R5.12 |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 23 | `[~]` 18 de 23 |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 11 | `[ ]` |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 29 | `[~]` 10 de 29 |
@@ -261,6 +261,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R5.10 `artifact-classification-policy` | `classification` decide que perfis leem um artefacto; capacidade `model` das aplicações, com o perfil Rápido | módulo `artifacts`, `webview/pages/app/canvas/` | 09 §14 R5, §11.2 | R2.11, R5.8, R1.7 | M | Artefacto confidencial não chega a um modelo na cloud (teste) | `[x]` |
 | R5.11 `decisor-laya` | O Decisor do cânone: Laya (e Kev-4B, se servir) como nível local, no lugar do modelo generativo com gramática da R5.7; mesmas perguntas, calibração e registo | `src-tauri/src/chat/models/decisor/` | Cânone §3; 05; auditoria 2026-12-17 | R5.7 | M | As decisões do conjunto de teste batem com as da R5.7 ou melhor; latência medida | `[x]` medido: o Laya acerta 42 de 72 e a R5.7 64; por defeito fica o modelo local, o Laya é opção avançada (`docs/modelos-locais-medicoes.md`) |
 | R5.12 `bundle-llama-server` | Incluir o `llama-server` fixado nos pacotes deb, rpm, macOS e Windows (o Flatpak já o traz), em vez de o descarregar no primeiro uso (B6) | pipeline de release, `src-tauri/tauri.conf.json` | B6; seguimento da R5.2 | R5.2 | M | Uma instalação nova sem rede corre o Privado | `[ ]` |
+| R5.13 `decisor-testset-check` | Ensaio escrito: linhas de base "só comprimento" e "só palavras" na medição; 68 casos novos com comprimento igual entre opções, de outro autor, nunca usados para ajustar; medir de novo Laya, leitor generativo e centróides sobre vetores do harrier; outros modelos de decisão | `docs/modelos-locais-medicoes.md`, `decisor/tests/measure.rs`, `decisor/testset-heldout.json`, `decisor/vectors.rs` | análise JEPA §2 n.º 1 e 3 | R5.11 | S | Nos casos novos, "só comprimento" fica no acaso; tabela das leituras com latência; decisão escrita sobre os centróides | `[x]` "só comprimento" 29 de 68 (acaso 26); leitor generativo 52, centróides 53, Laya 25; o defeito fica; os centróides passam no encaminhamento (31 de 32) e entram como opção avançada "Rápido (vetores)"; o Decider Flash v1.3 (fora da app) acertou 57 |
 
 **Soma:** 1 S + 8 M + 1 L = 31–52 dias (6,2–10,4 semanas) contra 3–4. `R5.5` e `R5.7` são pré-requisitos de R7.
 

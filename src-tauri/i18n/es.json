@@ -3812,7 +3812,6 @@
  "Asked about a blocked domain": "Preguntó por un dominio bloqueado",
  "The agent {0} tried to reach {1}": "El agente {0} intentó acceder a {1}",
  "Decisor": "Decisor",
- "decisor laya decision router routing privacy risk approval local model generative off": "decisor laya decisión enrutamiento privacidad riesgo aprobación modelo local generativo desactivado",
  "Decisor model": "Modelo del Decisor",
  "Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.": "Laya aún no está descargado. Descárgalo en Modelos integrados, en Decisor; hasta entonces decide el modelo de chat local.",
  "Saved. The next decision uses it.": "Guardado. La próxima decisión ya lo usa.",
@@ -4148,5 +4147,7 @@
  "Finds the right section among the first 10 in {1}% of cases ({0} heading).": "{0, plural, one {Encuentra la sección correcta entre los 10 primeros en el {1}% de los casos (# título).} many {Encuentra la sección correcta entre los 10 primeros en el {1}% de los casos (# de títulos).} other {Encuentra la sección correcta entre los 10 primeros en el {1}% de los casos (# títulos).}}",
  "This library has {0} heading that says what its section is about; the test needs {1}.": "{0, plural, one {Esta biblioteca tiene # título que dice de qué trata su sección; la prueba necesita {1}.} many {Esta biblioteca tiene # de títulos que dicen de qué trata su sección; la prueba necesita {1}.} other {Esta biblioteca tiene # títulos que dicen de qué trata su sección; la prueba necesita {1}.}}",
  "Skip the reranker when the search is sure": "Omitir el reordenador cuando la búsqueda es segura",
- "When harrier's first result is far ahead of the second, its order stands and the answer comes sooner. Measured on the search self-test: no recall lost, a third of the reranking time saved.": "Cuando el primer resultado de harrier va muy por delante del segundo, su orden se mantiene y la respuesta llega antes. Medido en la prueba de la búsqueda: sin perder resultados, ahorra un tercio del tiempo de reordenación."
+ "When harrier's first result is far ahead of the second, its order stands and the answer comes sooner. Measured on the search self-test: no recall lost, a third of the reranking time saved.": "Cuando el primer resultado de harrier va muy por delante del segundo, su orden se mantiene y la respuesta llega antes. Medido en la prueba de la búsqueda: sin perder resultados, ahorra un tercio del tiempo de reordenación.",
+ "Fast (vectors): routing from the search model, the chat model for the rest": "Rápido (vectores): enrutamiento con el modelo de búsqueda, el modelo de chat para lo demás",
+ "Harrier is not downloaded yet. Download it in Built-in models, under Embeddings; until then the local chat model decides.": "Harrier aún no está descargado. Descárgalo en Modelos integrados, en Embeddings; hasta entonces decide el modelo de chat local."
 }

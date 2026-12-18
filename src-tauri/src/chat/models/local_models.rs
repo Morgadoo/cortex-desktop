@@ -132,6 +132,8 @@ struct LocalModels {
     runtime_fetch: tokio::sync::Mutex<()>,
     /// Held while the startup test runs: one at a time.
     device_test: tokio::sync::Mutex<()>,
+    /// Held while the Decisor's vector sums (R5.13) are seeded or updated: one writer at a time.
+    decisor_vectors: tokio::sync::Mutex<()>,
 }
 
 // Process-wide: a model's weights take gigabytes and the processor runs one at a time, so there is
@@ -368,6 +370,33 @@ pub(crate) fn decisor_server() -> Option<(String, String, String)> {
         }
     });
     None
+}
+
+/// harrier's server for the Decisor's "Rápido (vetores)" reader (R5.13): its base URL and key
+/// when it is serving. Otherwise `None`, and when harrier is downloaded its server is started in
+/// the background (on the processor, as for search), so a decision never waits for it. Nothing
+/// is downloaded.
+pub(crate) fn decisor_vectors_server() -> Option<(String, String)> {
+    if let Some((model, endpoint)) = LOCAL_MODELS.embed_sidecar.serving() {
+        if model == HARRIER {
+            return Some((format!("http://127.0.0.1:{}", endpoint.port), endpoint.key));
+        }
+    }
+    let root = root().ok()?;
+    if !installed(&root, HARRIER) || tokio::runtime::Handle::try_current().is_err() {
+        return None;
+    }
+    tokio::spawn(async {
+        if let Err(e) = serve_retrieval(HARRIER).await {
+            log::warn!("harrier did not start for the Decisor: {e}");
+        }
+    });
+    None
+}
+
+/// Held while the Decisor's vector sums are written (R5.13).
+pub(crate) fn decisor_vectors_lock() -> &'static tokio::sync::Mutex<()> {
+    &LOCAL_MODELS.decisor_vectors
 }
 
 /// The graphics card's manager, for every part of the app that loads a local model (R5.5).

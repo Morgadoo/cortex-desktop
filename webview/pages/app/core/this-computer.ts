@@ -130,15 +130,25 @@ export function offerLabel(m: HereModel): string {
   }
 }
 
-/** The choices of "Modelo do Decisor" (R5.11), the default first: it was right more often. */
+/**
+ * The choices of "Modelo do Decisor" (R5.11), the default first: it was right more often.
+ * "Fast (vectors)" (R5.13) answers the routing questions from harrier's vectors first.
+ */
 export const DECISOR_CHOICES: { value: DecisorModel; label: string }[] = [
   { value: 'generative', label: 'The local chat model (recommended)' },
+  { value: 'vectors', label: 'Fast (vectors): routing from the search model, the chat model for the rest' },
   { value: 'laya', label: 'Laya (faster, less accurate)' },
   { value: 'off', label: 'Off' },
 ];
 
-/** What the Decisor card adds under its choice: where to get Laya while it is chosen and missing. */
+/** What the Decisor card adds under its choice: where to get the model it needs while it is missing. */
 export function decisorNote(view: Pick<ThisComputer, 'decisor' | 'decisorInstalled'>): string | null {
-  if (view.decisor !== 'laya' || view.decisorInstalled) return null;
-  return 'Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.';
+  if (view.decisorInstalled) return null;
+  if (view.decisor === 'laya') {
+    return 'Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.';
+  }
+  if (view.decisor === 'vectors') {
+    return 'Harrier is not downloaded yet. Download it in Built-in models, under Embeddings; until then the local chat model decides.';
+  }
+  return null;
 }
