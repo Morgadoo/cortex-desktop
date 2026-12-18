@@ -7,7 +7,8 @@
 #               or a service; connecting the service; the first chat, sent and answered
 #   everyday    with a service set up: Privado on keeps a message from going out and keeps its
 #               draft; a project's task shows in Hoje; a routine whose run fails says it failed;
-#               a document written in a chat opens from the Biblioteca
+#               a document written in a chat opens from the Biblioteca; a chart in an answer
+#               (a widget) is drawn and drawn again when its chat opens again
 #   live-runs   a `cortex-desktop -p` started beside the open app appears live in Activity next
 #               to a routine of the app, opens read-only, and moves to Ended when it finishes
 #   local-day   a private chat with a local model and the four basic settings sections

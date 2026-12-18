@@ -150,5 +150,25 @@ def _():
     return "opened, it reads: " + " ".join(line for line in opened.splitlines() if "Passport" in line)[:80]
 
 
+@j.step("an answer shows a chart widget, and it is still there when the chat opens again")
+def _():
+    new_chat()
+    send("Show me the sales as a chart [mock:widget]")
+    reply(d, "February sold the most")
+    widget = ".turn-assistant .answer-widget[data-kind='chart']"
+    until(lambda: js("return document.querySelectorAll(arguments[0] + ' .w-bar').length", widget) == 3, "the chart's three bars", 20)
+    described = js("""const w = document.querySelector(arguments[0]);
+        return [w.getAttribute('role'), document.getElementById(w.getAttribute('aria-describedby')).textContent];""", widget)
+    assert described[0] == "group" and "Feb 14" in described[1], described
+    # Away and back: the widget is drawn again from the saved chat.
+    chat = js("return document.querySelector('.conv-link[data-chat-id]')?.dataset.chatId || ''")
+    assert chat, "the chat in the sidebar"
+    nav("new")
+    until(lambda: js("return !document.querySelector(arguments[0])", widget), "the chart to leave with the chat")
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    until(lambda: js("return document.querySelectorAll(arguments[0] + ' .w-bar').length", widget) == 3, "the chart drawn again", 20)
+    return f"drawn, described as: {described[1][:60]}"
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)
