@@ -1,5 +1,7 @@
 //! A [`Host`] with no window: a turn's events are kept and printed, nothing can be approved, and
-//! token and price limits stop the turn. Headless runs and eval cases run turns on it.
+//! token and price limits stop the turn. Headless runs and eval cases run turns on it. A headless
+//! code run inside a disposable container is the one exception that approves (change
+//! `harness-bench`).
 
 use crate::chat::error::ChatError;
 use std::path::PathBuf;
@@ -22,6 +24,11 @@ pub(crate) struct HeadlessHost {
     pub(in crate::chat) max_price: Option<f64>,
     /// Why the run was stopped before its answer, when a limit stopped it.
     pub(in crate::chat) stopped: Mutex<Option<String>>,
+    /// The folders a headless code run may work in, as the app's approved Code folders.
+    pub(in crate::chat) code_folders: Vec<PathBuf>,
+    /// Every card is answered yes: only a code run inside a disposable container
+    /// (`--unattended-container`, change `harness-bench`) sets it, after checking it is in one.
+    pub(in crate::chat) approve_all: bool,
 }
 
 impl HeadlessHost {
@@ -36,6 +43,8 @@ impl HeadlessHost {
             max_tokens: None,
             max_price: None,
             stopped: Mutex::new(None),
+            code_folders: Vec::new(),
+            approve_all: false,
         }
     }
 
@@ -98,8 +107,17 @@ impl Host for HeadlessHost {
         _input: &serde_json::Value,
         _reason: Option<&str>,
     ) -> ApprovalDecision {
-        // Nobody is there to answer; the run is unattended, so the engine refuses first.
-        ApprovalDecision::Deny
+        // Nobody is there to answer: the engine refuses first in an unattended run, and a code
+        // run's card is a no, except inside a disposable container, where nothing is the user's.
+        if self.approve_all {
+            ApprovalDecision::Once
+        } else {
+            ApprovalDecision::Deny
+        }
+    }
+
+    fn code_folders(&self) -> Vec<PathBuf> {
+        self.code_folders.clone()
     }
 
     fn notify(&self, title: &str, _body: &str) {

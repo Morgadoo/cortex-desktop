@@ -4,4 +4,5 @@
 
 pub mod config_cli;
 pub mod headless;
+pub mod headless_code;
 pub mod terminal_chat;

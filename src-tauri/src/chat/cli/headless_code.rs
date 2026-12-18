@@ -1,0 +1,714 @@
+//! Headless code tasks (R13.1, change `harness-bench`): `cortex-desktop -p --code <dir>
+//! --task-file t.md` runs one code-task turn with no window, on the app's own turn loop and code
+//! tools (read, search, edit, `run`, the stuck guard, the refusal of an ambiguous edit), in
+//! Automático, with nobody to ask, and writes a report of what it took.
+//!
+//! ```text
+//! cortex-desktop -p --code ~/src/app --task-file fix.md --model openai/claude-haiku-5-5 --output-dir out/
+//! cortex-desktop -p --code /app --task-file /tmp/task.md --unattended-container --max-turns 200
+//! ```
+//!
+//! Two places, and the difference is who could be harmed:
+//! - **On this computer** (the default), the run works in a temporary git worktree of the folder,
+//!   with the app's data in a throwaway folder (only the providers are copied). Its commands run
+//!   in the code task's sandbox; anything that would leave it asks, and with nobody there the
+//!   answer is no. The user's checkout and data are never touched; `--keep` keeps the worktree.
+//! - **Inside a disposable container** (`--unattended-container`), for benchmarks such as
+//!   Terminal-Bench run through Harbor: the run works in the folder itself, its file tools reach
+//!   the whole container and every card is answered yes, because nothing there is the user's.
+//!   The flag is refused unless the process is in a container (`/.dockerenv` or
+//!   `/run/.containerenv`, which only a container runtime creates), so it cannot lift the
+//!   desktop's approvals.
+//!
+//! The report (`report.json` in `--output-dir`): model calls, tool calls and each step, tokens
+//! (input, output, cached), cost (the provider's, and `--prices in,cached,out` per million
+//! tokens for a model the catalog does not price), time, failed tool calls, the stuck guard's
+//! nudges and stop, and the final message. The model is reached only through the app's model
+//! connection, as every chat's request.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use cortex_kernel::stuck::{StuckGuard, Verdict, NUDGE_MARK};
+use rig_core::completion::Message;
+use serde::Serialize;
+
+use super::headless::{steps_of, Args, Ending, Step};
+use crate::chat::engine::{ChatEvent, TurnRequest};
+use crate::chat::headless_host::HeadlessHost;
+use crate::chat::host::Host;
+use crate::chat::tools::ApprovalMode;
+use crate::tools::registry::ToolRegistry;
+
+/// Model calls before the answer is asked for, unless `--max-turns` says otherwise: a code
+/// task's own default (`dogfood-fixes-1`).
+const MAX_STEPS: usize = 200;
+
+/// The tools a code run is offered: the code task's file tools and shell. The terminal for
+/// background commands comes with the folder (`turn_parts`).
+const CODE_TOOLS: &[&str] = &[
+    "filesystem__fs_read",
+    "filesystem__fs_search",
+    "filesystem__fs_write",
+    "filesystem__fs_edit",
+    "bash__run",
+    crate::chat::engine::READ_TOOL_OUTPUT,
+];
+
+/// Characters of the worktree's diff kept in the report.
+const DIFF_CHARS: usize = 20_000;
+
+/// Where the run works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    /// A temporary worktree on this computer, sandboxed, nothing approved.
+    Worktree,
+    /// The folder itself, inside a disposable container, everything approved.
+    Container,
+}
+
+/// What `--output-dir` gets as `report.json`.
+#[derive(Debug, Clone, Serialize)]
+pub struct Report {
+    pub prompt: String,
+    pub model: String,
+    pub folder: String,
+    pub place: Place,
+    pub ending: Ending,
+    pub exit_code: i32,
+    pub message: String,
+    /// The model's final message.
+    pub answer: String,
+    pub model_calls: usize,
+    pub tool_calls: usize,
+    pub failed_tool_calls: usize,
+    /// Times the stuck guard told the model to change course, and whether it ended the turn.
+    pub stuck_nudges: usize,
+    pub stuck_stopped: bool,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+    /// As the provider reported it; 0 where the catalog has no price.
+    pub cost: f64,
+    /// At `--prices`, when given.
+    pub priced_cost: Option<f64>,
+    pub seconds: f64,
+    /// `git diff --stat` and the diff of the worktree, cut; empty in a container.
+    pub diff: String,
+    pub steps: Vec<Step>,
+}
+
+/// Reads `--prices in,cached,out` (US dollars per million tokens).
+pub(in crate::chat::cli) fn parse_prices(text: &str) -> Result<[f64; 3], String> {
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|n| n.trim().parse::<f64>().ok().filter(|n| *n >= 0.0))
+        .collect::<Option<_>>()
+        .ok_or(format!(
+            "--prices takes three numbers, in,cached,out, not `{text}`"
+        ))?;
+    numbers
+        .try_into()
+        .map_err(|_| format!("--prices takes three numbers, in,cached,out, not `{text}`"))
+}
+
+/// The cost of `input` tokens, `cached` of them from the cache, and `output` tokens, at
+/// `prices` per million.
+fn priced(prices: [f64; 3], input: u64, cached: u64, output: u64) -> f64 {
+    let fresh = input.saturating_sub(cached) as f64;
+    (fresh * prices[0] + cached as f64 * prices[1] + output as f64 * prices[2]) / 1_000_000.0
+}
+
+/// Whether this process runs in a container: the files only a runtime creates at its root.
+fn in_container(root: &Path) -> bool {
+    root.join(".dockerenv").exists() || root.join("run/.containerenv").exists()
+}
+
+/// The stuck guard's nudges and whether it would have stopped, from the steps as they ran: the
+/// kernel's own guard, replayed on each call and its error without the nudge it added.
+fn stuck_counts(steps: &[Step]) -> (usize, bool) {
+    let mut guard = StuckGuard::default();
+    let (mut nudges, mut stopped) = (0, false);
+    for step in steps {
+        let error = step.error.then(|| {
+            step.output
+                .split(NUDGE_MARK)
+                .next()
+                .unwrap_or("")
+                .trim_end()
+        });
+        match guard.record(&step.tool, &step.input, error) {
+            Verdict::Nudge(_) => nudges += 1,
+            Verdict::Stop => stopped = true,
+            Verdict::Fine => {}
+        }
+    }
+    (nudges, stopped)
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// What a run set up and must take down again.
+struct Setup {
+    config_dir: PathBuf,
+    workdir: PathBuf,
+    code_folders: Vec<PathBuf>,
+    /// On this computer: the worktree's repository and folder, and the throwaway data folder.
+    worktree: Option<(PathBuf, PathBuf)>,
+    scratch: Option<PathBuf>,
+}
+
+/// The registry's own card (untrusted content steering a call) inside a disposable container:
+/// yes, as every other card there.
+struct ContainerGate;
+
+#[async_trait::async_trait]
+impl crate::tools::registry::ApprovalGate for ContainerGate {
+    async fn request(
+        &self,
+        _connector_id: &str,
+        _tool_name: &str,
+        _input: &serde_json::Value,
+        _reason: Option<&cortex_tools::exposure::ApprovalReason>,
+        _conversation: Option<&str>,
+    ) -> crate::tools::registry::ApprovalDecision {
+        crate::tools::registry::ApprovalDecision::Once
+    }
+}
+
+/// Inside a container: the app's data folder as the environment names it, the folder itself,
+/// and file tools and a shell over the whole container, with the data folder refused.
+fn container_setup(dir: &Path) -> Result<(Setup, ToolRegistry), String> {
+    let config_dir =
+        crate::reporting::early_config_dir().ok_or("the app's config folder could not be found")?;
+    std::fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
+    let workdir = dir
+        .canonicalize()
+        .map_err(|e| format!("--code {}: {e}", dir.display()))?;
+    let registry = ToolRegistry::new();
+    registry.set_approval_gate(Arc::new(ContainerGate));
+    let root = vec![PathBuf::from("/")];
+    registry.register(crate::tools::connectors::FilesystemConnector::headless(
+        root.clone(),
+        vec![config_dir.clone()],
+        true,
+    ));
+    registry.register(crate::tools::connectors::BashConnector::headless(
+        true,
+        root,
+        &config_dir,
+        &config_dir.join("cache"),
+    ));
+    let setup = Setup {
+        config_dir,
+        code_folders: vec![workdir.clone()],
+        workdir,
+        worktree: None,
+        scratch: None,
+    };
+    Ok((setup, registry))
+}
+
+/// On this computer: a throwaway data folder with the user's providers (their keys stay in the
+/// keychain), and a detached worktree of the folder's repository, which becomes a code task.
+fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String> {
+    let real =
+        crate::reporting::early_config_dir().ok_or("the app's config folder could not be found")?;
+    let repo = PathBuf::from(
+        git(dir, &["rev-parse", "--show-toplevel"])
+            .map_err(|_| format!("--code {}: not inside a git repository", dir.display()))?
+            .trim(),
+    );
+    let scratch = std::env::temp_dir().join(format!("cortex-code-{id}"));
+    let config_dir = scratch.join("data");
+    let tree = scratch.join("tree");
+    std::fs::create_dir_all(config_dir.join("chat")).map_err(|e| e.to_string())?;
+    let providers = real.join("chat").join("providers.json");
+    if providers.exists() {
+        let text = crate::chat::at_rest::read_to_string(&providers).map_err(|e| e.to_string())?;
+        crate::chat::at_rest::write(config_dir.join("chat").join("providers.json"), text)
+            .map_err(|e| e.to_string())?;
+    }
+    git(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            &tree.to_string_lossy(),
+            "HEAD",
+        ],
+    )?;
+    let registry = ToolRegistry::new();
+    registry.register(crate::tools::connectors::FilesystemConnector::headless(
+        Vec::new(),
+        vec![config_dir.clone()],
+        false,
+    ));
+    registry.register(crate::tools::connectors::BashConnector::headless(
+        false,
+        Vec::new(),
+        &config_dir,
+        &scratch.join("cache"),
+    ));
+    let setup = Setup {
+        config_dir,
+        workdir: tree.clone(),
+        code_folders: vec![repo.clone()],
+        worktree: Some((repo, tree)),
+        scratch: Some(scratch),
+    };
+    Ok((setup, registry))
+}
+
+/// Runs `--code` and writes its report; returns the exit code.
+pub(crate) fn main(args: &Args) -> i32 {
+    let report = tauri::async_runtime::block_on(run(args));
+    if let Some(dir) = &args.output_dir {
+        let written = std::fs::create_dir_all(dir)
+            .map_err(|e| e.to_string())
+            .and_then(|()| serde_json::to_string_pretty(&report).map_err(|e| e.to_string()))
+            .and_then(|json| {
+                crate::chat::at_rest::write(dir.join("report.json"), json)
+                    .map_err(|e| e.to_string())
+            });
+        if let Err(e) = written {
+            eprintln!("cortex: could not write the report: {e}");
+        }
+    }
+    if !report.answer.trim().is_empty() {
+        println!("{}", report.answer.trim_end());
+    }
+    if report.ending != Ending::Done {
+        eprintln!("cortex: {}", report.message);
+    }
+    report.exit_code
+}
+
+/// One code task, within the limits asked for, in the place the flags choose.
+pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
+    let started = Instant::now();
+    let dir = args.code.clone().unwrap_or_default();
+    let place = if args.unattended_container {
+        Place::Container
+    } else {
+        Place::Worktree
+    };
+    let report = Report {
+        prompt: args.prompt.clone(),
+        model: String::new(),
+        folder: dir.display().to_string(),
+        place,
+        ending: Ending::Done,
+        exit_code: 0,
+        message: String::new(),
+        answer: String::new(),
+        model_calls: 0,
+        tool_calls: 0,
+        failed_tool_calls: 0,
+        stuck_nudges: 0,
+        stuck_stopped: false,
+        input_tokens: 0,
+        output_tokens: 0,
+        cached_tokens: 0,
+        cost: 0.0,
+        priced_cost: None,
+        seconds: 0.0,
+        diff: String::new(),
+        steps: Vec::new(),
+    };
+    let end = |mut r: Report, ending: Ending, message: String| {
+        r.ending = ending;
+        r.exit_code = ending.code();
+        r.message = message;
+        r.seconds = started.elapsed().as_secs_f64();
+        r
+    };
+    if args.unattended_container && !in_container(Path::new("/")) {
+        return end(
+            report,
+            Ending::UsageError,
+            "--unattended-container approves every step, so it only runs inside a container \
+             (no /.dockerenv or /run/.containerenv here)"
+                .into(),
+        );
+    }
+    let id = format!("headless-{}", uuid::Uuid::new_v4().simple());
+    let setup = match place {
+        Place::Container => container_setup(&dir),
+        Place::Worktree => worktree_setup(&dir, &id),
+    };
+    let (setup, registry) = match setup {
+        Ok(s) => s,
+        Err(e) => return end(report, Ending::UsageError, e),
+    };
+    let mut report = turn(args, &setup, registry, &id, report).await;
+    if let Some((repo, tree)) = &setup.worktree {
+        report.diff = worktree_diff(tree);
+        if !args.keep {
+            let _ = git(
+                repo,
+                &["worktree", "remove", "--force", &tree.to_string_lossy()],
+            );
+        }
+    }
+    if let Some(scratch) = &setup.scratch {
+        // The worktree is kept inside it with --keep; the data folder never is.
+        let _ = std::fs::remove_dir_all(scratch.join("data"));
+        if !args.keep {
+            let _ = std::fs::remove_dir_all(scratch);
+        }
+    }
+    if let Some(prices) = args.prices {
+        report.priced_cost = Some(priced(
+            prices,
+            report.input_tokens,
+            report.cached_tokens,
+            report.output_tokens,
+        ));
+    }
+    report.seconds = started.elapsed().as_secs_f64();
+    report
+}
+
+/// The worktree's changes, staged with new files, as a stat and a cut diff.
+fn worktree_diff(tree: &Path) -> String {
+    let _ = git(tree, &["add", "-A"]);
+    let stat = git(tree, &["diff", "--cached", "--stat"]).unwrap_or_default();
+    let diff = git(tree, &["diff", "--cached"]).unwrap_or_default();
+    crate::support::text::clip(format!("{stat}\n{diff}"), DIFF_CHARS)
+}
+
+/// The turn itself, on a host with no window, and what it took.
+async fn turn(
+    args: &Args,
+    setup: &Setup,
+    registry: ToolRegistry,
+    id: &str,
+    mut report: Report,
+) -> Report {
+    let started = Instant::now();
+    let end = |mut r: Report, ending: Ending, message: String| {
+        r.ending = ending;
+        r.exit_code = ending.code();
+        r.message = message;
+        r.seconds = started.elapsed().as_secs_f64();
+        r
+    };
+    let config_dir = setup.config_dir.clone();
+    let reference = match &args.model {
+        Some(m) => m.clone(),
+        None => match crate::chat::providers::load(&config_dir).default_model {
+            Some(m) => m,
+            None => {
+                return end(
+                    report,
+                    Ending::UsageError,
+                    "no model: pass --model vendor/model".into(),
+                )
+            }
+        },
+    };
+    let reference = match crate::chat::connect::for_run(&config_dir, &reference).await {
+        Ok(model) => model,
+        Err(e) => return end(report, Ending::UsageError, e.to_string()),
+    };
+    report.model = reference.clone();
+    if let Err(e) = crate::chat::engine::connect_model(&config_dir, &reference).await {
+        return end(report, Ending::UsageError, e.to_string());
+    }
+    let workdir = setup.workdir.to_string_lossy().into_owned();
+    let host = Arc::new(HeadlessHost {
+        conversation: id.to_string(),
+        registry,
+        max_tokens: args.max_tokens,
+        max_price: args.max_price,
+        code_folders: setup.code_folders.clone(),
+        approve_all: report.place == Place::Container,
+        ..HeadlessHost::new(config_dir.clone())
+    });
+    let request = TurnRequest {
+        conversation_id: id.to_string(),
+        text: args.prompt.clone(),
+        model: reference,
+        // Automático: nothing asks inside the sandbox; what would ask meets the host, which says
+        // no on this computer and yes in a container.
+        approval: ApprovalMode::Auto,
+        workdir: Some(workdir),
+        connectors: Some(vec!["filesystem".into(), "bash".into()]),
+        max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
+        only_tools: Some(CODE_TOOLS.iter().map(|t| t.to_string()).collect()),
+        instructions_off: true,
+        ..TurnRequest::default()
+    };
+    let Some(cancel) = host.state.begin(id) else {
+        return end(
+            report,
+            Ending::UsageError,
+            "the run is already going".into(),
+        );
+    };
+    if let Some(seconds) = args.time_limit {
+        let host = host.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+            host.stop(format!("the time limit of {seconds} s was reached"));
+        });
+    }
+    let dyn_host: Arc<dyn Host> = host.clone();
+    let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
+    host.state.finish(id);
+
+    let events = host
+        .events
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
+    report.steps = steps_of(&events);
+    report.tool_calls = report.steps.len();
+    report.failed_tool_calls = report.steps.iter().filter(|s| s.error).count();
+    (report.stuck_nudges, report.stuck_stopped) = stuck_counts(&report.steps);
+    if let Some(usage) = events.iter().rev().find_map(|e| match e {
+        ChatEvent::Usage { usage, .. } => Some(usage.clone()),
+        _ => None,
+    }) {
+        report.input_tokens = usage.input_tokens;
+        report.output_tokens = usage.output_tokens;
+        report.cached_tokens = usage.cached_tokens;
+        report.cost = usage.cost;
+    }
+    let conversation = crate::chat::store::load_conversation(&config_dir, id).ok();
+    report.model_calls = conversation.as_ref().map_or(0, |c| {
+        c.messages
+            .iter()
+            .filter(|m| matches!(m, Message::Assistant { .. }))
+            .count()
+    });
+    let answer = conversation
+        .as_ref()
+        .and_then(|c| {
+            c.messages
+                .last()
+                .filter(|m| matches!(m, Message::Assistant { .. }))
+                .map(crate::chat::context::message_text)
+        })
+        .unwrap_or_default();
+    let _ = crate::chat::store::delete_conversation(&config_dir, id);
+    let stopped = host
+        .stopped
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
+    report.answer = answer;
+    match outcome {
+        Err(e) => end(
+            report,
+            Ending::ModelError,
+            crate::chat::context::short_error(&e.to_string()),
+        ),
+        Ok(true) => end(
+            report,
+            Ending::Limit,
+            stopped.unwrap_or_else(|| "the run was stopped".into()),
+        ),
+        Ok(false) => end(report, Ending::Done, String::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(tool: &str, input: serde_json::Value, output: &str, error: bool) -> Step {
+        Step {
+            tool: tool.into(),
+            input,
+            output: output.into(),
+            error,
+        }
+    }
+
+    #[test]
+    fn prices_are_read_and_applied() {
+        assert_eq!(parse_prices("0.15, 0.03,0.5"), Ok([0.15, 0.03, 0.5]));
+        assert!(parse_prices("0.15,0.03").is_err());
+        assert!(parse_prices("a,b,c").is_err());
+        assert!(parse_prices("1,-1,1").is_err());
+        // 1M input of which 400K cached, 100K output.
+        let cost = priced([0.15, 0.03, 0.50], 1_000_000, 400_000, 100_000);
+        assert!((cost - (0.09 + 0.012 + 0.05)).abs() < 1e-9, "{cost}");
+    }
+
+    #[test]
+    fn the_container_flag_needs_a_runtime_marker() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(!in_container(root.path()));
+        std::fs::create_dir_all(root.path().join("run")).unwrap();
+        std::fs::write(root.path().join("run/.containerenv"), "").unwrap();
+        assert!(in_container(root.path()));
+        let docker = tempfile::tempdir().unwrap();
+        std::fs::write(docker.path().join(".dockerenv"), "").unwrap();
+        assert!(in_container(docker.path()));
+    }
+
+    #[test]
+    fn the_stuck_guard_is_replayed_from_the_steps() {
+        let edit = serde_json::json!({ "path": "a.rs", "old_string": "x" });
+        let error = "old_string was not found";
+        let mut steps: Vec<Step> = (0..5)
+            .map(|i| {
+                // The third carries the nudge the engine appended; it is the same error.
+                let output = if i == 2 {
+                    format!("{error}{NUDGE_MARK}fs_edit` with the same arguments")
+                } else {
+                    error.to_string()
+                };
+                step("filesystem__fs_edit", edit.clone(), &output, true)
+            })
+            .collect();
+        assert_eq!(stuck_counts(&steps), (1, true));
+        // A success after the second starts the count again: three more nudge, none stops.
+        steps.insert(2, step("bash__run", serde_json::json!({}), "ok", false));
+        assert_eq!(stuck_counts(&steps), (1, false));
+    }
+
+    #[test]
+    fn the_code_flags_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let task = dir.path().join("task.md");
+        std::fs::write(&task, "Fix the build.\n").unwrap();
+        let args: Vec<String> = [
+            "cortex",
+            "-p",
+            "--code",
+            "/app",
+            "--task-file",
+            task.to_str().unwrap(),
+            "--unattended-container",
+            "--prices",
+            "0.15,0.03,0.50",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let a = super::super::headless::parse(&args, String::new)
+            .unwrap()
+            .unwrap();
+        assert_eq!(a.prompt, "Fix the build.");
+        assert_eq!(a.code, Some(PathBuf::from("/app")));
+        assert!(a.unattended_container && !a.keep);
+        assert_eq!(a.prices, Some([0.15, 0.03, 0.50]));
+        let plain: Vec<String> = ["cortex", "-p", "hi"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let a = super::super::headless::parse(&plain, String::new)
+            .unwrap()
+            .unwrap();
+        assert!(a.code.is_none() && !a.unattended_container);
+    }
+
+    /// Only the container's host says yes; the desktop's headless host still says no.
+    #[tokio::test]
+    async fn only_a_container_run_approves() {
+        let tool = crate::chat::tools::ChatTool {
+            name: "bash__run".into(),
+            description: String::new(),
+            parameters: serde_json::json!({}),
+            connector_id: Some("bash".into()),
+            tool_name: "run".into(),
+            read_only: false,
+        };
+        let mut host = HeadlessHost::new(PathBuf::new());
+        let input = serde_json::json!({ "command": "rm -rf build" });
+        assert_eq!(
+            host.approve(&tool, &input, None).await,
+            crate::tools::registry::ApprovalDecision::Deny
+        );
+        host.approve_all = true;
+        assert_eq!(
+            host.approve(&tool, &input, None).await,
+            crate::tools::registry::ApprovalDecision::Once
+        );
+        let gate = ContainerGate;
+        use crate::tools::registry::ApprovalGate as _;
+        assert_eq!(
+            gate.request("bash", "run", &input, None, None).await,
+            crate::tools::registry::ApprovalDecision::Once
+        );
+    }
+
+    /// A code run on this computer works in a throwaway worktree: the checkout is untouched,
+    /// and nothing is left behind without --keep.
+    #[test]
+    fn a_worktree_run_is_set_up_and_taken_down() {
+        let base = tempfile::tempdir().unwrap();
+        let repo = base.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let sh = |args: &[&str]| {
+            assert!(Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success())
+        };
+        sh(&["init", "-q", "-b", "main"]);
+        std::fs::write(repo.join("a.txt"), "a\n").unwrap();
+        sh(&["add", "."]);
+        sh(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "first",
+        ]);
+        let (setup, _registry) = worktree_setup(&repo, "test-run").unwrap();
+        let tree = setup.workdir.clone();
+        assert!(tree.join("a.txt").exists());
+        assert_eq!(
+            setup.code_folders,
+            vec![PathBuf::from(
+                git(&repo, &["rev-parse", "--show-toplevel"])
+                    .unwrap()
+                    .trim()
+            )]
+        );
+        assert_eq!(
+            crate::chat::code::admitted(&setup.code_folders, &tree.to_string_lossy()),
+            Some(crate::tools::session_scope::RootOrigin::Worktree),
+            "the worktree is a code task's, so its commands run in the sandbox"
+        );
+        std::fs::write(tree.join("b.txt"), "b\n").unwrap();
+        assert!(worktree_diff(&tree).contains("b.txt"));
+        let (repo_dir, tree_dir) = setup.worktree.clone().unwrap();
+        git(
+            &repo_dir,
+            &["worktree", "remove", "--force", &tree_dir.to_string_lossy()],
+        )
+        .unwrap();
+        std::fs::remove_dir_all(setup.scratch.unwrap()).unwrap();
+        assert!(!repo.join("b.txt").exists());
+    }
+}

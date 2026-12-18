@@ -55,6 +55,24 @@ impl BashConnector {
         }
     }
 
+    /// A connector for a run with no window (`cortex-desktop -p --code`, change
+    /// `harness-bench`): `allowed_roots` open to every session when `enabled`, and a code task's
+    /// settings and caches under `config_dir` and `cache_dir`, as the app keeps them.
+    pub(crate) fn headless(
+        enabled: bool,
+        allowed_roots: Vec<PathBuf>,
+        config_dir: &Path,
+        cache_dir: &Path,
+    ) -> Self {
+        Self {
+            places: Some(isolation::Places {
+                config_dir: config_dir.to_path_buf(),
+                cache_dir: cache_dir.to_path_buf(),
+            }),
+            ..Self::new(enabled, allowed_roots)
+        }
+    }
+
     pub fn from_settings(app_handle: &AppHandle, account: &AccountId) -> Self {
         use tauri::Manager;
         let (enabled, allowed_roots) = load_bash_settings(app_handle, account);
