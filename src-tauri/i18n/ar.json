@@ -4216,5 +4216,14 @@
  "Versions": "الإصدارات",
  "Saved {0}": "حُفظت في {0}",
  "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "يشغّل النسخة المحفوظة في {0}. تبقى التعديلات المحفوظة مسودةً حتى تعلّمها.",
- "it runs on this computer, outside the task's sandbox": "يعمل على هذا الحاسوب، خارج المساحة المعزولة للمهمة"
+ "it runs on this computer, outside the task's sandbox": "يعمل على هذا الحاسوب، خارج المساحة المعزولة للمهمة",
+ "Cortex can’t open your data": "لا يستطيع Cortex فتح بياناتك",
+ "Your data was saved by a newer version of Cortex. This version can’t read it, so it left it untouched. Install the latest version of Cortex to continue.": "حُفظت بياناتك بواسطة إصدار أحدث من Cortex. لا يستطيع هذا الإصدار قراءتها، لذلك تركها دون تغيير. ثبّت أحدث إصدار من Cortex للمتابعة.",
+ "Cortex couldn’t update your data": "تعذّر على Cortex تحديث بياناتك",
+ "Cortex couldn’t bring your data up to this version, so it put it back as it was. Nothing was lost. Install the version of Cortex you used before to keep working.": "تعذّر على Cortex تحويل بياناتك إلى هذا الإصدار، لذلك أعادها كما كانت. لم يُفقد شيء. ثبّت إصدار Cortex الذي كنت تستخدمه من قبل لمواصلة العمل.",
+ "Cortex couldn’t bring your data up to this version. A copy of your data from before is in the “data-backups” folder inside Cortex’s data folder.": "تعذّر على Cortex تحويل بياناتك إلى هذا الإصدار. توجد نسخة من بياناتك السابقة في المجلد “data-backups” داخل مجلد بيانات Cortex.",
+ "Cortex started fresh": "بدأ Cortex من جديد",
+ "Open the old folder": "فتح المجلد القديم",
+ "You can open that folder to keep or copy anything from it.": "يمكنك فتح هذا المجلد للاحتفاظ بأي شيء منه أو نسخه.",
+ "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "لا يستطيع هذا الإصدار فتح بياناتك من إصدار تجريبي من Cortex، لذلك نُقلت إلى مجلد منفصل. لم يُحذف شيء."
 }

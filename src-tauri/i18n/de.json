@@ -4216,5 +4216,14 @@
  "Versions": "Versionen",
  "Saved {0}": "Gespeichert am {0}",
  "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Führt die am {0} gespeicherte Version aus. Gespeicherte Änderungen bleiben ein Entwurf, bis du sie markierst.",
- "it runs on this computer, outside the task's sandbox": "es läuft auf diesem Computer, außerhalb der Sandbox der Aufgabe"
+ "it runs on this computer, outside the task's sandbox": "es läuft auf diesem Computer, außerhalb der Sandbox der Aufgabe",
+ "Cortex can’t open your data": "Cortex kann deine Daten nicht öffnen",
+ "Your data was saved by a newer version of Cortex. This version can’t read it, so it left it untouched. Install the latest version of Cortex to continue.": "Deine Daten wurden von einer neueren Version von Cortex gespeichert. Diese Version kann sie nicht lesen und hat sie daher unverändert gelassen. Installiere die neueste Version von Cortex, um fortzufahren.",
+ "Cortex couldn’t update your data": "Cortex konnte deine Daten nicht aktualisieren",
+ "Cortex couldn’t bring your data up to this version, so it put it back as it was. Nothing was lost. Install the version of Cortex you used before to keep working.": "Cortex konnte deine Daten nicht an diese Version anpassen und hat sie daher so wiederhergestellt, wie sie waren. Es ging nichts verloren. Installiere die Version von Cortex, die du vorher verwendet hast, um weiterzuarbeiten.",
+ "Cortex couldn’t bring your data up to this version. A copy of your data from before is in the “data-backups” folder inside Cortex’s data folder.": "Cortex konnte deine Daten nicht an diese Version anpassen. Eine Kopie deiner vorherigen Daten liegt im Ordner „data-backups“ im Datenordner von Cortex.",
+ "Cortex started fresh": "Cortex beginnt von vorn",
+ "Open the old folder": "Alten Ordner öffnen",
+ "You can open that folder to keep or copy anything from it.": "Du kannst diesen Ordner öffnen, um daraus zu behalten oder zu kopieren, was du möchtest.",
+ "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "Diese Version kann deine Daten aus einer Testversion von Cortex nicht öffnen, daher wurden sie in einen eigenen Ordner verschoben. Es wurde nichts gelöscht."
 }

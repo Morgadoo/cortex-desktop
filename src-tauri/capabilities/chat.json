@@ -9,6 +9,7 @@
   ],
   "permissions": [
     "allow-about",
+    "allow-data-folder",
     "allow-always-allow-tool",
     "allow-reset-local-configuration",
     "allow-chat-commands",

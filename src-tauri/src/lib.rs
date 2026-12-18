@@ -2,6 +2,7 @@ mod about;
 mod account;
 mod app;
 mod chat;
+mod data_folder;
 mod dialog;
 mod dictation;
 mod handlers;

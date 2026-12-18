@@ -43,6 +43,7 @@ import { refreshAudioSettings } from '../voice/audio';
 import { workdir } from '../core/prefs';
 import { shouldShowWelcome, welcomeDone, welcomeResume } from '../core/welcome';
 import { openWelcome } from '../pages/welcome';
+import { showDataNotice } from './data-notice';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
@@ -426,6 +427,8 @@ async function start() {
   }
   void takeLink();
   changed();
+  // A data folder from before v1 was set aside at start: said once, before the welcome it brings back.
+  await showDataNotice();
   // A fresh profile gets the welcome (core/welcome.ts); the providers are asked only until it is done.
   const resumeAt = welcomeResume.get() || null;
   const providers = welcomeDone.get() ? [] : await api.providers().catch(() => []);

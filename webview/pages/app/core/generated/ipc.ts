@@ -559,6 +559,20 @@ export type Damaged = { id: string,
 backup: string | null, };
 
 /**
+ * `data-notice.json`: shown once by the window, removed when the person dismisses it.
+ */
+export type DataNotice = { kind: DataNoticeKind, 
+/**
+ * The old folder's full path.
+ */
+folder: string, };
+
+/**
+ * Why the window tells the person something about their data folder.
+ */
+export type DataNoticeKind = "setAside";
+
+/**
  * Who decided: the person, or Cortex's suggestion that the person accepted.
  */
 export type DecidedBy = { "kind": "person" } | { "kind": "cortex", model: string | null, };

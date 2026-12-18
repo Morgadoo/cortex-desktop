@@ -135,6 +135,9 @@ profile() {
     local dir="$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop"
     mkdir -p "$dir/chat"
     echo '{"updateChecks":false}' > "$dir/diagnostics.json"
+    # A v1 folder: without the manifest, a release build would set it aside as made before v1
+    # (docs/data-formats.md). The formats it lacks are recorded at their current versions.
+    echo '{"formatVersion":1,"formats":{}}' > "$dir/data-format.json"
     case "${1:-}" in
         mock-new)
             printf '{"providers":{"openai":{"baseUrl":"%s/v1"}}}\n' "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
