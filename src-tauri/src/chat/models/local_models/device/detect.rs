@@ -64,8 +64,9 @@ pub(crate) fn parse_cpuinfo(text: &str) -> (Option<String>, Vec<String>) {
 
 /// The processor's features as this program sees them, where `/proc/cpuinfo` does not exist.
 fn runtime_features() -> Vec<String> {
-    // Which branch runs depends on the target, so clippy's vec! suggestion does not apply.
-    #[allow(unused_mut, clippy::vec_init_then_push)]
+    // Which branch runs depends on the target. `extend` keeps clippy's
+    // `vec_init_then_push` quiet on every target; an `allow` on the `let` does not.
+    #[allow(unused_mut)]
     let mut out: Vec<String> = Vec::new();
     #[cfg(target_arch = "x86_64")]
     {
@@ -79,7 +80,7 @@ fn runtime_features() -> Vec<String> {
         out.extend(found.iter().filter(|f| f.1).map(|f| f.0.to_string()));
     }
     #[cfg(target_arch = "aarch64")]
-    out.push("neon".into());
+    out.extend(["neon".to_string()]);
     out
 }
 
