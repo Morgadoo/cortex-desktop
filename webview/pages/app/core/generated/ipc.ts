@@ -613,9 +613,10 @@ export type DecisionsView = { decisions: Array<Decision>, candidates: Array<Deci
 /**
  * The Decisor's local model on this computer (R5.11, "Modelo do Decisor"): R5.7's generative
  * reader on the served chat model by default, Laya (faster, less accurate; measured in
- * `docs/modelos-locais-medicoes.md`), or no local model at all.
+ * `docs/modelos-locais-medicoes.md`), harrier's vectors first for routing (R5.13), or no local
+ * model at all.
  */
-export type DecisorModel = "generative" | "laya" | "off";
+export type DecisorModel = "generative" | "laya" | "vectors" | "off";
 
 /**
  * `prov:wasDerivedFrom` another artifact, at one version.
@@ -2234,7 +2235,8 @@ canTest: boolean,
  */
 tier: Tier | null, 
 /**
- * "Modelo do Decisor", and whether Laya is downloaded (R5.11).
+ * "Modelo do Decisor", and whether the model it needs is downloaded: Laya (R5.11) for
+ * Laya, harrier for "Rápido (vetores)" (R5.13).
  */
 decisor: DecisorModel, decisorInstalled: boolean, };
 

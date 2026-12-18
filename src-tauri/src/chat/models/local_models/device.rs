@@ -30,7 +30,8 @@ pub enum GpuVendor {
 
 /// The Decisor's local model on this computer (R5.11, "Modelo do Decisor"): R5.7's generative
 /// reader on the served chat model by default, Laya (faster, less accurate; measured in
-/// `docs/modelos-locais-medicoes.md`), or no local model at all.
+/// `docs/modelos-locais-medicoes.md`), harrier's vectors first for routing (R5.13), or no local
+/// model at all.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
@@ -38,6 +39,9 @@ pub enum DecisorModel {
     #[default]
     Generative,
     Laya,
+    /// "Rápido (vetores)" (R5.13): one centroid per option over harrier's vectors for the
+    /// routing questions, the generative reader for the rest and whenever it is unsure.
+    Vectors,
     Off,
 }
 
@@ -669,7 +673,8 @@ pub struct ThisComputer {
     pub can_test: bool,
     /// The row of the hardware table this computer uses (R5.4).
     pub tier: Option<table::Tier>,
-    /// "Modelo do Decisor", and whether Laya is downloaded (R5.11).
+    /// "Modelo do Decisor", and whether the model it needs is downloaded: Laya (R5.11) for
+    /// Laya, harrier for "Rápido (vetores)" (R5.13).
     pub decisor: DecisorModel,
     pub decisor_installed: bool,
 }

@@ -395,11 +395,12 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "model",
       level: "advanced",
       label: "Decisor model",
-      keywords: "decisor laya decision router routing privacy risk approval local model generative off",
+      keywords: "decisor laya decision router routing privacy risk approval local model generative off vectors harrier fast",
       value: {
         type: "choice",
         options: [
           "generative",
+          "vectors",
           "laya",
           "off"
         ],

@@ -492,10 +492,31 @@ pub(crate) fn correct(
         return Ok(None);
     };
     let kind = super::log::label(config_dir, &decision, mode.name())?;
+    // "Rápido (vetores)" learns from the verdict too: the message's vector joins the profile's
+    // sum (R5.13). The text is read from the conversation, never stored by the Decisor.
+    if let Some(text) = conversation.messages.get(at).and_then(user_text) {
+        local::learn_in_background(Mode::ID, mode.name().into(), text);
+    }
     if let Err(e) = super::log::refit(config_dir) {
         log::warn!("could not refit the Decisor's calibration: {e}");
     }
     Ok(Some(kind))
+}
+
+/// The text of a person's message, its parts joined.
+fn user_text(message: &rig_core::completion::message::Message) -> Option<String> {
+    use rig_core::completion::message::{Message, UserContent};
+    let Message::User { content } = message else {
+        return None;
+    };
+    let text: Vec<&str> = content
+        .iter()
+        .filter_map(|c| match c {
+            UserContent::Text(t) => Some(t.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    (!text.is_empty()).then(|| text.join("\n"))
 }
 
 #[cfg(test)]

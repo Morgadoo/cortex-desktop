@@ -229,15 +229,16 @@ const SETTINGS: &[SettingDef] = &[
     ),
     // R5.11: the Decisor's local model, per computer. The local chat model (R5.7's reader) by
     // default, as measured; Laya, faster and less accurate, and "off" one choice away (the
-    // owner's rule). Saved with `chat_set_decisor_model`.
+    // owner's rule). R5.13 adds "vectors": harrier centroids first for routing. Saved with
+    // `chat_set_decisor_model`.
     setting(
         "decisor-model",
         Some(Model),
         Advanced,
         "Decisor model",
-        "decisor laya decision router routing privacy risk approval local model generative off",
+        "decisor laya decision router routing privacy risk approval local model generative off vectors harrier fast",
         Choice {
-            options: &["generative", "laya", "off"],
+            options: &["generative", "vectors", "laya", "off"],
             default: Some("generative"),
         },
     ),
@@ -901,6 +902,7 @@ mod tests {
         );
         let all = [
             DecisorModel::Generative,
+            DecisorModel::Vectors,
             DecisorModel::Laya,
             DecisorModel::Off,
         ];

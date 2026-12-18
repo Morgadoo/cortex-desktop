@@ -21,6 +21,7 @@ pub(crate) mod log;
 pub(crate) mod risk;
 pub(crate) mod routing;
 pub(crate) mod systemone;
+pub(crate) mod vectors;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
