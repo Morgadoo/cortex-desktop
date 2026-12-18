@@ -1837,6 +1837,7 @@
  "it rewrites the remote history",
  "it runs a downloaded script",
  "it runs as administrator",
+ "it runs on this computer, outside the task's sandbox",
  "it sends something to other people or services",
  "it shuts the computer down",
  "it spends money",

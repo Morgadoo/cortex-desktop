@@ -4215,5 +4215,6 @@
  "{0} open tasks": "{0, plural, one {# offene Aufgabe} other {# offene Aufgaben}}",
  "Versions": "Versionen",
  "Saved {0}": "Gespeichert am {0}",
- "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Führt die am {0} gespeicherte Version aus. Gespeicherte Änderungen bleiben ein Entwurf, bis du sie markierst."
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Führt die am {0} gespeicherte Version aus. Gespeicherte Änderungen bleiben ein Entwurf, bis du sie markierst.",
+ "it runs on this computer, outside the task's sandbox": "es läuft auf diesem Computer, außerhalb der Sandbox der Aufgabe"
 }

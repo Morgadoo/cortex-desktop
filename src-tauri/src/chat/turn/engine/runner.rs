@@ -3,6 +3,7 @@
 use super::*;
 use crate::chat::approval::Why;
 use crate::chat::turn::approval_risk;
+use crate::tools::session_scope::RootOrigin;
 use cortex_kernel::approval::Level;
 
 /// Runs one tool call, `run`, the way every loop that calls tools must: between the user's
@@ -441,8 +442,16 @@ impl Runner<'_> {
                     read_only: false,
                 };
                 // Smart-approve: a command that is hard to undo, or that names the app's own
-                // data, asks even in Full auto.
-                let risky = tools::risk_here(Some(self.config_dir), &gate, arguments);
+                // data, asks even in Full auto. So does any in a code task: its `run` is
+                // sandboxed, but a background command runs on this computer with the user's own
+                // access (R1.4), so a scheduled run never starts one and a card always says so.
+                let in_task = self
+                    .scope
+                    .roots
+                    .iter()
+                    .any(|r| r.shell && r.origin == RootOrigin::Worktree);
+                let risky = tools::risk_here(Some(self.config_dir), &gate, arguments)
+                    .or(in_task.then_some(cortex_kernel::approval::OUTSIDE_SANDBOX));
                 let pauses = tools::pauses_for_approval(&**self.host, self.id);
                 let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
                 match start_gate(mode, risky, pauses) {
@@ -479,7 +488,12 @@ impl Runner<'_> {
                         }
                     }
                     StartGate::Ask => {
-                        if self.host.approve(&gate, arguments, None).await == ApprovalDecision::Deny
+                        let why = Why {
+                            always: risky,
+                            ..Why::default()
+                        };
+                        if self.host.approve_why(&gate, arguments, &why).await
+                            == ApprovalDecision::Deny
                         {
                             return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
                         }
@@ -651,7 +665,6 @@ impl Runner<'_> {
     /// `code-run-in-worktree`, D1). Not a code task: `None`, and code runs in the chat's own
     /// workspace as before.
     async fn run_code_in_task(&self, arguments: &Value, asked: bool) -> Option<tools::Outcome> {
-        use crate::tools::session_scope::RootOrigin;
         let worktree = self
             .scope
             .roots

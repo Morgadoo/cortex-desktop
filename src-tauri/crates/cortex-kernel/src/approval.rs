@@ -158,6 +158,11 @@ fn input_text(input: &Value) -> String {
 pub const PROTECTED: &str =
     "it touches the app's own data (its evaluations, permissions and audit log)";
 
+/// Why a code task's background command asks in every mode: unlike the task's `run`, it runs
+/// on this computer with the user's own access (their home folder, other tasks' worktrees, the
+/// network), not in the task's sandbox.
+pub const OUTSIDE_SANDBOX: &str = "it runs on this computer, outside the task's sandbox";
+
 pub fn names_protected(tool: &ChatTool, input: &Value, protected: &[String]) -> bool {
     if tool.read_only {
         return false;
