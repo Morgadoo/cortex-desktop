@@ -99,9 +99,14 @@ def main():
     ignored = run("git ls-files -ci --exclude-standard").stdout.split()
     row("Tracked files that are ignored", len(ignored), not ignored)
 
-    test = run("npm test")
-    fails = sum(int(n) for n in re.findall(r"^# fail (\d+)", test.stdout, re.M))
-    row("Interface tests failing", fails, test.returncode == 0 and fails == 0)
+    # The interface tests need node_modules. Where they are missing (CI's Rust job),
+    # the Webview job runs them, so this row is skipped rather than failed.
+    if (ROOT / "node_modules").is_dir():
+        test = run("npm test")
+        fails = sum(int(n) for n in re.findall(r"^# fail (\d+)", test.stdout, re.M))
+        row("Interface tests failing", fails, test.returncode == 0 and fails == 0)
+    else:
+        row("Interface tests failing", "-", True, "not run here: no node_modules; the Webview job runs them")
 
     toml = (ROOT / "src-tauri/permissions/commands.toml").read_text()
     sizes = [
