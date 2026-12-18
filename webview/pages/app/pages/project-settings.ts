@@ -77,7 +77,7 @@ export async function projectSettings(id: string) {
       status,
       h('label', { class: 'field-label' }, 'Tone'),
       tone,
-      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Use other chats as context'), h('small', { class: 'muted' }, "New conversations see short summaries of this project's other conversations.")), share),
+      h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Use other chats as context'), h('small', { class: 'muted' }, "New chats see short summaries of this project's other chats.")), share),
       // In doubt, so a setting (design D9): every project opens at its tasks, or at its notebook as before.
       showAdvanced.get()
         ? h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Open projects at the notebook'), h('small', { class: 'muted' }, 'Every project opens at its Notebook tab instead of its tasks. Applies on this computer.')), opensAt)

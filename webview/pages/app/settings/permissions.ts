@@ -71,7 +71,7 @@ export async function workbenchCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Code from the assistant and your agents runs in a container of its own: Python with its data libraries, Node.js, ffmpeg, ImageMagick and Blender for 3D. It sees only the chat’s workspace and the agent’s own home, never your files; the network is on only for agents you allow. Needs Podman.'
+      'Code from the assistant and your agents runs in a container of its own: Python with its data libraries, Node.js, ffmpeg, ImageMagick and Blender for 3D. It sees only the chat’s own folder and the agent’s own home, never your files; the network is on only for agents you allow. Needs Podman.'
     ),
     row(
       'Run code in the workbench',
@@ -224,9 +224,9 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
         h(
           'p',
           { class: 'muted' },
-          'Emails, web pages and other outside content can carry hidden instructions. Once a chat has read some, Cortex asks before tools act. An always allowed tool runs without asking even then, and in scheduled tasks. Choose only tools that cannot send your data anywhere or do lasting harm.'
+          'Emails, web pages and other outside content can carry hidden instructions. Once a chat has read some, Cortex asks before tools act. An always allowed tool runs without asking even then, and in routines. Choose only tools that cannot send your data anywhere or do lasting harm.'
         ),
-        choices.length ? pick : h('p', { class: 'muted' }, 'No tool to add: turn on a connector first.'),
+        choices.length ? pick : h('p', { class: 'muted' }, 'No tool to add: turn on a connection first.'),
         error,
         h('div', { class: 'dialog-actions' }, button({ variant: 'secondary', label: 'Cancel', onClick: close }), choices.length ? button({ variant: 'danger', label: 'Always allow', onClick: () => void allow() }) : null)
       );
@@ -234,7 +234,7 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
   render();
   return card(
     h('h3', {}, 'Always allowed tools'),
-    h('p', { class: 'muted' }, 'Tools that run without asking even after a chat or a scheduled task has read outside content.'),
+    h('p', { class: 'muted' }, 'Tools that run without asking even after a chat or a routine has read outside content.'),
     list,
     h('div', { class: 'card-actions start' }, button({ variant: 'secondary', icon: 'plus', label: 'Always allow a tool', onClick: add }))
   );
@@ -468,7 +468,7 @@ async function alwaysAskToSendRow(ctx: CardContext): Promise<HTMLElement> {
   const { settings, persist } = await appSettings(ctx);
   return row(
     'Always ask before sending messages and paying',
-    'Sending an email or a message, or paying, asks first in every mode. Scheduled tasks stop before doing it.',
+    'Sending an email or a message, or paying, asks first in every mode. Routines stop before doing it.',
     switchInput(settings.always_ask_to_send, (v) => {
       settings.always_ask_to_send = v;
       void persist(settings);

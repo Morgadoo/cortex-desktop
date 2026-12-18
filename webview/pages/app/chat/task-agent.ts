@@ -20,7 +20,7 @@ import { loadCodeTasks } from './code-status';
  * What the chat says when an external agent's session could not go on (sent by the backend,
  * `turn/external_turn.rs`); listed here so the interface translates them.
  */
-export const agentNotices = (name: string) => [`${name} cannot resume sessions, so it started a new one with a summary of this chat.`, `${name} could not resume its earlier session, so it started a new one with a summary of this chat.`];
+export const agentNotices = (name: string) => [`${name} cannot pick up where it left off, so it started again with a summary of this chat.`, `${name} could not pick up where it left off, so it started again with a summary of this chat.`];
 
 /** The external agents a task can be run by now. */
 export function availableAgents(): Promise<ModelView[]> {

@@ -162,7 +162,7 @@ export function sharedLinksCard(): HTMLElement {
               )
             )
           )
-        : h('p', { class: 'muted' }, 'Nothing is shared. Share a conversation (its Share menu) or an app (the share button on it) to get a link others on your network can open.')
+        : h('p', { class: 'muted' }, 'Nothing is shared. Share a chat (its Share menu) or an app (the share button on it) to get a link others on your network can open.')
     );
   };
   void render();

@@ -40,5 +40,5 @@ export function avatar(agent: Agent, size: 'small' | 'large' = 'small'): HTMLEle
 
 /** What deleting an agent also deletes: the scheduled tasks that run as it. */
 export function agentTasksNote(tasks: number): string {
-  return plural(tasks, { one: 'It also deletes its scheduled task.', other: 'It also deletes its {0} scheduled tasks.' });
+  return plural(tasks, { one: 'It also deletes its routine.', other: 'It also deletes its {0} routines.' });
 }

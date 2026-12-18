@@ -280,7 +280,7 @@ const SETTINGS: &[SettingDef] = &[
         "voice-conversation",
         Some(Model),
         Advanced,
-        "Voice conversation",
+        "Voice chat",
         "pause silence turn hands-free call talk",
         Group,
     ),

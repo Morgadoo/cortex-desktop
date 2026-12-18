@@ -504,7 +504,7 @@ export function openFiles(conversationId: string, folder: string) {
 /** The Debug panel of a coding session: what the model is working from, message by message. */
 export function openDebug(conversationId: string) {
   void modal((close) => {
-    const body = h('div', { class: 'debug-body' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Reading the session'));
+    const body = h('div', { class: 'debug-body' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Reading the chat'));
     void invoke<{
       id: string;
       model: string | null;
@@ -532,7 +532,7 @@ export function openDebug(conversationId: string) {
           h(
             'div',
             { class: 'debug-facts' },
-            fact('Session', d.id),
+            fact('Chat', d.id),
             fact('Model', d.model ?? "the composer's"),
             fact('Folder', d.workdir ?? 'none'),
             fact('Agent', d.agentId ?? 'none'),

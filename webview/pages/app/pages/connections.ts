@@ -108,7 +108,7 @@ export class ConnectionsPage {
 
   private async drawGroup(group: ConnectionGroup, into: HTMLElement) {
     if (group === 'apps') {
-      const search = h('input', { class: 'input search-input', placeholder: 'Search connectors…' });
+      const search = h('input', { class: 'input search-input', placeholder: 'Search connections…' });
       search.addEventListener('input', () => {
         this.filter = search.value.toLowerCase();
         this.render();
@@ -150,7 +150,7 @@ export class ConnectionsPage {
     try {
       this.connectors = await api.connectors();
     } catch (e) {
-      clear(this.list, emptyState('plug', 'Connectors are unavailable', String(e)));
+      clear(this.list, emptyState('plug', 'Connections are unavailable', String(e)));
       return;
     }
     this.renderTabs();

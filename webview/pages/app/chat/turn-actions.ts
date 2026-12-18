@@ -112,7 +112,7 @@ export async function printConversation(id: string, title: string) {
   // Let the menu that started this close first.
   await new Promise((r) => setTimeout(r, 120));
   const transcript = document.querySelector<HTMLElement>('.chat .transcript');
-  if (!transcript) return void toast('Open the conversation first.', 'error');
+  if (!transcript) return void toast('Open the chat first.', 'error');
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
@@ -334,7 +334,7 @@ export function deleteExchangeButton(turn: Turn, conversationId: string): HTMLEl
       title: 'Delete this message and its reply',
       on: {
         click: async () => {
-          if (!(await confirmDialog('Delete this message?', 'The message and the reply to it are removed from the conversation.'))) return;
+          if (!(await confirmDialog('Delete this message?', 'The message and the reply to it are removed from the chat.'))) return;
           try {
             await call('chat_delete_exchange', { id: conversationId, index: turn.index });
             await reported(viewCache.chat?.refresh(false));

@@ -1,0 +1,393 @@
+{
+ "about": "One name per concept in the interface, per language (package naming-and-ia; terms from docs/reports/VISAO-CANONICA.md section 2). `npm run check:i18n` fails when a forbidden word appears in an interface string: the English catalog for en, the translation file's values for the others. A pattern is a JavaScript regular expression, matched without case; it matches whole words unless the entry says \"word\": false (Arabic joins articles and prepositions to the word). Settings' search keywords are not checked: they list synonyms on purpose. The only way around a rule is an entry in `exceptions`, with its reason. Choices the canon leaves open are explained in openspec/changes/naming-and-ia/design.md.",
+ "concepts": [
+  {
+   "id": "chat",
+   "meaning": "One conversation with the assistant, and the pillar that lists them.",
+   "names": {
+    "en": "chat",
+    "pt": "chat",
+    "es": "chat",
+    "fr": "discussion",
+    "de": "Chat",
+    "ar": "محادثة"
+   }
+  },
+  {
+   "id": "code-chat",
+   "meaning": "A chat that works in a folder, in the Código pillar; with a worktree it is a code task.",
+   "names": {
+    "en": "Code chat",
+    "pt": "chat de código",
+    "es": "chat de código",
+    "fr": "discussion de code",
+    "de": "Code-Chat",
+    "ar": "محادثة برمجية"
+   }
+  },
+  {
+   "id": "code-task",
+   "meaning": "Chat + worktree + branch + pull request + state, in a repository (field code_task_id).",
+   "names": {
+    "en": "code task",
+    "pt": "tarefa de código",
+    "es": "tarea de código",
+    "fr": "tâche de code",
+    "de": "Code-Aufgabe",
+    "ar": "مهمة برمجية"
+   }
+  },
+  {
+   "id": "project-task",
+   "meaning": "Something to do, in a project or in the person's own list; may remind.",
+   "names": {
+    "en": "task",
+    "pt": "tarefa",
+    "es": "tarea",
+    "fr": "tâche",
+    "de": "Aufgabe",
+    "ar": "مهمة"
+   }
+  },
+  {
+   "id": "routine",
+   "meaning": "Instructions an agent (or the assistant) runs on a schedule or when a file or feed item arrives.",
+   "names": {
+    "en": "routine",
+    "pt": "rotina",
+    "es": "rutina",
+    "fr": "routine",
+    "de": "Routine",
+    "ar": "إجراء روتيني"
+   }
+  },
+  {
+   "id": "model-profile",
+   "meaning": "The three model profiles; their names are used for nothing else.",
+   "names": {
+    "en": "Fast · Balanced · Smart",
+    "pt": "Rápido · Equilibrado · Inteligente",
+    "es": "Rápido · Equilibrado · Inteligente",
+    "fr": "Rapide · Équilibré · Intelligent",
+    "de": "Schnell · Ausgewogen · Intelligent",
+    "ar": "سريع · متوازن · ذكي"
+   }
+  },
+  {
+   "id": "thinking-level",
+   "meaning": "How long a pinned model reasons: never named after a profile (webview/pages/app/chat/composer/modes.ts, tested).",
+   "names": {
+    "en": "Direct answer · Think a little · Think · Think harder",
+    "pt": "Resposta direta · Pensar um pouco · Pensar · Pensar com mais afinco",
+    "es": "Respuesta directa · Pensar un poco · Pensar · Pensar más a fondo",
+    "fr": "Réponse directe · Réfléchir un peu · Réfléchir · Réfléchir davantage",
+    "de": "Direkte Antwort · Kurz nachdenken · Nachdenken · Gründlicher nachdenken",
+    "ar": "إجابة مباشرة · تفكير خفيف · تفكير · تفكير أعمق"
+   }
+  },
+  {
+   "id": "machine",
+   "meaning": "The agent's own computer: a container with a desktop, a browser, its files and packages.",
+   "names": {
+    "en": "machine",
+    "pt": "máquina",
+    "es": "máquina",
+    "fr": "machine",
+    "de": "Maschine",
+    "ar": "الآلة"
+   }
+  },
+  {
+   "id": "connection",
+   "meaning": "What Ligações sets up: an app, a server or a service the assistant can reach.",
+   "names": {
+    "en": "connection",
+    "pt": "ligação",
+    "es": "conexión",
+    "fr": "connexion",
+    "de": "Verbindung",
+    "ar": "اتصال"
+   }
+  },
+  {
+   "id": "address",
+   "meaning": "How the interface addresses the person.",
+   "names": {
+    "en": "you",
+    "pt": "tu",
+    "es": "tú",
+    "fr": "vous",
+    "de": "du",
+    "ar": "أنت"
+   }
+  }
+ ],
+ "forbidden": {
+  "en": [
+   {
+    "pattern": "conversations?",
+    "use": "chat",
+    "concept": "chat"
+   },
+   {
+    "pattern": "sessions?",
+    "use": "Code chat, or chat",
+    "concept": "code-chat"
+   },
+   {
+    "pattern": "scheduled tasks?",
+    "use": "routine",
+    "concept": "routine"
+   },
+   {
+    "pattern": "environment(?! variables?)",
+    "use": "machine",
+    "concept": "machine"
+   },
+   {
+    "pattern": "connectors?",
+    "use": "connection",
+    "concept": "connection"
+   },
+   {
+    "pattern": "workspaces?",
+    "use": "project, or folder",
+    "concept": "chat"
+   }
+  ],
+  "pt": [
+   {
+    "pattern": "conversas?(?! por voz| rápida)",
+    "use": "chat",
+    "concept": "chat"
+   },
+   {
+    "pattern": "(?<!inicia |inicias |iniciares |iniciou |iniciar |iniciaste |termina a |terminar |terminaste |início de |inícios de |inicio de )sess(?:ão|ões)(?! iniciadas?)",
+    "use": "chat de código, ou chat",
+    "concept": "code-chat"
+   },
+   {
+    "pattern": "tarefas? agendadas?",
+    "use": "rotina",
+    "concept": "routine"
+   },
+   {
+    "pattern": "(?<!variáveis de |variável de )ambientes?(?! de trabalho)",
+    "use": "máquina",
+    "concept": "machine"
+   },
+   {
+    "pattern": "conector(?:es)?",
+    "use": "ligação",
+    "concept": "connection"
+   },
+   {
+    "pattern": "você|vocês",
+    "use": "tu",
+    "concept": "address"
+   },
+   {
+    "pattern": "espaços? de trabalho|workspaces?",
+    "use": "projeto, ou pasta",
+    "concept": "chat"
+   }
+  ],
+  "es": [
+   {
+    "pattern": "conversaci(?:ón|ones)",
+    "use": "chat",
+    "concept": "chat"
+   },
+   {
+    "pattern": "(?<!iniciar |iniciaste |cerrar |inicio de |inicios de )sesi(?:ón|ones)",
+    "use": "chat de código, o chat",
+    "concept": "code-chat"
+   },
+   {
+    "pattern": "tareas? programadas?",
+    "use": "rutina",
+    "concept": "routine"
+   },
+   {
+    "pattern": "(?<!variables de |variable de )entornos?",
+    "use": "máquina",
+    "concept": "machine"
+   },
+   {
+    "pattern": "conector(?:es)?",
+    "use": "conexión",
+    "concept": "connection"
+   },
+   {
+    "pattern": "usted(?:es)?",
+    "use": "tú",
+    "concept": "address"
+   }
+  ],
+  "fr": [
+   {
+    "pattern": "conversations?",
+    "use": "discussion",
+    "concept": "chat"
+   },
+   {
+    "pattern": "(?<!ouvrir une |ouvrir la |fermer la |ouverture de )sessions?",
+    "use": "discussion de code, ou discussion",
+    "concept": "code-chat"
+   },
+   {
+    "pattern": "tâches? planifiées?",
+    "use": "routine",
+    "concept": "routine"
+   },
+   {
+    "pattern": "(?<!variables d’|variables d'|variable d’|variable d')environnements?",
+    "use": "machine",
+    "concept": "machine"
+   },
+   {
+    "pattern": "connecteurs?",
+    "use": "connexion",
+    "concept": "connection"
+   }
+  ],
+  "de": [
+   {
+    "pattern": "Unterhaltung(?:en)?|Konversation(?:en)?|Gespräche?",
+    "use": "Chat",
+    "concept": "chat"
+   },
+   {
+    "pattern": "Sitzung(?:en)?",
+    "use": "Code-Chat, oder Chat",
+    "concept": "code-chat"
+   },
+   {
+    "pattern": "geplanten? Aufgaben?",
+    "use": "Routine",
+    "concept": "routine"
+   },
+   {
+    "pattern": "Umgebung(?:en)?",
+    "use": "Maschine",
+    "concept": "machine"
+   },
+   {
+    "pattern": "Konnektor(?:en)?|Connectors?",
+    "use": "Verbindung",
+    "concept": "connection"
+   }
+  ],
+  "ar": [
+   {
+    "pattern": "دردش",
+    "use": "محادثة",
+    "concept": "chat",
+    "word": false
+   },
+   {
+    "pattern": "جلس(?:ة|ات)",
+    "use": "محادثة برمجية، أو محادثة",
+    "concept": "code-chat",
+    "word": false
+   },
+   {
+    "pattern": "(?:مهمة|مهام|المهام|المهمة) (?:ال)?مجدولة",
+    "use": "إجراء روتيني",
+    "concept": "routine",
+    "word": false
+   },
+   {
+    "pattern": "(?<!متغيرات |متغير |متغيرات ال|متغير ال)(?:ال)?بيئة",
+    "use": "الآلة",
+    "concept": "machine",
+    "word": false
+   },
+   {
+    "pattern": "موصل",
+    "use": "اتصال",
+    "concept": "connection",
+    "word": false
+   }
+  ]
+ },
+ "exceptions": [
+  {
+   "key": "Claude Code and Codex sessions on this computer become Code chats",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Import coding sessions",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Import sessions",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Imported {0} session as Code chats.",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Imported {0} sessions as Code chats.",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Looking for sessions…",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "No Claude Code or Codex sessions were found on this computer (~/.claude/projects, ~/.codex/sessions).",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Pick the sessions to import.",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Sessions from Claude Code and Codex become Code chats in their project folder: what was said is kept, and each tool step is a short line. Importing one again updates it.",
+   "langs": [
+    "*"
+   ],
+   "reason": "Importing from Claude Code and Codex: “session” is what those tools call the unit being imported, the word their users know."
+  },
+  {
+   "key": "Workspace: {0}",
+   "langs": [
+    "*"
+   ],
+   "reason": "Slack's own name for a team (the Slack messenger card); not a Cortex project."
+  },
+  {
+   "key": "Choose the data export zip, or its conversations.json",
+   "langs": [
+    "*"
+   ],
+   "reason": "conversations.json is the file's real name in a ChatGPT export."
+  }
+ ]
+}

@@ -214,7 +214,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
             nextRun: null,
           })
         );
-        toast(existing ? 'Task updated.' : 'Task scheduled.');
+        toast(existing ? 'Routine updated.' : 'Routine created.');
         close();
       } catch (e) {
         error.textContent = String(e);
@@ -232,7 +232,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       extra,
       h('label', { class: 'field-label' }, 'Run as'),
       agent,
-      h('label', { class: 'field-label', title: 'Gets a JSON POST with the task, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message' }, 'Tell a webhook when it finishes'),
+      h('label', { class: 'field-label', title: 'Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message' }, 'Tell a webhook when it finishes'),
       webhook,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
       showAdvanced.get() ? policy.el : null,
@@ -263,13 +263,13 @@ export class TasksPage {
     this.key = `page:scheduled:${agentId ?? ''}`;
     const create = h('button', { class: 'btn btn-primary' }, icon('plus', 16), 'New task');
     create.addEventListener('click', () => void editTask(null, (t) => this.set(t), agentId ? { agentId } : undefined));
-    const search = h('input', { class: 'input', placeholder: 'Search scheduled tasks' });
+    const search = h('input', { class: 'input', placeholder: 'Search routines' });
     search.addEventListener('input', () => {
       this.filter = search.value.toLowerCase();
       this.render();
     });
     this.el.append(
-      h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Scheduled tasks'), h('p', { class: 'muted' }, 'Run instructions on a schedule. Each run arrives as a new conversation.')), h('div', { class: 'page-actions' }, create)),
+      h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Routines'), h('p', { class: 'muted' }, 'Run instructions on a schedule. Each run arrives as a new chat.')), h('div', { class: 'page-actions' }, create)),
       h('div', { class: 'tasks-bar' }, this.tabs, this.viewSwitch),
       h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
       this.list,
@@ -360,7 +360,7 @@ export class TasksPage {
             ),
           ]
         : [];
-    clear(this.list, rows.length ? rows : this.tab !== 'scheduled' ? h('p', { class: 'muted empty-line' }, this.tab === 'paused' ? 'No paused tasks.' : 'No finished one-time tasks.') : null, suggestions);
+    clear(this.list, rows.length ? rows : this.tab !== 'scheduled' ? h('p', { class: 'muted empty-line' }, this.tab === 'paused' ? 'No paused routines.' : 'No finished one-time routines.') : null, suggestions);
   }
 
   private row(t: Task): HTMLElement {
@@ -379,7 +379,7 @@ export class TasksPage {
       e.stopPropagation();
       try {
         await reported(api.runTask(t.id));
-        toast(`Running “${t.title}”. It will appear in your conversations.`);
+        toast(`Running “${t.title}”. It will appear in your chats.`);
         void this.load();
       } catch {
         // Already shown (for one, "This task is already running.").
@@ -512,7 +512,7 @@ export class TasksPage {
         'div',
         { class: 'dialog-small' },
         modalHeader(`Comments on “${t.title}”`, close, { flush: true }),
-        h('p', { class: 'muted' }, 'Every run gets these as notes to follow, newest last, so you can steer the task without rewriting it.'),
+        h('p', { class: 'muted' }, 'Every run gets these as notes to follow, newest last, so you can steer the routine without rewriting it.'),
         list,
         input,
         h('div', { class: 'dialog-actions' }, add)
@@ -730,7 +730,7 @@ class TaskCalendar {
         'div',
         { class: 'cal-agenda-head' },
         h('h3', {}, this.selected.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
-        this.selected >= new Date(new Date().setHours(0, 0, 0, 0)) ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => this.onNew(isoDate(this.selected)) } }, icon('plus', 14), 'New task on this day') : null
+        this.selected >= new Date(new Date().setHours(0, 0, 0, 0)) ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => this.onNew(isoDate(this.selected)) } }, icon('plus', 14), 'New routine on this day') : null
       ),
       dayItems.length
         ? dayItems.map((e) =>
@@ -748,7 +748,7 @@ class TaskCalendar {
             )
           )
         : h('p', { class: 'muted empty-line' }, 'Nothing runs on this day.'),
-      this.tasks.some((t) => t.frequency.kind === 'newFiles' || t.frequency.kind === 'newFeedItems') ? h('p', { class: 'muted cal-note' }, 'Tasks started by new files or feed items show on the days they ran.') : null
+      this.tasks.some((t) => t.frequency.kind === 'newFiles' || t.frequency.kind === 'newFeedItems') ? h('p', { class: 'muted cal-note' }, 'Routines started by new files or feed items show on the days they ran.') : null
     );
     clear(
       this.el,

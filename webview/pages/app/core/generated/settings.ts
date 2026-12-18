@@ -453,7 +453,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "voice-conversation",
       section: "model",
       level: "advanced",
-      label: "Voice conversation",
+      label: "Voice chat",
       keywords: "pause silence turn hands-free call talk",
       value: {
         type: "group"

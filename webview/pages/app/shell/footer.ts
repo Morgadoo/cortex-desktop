@@ -19,13 +19,13 @@ const WHATS_NEW: { title: string; items: string[] }[] = [
     title: 'Agents',
     items: [
       'Describe an agent in a sentence and it is drafted for you to review.',
-      'Each agent keeps a notebook it updates itself, read in every conversation and run.',
+      'Each agent keeps a notebook it updates itself, read in every chat and run.',
       'Agents hand tasks to each other; a backup model takes over when a provider fails.',
       'Spend per agent this month, with an optional monthly budget.',
     ],
   },
   {
-    title: 'Conversations',
+    title: 'Chats',
     items: [
       'Apps open in a side panel beside the chat.',
       'Search (Ctrl+K) covers everything said, with highlighted matches.',

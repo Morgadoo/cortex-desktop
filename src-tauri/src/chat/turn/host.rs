@@ -127,7 +127,7 @@ impl TauriHost {
         let ui_text = crate::chat::ui_language::shown_text(&dir);
         self.notify(
             &pause.title,
-            &ui_text("Your scheduled task needs your approval to continue."),
+            &ui_text("Your routine needs your approval to continue."),
         );
     }
 }

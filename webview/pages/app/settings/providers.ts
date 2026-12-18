@@ -187,7 +187,7 @@ export function providerCard(provider: Provider): HTMLElement {
   const key = h('input', {
     class: 'input',
     type: 'password',
-    placeholder: provider.settings.hasKey ? '•••••••• saved in keychain' : provider.envKey ? `Using ${provider.envKey} from the environment` : provider.requiresKey ? 'API key' : 'API key (optional)',
+    placeholder: provider.settings.hasKey ? '•••••••• saved in keychain' : provider.envKey ? `Using ${provider.envKey} from the environment variables` : provider.requiresKey ? 'API key' : 'API key (optional)',
     autocomplete: 'off',
   });
   const baseUrl = h('input', { class: 'input', value: provider.settings.baseUrl ?? '', placeholder: provider.defaultBaseUrl });

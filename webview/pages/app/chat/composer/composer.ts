@@ -484,7 +484,7 @@ export class Composer {
         h(
           'div',
           { class: 'menu' },
-          option('fast', 'Fast', 'Quick answers, no extended reasoning', 'bolt'),
+          option('fast', 'Fast', 'Answers straight away, without extended reasoning', 'bolt'),
           option('low', 'Think a little', 'A short reasoning pass', 'brain'),
           option('think', 'Think', 'Reasons longer for complex tasks', 'brain'),
           option('deep', 'Think harder', 'The most reasoning, for the hardest problems; slower and costlier', 'brain')
@@ -531,7 +531,7 @@ export class Composer {
     });
     const dictation = this.transcribing ? h('span', { class: 'dots' }) : this.recorder ? h('span', { class: 'dictation' }, discard, mic) : null;
     // Hands-free: talk, it answers aloud, and listens again.
-    const voice = !running && !hasText && !this.recorder && !this.transcribing ? h('button', { class: 'icon-btn', title: 'Voice conversation: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
+    const voice = !running && !hasText && !this.recorder && !this.transcribing ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
     // A taller editor for long prompts (Open WebUI's expand).
     const expand = h('button', { class: `icon-btn${this.expanded ? ' active' : ''}`, title: this.expanded ? 'Shrink the editor' : 'Expand the editor' }, icon('expand', 16));
     expand.addEventListener('click', () => {

@@ -152,7 +152,7 @@ function viewMemory(agent: Agent) {
       'div',
       { class: 'dialog-small wide' },
       modalHeader(`${agent.name}’s memory`, close, { flush: true }),
-      h('p', { class: 'muted' }, `${agent.name} reads this at the start of every conversation and run, and adds to it when it learns something worth keeping. You can edit it too.`),
+      h('p', { class: 'muted' }, `${agent.name} reads this at the start of every chat and run, and adds to it when it learns something worth keeping. You can edit it too.`),
       area,
       h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), save)
     );
@@ -161,8 +161,8 @@ function viewMemory(agent: Agent) {
 
 /** Forgets the files and packages the agent's code kept. */
 async function resetEnv(agent: Agent) {
-  if (!(await confirmDialog(`Reset ${agent.name}'s environment?`, 'Its files and installed packages are removed; its chats stay.', 'Reset'))) return;
-  await call('chat_reset_agent_env', { id: agent.id }).then(() => toast(`${agent.name} starts from a fresh environment.`), shown);
+  if (!(await confirmDialog(`Clear ${agent.name}'s files and packages?`, 'Its files and installed packages are removed; its chats stay.', 'Reset'))) return;
+  await call('chat_reset_agent_env', { id: agent.id }).then(() => toast(`${agent.name} starts again with no files or packages.`), shown);
 }
 
 /** The agent's own browser profile: sign it in to sites, or forget its session. */
@@ -189,7 +189,7 @@ function browserSession(agent: Agent) {
       onClick: async () => {
         try {
           await call('chat_agent_browser', { agentId: agent.id, url: null, clear: true });
-          toast(`${agent.name}'s browser session is cleared.`);
+          toast(`${agent.name}'s web sign-ins are forgotten.`);
           close();
         } catch {
           // Already shown.
@@ -248,8 +248,8 @@ export function agentPanel(agentId: string): HTMLElement {
       ),
       row('files', 'Context', files ? plural(files, { one: '{0} file', other: '{0} files' }) : '', files ? 'View' : 'Add', () => viewFiles(agent, again)),
       row('brain', 'Memory', notebook.trim() ? `${notebook.trim().split('\n').filter(Boolean).length} notes` : '', 'View', () => viewMemory(agent)),
-      row('globe', 'Browser', 'its own logins', 'Sign in', () => void browserSession(agent)),
-      row('terminal', 'Environment', agent.codeNetwork ? 'its own files and packages · online' : 'its own files and packages', 'Reset', () => void resetEnv(agent)),
+      row('globe', 'Browser', 'the sites it signed in to', 'Sign in', () => void browserSession(agent)),
+      row('terminal', 'Files and packages', agent.codeNetwork ? 'kept across its chats · online' : 'kept across its chats', 'Reset', () => void resetEnv(agent)),
       row(
         'clock',
         'Scheduled',

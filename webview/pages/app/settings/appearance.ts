@@ -351,7 +351,7 @@ function backdropCard(ctx: CardContext): HTMLElement {
   veil.addEventListener('input', () => setBackdropVeil(Number(veil.value)));
   return card(
     h('h3', {}, 'Backdrop'),
-    h('p', { class: 'muted' }, 'A picture behind your conversations. Your own picture stays on this device; the veil keeps the text readable on it.'),
+    h('p', { class: 'muted' }, 'A picture behind your chats. Your own picture stays on this device; the veil keeps the text readable on it.'),
     h('div', { class: 'bg-tiles' }, backdropTiles),
     backdrop === 'custom' ? row('Veil', 'How much the page colour covers your picture.', veil) : null
   );

@@ -309,12 +309,12 @@ export function openArchived() {
                     await api.deleteConversation(c.id);
                     await refreshConversations();
                     render();
-                    undoToast('Conversation deleted.', () => void reported(api.restoreConversation(c.id)).then(refreshConversations, shown), UNDO_MS);
+                    undoToast('Chat deleted.', () => void reported(api.restoreConversation(c.id)).then(refreshConversations, shown), UNDO_MS);
                   },
                 })
               )
             )
-          : emptyState('archive', 'Nothing archived', 'Archive a conversation from its menu to tidy the sidebar without deleting it.')
+          : emptyState('archive', 'Nothing archived', 'Archive a chat from its menu to tidy the sidebar without deleting it.')
       );
     };
     render();

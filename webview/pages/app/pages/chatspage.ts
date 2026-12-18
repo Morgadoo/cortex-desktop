@@ -59,7 +59,7 @@ export class ChatsPage {
       this.update();
     });
     this.el.append(
-      pageHeader('Chats', 'Every conversation, by status. Archived chats stay searchable here.'),
+      pageHeader('Chats', 'Every chat, by status. Archived chats stay searchable here.'),
       h('div', { class: 'tasks-bar' }, this.tabs, this.views),
       h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
       this.body

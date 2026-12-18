@@ -197,7 +197,7 @@ export class KnowledgePage {
       h(
         'div',
         { class: 'setting-row' },
-        h('div', {}, h('strong', {}, 'Use knowledge'), h('small', { class: 'muted' }, 'Let the assistant use the facts and pages below in new conversations.')),
+        h('div', {}, h('strong', {}, 'Use knowledge'), h('small', { class: 'muted' }, 'Let the assistant use the facts and pages below in new chats.')),
         switchInput(m.enabled, async (v) => this.set(await api.setMemoryEnabled(v)))
       ),
       h(

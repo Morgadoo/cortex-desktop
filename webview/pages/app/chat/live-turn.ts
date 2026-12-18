@@ -226,7 +226,7 @@ function copyErrorButton(error: string, conversationId: string): HTMLElement {
       `Mode: ${state.approval}, speed: ${state.speed}`,
       `App: Cortex ${version}`,
       `Platform: ${navigator.platform} (${navigator.userAgent.match(/AppleWebKit\/[\d.]+/)?.[0] ?? 'webview'})`,
-      `Conversation: ${conversationId}`,
+      `Chat: ${conversationId}`,
       `Time: ${new Date().toISOString()}`,
     ].join('\n');
     await navigator.clipboard.writeText(details);

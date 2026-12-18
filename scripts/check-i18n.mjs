@@ -7,7 +7,9 @@
 //   patterns, and how a line opts out with `i18n-ok: <reason>`);
 // - each bundled language translates every plural pair (`{ one: '…', other: '…' }` in the
 //   source) with a plural expression that has all the forms the language needs, and every
-//   plural expression in a translation file parses.
+//   plural expression in a translation file parses;
+// - no interface string uses a word the glossary forbids (src-tauri/i18n/glossary.json, one name
+//   per concept; the rule is in i18n-glossary.mjs).
 //
 // The matcher that applies translations is unit-tested in webview/pages/app/core/i18n.test.ts
 // (`npm test`).
@@ -20,6 +22,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { transformSync } from 'esbuild'
 import { concatenations, sourceFiles } from './i18n-source.mjs'
+import { glossaryProblems, settingKeywords } from './i18n-glossary.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const srcDir = join(root, 'webview', 'pages', 'app')
@@ -72,6 +75,15 @@ for (const code of LANGUAGES) {
     if (map[one] === undefined) problems.push(`${code}.json: no translation of ${JSON.stringify(one)} (plural pair in ${file})`)
     else if (parsePlural(map[one]) && incomplete(map[one])) problems.push(`${code}.json: the translation of ${JSON.stringify(one)} ${incomplete(map[one])}`)
   }
+}
+
+// One name per concept: the glossary's forbidden words, in English (the catalog) and each language.
+{
+  const glossary = JSON.parse(readFileSync(join(root, 'src-tauri', 'i18n', 'glossary.json'), 'utf8'))
+  const catalog = JSON.parse(readFileSync(join(root, 'src-tauri', 'i18n', 'catalog.json'), 'utf8'))
+  const translations = Object.fromEntries(LANGUAGES.map((code) => [code, JSON.parse(readFileSync(join(root, 'src-tauri', 'i18n', `${code}.json`), 'utf8'))]))
+  const skip = settingKeywords(readFileSync(join(srcDir, 'core', 'generated', 'settings.ts'), 'utf8'))
+  for (const p of glossaryProblems(glossary, { catalog, translations, skip })) problems.push(`glossary: ${p}`)
 }
 
 if (problems.length) {

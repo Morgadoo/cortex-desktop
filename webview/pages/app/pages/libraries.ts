@@ -279,7 +279,7 @@ export class LibrariesPage {
       }
       await this.load();
     });
-    const addConnector = h('button', { class: 'btn btn-secondary' }, icon('plug', 15), 'Mirror a connector');
+    const addConnector = h('button', { class: 'btn btn-secondary' }, icon('plug', 15), 'Mirror a connection');
     addConnector.addEventListener('click', async () => {
       const list = await invoke<{ id: string; name: string; mirrored: boolean }[]>('chat_library_connectors', { id: lib.id }).catch(() => []);
       const close = popover(
@@ -314,7 +314,7 @@ export class LibrariesPage {
                 )
               )
             : [
-                h('div', { class: 'menu-empty muted' }, 'No connectors yet.'),
+                h('div', { class: 'menu-empty muted' }, 'No connections yet.'),
                 h(
                   'button',
                   {

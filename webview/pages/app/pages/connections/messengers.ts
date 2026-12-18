@@ -43,7 +43,7 @@ function approvalRows(s: TelegramSettings, update: (patch: TelegramPatch) => voi
         h(
           'small',
           { class: 'muted' },
-          'When a step in the app waits for your approval (an agent at work, a paused scheduled task), your bot sends you a message with Approve and Refuse. It names the agent, the task and the tool, never what the tool would receive; for confidential chats and with Private on, only the agent. Chats you start from Telegram follow Allow changes instead.'
+          'When a step in the app waits for your approval (an agent at work, a paused routine), your bot sends you a message with Approve and Refuse. It names the agent, the task and the tool, never what the tool would receive; for confidential chats and with Private on, only the agent. Chats you start from Telegram follow Allow changes instead.'
         )
       ),
       switchInput(s.approvals, (v) => update({ approvals: v }))
@@ -262,11 +262,7 @@ export async function slackCard(): Promise<HTMLElement> {
     );
   };
   draw();
-  return card(
-    h('h3', {}, 'Slack'),
-    h('p', { class: 'muted' }, 'Ask your assistant or an agent from Slack. The app connects with Socket Mode, so Slack needs no address for this computer; each Slack conversation becomes a chat here.'),
-    body
-  );
+  return card(h('h3', {}, 'Slack'), h('p', { class: 'muted' }, 'Ask your assistant or an agent from Slack. The app connects with Socket Mode, so Slack needs no address for this computer; each Slack thread becomes a chat here.'), body);
 }
 
 interface DiscordSettings {

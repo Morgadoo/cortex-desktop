@@ -17,7 +17,7 @@ export const BUILTIN_WORKFLOW_TEXT: readonly string[] = [
   'Extract every action item with its owner and due date (ask if an owner is unclear).',
   'Write a short summary email the user can send to attendees.',
   'Review my changes',
-  'Review the uncommitted changes in a coding session.',
+  'Review the uncommitted changes in a Code chat.',
   'Look at the uncommitted changes in the folder (git diff).',
   'Check each change for bugs, missed edge cases and unclear names.',
   "Run the project's tests or build if there are any.",

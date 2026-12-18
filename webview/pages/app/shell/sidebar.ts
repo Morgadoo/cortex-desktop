@@ -139,7 +139,7 @@ function draw() {
     h('button', { class: 'icon-btn', title: 'Back', disabled: state.history.length === 0, on: { click: back } }, icon('back', 18)),
     h('button', { class: 'icon-btn', title: 'Forward', disabled: state.future.length === 0, on: { click: forward } }, icon('forward', 18)),
     h('span', { class: 'spacer' }),
-    h('button', { class: 'icon-btn', title: 'Search conversations (Ctrl+K)', on: { click: openSearch } }, icon('search', 18))
+    h('button', { class: 'icon-btn', title: 'Search chats (Ctrl+K)', on: { click: openSearch } }, icon('search', 18))
   );
 
   const entries = navEntries(navConditions(), state.pillar);

@@ -51,7 +51,7 @@ function notifyRows(): Drawn {
   return [
     row(
       'Notify when a reply is ready',
-      'A desktop notification when an answer finishes (or fails) while Cortex is in the background. Scheduled tasks always notify.',
+      'A desktop notification when an answer finishes (or fails) while Cortex is in the background. Routines always notify.',
       switchInput(finishNotificationsOn(), (v) => setFinishNotifications(v))
     ),
     row(
@@ -170,8 +170,8 @@ function resetCard(): HTMLElement {
   return card(
     h('h3', {}, 'Reset'),
     row(
-      'Reset tool and connector configuration',
-      'Resets tool permissions, removes your MCP servers and connector settings with their saved credentials, and forgets the folders and shell access you allowed. Conversations, models and other settings stay. Cortex asks first, then restarts.',
+      'Reset tool and connection configuration',
+      'Resets tool permissions, removes your MCP servers and connection settings with their saved credentials, and forgets the folders and shell access you allowed. Chats, models and other settings stay. Cortex asks first, then restarts.',
       button({ variant: 'danger', label: 'Reset and restart…', onClick: () => void call('reset_local_configuration').catch(shown) })
     )
   );
@@ -239,7 +239,7 @@ async function diagnosticsCard(): Promise<HTMLElement> {
   );
   return card(
     h('h3', {}, 'Updates and diagnostics'),
-    h('p', { class: 'muted' }, 'Cortex sends nothing about you or your use. Conversations, files and keys stay on this computer; requests go only to the providers and services you set up.'),
+    h('p', { class: 'muted' }, 'Cortex sends nothing about you or your use. Chats, files and keys stay on this computer; requests go only to the providers and services you set up.'),
     row(
       'Check for updates automatically',
       'When on, Cortex asks GitHub at each start whether a newer version exists. Off by default, and skipped in Privado.',
