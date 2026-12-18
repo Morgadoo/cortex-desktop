@@ -25,6 +25,7 @@ export type SettingId =
   | "model-profiles"
   | "device-for-local-models"
   | "local-model-per-profile"
+  | "decisor-model"
   | "backup-model"
   | "images-and-voice"
   | "defaults-for-every-chat"
@@ -373,6 +374,22 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "local model fast balanced smart alternative gemma qwen minicpm hardware table private",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "decisor-model",
+      section: "model",
+      level: "advanced",
+      label: "Decisor model",
+      keywords: "decisor laya decision router routing privacy risk approval local model generative off",
+      value: {
+        type: "choice",
+        options: [
+          "generative",
+          "laya",
+          "off"
+        ],
+        default: "generative"
       }
     },
     {

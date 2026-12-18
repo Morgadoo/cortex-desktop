@@ -270,7 +270,7 @@ async fn download_with(
             )
             .await?;
         }
-        if e.kind == Kind::Chat || served_retrieval(e) {
+        if matches!(e.kind, Kind::Chat | Kind::Decision) || served_retrieval(e) {
             // The runtime is tried again when the model is first used (and with `local-models`
             // an older model answers on candle without it), so a failure here is not the
             // download's.
@@ -304,6 +304,9 @@ pub(crate) fn remove(root: &Path, id: &str) -> Result<(), ChatError> {
     }
     if super::LOCAL_MODELS.rerank_sidecar.stop_model(id) {
         super::gpu().release(super::gpu::Owner::Reranker);
+    }
+    if super::LOCAL_MODELS.decisor_sidecar.stop_model(id) {
+        super::gpu().release(super::gpu::Owner::Decisor);
     }
     match std::fs::remove_dir_all(model_dir(root, id)?) {
         Ok(()) => Ok(()),

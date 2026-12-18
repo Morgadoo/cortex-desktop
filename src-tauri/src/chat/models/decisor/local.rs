@@ -1,8 +1,12 @@
-//! The local tier: a probability per option from one forward pass of a local model, read from
-//! the first token's log probabilities on llama.cpp's `llama-server` (report 05 §4.5, the path
-//! without `/v1/systemone`).
+//! The local tier: a probability per option from one forward pass of a model on this computer.
 //!
-//! Each step avoids a way such reads go silently wrong (privatemode-decisions `AGENTS.md`):
+//! Two readers (R5.11): a native decision model, Laya, on `/v1/systemone` (`systemone.rs`), and,
+//! as its fallback, the first token's log probabilities of the chat model `llama-server` already
+//! serves (report 05 §4.5, the path without `/v1/systemone`; R5.7). "Modelo do Decisor" picks
+//! (`pick`). Whatever the reader, the tier only talks to this computer (`on_this_computer`), so
+//! Privado holds through it.
+//!
+//! The generative reader's steps each avoids a way such reads go silently wrong (privatemode-decisions `AGENTS.md`):
 //! options are numbered and the question comes before the state; the answer is prefilled with
 //! `answer=`; each number's token id comes from the serving model's own tokenizer; a grammar
 //! allows only those numbers; probabilities are matched by token id, never by text, and
@@ -21,8 +25,9 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
-use super::{prompt_body, Guess, Question, State, PREAMBLE};
+use super::{prompt_body, systemone, Guess, Question, State, PREAMBLE};
 use crate::chat::error::ChatError;
+use crate::chat::local_models::device::DecisorModel;
 
 /// The prefill the option number follows; `=` is followed by a digit, unlike `: `.
 const PREFILL: &str = "answer=";
@@ -43,6 +48,16 @@ pub(crate) struct LocalEndpoint {
     /// Sent as a bearer token when set (the sidecar makes one per start).
     pub key: Option<String>,
     pub model: String,
+    pub api: Api,
+}
+
+/// How a local server is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Api {
+    /// A generative model: grammar, prefill and first-token log probabilities (R5.7).
+    Grammar,
+    /// A native decision model on llama.cpp's `/v1/systemone` (Laya; R5.11).
+    SystemOne,
 }
 
 /// Where the local tier finds its server when it needs one; `None` when there is none now.
@@ -59,30 +74,79 @@ impl LocalSource for LocalEndpoint {
     }
 }
 
-/// The built-in model the app's `llama-server` is serving right now. It never starts, stops
-/// or swaps a server: the Decisor must not take the graphics card from the chat (R5.5 decides
-/// who owns it), so with nothing running the tier is simply unavailable.
+/// The app's local models, as "Modelo do Decisor" says: the chat model the app's `llama-server`
+/// is serving right now (the default), or Laya's own server when it is ready (asking for it
+/// starts it in the background, on the processor), else that chat model. It never starts, stops or swaps the chat's server: the
+/// Decisor must not take the graphics card from the chat (R5.5 decides who owns it), so with
+/// neither running the tier is simply unavailable.
 pub(crate) struct SidecarSource;
 
 #[async_trait]
 impl LocalSource for SidecarSource {
     async fn endpoint(&self) -> Option<LocalEndpoint> {
-        let (model, base_url, key) = crate::chat::local_models::serving()?;
-        Some(LocalEndpoint {
-            base_url,
-            key: Some(key),
-            model,
-        })
+        use crate::chat::local_models as models;
+        pick(
+            models::decisor_model(),
+            || {
+                let (model, base_url, key) = models::decisor_server()?;
+                Some(LocalEndpoint {
+                    base_url,
+                    key: Some(key),
+                    model,
+                    api: Api::SystemOne,
+                })
+            },
+            || {
+                let (model, base_url, key) = models::serving()?;
+                Some(LocalEndpoint {
+                    base_url,
+                    key: Some(key),
+                    model,
+                    api: Api::Grammar,
+                })
+            },
+        )
+    }
+}
+
+/// The endpoint for `choice`: the generative model alone (the default; Laya is not even asked,
+/// so it is not started); Laya, falling back to the generative model while Laya is not ready or
+/// not downloaded; or none. Pure, so the selection is tested without servers.
+pub(crate) fn pick(
+    choice: DecisorModel,
+    laya: impl FnOnce() -> Option<LocalEndpoint>,
+    generative: impl FnOnce() -> Option<LocalEndpoint>,
+) -> Option<LocalEndpoint> {
+    match choice {
+        DecisorModel::Laya => laya().or_else(generative),
+        DecisorModel::Generative => generative(),
+        DecisorModel::Off => None,
+    }
+}
+
+/// Whether `base_url` is on this computer: a loopback address or `localhost`. The local tier
+/// asks nothing else, so no state leaves through it, with Privado on or off (#135).
+pub(crate) fn on_this_computer(base_url: &str) -> bool {
+    use std::net::IpAddr;
+    let Ok(url) = url::Url::parse(base_url.trim()) else {
+        return false;
+    };
+    match url.host() {
+        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(ip)) => IpAddr::V4(ip).is_loopback(),
+        Some(url::Host::Ipv6(ip)) => IpAddr::V6(ip).is_loopback(),
+        None => false,
     }
 }
 
 /// Token ids per server root, model and option count, with when they were probed.
 type IdCache = HashMap<(String, String, usize), (Instant, Vec<u32>)>;
 
-/// The tier: its source and the token ids it probed.
+/// The tier: its source, the token ids it probed, and how long a request may take.
 pub(crate) struct LocalTier {
     source: Arc<dyn LocalSource>,
     ids: Mutex<IdCache>,
+    timeout: Duration,
 }
 
 impl LocalTier {
@@ -90,14 +154,31 @@ impl LocalTier {
         LocalTier {
             source,
             ids: Mutex::new(HashMap::new()),
+            timeout: TIMEOUT,
         }
+    }
+
+    /// The same tier with another request timeout: the measurement uses a long one, so a busy
+    /// computer changes the latency it reports, not the answers.
+    #[cfg(test)]
+    pub(crate) fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     /// The model's answer, or `None` when there is no server, it fails, or its read is not
     /// reliable. Why is logged at debug level: falling through is normal.
     pub(crate) async fn guess(&self, state: &State, question: &Question) -> Option<Guess> {
         let endpoint = self.source.endpoint().await?;
-        match self.read(&endpoint, state, question).await {
+        if !on_this_computer(&endpoint.base_url) {
+            log::warn!("the local Decisor tier refused an address off this computer");
+            return None;
+        }
+        let read = match endpoint.api {
+            Api::SystemOne => self.read_systemone(&endpoint, state, question).await,
+            Api::Grammar => self.read(&endpoint, state, question).await,
+        };
+        match read {
             Ok(guess) => Some(guess),
             Err(why) => {
                 log::debug!("the local Decisor tier gave no answer: {why}");
@@ -112,7 +193,7 @@ impl LocalTier {
         state: &State,
         question: &Question,
     ) -> Result<Guess, ChatError> {
-        let client = crate::support::http::client(TIMEOUT).map_err(ChatError::internal)?;
+        let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
         let root = root_url(&endpoint.base_url);
         let ids = self
             .option_ids(&client, endpoint, &root, question.options.len())
@@ -131,6 +212,34 @@ impl LocalTier {
             probabilities,
             reason: format!(
                 "the local model ({}) is {:.0}% sure",
+                endpoint.model,
+                top * 100.0
+            ),
+        })
+    }
+
+    /// Laya's answer on `/v1/systemone`: one `choice` question, read by option name.
+    async fn read_systemone(
+        &self,
+        endpoint: &LocalEndpoint,
+        state: &State,
+        question: &Question,
+    ) -> Result<Guess, ChatError> {
+        let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
+        let url = format!("{}/v1/systemone", root_url(&endpoint.base_url));
+        let reply = send(
+            &client,
+            endpoint,
+            &url,
+            &systemone::request(state, question),
+        )
+        .await?;
+        let probabilities = systemone::read(&reply, question)?;
+        let top = probabilities.iter().copied().fold(0.0, f64::max);
+        Ok(Guess {
+            probabilities,
+            reason: format!(
+                "the decision model ({}) is {:.0}% sure",
                 endpoint.model,
                 top * 100.0
             ),

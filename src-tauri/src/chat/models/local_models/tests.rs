@@ -167,7 +167,7 @@ fn the_catalog_is_well_formed() {
     for e in CATALOG {
         // A retrieval model on llama-server, and a chat model only llama-server runs, need only
         // their GGUF, which holds the tokenizer.
-        if served_retrieval(e) || e.llama.is_some() {
+        if served_retrieval(e) || e.llama.is_some() || e.kind == Kind::Decision {
             assert_eq!(e.files.len(), 1, "{}", e.id);
         } else {
             assert!(
@@ -177,7 +177,7 @@ fn the_catalog_is_well_formed() {
             );
         }
         match e.kind {
-            Kind::Chat | Kind::Reranker => {
+            Kind::Chat | Kind::Reranker | Kind::Decision => {
                 assert!(e.files.iter().any(|f| f.name == "model.gguf"))
             }
             Kind::Embedding if served_retrieval(e) => {}
@@ -208,6 +208,12 @@ fn the_catalog_is_well_formed() {
     }
     assert_eq!(entry(HARRIER).unwrap().kind, Kind::Embedding);
     assert_eq!(entry(QWEN3_RERANKER).unwrap().kind, Kind::Reranker);
+    // The Decisor's model (R5.11): offered in every build, one pinned GGUF, never retrieval.
+    let laya = entry(LAYA).unwrap();
+    assert_eq!(laya.kind, Kind::Decision);
+    assert!(offered(LAYA) && !served_retrieval(laya));
+    assert_eq!(laya.files[0].repo, "ggml-org/Laya-GGUF");
+    assert_eq!(laya.files[0].revision.len(), 40);
     assert!(!served_retrieval(entry("minilm-l6").unwrap()));
 }
 

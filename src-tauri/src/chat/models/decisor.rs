@@ -2,8 +2,9 @@
 //! state with a probability per option, from the cheapest source that is sure enough.
 //!
 //! Three tiers, tried in order, each skipped when it is not set up, fails, or is not confident:
-//! heuristics (free and instant), a local model's first-token probabilities (`local.rs`), and
-//! Claude Haiku 5.5 in the cloud (`cloud.rs`). Model tiers are corrected by a calibration fitted
+//! heuristics (free and instant), a model on this computer (`local.rs`: Laya on `/v1/systemone`,
+//! `systemone.rs`, else a chat model's first-token probabilities), and Claude Haiku 5.5 in the
+//! cloud (`cloud.rs`). Model tiers are corrected by a calibration fitted
 //! from labelled decisions (`calibration.rs`), and every decision can be logged on this computer
 //! (`log.rs`) so later corrections refine it.
 //!
@@ -19,6 +20,7 @@ pub(crate) mod local;
 pub(crate) mod log;
 pub(crate) mod risk;
 pub(crate) mod routing;
+pub(crate) mod systemone;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { Device, Hardware, ThisComputer } from './generated/ipc';
 import {
   cardParts,
+  DECISOR_CHOICES,
+  decisorNote,
   deviceInUse,
   deviceName,
   deviceOptions,
@@ -64,6 +66,8 @@ function plain(): ThisComputer {
     failed: [],
     canTest: true,
     tier: 'ram32',
+    decisor: 'generative',
+    decisorInstalled: false,
   };
 }
 
@@ -166,4 +170,16 @@ test('with Privado on, the model menu offers what is missing, one whole line per
   );
   assert.equal(offerLabel(offers[0]!), 'Download Qwen3.5 4B for Balanced, with image reading (3.4 GB)');
   assert.equal(offerLabel(here[0]!), 'Download Qwen3.5 2B for Fast (1.3 GB)');
+});
+
+test('the Decisor offers the local chat model first and says where to get Laya while it is missing', () => {
+  assert.deepEqual(
+    DECISOR_CHOICES.map((c) => c.value),
+    ['generative', 'laya', 'off']
+  );
+  assert.match(decisorNote({ decisor: 'laya', decisorInstalled: false }) ?? '', /Built-in models/);
+  assert.equal(decisorNote({ decisor: 'laya', decisorInstalled: true }), null);
+  // Another choice does not need Laya, so nothing is said about it.
+  assert.equal(decisorNote({ decisor: 'generative', decisorInstalled: false }), null);
+  assert.equal(decisorNote({ decisor: 'off', decisorInstalled: false }), null);
 });

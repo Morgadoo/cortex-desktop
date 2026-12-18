@@ -339,7 +339,7 @@ export async function extractionCard(): Promise<HTMLElement> {
 export interface LocalModel {
   id: string;
   name: string;
-  kind: 'chat' | 'speech' | 'embedding' | 'reranker';
+  kind: 'chat' | 'speech' | 'embedding' | 'reranker' | 'decision';
   sizeMb: number;
   note: string;
   installed: boolean;
@@ -387,7 +387,9 @@ export async function localModelsCard(): Promise<HTMLElement> {
                           ? `${m.name} is ready. Choose Built-in under Semantic search.`
                           : m.kind === 'reranker'
                             ? `${m.name} is ready. Library and project searches now put the best passages first.`
-                            : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
+                            : m.kind === 'decision'
+                              ? `${m.name} is ready. Choose it under Decisor model to decide faster.`
+                              : `${m.name} is ready. Choose Built-in under Settings → Model → Speech to text.`
                     ),
                   shown
                 );
@@ -419,7 +421,9 @@ export async function localModelsCard(): Promise<HTMLElement> {
       h('h4', {}, 'Embeddings (semantic search)'),
       list.filter((m) => m.kind === 'embedding').map(row),
       h('h4', {}, 'Reranking (search order)'),
-      list.filter((m) => m.kind === 'reranker').map(row)
+      list.filter((m) => m.kind === 'reranker').map(row),
+      h('h4', {}, 'Decisor'),
+      list.filter((m) => m.kind === 'decision').map(row)
     );
   };
   void listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {

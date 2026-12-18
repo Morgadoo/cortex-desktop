@@ -596,6 +596,13 @@ export type DecisionStatus = "proposed" | "active" | "superseded" | "withdrawn" 
 export type DecisionsView = { decisions: Array<Decision>, candidates: Array<DecisionCandidate>, };
 
 /**
+ * The Decisor's local model on this computer (R5.11, "Modelo do Decisor"): R5.7's generative
+ * reader on the served chat model by default, Laya (faster, less accurate; measured in
+ * `docs/modelos-locais-medicoes.md`), or no local model at all.
+ */
+export type DecisorModel = "generative" | "laya" | "off";
+
+/**
  * `prov:wasDerivedFrom` another artifact, at one version.
  */
 export type Derivation = { artifactId: Uuid7, versionId: Uuid7, contentHash: ContentHash, relation: Relation, 
@@ -2039,7 +2046,11 @@ canTest: boolean,
 /**
  * The row of the hardware table this computer uses (R5.4).
  */
-tier: Tier | null, };
+tier: Tier | null, 
+/**
+ * "Modelo do Decisor", and whether Laya is downloaded (R5.11).
+ */
+decisor: DecisorModel, decisorInstalled: boolean, };
 
 /**
  * What kind of computer this is, for choosing models.

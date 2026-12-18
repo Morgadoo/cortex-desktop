@@ -127,16 +127,18 @@ pub(super) async fn fake_llama(fake: Fake) -> (LocalEndpoint, Requests) {
         base_url: format!("http://{addr}/v1"),
         key: Some("per-start-key".into()),
         model: "qwen3.5-4b".into(),
+        api: local::Api::Grammar,
     };
     (endpoint, requests)
 }
 
 /// No server listens there.
-fn nowhere() -> LocalEndpoint {
+pub(super) fn nowhere() -> LocalEndpoint {
     LocalEndpoint {
         base_url: "http://127.0.0.1:9".into(),
         key: None,
         model: "none".into(),
+        api: local::Api::Grammar,
     }
 }
 
@@ -600,3 +602,6 @@ async fn the_sidecar_source_never_starts_a_server() {
     assert_eq!(local::SidecarSource.endpoint().await, None);
     assert_eq!(crate::chat::local_models::serving(), None);
 }
+
+mod laya;
+mod measure;

@@ -4,7 +4,7 @@
  * judges (`local_models/device.rs`); this only phrases its view, so it is tested without a window.
  * Whatever no source could tell reads "Not detected".
  */
-import type { Device, Hardware, HereModel, ProfileVerdict, ThisComputer, Verdict } from './generated/ipc';
+import type { DecisorModel, Device, Hardware, HereModel, ProfileVerdict, ThisComputer, Verdict } from './generated/ipc';
 import { fileSize, memorySize } from './format';
 import { plural } from './plural';
 
@@ -128,4 +128,17 @@ export function offerLabel(m: HereModel): string {
     case 'smart':
       return `Download ${name} for Smart (${size})`;
   }
+}
+
+/** The choices of "Modelo do Decisor" (R5.11), the default first: it was right more often. */
+export const DECISOR_CHOICES: { value: DecisorModel; label: string }[] = [
+  { value: 'generative', label: 'The local chat model (recommended)' },
+  { value: 'laya', label: 'Laya (faster, less accurate)' },
+  { value: 'off', label: 'Off' },
+];
+
+/** What the Decisor card adds under its choice: where to get Laya while it is chosen and missing. */
+export function decisorNote(view: Pick<ThisComputer, 'decisor' | 'decisorInstalled'>): string | null {
+  if (view.decisor !== 'laya' || view.decisorInstalled) return null;
+  return 'Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.';
 }

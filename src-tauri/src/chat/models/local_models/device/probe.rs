@@ -327,6 +327,8 @@ pub(crate) async fn this_computer(
             .as_deref()
             .is_some_and(|id| crate::chat::local_models::installed_for(models_root, id, p.vision));
     }
+    view.decisor_installed =
+        crate::chat::local_models::installed(models_root, crate::chat::local_models::LAYA);
     Ok(view)
 }
 
@@ -371,6 +373,18 @@ pub(crate) async fn set_choice(
         Some(id) => stored.choices.insert(profile, id),
         None => stored.choices.remove(&profile),
     };
+    super::save(models_root, &stored)?;
+    this_computer(config_dir, models_root).await
+}
+
+/// Saves "Modelo do Decisor" for this computer (R5.11). The next decision follows it.
+pub(crate) async fn set_decisor(
+    config_dir: &Path,
+    models_root: &Path,
+    choice: super::DecisorModel,
+) -> Result<ThisComputer, ChatError> {
+    let mut stored = super::load(models_root);
+    stored.decisor = choice;
     super::save(models_root, &stored)?;
     this_computer(config_dir, models_root).await
 }

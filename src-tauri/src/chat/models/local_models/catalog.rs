@@ -97,6 +97,9 @@ impl LlamaChat {
 pub(crate) const HARRIER: &str = "harrier-oss-v1-0.6b";
 /// The default reranker (report 05 §3.5: Apache-2.0, the safe default).
 pub(crate) const QWEN3_RERANKER: &str = "qwen3-reranker-0.6b";
+/// The Decisor's local model (canonical vision §3, R5.11): Laya multilingual, a decision model
+/// llama.cpp serves on `/v1/systemone` (report 05 §4.4).
+pub(crate) const LAYA: &str = "laya-multilingual";
 
 /// A Qwen3.5 model: Unsloth's conversions, the ones R5.1 measured (report 05 §5.4); dense.
 const fn qwen35(billions: f64, projector: Option<ModelFile>) -> Option<LlamaChat> {
@@ -512,6 +515,27 @@ pub const CATALOG: &[Entry] = &[
                 "22c9979ce4fbcdc5acdc310c6641c32797eff1aa980b8f7a2db8a8ea23429a48",
                 639_153_184,
             ),
+        ],
+        llama: None,
+    },
+    Entry {
+        id: LAYA,
+        name: "Laya (Decisor)",
+        kind: Kind::Decision,
+        size_mb: 449,
+        note: "Picks the profile, spots personal data and judges the risk of an action, on the processor.",
+        files: &[
+            // ggml-org/Laya-GGUF @ 83d83a173ecc9a04c5360f3a051e82d498c19b69: llama.cpp's own
+            // conversion of convaiinnovations/laya-multilingual (Apache-2.0, mmBERT-base 322M,
+            // 100+ languages). Q8_0, as report 05 §4.4 budgets; BF16 is twice the size.
+            ModelFile::weights(
+                "ggml-org/Laya-GGUF",
+                "Laya-Q8_0.gguf",
+                "model.gguf",
+                "ac6a51fd7a7907bc9dd61e85f7e6b989f57a635e2232a8f0345f5c51ca6cb3ea",
+                449_397_728,
+            )
+            .at("83d83a173ecc9a04c5360f3a051e82d498c19b69"),
         ],
         llama: None,
     },
