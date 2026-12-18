@@ -113,11 +113,10 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `accounts/<id>/mcp_servers.json`, `connector_state.json`, `mcp_tools/` | `tools/` |
 | `accounts/<id>/proton_mail.json` | `tools/connectors/email/` (the Email connector; its id, file and keychain entry keep the name from when it reached only Proton Mail Bridge) |
 | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `instructions.json` | `storage/store.rs`, `index.rs`, `backup.rs` |
-| `chat/versions/` | `storage/versions.rs`; restoring is `automation/history.rs` |
 | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json` | `grounding/` |
 | `chat/agents.json`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json` | `automation/` |
 | `chat/sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
-| `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`) |
+| `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`); the versions of agents, workflows, tools, memories, pages, instructions, notebooks and scheduled tasks are its items (`storage/versions.rs`; restoring is `automation/history.rs`) |
 | `chat/audio.json` | `multimedia/audio.rs` |
 | `chat/privacy.json`, `acp-agents.json`, `decisor-log.json` | `models/` (`decisor-log.json`: the Decisor's decisions, their corrections and its calibration; a hash of each state, never its text) |
 | `chat/hooks.json`, `tool-outputs/` | `turn/` |
@@ -132,6 +131,14 @@ named by its SHA-256. Versions have no limit. Every file is sealed by default, w
 encryption switch on or off: the at-rest key is kept in the keychain from the first start
 (decision B5; design of the `artifact-store` change). There is no `index/` yet. Canvases saved before the
 store, in `chat/canvases/`, are no longer read (no migration).
+
+It is the one mechanism of versions (R8.9 `single-version-mechanism`). What Cortex keeps under a
+name of its own (`agents/<id>`, `memories/all`) is an **item**: an internal artifact whose value is
+`source/items/<name>.json`, found through `items.json` at the store's root (`{"formatVersion": 1,
+"items": {name: id}}`, derived and rebuilt from the manifests when lost). A workflow's production
+version is the version whose `channel` is `production`. `chat/versions/` is no longer written or
+read. The format versions V1.2 `data-migrations` reads: `schemaVersion` in each `artifact.json`
+and `formatVersion` in `items.json`.
 
 `chat/page-reads/<year-month>.jsonl` (`storage/page_reads.rs`) is a promise to later versions:
 one web page read per line, by the reader, the `browser` connector's `fetch` and `navigate`,
