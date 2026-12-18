@@ -4,6 +4,7 @@ import { openOutputsPanel } from '../canvas/outputs';
 import { applyEvent, replyPending } from '../core/state';
 import { enableAskAboutSelection } from '../canvas/canvas';
 import { closePanel, setPanelHost } from '../canvas/side-panel';
+import { closePanelOnEsc } from './stop-on-esc';
 import { escapeHtml } from '../core/format';
 import { loadChanges, openChanges, openFiles, openDebug } from './changes';
 import { openTerminal } from './terminal';
@@ -119,14 +120,12 @@ export class ChatView {
     composer.attach(id, state.conversations.find((c) => c.id === id)?.workdir ? 'Send a message' : 'Type / for quick access');
     this.bottom.append(this.jump, this.overlay, composer.el, h('div', { class: 'disclaimer' }, 'AI can make mistakes. Check answers.'));
     this.el.append(this.header, this.scroller, this.bottom, this.planPanel, this.sidePanel);
-    // Apps open beside the conversation; Escape closes the panel.
+    // Apps open beside the conversation; Escape closes the panel when it is Esc's (`esc-order.ts`).
     setPanelHost((content) => {
       clear(this.sidePanel, content);
       this.el.classList.toggle('with-panel', content !== null);
     });
-    this.el.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.el.classList.contains('with-panel') && !document.querySelector('.modal-backdrop')) closePanel();
-    });
+    closePanelOnEsc(this.el, closePanel);
     void this.refresh(true);
   }
 

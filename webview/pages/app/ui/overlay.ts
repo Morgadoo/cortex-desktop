@@ -34,8 +34,11 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
       // the keys: Escape closes only the topmost.
       const backdrops = document.querySelectorAll('.modal-backdrop');
       if (backdrops[backdrops.length - 1] !== backdrop) return;
-      if (e.key === 'Escape') close();
-      else if (e.key === 'Tab') trapTab(box, e);
+      if (e.key === 'Escape') {
+        // Taken: Esc closes this dialog and does nothing else (not stop a reply, `chat/esc-order.ts`).
+        e.preventDefault();
+        close();
+      } else if (e.key === 'Tab') trapTab(box, e);
     };
     box.append(build(close));
     const heading = box.querySelector<HTMLElement>('h1, h2, h3');

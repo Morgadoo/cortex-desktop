@@ -85,9 +85,11 @@ test('every entry point opens Ligações', () => {
   for (const file of ['shell/search.ts', 'shell/sidebar.ts', 'chat/composer/plus-menu.ts', 'chat/home-view.ts', 'pages/libraries.ts', 'settings/index.ts', 'pages/connections.ts']) {
     assert.match(read(file), /openConnections\(/, `${file} opens Ligações through openConnections`);
   }
-  // Ctrl+K reaches each group.
-  const search = read('shell/search.ts');
-  for (const group of ['web-search', 'messengers', 'custom']) assert.ok(search.includes(`openConnections('${group}')`), `Ctrl+K opens ${group}`);
+  // Ctrl+K reaches each group: its items name the group (`palette-items.ts`), and its runner
+  // opens it through openConnections (`palette-run.ts`, tested in `palette-model.test.ts`).
+  const palette = read('shell/palette-items.ts');
+  for (const group of ['web-search', 'messengers', 'custom']) assert.ok(palette.includes(`{ kind: 'connections', group: '${group}' }`), `Ctrl+K opens ${group}`);
+  assert.match(read('shell/palette-run.ts'), /fx\.openConnections\(action\.group\)/);
 });
 
 test('openConnections opens the page at the group asked for', () => {

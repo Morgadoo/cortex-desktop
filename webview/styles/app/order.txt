@@ -23,6 +23,7 @@ pages/project-page.css
 canvas/sheets.css
 settings/audio-settings.css
 shell/search-context-view.css
+shell/palette.css
 canvas/app-side-panel.css
 pages/agent-stats-notebook.css
 chat/sticky-prompt-usage.css

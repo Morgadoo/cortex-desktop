@@ -25,6 +25,8 @@ import { state } from '../../core/state';
 import { openModelPicker } from './pickers';
 import { agentModel } from './answering';
 import { readableName } from '../../core/model-list';
+import { escStopsReply } from '../esc-order';
+import { sentence } from '../../core/i18n';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
 /** The app's own `/` commands (Open WebUI's built-in slash commands). */
 export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?: boolean }[] = [
@@ -508,7 +510,11 @@ export class Composer {
       running && hasText
         ? h('button', { class: 'send-btn', title: 'Send guidance to the running task', on: { click: () => void this.submit() } }, icon('send', 18))
         : running
-          ? h('button', { class: 'send-btn stop', title: 'Stop', on: { click: () => this.conversationId && void api.cancel(this.conversationId) } }, icon('stop', 16))
+          ? h(
+              'button',
+              { class: 'send-btn stop', title: escStopsReply.get() ? 'Stop (Esc)' : 'Stop', 'aria-keyshortcuts': escStopsReply.get() ? 'Escape' : null, on: { click: () => this.conversationId && void api.cancel(this.conversationId) } },
+              icon('stop', 16)
+            )
           : hasText || this.recorder || this.transcribing
             ? h('button', { class: 'send-btn', title: 'Send', disabled: !hasText, on: { click: () => void this.submit() } }, icon('send', 18))
             : h('button', { class: 'send-btn mic', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 18));
@@ -547,6 +553,8 @@ export class Composer {
         expand,
         dictation,
         voice,
+        // Esc stops the reply too (`stop-on-esc.ts`): said once, beside the button.
+        running && !hasText && escStopsReply.get() ? h('span', { class: 'stop-hint', 'aria-hidden': 'true' }, ...sentence('{0} to stop', h('kbd', {}, 'Esc'))) : null,
         action
       )
     );

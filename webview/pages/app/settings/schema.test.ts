@@ -4,6 +4,7 @@ import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault 
 import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
+import { escStopsReply } from '../chat/esc-order';
 import { programmer, showAdvanced } from '../core/prefs';
 import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, visibleSections } from './schema';
 
@@ -119,6 +120,7 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   assert.equal(declared('autocomplete-as-you-type'), autocompleteOn());
   assert.equal(declared('new-chats-are-temporary'), temporaryByDefault());
   assert.equal(declared('vim-keys'), vimEnabled());
+  assert.equal(declared('esc-stops-reply'), escStopsReply.get());
   assert.equal(declared('theme'), themePref.get());
   assert.equal(declared('material'), storedMaterial());
   // Off on a new install (the canonical vision).

@@ -8,6 +8,7 @@ import { showAdvanced } from '../core/prefs';
 import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
+import { escStopsReply } from '../chat/esc-order';
 import { call, invoke, reported, shown } from '../core/call';
 import { apiServerCard } from './integrations';
 import { row } from './row';
@@ -99,6 +100,15 @@ function vimRow(): HTMLElement {
   );
 }
 
+/** Esc stops the reply streaming in the open chat (`chat/stop-on-esc.ts`); the button stays. */
+function escStopsRow(): HTMLElement {
+  return row(
+    'Esc stops a reply',
+    'Esc stops the reply being written, the same as the stop button, once no menu, dialog or field takes it. Off: only the button stops it.',
+    switchInput(escStopsReply.get(), (v) => void escStopsReply.set(v))
+  );
+}
+
 function autocompleteRow(): HTMLElement {
   return row(
     'Autocomplete as you type',
@@ -143,6 +153,7 @@ export const generalCards = {
   'quick-ask-shortcut': quickAskRows,
   'keyboard-shortcuts': shortcutsCard,
   'vim-keys': vimRow,
+  'esc-stops-reply': escStopsRow,
   'updates-and-diagnostics': diagnosticsCard,
   'update-channel': { within: 'updates-and-diagnostics' },
   'check-for-updates-at-start': { within: 'updates-and-diagnostics' },
@@ -290,6 +301,9 @@ function shortcutsCard(): HTMLElement {
         return h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, s.label), h('small', { class: 'muted' }, `Default ${display(s.fallback)}`)), h('div', { class: 'row-actions' }, reset, btn));
       })
     );
+  // Keys that are not rebound, listed so they can be found (UX audit U2-12).
+  const fixed = (keys: string, label: string) => h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, label)), h('div', { class: 'row-actions' }, h('span', { class: 'shortcut-key' }, keys)));
+  const fixedRows = h('div', {}, fixed('Esc', 'Stop the reply being written'), fixed('Esc Esc', 'Pause every agent acting on its machine'));
   render();
-  return card(h('h3', {}, 'Keyboard shortcuts'), h('p', { class: 'muted' }, 'Click a shortcut and press the new keys. Escape cancels; Backspace leaves it unbound.'), rows);
+  return card(h('h3', {}, 'Keyboard shortcuts'), h('p', { class: 'muted' }, 'Click a shortcut and press the new keys. Escape cancels; Backspace leaves it unbound.'), rows, fixedRows);
 }
