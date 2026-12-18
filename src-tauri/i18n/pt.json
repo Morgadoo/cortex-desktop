@@ -4238,5 +4238,8 @@
  "Run commands": "Executar comandos",
  "Start background commands": "Iniciar comandos em segundo plano",
  "Exit code {0}": "Código de saída {0}",
- "Was stopped": "Foi parado"
+ "Was stopped": "Foi parado",
+ "Where it runs": "Onde corre",
+ "The run’s report": "O relatório da execução",
+ "{0} more": "{0, plural, one {mais #} many {mais #} other {mais #}}"
 }
