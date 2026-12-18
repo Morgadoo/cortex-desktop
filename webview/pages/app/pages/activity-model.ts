@@ -10,6 +10,7 @@ import type { Agent, CodeTask, ConversationSummary, RunProblem, Task, TaskActivi
 import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
+import { runModel, runPlace, type RunPlace } from './agent-runs-model';
 
 /** What a row stands for. */
 export type RowKind = 'approval' | 'paused' | 'question' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
@@ -18,7 +19,7 @@ export type RowKind = 'approval' | 'paused' | 'question' | 'failed' | 'review' |
 export type RowSource = 'chat' | 'agent' | 'scheduled' | 'code';
 
 /** Where it runs. */
-export type RowPlace = 'computer' | 'machine' | 'worktree';
+export type RowPlace = RunPlace;
 
 /** The row's one action. */
 export type RowAction = 'open' | 'approve' | 'review' | 'report' | 'pr';
@@ -159,8 +160,8 @@ class Context {
       source,
       title,
       detail: null,
-      place: code ? 'worktree' : agent?.machine ? 'machine' : 'computer',
-      model: chat?.model ?? task?.model ?? agent?.model ?? null,
+      place: runPlace(code != null, agent),
+      model: runModel(chat, task, agent),
       action,
       at,
       conversationId: id,

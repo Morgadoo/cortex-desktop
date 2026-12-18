@@ -1,13 +1,13 @@
 /** The Agents pillar: the workforce overview, an agent's page, and the agent editor. */
 import { api, newId, type Agent, type AgentSpend } from '../core/api';
-import type { Classification } from '../core/generated/ipc';
+import type { Classification, GalleryItem } from '../core/generated/ipc';
+import { runItem, runItems } from './agent-runs';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 import { wantOrigin } from '../canvas/gallery-model';
 import { libraryView } from '../core/library';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
-import { timeLabel } from '../core/clock';
 import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
@@ -634,6 +634,8 @@ export class AgentPage {
   private head = h('header', { class: 'page-header' });
   private stats = h('div', { class: 'agent-stats' });
   private spend: AgentSpend | undefined;
+  /** What its runs made, for the bar beside each run (R6.20). */
+  private items: GalleryItem[] = [];
 
   constructor(
     private id: string,
@@ -645,6 +647,10 @@ export class AgentPage {
     this.el.append(this.head, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
+      this.update();
+    });
+    void runItems().then((items) => {
+      this.items = items;
       this.update();
     });
     this.update();
@@ -714,20 +720,6 @@ export class AgentPage {
         : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
     );
     const runs = state.conversations.filter((c) => c.agentId === this.id).slice(0, 12);
-    clear(
-      this.runs,
-      runs.length
-        ? runs.map((c) =>
-            h(
-              'button',
-              { class: 'run-row', on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
-              c.unread ? h('span', { class: 'unread-dot' }) : icon(c.taskId ? 'clock' : 'chat', 15),
-              h('span', { class: 'run-title' }, c.title),
-              h('span', { class: 'muted' }, c.taskId ? 'Scheduled run' : 'Chat'),
-              h('span', { class: 'muted' }, timeLabel(c.updatedAt))
-            )
-          )
-        : h('p', { class: 'muted empty-line' }, `No chats with ${agent.name} yet.`)
-    );
+    clear(this.runs, runs.length ? runs.map((c) => runItem(c, agent, this.items)) : h('p', { class: 'muted empty-line' }, `No chats with ${agent.name} yet.`));
   }
 }

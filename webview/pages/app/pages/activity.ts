@@ -67,7 +67,8 @@ export const SOURCE: Record<RowSource, { label: string; icon: string }> = {
   code: { label: 'Code task', icon: 'code' },
 };
 
-const PLACE: Record<RowPlace, string> = {
+/** Where a run runs, in words; the agent's page says it the same way (R6.20). */
+export const PLACE: Record<RowPlace, string> = {
   computer: 'On this computer',
   machine: 'On the agent’s machine',
   worktree: 'In a code worktree',
@@ -93,7 +94,8 @@ function elapsed(at: number, now = Date.now()): string {
   return plural(Math.floor(minutes / 60), { one: 'Working for {0} hour', other: 'Working for {0} hours' });
 }
 
-function modelName(ref: string): string {
+/** A model's readable name, else the last part of its reference. */
+export function modelName(ref: string): string {
   const model = state.models.find((m) => m.reference === ref);
   return model ? readableName(model) : (ref.split('/').pop() ?? ref);
 }
