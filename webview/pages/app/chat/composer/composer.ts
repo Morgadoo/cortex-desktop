@@ -6,7 +6,7 @@ import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
 import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
-import { changed, currentModel, setMode } from '../../core/state';
+import { changed, currentModel, modeOf, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
@@ -148,7 +148,7 @@ export class Composer {
       if (actionFor(e) === 'cycleMode' && this.showsModePill()) {
         e.preventDefault();
         const order = modeOrder(showAdvanced.get(), state.approval);
-        setMode(order[(order.indexOf(state.approval) + 1) % order.length]!);
+        setMode(order[(order.indexOf(state.approval) + 1) % order.length]!, this.conversationId);
         this.renderBar();
         return;
       }
@@ -280,7 +280,10 @@ export class Composer {
     this.conversationId = conversationId;
     // Each chat answers with its own model, not the one picked last in another task; a new chat
     // (or a task that never ran) starts with the default.
-    if (moved) state.model = composerModel(conversationId, state.conversations, state.models, state.defaultModel, state.model);
+    if (moved) {
+      state.model = composerModel(conversationId, state.conversations, state.models, state.defaultModel, state.model);
+      state.approval = modeOf(conversationId);
+    }
     this.placeholder = placeholder;
     this.textarea.placeholder = placeholder;
     this.renderChips();
@@ -435,7 +438,7 @@ export class Composer {
     approval.addEventListener('click', () => {
       const order = modeOrder(showAdvanced.get(), state.approval);
       const choose = (value: ApprovalMode) => {
-        setMode(value);
+        setMode(value, this.conversationId);
         close();
         document.removeEventListener('keydown', onKey, true);
         this.renderBar();

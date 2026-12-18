@@ -214,14 +214,14 @@ PROMPTS = {
 
 @step("three tasks run at once, each with its status", model_only=True)
 def _():
-    open_task(NOTES)
-    # Edits on its own: files change without asking, every command asks first.
-    js("[...document.querySelectorAll('.composer button')].find((b) => ['Automatic', 'Does it all', 'Edits on its own', 'Asks before editing', 'Only plans'].includes(b.textContent.trim())).click()")
-    wait_for(lambda: qs(".menu"), 5)
-    js("[...document.querySelectorAll('.menu button, .menu .menu-item')].find((b) => b.textContent.includes('Edits on its own')).click()")
-    time.sleep(0.5)
     for title in (NOTES, LOG, GREET):
         open_task(title)
+        # Edits on its own, in each task (a chat keeps its own mode): files change without
+        # asking, every command asks first.
+        js("[...document.querySelectorAll('.composer button')].find((b) => ['Automatic', 'Does it all', 'Edits on its own', 'Asks before editing', 'Only plans'].includes(b.textContent.trim())).click()")
+        wait_for(lambda: qs(".menu"), 5)
+        js("[...document.querySelectorAll('.menu button, .menu .menu-item')].find((b) => b.textContent.includes('Edits on its own')).click()")
+        time.sleep(0.5)
         send(PROMPTS[title])
         assert wait_for(lambda: badges()[title] not in ("Queued", ""), 30), f"{title} did not start"
     seen = {t: set() for t in PROMPTS}

@@ -89,6 +89,10 @@ def send(text):
     c.send_keys(Keys.RETURN)
 
 
+def pill():
+    return js("return document.querySelector('.composer .mode-pill')?.textContent.trim() || ''")
+
+
 def board():
     js("document.querySelector('.sidebar .code-repo-board').click()")
     assert wait_for(lambda: qs(".repo-board .board-column"), 10), "the board did not open"
@@ -123,20 +127,19 @@ def _():
     return f"branch {branch}; badges before a message {b}"
 
 
-@step("one task works while the other waits for an approval: Needs you everywhere")
+@step("one task works while the other waits for an approval: Needs you everywhere, each with its own mode")
 def _():
     open_task(SLOW)
-    # Asks before editing: every command asks first, with a sandbox or without one.
+    send("[mock:slow] Say something, slowly.")
+    assert wait_for(lambda: badges()[SLOW] == "Working", 30), badges()
+    open_task(ASKS)
+    # Asks before editing, in this task only: every command asks first, with a sandbox or without.
     js("""const modes = ['Automatic', 'Does it all', 'Edits on its own', 'Asks before editing', 'Only plans'];
           [...document.querySelectorAll('.composer button')].find((b) => modes.includes(b.textContent.trim()))?.click()""")
     wait_for(lambda: qs(".menu"), 5)
     js("[...document.querySelectorAll('.menu button, .menu .menu-item')].find((b) => b.textContent.includes('Asks before editing'))?.click()")
     time.sleep(0.5)
-    pill = js("return [...document.querySelectorAll('.composer button')].map((b) => b.textContent.trim()).find((t) => t === 'Asks before editing') || ''")
-    assert pill, "the mode is not Asks before editing"
-    send("[mock:slow] Say something, slowly.")
-    assert wait_for(lambda: badges()[SLOW] == "Working", 30), badges()
-    open_task(ASKS)
+    assert pill() == "Asks before editing", pill()
     send("[mock:command] Run echo ready.")
     both = wait_for(lambda: badges() if badges() == {SLOW: "Working", ASKS: "Needs you"} else None, 30, 0.5)
     assert both, f"never one working and one waiting: {badges()}"
@@ -152,7 +155,10 @@ def _():
     assert cols.get("needsYou") == [ASKS] and cols.get("working") == [SLOW], cols
     head = js("return document.querySelector('.board-column.needsYou .board-column-head').title")
     assert "approval or your answer" in head, head
-    return f"sidebar {badges()}; Agents badge {nav} ({nav_title}); board {cols}"
+    # Each task keeps its own mode: asking first here left the other in Automatic.
+    open_task(SLOW)
+    assert pill() == "Automatic", pill()
+    return f"sidebar {badges()}; Agents badge {nav} ({nav_title}); board {cols}; modes kept per task"
 
 
 @step("Activity lists the waiting task under Needs you and the other under Working")
