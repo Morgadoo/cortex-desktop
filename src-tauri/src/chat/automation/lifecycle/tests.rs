@@ -876,7 +876,8 @@ async fn checks_emptied_outside_the_app_come_back_without_history() {
         serde_json::to_string(&forged).unwrap(),
     )
     .unwrap();
-    std::fs::remove_dir_all(d.join("chat").join("versions")).unwrap();
+    // The history is gone: the store that keeps the versions.
+    std::fs::remove_dir_all(d.join("chat").join("artifact-store")).unwrap();
     st::promote(d, "checked_w", None).await.unwrap();
     assert_eq!(
         st::load(d, "checked_w").unwrap().checks.len(),

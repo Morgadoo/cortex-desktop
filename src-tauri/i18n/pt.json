@@ -1391,7 +1391,6 @@
  "Rendering the animation… this takes a minute or more.": "A renderizar a animação… isto demora um minuto ou mais.",
  "Repeat": "Repetir",
  "Replace": "Substituir",
- "Replaced {0}": "Substituído {0}",
  "Report": "Relatório",
  "Reports to": "Reporta a",
  "Reports to {0}": "Reporta a {0}",
@@ -1450,7 +1449,6 @@
  "Running “{0}”. It will appear in your chats.": "A executar “{0}”. Vai aparecer nos teus chats.",
  "Running…": "A executar…",
  "Runs at set times": "Executa-se em horas definidas",
- "Runs the version marked {0}. Saved edits stay a draft until you mark them.": "Executa a versão marcada como {0}. As edições guardadas ficam em rascunho até as marcar.",
  "SVG": "SVG",
  "Safety and data": "Segurança e dados",
  "Same as my instructions": "Igual às minhas instruções",
@@ -4214,5 +4212,8 @@
  "tools definitions tokens cost request size lean load on demand find tools": "ferramentas definições tokens custo pedido tamanho leve carregar quando preciso encontrar ferramentas",
  "Turn off and send to {0}": "Desligar e enviar para {0}",
  "Turning off Private in a refused message also sends it": "Desligar o Privado numa mensagem recusada também a envia",
- "{0} open tasks": "{0, plural, one {# tarefa por fazer} many {# tarefas por fazer} other {# tarefas por fazer}}"
+ "{0} open tasks": "{0, plural, one {# tarefa por fazer} many {# tarefas por fazer} other {# tarefas por fazer}}",
+ "Versions": "Versões",
+ "Saved {0}": "Guardada em {0}",
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Executa a versão guardada em {0}. As edições guardadas ficam em rascunho até as marcares."
 }

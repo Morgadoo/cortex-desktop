@@ -87,3 +87,57 @@ fn a_version_diffs_against_the_one_after_it() {
     assert!(to_now.contains("-   \"text\": \"second\""), "{to_now}");
     assert!(crate::chat::history::diff(d, "secrets", "all", newest, None).is_err());
 }
+
+#[test]
+fn agents_and_workflows_are_listed_and_restored_from_the_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let agent = crate::chat::agents::Agent {
+        id: "a1".into(),
+        name: "Researcher".into(),
+        instructions: "Cite sources.".into(),
+        ..Default::default()
+    };
+    crate::chat::agents::save(d, agent.clone()).unwrap();
+    for text in ["Cite sources. Be brief.", "Cite sources. Be very brief."] {
+        let mut changed = agent.clone();
+        changed.instructions = text.into();
+        crate::chat::agents::save(d, changed).unwrap();
+    }
+    let earlier = list(d, "agents", "a1").unwrap();
+    assert_eq!(earlier.len(), 2, "both versions it replaced");
+    assert_eq!(earlier[1].value["instructions"], "Cite sources.");
+    crate::chat::history::restore(d, "agents", "a1", &earlier[1].id).unwrap();
+    assert_eq!(
+        crate::chat::agents::find(d, "a1").unwrap().instructions,
+        "Cite sources."
+    );
+    assert_eq!(
+        list(d, "agents", "a1").unwrap().len(),
+        3,
+        "the restore is a version"
+    );
+
+    let workflow: crate::chat::workflows::Workflow = serde_json::from_value(json!({
+        "id": "w1", "name": "Weekly", "steps": ["Collect"]
+    }))
+    .unwrap();
+    crate::chat::workflows::save(d, workflow.clone()).unwrap();
+    let mut changed = workflow.clone();
+    changed.steps = vec!["Collect".into(), "Send".into()];
+    crate::chat::workflows::save(d, changed).unwrap();
+    let earlier = list(d, "workflows", "w1").unwrap();
+    crate::chat::history::restore(d, "workflows", "w1", &earlier[0].id).unwrap();
+    let now = crate::chat::workflows::load(d);
+    assert_eq!(
+        now.iter().find(|w| w.id == "w1").unwrap().steps,
+        ["Collect"]
+    );
+    // Nothing of it is in the gallery: these are internal artifacts.
+    let store = crate::chat::artifacts::ArtifactStore::local(d);
+    assert!(store
+        .list()
+        .iter()
+        .all(|e| e.artifact_type.group() == cortex_artifacts::TypeGroup::Internal));
+    assert!(!d.join("chat").join("versions").exists());
+}

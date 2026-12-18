@@ -1,43 +1,49 @@
-//! Earlier versions of what the user writes and tunes: agents, workflows and their own tools, as
-//! skills already keep (LobeHub and Open WebUI keep versions of prompts and assistants).
+//! Earlier versions of what Cortex keeps for the person and for itself: agents, workflows and
+//! their own tools, the memory list, knowledge pages, instructions, an agent's notebook and
+//! scheduled tasks (LobeHub and Open WebUI keep versions of prompts and assistants).
 //!
-//! Saving a changed item first keeps the version it replaces, as JSON in
-//! `chat/versions/<kind>/<id>/<time>.json`; the newest [`KEEP`] per item stay. Restoring is
-//! saving an old version again, so the one it replaces is kept too.
+//! There is one mechanism of versions, the artifact store's (R8.9 `single-version-mechanism`):
+//! each item is an internal artifact of the app's store, found by name ([`Item`]), every save
+//! that changes it is a version, with no cap (decision C3), and all of it is sealed (B5). This
+//! module only maps the kinds to items and keeps the functions its callers always used. Restoring
+//! is saving an old version again, so the one it replaces is kept too.
 //!
 //! One version of an item can be marked production (LibreChat's prompt versions): that one is what
-//! runs, and saved edits stay a draft until they are marked in turn. It is kept apart, in
-//! `chat/versions/<kind>/<id>.production.json`, so pruning never takes it.
+//! runs, and saved edits stay a draft until they are marked in turn. The mark is the version's
+//! `channel` in the envelope (report 09 §6.7).
 
 use crate::error::StoreError;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{DateTime, Utc};
+use cortex_artifacts::{ArtifactType, Slug};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::store::chat_dir;
+use crate::artifacts::{ArtifactStore, Item};
 
-/// Versions kept per item.
-const KEEP: usize = 30;
-
-pub const KINDS: &[&str] = &[
-    "agents",
-    "workflows",
-    "tools",
+/// The kinds of item kept, with the artifact type and subtype each is stored as.
+const TYPES: &[(&str, ArtifactType, Option<&str>)] = &[
+    ("agents", ArtifactType::Agent, None),
+    ("workflows", ArtifactType::Workflow, None),
+    ("tools", ArtifactType::Tool, None),
     // What the assistant writes about itself and the user, so every change can be undone.
-    "memories",
-    "knowledge",
-    "notebooks",
-    "instructions",
+    ("memories", ArtifactType::Memory, None),
+    ("knowledge", ArtifactType::KnowledgePage, None),
+    ("notebooks", ArtifactType::Memory, Some("agent-notebook")),
+    ("instructions", ArtifactType::Instruction, None),
     // Scheduled tasks: what runs on its own, and when.
-    "tasks",
+    ("tasks", ArtifactType::Workflow, Some("scheduled-task")),
 ];
 
-fn dir(config_dir: &Path, kind: &str, id: &str) -> Result<PathBuf, StoreError> {
-    if !KINDS.contains(&kind) {
-        return Err(StoreError::Invalid(format!("Unknown kind {kind}.")));
-    }
+/// The channel of the version that runs.
+const PRODUCTION: &str = "production";
+
+fn item(kind: &str, id: &str) -> Result<Item, StoreError> {
+    let (_, artifact_type, subtype) = TYPES
+        .iter()
+        .find(|(k, ..)| *k == kind)
+        .ok_or_else(|| StoreError::Invalid(format!("Unknown kind {kind}.")))?;
     if id.is_empty()
         || id.len() > 80
         || !id
@@ -49,10 +55,30 @@ fn dir(config_dir: &Path, kind: &str, id: &str) -> Result<PathBuf, StoreError> {
             id: id.to_string(),
         });
     }
-    Ok(chat_dir(config_dir).join("versions").join(kind).join(id))
+    Ok(Item {
+        name: format!("{kind}/{id}"),
+        artifact_type: *artifact_type,
+        subtype: subtype
+            .map(Slug::try_from)
+            .transpose()
+            .map_err(|e| StoreError::Invalid(e.to_string()))?,
+    })
 }
 
-/// Keeps `previous` as a version of the item, when it differs from what is about to be saved.
+/// A value as an item keeps it: pretty JSON of the `Value`, whose keys are sorted, so the same
+/// value always hashes the same.
+fn encode(value: &Value) -> Result<Vec<u8>, StoreError> {
+    serde_json::to_vec_pretty(value).map_err(|e| StoreError::Invalid(e.to_string()))
+}
+
+fn to_value<T: Serialize>(value: &T) -> Result<Value, StoreError> {
+    serde_json::to_value(value).map_err(|e| StoreError::Invalid(e.to_string()))
+}
+
+/// Keeps `previous` as a version of the item, when it differs from what is about to be saved,
+/// and `next` as the version after it: the head is always the item as last saved. When
+/// `previous` is already the head it adds nothing; when the item changed outside Cortex since,
+/// its state then is kept too.
 pub fn keep<T: Serialize>(
     config_dir: &Path,
     kind: &str,
@@ -60,67 +86,47 @@ pub fn keep<T: Serialize>(
     previous: &T,
     next: &T,
 ) -> Result<(), StoreError> {
-    let dir = dir(config_dir, kind, id)?;
-    let encode = |value: &T| {
-        serde_json::to_value(value).map_err(|source| StoreError::Encode {
-            path: dir.clone(),
-            source,
-        })
-    };
-    let (previous, next) = (encode(previous)?, encode(next)?);
+    let item = item(kind, id)?;
+    let (previous, next) = (to_value(previous)?, to_value(next)?);
     if previous == next {
         return Ok(());
     }
-    std::fs::create_dir_all(&dir).map_err(|e| StoreError::write(&dir, e))?;
-    let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ").to_string();
-    let mut file = dir.join(format!("{stamp}.json"));
-    let mut n = 1;
-    while file.exists() {
-        file = dir.join(format!("{stamp}-{n}.json"));
-        n += 1;
-    }
-    let text = serde_json::to_string_pretty(&previous).map_err(|source| StoreError::Encode {
-        path: file.clone(),
-        source,
-    })?;
-    crate::at_rest::write(&file, text).map_err(|e| StoreError::write(&file, e))?;
-    let mut files: Vec<_> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .collect();
-    files.sort();
-    for old in files.iter().take(files.len().saturating_sub(KEEP)) {
-        let _ = std::fs::remove_file(old);
-    }
+    ArtifactStore::local(config_dir).keep_item(&item, &[encode(&previous)?, encode(&next)?])?;
     Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Version {
-    /// When it was replaced (sortable).
+    /// The version's id in the store.
     pub id: String,
+    /// When it was saved.
+    pub at: DateTime<Utc>,
     pub value: Value,
 }
 
-/// An item's earlier versions, newest first.
+/// An item's earlier versions, newest first: every version but the head, which is the item as
+/// it is now. A version that cannot be read is left out.
 pub fn list(config_dir: &Path, kind: &str, id: &str) -> Result<Vec<Version>, StoreError> {
-    let dir = dir(config_dir, kind, id)?;
-    let mut out: Vec<Version> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let id = e.path().file_stem()?.to_string_lossy().into_owned();
-            let value =
-                serde_json::from_str(&crate::at_rest::read_to_string(e.path()).ok()?).ok()?;
-            Some(Version { id, value })
+    let item = item(kind, id)?;
+    let store = ArtifactStore::local(config_dir);
+    let Some(envelope) = store.item(&item.name)? else {
+        return Ok(Vec::new());
+    };
+    Ok(envelope
+        .versions
+        .iter()
+        .rev()
+        .filter(|v| v.id != envelope.head)
+        .filter_map(|v| {
+            let bytes = store.item_value(&envelope, v).ok()??;
+            Some(Version {
+                id: v.id.to_string(),
+                at: v.created.at(),
+                value: serde_json::from_slice(&bytes).ok()?,
+            })
         })
-        .collect();
-    out.sort_by(|a, b| b.id.cmp(&a.id));
-    Ok(out)
+        .collect())
 }
 
 /// What changed from version `id` of an item to the version after it (or to `current()`, the
@@ -152,7 +158,7 @@ pub fn diff(
     Ok(cortex_kernel::diff::unified(&older, &newer))
 }
 
-/// The version marked production, and when it was marked.
+/// The version marked production, and when it was saved.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Production {
@@ -160,14 +166,25 @@ pub struct Production {
     pub value: Value,
 }
 
-fn production_path(config_dir: &Path, kind: &str, id: &str) -> Result<PathBuf, StoreError> {
-    let dir = dir(config_dir, kind, id)?;
-    Ok(dir.with_file_name(format!("{id}.production.json")))
+fn production_channel() -> Slug {
+    Slug::try_from(PRODUCTION).expect("a valid slug")
 }
 
 pub fn production(config_dir: &Path, kind: &str, id: &str) -> Option<Production> {
-    let text = crate::at_rest::read_to_string(production_path(config_dir, kind, id).ok()?).ok()?;
-    serde_json::from_str(&text).ok()
+    let item = item(kind, id).ok()?;
+    let store = ArtifactStore::local(config_dir);
+    let envelope = store.item(&item.name).ok()??;
+    let channel = production_channel();
+    let version = envelope
+        .versions
+        .iter()
+        .rev()
+        .find(|v| v.channel.as_ref() == Some(&channel))?;
+    let bytes = store.item_value(&envelope, version).ok()??;
+    Some(Production {
+        at: version.created.at(),
+        value: serde_json::from_slice(&bytes).ok()?,
+    })
 }
 
 /// Marks `value` as the item's production version, or, with `None`, goes back to running the
@@ -178,24 +195,20 @@ pub fn set_production(
     id: &str,
     value: Option<Value>,
 ) -> Result<Option<Production>, StoreError> {
-    let path = production_path(config_dir, kind, id)?;
+    let item = item(kind, id)?;
+    let store = ArtifactStore::local(config_dir);
+    let channel = production_channel();
     match value {
         Some(value) => {
-            let marked = Production {
-                at: Utc::now(),
-                value,
-            };
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| StoreError::write(parent, e))?;
-            }
-            crate::store::write_json(&path, &marked)?;
-            Ok(Some(marked))
+            let (envelope, version) = store.mark_item(&item, &encode(&value)?, &channel)?;
+            let at = envelope
+                .version(&version)
+                .map_or_else(Utc::now, |v| v.created.at());
+            Ok(Some(Production { at, value }))
         }
         None => {
-            match std::fs::remove_file(&path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(StoreError::write(&path, e)),
+            if let Some(envelope) = store.item(&item.name)? {
+                store.set_channel(&envelope.id, &channel, None)?;
             }
             Ok(None)
         }
@@ -203,60 +216,4 @@ pub fn set_production(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn one_version_can_be_production() {
-        let dir = tempfile::tempdir().unwrap();
-        assert!(production(dir.path(), "workflows", "w1").is_none());
-        set_production(dir.path(), "workflows", "w1", Some(json!({"steps": ["a"]}))).unwrap();
-        assert_eq!(
-            production(dir.path(), "workflows", "w1").unwrap().value,
-            json!({"steps": ["a"]})
-        );
-        for i in 0..40 {
-            keep(dir.path(), "workflows", "w1", &json!(i), &json!(i + 1)).unwrap();
-        }
-        assert_eq!(
-            list(dir.path(), "workflows", "w1").unwrap().len(),
-            KEEP,
-            "the marker is not a version"
-        );
-        assert!(
-            production(dir.path(), "workflows", "w1").is_some(),
-            "pruning keeps it"
-        );
-        set_production(dir.path(), "workflows", "w1", None).unwrap();
-        set_production(dir.path(), "workflows", "w1", None).unwrap();
-        assert!(production(dir.path(), "workflows", "w1").is_none());
-        assert!(set_production(dir.path(), "workflows", "../x", Some(json!(1))).is_err());
-    }
-
-    #[test]
-    fn changed_items_keep_what_they_replace() {
-        let dir = tempfile::tempdir().unwrap();
-        let v1 = json!({ "name": "Researcher", "instructions": "Cite sources." });
-        let v2 = json!({ "name": "Researcher", "instructions": "Cite sources. Be brief." });
-        keep(dir.path(), "agents", "a1", &v1, &v1).unwrap();
-        assert!(
-            list(dir.path(), "agents", "a1").unwrap().is_empty(),
-            "an unchanged save keeps nothing"
-        );
-        keep(dir.path(), "agents", "a1", &v1, &v2).unwrap();
-        keep(dir.path(), "agents", "a1", &v2, &v1).unwrap();
-        let versions = list(dir.path(), "agents", "a1").unwrap();
-        assert_eq!(
-            versions.iter().map(|v| v.value.clone()).collect::<Vec<_>>(),
-            [v2, v1],
-            "newest first"
-        );
-        assert!(keep(dir.path(), "secrets", "a1", &json!(1), &json!(2)).is_err());
-        assert!(list(dir.path(), "agents", "../x").is_err());
-        for i in 0..40 {
-            keep(dir.path(), "tools", "t", &json!(i), &json!(i + 1)).unwrap();
-        }
-        assert_eq!(list(dir.path(), "tools", "t").unwrap().len(), KEEP);
-    }
-}
+mod tests;

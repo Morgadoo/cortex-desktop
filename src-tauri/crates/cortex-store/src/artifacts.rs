@@ -18,10 +18,16 @@
 //! store: see the app's `toolkit/project_folder.rs`). The `source/` files are a view for people: reads always go
 //! through the blobs, whose hashes are checked.
 //!
+//! `<root>/items.json` finds the artifacts Cortex keeps under a name of its own (an agent, the
+//! memory list): see [`items`].
+//!
 //! `<root>/opened.json` says when each artifact was last opened (ids and times only), for the
 //! gallery's "Opened 2 h ago"; it is written like the manifests, so sealed in a sealed store.
 
 mod blobs;
+mod items;
+
+pub use items::{Item, ITEMS_FORMAT_VERSION};
 
 use std::path::{Path, PathBuf};
 

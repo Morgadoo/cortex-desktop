@@ -607,7 +607,8 @@ async fn a_changed_file_with_nothing_signed_left_is_written_again_not_promoted()
         serde_json::to_string(&forged).unwrap(),
     )
     .unwrap();
-    std::fs::remove_dir_all(chat_dir(d).join("versions")).unwrap();
+    // The history is gone: the store that keeps the versions.
+    std::fs::remove_dir_all(chat_dir(d).join("artifact-store")).unwrap();
     std::fs::remove_dir_all(chat_dir(d).join("script-tools-signed")).unwrap();
     let err = promote(d, "orphan", None).await.unwrap_err();
     assert!(err.to_string().contains("write it again"), "{err}");
@@ -1226,7 +1227,8 @@ async fn a_stripped_tool_with_its_records_removed_is_not_promoted_as_never_signe
         serde_json::to_string(&forged).unwrap(),
     )
     .unwrap();
-    std::fs::remove_dir_all(chat_dir(d).join("versions")).unwrap();
+    // The history is gone: the store that keeps the versions.
+    std::fs::remove_dir_all(chat_dir(d).join("artifact-store")).unwrap();
     std::fs::remove_dir_all(chat_dir(d).join("script-tools-signed")).unwrap();
     let err = promote(d, "stripped", None).await.unwrap_err();
     assert!(err.to_string().contains("write it again"), "{err}");
@@ -1549,7 +1551,8 @@ async fn an_unreadable_record_takes_no_tool_for_never_signed() {
         serde_json::to_string(&forged).unwrap(),
     )
     .unwrap();
-    std::fs::remove_dir_all(chat_dir(d).join("versions")).unwrap();
+    // The history is gone: the store that keeps the versions.
+    std::fs::remove_dir_all(chat_dir(d).join("artifact-store")).unwrap();
     std::fs::remove_dir_all(chat_dir(d).join("script-tools-signed")).unwrap();
     forget_signing_key(d);
     let locked: crate::tools::auth::Secrets = std::sync::Arc::new(UnreadableRecord(store.clone()));

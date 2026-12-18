@@ -1391,7 +1391,6 @@
  "Rendering the animation… this takes a minute or more.": "جارٍ عرض الرسم المتحرك… قد يستغرق ذلك دقيقة أو أكثر.",
  "Repeat": "تكرار",
  "Replace": "استبدال",
- "Replaced {0}": "تم استبدال {0}",
  "Report": "تقرير",
  "Reports to": "يتبع",
  "Reports to {0}": "يتبع {0}",
@@ -1450,7 +1449,6 @@
  "Running “{0}”. It will appear in your chats.": "جارٍ تشغيل “{0}”. ستظهر في محادثاتك.",
  "Running…": "جارٍ التشغيل…",
  "Runs at set times": "يعمل في أوقات محددة",
- "Runs the version marked {0}. Saved edits stay a draft until you mark them.": "يشغّل النسخة المعلَّمة {0}. تبقى التعديلات المحفوظة مسودةً حتى تعلّمها.",
  "SVG": "SVG",
  "Safety and data": "الأمان والبيانات",
  "Same as my instructions": "مطابق لتعليماتي",
@@ -4214,5 +4212,8 @@
  "tools definitions tokens cost request size lean load on demand find tools": "أدوات تعريفات رموز كلفة طلب حجم خفيف تحميل عند الحاجة إيجاد أدوات",
  "Turn off and send to {0}": "إيقاف وإرسال إلى {0}",
  "Turning off Private in a refused message also sends it": "إيقاف الوضع الخاص في رسالة مرفوضة يرسلها أيضًا",
- "{0} open tasks": "{0, plural, zero {لا مهام مفتوحة} one {مهمة مفتوحة واحدة} two {مهمتان مفتوحتان} few {# مهام مفتوحة} many {# مهمة مفتوحة} other {# مهمة مفتوحة}}"
+ "{0} open tasks": "{0, plural, zero {لا مهام مفتوحة} one {مهمة مفتوحة واحدة} two {مهمتان مفتوحتان} few {# مهام مفتوحة} many {# مهمة مفتوحة} other {# مهمة مفتوحة}}",
+ "Versions": "الإصدارات",
+ "Saved {0}": "حُفظت في {0}",
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "يشغّل النسخة المحفوظة في {0}. تبقى التعديلات المحفوظة مسودةً حتى تعلّمها."
 }
