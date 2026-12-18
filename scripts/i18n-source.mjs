@@ -279,6 +279,8 @@ export function isCode({ before, after }) {
 // The render measurement (docs/performance.md): developer output and a synthetic answer, in
 // English only, never part of the interface.
 const MEASUREMENT = new Set(['perf.ts', 'perf-corpus.ts']);
+// Icon names and path data (ui/icons.ts, ui/icon-glyphs.ts), never shown as text.
+const ICONS = new Set(['icons.ts', 'icon-glyphs.ts']);
 
 /**
  * Every source file under the app page's folder `srcDir`, sub-folders included, relative to it,
@@ -289,7 +291,7 @@ const MEASUREMENT = new Set(['perf.ts', 'perf-corpus.ts']);
 export function sourceFiles(srcDir) {
   const generated = join(srcDir, 'core', 'generated');
   const files = readdirSync(srcDir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !MEASUREMENT.has(e.name))
+    .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !MEASUREMENT.has(e.name) && !ICONS.has(e.name))
     .filter((e) => e.parentPath !== generated || e.name === 'settings.ts')
     .map((e) => relative(srcDir, join(e.parentPath, e.name)))
     .sort();

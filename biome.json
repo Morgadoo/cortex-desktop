@@ -28,7 +28,7 @@
   },
   "overrides": [
     {
-      "includes": ["scripts/build-desktop-icons.mjs", "scripts/build-webview.mjs", "scripts/check-i18n.mjs", "scripts/test-webview.mjs", "scripts/ui-strings.mjs"],
+      "includes": ["scripts/build-desktop-icons.mjs", "scripts/build-webview.mjs", "scripts/check-i18n.mjs", "scripts/test-webview.mjs", "scripts/ui-strings.mjs", "scripts/vendor-icons.mjs"],
       "javascript": {
         "formatter": {
           "semicolons": "asNeeded"

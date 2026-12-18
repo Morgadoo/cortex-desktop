@@ -28,7 +28,7 @@ const TAKE: ControlButton = { request: 'take', label: 'Take control', icon: 'han
 export function controlButtons(control: Control): ControlButton[] {
   switch (control) {
     case 'agent':
-      return [TAKE, { request: 'pause', label: 'Pause', icon: 'wait', variant: 'secondary' }];
+      return [TAKE, { request: 'pause', label: 'Pause', icon: 'pause', variant: 'secondary' }];
     case 'person':
       return [{ request: 'giveBack', label: 'Give back', icon: 'undo', variant: 'primary' }];
     case 'paused':

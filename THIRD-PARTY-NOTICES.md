@@ -30,6 +30,34 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Phosphor Icons
+
+The interface's icons (`webview/pages/app/ui/icon-glyphs.ts`) are path data copied from [Phosphor Icons](https://phosphoricons.com) 2.1.1 (`@phosphor-icons/core`, regular and fill weights) by `scripts/vendor-icons.mjs`. Two of them, removing a row and removing a column, are Phosphor's adding ones with the plus made a minus.
+
+```
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## privatemode-decisions
 
 The Decisor's calibration (`src-tauri/src/chat/models/decisor/calibration.rs`) and the way its local tier reads first-token probabilities (`decisor/local.rs`) are adapted from [privatemode-decisions](https://github.com/edgelesssys/privatemode-decisions) by Edgeless Systems.

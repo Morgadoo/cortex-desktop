@@ -155,7 +155,7 @@ const RUN_LABELS: Record<string, PluralForms> = {
 /** One table row per call: the page or file it touched, or the query and its top hits. */
 function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
   const results = resultRows(part);
-  const status = running ? h('span', { class: 'step-icon spin inline' }, icon('wait', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'failed') : null;
+  const status = running ? h('span', { class: 'step-icon spin inline' }, icon('spinner', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'failed') : null;
   if (results?.heading) {
     return [
       h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
@@ -209,7 +209,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
     h(
       'div',
       { class: 'step-row' },
-      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'wait' : label.icon, 16)),
+      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : label.icon, 16)),
       h('span', { class: 'step-title' }, ...title),
       failed ? h('span', { class: 'step-badge' }, `${failed} failed`) : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
@@ -283,7 +283,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     const report = reports[i];
     const now = progress[i];
     const status = report?.status ?? now?.status ?? (running ? 'running' : 'failed');
-    const statusIcon = status === 'done' ? icon('checkCircle', 16) : status === 'failed' ? icon('close', 16) : h('span', { class: 'step-icon spin inline' }, icon('wait', 15));
+    const statusIcon = status === 'done' ? icon('checkCircle', 16) : status === 'failed' ? icon('close', 16) : h('span', { class: 'step-icon spin inline' }, icon('spinner', 15));
     const row = h('details', { class: `worker worker-${status}` });
     row.append(
       h(
@@ -310,7 +310,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     h(
       'div',
       { class: 'step-row' },
-      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'wait' : 'workflow', 16)),
+      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : 'workflow', 16)),
       h(
         'span',
         { class: 'step-title' },
@@ -374,7 +374,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     h(
       'div',
       { class: 'step-row' },
-      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'wait' : label.icon, 16)),
+      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : label.icon, 16)),
       h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
       hint && !resultRows(part)?.heading ? h('span', { class: 'step-hint' }, hint) : null,
       part.isError ? h('span', { class: 'step-badge' }, 'failed') : null,

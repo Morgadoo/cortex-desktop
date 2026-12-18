@@ -26,6 +26,11 @@ input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--accent-strong); }
 kbd { font: var(--fs-xs) var(--font-mono); color: var(--text-muted); margin-left: auto; }
 .icon { flex-shrink: 0; display: block; }
+/* Icons with a fill weight carry both drawings (ui/icons.ts): the filled one shows while the
+   element holding the icon is the selected place or a pressed button. */
+.icon > .icon-fill { display: none; }
+:is(.active, .active-good, .active-bad, [aria-current="page"], [aria-pressed="true"]) > .icon > .icon-fill { display: inline; }
+:is(.active, .active-good, .active-bad, [aria-current="page"], [aria-pressed="true"]) > .icon > .icon-fill + .icon-regular { display: none; }
 .muted { color: var(--text-muted); }
 .spacer { flex: 1; }
 .hidden { display: none !important; }
