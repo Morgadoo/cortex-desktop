@@ -238,6 +238,7 @@ mod drafting;
 pub(crate) mod machine;
 mod needs;
 mod notebook;
+pub(crate) mod restore_points;
 mod team;
 mod templates;
 pub use budget::*;

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::agents::machine as agent_machine;
+use crate::chat::agents::restore_points;
 use crate::chat::machines::lifecycle::Manager as MachineManager;
 use crate::chat::machines::{MachineStart, MachineState};
 
@@ -162,19 +163,90 @@ pub(crate) fn chat_agent_machine_screen_close(app: AppHandle, session: String) {
 /// Who holds the agent's machine (R6.6), after `request` if one is given: take control, give it
 /// back, pause or resume the agent, or cancel its review pause.
 #[tauri::command]
-pub(crate) fn chat_agent_machine_control(
+pub(crate) async fn chat_agent_machine_control(
     app: AppHandle,
     id: String,
     request: Option<crate::chat::machines::control::ControlRequest>,
 ) -> Result<cortex_machines::policy::Control, String> {
+    use crate::chat::machines::control::{self, ControlRequest};
     if !crate::chat::store::valid_id(&id) {
         return Err("Invalid agent id.".into());
     }
-    let machines = app.state::<ChatState>().part();
+    let (dir, machines, image) = machine_parts(&app)?;
+    control::forward_to(&machines, Some(&app));
+    let holds = control::request(&machines, &id, None);
+    if request == Some(ControlRequest::GiveBack)
+        && holds == cortex_machines::policy::Control::Person
+    {
+        // What the person did by hand can be gone back to before the agent acts on it (R6.13).
+        let manager = MachineManager::podman(&machines, &image, &dir);
+        let moment = cortex_machines::snapshots::Moment::GiveBack;
+        restore_points::automatic(&dir, &manager, &id, moment, "").await;
+    }
+    Ok(control::request(&machines, &id, request))
+}
+
+/// The restore points of the agent machine's disk (R6.13), newest first.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_points(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<cortex_machines::snapshots::RestorePoint>, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(restore_points::list(&dir, &manager, &id).await?)
+}
+
+/// "Create restore point", with an optional name.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_point_create(
+    app: AppHandle,
+    id: String,
+    name: Option<String>,
+) -> Result<crate::chat::machines::snapshots::PointOutcome, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(restore_points::create(&dir, &manager, &id, name.as_deref()).await?)
+}
+
+/// "Go back to this point". The window asks first.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_point_restore(
+    app: AppHandle,
+    id: String,
+    number: u32,
+) -> Result<crate::chat::machines::snapshots::RestoreOutcome, String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
     crate::chat::machines::control::forward_to(&machines, Some(&app));
-    Ok(crate::chat::machines::control::request(
-        &machines, &id, request,
-    ))
+    let mut events = image_events(&app);
+    Ok(restore_points::restore(&dir, &manager, &id, number, &mut events).await?)
+}
+
+/// Deletes a restore point. The window asks first.
+#[tauri::command]
+pub(crate) async fn chat_agent_machine_point_delete(
+    app: AppHandle,
+    id: String,
+    number: u32,
+) -> Result<(), String> {
+    let (dir, machines, image) = machine_parts(&app)?;
+    let manager = MachineManager::podman(&machines, &image, &dir);
+    Ok(restore_points::delete(&dir, &manager, &id, number).await?)
+}
+
+/// When the app makes restore points of the agent's machine by itself, and how many it keeps.
+#[tauri::command]
+pub(crate) fn chat_agent_machine_restore_settings(
+    app: AppHandle,
+    id: String,
+    settings: cortex_machines::snapshots::RestoreSettings,
+) -> Result<(), String> {
+    Ok(restore_points::set_settings(
+        &config_dir(&app)?,
+        &id,
+        settings,
+    )?)
 }
 
 /// Esc twice in the window: pauses every agent acting on its machine; the ones paused.

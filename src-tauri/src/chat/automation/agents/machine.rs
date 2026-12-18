@@ -134,7 +134,7 @@ pub(crate) async fn destroy(
     Ok(MachineState::None)
 }
 
-fn machine_of(config_dir: &Path, id: &str) -> Result<MachineConfig, ChatError> {
+pub(super) fn machine_of(config_dir: &Path, id: &str) -> Result<MachineConfig, ChatError> {
     agent(config_dir, id)?
         .machine
         .ok_or_else(|| ChatError::Invalid("This agent has no machine.".into()))

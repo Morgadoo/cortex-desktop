@@ -1,6 +1,7 @@
 //! A `computer` call on an agent's own machine (R6.4), and what its network refused meanwhile
 //! (R6.12): `start_machine` starts the machine under the limit of two, anything else runs on its
-//! screen, never the person's. After an action, each domain the machine's proxy refused since
+//! screen, never the person's. Before a chat's first action, the machine's disk gets a restore
+//! point if its setting asks for one (R6.13). After an action, each domain the machine's proxy refused since
 //! the last one is put to the person on the chat's approval card, and the model is told in one
 //! sentence what was blocked and what the person decided.
 //!
@@ -40,6 +41,16 @@ pub(super) async fn on_machine(
         crate::chat::machines::proxy::forward_to(&machines.net, host.app());
         // A machine that ran before the app started gets its proxy back before it acts.
         crate::chat::agents::machine::ensure_network(&config_dir, &manager, agent, true);
+        // The disk as it is before this chat's first action can be gone back to (R6.13).
+        let first = cortex_machines::snapshots::Moment::FirstAction;
+        crate::chat::agents::restore_points::automatic(
+            &config_dir,
+            &manager,
+            agent,
+            first,
+            conversation_id,
+        )
+        .await;
         let screens = state.part::<crate::chat::computer::Screens>();
         let done = screen::run(&manager, agent, &screens, conversation_id, input).await;
         let notes = blocked(host, &config_dir, &manager, agent).await;

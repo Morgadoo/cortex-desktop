@@ -3,13 +3,15 @@
 //! the part that runs it: the machines' image ([`image`]), their life cycle ([`lifecycle`]), the
 //! screen an agent drives inside its machine ([`screen`]), the live view of that screen the
 //! person watches ([`stream`]), who holds the machine, the agent or the person ([`control`]),
-//! and the proxy that is a machine's only way out ([`proxy`], R6.12).
+//! the proxy that is a machine's only way out ([`proxy`], R6.12), and the restore points of its
+//! disk ([`snapshots`], R6.13).
 
 pub mod control;
 pub mod image;
 pub mod lifecycle;
 pub mod proxy;
 pub mod screen;
+pub mod snapshots;
 pub mod stream;
 
 use std::collections::HashSet;
@@ -32,6 +34,11 @@ pub struct MachineConfig {
     /// The approved domains, each `example.com` or `*.example.com` (`cortex_machines::allowlist`).
     #[serde(default)]
     pub domains: Vec<String>,
+    /// When the app makes restore points of the machine's disk by itself, and how many it
+    /// keeps (R6.13).
+    #[serde(default)]
+    #[schemars(with = "serde_json::Value")]
+    pub restore: cortex_machines::snapshots::RestoreSettings,
 }
 
 /// Reads the mode, and R6.3's switch as it was stored (`true`: approved domains, so still none
@@ -125,6 +132,8 @@ pub struct Machines {
     controls: control::Controls,
     /// Each running machine's proxy (R6.12).
     pub(crate) net: proxy::Net,
+    /// The chats whose first action already got its restore point (R6.13).
+    pub(crate) pointed: snapshots::Chats,
 }
 
 impl Machines {

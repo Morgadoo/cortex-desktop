@@ -79,6 +79,7 @@ async fn the_editor_does_not_erase_the_machine() {
             machine: Some(MachineConfig {
                 network: MachineNetwork::Open,
                 domains: vec!["example.com".into()],
+                ..Default::default()
             }),
             ..Default::default()
         },
