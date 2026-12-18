@@ -3812,7 +3812,6 @@
  "Asked about a blocked domain": "Perguntou sobre um domínio bloqueado",
  "The agent {0} tried to reach {1}": "O agente {0} tentou aceder a {1}",
  "Decisor": "Decisor",
- "decisor laya decision router routing privacy risk approval local model generative off": "decisor laya decisão encaminhamento privacidade risco aprovação modelo local generativo desligado",
  "Decisor model": "Modelo do Decisor",
  "Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.": "O Laya ainda não foi transferido. Transfere-o em Modelos integrados, em Decisor; até lá decide o modelo de chat local.",
  "Saved. The next decision uses it.": "Guardado. A próxima decisão já o usa.",

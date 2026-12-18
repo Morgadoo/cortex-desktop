@@ -3812,7 +3812,6 @@
  "Asked about a blocked domain": "سأل عن نطاق محظور",
  "The agent {0} tried to reach {1}": "حاول الوكيل {0} الوصول إلى {1}",
  "Decisor": "المُقرِّر",
- "decisor laya decision router routing privacy risk approval local model generative off": "المقرر laya قرار توجيه خصوصية مخاطر موافقة نموذج محلي توليدي إيقاف",
  "Decisor model": "نموذج المُقرِّر",
  "Laya is not downloaded yet. Download it in Built-in models, under Decisor; until then the local chat model decides.": "لم يُنزَّل Laya بعد. نزّله من النماذج المدمجة، ضمن المُقرِّر؛ وحتى ذلك الحين يقرّر نموذج الدردشة المحلي.",
  "Saved. The next decision uses it.": "تم الحفظ. يستخدمه القرار التالي.",
