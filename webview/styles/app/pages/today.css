@@ -24,6 +24,7 @@
 .today-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .today-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
 .today-detail { display: flex; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--text-secondary); }
+.today-detail.activity-problem { color: var(--danger); }
 .today-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .today-when { flex-shrink: 0; color: var(--text-muted); font-size: var(--fs-xs); align-self: center; }
 .today-teach { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
