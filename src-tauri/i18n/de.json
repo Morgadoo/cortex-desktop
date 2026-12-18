@@ -1391,7 +1391,6 @@
  "Rendering the animation… this takes a minute or more.": "Animation wird gerendert… Das dauert eine Minute oder länger.",
  "Repeat": "Wiederholen",
  "Replace": "Ersetzen",
- "Replaced {0}": "{0} ersetzt",
  "Report": "Bericht",
  "Reports to": "Berichtet an",
  "Reports to {0}": "Berichtet an {0}",
@@ -1450,7 +1449,6 @@
  "Running “{0}”. It will appear in your chats.": "Läuft: „{0}“. Es erscheint in deinen Chats.",
  "Running…": "Läuft…",
  "Runs at set times": "Läuft zu festen Zeiten",
- "Runs the version marked {0}. Saved edits stay a draft until you mark them.": "Führt die als {0} markierte Version aus. Gespeicherte Änderungen bleiben ein Entwurf, bis du sie markierst.",
  "SVG": "SVG",
  "Safety and data": "Sicherheit und Daten",
  "Same as my instructions": "Wie meine Anweisungen",
@@ -4214,5 +4212,8 @@
  "tools definitions tokens cost request size lean load on demand find tools": "werkzeuge definitionen tokens kosten anfrage größe schlank bei bedarf laden werkzeuge finden",
  "Turn off and send to {0}": "Ausschalten und an {0} senden",
  "Turning off Private in a refused message also sends it": "Privat in einer abgelehnten Nachricht auszuschalten sendet sie auch",
- "{0} open tasks": "{0, plural, one {# offene Aufgabe} other {# offene Aufgaben}}"
+ "{0} open tasks": "{0, plural, one {# offene Aufgabe} other {# offene Aufgaben}}",
+ "Versions": "Versionen",
+ "Saved {0}": "Gespeichert am {0}",
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Führt die am {0} gespeicherte Version aus. Gespeicherte Änderungen bleiben ein Entwurf, bis du sie markierst."
 }

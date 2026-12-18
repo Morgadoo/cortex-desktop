@@ -1391,7 +1391,6 @@
  "Rendering the animation… this takes a minute or more.": "Génération de l'animation… cela prend une minute ou plus.",
  "Repeat": "Répéter",
  "Replace": "Remplacer",
- "Replaced {0}": "{0} remplacé",
  "Report": "Rapport",
  "Reports to": "Rend compte à",
  "Reports to {0}": "Rend compte à {0}",
@@ -1450,7 +1449,6 @@
  "Running “{0}”. It will appear in your chats.": "Exécution de “{0}”. Elle apparaîtra dans vos discussions.",
  "Running…": "Exécution…",
  "Runs at set times": "S'exécute à des heures définies",
- "Runs the version marked {0}. Saved edits stay a draft until you mark them.": "Exécute la version marquée {0}. Les modifications enregistrées restent un brouillon jusqu'à ce que vous les marquiez.",
  "SVG": "SVG",
  "Safety and data": "Sécurité et données",
  "Same as my instructions": "Identique à mes instructions",
@@ -4214,5 +4212,8 @@
  "tools definitions tokens cost request size lean load on demand find tools": "outils définitions jetons coût requête taille léger charger à la demande trouver outils",
  "Turn off and send to {0}": "Désactiver et envoyer à {0}",
  "Turning off Private in a refused message also sends it": "Désactiver Privé dans un message refusé l’envoie aussi",
- "{0} open tasks": "{0, plural, one {# tâche à faire} many {# de tâches à faire} other {# tâches à faire}}"
+ "{0} open tasks": "{0, plural, one {# tâche à faire} many {# de tâches à faire} other {# tâches à faire}}",
+ "Versions": "Versions",
+ "Saved {0}": "Enregistrée le {0}",
+ "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Exécute la version enregistrée le {0}. Les modifications enregistrées restent un brouillon jusqu'à ce que vous les marquiez."
 }

@@ -163,7 +163,7 @@ export function editWorkflow(workflow: Workflow | null, onSaved: (all: Workflow[
         h(
           'small',
           { class: 'muted grow' },
-          live ? `Runs the version marked ${when(live.at)}. Saved edits stay a draft until you mark them.` : 'Saved changes run right away. Mark a version as production to keep editing without changing what runs.'
+          live ? `Runs the version saved ${when(live.at)}. Saved edits stay a draft until you mark them.` : 'Saved changes run right away. Mark a version as production to keep editing without changing what runs.'
         ),
         button({
           variant: 'secondary',
