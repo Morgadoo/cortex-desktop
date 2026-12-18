@@ -194,7 +194,8 @@ pub(in crate::chat::grounding) async fn measure(
         .await?
         .filter(Reranker::here);
     let model = vectors.as_ref().map(|_| settings.model.clone());
-    measure_with(set, model, vectors.as_ref(), reranker.as_ref()).await
+    let skip = settings.skip_sure_rerank;
+    measure_with(set, model, vectors.as_ref(), reranker.as_ref(), skip).await
 }
 
 /// Passage indexes in meaning's order, and the gap between its first two similarities.
@@ -238,12 +239,14 @@ struct Outcome {
 }
 
 /// Asks every question of `set` of words alone, of meaning alone (with `vectors`), and of the
-/// search pipeline (fusion and `reranker`, as library search does), and scores the answers.
+/// search pipeline (fusion and `reranker`, as library search does, skipping the reranker for a
+/// sure first result when `skip_sure`), and scores the answers.
 pub(in crate::chat::grounding) async fn measure_with(
     set: &Set,
     model: Option<String>,
     vectors: Option<&Vectors>,
     reranker: Option<&Reranker>,
+    skip_sure: bool,
 ) -> Result<SelfTest, ChatError> {
     let corpus = Corpus::new(set.passages.iter().map(|p| tokens(p)));
     let pool = embeddings::pool(DEPTH, reranker.is_some());
@@ -270,7 +273,12 @@ pub(in crate::chat::grounding) async fn measure_with(
         } else {
             keyword.iter().copied().take(pool).collect()
         };
-        let (searched, rerank_ms) = match reranker.filter(|_| fused.len() > 1) {
+        // As library search: a sure first result skips the reranker when the setting says so.
+        let sure = skip_sure
+            && model
+                .as_deref()
+                .is_some_and(|m| embeddings::sure(m, gap.into()));
+        let (searched, rerank_ms) = match reranker.filter(|_| fused.len() > 1 && !sure) {
             Some(reranker) => {
                 let texts: Vec<&str> = fused.iter().map(|i| set.passages[*i].as_str()).collect();
                 let started = Instant::now();

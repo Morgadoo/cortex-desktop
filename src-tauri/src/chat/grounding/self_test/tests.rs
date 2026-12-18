@@ -185,7 +185,11 @@ async fn the_built_in_models_are_measured_on_this_computer() {
     *fake.prefer.lock().unwrap() = "denunciar".into();
     let dir = tempfile::tempdir().unwrap();
     harrier(dir.path(), embeddings::BUILTIN);
-    let settings = embeddings::load(dir.path());
+    // Every first result of the fake is sure: with the skip on there would be nothing to rerank.
+    let settings = EmbeddingSettings {
+        skip_sure_rerank: false,
+        ..embeddings::load(dir.path())
+    };
     let result = measure(&fake, &settings, &fake_set()).await.unwrap();
     assert_eq!(
         result.model.as_deref(),
@@ -205,6 +209,50 @@ async fn the_built_in_models_are_measured_on_this_computer() {
     assert!(inputs
         .iter()
         .any(|t| t.ends_with("Query: Como cancelar o contrato")));
+}
+
+#[tokio::test]
+async fn a_sure_first_result_skips_the_reranker_only_when_the_setting_says_so() {
+    assert!(embeddings::sure(crate::chat::local_models::HARRIER, 0.02));
+    assert!(!embeddings::sure(crate::chat::local_models::HARRIER, 0.01));
+    assert!(
+        !embeddings::sure("nomic-embed-text", 0.5),
+        "other models' scales are unknown"
+    );
+    for skip in [true, false] {
+        let fake = Fake::start(true).await;
+        *fake.prefer.lock().unwrap() = "denunciar".into();
+        let dir = tempfile::tempdir().unwrap();
+        harrier(dir.path(), embeddings::BUILTIN);
+        let settings = EmbeddingSettings {
+            skip_sure_rerank: skip,
+            ..embeddings::load(dir.path())
+        };
+        embeddings::save(dir.path(), &settings).unwrap();
+        let lib = libraries::create(dir.path(), "Contratos", "").unwrap();
+        for (name, text) in [
+            (
+                "contrato.txt",
+                "Qualquer das partes pode denunciar o acordo.",
+            ),
+            ("padaria.txt", "Pão de fermentação natural ao sábado."),
+        ] {
+            libraries::add_text(dir.path(), &lib.id, name, text).unwrap();
+        }
+        // The fake model puts the contract far ahead of the bakery: a sure first result.
+        let (found, note) =
+            embeddings::search_via(&fake, dir.path(), &[], "Como cancelo isto?", 2).await;
+        assert_eq!((found[0].document.as_str(), note), ("contrato.txt", None));
+        let reranked = fake.reranks.lock().unwrap().len();
+        assert_eq!(reranked, usize::from(!skip), "skip {skip}");
+        // The self-test follows the same rule.
+        let result = measure(&fake, &settings, &fake_set()).await.unwrap();
+        assert_eq!(
+            fake.reranks.lock().unwrap().len() - reranked,
+            if skip { 0 } else { 2 }
+        );
+        assert!(result.reranked);
+    }
 }
 
 #[test]
@@ -279,7 +327,7 @@ fn reports() -> Set {
 async fn the_reports_fixture_runs_on_words_alone() {
     let set = reports();
     assert!(set.pairs.len() >= 100, "{} headings", set.pairs.len());
-    let result = measure_with(&set, None, None, None).await.unwrap();
+    let result = measure_with(&set, None, None, None, false).await.unwrap();
     eprintln!("reports, words alone: {result:?}");
     // Words alone find some sections but far from all: room for a model to show what it adds.
     assert!(
@@ -301,10 +349,14 @@ impl local::LocalServer for Fixed {
         model: &'a str,
     ) -> futures::future::BoxFuture<'a, Result<Option<local::Served>, ChatError>> {
         Box::pin(async move {
-            Ok(self.0.iter().find(|(m, _)| m == model).map(|(_, url)| local::Served {
-                base_url: url.clone(),
-                key: String::new(),
-            }))
+            Ok(self
+                .0
+                .iter()
+                .find(|(m, _)| m == model)
+                .map(|(_, url)| local::Served {
+                    base_url: url.clone(),
+                    key: String::new(),
+                }))
         })
     }
 }
@@ -338,7 +390,10 @@ async fn the_reports_with_the_real_models() {
     let settings = embeddings::load(dir.path());
     let set = reports();
     let started = Instant::now();
-    let vectors = vectors(local.as_ref(), &settings, &set).await.unwrap().unwrap();
+    let vectors = vectors(local.as_ref(), &settings, &set)
+        .await
+        .unwrap()
+        .unwrap();
     println!(
         "EMBEDDED {} passages and {} headings in {:.0} s",
         set.passages.len(),
@@ -346,14 +401,21 @@ async fn the_reports_with_the_real_models() {
         started.elapsed().as_secs_f64()
     );
     let model = Some(settings.model.clone());
-    let unreranked = measure_with(&set, model.clone(), Some(&vectors), None).await.unwrap();
-    println!("NO_RERANKER {}", serde_json::to_string(&unreranked).unwrap());
+    let unreranked = measure_with(&set, model.clone(), Some(&vectors), None, false)
+        .await
+        .unwrap();
+    println!(
+        "NO_RERANKER {}",
+        serde_json::to_string(&unreranked).unwrap()
+    );
     // 8-bit vectors, on the scale of the passages: meaning alone, as stored at a quarter the size.
     let small = Vectors {
         questions: eight_bit(&vectors.questions, &vectors.passages),
         passages: eight_bit(&vectors.passages, &vectors.passages),
     };
-    let eight = measure_with(&set, model.clone(), Some(&small), None).await.unwrap();
+    let eight = measure_with(&set, model.clone(), Some(&small), None, false)
+        .await
+        .unwrap();
     let json_bytes = serde_json::to_string(&vectors.passages).unwrap().len();
     let width = vectors.passages[0].len();
     println!(
@@ -381,7 +443,7 @@ async fn the_reports_with_the_real_models() {
         questions: keep.iter().map(|i| vectors.questions[*i].clone()).collect(),
         passages: vectors.passages.clone(),
     };
-    let full = measure_with(&some, model, Some(&some_vectors), reranker.as_ref())
+    let full = measure_with(&some, model, Some(&some_vectors), reranker.as_ref(), false)
         .await
         .unwrap();
     println!("FULL {}", serde_json::to_string(&full).unwrap());
