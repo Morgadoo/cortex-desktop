@@ -15,7 +15,7 @@ xAI's Grok Bot (report 07 §2) shows what people expect: a bot with "its own com
 ## What Changes
 
 - **A budget that holds.** A model without a catalog price under its vendor takes its maker's price by its base id (`openai/claude-sonnet-5-5` is priced as `anthropic/claude-sonnet-5-5`); an advanced setting lets the person enter a price for any model. A model with no price at all is counted at a conservative price ($15 in, $75 out per million tokens) and the page says the cost is an estimate. An agent's run stops at its monthly budget mid-turn, not only before the next one, and says so.
-- **"Este agente tem o seu próprio computador"** on the wizard's second step, as one plain choice shown only when Podman is ready; otherwise a short "Ligar o Podman" hint. Choosing it creates the machine as the agent is saved. Web and Files say where they run, and for an agent with a machine its page reads (`browser`) and its files (`filesystem`) run inside the machine: pages through the machine's proxy and domain list, files in its home folder.
+- **"Este agente tem o seu próprio computador"** on the wizard's second step, as one plain choice shown only when Podman is ready; otherwise a short "Ligar o Podman" hint. Choosing it creates the machine as the agent is saved. Web and Files say where they run. Moving an agent's page reads (`browser`) and files (`filesystem`) inside its machine is designed (design D5) but left for a follow-up; until then the wizard says plainly that they run on this computer.
 - **The live screen beside the steps.** A chat of an agent with a machine shows a compact view-only screen in the side panel, with "Assumir controlo"; it can be collapsed, and shows the same way when the chat is opened from Atividade.
 - **Fewer domain cards, still safe.** Sites blocked together are asked about on one card ("Permitir estes 3 sites"). A run with nobody to answer never waits on a card: the site is skipped, the agent is told, the run's report lists the skipped sites, and one notification at the end asks the person to allow them from the agent's page, which offers "Permitir todos".
 - **One language.** The machine agent's prompt names the interface language for everything the person reads, including the notes between actions. The wizard suggests a clean short name.
@@ -31,7 +31,7 @@ xAI's Grok Bot (report 07 §2) shows what people expect: a bot with "its own com
 - `agents/create-wizard`: the machine choice, where Web and Files run, and a clean suggested name.
 - `agents/machine-live-screen`: the screen beside the steps in the chat.
 - `agents/machine-network`: grouped domain asks, and runs with nobody to answer skip sites instead of waiting.
-- `agents/machine-computer-use`: page reads and files of an agent with a machine run inside it; its prompt names the interface language.
+- `agents/machine-computer-use`: the prompt of an agent with a machine names the interface language.
 
 ## Impact
 

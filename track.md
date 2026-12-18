@@ -109,6 +109,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | 2026-12-16 | R3.10 tarefa feita por um agente externo, com retoma e custos reportados | PR #82 |
 | 2026-12-16 | R3.12 jornada e2e do pilar Código (12/12); avisos legíveis, aprovação pedida uma só vez, "Edita sozinho" já não pergunta | PR #83 |
 | 2026-12-16 | **R3 completa**; arquivo OpenSpec de R3.10–R3.12 (39 specs válidas) | este PR |
+| 2026-12-18 | R6.27 `agent-computer-ux` (em curso): orçamento com preço para modelos da gateway e estimativa quando não há preço; computador próprio no assistente; ecrã ao vivo no chat; cartão agrupado de sites e rotinas que saltam e reportam; língua da interface no agente da máquina; nome sugerido limpo. Por fazer: Web e Ficheiros dentro da máquina (D5) | `feat/agent-computer-ux` |
 
 | 2026-12-16 | R4.1 página do projeto com abas | PR #86 |
 | 2026-12-16 | R4.2 cartões por chat e partilha por chat | PR #87 |

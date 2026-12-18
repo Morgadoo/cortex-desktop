@@ -31,6 +31,7 @@ export type SettingId =
   | "local-model-per-profile"
   | "decisor-model"
   | "backup-model"
+  | "model-prices"
   | "images-and-voice"
   | "defaults-for-every-chat"
   | "voice-conversation"
@@ -459,6 +460,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Backup model",
       keywords: "fallback failover failure credit down",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "model-prices",
+      section: "model",
+      level: "advanced",
+      label: "Model prices",
+      keywords: "price cost budget gateway dollars per million tokens unknown estimate",
       value: {
         type: "group"
       }
