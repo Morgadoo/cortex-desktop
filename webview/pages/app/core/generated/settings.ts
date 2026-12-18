@@ -48,6 +48,7 @@ export type SettingId =
   | "always-allow-live-panels"
   | "recently-deleted"
   | "storage-and-backups"
+  | "chat-approval"
   | "new-chats-are-temporary"
   | "terminal"
   | "code-tasks-at-once"
@@ -633,6 +634,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "backup restore damaged files",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "chat-approval",
+      section: "privacy",
+      level: "advanced",
+      label: "Changes in chats",
+      keywords: "approval mode ask before acting permissions safe act on its own chat",
+      value: {
+        type: "choice",
+        options: [
+          "ask",
+          "auto"
+        ],
+        default: "ask"
       }
     },
     {

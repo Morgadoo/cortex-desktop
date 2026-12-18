@@ -10,7 +10,7 @@ import { api } from '../core/api';
 import { reported, shown } from '../core/call';
 import type { HereModel, Profile } from '../core/generated/ipc';
 import { profileReference } from '../core/profiles';
-import { state } from '../core/state';
+import { approvalNow, state } from '../core/state';
 import { downloadSize } from '../core/this-computer';
 import { downloadProfileModel } from '../settings/this-computer';
 import { clear, h } from '../ui/h';
@@ -23,7 +23,7 @@ export function privateCard(conversationId: string, error: string): HTMLElement 
   const text = h('div', {}, error === NOT_HERE ? NOT_HERE : error === NO_LOCAL ? NO_LOCAL_BODY : PRIVATE_CHAT_BODY);
   const actions = h('div', { class: 'error-actions' });
   const card = h('div', { class: 'error-card notice private-card' }, icon('shield', 16), h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), text), actions);
-  const again = (model: string) => void reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: state.approval, resume: true })).catch(shown);
+  const again = (model: string) => void reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   const turnOffButton = () => h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void turnOff(() => again(state.model ?? profileReference('balanced'))) } }, 'Turn off Private');
   const draw = (hasLocal: boolean, offer: HereModel | null) => {
     if (!hasLocal && error !== NOT_HERE) text.textContent = NO_LOCAL_BODY;

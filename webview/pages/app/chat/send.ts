@@ -2,7 +2,7 @@
 import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
-import { changed, navigate, state, temporaryByDefault } from '../core/state';
+import { approvalNow, changed, navigate, state, temporaryByDefault } from '../core/state';
 import { flag } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
@@ -17,7 +17,7 @@ export async function regenerate(conversationId: string) {
   const model = answeringModel({ conversationId }, state.model, state.conversations, state.agents);
   if (!model) return void toast('Choose a model first.', 'error');
   try {
-    await reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: state.approval }));
+    await reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: approvalNow(conversationId) }));
   } catch {
     // Already shown.
   }
@@ -69,7 +69,7 @@ export async function send(text: string, conversationId: string | null, images: 
         // The agent's own model, in a new chat with it and in its chats (U2-03).
         model: answeringModel({ conversationId, agentId }, model, state.conversations, state.agents) ?? model,
         speed: agent?.think ? 'think' : state.speed,
-        approval: state.approval,
+        approval: approvalNow(conversationId),
         projectId,
         workdir,
         agentId,
@@ -177,7 +177,7 @@ async function sendComparison(text: string, images: { mediaType: string; data: s
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const columns = compareModels.map((model) => ({ id: newId(), model }));
   navigate({ kind: 'compare', prompt: text, columns });
-  const results = await Promise.allSettled(columns.map((c) => api.send({ conversationId: c.id, text, model: c.model, speed: state.speed, approval: state.approval, projectId, temporary: true, images })));
+  const results = await Promise.allSettled(columns.map((c) => api.send({ conversationId: c.id, text, model: c.model, speed: state.speed, approval: approvalNow(null), projectId, temporary: true, images })));
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) toast(String(failed.reason), 'error');
   return results.some((r) => r.status === 'fulfilled');

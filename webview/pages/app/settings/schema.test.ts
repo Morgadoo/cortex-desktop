@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault } from '../core/state';
+import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault, chatApproval } from '../core/state';
 import { storedMaterial } from '../theme/appearance';
 import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
@@ -119,6 +119,7 @@ test('defaults kept in the window match the preferences with nothing stored', ()
   assert.equal(declared('suggest-follow-ups'), followUpsOn());
   assert.equal(declared('autocomplete-as-you-type'), autocompleteOn());
   assert.equal(declared('new-chats-are-temporary'), temporaryByDefault());
+  assert.equal(declared('chat-approval'), chatApproval.get());
   assert.equal(declared('vim-keys'), vimEnabled());
   assert.equal(declared('esc-stops-reply'), escStopsReply.get());
   assert.equal(declared('theme'), themePref.get());

@@ -3,7 +3,7 @@ import { api } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
-import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault } from '../core/state';
+import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault, chatApproval } from '../core/state';
 import { showAdvanced } from '../core/prefs';
 import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
@@ -117,6 +117,25 @@ function autocompleteRow(): HTMLElement {
   );
 }
 
+/**
+ * How a chat outside Code decides about changes (R0.8): ask before acting, the default, or act
+ * on its own, where what is hard to undo still asks. Code keeps its own mode pill.
+ */
+function chatApprovalRow(): HTMLElement {
+  const select = h(
+    'select',
+    { class: 'input select-sm', 'aria-label': 'Changes in chats' },
+    h('option', { value: 'ask', selected: chatApproval.get() === 'ask' }, 'Ask before acting'),
+    h('option', { value: 'auto', selected: chatApproval.get() === 'auto' }, 'Act on its own')
+  );
+  select.addEventListener('change', () => chatApproval.set(select.value === 'auto' ? 'auto' : 'ask'));
+  return row(
+    'Changes in chats',
+    'Before the assistant changes something through a connection (sends, writes, deletes), it asks you. Act on its own: it asks only for what is hard to undo, such as sending or paying. Reading never asks. Code has its own modes.',
+    select
+  );
+}
+
 function temporaryRow(): HTMLElement {
   return row(
     'New chats are temporary',
@@ -149,6 +168,7 @@ export const generalCards = {
   'autocomplete-as-you-type': autocompleteRow,
   'defaults-for-every-chat': chatDefaultsCard,
   'new-chats-are-temporary': temporaryRow,
+  'chat-approval': chatApprovalRow,
   'open-links-in-app': openLinksRow,
   'quick-ask-shortcut': quickAskRows,
   'keyboard-shortcuts': shortcutsCard,
