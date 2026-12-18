@@ -207,7 +207,10 @@ export class ActivityPage {
   private tick: number | null = null;
 
   constructor() {
-    this.el.append(h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Activity'), h('p', { class: 'muted' }, 'What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.'))), this.body);
+    this.el.append(
+      h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Activity'), h('p', { class: 'muted' }, 'What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.'))),
+      this.body
+    );
     void loadScheduled();
     this.update();
   }

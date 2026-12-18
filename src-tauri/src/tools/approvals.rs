@@ -10,7 +10,6 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 
-
 /// Approval requests waiting for the user's answer, by request id. Held in Tauri's managed state;
 /// switching accounts denies everything pending.
 #[derive(Default)]
@@ -169,8 +168,8 @@ impl ApprovalGate for InteractiveApprovalGate {
         let asked = std::time::Instant::now();
         // The asking chat's code task needs the user while the card is open ("Precisa de ti"),
         // as for the cards its turn's host shows; the guard ends the wait however this ends.
-        let _waiting = conversation
-            .map(|id| crate::chat::task_slots::UserWait::begin(&self.app_handle, id));
+        let _waiting =
+            conversation.map(|id| crate::chat::task_slots::UserWait::begin(&self.app_handle, id));
         // As long as the chat's own cards wait: the user may be working in another task.
         let wait = crate::chat::approval::APPROVAL_WAIT;
         let (decision, timed_out) = match tokio::time::timeout(wait, rx).await {

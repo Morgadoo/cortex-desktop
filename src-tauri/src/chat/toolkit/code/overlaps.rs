@@ -52,7 +52,7 @@ pub(crate) fn overlaps(config_dir: &Path, task: &CodeTask) -> Vec<TaskOverlap> {
         .filter_map(|other| {
             let theirs = changed_files(Path::new(&other.worktree), &other.base_commit)?;
             let files: Vec<String> = mine.intersection(&theirs).cloned().collect();
-            (!files.is_empty()).then(|| TaskOverlap {
+            (!files.is_empty()).then_some(TaskOverlap {
                 task_id: other.id,
                 title: other.title,
                 files,

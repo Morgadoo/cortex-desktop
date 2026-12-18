@@ -84,10 +84,14 @@ function unknownKind(activity: never): WorkState {
  */
 export function queueLine(position: number | null, limit: number): string {
   if (position === null) return 'Not started yet: write what it should do to start it.';
-  return plural(limit, {
-    one: 'Number {1} in the queue: it starts when one finishes (at most {0} at a time; change it in Settings).',
-    other: 'Number {1} in the queue: it starts when one finishes (at most {0} at a time; change it in Settings).',
-  }, position);
+  return plural(
+    limit,
+    {
+      one: 'Number {1} in the queue: it starts when one finishes (at most {0} at a time; change it in Settings).',
+      other: 'Number {1} in the queue: it starts when one finishes (at most {0} at a time; change it in Settings).',
+    },
+    position
+  );
 }
 
 /** What the Agents and Activity badges count, for their tooltips. */

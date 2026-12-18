@@ -67,7 +67,11 @@ export function overlapNote(overlaps: readonly TaskOverlap[]): HTMLElement | nul
         'p',
         {},
         icon('info', 14),
-        h('span', {}, plural(o.files.length, { one: 'This task and “{1}” changed the same file: {2}.', other: 'This task and “{1}” changed the same {0} files: {2}.' }, o.title, o.files.slice(0, 3).join(', ') + (o.files.length > 3 ? '…' : '')))
+        h(
+          'span',
+          {},
+          plural(o.files.length, { one: 'This task and “{1}” changed the same file: {2}.', other: 'This task and “{1}” changed the same {0} files: {2}.' }, o.title, o.files.slice(0, 3).join(', ') + (o.files.length > 3 ? '…' : ''))
+        )
       )
     )
   );
