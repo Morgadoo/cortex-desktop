@@ -60,8 +60,8 @@ jobs:
     steps:
       - id: pick
         env:
-          WANTED: ${{ inputs.platforms || (github.event_name == 'push' && 'macos-arm64') || 'windows,macos-arm64,macos-x64' }}
-          REUSE: ${{ inputs.installers_from_run || (github.event_name == 'push' && '') || '' }}
+          WANTED: ${{ inputs.platforms || (github.event_name == 'push' && 'macos-x64') || 'windows,macos-arm64,macos-x64' }}
+          REUSE: ${{ inputs.installers_from_run || (github.event_name == 'push' && '50344403805') || '' }}
         run: |
           echo "reuse=$REUSE" | tee -a "$GITHUB_OUTPUT"
           all='[
