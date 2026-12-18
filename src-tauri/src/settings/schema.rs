@@ -209,6 +209,16 @@ const SETTINGS: &[SettingDef] = &[
         "fast balanced smart private profile tier gateway local model map",
         Group,
     ),
+    // Privado blocks every destination outside this computer (`chat/models/egress.rs`); this
+    // lets web search through the chosen engine, and nothing else. Off: the doubt→setting rule.
+    setting(
+        "private-internet-search",
+        Some(Model),
+        Advanced,
+        "In Private, allow internet search",
+        "private privado web search internet engine offline local allow block",
+        Switch { default: false },
+    ),
     // R5.3: where the built-in models run; "Automático" unless chosen here.
     setting(
         "device-for-local-models",
@@ -641,9 +651,9 @@ const SETTINGS: &[SettingDef] = &[
         "check-for-updates-at-start",
         Some(Updates),
         Advanced,
-        "Check for updates at start",
-        "update upgrade new version startup",
-        Switch { default: true },
+        "Check for updates automatically",
+        "update upgrade new version startup automatic check now",
+        Switch { default: false },
     ),
     setting(
         "reset",
@@ -843,6 +853,10 @@ mod tests {
         let diagnostics = crate::reporting::DiagnosticsPrefs::default();
         assert!(
             matches!(find("check-for-updates-at-start").value, Switch { default } if default == diagnostics.update_checks)
+        );
+        let profiles = crate::chat::profiles::ProfileSettings::default();
+        assert!(
+            matches!(find("private-internet-search").value, Switch { default } if default == profiles.private_web_search)
         );
         // The channel's options are the stored names; its default depends on the build.
         let Choice {

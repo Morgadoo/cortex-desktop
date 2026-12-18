@@ -1382,6 +1382,11 @@ export type ProfileSettings = {
  */
 private: boolean, 
 /**
+ * "In Private, allow internet search" (advanced, off): with Privado on, `web_search` may still
+ * reach the chosen engine. Nothing else leaves (`egress.rs`).
+ */
+privateWebSearch: boolean, 
+/**
  * The cloud provider the profiles use; when unset, the default model's, else the first
  * one set up.
  */

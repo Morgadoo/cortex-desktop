@@ -6,6 +6,7 @@
 //   webview/styles/app/        →  dist/styles/app.css   the app's stylesheet, by interface folder, joined in order.txt's order
 //   webview/pages/             →  dist/scripts/    one bundle per entry below
 //   node_modules (mermaid, marp) → dist/vendor/    one self-contained classic script each, for the diagram frame
+//   node_modules (chart.js, d3)  → dist/vendor/    the libraries mini apps may use, offline
 //   pages/app/canvas/editor/     → dist/vendor/editor.js   Tiptap and the document editor, for the editor frame
 //   node_modules (noVNC)         → dist/vendor/novnc.js    one ES module, for the agent's live screen
 //
@@ -51,6 +52,11 @@ const vendorEntries = {
   // `browser` applies Marp's WebKit polyfill (foreignObject slides do not scale there without it).
   'marp.js': ['cortexMarp', "export { Marp } from '@marp-team/marp-core'; export { browser } from '@marp-team/marp-core/browser'"],
   'editor.js': ['cortexEditor', "export { start } from './webview/pages/app/canvas/editor/frame.ts'"],
+  // The libraries a mini app may load (`<script src="/_vendor/chart.js">`), so apps work offline and
+  // never reach a CDN (network-egress-inventory). The third item sets the global each library's own
+  // browser build sets, so code written for that build runs unchanged.
+  'chart.js': ['cortexChart', "export { default as Chart } from 'chart.js/auto'", 'var Chart=cortexChart.Chart;'],
+  'd3.js': ['cortexD3', "export * from 'd3'", 'var d3=cortexD3;'],
 }
 
 function fail(message) {
@@ -127,7 +133,7 @@ try {
 // the frame can load only the exact names the app serves.
 try {
   await Promise.all(
-    Object.entries(vendorEntries).map(([outName, [globalName, contents]]) =>
+    Object.entries(vendorEntries).map(([outName, [globalName, contents, footer]]) =>
       build({
         stdin: { contents, resolveDir: repoRoot, loader: 'js' },
         outfile: join(vendorDir, outName),
@@ -140,6 +146,7 @@ try {
         minify: true,
         legalComments: 'eof',
         logLevel: 'warning',
+        ...(footer ? { footer: { js: footer } } : {}),
       })
     )
   )

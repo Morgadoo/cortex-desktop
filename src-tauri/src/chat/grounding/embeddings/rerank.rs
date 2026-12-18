@@ -95,6 +95,7 @@ pub(in crate::chat::grounding) async fn order(
     // The built-in reranker reads every candidate on the processor: a busy computer needs
     // longer than a reranking service does.
     let wait = if reranker.built_in { 90 } else { 30 };
+    crate::chat::egress::check(crate::chat::egress::Purpose::Embeddings, &reranker.url)?;
     let client = crate::support::http::client(std::time::Duration::from_secs(wait))
         .map_err(ChatError::Invalid)?;
     let url = format!("{}/rerank", reranker.url.trim_end_matches('/'));

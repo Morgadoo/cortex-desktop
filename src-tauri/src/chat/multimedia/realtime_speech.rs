@@ -141,6 +141,7 @@ fn error_message(event: &Value) -> String {
 }
 
 async fn session(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
+    crate::chat::egress::check(crate::chat::egress::Purpose::Speech, reading.base_url)?;
     let mut request = socket_url(reading.base_url, reading.model)
         .into_client_request()
         .map_err(|e| failed(&format!("bad address ({e})")))?;

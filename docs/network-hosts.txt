@@ -1,0 +1,30 @@
+# Hosts the code names that docs/network.md lists under a generic row rather than by name.
+# One per line: the host (`*` stands for any part of a name), then the start of the first column
+# of its row in docs/network.md. scripts/check-network.py reads this file and checks both.
+# Hosts named in a row's first column in backticks need no line here.
+
+api.openai.com            Speech services
+api.elevenlabs.io         Speech services
+api.groq.com              Speech services
+api.x.ai                  Image and video services
+api.mistral.ai            Embedding and reranking services
+api.jina.ai               Embedding and reranking services
+api.cohere.com            Embedding and reranking services
+duckduckgo.com            Agent machines
+
+platform.openai.com       A provider's key page
+console.anthropic.com     A provider's key page
+aistudio.google.com       A provider's key page
+console.mistral.ai        A provider's key page
+console.x.ai              A provider's key page
+platform.deepseek.com     A provider's key page
+openrouter.ai             A provider's key page
+console.groq.com          A provider's key page
+api.together.ai           A provider's key page
+www.perplexity.ai         A provider's key page
+dashboard.cohere.com      A provider's key page
+platform.moonshot.ai      A provider's key page
+z.ai                      A provider's key page
+
+hooks.slack.com           Example addresses
+www.rust-lang.org         Example addresses

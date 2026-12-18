@@ -216,6 +216,11 @@ async fn download_with(
     let result = async {
         let dir = model_dir(root, id)?;
         std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
+        // Allowed in Privado (it sends nothing of the person's); asked so the rule stays in one place.
+        crate::chat::egress::check(
+            crate::chat::egress::Purpose::ModelDownload,
+            "https://huggingface.co",
+        )?;
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(20))
             .user_agent(crate::support::http::USER_AGENT)

@@ -427,3 +427,20 @@ async fn the_pool_serves_what_the_relay_hands_it() {
     );
     net.close("a1");
 }
+
+/// Privado: the real world refuses to resolve a name outside this computer, so a machine reaches
+/// nothing there either; this computer stays reachable.
+#[tokio::test]
+async fn privado_keeps_an_agent_machine_on_this_computer() {
+    let dir = crate::chat::egress::private_folder(false);
+    let world = Real {
+        config_dir: dir.path().to_path_buf(),
+    };
+    let e = world.resolve("example.org", 443).await.unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+    assert!(
+        e.to_string().starts_with("[privado-blocked:connector]"),
+        "{e}"
+    );
+    assert!(world.resolve("localhost", 80).await.is_ok());
+}

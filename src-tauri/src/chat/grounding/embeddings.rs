@@ -176,6 +176,7 @@ pub(in crate::chat) async fn embed_via(
     } else if settings.base_url == BUILTIN {
         candle_embed(&settings.model, texts).await?
     } else {
+        crate::chat::egress::check(crate::chat::egress::Purpose::Embeddings, &settings.base_url)?;
         openai_embed(&settings.base_url, key().await?, &settings.model, texts).await?
     };
     if vectors.len() != n {

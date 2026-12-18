@@ -387,6 +387,9 @@ async fn ollama_models(base_url: &str) -> Vec<String> {
         name: String,
     }
     let root = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    if crate::chat::egress::check(crate::chat::egress::Purpose::Model, root).is_err() {
+        return Vec::new();
+    }
     let client = crate::support::http::client(Duration::from_secs(2));
     let Ok(client) = client else {
         return Vec::new();
@@ -413,6 +416,9 @@ async fn openai_compatible_models(base_url: &str) -> Vec<String> {
         id: String,
     }
     let root = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    if crate::chat::egress::check(crate::chat::egress::Purpose::Model, root).is_err() {
+        return Vec::new();
+    }
     let Ok(client) = crate::support::http::client(Duration::from_secs(2)) else {
         return Vec::new();
     };

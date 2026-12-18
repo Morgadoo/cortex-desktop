@@ -160,6 +160,13 @@ pub(crate) struct Real {
 #[async_trait::async_trait]
 impl World for Real {
     async fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<IpAddr>> {
+        // Privado: an agent machine reaches nothing outside this computer either.
+        crate::chat::egress::check_in(
+            &self.config_dir,
+            crate::chat::egress::Purpose::Connector,
+            host,
+        )
+        .map_err(|b| std::io::Error::new(std::io::ErrorKind::PermissionDenied, b.message()))?;
         Ok(tokio::net::lookup_host((host, port))
             .await?
             .map(|a| a.ip())

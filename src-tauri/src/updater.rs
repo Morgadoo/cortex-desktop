@@ -238,10 +238,12 @@ pub fn startup(app: &AppHandle) {
     if in_flatpak() {
         return;
     }
-    // The user can turn the check at start off (Settings → General → Privacy).
-    if crate::settings::get_config_dir(app)
-        .is_ok_and(|dir| !crate::reporting::load_prefs(&dir).update_checks)
-    {
+    // Only when the person turned it on (the welcome or Settings → Updates), and never in Privado,
+    // which promises that nothing leaves the computer. Checking from the menu always works.
+    let Ok(dir) = crate::settings::get_config_dir(app) else {
+        return;
+    };
+    if !crate::reporting::load_prefs(&dir).update_checks || !automatic_check(&dir) {
         return;
     }
     // Acquire the update guard before spawning to prevent concurrent manual checks.
@@ -252,6 +254,18 @@ pub fn startup(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         run_check(&app, true).await;
     });
+}
+
+/// Whether the app looks for an update by itself at start: the person turned it on, and Privado is
+/// off.
+/// Whether the egress gate lets the automatic check reach GitHub: not in Privado.
+fn automatic_check(config_dir: &std::path::Path) -> bool {
+    crate::chat::egress::check_in(
+        config_dir,
+        crate::chat::egress::Purpose::AutomaticUpdate,
+        "https://github.com",
+    )
+    .is_ok()
 }
 
 async fn run_check(app: &AppHandle, startup: bool) {
@@ -354,6 +368,20 @@ mod tests {
             UpdateChannel::Stable
         };
         assert_eq!(UpdateChannel::default(), expected);
+    }
+
+    #[test]
+    fn the_automatic_check_never_runs_in_privado() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(automatic_check(dir.path()));
+        let mut file = crate::chat::providers::load(dir.path());
+        file.profiles.private = true;
+        crate::chat::providers::save(dir.path(), &file).unwrap();
+        assert!(!automatic_check(dir.path()));
+        // Allowing web search in Privado does not allow this.
+        file.profiles.private_web_search = true;
+        crate::chat::providers::save(dir.path(), &file).unwrap();
+        assert!(!automatic_check(dir.path()));
     }
 
     #[test]

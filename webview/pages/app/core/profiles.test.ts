@@ -17,7 +17,7 @@ test('profile references round-trip and other models are not profiles', () => {
 
 test('the choice shown follows the Privado switch', () => {
   const view: ProfilesView = {
-    settings: { private: false, provider: null, cloud: {}, local: { fast: null, balanced: null, smart: null } },
+    settings: { private: false, privateWebSearch: false, provider: null, cloud: {}, local: { fast: null, balanced: null, smart: null } },
     provider: 'openai',
     providers: ['openai'],
     cloud: [{ profile: 'fast', reference: 'openai/claude-haiku-5-5', name: 'claude-haiku-5-5' }],

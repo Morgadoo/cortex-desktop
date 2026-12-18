@@ -255,6 +255,7 @@ pub fn tools(config_dir: &Path) -> Vec<ChatTool> {
 }
 
 async fn fetch_spec(spec_url: &str) -> Result<Value, ChatError> {
+    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, spec_url)?;
     let client = crate::support::http::client(std::time::Duration::from_secs(30))
         .map_err(ChatError::Invalid)?;
     let response = client
@@ -448,6 +449,7 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
         .find(|o| o.id == tool.tool_name)
         .ok_or_else(|| ChatError::Invalid("That operation is no longer in the spec.".into()))?;
     let (method, url, body) = request_for(&server.base_url, &op, input)?;
+    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, &url)?;
     let client = crate::support::http::client(std::time::Duration::from_secs(60))
         .map_err(ChatError::Invalid)?;
     let mut request = client.request(

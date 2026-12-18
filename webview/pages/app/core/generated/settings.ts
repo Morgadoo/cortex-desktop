@@ -24,6 +24,7 @@ export type SettingId =
   | "speech-to-text"
   | "text-to-speech"
   | "model-profiles"
+  | "private-internet-search"
   | "device-for-local-models"
   | "local-model-per-profile"
   | "decisor-model"
@@ -368,6 +369,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "fast balanced smart private profile tier gateway local model map",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "private-internet-search",
+      section: "model",
+      level: "advanced",
+      label: "In Private, allow internet search",
+      keywords: "private privado web search internet engine offline local allow block",
+      value: {
+        type: "switch",
+        default: false
       }
     },
     {
@@ -894,11 +906,11 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       id: "check-for-updates-at-start",
       section: "updates",
       level: "advanced",
-      label: "Check for updates at start",
-      keywords: "update upgrade new version startup",
+      label: "Check for updates automatically",
+      keywords: "update upgrade new version startup automatic check now",
       value: {
         type: "switch",
-        default: true
+        default: false
       }
     },
     {

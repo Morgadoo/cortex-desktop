@@ -130,7 +130,8 @@ async fn fetch(host: &str) -> Option<String> {
     fetch_image(&client, target.as_str()).await
 }
 
-/// The site's icon as a `data:` URL, from the cache or the site; `None` when it has none.
+/// The site's icon as a `data:` URL, from the cache or the site; `None` when it has none, or
+/// when it is not cached and Privado is on.
 pub async fn get(config_dir: &Path, host: &str) -> Option<String> {
     let host = host.trim().trim_start_matches("www.").to_ascii_lowercase();
     if !valid_host(&host) {
@@ -151,6 +152,12 @@ pub async fn get(config_dir: &Path, host: &str) -> Option<String> {
             return None;
         }
     }
+    // Privado: no request to the site, and no miss cached; the window keeps the neutral letter.
+    if crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::SiteIcon, &host)
+        .is_err()
+    {
+        return None;
+    }
     // The bare domain first; many sites answer only on www.
     let icon = match fetch(&host).await {
         Some(icon) => Some(icon),
@@ -166,6 +173,14 @@ pub async fn get(config_dir: &Path, host: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Privado: no icon is fetched and no miss is remembered; the window keeps the letter.
+    #[tokio::test]
+    async fn privado_fetches_no_site_icon() {
+        let dir = crate::chat::egress::private_folder(true);
+        assert_eq!(get(dir.path(), "example.org").await, None);
+        assert!(!cache_path(dir.path(), "example.org").exists());
+    }
 
     #[test]
     fn hosts_links_and_types() {

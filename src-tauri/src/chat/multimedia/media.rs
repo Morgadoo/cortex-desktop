@@ -4,6 +4,7 @@
 //! Each uses a provider the user already set up, with its key and base URL. The model is the
 //! one chosen in settings, or a sensible default for the first provider that offers one.
 
+use crate::chat::egress::Purpose;
 use crate::chat::error::ChatError;
 use std::path::Path;
 
@@ -317,14 +318,23 @@ fn client(
     Ok(config.client())
 }
 
+/// A client for `reference`'s provider, after the egress gate allowed `purpose` there: with
+/// Privado on, only a provider whose address is this computer.
 pub(crate) async fn connect(
     config_dir: &Path,
     reference: &str,
+    purpose: crate::chat::egress::Purpose,
 ) -> Result<(OpenAI, String), ChatError> {
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
     let (settings, key) = provider(config_dir, vendor).await?;
+    // No address of its own is the vendor's cloud.
+    crate::chat::egress::check_in(
+        config_dir,
+        purpose,
+        settings.base_url.as_deref().unwrap_or_default(),
+    )?;
     Ok((client(vendor, &settings, key)?, model.to_string()))
 }
 
@@ -368,6 +378,7 @@ async fn speak_realtime(
         .filter(|u| !u.trim().is_empty())
         .map(|u| providers::normalize_base_url("openai", u))
         .unwrap_or_else(|| crate::chat::realtime_speech::OPENAI_BASE.to_string());
+    crate::chat::egress::check_in(config_dir, Purpose::Speech, &base_url)?;
     crate::chat::realtime_speech::speak(
         &crate::chat::realtime_speech::Reading {
             base_url: &base_url,
@@ -577,7 +588,7 @@ pub(in crate::chat::multimedia) async fn speak(
         let audio = speak_realtime(config_dir, model, &text, voice, speed, instructions).await?;
         return Ok((audio, "audio/wav".into()));
     }
-    let (client, model) = connect(config_dir, &reference).await?;
+    let (client, model) = connect(config_dir, &reference, Purpose::Speech).await?;
     let known = crate::chat::audio::known_voices(vendor);
     let voice = if known.iter().any(|(id, _)| id == voice) {
         voice
@@ -611,7 +622,7 @@ pub(in crate::chat::multimedia) async fn transcribe(
 ) -> Result<String, ChatError> {
     let reference = speech_model(&providers::load(config_dir))
         .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Providers.".into()))?;
-    let (client, model) = connect(config_dir, &reference).await?;
+    let (client, model) = connect(config_dir, &reference, Purpose::Speech).await?;
     let request = TranscriptionRequestBuilder::new(audio)
         .filename(Some(file_name.to_string()))
         .build();
@@ -975,6 +986,7 @@ pub(in crate::chat::multimedia) async fn make_images(
                 "Set the local image server's address in Settings → Providers.".into(),
             )
         })?;
+        crate::chat::egress::check_in(config_dir, Purpose::Media, &server)?;
         let init = image.as_ref().and_then(image_b64);
         let (w, h) = (width * 2 / 3, height * 2 / 3);
         let mut files = Vec::new();
@@ -1016,7 +1028,7 @@ pub(in crate::chat::multimedia) async fn make_images(
         }
         return Ok((files, errors));
     }
-    let (client, model) = connect(config_dir, &reference).await?;
+    let (client, model) = connect(config_dir, &reference, Purpose::Media).await?;
     let calls = (0..count).map(|i| {
         let mut builder = ImageGenerationRequestBuilder::new(prompt.clone())
             .width(width)

@@ -126,7 +126,17 @@ pub(super) fn call_at(
             )));
         }
         // Each capability granted for a time lapses on its own; the tool can still compute.
-        let granted = active_grants(&tool, Utc::now());
+        let mut granted = active_grants(&tool, Utc::now());
+        // Privado: the tool still runs, but reaches only this computer; a host it may not
+        // reach now is refused by the sandbox like any host it was never granted.
+        granted.http_hosts.retain(|host| {
+            crate::chat::egress::check_in(
+                &config_dir,
+                crate::chat::egress::Purpose::Connector,
+                host,
+            )
+            .is_ok()
+        });
         let caller: sandbox::ToolCaller = {
             let (config_dir, workspace) = (config_dir.clone(), workspace.clone());
             std::sync::Arc::new(move |callee: String, input: String| {

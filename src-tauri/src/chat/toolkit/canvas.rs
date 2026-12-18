@@ -77,18 +77,18 @@ fn document_kind() -> String {
     "document".into()
 }
 
-/// What may run inside an app: inline code, and libraries from the common CDNs only. The app has
-/// no access to the chat's IPC; the iframe sandbox gives it a unique origin.
+/// What may run inside an app: inline code, its own files, and the libraries built into Cortex
+/// (`/_vendor/chart.js`, `/_vendor/d3.js`). The app has no access to the chat's IPC; the iframe
+/// sandbox gives it a unique origin.
 ///
-/// It has no outbound network either: `connect-src 'none'` closes `fetch`, XHR, WebSocket,
-/// `EventSource` and `sendBeacon`, and images and media come only from the app's own files,
-/// `data:` and `blob:`, so an image URL cannot carry data out. The script, style and font hosts
-/// stay because the model is told to use them; they serve published packages, so a request to
-/// them is not a channel anyone can read. Network access for apps waits for the app bridge.
+/// It has no network at all: no remote host appears in any directive, so a script, style or font
+/// from a CDN is refused as well as `fetch`, XHR, WebSocket, `EventSource` and `sendBeacon`
+/// (`connect-src 'none'`), and images and media come only from the app's own files, `data:` and
+/// `blob:`. Nothing leaves without the person having configured it, and apps work offline.
 pub const APP_CSP: &str = "default-src 'none'; \
-    script-src cortexapp: http://cortexapp.localhost 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; \
-    style-src cortexapp: http://cortexapp.localhost 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; \
-    font-src cortexapp: http://cortexapp.localhost https://fonts.gstatic.com data:; \
+    script-src cortexapp: http://cortexapp.localhost 'unsafe-inline' 'unsafe-eval'; \
+    style-src cortexapp: http://cortexapp.localhost 'unsafe-inline'; \
+    font-src cortexapp: http://cortexapp.localhost data:; \
     img-src cortexapp: http://cortexapp.localhost data: blob:; \
     media-src cortexapp: http://cortexapp.localhost data: blob:; \
     connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src blob:";
@@ -352,6 +352,10 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
                         files.iter().find(|f| f.path == file)
                     };
                     match found {
+                        Some(f) if mime(&f.path).starts_with("text/html") => (
+                            frames::offline_libraries(&f.content).into_bytes(),
+                            mime(&f.path),
+                        ),
                         Some(f) => (f.content.clone().into_bytes(), mime(&f.path)),
                         None => {
                             return builder
@@ -363,7 +367,7 @@ pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<
                     }
                 }
                 None if file.is_empty() || file == "index.html" => (
-                    app_html(canvas.content()).into_bytes(),
+                    frames::offline_libraries(&app_html(canvas.content())).into_bytes(),
                     "text/html; charset=utf-8",
                 ),
                 None => {

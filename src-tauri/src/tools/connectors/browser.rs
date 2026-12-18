@@ -72,6 +72,8 @@ impl BrowserConnector {
         body: Option<Value>,
     ) -> Result<Fetched, ToolError> {
         Self::validate_url(url)?;
+        crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)
+            .map_err(|b| ToolError::AccessDenied(b.message()))?;
 
         let mut request = self.http.request(method, url).headers(headers);
         if let Some(body) = body {

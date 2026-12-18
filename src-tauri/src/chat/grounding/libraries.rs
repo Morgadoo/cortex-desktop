@@ -410,6 +410,7 @@ pub(in crate::chat) async fn add_web_page(
             "Only http and https pages can be saved.".into(),
         ));
     }
+    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::WebPage, url)?;
     let client = crate::support::http::browser_client(std::time::Duration::from_secs(25))
         .map_err(ChatError::Invalid)?;
     let response = client

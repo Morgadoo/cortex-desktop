@@ -27,22 +27,15 @@ fn capture_failure(logger: &'static str, message: &'static str) {
 /// The app's update preferences (Settings → General → Updates and diagnostics), kept in
 /// `diagnostics.json` and read before the app starts. Files from earlier versions may also hold
 /// `errorReports`, from the error reporting the app no longer has; it is ignored.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DiagnosticsPrefs {
-    /// Look for a newer version when the app starts. Checking from the menu always works.
+    /// Look for a newer version when the app starts. Off until the person turns it on (the welcome
+    /// asks once; Settings → Updates): nothing leaves without the person having configured it.
+    /// Checking from the menu or Settings always works.
     pub update_checks: bool,
     /// Stable releases only, or previews too.
     pub update_channel: crate::updater::UpdateChannel,
-}
-
-impl Default for DiagnosticsPrefs {
-    fn default() -> Self {
-        Self {
-            update_checks: true,
-            update_channel: Default::default(),
-        }
-    }
 }
 
 /// The app's config folder, found before Tauri runs (as Tauri finds it for this identifier).
@@ -80,5 +73,12 @@ mod tests {
             serde_json::from_str(r#"{"errorReports":true,"updateChecks":false}"#).unwrap();
         assert!(!prefs.update_checks);
         assert_eq!(prefs.update_channel, Default::default());
+    }
+
+    #[test]
+    fn updates_are_not_checked_until_the_person_chooses() {
+        assert!(!DiagnosticsPrefs::default().update_checks);
+        let fresh: DiagnosticsPrefs = serde_json::from_str("{}").unwrap();
+        assert!(!fresh.update_checks);
     }
 }

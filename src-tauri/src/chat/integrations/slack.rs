@@ -84,6 +84,7 @@ pub(in crate::chat) async fn set_tokens(app_token: &str, bot_token: &str) -> Res
 }
 
 async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
+    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
     let r = crate::support::http::client(Duration::from_secs(30))?
         .post(format!("{}/{method}", api_base()))
         .bearer_auth(token)
@@ -223,6 +224,7 @@ async fn session(
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Slack gave no connection address.")?;
+    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Messaging, url)?;
     let (ws, _) = tokio_tungstenite::connect_async(url)
         .await
         .map_err(|e| format!("could not connect: {e}"))?;

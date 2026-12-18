@@ -312,6 +312,12 @@ impl McpConnector {
         if guard.is_some() {
             return Ok(());
         }
+        // A server on this computer is reachable in Privado; one elsewhere is not. A local
+        // (stdio) server is a program here, started by the person.
+        if let McpTransport::Http { url, .. } = &self.config.transport {
+            crate::chat::egress::check(crate::chat::egress::Purpose::Connector, url)
+                .map_err(|b| ToolError::AccessDenied(b.message()))?;
+        }
 
         let service = match &self.config.transport {
             McpTransport::Stdio {

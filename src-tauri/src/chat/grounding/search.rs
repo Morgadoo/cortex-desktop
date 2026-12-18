@@ -5,6 +5,7 @@
 //! instance (self-hosted, private), Brave Search or Tavily (API keys in the keychain). When the
 //! chosen engine fails, the keyless search answers instead.
 
+use crate::chat::egress::{self, Purpose};
 use crate::chat::error::ChatError;
 use std::path::Path;
 
@@ -105,6 +106,12 @@ pub(in crate::chat::grounding) fn parse_ddg(html: &str) -> Vec<Hit> {
         })
         .collect()
 }
+
+/// The engines' addresses, which the egress gate is asked about before each request.
+const BING: &str = "https://www.bing.com/search";
+const DUCKDUCKGO: &str = "https://html.duckduckgo.com/html/";
+const BRAVE: &str = "https://api.search.brave.com/res/v1/web/search";
+const TAVILY: &str = "https://api.tavily.com/search";
 
 fn client() -> Result<reqwest::Client, ChatError> {
     reqwest::Client::builder()
@@ -353,11 +360,11 @@ pub(in crate::chat) async fn search_sites(
     }
     let settings = load_settings(config_dir);
     let hits = if settings.engine == "tavily" {
-        match tavily(query, (max * 2).min(20), recency, sites).await {
+        match tavily(config_dir, query, (max * 2).min(20), recency, sites).await {
             Ok(hits) => hits,
             Err(e) => {
                 log::warn!("tavily search failed: {e}");
-                search(&with_sites(query, sites), 15, recency).await?
+                search(config_dir, &with_sites(query, sites), 15, recency).await?
             }
         }
     } else {
@@ -384,22 +391,23 @@ pub(in crate::chat::grounding) async fn search_with(
 ) -> Result<Vec<Hit>, ChatError> {
     let settings = load_settings(config_dir);
     if settings.engine == "auto" {
-        return search(query, max, recency).await;
+        return search(config_dir, query, max, recency).await;
     }
-    match engine_search(&settings, query, max, recency).await {
+    match engine_search(config_dir, &settings, query, max, recency).await {
         Ok(hits) if !hits.is_empty() => Ok(dedup(hits, max)),
-        Ok(_) => search(query, max, recency).await,
+        Ok(_) => search(config_dir, query, max, recency).await,
         Err(e) => {
             log::warn!(
                 "{} search failed, using the keyless search: {e}",
                 settings.engine
             );
-            search(query, max, recency).await
+            search(config_dir, query, max, recency).await
         }
     }
 }
 
 async fn engine_search(
+    config_dir: &std::path::Path,
     settings: &SearchSettings,
     query: &str,
     max: usize,
@@ -420,6 +428,8 @@ async fn engine_search(
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid("no SearXNG address".into()));
             }
+            // A SearXNG on this computer is reachable in Privado; one elsewhere is not.
+            egress::check_in(config_dir, Purpose::WebSearch, &settings.base_url)?;
             let mut params = vec![("q", query), ("format", "json")];
             if let Some(r) = recency {
                 params.push(("time_range", r.word()));
@@ -433,11 +443,12 @@ async fn engine_search(
             Ok(parse_searxng(&json(r).await?))
         }
         "brave" => {
+            egress::check_in(config_dir, Purpose::WebSearch, BRAVE)?;
             let key = key()
                 .await?
                 .ok_or_else(|| ChatError::Invalid("no Brave Search key".into()))?;
             let r = client
-                .get("https://api.search.brave.com/res/v1/web/search")
+                .get(BRAVE)
                 .query(&[("q", query), ("count", &max.min(20).to_string())])
                 .query(
                     &recency
@@ -451,18 +462,20 @@ async fn engine_search(
                 .map_err(ChatError::internal)?;
             Ok(parse_brave(&json(r).await?))
         }
-        "tavily" => tavily(query, max, recency, &[]).await,
+        "tavily" => tavily(config_dir, query, max, recency, &[]).await,
         other => Err(ChatError::Invalid(format!("unknown engine {other}"))),
     }
 }
 
 /// Tavily, which takes the sites as a list instead of `site:` operators.
 async fn tavily(
+    config_dir: &std::path::Path,
     query: &str,
     max: usize,
     recency: Option<Recency>,
     sites: &[String],
 ) -> Result<Vec<Hit>, ChatError> {
+    egress::check_in(config_dir, Purpose::WebSearch, TAVILY)?;
     let key = key()
         .await?
         .ok_or_else(|| ChatError::Invalid("no Tavily key".into()))?;
@@ -474,7 +487,7 @@ async fn tavily(
         body["include_domains"] = sites.into();
     }
     let r = client()?
-        .post("https://api.tavily.com/search")
+        .post(TAVILY)
         .bearer_auth(key)
         .json(&body)
         .send()
@@ -493,15 +506,17 @@ async fn tavily(
 
 /// Up to `max` results for `query`, from the first engine that answers with any.
 pub(in crate::chat::grounding) async fn search(
+    config_dir: &std::path::Path,
     query: &str,
     max: usize,
     recency: Option<Recency>,
 ) -> Result<Vec<Hit>, ChatError> {
+    egress::check_in(config_dir, Purpose::WebSearch, BING)?;
     let client = client()?;
     let mut errors = Vec::new();
 
     match client
-        .get("https://www.bing.com/search")
+        .get(BING)
         .query(&[("q", query), ("setlang", "en"), ("count", "15")])
         .query(
             &recency
@@ -523,7 +538,7 @@ pub(in crate::chat::grounding) async fn search(
     }
 
     match client
-        .post("https://html.duckduckgo.com/html/")
+        .post(DUCKDUCKGO)
         .form(&match recency {
             Some(r) => vec![("q", query), ("df", r.ddg())],
             None => vec![("q", query)],
@@ -558,6 +573,35 @@ fn dedup(hits: Vec<Hit>, max: usize) -> Vec<Hit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Privado: the keyless engines and a SearXNG elsewhere are refused before any request; a
+    /// SearXNG on this computer is asked (here nothing answers, so the error is the connection's).
+    #[tokio::test]
+    async fn privado_keeps_web_search_on_this_computer() {
+        let dir = egress::private_folder(false);
+        let blocked = |r: Result<Vec<Hit>, ChatError>| {
+            r.unwrap_err()
+                .to_string()
+                .starts_with("[privado-blocked:web-search]")
+        };
+        assert!(blocked(search(dir.path(), "q", 5, None).await));
+        assert!(blocked(search_with(dir.path(), "q", 5, None).await));
+        let engine = |base_url: &str| SearchSettings {
+            engine: "searxng".into(),
+            base_url: base_url.into(),
+            has_key: false,
+        };
+        let (remote, here) = (
+            engine("https://searx.example.org"),
+            engine("http://127.0.0.1:9"),
+        );
+        assert!(blocked(
+            engine_search(dir.path(), &remote, "q", 5, None).await
+        ));
+        assert!(!blocked(
+            engine_search(dir.path(), &here, "q", 5, None).await
+        ));
+    }
 
     #[test]
     fn bing_results_are_parsed_and_unwrapped() {
@@ -699,7 +743,9 @@ mod live {
     #[ignore]
     async fn live_search() {
         let query = std::env::var("Q").unwrap_or_else(|_| "rig rust llm library".into());
-        let hits = super::search(&query, 10, None).await.expect("search");
+        let hits = super::search(std::path::Path::new("/nonexistent"), &query, 10, None)
+            .await
+            .expect("search");
         assert!(!hits.is_empty());
         for h in &hits {
             println!(

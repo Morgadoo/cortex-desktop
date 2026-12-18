@@ -113,6 +113,8 @@ pub(crate) async fn obtain(models_root: &Path) -> Result<PathBuf, ChatError> {
     let dir = runtimes_dir(models_root);
     std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
     let archive = dir.join(&asset.name);
+    // Allowed in Privado (it sends nothing of the person's); asked so the rule stays in one place.
+    crate::chat::egress::check(crate::chat::egress::Purpose::ModelDownload, RELEASES)?;
     let client = crate::support::http::client(std::time::Duration::from_secs(600))
         .map_err(ChatError::Invalid)?;
     log::info!("downloading llama.cpp {tag} ({})", asset.name);

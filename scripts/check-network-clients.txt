@@ -1,0 +1,46 @@
+# Files that open network connections: an HTTP client (their own, or the shared one of
+# src-tauri/src/support/http.rs), a WebSocket, a socket, a name lookup or the updater.
+# scripts/check-network.py fails on a file that does and is not listed, and on a listed file that
+# no longer does. The destinations they reach are in docs/network.md.
+#
+# Each listed file asks the egress gate (src-tauri/src/chat/models/egress.rs) before it connects:
+# that is where Privado keeps everything on this computer. A file that does not says why after a
+# `|`: it reaches only this computer, or another file asks the gate for it.
+
+src-tauri/crates/cortex-sandbox/src/host.rs | a crate without the app's settings: script_tools/calling.rs drops hosts the gate refuses before a tool runs
+src-tauri/crates/cortex-sandbox/src/reach.rs | the same crate: it connects only to hosts calling.rs let through
+src-tauri/src/chat/automation/skills.rs
+src-tauri/src/chat/automation/tasks/feeds.rs
+src-tauri/src/chat/automation/tasks/webhooks.rs
+src-tauri/src/chat/commands/canvases_commands.rs
+src-tauri/src/chat/grounding/calendar.rs
+src-tauri/src/chat/grounding/embeddings/qdrant.rs | embeddings/reach.rs decides: with Privado on, a Qdrant elsewhere gets nothing
+src-tauri/src/chat/grounding/embeddings/rerank.rs
+src-tauri/src/chat/grounding/extraction.rs
+src-tauri/src/chat/grounding/favicon.rs
+src-tauri/src/chat/grounding/libraries.rs
+src-tauri/src/chat/grounding/preview.rs
+src-tauri/src/chat/grounding/reader.rs
+src-tauri/src/chat/grounding/search.rs
+src-tauri/src/chat/integrations/discord.rs
+src-tauri/src/chat/integrations/share.rs | connects nowhere: a UDP "connect" that sends nothing finds the LAN address, and the person's share serves pages
+src-tauri/src/chat/integrations/slack.rs
+src-tauri/src/chat/integrations/telegram.rs
+src-tauri/src/chat/models/decisor/local.rs
+src-tauri/src/chat/models/local_models/device/probe.rs
+src-tauri/src/chat/models/local_models/downloads.rs
+src-tauri/src/chat/models/local_models/runtime.rs
+src-tauri/src/chat/models/local_models/sidecar.rs | only this computer: the built-in server on 127.0.0.1
+src-tauri/src/chat/models/providers.rs
+src-tauri/src/chat/multimedia/audio.rs
+src-tauri/src/chat/multimedia/media.rs
+src-tauri/src/chat/multimedia/realtime_speech.rs
+src-tauri/src/chat/multimedia/videogen.rs
+src-tauri/src/chat/toolkit/machines/proxy.rs
+src-tauri/src/chat/toolkit/machines/stream.rs | only this computer: a loopback listener for the window's viewer
+src-tauri/src/chat/toolkit/openapi.rs
+src-tauri/src/support/http.rs | the shared client builder: each file that uses it asks the gate
+src-tauri/src/tools/connectors/browser.rs
+src-tauri/src/tools/connectors/email/transport.rs
+src-tauri/src/tools/connectors/mcp.rs
+src-tauri/src/updater.rs

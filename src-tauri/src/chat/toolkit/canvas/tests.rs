@@ -52,8 +52,20 @@ fn the_app_policy_has_no_outbound_network() {
             );
         }
     }
-    // Published libraries still load.
-    assert!(directive(APP_CSP, "script-src").contains("https://cdn.jsdelivr.net"));
+    // No remote host anywhere: scripts, styles and fonts come from the app or inline, never a
+    // CDN or Google Fonts, so an app makes no network call nobody configured.
+    for d in APP_CSP.split(';').map(str::trim) {
+        for source in d.split_whitespace().skip(1) {
+            assert!(
+                !source.contains("://") || source == "http://cortexapp.localhost",
+                "{d}"
+            );
+            assert!(!["https:", "http:", "*"].contains(&source), "{d}");
+        }
+    }
+    for name in ["script-src", "style-src", "font-src"] {
+        assert!(!directive(APP_CSP, name).contains("https"), "{name}");
+    }
     // The same policy is what an app is served with.
     let dir = tempfile::tempdir().unwrap();
     let app = write_kind(
@@ -89,8 +101,11 @@ fn the_diagram_page_has_its_own_closed_policy() {
 fn the_diagram_page_loads_libraries_from_the_app() {
     assert!(!DIAGRAM_HTML.contains("https://"));
     assert!(!DIAGRAM_HTML.contains("http://"));
-    // Every bundled library but the editor's is the diagram frame's.
-    for name in LIBRARIES.iter().filter(|name| **name != "editor.js") {
+    // Every bundled library but the editor's and the mini apps' is the diagram frame's.
+    for name in LIBRARIES
+        .iter()
+        .filter(|name| !matches!(**name, "editor.js" | "chart.js" | "d3.js"))
+    {
         assert!(DIAGRAM_HTML.contains(&format!("library('{name}'")));
         assert!(DIAGRAM_HTML.contains(&format!("'{LIB_PREFIX}' + file")));
     }
@@ -153,6 +168,9 @@ fn only_known_libraries_are_served() {
     );
     assert_eq!(ok.headers()["Cache-Control"], "no-store");
     assert_eq!(serve_library("marp.js", js).status(), 200);
+    // The libraries mini apps may load.
+    assert_eq!(serve_library("chart.js", js).status(), 200);
+    assert_eq!(serve_library("d3.js", js).status(), 200);
     for name in [
         "../x",
         "other.js",

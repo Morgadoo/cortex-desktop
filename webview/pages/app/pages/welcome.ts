@@ -8,7 +8,7 @@
  */
 import { api } from '../core/api';
 import type { ProviderView } from '../core/generated/ipc';
-import { invoke, reported } from '../core/call';
+import { call, invoke, reported } from '../core/call';
 import { setStoredLanguage, storedLanguage } from '../core/i18n';
 import { reloadModels } from '../core/models';
 import { programmer } from '../core/prefs';
@@ -296,12 +296,22 @@ export function openWelcome(from: Step = 'place') {
       },
       'I’m a programmer'
     );
+    // Asked once, off unless turned on: nothing leaves the computer without the person choosing.
+    let updates = false;
+    const updatesSwitch = switchInput(
+      updates,
+      (v) => {
+        updates = v;
+      },
+      'Check for updates automatically?'
+    );
     const start = button({
       variant: 'primary',
       icon: 'send',
       label: 'Start your first chat',
       onClick: () => {
         programmer.set(coder);
+        if (updates) void saveUpdateChecks();
         close();
         navigate({ kind: 'home' });
         setTimeout(() => composer.focus());
@@ -309,8 +319,18 @@ export function openWelcome(from: Step = 'place') {
     });
     frame(
       'Almost ready',
-      'One last thing, and you can start.',
-      h('label', { class: 'welcome-switch' }, h('span', {}, h('strong', {}, 'I’m a programmer'), h('small', { class: 'muted' }, 'Shows Code in the sidebar, for repositories and coding tasks.')), sw),
+      'Two last things, and you can start.',
+      h(
+        'div',
+        {},
+        h('label', { class: 'welcome-switch' }, h('span', {}, h('strong', {}, 'I’m a programmer'), h('small', { class: 'muted' }, 'Shows Code in the sidebar, for repositories and coding tasks.')), sw),
+        h(
+          'label',
+          { class: 'welcome-switch' },
+          h('span', {}, h('strong', {}, 'Check for updates automatically?'), h('small', { class: 'muted' }, 'Cortex would ask GitHub at each start whether a newer version exists. You can change this, or check now, in Settings → Updates.')),
+          updatesSwitch
+        )
+      ),
       start
     );
     start.focus();
@@ -325,6 +345,13 @@ export function openWelcome(from: Step = 'place') {
 
   document.body.append(backdrop);
   void render();
+}
+
+/** Turns automatic update checks on, keeping the channel the person has. */
+async function saveUpdateChecks() {
+  type Prefs = { updateChecks: boolean; updateChannel: 'stable' | 'preview' };
+  const prefs = await invoke<Prefs>('chat_diagnostics_prefs');
+  await call('chat_set_diagnostics_prefs', { prefs: { ...prefs, updateChecks: true } }).catch(() => undefined);
 }
 
 function rank(vendor: string): number {

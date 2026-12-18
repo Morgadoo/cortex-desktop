@@ -4,6 +4,7 @@
  * `data:` URL; until it arrives, the site's first letter stands in.
  */
 import { invoke } from '../core/call';
+import { blockedSentence, OPEN_PRIVATE_SETTING } from '../core/privado';
 import { h } from './h';
 import { icon } from './icons';
 import { markdownHooks } from './markdown';
@@ -20,6 +21,8 @@ export interface LinkPreview {
 
 const icons = new Map<string, Promise<string | null>>();
 const previews = new Map<string, Promise<LinkPreview | null>>();
+/** Why a preview was not fetched, when Privado kept it on this computer. */
+const held = new Map<string, string>();
 
 export function hostOf(url: string): string {
   try {
@@ -41,13 +44,18 @@ function iconFor(host: string): Promise<string | null> {
 export function previewFor(url: string): Promise<LinkPreview | null> {
   let pending = previews.get(url);
   if (!pending) {
-    pending = invoke<LinkPreview>('chat_link_preview', { url }).catch(() => null);
+    pending = invoke<LinkPreview>('chat_link_preview', { url }).catch((e) => {
+      const sentence = blockedSentence(e);
+      if (sentence) held.set(url, sentence);
+      return null;
+    });
     previews.set(url, pending);
   }
   return pending;
 }
 
-/** The site's icon: its first letter at once, replaced by the favicon when it arrives. */
+/** The site's icon: its first letter at once, replaced by the favicon when it arrives. In
+ * Privado no icon is fetched, so the letter stays: a neutral placeholder. */
 export function siteIcon(url: string, cls = 'site-icon'): HTMLElement {
   const host = hostOf(url);
   const el = h('span', { class: cls, title: host }, host.charAt(0).toUpperCase());
@@ -96,6 +104,16 @@ function showCard(anchor: HTMLAnchorElement) {
   const shown = card;
   void previewFor(url).then((p) => {
     if (card !== shown) return;
+    const sentence = held.get(url);
+    if (!p && sentence) {
+      const link = h('button', { class: 'link-btn', type: 'button' }, 'Private settings');
+      link.addEventListener('click', () => {
+        hideCard();
+        window.dispatchEvent(new Event(OPEN_PRIVATE_SETTING));
+      });
+      body.replaceChildren(h('strong', { class: 'cite-card-title' }, anchor.textContent || hostOf(url)), h('p', { class: 'cite-card-text muted' }, sentence, ' ', link));
+      return;
+    }
     body.replaceChildren(
       ...(p?.image ? [h('img', { class: 'cite-card-image', src: p.image, alt: '' })] : []),
       h('strong', { class: 'cite-card-title' }, p?.title || anchor.textContent || hostOf(url)),
