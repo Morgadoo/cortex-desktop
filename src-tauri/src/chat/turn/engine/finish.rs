@@ -174,6 +174,26 @@ pub(super) struct Retries {
 }
 
 impl Retries {
+    /// Whether the failure `error` may pass on another attempt. As the provider's error says;
+    /// and where nobody is there to press Continue, also every failure that is not a refusal
+    /// or a request the provider rejected (a 4xx): a gateway that answers "Model is not
+    /// available" inside a stream it opened with 200 ended a benchmark run after twelve
+    /// minutes of work, and the next call would have passed.
+    pub(super) fn worth_a_try(&self, error: &rig_core::ProviderError) -> bool {
+        use rig_core::ProviderError as E;
+        if error.is_retryable() {
+            return true;
+        }
+        self.after_a_part
+            && match error {
+                E::ProviderResponse(response) => {
+                    !response.refusal && response.status.is_none_or(|s| !s.is_client_error())
+                }
+                E::Provider(_) | E::Response(_) | E::Json(_) | E::Http(_) => true,
+                _ => false,
+            }
+    }
+
     /// Whether attempt number `attempt` (from 1) that failed may be followed by another:
     /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
     pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {

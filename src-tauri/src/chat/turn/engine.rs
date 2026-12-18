@@ -34,8 +34,8 @@ use crate::tools::registry::ApprovalDecision;
 /// Attempts per model call when the failure is transient.
 const MAX_ATTEMPTS: u32 = 3;
 /// The same in a run nobody watches (change `harness-uplift-1`): nobody is there to press
-/// Continue, so it waits out a provider's bad two minutes (2, 4, 8, 16, 32 and 60 seconds).
-const UNWATCHED_ATTEMPTS: u32 = 7;
+/// Continue, so it waits out a provider's bad minutes (2, 4, 8, 16, 32 seconds, then a minute each).
+const UNWATCHED_ATTEMPTS: u32 = 12;
 
 pub use crate::chat::connect::{ask_text, connect_model};
 pub(in crate::chat) use crate::chat::events::emit;

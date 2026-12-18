@@ -322,7 +322,7 @@ impl Steps for TurnSteps<'_> {
                 Ok(response) => {
                     break response;
                 }
-                Err(e) if retries.allow(e.is_retryable(), streamed_anything, attempt) => {
+                Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
                     let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
                     warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
                     tokio::select! {

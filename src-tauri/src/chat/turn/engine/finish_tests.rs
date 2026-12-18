@@ -231,3 +231,20 @@ async fn changes_no_test_has_seen_are_said_before_the_run_ends() {
     assert_eq!(model.requests().len(), 8);
     assert!(!history(&model, 6).contains("no test has run yet"));
 }
+
+/// A provider that fails inside the stream with an error it does not mark as passing
+/// ("Model is not available"): where nobody watches, the call is made again; in a chat the
+/// turn ends with the error, for the person to press Continue.
+#[tokio::test]
+async fn a_provider_failure_does_not_end_a_run_nobody_watches() {
+    let fails = || vec![MockStreamEvent::error("Model is not available.")];
+    let (host, model, asked) = unwatched(vec![fails(), says(CLAIM), says(SUMMARY)]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+    assert_eq!(texts(&host).last().unwrap(), SUMMARY);
+
+    let (host, model, mut asked) = unwatched(vec![fails(), says("never asked for")]);
+    asked.unwatched = None;
+    assert!(run(&host, &asked).await.is_err());
+    assert_eq!(model.requests().len(), 1);
+}
