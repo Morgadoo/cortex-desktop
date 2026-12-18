@@ -10,10 +10,12 @@
 - [x] 2.2 `e2e/harness-bench/meter.py`: tokens by trial, one effort, a budget, the key kept on the host, the gateway's differences smoothed
 - [x] 2.3 `e2e/harness-bench/cortex_harbor.py` (Harbor 0.29 installed agent; metered Oppi and Pi) and `run.sh`
 - [x] 2.4 Smoke: `fix-git` passes for Cortex and for Oppi in podman
+- [x] 2.5 The meter asks for a token of the run (`METER_TOKEN`), sends a streamed call's headers at once with a keep-alive every 10 s, and retries the gateway's 5xx on its side; `summarize.py` leaves endpoint failures out of the count; `analyze.py` measures failure signals per trial
 
 ## 3. Pilot and document
 
-- [x] 3.1 Pilot on GLM-5.3-Flash (high effort): 10 Terminal-Bench 2.1 tasks and 10 DeepSWE v1.1 tasks, one attempt, Cortex and Oppi, under a 15 USD cap
+- [x] 3.1 Pilot on GLM-5.3-Flash (high effort): 10 Terminal-Bench 2.1 tasks (3 attempts) and 10 DeepSWE v1.1 tasks (1–2 attempts), Cortex and Oppi, under a 15 USD cap
+- [x] 3.1a Cortex with Opus 5.5 on the DeepSWE tasks, under its own 25 USD cap (reached before any trial finished; the partial trajectories feed the comparison)
 - [x] 3.2 `docs/medir-o-agente.md`: method, one command, pilot table, failure causes, top 5 improvements, cost of a full run, caveats
 - [x] 3.3 Plan rows R13.1–R13.3
 

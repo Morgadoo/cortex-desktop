@@ -9,14 +9,15 @@ real gateway and:
   is measured the same way for every harness, whatever the harness itself reports;
 - sets the same reasoning effort on every call (--effort), as the leaderboard enforces it;
 - refuses every call once the run's spend, at the leaderboard's prices, reaches --budget;
-- keeps the gateway's key on this side: the containers get a placeholder key;
+- keeps the gateway's key on this side: the containers get a token of this run (METER_TOKEN),
+  and a request without it is refused, so the meter can listen on an address other machines see;
 - smooths three differences of the gateway from plain OpenAI that would break some harnesses and
   not others: replies whose `content` is a list with thinking parts become a text `content` plus
   `reasoning_content`, and `reasoning_content`/`reasoning` on earlier assistant messages, which
   the gateway refuses, are dropped before sending, as are request fields it refuses (`store`...).
 
 Standard library only. Usage:
-  UPSTREAM=$OPENAI_BASE_URL UPSTREAM_KEY=$OPENAI_API_KEY \
+  METER_TOKEN=$(openssl rand -hex 16) UPSTREAM=$OPENAI_BASE_URL UPSTREAM_KEY=$OPENAI_API_KEY \
     meter.py --port 18787 --log runs/meter.jsonl --effort high --budget 15 \
     --prices 0.15,0.03,0.50
 """
@@ -47,7 +48,17 @@ def priced(usage):
     return ((prompt - cached) * p_in + cached * p_cached + out * p_out) / 1e6, prompt, cached, out
 
 
-def record(tag, model, usage, seconds, status, error=None):
+def shape(body):
+    """What a request looks like, without its content: messages, tools, the system prompt's size."""
+    if not isinstance(body, dict):
+        return {}
+    msgs = body.get("messages") or body.get("input") or []
+    system = next((m.get("content") for m in msgs if isinstance(m, dict) and m.get("role") == "system"), "")
+    return {"msgs": len(msgs) if isinstance(msgs, list) else 1, "tools": len(body.get("tools") or []),
+            "system_chars": len(system) if isinstance(system, str) else 0}
+
+
+def record(tag, model, usage, seconds, status, error=None, form=None):
     cost, prompt, cached, out = priced(usage or {})
     with LOCK:
         SPENT[0] += cost
@@ -58,6 +69,7 @@ def record(tag, model, usage, seconds, status, error=None):
                 "input": prompt, "cached": cached, "output": out,
                 "cost": round(cost, 8), "spent": round(total, 6), "s": round(seconds, 2),
                 **({"error": error[:2000]} if error else {}),
+                **(form or {}),
             }) + "\n")
 
 
@@ -131,12 +143,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def allowed(self):
+        token = os.environ.get("METER_TOKEN")
+        if not token or self.headers.get("authorization", "") == f"Bearer {token}":
+            return True
+        self.reply(401, {"error": {"message": "not this run's token", "type": "auth"}})
+        return False
+
     def do_GET(self):
-        self.forward(None)
+        if self.allowed():
+            self.forward(None)
 
     def do_POST(self):
         n = int(self.headers.get("content-length") or 0)
-        self.forward(self.rfile.read(n))
+        raw = self.rfile.read(n)
+        if self.allowed():
+            self.forward(raw)
 
     def reply(self, code, payload):
         data = json.dumps(payload).encode()
@@ -170,6 +192,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if ARGS.model_alias and body.get("model") in ARGS.model_alias:
                 body["model"] = ARGS.model_alias[body["model"]]
             raw = json.dumps(body).encode()
+            if ARGS.debug and not body.get("tools"):
+                with open(ARGS.log + ".notools", "ab") as f:
+                    f.write(raw[:4000] + b"\n")
         up = urllib.parse.urlsplit(ARGS.upstream)
         conn_cls = http.client.HTTPSConnection if up.scheme == "https" else http.client.HTTPConnection
         conn = conn_cls(up.netloc, timeout=900)
@@ -180,6 +205,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         }
         started = time.time()
         model = body.get("model") if isinstance(body, dict) else None
+        if chat and isinstance(body, dict) and body.get("stream"):
+            self.early_stream(conn_cls, up, path, raw, headers, tag, model, started, shape(body))
+            return
         try:
             conn.request(self.command, up.path.rstrip("/") + path, body=raw, headers=headers)
             resp = conn.getresponse()
@@ -188,7 +216,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         ctype = resp.getheader("content-type", "")
         if "text/event-stream" in ctype:
-            self.stream(resp, tag, model, started)
+            self.stream(resp, tag, model, started, shape(body))
             return
         data = resp.read()
         usage = None
@@ -208,20 +236,81 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if ARGS.debug and raw:
                     with open(ARGS.log + ".bad", "ab") as f:
                         f.write(raw + b"\n")
-            record(tag, model, usage, time.time() - started, resp.status, error)
+            record(tag, model, usage, time.time() - started, resp.status, error, shape(body))
         self.send_response(resp.status)
         self.send_header("content-type", ctype or "application/json")
         self.send_header("content-length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
-    def stream(self, resp, tag, model, started):
+    def early_stream(self, conn_cls, up, path, raw, headers, tag, model, started, form):
+        """A streamed call: the harness gets its headers at once and an SSE comment every 10 s
+        until the gateway answers, so a slow first token (a queued model) never leaves the
+        connection silent for a proxy or client to drop. The gateway's own failures (5xx, a
+        dropped connection) are tried again here, up to 4 times, before the harness hears of one."""
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("cache-control", "no-cache")
+        self.send_header("connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        waiting = threading.Event()
+        gone = threading.Event()
+
+        def beat():
+            while not waiting.wait(10):
+                try:
+                    self.wfile.write(b": waiting for the model\n\n")
+                    self.wfile.flush()
+                except OSError:
+                    gone.set()
+                    return
+
+        beater = threading.Thread(target=beat, daemon=True)
+        beater.start()
+        resp, error = None, None
+        for attempt in range(4):
+            if gone.is_set():
+                break
+            try:
+                conn = conn_cls(up.netloc, timeout=900)
+                conn.request("POST", up.path.rstrip("/") + path, body=raw, headers=headers)
+                resp = conn.getresponse()
+                if resp.status < 500:
+                    break
+                error = resp.read().decode("utf-8", "replace")
+            except Exception as e:  # noqa: BLE001 - tried again, then reported in the stream
+                error = f"upstream: {e}"
+            resp = None
+            time.sleep(5 * (attempt + 1))
+        waiting.set()
+        beater.join()
+        if gone.is_set():
+            record(tag, model, None, time.time() - started, 499, "the harness hung up", form)
+            return
+        if resp is None or resp.status != 200:
+            status = resp.status if resp is not None else 502
+            error = resp.read().decode("utf-8", "replace") if resp is not None else error
+            record(tag, model, None, time.time() - started, status, error, form)
+            try:
+                self.wfile.write(("data: " + json.dumps({"error": {"message": (error or "")[:2000],
+                                                                   "code": status}}) + "\n\n").encode())
+                self.wfile.flush()
+            except OSError:
+                pass
+            return
+        self.relay(resp, tag, model, started, form)
+
+    def stream(self, resp, tag, model, started, form):
         self.send_response(resp.status)
         self.send_header("content-type", "text/event-stream")
         self.send_header("cache-control", "no-cache")
         self.send_header("connection", "close")
         self.end_headers()
         self.close_connection = True
+        self.relay(resp, tag, model, started, form)
+
+    def relay(self, resp, tag, model, started, form):
         usage = None
         try:
             while True:
@@ -255,7 +344,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         finally:
-            record(tag, model, usage, time.time() - started, resp.status)
+            record(tag, model, usage, time.time() - started, resp.status, form=form)
 
 
 def main():

@@ -35,7 +35,23 @@ def meter_by_tag(path):
     return out
 
 
+INFRA = ("error sending request", "auth_unavailable", "Connection error", "benchmark budget reached",
+         "the reply ended before the provider ended it", "The provider is limiting requests")
+
+
+def infra(d, report):
+    """The model's endpoint failed the trial, not the agent: as the leaderboard, it leaves the count."""
+    text = (report or {}).get("message", "")
+    pi = d / "agent" / "pi.txt"
+    if pi.exists():
+        tail = pi.read_text(errors="replace")[-4000:]
+        text += tail if '"auto_retry_end","success":false' in tail else ""
+    return any(m in text for m in INFRA)
+
+
 def trials(job_dir):
+    if not Path(job_dir).is_dir():
+        return
     for d in sorted(Path(job_dir).iterdir()):
         res = d / "result.json"
         if not d.is_dir() or not res.exists():
@@ -49,12 +65,15 @@ def trials(job_dir):
         exc = (r.get("exception_info") or {}).get("exception_type")
         started, ended = r.get("started_at"), r.get("finished_at")
         report = d / "agent" / "report.json"
+        report = json.loads(report.read_text()) if report.exists() else None
+        if infra(d, report):
+            reward, exc = None, "infra"
         yield {
             "trial": d.name,
             "task": r.get("task_name", d.name.split("__")[0]).split("/")[-1],
             "reward": reward,
             "exception": exc,
-            "report": json.loads(report.read_text()) if report.exists() else None,
+            "report": report,
             "started": started,
             "ended": ended,
         }
@@ -67,13 +86,14 @@ def board(board_dir, setup, bench):
         return out
     for f in Path(board_dir).glob(f"*/{setup}/{bench}/trials.csv"):
         harness = f.parts[-4]
-        counts = collections.defaultdict(lambda: [0, 0])
+        counts = collections.defaultdict(lambda: [0, 0, 0.0])
         for row in csv.DictReader(f.open()):
             if row["verdict"] == "infra-excluded":
                 continue
             c = counts[row["task"]]
             c[0] += row["verdict"] == "pass"
             c[1] += 1
+            c[2] += float(row.get("cost_usd") or 0)
         for task, c in counts.items():
             out[task][harness] = tuple(c)
     return out
@@ -82,32 +102,45 @@ def board(board_dir, setup, bench):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", required=True)
-    ap.add_argument("--job", action="append", required=True, help="label=job-name")
+    ap.add_argument("--job", action="append", required=True,
+                    help="label=job-name, or label=job1+job2 for attempts run as several jobs")
     ap.add_argument("--board")
     ap.add_argument("--setup", default="GLM-5.3-Flash_high")
     ap.add_argument("--bench", default="terminal-bench-2.1")
     ap.add_argument("--json")
+    ap.add_argument("--meter", default="meter.jsonl", help="the meter's log, in --runs (meter-opus.jsonl...)")
     a = ap.parse_args()
     runs = Path(a.runs).expanduser()
-    meter = meter_by_tag(runs / "meter.jsonl")
+    meter = meter_by_tag(runs / a.meter)
     boardd = board(Path(a.board).expanduser() if a.board else None, a.setup, a.bench)
     rows = collections.defaultdict(dict)
     totals = {}
     for spec in a.job:
-        label, job = spec.split("=", 1)
+        label, jobs = spec.split("=", 1)
         t = {"n": 0, "pass": 0, "cost": 0.0, "input": 0, "cached": 0, "output": 0, "infra": 0}
-        for tr in trials(runs / job):
+        for tr in (tr for job in jobs.split("+") for tr in trials(runs / job)):
             m = meter.get(tr["trial"], {"input": 0, "cached": 0, "output": 0, "cost": 0.0, "calls": 0, "errors": 0})
             passed = (tr["reward"] or 0) >= 1
-            rows[tr["task"]][label] = {**tr, "meter": m, "passed": passed}
+            cell = rows[tr["task"]].setdefault(label, {"pass": 0, "n": 0, "cost": 0.0, "calls": 0, "marks": ""})
+            if tr["exception"] == "infra":
+                # Out of the count, as the leaderboard's infra-excluded trials; its tokens still cost.
+                cell["marks"] += "E"
+                t["infra"] += 1
+                t["cost"] += m["cost"]
+                continue
+            cell["pass"] += passed
+            cell["n"] += 1
+            cell["cost"] += m["cost"]
+            cell["calls"] += m["calls"]
+            cell["marks"] += "✓" if passed else "✗"
             t["n"] += 1
             t["pass"] += passed
-            t["infra"] += tr["exception"] is not None and tr["reward"] is None
             for k in ("cost", "input", "cached", "output"):
                 t[k] += m[k]
         totals[label] = t
     labels = [s.split("=", 1)[0] for s in a.job]
-    print(f"| Task | " + " | ".join(f"{l}" for l in labels) + " | Board Oppi | Board all harnesses |")
+    print("| Task | " + " | ".join(f"{l} (passes, USD/attempt, calls/attempt)" for l in labels)
+          + " | Board Oppi (passes, USD/attempt) | Board, all harnesses |")
     print("|---|" + "---|" * len(labels) + "---|---|")
     for task in sorted(rows):
         cells = []
@@ -116,20 +149,25 @@ def main():
             if not r:
                 cells.append("–")
                 continue
-            mark = "✓" if r["passed"] else ("erro" if r["reward"] is None else "✗")
-            cells.append(f"{mark} ${r['meter']['cost']:.3f} {r['meter']['calls']}c")
+            n = max(r["n"], 1)
+            cells.append(f"{r['marks']} {r['pass']}/{r['n']}, ${r['cost'] / n:.3f}, {r['calls'] / n:.0f}")
         b = boardd.get(task, {})
         opp = b.get("oppi")
-        allp = sum(p for p, _ in b.values())
-        alln = sum(n for _, n in b.values())
+        allp = sum(v[0] for v in b.values())
+        alln = sum(v[1] for v in b.values())
         print(f"| {task} | " + " | ".join(cells)
-              + f" | {f'{opp[0]}/{opp[1]}' if opp else '–'} | {f'{allp / alln:.0%}' if alln else '–'} |")
+              + f" | {f'{opp[0]}/{opp[1]}, ${opp[2] / opp[1]:.3f}' if opp else '–'}"
+              + f" | {f'{allp / alln:.0%}' if alln else '–'} |")
+    opp_rows = [boardd[t]["oppi"] for t in rows if "oppi" in boardd.get(t, {})]
+    if opp_rows:
+        p, n, c = (sum(x[i] for x in opp_rows) for i in range(3))
+        print(f"\nboard oppi on these tasks: {p}/{n} ({p / n:.0%}), ${c / n:.4f}/attempt")
     print()
     for l, t in totals.items():
         if t["n"]:
             print(f"{l}: {t['pass']}/{t['n']} ({t['pass'] / t['n']:.0%}), ${t['cost']:.3f} total, "
                   f"${t['cost'] / t['n']:.4f}/trial, tokens in {t['input']} (cached {t['cached']}) out {t['output']}, "
-                  f"errors without verdict {t['infra']}")
+                  f"left out for endpoint failures {t['infra']}")
     if a.json:
         Path(a.json).write_text(json.dumps({"rows": rows, "totals": totals}, indent=1, default=str))
 
