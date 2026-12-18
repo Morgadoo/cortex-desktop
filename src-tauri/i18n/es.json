@@ -4120,5 +4120,8 @@
  "toggleSidebar": "toggleSidebar",
  "toggleWidth": "toggleWidth",
  "whatsNew": "whatsNew",
- "escape stop cancel interrupt answer streaming generation": "escape esc detener cancelar interrumpir respuesta generación"
+ "escape stop cancel interrupt answer streaming generation": "escape esc detener cancelar interrumpir respuesta generación",
+ "Add as a task": "Añadir como tarea",
+ "Added to {0}: “{1}”.": "Añadida a {0}: “{1}”.",
+ "Added to your tasks: “{0}”.": "Añadida a tus tareas: “{0}”."
 }

@@ -7,7 +7,7 @@ Roadmap phase **R2 (simple and polished by default)**, new package R2.22 `palett
 
 ## What Changes
 
-- **The palette finds everything a person names**, from what the window already holds, with no network call: chats (archived ones when searched), projects, agents (Enter opens the agent, Mod+Enter starts a chat with it), each scheduled task (Enter runs it now), pages (pillars, Activity, Scheduled, the Library's tabs, Ligações), every setting (opened at its row) and actions: new chat, new project, new agent, Privado on/off, normal or full width, light/dark/system theme, plus the actions it had.
+- **The palette finds everything a person names**, from what the window already holds, with no network call: chats (archived ones when searched), projects, agents (Enter opens the agent, Mod+Enter starts a chat with it), each scheduled task (Enter runs it now), pages (pillars, Activity, Scheduled, the Library's tabs, Ligações), every setting (opened at its row) and actions: new chat, new project, new agent, Privado on/off, normal or full width, light/dark/system theme, plus the actions it had. After `project-tasks` (R4.9) merged: "Nova tarefa" (the project on screen, else the person's own list), the open tasks of every list found by title, and the typed words added as a task.
 - **Ranking like Raycast's root search:** exact and prefix matches first, then what was chosen from the palette recently, then looser and fuzzy matches; accents and case do not matter, and the interface language's words match as well as English ("correr" finds "Run now"). Results come in a few sections (at most five rows each), ordered by their best match.
 - **Empty query:** recent choices, pinned chats, the newest chats and a short list of actions. `#tag` still filters chats; what was said in chats still comes from the local index.
 - **Keyboard and screen readers:** a combobox with a list box: ↑/↓ move, Enter runs, Mod+Enter runs the second action when the row has one, Esc clears the text and then closes; a footer shows these keys; focus stays trapped in the dialog and returns where it was.
@@ -19,7 +19,6 @@ Roadmap phase **R2 (simple and polished by default)**, new package R2.22 `palett
 
 - A launcher outside the app (Raycast's global bar): the quick-ask bar already exists.
 - Learned ranking per query (Raycast's "picks for a given query"), aliases, hotkeys per item, an action panel per row (Raycast's ⌘K): more than a calm personal assistant needs.
-- "Nova tarefa" for projects: it waits for the `project-tasks` change, which was not merged when this one was written (follow-up).
 - Pausing a task from the palette ("Pausar", U2-11's proposal): the Scheduled page has it; Mod+Enter opens it.
 
 ## Capabilities

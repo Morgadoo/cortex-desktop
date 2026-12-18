@@ -28,7 +28,11 @@
 
 - [x] 5.1 `node scripts/ui-strings.mjs`; pt (tu), es, fr, de, ar; `npm run check:i18n`
 
-## 6. Verify
+## 6. Project tasks (after project-tasks merged)
 
-- [x] 6.1 App check on its own Xvfb, fresh HOME, private dbus, mock keyring, claude-haiku-5-5: find an agent's task and run it now, open a setting, toggle the width, stop a long reply with Esc, close a menu with Esc without stopping the reply; light and dark; stop everything by pid
-- [x] 6.2 CONTRIBUTING "Before you push", `generate-types.sh --check` (LC_ALL=C), `openspec validate palette-and-stop --strict`
+- [x] 6.0 Rebase on `project-tasks` (R4.9); "Nova tarefa" (project on screen, else own list, field focused), open tasks searchable by title (Enter opens the list), typed words added as a task with Undo; tests; strings (D12)
+
+## 7. Verify
+
+- [x] 7.1 App check on its own Xvfb, fresh HOME, private dbus, mock keyring, claude-haiku-5-5: find an agent's task and run it now, open a setting, toggle the width, stop a long reply with Esc, close a menu with Esc without stopping the reply; light and dark; stop everything by pid
+- [x] 7.2 CONTRIBUTING "Before you push", `generate-types.sh --check` (LC_ALL=C), `openspec validate palette-and-stop --strict`

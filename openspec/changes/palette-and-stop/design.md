@@ -46,6 +46,8 @@ What fits a calm personal assistant: one list, few sections, exact/prefix/recent
 
 **D11. Hint and setting.** Beside the stop button: "Esc to stop" (`aria-hidden`; the button carries `aria-keyshortcuts="Escape"` and the title "Stop (Esc)"). Per the owner's rule (several valid options: a default and a setting), Settings → Shortcuts and keyboard (advanced) has "Esc stops a reply", on by default, for people who press Esc by habit; the same card lists Esc and Esc twice, which cannot be rebound.
 
+**D12. Project tasks (R4.9, after `project-tasks` merged).** The palette uses the existing lists and calls (`chat_tasks_overview`, `chat_tasks`, `chat_add_task`, `chat_remove_task`); it keeps no store. When it opens it reads the open tasks of every list that has any, in the background; a query typed meanwhile is ranked again when they arrive, so opening stays instant. A task is found by its title, shows its list (the project's name, or "Your tasks"), and Enter opens its list: the project's Tasks tab, or Projects for the person's own list. "Nova tarefa" goes where a person on that screen would expect: the project whose page or chat is open, else their own list; it opens that list with the focus in its new-task field, so the task is written where it is seen, with its due day and reminder at hand. With two or more letters typed (not `#tag`), the last action adds the words as a task to that same list, as Raycast's fallback commands do with the query; it is last so it never takes Enter from a real match, and the toast offers Undo (`chat_remove_task`). Tasks show only for a query, like projects.
+
 ## Risks / Trade-offs
 
 - Settings are many (≈80): they match only with a query and cap at five rows, so a broad word does not flood the list.

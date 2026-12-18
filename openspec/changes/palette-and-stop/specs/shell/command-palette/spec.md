@@ -74,3 +74,17 @@ A confidential chat (R5.10) SHALL show its title only on its own chat row, as th
 #### Scenario: A bookmark in a confidential chat
 - **WHEN** a confidential chat has a bookmarked message
 - **THEN** the palette lists the chat by its title and never the bookmark's text
+
+### Requirement: Tasks are found by title
+The palette SHALL find the open tasks of every task list (R4.9) by title, showing their list (the project's name, or the person's own list), and Enter SHALL open that list. It SHALL use the existing task calls and keep no copy of the lists.
+
+#### Scenario: Find a project's task
+- **WHEN** the project "Clientes 2027" has the open task "Send the invoice to Ana" and the person types "invoice" and presses Enter
+- **THEN** the project's Tasks tab opens
+
+### Requirement: New task from the palette
+"New task" SHALL open the list of the project whose page or chat is on screen, else the person's own list, with the focus in its new-task field. With two or more characters typed (not a `#tag`), the last action SHALL add the typed text as a task to that same list, with a toast that offers Undo.
+
+#### Scenario: Add a task from what was typed
+- **WHEN** the person, in a chat of the project "Clientes 2027", types "buy bread", which matches nothing, and presses Enter
+- **THEN** "buy bread" is added to that project's tasks and a toast says so with Undo, which removes it

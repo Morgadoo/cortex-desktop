@@ -31,16 +31,42 @@ import { columnWidth, toggleColumnWidth } from '../chat/column-width';
 import { privateKnown, privateNow, setPrivate } from '../chat/composer/private-badge';
 import { setTheme, storedTheme } from '../theme/theme';
 import { isDark } from '../theme/stored-theme';
-import { type PaletteInput, type PaletteItem, paletteSections, pushRecent, SECTION_LABEL } from './palette-model';
-import { paletteItems } from './palette-items';
+import { type PaletteInput, type PaletteItem, paletteSections, pushRecent, SECTION_LABEL, withAction } from './palette-model';
+import { addTaskItem, paletteItems } from './palette-items';
+import { OWN_LIST } from '../core/tasks';
+import type { TaskRef } from '../core/generated/ipc';
 import { type PaletteEffects, runPalette } from './palette-run';
 
 /** What was chosen last from the palette, on this device: an empty query offers it first. */
 const recentPref = json<string[]>('cortex.palette.recent', () => []);
 
+/** Where "New task" adds: the project on screen (its page, or the chat open in it), else the person's own list. */
+function taskTarget(): PaletteInput['taskTarget'] {
+  const view = state.view;
+  const id = view.kind === 'project' ? view.id : view.kind === 'chat' ? (state.conversations.find((c) => c.id === view.id)?.projectId ?? null) : null;
+  const project = id ? state.projects.find((p) => p.id === id) : undefined;
+  return project ? { projectId: project.id, name: project.name } : { projectId: OWN_LIST, name: null };
+}
+
+/** The open tasks of every list, read from the backend (the window keeps no copy of them). */
+async function openTodos(): Promise<TaskRef[]> {
+  const overview = await api.tasksOverview();
+  const lists = await Promise.all(overview.lists.filter((l) => l.open > 0).map((l) => api.projectTasks(l.projectId).then((list) => ({ projectId: l.projectId, list }))));
+  return lists.flatMap(({ projectId, list }) => list.tasks.filter((t) => t.status === 'open').map((task) => ({ projectId, task })));
+}
+
+/** Puts the focus in the new-task field of the list just opened, once the page has drawn it. */
+function focusNewTask(tries = 60) {
+  const field = [...document.querySelectorAll<HTMLInputElement>('.ptask-add-input')].find((el) => el.offsetParent !== null);
+  if (field) return field.focus();
+  if (tries > 0) requestAnimationFrame(() => focusNewTask(tries - 1));
+}
+
 /** The window's state as the palette's sources read it. */
-function paletteInput(): PaletteInput {
+function paletteInput(todos: readonly TaskRef[] = []): PaletteInput {
   return {
+    todos,
+    taskTarget: taskTarget(),
     conversations: state.conversations,
     projects: state.projects,
     agents: state.agents,
@@ -79,6 +105,17 @@ const effects: PaletteEffects = {
   },
   toggleWidth: () => void toggleColumnWidth(),
   runTask: (id) => reported(api.runTask(id)),
+  openTasks: (projectId, focusAdd) => {
+    if (projectId === OWN_LIST) navigate({ kind: 'page', page: 'projects' });
+    else openProject(projectId, 'tasks');
+    if (focusAdd) requestAnimationFrame(() => focusNewTask());
+  },
+  addTask: async (projectId, title) => {
+    const list = await reported(api.addTask(projectId, title));
+    // The lists keep tasks in the order they were added: the last with this title is the new one.
+    return [...list.tasks].reverse().find((t) => t.title === title)?.id ?? null;
+  },
+  removeTask: (projectId, id) => reported(api.removeTask(projectId, id)).then(() => undefined),
   privateOn: privateNow,
   setPrivate: (on) => reported(setPrivate(on)),
   theme: storedTheme,
@@ -128,7 +165,7 @@ function footerOf(item: PaletteItem | null): HTMLElement {
 }
 
 export function openSearch() {
-  const items = paletteItems(paletteInput());
+  let items = paletteItems(paletteInput());
   void modal((close) => {
     const input = h('input', {
       class: 'input palette-input',
@@ -166,7 +203,7 @@ export function openSearch() {
     let latest = 0;
     const render = async () => {
       const query = input.value;
-      const sections = paletteSections(items, query, recentPref.get(), translate);
+      const sections = withAction(paletteSections(items, query, recentPref.get(), translate), addTaskItem(query, taskTarget()));
       rows = [];
       const groups = sections.map((s) => {
         const heading = h('div', { class: 'menu-heading', id: `palette-group-${++rowIds}` }, SECTION_LABEL[s.section]);
@@ -203,6 +240,14 @@ export function openSearch() {
       if (rows.length === extra.length) select(0);
     };
     input.addEventListener('input', () => void render());
+    // Tasks are found by title once their lists are read; a query typed meanwhile is ranked again.
+    void openTodos().then(
+      (todos) => {
+        items = paletteItems(paletteInput(todos));
+        if (input.value.trim() && input.isConnected) void render();
+      },
+      () => undefined // The palette still finds everything else.
+    );
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();

@@ -6,9 +6,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Agent, ConversationSummary, Project, Task } from '../core/generated/ipc';
-import { fold, Match, matchItem, type PaletteInput, type PaletteItem, paletteSections, pushRecent, rank } from './palette-model';
-import { paletteItems } from './palette-items';
+import type { Agent, ConversationSummary, Project, ProjectTask, Task, TaskRef } from '../core/generated/ipc';
+import { fold, Match, matchItem, type PaletteInput, type PaletteItem, paletteSections, pushRecent, rank, withAction } from './palette-model';
+import { addTaskItem, paletteItems } from './palette-items';
 import { type PaletteEffects, runPalette } from './palette-run';
 
 const chat = (id: string, over: Partial<ConversationSummary> = {}): ConversationSummary =>
@@ -16,6 +16,7 @@ const chat = (id: string, over: Partial<ConversationSummary> = {}): Conversation
 const agent = (id: string, name: string): Agent => ({ id, name, avatar: '', description: '' }) as unknown as Agent;
 const task = (id: string, title: string, agentId: string | null): Task => ({ id, title, agentId }) as unknown as Task;
 const project = (id: string, name: string): Project => ({ id, name }) as unknown as Project;
+const todo = (projectId: string, id: string, title: string): TaskRef => ({ projectId, task: { id, title, status: 'open' } as unknown as ProjectTask });
 
 function input(over: Partial<PaletteInput> = {}): PaletteInput {
   return {
@@ -23,6 +24,8 @@ function input(over: Partial<PaletteInput> = {}): PaletteInput {
     projects: [project('p1', 'Clientes 2027')],
     agents: [agent('g1', 'Resumo da manhã')],
     tasks: [task('t1', 'Morning summary', 'g1')],
+    todos: [todo('p1', 'k1', 'Send the invoice to Ana'), todo('', 'k2', 'Call the dentist')],
+    taskTarget: { projectId: '', name: null },
     pillars: ['chat', 'projects', 'agents'],
     advanced: false,
     privateOn: false,
@@ -216,6 +219,12 @@ function recorder(theme: 'light' | 'dark' | 'system' = 'light', privateOn = fals
     toggleSidebar: () => calls.push('sidebar'),
     toggleWidth: () => calls.push('width'),
     runTask: async (id) => void calls.push(`run ${id}`),
+    openTasks: (id, focusAdd) => calls.push(`tasks ${JSON.stringify(id)}${focusAdd ? ' add' : ''}`),
+    addTask: async (id, title) => {
+      calls.push(`add ${JSON.stringify(id)} ${title}`);
+      return 'new1';
+    },
+    removeTask: async (id, task) => void calls.push(`remove ${JSON.stringify(id)} ${task}`),
     privateOn: async () => privateOn,
     setPrivate: async (on) => {
       privateOn = on;
@@ -344,4 +353,59 @@ test('fuzzy matches fill a short list only, and the theme in use is never offere
   const shown = ids(paletteSections(dark, '', ['cmd:themeDark'], english));
   assert.ok(!shown.includes('cmd:themeDark'));
   assert.ok(shown.includes('cmd:themeLight'));
+});
+
+test('tasks are found by title, with their list, and Enter opens the list (R4.9)', async () => {
+  const items = paletteItems(input());
+  assert.equal(first('invoice'), 'todo:p1:k1');
+  assert.equal(first('dentist'), 'todo::k2');
+  const inProject = items.find((i) => i.id === 'todo:p1:k1')!;
+  assert.equal(inProject.section, 'tasks');
+  assert.deepEqual([inProject.detail, inProject.detailOwn], ['Clientes 2027', true]);
+  assert.deepEqual([items.find((i) => i.id === 'todo::k2')!.detail, items.find((i) => i.id === 'todo::k2')!.detailOwn], ['Your tasks', false]);
+  // Only when asked: an empty query does not list every task.
+  assert.ok(!ids(paletteSections(items, '', [], english)).some((id) => id.startsWith('todo:')));
+  // A list whose project is gone is not offered.
+  assert.ok(!paletteItems(input({ todos: [todo('gone', 'k3', 'Lost task')] })).some((i) => i.id === 'todo:gone:k3'));
+  const r = recorder();
+  await runPalette(inProject.run, r.fx);
+  await runPalette(items.find((i) => i.id === 'todo::k2')!.run, r.fx);
+  assert.deepEqual(r.calls, ['tasks "p1"', 'tasks ""']);
+});
+
+test("New task opens the list of the project on screen, else the person's own, with its field ready", async () => {
+  const own = paletteItems(input()).find((i) => i.id === 'cmd:newTask')!;
+  assert.equal(own.detail, 'Your tasks');
+  assert.ok(ids(paletteSections(paletteItems(input()), '', [], english)).includes('cmd:newTask'), 'offered with an empty query');
+  assert.equal(first('new task'), 'cmd:newTask');
+  const inProject = paletteItems(input({ taskTarget: { projectId: 'p1', name: 'Clientes 2027' } })).find((i) => i.id === 'cmd:newTask')!;
+  assert.deepEqual([inProject.detail, inProject.detailOwn], ['Clientes 2027', true]);
+  const r = recorder();
+  await runPalette(own.run, r.fx);
+  await runPalette(inProject.run, r.fx);
+  assert.deepEqual(r.calls, ['tasks "" add', 'tasks "p1" add']);
+});
+
+test('words typed can be added as a task, last among the actions, with Undo', async () => {
+  assert.equal(addTaskItem('', { projectId: '', name: null }), null);
+  assert.equal(addTaskItem('a', { projectId: '', name: null }), null);
+  assert.equal(addTaskItem('#travel', { projectId: '', name: null }), null);
+  const add = addTaskItem('  buy bread ', { projectId: 'p1', name: 'Clientes 2027' })!;
+  assert.equal(add.title, 'buy bread');
+  const items = paletteItems(input());
+  const shown = withAction(paletteSections(items, 'new', [], english), add);
+  const actions = shown.find((s) => s.section === 'actions')!;
+  assert.equal(actions.items[actions.items.length - 1]!.id, 'cmd:addTask');
+  assert.equal(ids(shown).filter((id) => id === 'cmd:addTask').length, 1);
+  // Nothing else matches: it is the only row, so Enter adds it.
+  assert.deepEqual(ids(withAction(paletteSections(items, 'qqzzxx', [], english), add)), ['cmd:addTask']);
+  const r = recorder();
+  await runPalette(add.run, r.fx);
+  assert.deepEqual(r.calls, ['add "p1" buy bread', 'undoToast Added to Clientes 2027: “buy bread”.']);
+  r.undo();
+  await Promise.resolve();
+  assert.equal(r.calls[r.calls.length - 1], 'remove "p1" new1');
+  const mine = recorder();
+  await runPalette(addTaskItem('call Rui', { projectId: '', name: null })!.run, mine.fx);
+  assert.deepEqual(mine.calls, ['add "" call Rui', 'undoToast Added to your tasks: “call Rui”.']);
 });

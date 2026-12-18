@@ -2,7 +2,7 @@
  * Carrying out what the command palette's items do (`PaletteAction`), through the effects the
  * window passes in, so each action, its toast and its Undo are unit-tested. An action with a side
  * effect the screen does not show at once says what it did: "Run now" names the run, Privado and
- * the theme offer Undo. "Run now" has none: a run that started has already asked the model, and
+ * the theme offer Undo, and so does a task added from the query. "Run now" has none: a run that started has already asked the model, and
  * delaying every run to allow Undo would slow the palette's most useful action.
  */
 import type { ConnectionGroup } from '../core/connections';
@@ -33,6 +33,11 @@ export interface PaletteEffects {
   toggleSidebar(): void;
   toggleWidth(): void;
   runTask(id: string): Promise<void>;
+  /** Opens a task list ('' is the person's own); `focusAdd` puts the focus in its new-task field. */
+  openTasks(projectId: string, focusAdd: boolean): void;
+  /** Adds a task to a list; the new task's id, to undo it. */
+  addTask(projectId: string, title: string): Promise<string | null>;
+  removeTask(projectId: string, id: string): Promise<void>;
   /** Privado's state now, read from the backend. */
   privateOn(): Promise<boolean>;
   setPrivate(on: boolean): Promise<void>;
@@ -99,6 +104,13 @@ export async function runPalette(action: PaletteAction, fx: PaletteEffects): Pro
     case 'runTask':
       await fx.runTask(action.id);
       return fx.toast(`Running “${action.title}”. It will appear in your conversations.`);
+    case 'openTasks':
+      return fx.openTasks(action.projectId, action.focusAdd ?? false);
+    case 'addTask': {
+      const id = await fx.addTask(action.projectId, action.title);
+      const said = action.listName === null ? `Added to your tasks: “${action.title}”.` : `Added to ${action.listName}: “${action.title}”.`;
+      return fx.undoToast(said, () => void (id && fx.removeTask(action.projectId, id)));
+    }
     case 'pillar':
       return fx.openPillar(action.pillar);
     case 'page':

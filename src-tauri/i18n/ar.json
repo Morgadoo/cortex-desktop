@@ -4120,5 +4120,8 @@
  "toggleSidebar": "toggleSidebar",
  "toggleWidth": "toggleWidth",
  "whatsNew": "whatsNew",
- "escape stop cancel interrupt answer streaming generation": "escape esc إيقاف إلغاء مقاطعة رد توليد"
+ "escape stop cancel interrupt answer streaming generation": "escape esc إيقاف إلغاء مقاطعة رد توليد",
+ "Add as a task": "إضافة كمهمة",
+ "Added to {0}: “{1}”.": "أُضيفت إلى {0}: «{1}».",
+ "Added to your tasks: “{0}”.": "أُضيفت إلى مهامك: «{0}»."
 }

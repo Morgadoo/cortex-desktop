@@ -25,11 +25,41 @@ const command = (id: PaletteCommand, title: string, icon: string, extra: Partial
   ...extra,
 });
 
+/** Where a task goes, as a row's second line: the project's name, or the person's own list. */
+const listDetail = (name: string | null): Pick<PaletteItem, 'detail' | 'detailOwn'> => (name === null ? { detail: 'Your tasks', detailOwn: false } : { detail: name, detailOwn: true });
+
+/** "New task": opens the list it would go to, its field ready; in the project on screen, else the person's own. */
+function newTaskItem(input: PaletteInput): PaletteItem {
+  const { projectId, name } = input.taskTarget;
+  return { id: 'cmd:newTask', section: 'actions', title: 'New task', own: false, icon: 'checklist', keywords: ['todo', 'reminder', 'Tasks'], run: { kind: 'openTasks', projectId, focusAdd: true }, suggested: true, ...listDetail(name) };
+}
+
+/**
+ * With words typed, a last action adds them as a task where "New task" would, so a thought becomes
+ * a task without leaving the keyboard. Not for `#tag` searches nor a single letter.
+ */
+export function addTaskItem(query: string, target: PaletteInput['taskTarget']): PaletteItem | null {
+  const title = query.trim();
+  if (title.length < 2 || title.startsWith('#')) return null;
+  return {
+    id: 'cmd:addTask',
+    section: 'actions',
+    title,
+    own: true,
+    icon: 'plus',
+    keywords: [],
+    verb: 'Add as a task',
+    run: { kind: 'addTask', projectId: target.projectId, listName: target.name, title },
+    ...listDetail(target.name),
+  };
+}
+
 /** The actions: making things, the switches (Privado, width, theme) and a few tools. */
 export function actionItems(input: PaletteInput): PaletteItem[] {
   const privateTitle = input.privateOn === null ? 'Switch Private on or off' : input.privateOn ? 'Turn Private off' : 'Turn Private on';
   return [
     command('newChat', 'New chat', 'plus', { shortcut: 'newChat', suggested: true }),
+    newTaskItem(input),
     command('newProject', 'New project', 'folder', { suggested: true }),
     command('newAgent', 'New agent', 'user', { suggested: true }),
     command('togglePrivate', privateTitle, 'shield', { keywords: ['Private (on this computer)', 'local', 'offline'], suggested: true }),
@@ -70,6 +100,25 @@ export function pageItems(input: PaletteInput): PaletteItem[] {
     page('appearance', 'Appearance', 'palette', { kind: 'settings', section: 'appearance' }),
     page('deleted', 'Recently deleted', 'trash', { kind: 'settings', section: 'privacy', setting: 'storage-and-backups' }),
   ];
+}
+
+/** The open tasks of every list (R4.9), by title; Enter opens their list. */
+export function todoItems(input: PaletteInput): PaletteItem[] {
+  const names = new Map(input.projects.map((p) => [p.id, p.name]));
+  // A list whose project is gone is not offered: there is no tab to open.
+  const shown = input.todos.filter((t) => t.projectId === '' || names.has(t.projectId));
+  return shown.map(({ projectId, task }) => ({
+    id: `todo:${projectId}:${task.id}`,
+    section: 'tasks',
+    title: task.title,
+    own: true,
+    icon: 'checklist',
+    keywords: [],
+    verb: 'Open',
+    run: { kind: 'openTasks', projectId },
+    queryOnly: true,
+    ...listDetail(projectId ? (names.get(projectId) ?? null) : null),
+  }));
 }
 
 /** Every chat, archived ones too; the bookmarks of those that are not confidential (R5.10). */
@@ -172,5 +221,5 @@ export function settingItems(input: PaletteInput): PaletteItem[] {
 
 /** Everything the palette can find. */
 export function paletteItems(input: PaletteInput): PaletteItem[] {
-  return [...actionItems(input), ...chatItems(input), ...projectItems(input), ...agentItems(input), ...pageItems(input), ...settingItems(input)];
+  return [...actionItems(input), ...chatItems(input), ...projectItems(input), ...todoItems(input), ...agentItems(input), ...pageItems(input), ...settingItems(input)];
 }
