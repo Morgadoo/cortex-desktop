@@ -45,7 +45,9 @@ export { MODE_ORDER, MODES } from './modes';
 import { MODE_ORDER, MODES, modePillShown, THINKING, THINKING_ORDER } from './modes';
 import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
-import { privateBadge, refreshPrivate, watchPrivate } from './private-badge';
+import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
+import { privateAnswer } from './private-answer';
+import { privateModelButton } from './private-model';
 
 // ---------------------------------------------------------------------------------------------
 // Composer
@@ -494,14 +496,20 @@ export class Composer {
     // An agent with a model of its own answers with it: the button names that model (U2-03).
     const fixed = agentModel({ conversationId: this.conversationId, agentId: state.view.kind === 'home' ? state.view.agentId : null }, state.conversations, state.agents);
     const fixedModel = fixed ? state.models.find((m) => m.reference === fixed.model) : undefined;
-    const modelBtn = fixed
-      ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
-      : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' });
-    modelBtn.addEventListener('click', () =>
-      fixed
-        ? toast(`${fixed.agent.name} always answers with its own model. Change it in the agent’s settings.`)
-        : void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('model', 'providers-and-api-keys'))
-    );
+    // With Privado on, the button names the model here that answers, or says there is none (C9).
+    const view = privateView();
+    const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => void reported(openModelPicker(anchor, () => this.renderBar()))) : null;
+    const modelBtn =
+      privateBtn ??
+      (fixed
+        ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
+        : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' }));
+    if (!privateBtn)
+      modelBtn.addEventListener('click', () =>
+        fixed
+          ? toast(`${fixed.agent.name} always answers with its own model. Change it in the agent’s settings.`)
+          : void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('model', 'providers-and-api-keys'))
+      );
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);
     const action =

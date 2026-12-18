@@ -14,6 +14,7 @@ import {
   NOT_HERE,
   PRIVATE_CHAT,
   PRIVATE_CHAT_BODY,
+  destination,
   privateActions,
   REASON,
   recommendedOffer,
@@ -106,4 +107,16 @@ test('the sentences match the backend’s, word for word', async () => {
   assert.ok(rs('profiles.rs').includes(`"${NO_CLOUD}"`), 'profiles::NO_CLOUD');
   assert.ok(rs('local_models/downloads.rs').includes(`"${NOT_HERE}"`), 'local_models::NOT_HERE');
   assert.ok(rs('connect.rs').includes(`"${PRIVATE_CHAT}"`), 'connect::PRIVATE_CHAT');
+});
+
+test('turning Privado off names where the message would go (audit C10)', () => {
+  const models = [
+    { reference: 'anthropic/claude-haiku-5-5', vendor: 'anthropic', providerLabel: 'Anthropic' },
+    { reference: 'openai/gpt-x', vendor: 'openai', providerLabel: 'OpenAI' },
+    { reference: 'profile/balanced', vendor: 'profile', providerLabel: '' },
+  ];
+  assert.equal(destination('openai/gpt-x', 'anthropic', models), 'OpenAI', 'a model picked by name: its service');
+  assert.equal(destination('profile/balanced', 'anthropic', models), 'Anthropic', "a profile: the profiles' provider");
+  assert.equal(destination(null, 'mistral', models), 'mistral', 'unknown label: the id');
+  assert.equal(destination('profile/fast', null, models), null);
 });

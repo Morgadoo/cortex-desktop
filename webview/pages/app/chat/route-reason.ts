@@ -84,6 +84,25 @@ export function privateActions(hasLocal: boolean, offer: HereModel | null): Priv
   return offer ? ['download', 'turnOff'] : ['turnOff'];
 }
 
+/** A model as the window lists it: enough to name who serves it. */
+interface Served {
+  reference: string;
+  vendor: string;
+  providerLabel: string;
+}
+
+/**
+ * Who a message goes to once Privado is off (audit C10), by name, so a button can say "Send to
+ * Anthropic": the service of the model picked by name, else of the profiles' provider. Null
+ * when it is not known; the button then says only "Send".
+ */
+export function destination(model: string | null, profilesProvider: string | null, models: readonly Served[]): string | null {
+  const picked = model ? models.find((m) => m.reference === model) : undefined;
+  if (picked && !picked.reference.startsWith('profile/') && picked.reference !== 'auto/router') return picked.providerLabel || picked.vendor;
+  if (!profilesProvider) return null;
+  return models.find((m) => m.vendor === profilesProvider)?.providerLabel || profilesProvider;
+}
+
 /**
  * What the backend says when an image read outside a turn (a library's OCR, a recording turned
  * into a skill) has to stay on this computer and no model here reads images
