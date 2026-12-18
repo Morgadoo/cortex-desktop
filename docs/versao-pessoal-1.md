@@ -70,7 +70,7 @@ A v1 não se publica enquanto uma destas linhas não estiver cumprida.
 | # | Bloqueio | Como se verifica | Estado a 18/12 |
 |---|---|---|---|
 | 1 | O CI do `master` verde em todos os sistemas: Rust, Webview, macOS e Windows | As últimas corridas do `master` verdes; cada fusão esperou pelo CI (F3) | Verde desde o #153; a regra vale desde 18/12 |
-| 2 | Os testes e2e (`e2e/user-journeys/`) correm no CI | V1.1 fundido; uma jornada partida faz falhar o CI | Não correm no CI |
+| 2 | Os testes e2e (`e2e/user-journeys/`) correm no CI | V1.1 fundido; uma jornada partida faz falhar o CI | V1.1 pronta: o job "User journeys" corre `run.sh ci`; uma jornada partida faz falhar a corrida (provado localmente). Falta a primeira corrida no GitHub |
 | 3 | O teste manual da R1.4 | Duas tarefas de código com pastas diferentes não se veem; um worktree não mexe nas permissões globais | Por fazer |
 | 4 | Instaladores: Flatpak e AppImage no Linux, NSIS (e MSI) no Windows, DMG no macOS, todos com o `llama-server` dentro (R5.12) | Uma instalação nova sem rede corre o Privado; o teste de fumo V1.3 passa no Windows e no macOS | O pipeline de release existe; o `llama-server` só vem no Flatpak; Windows e macOS sem verificação na app real |
 | 5 | Assinatura | As atualizações são assinadas e verificadas (sempre ligado). Assinar o programa no macOS e no Windows precisa de certificados pagos: é um custo novo, decide o dono. Sem eles, a página de transferência explica o primeiro arranque (macOS: botão direito → Abrir; Windows: aviso do SmartScreen) | Atualizações assinadas; certificados por decidir |
