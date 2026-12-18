@@ -2,13 +2,15 @@
  * The network part of the agent's Machine section (R6.12, decision C8): how the machine reaches
  * the network (no network, approved domains only, or open internet with advanced options), the
  * approved domains with add and remove, the presets it offers, and the domains refused
- * recently with "Allow once" and "Always allow". It redraws when the machine's proxy refuses a
+ * recently with "Allow once" and "Always allow", or all at once (change `agent-computer-ux`: a
+ * routine with nobody there skips sites, which wait here), and, with advanced options, whether
+ * such a routine waits for the person instead. It redraws when the machine's proxy refuses a
  * domain (`chat://machine-network`); it never polls.
  */
 import type { DomainAction, DomainChange, MachineNetView, MachineNetwork, NetBlocked } from '../core/generated/ipc';
 import { clear, h } from '../ui/h';
 import { toast } from '../ui/overlay';
-import { button, chip, segmented } from '../ui/ui';
+import { button, chip, segmented, switchInput } from '../ui/ui';
 import { call, invoke } from '../core/call';
 import { showAdvanced } from '../core/prefs';
 import { listen } from '../../../shared/tauri';
@@ -91,7 +93,21 @@ export function machineNetwork(id: string): { el: HTMLElement; refresh: () => Pr
       ? h(
           'div',
           { class: 'agent-net-blocked' },
-          h('strong', {}, 'Blocked recently'),
+          h(
+            'div',
+            { class: 'agent-net-blocked-head' },
+            h('strong', {}, 'Blocked recently'),
+            blocked.length > 1
+              ? button({
+                  label: 'Always allow all',
+                  size: 'sm',
+                  variant: 'secondary',
+                  onClick: async () => {
+                    for (const host of blocked) await change(host, 'add');
+                  },
+                })
+              : null
+          ),
           ...blocked.map((host) =>
             h(
               'div',
@@ -103,6 +119,26 @@ export function machineNetwork(id: string): { el: HTMLElement; refresh: () => Pr
           )
         )
       : null;
+
+  /** The advanced switch: a routine with nobody there waits on the card instead of skipping. */
+  const waitRow = (on: boolean) =>
+    h(
+      'div',
+      { class: 'setting-row' },
+      h(
+        'div',
+        {},
+        h('strong', {}, 'In a routine, wait for me when a site is blocked'),
+        h('small', { class: 'muted' }, 'Off: the routine skips the site, goes on, and lists it in its report for you to allow. On: a routine set to pause for approval waits until you answer.')
+      ),
+      switchInput(
+        on,
+        (next) =>
+          void call('chat_agent_machine_wait_for_sites', { id, on: next })
+            .then(refresh)
+            .catch(() => undefined)
+      )
+    );
 
   function draw() {
     if (!view) {
@@ -119,7 +155,8 @@ export function machineNetwork(id: string): { el: HTMLElement; refresh: () => Pr
       listed && view.mode === 'approved' ? addRow() : null,
       listed && view.mode === 'approved' ? presets(view.domains) : null,
       listed ? blockedList(view.blocked) : null,
-      listed && view.allowedOnce.length ? h('small', { class: 'muted' }, `Allowed until it stops: ${view.allowedOnce.join(', ')}`) : null
+      listed && view.allowedOnce.length ? h('small', { class: 'muted' }, `Allowed until it stops: ${view.allowedOnce.join(', ')}`) : null,
+      listed && showAdvanced.get() ? waitRow(view.waitForSites) : null
     );
   }
 

@@ -6,8 +6,14 @@
 //! sentence what was blocked and what the person decided.
 //!
 //! Only the person approves a domain: the card is asked directly, never through the approval
-//! mode, the Decisor or a chat's "Always allow", so Autonomous mode cannot approve one and an
-//! unattended run (whose host has nobody to ask) leaves it blocked.
+//! mode, the Decisor or a chat's "Always allow", so Autonomous mode cannot approve one.
+//!
+//! The domains refused since the last action are asked about on one card (change
+//! `agent-computer-ux`): a page often pulls several sites at once, and three cards in a row
+//! taught people to press "Allow" without reading. A run with nobody to answer never waits on
+//! the card: the sites are skipped for the rest of the run and noted for its report
+//! ([`Net::skip`](crate::chat::machines::proxy::Net::skip)), unless the agent's advanced
+//! `wait_for_sites` switch is on and its schedule pauses for approval.
 
 use serde_json::{json, Value};
 
@@ -29,6 +35,7 @@ pub(super) async fn on_machine(
     agent: &str,
     conversation_id: &str,
     input: &Value,
+    nobody: bool,
 ) -> Result<String, ChatError> {
     use crate::chat::machines::{image::MachineImage, screen};
     use crate::chat::machines::{MachineStart, MachineState, Machines};
@@ -53,7 +60,12 @@ pub(super) async fn on_machine(
         .await;
         let screens = state.part::<crate::chat::computer::Screens>();
         let done = screen::run(&manager, agent, &screens, conversation_id, input).await;
-        let notes = blocked(host, &config_dir, &manager, agent).await;
+        let asks = Asks {
+            agent,
+            conversation: conversation_id,
+            nobody,
+        };
+        let notes = blocked(host, &config_dir, &manager, &asks).await;
         return with_notes(done, &notes);
     }
     match crate::chat::agents::machine::start(&config_dir, &manager, agent, &mut |_| {}).await? {
@@ -90,32 +102,79 @@ pub(super) fn with_notes(
     }
 }
 
-/// The card's tool: the domain is its only input.
+/// The card's tool: the domain, and every domain when several are asked about at once.
 pub(crate) fn domain_tool() -> ChatTool {
     ChatTool {
         name: format!("{DOMAIN_CONNECTOR}__{DOMAIN_TOOL}"),
         description: "Let the agent's machine reach a domain that is not on its approved list."
             .into(),
-        parameters: json!({ "type": "object", "properties": { "domain": { "type": "string" } } }),
+        parameters: json!({ "type": "object", "properties": {
+            "domain": { "type": "string" },
+            "domains": { "type": "array", "items": { "type": "string" } }
+        } }),
         connector_id: Some(DOMAIN_CONNECTOR.into()),
         tool_name: DOMAIN_TOOL.into(),
         read_only: false,
     }
 }
 
-/// Asks the person about each domain the machine was refused since the agent's last action, and
-/// says what happened, one sentence per domain.
+/// Who the refused domains are asked about for: the agent, its chat, and whether anybody can
+/// answer there.
+pub(super) struct Asks<'a> {
+    pub agent: &'a str,
+    pub conversation: &'a str,
+    pub nobody: bool,
+}
+
+/// The card's input for `domains`: the first as `domain`, which a one-domain card names, and
+/// all of them when there are several.
+pub(super) fn card_input(domains: &[String]) -> Value {
+    match domains {
+        [one] => json!({ "domain": one }),
+        _ => json!({ "domain": domains.first(), "domains": domains }),
+    }
+}
+
+/// Whether a run with nobody to answer waits on the card: only when the agent asks for it and
+/// its schedule pauses for approval.
+fn waits_when_nobody(host: &dyn Host, config_dir: &std::path::Path, asks: &Asks) -> bool {
+    let wants = crate::chat::agents::find(config_dir, asks.agent)
+        .and_then(|a| a.machine)
+        .is_some_and(|m| m.wait_for_sites);
+    wants && super::pauses_for_approval(host, asks.conversation)
+}
+
+/// Asks the person once about the domains the machine was refused since the agent's last
+/// action, or skips them in a run with nobody to answer, and says what happened, one sentence
+/// per domain.
 pub(super) async fn blocked(
     host: &dyn Host,
     config_dir: &std::path::Path,
     manager: &Manager<'_>,
-    agent: &str,
+    asks: &Asks<'_>,
 ) -> String {
     let net = &manager.machines.net;
+    let agent = asks.agent;
+    let pending = net.take_pending(agent);
+    if pending.is_empty() {
+        return String::new();
+    }
+    if asks.nobody && !waits_when_nobody(host, config_dir, asks) {
+        for domain in &pending {
+            net.refuse(agent, domain);
+            net.skip(agent, asks.conversation, domain);
+        }
+        return pending
+            .iter()
+            .map(|d| skipped(d))
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
+    let said = host
+        .approve(&domain_tool(), &card_input(&pending), None)
+        .await;
     let mut notes = Vec::new();
-    for domain in net.take_pending(agent) {
-        let input = json!({ "domain": domain });
-        let said = host.approve(&domain_tool(), &input, None).await;
+    for domain in pending {
         let allowed = match said {
             ApprovalDecision::Once => net.allow_once(agent, &domain),
             ApprovalDecision::Always => {
@@ -131,6 +190,15 @@ pub(super) async fn blocked(
         notes.push(note(&domain, allowed));
     }
     notes.join(" ")
+}
+
+/// What the model is told about a domain skipped because nobody can approve it in this run.
+pub(super) fn skipped(domain: &str) -> String {
+    format!(
+        "Your machine's network blocked {domain}: it is not on your approved domains, and nobody \
+         can approve it during this run. Skip that site and go on without it; it is listed in the \
+         run's report so the user can allow it for next time."
+    )
 }
 
 /// What the model is told about one refused domain.

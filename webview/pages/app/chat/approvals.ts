@@ -9,7 +9,7 @@ import { icon } from '../ui/icons';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
-import { approvalTitle, type Asker } from './approval-title';
+import { approvalTitle, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { reasonLines } from './approval-reasons';
 
@@ -60,7 +60,8 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
   const tool = toolLabel(fullName);
   // An agent machine's proxy refused a domain (R6.12): the card names it and offers to allow it.
-  const domain = fullName === 'machine__allow_domain' ? String((request.input as { domain?: unknown }).domain ?? '') : null;
+  const domains = fullName === 'machine__allow_domain' ? domainsOf(request.input) : null;
+  const domain = domains ? (domains[0] ?? '') : null;
   const asking = approvalTitle(request, askerOf(request.conversation_id));
   const respond = async (approved: boolean, always = false) => {
     for (const b of card.querySelectorAll('button')) b.disabled = true;
@@ -82,20 +83,35 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
     { class: 'approval-card', 'data-conversation': request.conversation_id ?? '' },
     h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking)),
     ...reasons,
-    domain !== null
-      ? h('p', { class: 'muted' }, 'It is not on the agent’s approved domains. If you allow it, the agent’s machine can load it and send it whatever the agent types there.')
-      : request.tool_name === 'start' && request.connector_id === 'terminal'
-        ? h('pre', { class: 'step-pre' }, h('code', {}, `$ ${String((request.input as { command?: unknown }).command ?? '')}`))
-        : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
-          ? h('pre', { class: 'step-pre' }, h('code', {}, (request.input as { code: string }).code))
-          : h('pre', { class: 'step-pre' }, JSON.stringify(request.input, null, 2)),
+    domains && domains.length > 1
+      ? h(
+          'div',
+          {},
+          h(
+            'ul',
+            { class: 'approval-domains' },
+            domains.map((d) => h('li', {}, h('code', {}, d)))
+          ),
+          h('p', { class: 'muted' }, 'They are not on the agent’s approved domains. If you allow them, the agent’s machine can load them and send them whatever the agent types there.')
+        )
+      : domain !== null
+        ? h('p', { class: 'muted' }, 'It is not on the agent’s approved domains. If you allow it, the agent’s machine can load it and send it whatever the agent types there.')
+        : request.tool_name === 'start' && request.connector_id === 'terminal'
+          ? h('pre', { class: 'step-pre' }, h('code', {}, `$ ${String((request.input as { command?: unknown }).command ?? '')}`))
+          : request.tool_name === 'run_code' && typeof (request.input as { code?: unknown }).code === 'string'
+            ? h('pre', { class: 'step-pre' }, h('code', {}, (request.input as { code: string }).code))
+            : h('pre', { class: 'step-pre' }, JSON.stringify(request.input, null, 2)),
     h(
       'div',
       { class: 'dialog-actions' },
       h('button', { class: 'btn btn-secondary', on: { click: () => void respond(false) } }, 'Decline'),
       // A call that asks every time has nothing to keep (a code task's command on this computer).
       request.once_only ? null : h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
-      h('button', { class: 'btn btn-primary', on: { click: () => void respond(true) } }, domain !== null ? 'Allow this domain' : 'Continue')
+      h(
+        'button',
+        { class: 'btn btn-primary', on: { click: () => void respond(true) } },
+        domains && domains.length > 1 ? plural(domains.length, { one: 'Allow this site', other: 'Allow these {0} sites' }) : domain !== null ? 'Allow this domain' : 'Continue'
+      )
     )
   );
   return card;

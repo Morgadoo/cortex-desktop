@@ -282,6 +282,20 @@ pub(crate) fn chat_agent_machine_net(
     Ok(agent_machine::network_view(&dir, &manager, &id)?)
 }
 
+/// Whether the agent's runs with nobody there wait for the person when a site is blocked.
+#[tauri::command]
+pub(crate) fn chat_agent_machine_wait_for_sites(
+    app: AppHandle,
+    id: String,
+    on: bool,
+) -> Result<(), String> {
+    Ok(agent_machine::set_wait_for_sites(
+        &config_dir(&app)?,
+        &id,
+        on,
+    )?)
+}
+
 /// Adds a domain to the agent's list, removes it, or allows it until the machine stops.
 #[tauri::command]
 pub(crate) fn chat_agent_machine_domain(

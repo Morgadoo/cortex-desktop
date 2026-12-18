@@ -64,6 +64,7 @@ fn run_with<'a>(
         finished: true,
         problem: None,
         confidential: false,
+        skipped_sites: &[],
     }
 }
 
@@ -388,4 +389,30 @@ fn a_scheduled_run_reports_in_the_interface_language() {
     );
     let text = head_text(dir.path(), &reports(dir.path())[0]);
     assert!(text.contains("- **Started by:** its schedule"), "{text}");
+}
+
+/// Change `agent-computer-ux`: the sites a run skipped are listed in its report, with what to do.
+#[test]
+fn the_report_lists_the_sites_a_run_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let (agent, task) = (agent(false), task("t1"));
+    let messages = turn("computer", json!({"action": "screenshot"}), "ok", "Done.");
+    let skipped = vec!["news.example".to_string(), "cdn.example".to_string()];
+    let run = Run {
+        skipped_sites: &skipped,
+        ..run_with(&agent, &task, &messages, RunTrigger::Schedule)
+    };
+    record(dir.path(), &run);
+    let text = head_text(dir.path(), &reports(dir.path())[0]);
+    assert!(text.contains("## Sites it did not open"), "{text}");
+    assert!(text.contains("- `news.example`\n- `cdn.example`"), "{text}");
+    assert!(text.contains("Allow them on the agent's page"), "{text}");
+    // A run that skipped nothing has no such section.
+    let quiet = tempfile::tempdir().unwrap();
+    record(
+        quiet.path(),
+        &run_with(&agent, &task, &messages, RunTrigger::Schedule),
+    );
+    let text = head_text(quiet.path(), &reports(quiet.path())[0]);
+    assert!(!text.contains("Sites it did not open"), "{text}");
 }

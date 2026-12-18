@@ -55,6 +55,9 @@ pub(crate) struct Run<'a> {
     pub problem: Option<&'a crate::chat::tasks::RunProblem>,
     /// Whether its chat read confidential content (R5.10).
     pub confidential: bool,
+    /// The sites its machine skipped because nobody could approve them (change
+    /// `agent-computer-ux`).
+    pub skipped_sites: &'a [String],
 }
 
 /// Records `run`'s report, and its files when its agent keeps them, and gives the run's id. Never
@@ -306,6 +309,16 @@ fn report(run: &Run, ui_text: &impl Fn(&str) -> String) -> String {
     }
     for (name, count) in tools {
         out.push_str(&format!("- `{name}` × {count}\n"));
+    }
+    if !run.skipped_sites.is_empty() {
+        out.push_str(&format!("\n## {}\n\n", ui_text("Sites it did not open")));
+        for site in run.skipped_sites {
+            out.push_str(&format!("- `{site}`\n"));
+        }
+        out.push_str(&format!(
+            "\n{}\n",
+            ui_text("They are not on the agent's approved sites and nobody was there to allow them. Allow them on the agent's page for its next run.")
+        ));
     }
     out.push_str(&format!("\n## {}\n\n", ui_text("Result")));
     let answer = answer(run.messages);

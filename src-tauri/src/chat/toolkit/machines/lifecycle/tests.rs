@@ -43,11 +43,13 @@ const OFF: MachineConfig = MachineConfig {
     network: MachineNetwork::None,
     domains: Vec::new(),
     restore: cortex_machines::snapshots::RestoreSettings::DEFAULT,
+    wait_for_sites: false,
 };
 const ON: MachineConfig = MachineConfig {
     network: MachineNetwork::Approved,
     domains: Vec::new(),
     restore: cortex_machines::snapshots::RestoreSettings::DEFAULT,
+    wait_for_sites: false,
 };
 
 #[test]

@@ -39,6 +39,10 @@ pub struct MachineConfig {
     #[serde(default)]
     #[schemars(with = "serde_json::Value")]
     pub restore: cortex_machines::snapshots::RestoreSettings,
+    /// In a run with nobody to answer whose schedule pauses for approval, wait on the card when
+    /// a site is blocked instead of skipping it (change `agent-computer-ux`; advanced, off).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wait_for_sites: bool,
 }
 
 /// Reads the mode, and R6.3's switch as it was stored (`true`: approved domains, so still none
@@ -81,6 +85,9 @@ pub struct MachineNetView {
     pub blocked: Vec<String>,
     /// Allowed until the machine stops.
     pub allowed_once: Vec<String>,
+    /// Whether a run with nobody there waits on the card for a blocked site
+    /// ([`MachineConfig::wait_for_sites`]).
+    pub wait_for_sites: bool,
 }
 
 /// A change to an agent's approved domains.

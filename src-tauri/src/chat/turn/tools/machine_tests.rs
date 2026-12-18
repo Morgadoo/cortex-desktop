@@ -187,7 +187,7 @@ async fn a_blocked_domain_is_put_to_the_person_and_the_model_is_told() {
             .get("a1")
             .expect("a proxy for the running machine");
         assert!(live.blocked("example.com"));
-        let notes = on_machine::blocked(&host, dir, &m, "a1").await;
+        let notes = on_machine::blocked(&host, dir, &m, &asks("a1", false)).await;
         assert_eq!(*host.approvals.lock().unwrap(), ["machine__allow_domain"]);
         assert_eq!(
             *host.cards.lock().unwrap(),
@@ -212,11 +212,157 @@ async fn a_blocked_domain_is_put_to_the_person_and_the_model_is_told() {
         if answer == ApprovalDecision::Deny {
             // Refused in this run: blocked again, never asked again.
             assert!(!live.blocked("example.com"));
-            assert!(on_machine::blocked(&host, dir, &m, "a1").await.is_empty());
+            assert!(on_machine::blocked(&host, dir, &m, &asks("a1", false))
+                .await
+                .is_empty());
             assert_eq!(host.approvals.lock().unwrap().len(), 1);
         }
         machines.net.close("a1");
     }
     let failed = on_machine::with_notes(Err(ChatError::Invalid("x".into())), "note");
     assert_eq!(failed.unwrap_err().to_string(), "x note");
+}
+
+/// Who `blocked` asks for: agent `agent`'s chat `c1`.
+fn asks(agent: &str, nobody: bool) -> on_machine::Asks<'_> {
+    on_machine::Asks {
+        agent,
+        conversation: "c1",
+        nobody,
+    }
+}
+
+/// A host with agent `a1` and its running machine's proxy, for the domain asks.
+fn machine_host(
+    config: crate::chat::machines::MachineConfig,
+) -> (
+    TestHost,
+    crate::chat::machines::lifecycle::fake::Fake,
+    crate::chat::machines::Machines,
+    crate::chat::machines::image::MachineImage,
+) {
+    use crate::chat::agents::machine::set_machine;
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    let agent = crate::chat::agents::Agent {
+        id: "a1".into(),
+        name: "Ana".into(),
+        ..Default::default()
+    };
+    crate::chat::agents::save(dir, agent).unwrap();
+    set_machine(dir, "a1", Some(config)).unwrap();
+    (
+        host,
+        crate::chat::machines::lifecycle::fake::Fake::new(),
+        crate::chat::machines::Machines::default(),
+        crate::chat::machines::image::MachineImage::default(),
+    )
+}
+
+/// Change `agent-computer-ux`: three sites refused at once are one card, and its answer holds
+/// for all three.
+#[tokio::test]
+async fn sites_blocked_together_are_one_card() {
+    use crate::chat::machines::lifecycle::Manager;
+    let (host, fake, machines, image) = machine_host(Default::default());
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let dir = host.dir.path();
+    let m = Manager {
+        runner: &fake,
+        machines: &machines,
+        image: &image,
+        image_dir: dir.join("image"),
+        net_root: dir.join("net"),
+    };
+    crate::chat::agents::machine::ensure_network(dir, &m, "a1", true);
+    let live = machines.net.get("a1").unwrap();
+    for d in ["a.example", "b.example", "c.example"] {
+        assert!(live.blocked(d));
+    }
+    let notes = on_machine::blocked(&host, dir, &m, &asks("a1", false)).await;
+    assert_eq!(host.approvals.lock().unwrap().len(), 1, "one card");
+    assert_eq!(
+        host.cards.lock().unwrap()[0],
+        json!({ "domain": "a.example", "domains": ["a.example", "b.example", "c.example"] })
+    );
+    for d in ["a.example", "b.example", "c.example"] {
+        assert!(live.decide(d).1, "{d} allowed for this run");
+        assert!(notes.contains(&on_machine::note(d, true)));
+    }
+    machines.net.close("a1");
+}
+
+/// Change `agent-computer-ux`: a run with nobody to answer never waits on the card; the site is
+/// refused for the run and noted for its report. With the agent's switch on and a schedule
+/// that pauses, it waits as a chat does.
+#[tokio::test]
+async fn a_run_with_nobody_skips_a_blocked_site() {
+    use crate::chat::machines::lifecycle::Manager;
+    let (host, fake, machines, image) = machine_host(Default::default());
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let dir = host.dir.path();
+    let m = Manager {
+        runner: &fake,
+        machines: &machines,
+        image: &image,
+        image_dir: dir.join("image"),
+        net_root: dir.join("net"),
+    };
+    crate::chat::agents::machine::ensure_network(dir, &m, "a1", true);
+    let live = machines.net.get("a1").unwrap();
+    assert!(live.blocked("unknown.example"));
+    let notes = on_machine::blocked(&host, dir, &m, &asks("a1", true)).await;
+    assert!(
+        host.approvals.lock().unwrap().is_empty(),
+        "nobody was asked"
+    );
+    assert_eq!(notes, on_machine::skipped("unknown.example"));
+    assert!(!live.decide("unknown.example").1);
+    assert!(
+        !live.blocked("unknown.example"),
+        "not asked again in this run"
+    );
+    assert_eq!(machines.net.take_skipped("c1"), ["unknown.example"]);
+    assert!(machines.net.take_skipped("c1").is_empty(), "taken once");
+    machines.net.close("a1");
+    // The page still lists it after the machine stopped, until it is approved.
+    assert_eq!(machines.net.seen("a1").blocked, ["unknown.example"]);
+    machines.net.forget_blocked("a1", "unknown.example");
+    assert!(machines.net.seen("a1").blocked.is_empty());
+
+    // The switch on and a schedule that pauses: the run waits on the card.
+    let config = crate::chat::machines::MachineConfig {
+        wait_for_sites: true,
+        ..Default::default()
+    };
+    let (host, fake, machines, image) = machine_host(config);
+    let dir = host.dir.path();
+    let m = Manager {
+        runner: &fake,
+        machines: &machines,
+        image: &image,
+        image_dir: dir.join("image"),
+        net_root: dir.join("net"),
+    };
+    let runs = host
+        .state
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>();
+    assert!(runs.begin(crate::chat::scheduled_runs::ScheduledRun {
+        task_id: "t1".into(),
+        title: "Brief".into(),
+        wait: Some(std::time::Duration::from_secs(60)),
+        keep_awake: false,
+    }));
+    runs.attach("t1", "c1");
+    crate::chat::agents::machine::ensure_network(dir, &m, "a1", true);
+    let live = machines.net.get("a1").unwrap();
+    assert!(live.blocked("unknown.example"));
+    on_machine::blocked(&host, dir, &m, &asks("a1", true)).await;
+    assert_eq!(
+        host.approvals.lock().unwrap().len(),
+        1,
+        "it waited on the card"
+    );
+    assert!(machines.net.take_skipped("c1").is_empty());
+    machines.net.close("a1");
 }

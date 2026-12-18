@@ -4,6 +4,7 @@
  * every language can order and agree it ("Permitir que o agente {0} clique…"); a tool from a
  * Ligação keeps its own name. No window needed, so it is tested on its own.
  */
+import { plural } from '../core/plural';
 import type { ApprovalRequest } from '../core/api';
 import { CONNECTOR_LABELS, humanize } from './tool-labels';
 
@@ -69,7 +70,14 @@ export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 't
   if (request.connector_id === 'computer') return screenTitle(screenAct(request.input), asker);
   // An agent machine's proxy refused a domain (R6.12): who tried, and where.
   if (request.connector_id === 'machine' && request.tool_name === 'allow_domain') {
-    const domain = String((request.input as { domain?: unknown } | null)?.domain ?? '');
+    const domains = domainsOf(request.input);
+    if (domains.length > 1) {
+      // Change `agent-computer-ux`: the sites one page pulled in, on one card.
+      return asker
+        ? plural(domains.length, { one: 'The agent {1} tried to reach a site', other: 'The agent {1} tried to reach {0} sites' }, asker.name)
+        : plural(domains.length, { one: 'The agent tried to reach a site', other: 'The agent tried to reach {0} sites' });
+    }
+    const domain = domains[0] ?? '';
     return asker ? `The agent ${asker.name} tried to reach ${domain}` : `The agent tried to reach ${domain}`;
   }
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
@@ -80,4 +88,11 @@ export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 't
   const connector = request.connector_id ? (CONNECTOR_LABELS[request.connector_id] ?? humanize(request.connector_id.replace(/^mcp-/, ''))) : '';
   if (connector) return asker ? `Allow the agent ${asker.name} to use ${tool} from ${connector}?` : `Allow the assistant to use ${tool} from ${connector}?`;
   return asker ? `Allow the agent ${asker.name} to use ${tool}?` : `Allow the assistant to use ${tool}?`;
+}
+
+/** The domains a machine's domain card asks about: every one when several, else its one. */
+export function domainsOf(input: unknown): string[] {
+  const value = (input ?? {}) as { domain?: unknown; domains?: unknown };
+  if (Array.isArray(value.domains)) return value.domains.map(String).filter(Boolean);
+  return typeof value.domain === 'string' && value.domain ? [value.domain] : [];
 }

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approvalTitle } from './approval-title';
+import { approvalTitle, domainsOf } from './approval-title';
 
 const screen = (action: string) => ({ connector_id: 'computer', tool_name: 'computer', input: { action, x: 1, y: 2 } });
 
@@ -37,4 +37,14 @@ test("a domain an agent machine's proxy refused is named with the agent that tri
   const blocked = { connector_id: 'machine', tool_name: 'allow_domain', input: { domain: 'example.org' } };
   assert.equal(approvalTitle(blocked, { name: 'Preenche Forms', machine: true }), 'The agent Preenche Forms tried to reach example.org');
   assert.equal(approvalTitle(blocked, null), 'The agent tried to reach example.org');
+});
+
+test('sites refused together are one card that counts them (agent-computer-ux)', () => {
+  const input = { domain: 'a.example', domains: ['a.example', 'b.example', 'c.example'] };
+  const several = { connector_id: 'machine', tool_name: 'allow_domain', input };
+  assert.equal(approvalTitle(several, { name: 'Navegador', machine: true }), 'The agent Navegador tried to reach 3 sites');
+  assert.equal(approvalTitle(several, null), 'The agent tried to reach 3 sites');
+  assert.deepEqual(domainsOf(input), ['a.example', 'b.example', 'c.example']);
+  assert.deepEqual(domainsOf({ domain: 'x.example' }), ['x.example']);
+  assert.deepEqual(domainsOf(null), []);
 });
