@@ -1,0 +1,27 @@
+# Files that open network connections themselves: an HTTP client, a WebSocket, a socket, a name
+# lookup or the updater. scripts/check-network.py fails on a file that does and is not listed, and
+# on a listed file that no longer does. The destinations they reach are in docs/network.md.
+# Files that use the shared client of src-tauri/src/support/http.rs are not listed: the URLs
+# they name are checked instead.
+
+src-tauri/crates/cortex-sandbox/src/host.rs
+src-tauri/crates/cortex-sandbox/src/reach.rs
+src-tauri/src/chat/grounding/favicon.rs
+src-tauri/src/chat/grounding/preview.rs
+src-tauri/src/chat/grounding/search.rs
+src-tauri/src/chat/integrations/discord.rs
+src-tauri/src/chat/integrations/share.rs
+src-tauri/src/chat/integrations/slack.rs
+src-tauri/src/chat/integrations/telegram.rs
+src-tauri/src/chat/models/decisor/local.rs
+src-tauri/src/chat/models/local_models/downloads.rs
+src-tauri/src/chat/models/local_models/sidecar.rs
+src-tauri/src/chat/multimedia/audio.rs
+src-tauri/src/chat/multimedia/realtime_speech.rs
+src-tauri/src/chat/toolkit/machines/proxy.rs
+src-tauri/src/chat/toolkit/machines/stream.rs
+src-tauri/src/support/http.rs
+src-tauri/src/tools/connectors/browser.rs
+src-tauri/src/tools/connectors/email/transport.rs
+src-tauri/src/tools/connectors/mcp.rs
+src-tauri/src/updater.rs

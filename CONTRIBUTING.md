@@ -30,6 +30,7 @@ cargo test --workspace --features cortex/test-utils
 cd ..
 python3 scripts/check-layers.py
 python3 scripts/check-statics.py
+python3 scripts/check-network.py
 python3 scripts/measure-plan.py --check
 python3 scripts/generate-commands.py --check
 ```
@@ -52,6 +53,8 @@ These keep the code base easy to change; reviews hold changes to them.
    `support::names`; in the interface, preferences through `core/prefs.ts`, backend calls
    through `core/api.ts` or `core/call.ts`, formatting through `core/format.ts`. A second
    implementation is a review finding.
+   A new network destination, or a new file that opens connections, goes in
+   [docs/network.md](docs/network.md); `scripts/check-network.py` fails until it does.
 5. **A closed set of values is an enum** (on both sides of IPC), not string literals.
 6. **No new process-wide mutable `static`.** State a module keeps while the app runs is a type
    of its own in `ChatState` (`state.part::<T>()`), or in Tauri's managed state, reached from the
