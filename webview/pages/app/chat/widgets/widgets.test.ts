@@ -58,6 +58,9 @@ test('the widget as text carries its facts, for screen readers, Copy and the exp
   assert.equal(altText(two, 'en'), 'Chart: Cloud: S1 3, S2 4.5; Local: S1 1, S2 2');
   assert.equal(altText(read({ kind: 'timer', params: { seconds: 5400, label: 'Bolo' } })), 'Timer Bolo: 1 h 30 min');
   assert.equal(altText(read({ kind: 'clock', params: {} })), 'Clock: local time');
+  // A heading that already names the kind is not named twice, in English or in the interface's language.
+  assert.equal(altText(read({ kind: 'timer', params: { seconds: 300, label: 'Temporizador de 5 minutos' } }), 'pt', 'Temporizador'), 'Temporizador de 5 minutos: 5 min');
+  assert.equal(altText(read({ kind: 'chart', params: { type: 'bar', title: 'Sales chart', labels: ['a'], series: [{ values: [1] }] } })), 'Sales chart: a 1');
   assert.equal(altText(read({ kind: 'clock', params: { zones: ['America/New_York'] } })), 'Clock: New York');
   assert.equal(altText(read({ kind: 'stat', params: { title: 'Dezembro', items: [{ label: 'Custo', value: 13.9, unit: '€', delta: -4.5 }] } }), 'en'), 'Dezembro: Custo 13.9 € (−4.5 %)');
   assert.match(altText(read({ kind: 'countdown', params: { to: '2026-12-25', label: 'Natal' } }), 'en'), /^Countdown Natal: December 25, 2026$/);

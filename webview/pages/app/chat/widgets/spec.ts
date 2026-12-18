@@ -223,16 +223,19 @@ export function chartData(c: Chart, locale?: string): string {
  * The widget as text, in English: what a screen reader hears, what Copy and the exported chat
  * carry. The page's translation layer turns it into the person's language, as whole sentences.
  */
-export function altText(w: Widget, locale?: string): string {
+export function altText(w: Widget, locale?: string, word?: string): string {
   switch (w.kind) {
     case 'chart':
+      if (w.title && namesKind(w.title, 'chart', word)) return `${w.title}: ${chartData(w, locale)}`;
       return w.title ? `Chart ${w.title}: ${chartData(w, locale)}` : `Chart: ${chartData(w, locale)}`;
     case 'timer':
+      if (w.label && namesKind(w.label, 'timer', word)) return `${w.label}: ${lengthText(w.seconds)}`;
       return w.label ? `Timer ${w.label}: ${lengthText(w.seconds)}` : `Timer: ${lengthText(w.seconds)}`;
     case 'clock':
       return w.zones.length ? `Clock: ${w.zones.map(zoneName).join(', ')}` : 'Clock: local time';
     case 'countdown': {
       const when = new Date(countdownTarget(w.to) ?? 0).toLocaleString(locale ?? [], { dateStyle: 'long', ...(w.to.length > 10 ? { timeStyle: 'short' } : {}) });
+      if (w.label && namesKind(w.label, 'countdown', word)) return `${w.label}: ${when}`;
       return w.label ? `Countdown ${w.label}: ${when}` : `Countdown to ${when}`;
     }
     case 'stat': {
@@ -240,6 +243,19 @@ export function altText(w: Widget, locale?: string): string {
       return w.title ? `${w.title}: ${items}` : items;
     }
   }
+}
+
+/** Each kind's name, the heading a widget gets when the model gave none. */
+export const KIND_NAME: Record<Widget['kind'], string> = { chart: 'Chart', timer: 'Timer', clock: 'Clock', countdown: 'Countdown', stat: 'Key figures' };
+
+/**
+ * Whether the model's own heading already says what the widget is ("Timer for tea", or
+ * "Temporizador de 5 minutos" when `word`, the kind's name in the interface's language, is
+ * "Temporizador"), so the text alternative does not say it twice.
+ */
+export function namesKind(heading: string, kind: Widget['kind'], word?: string): boolean {
+  const said = heading.toLocaleLowerCase();
+  return [KIND_NAME[kind], word].some((name) => name !== undefined && said.includes(name.toLocaleLowerCase()));
 }
 
 /** A time zone as people say it: "Asia/Tokyo" is "Tokyo". */
@@ -251,15 +267,15 @@ export function zoneName(zone: string): string {
 export function defaultTitle(w: Widget): string {
   switch (w.kind) {
     case 'chart':
-      return w.title ?? 'Chart';
+      return w.title ?? KIND_NAME.chart;
     case 'timer':
-      return w.label ?? 'Timer';
+      return w.label ?? KIND_NAME.timer;
     case 'clock':
-      return 'Clock';
+      return KIND_NAME.clock;
     case 'countdown':
-      return w.label ?? 'Countdown';
+      return w.label ?? KIND_NAME.countdown;
     case 'stat':
-      return w.title ?? 'Key figures';
+      return w.title ?? KIND_NAME.stat;
   }
 }
 
@@ -283,8 +299,8 @@ export function showStandsAlone(parts: Part[], index: number): boolean {
 }
 
 /** The widget as text in English (the caller translates it), for Copy; null for a refused call. */
-export function widgetText(part: ToolPart): string | null {
+export function widgetText(part: ToolPart, word?: (english: string) => string | null): string | null {
   if (part.isError) return null;
   const read = readWidget(part.arguments);
-  return read.ok ? altText(read.widget) : null;
+  return read.ok ? altText(read.widget, undefined, word?.(KIND_NAME[read.widget.kind]) ?? undefined) : null;
 }

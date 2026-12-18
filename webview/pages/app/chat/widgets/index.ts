@@ -7,10 +7,11 @@
  */
 import type { Part } from '../../core/api';
 import { callQuiet } from '../../core/call';
+import { translate } from '../../core/i18n';
 import { playChime } from '../../core/state';
 import { renderChart } from './chart';
 import { errorFrame, frame } from './frame';
-import { altText, defaultTitle, KIND_ICON, readWidget, type Widget } from './spec';
+import { altText, defaultTitle, KIND_ICON, KIND_NAME, readWidget, type Widget } from './spec';
 
 export { isShowCall, showStandsAlone, widgetText } from './spec';
 import { renderStat } from './stat';
@@ -88,7 +89,7 @@ export function renderWidget(part: ToolPart, conversationId: string): HTMLElemen
   if (!read.ok) return errorFrame(read.kind, read.reason, key);
   const w = read.widget;
   const own = w.kind === 'chart' || w.kind === 'stat' ? w.title : w.kind === 'timer' || w.kind === 'countdown' ? w.label : undefined;
-  const el = frame({ kind: w.kind, icon: KIND_ICON[w.kind], title: own ?? defaultTitle(w), titleIsModel: own !== undefined, alt: altText(w), body: body(w, part, conversationId), key });
+  const el = frame({ kind: w.kind, icon: KIND_ICON[w.kind], title: own ?? defaultTitle(w), titleIsModel: own !== undefined, alt: altText(w, undefined, translate(KIND_NAME[w.kind]) ?? undefined), body: body(w, part, conversationId), key });
   if (!entered.has(part.callId)) {
     entered.add(part.callId);
     el.classList.add('w-enter');

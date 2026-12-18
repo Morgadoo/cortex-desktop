@@ -727,7 +727,7 @@ export function textOf(parts: Part[]): string {
     .map((p) => {
       if (p.kind === 'text') return hidePseudoCalls(p.text);
       // An answer widget copies as the facts it shows, in the person's language.
-      const shown = p.kind === 'tool' && isShowCall(p) ? widgetText(p) : null;
+      const shown = p.kind === 'tool' && isShowCall(p) ? widgetText(p, translate) : null;
       return shown ? (translate(shown) ?? shown) : null;
     })
     .filter((t): t is string => t !== null)
