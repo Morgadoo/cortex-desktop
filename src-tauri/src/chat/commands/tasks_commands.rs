@@ -96,9 +96,10 @@ pub async fn chat_set_calendar_sources(
     app: AppHandle,
     settings: crate::chat::calendar::Settings,
 ) -> Result<Vec<String>, String> {
+    let dir = config_dir(&app)?;
     let mut report = Vec::new();
     for cal in &settings.calendars {
-        let text = crate::chat::calendar::fetch(&cal.location)
+        let text = crate::chat::calendar::copies::read_and_keep(&dir, &cal.location)
             .await
             .map_err(|e| format!("{}: {e}", cal.name))?;
         let events = crate::chat::calendar::parse_ics(&text);
@@ -123,8 +124,36 @@ pub async fn chat_set_calendar_sources(
         }
         report.push(format!("{}: {} contacts", book.name, contacts.len()));
     }
-    crate::chat::calendar::save(&config_dir(&app)?, &settings)?;
+    crate::chat::calendar::save(&dir, &settings)?;
+    crate::chat::calendar::copies::keep_only(&dir, &settings);
     Ok(report)
+}
+
+/// Today's calendar events for Hoje, between `from` and `to` (the local day), from this
+/// computer only: calendar files and the copies of linked calendars. Never fetches.
+#[tauri::command]
+pub fn chat_calendar_today(
+    app: AppHandle,
+    from: chrono::DateTime<chrono::Utc>,
+    to: chrono::DateTime<chrono::Utc>,
+    day: chrono::NaiveDate,
+) -> Result<crate::chat::calendar::TodayCalendar, String> {
+    if to < from || to - from > chrono::Duration::days(2) {
+        return Err("Ask for one day.".into());
+    }
+    Ok(crate::chat::calendar::copies::today(
+        &config_dir(&app)?,
+        from,
+        to,
+        day,
+    ))
+}
+
+/// Reads the linked calendars again when the person asks ("Refresh" on Hoje); returns the
+/// ones that could not be read.
+#[tauri::command]
+pub async fn chat_calendar_refresh(app: AppHandle) -> Result<Vec<String>, String> {
+    Ok(crate::chat::calendar::copies::refresh(&config_dir(&app)?).await)
 }
 
 /// Adds a comment to a scheduled task, or removes one (`remove`, its index).

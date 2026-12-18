@@ -162,6 +162,14 @@ const SETTINGS: &[SettingDef] = &[
         Choice { options: &["glass", "solid"], default: Some("glass") },
     ),
     setting(
+        "home-sections",
+        Some(Appearance),
+        Advanced,
+        "Start screen",
+        "home start screen today hoje sections projects results calendar scheduled",
+        Group,
+    ),
+    setting(
         "providers-and-api-keys",
         Some(Model),
         Basic,

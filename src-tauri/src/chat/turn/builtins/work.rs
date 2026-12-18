@@ -64,7 +64,8 @@ pub(super) async fn calendar_events(config_dir: &Path, args: &Value) -> Outcome 
     let mut events = Vec::new();
     let mut problems = Vec::new();
     for cal in crate::chat::calendar::load(config_dir).calendars {
-        match crate::chat::calendar::fetch(&cal.location).await {
+        // The assistant reading a link keeps its copy, which Hoje lists without the network.
+        match crate::chat::calendar::copies::read_and_keep(config_dir, &cal.location).await {
             Ok(text) => events.extend(crate::chat::calendar::occurrences(
                 &cal.name,
                 &crate::chat::calendar::parse_ics(&text),

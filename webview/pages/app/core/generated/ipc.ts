@@ -2065,6 +2065,36 @@ export type Tier = "ram4" | "ram8" | "ram16" | "ram32" | "gpu8" | "gpu16" | "app
  */
 export type Timestamp = string;
 
+/**
+ * Today's events from the calendars, read from this computer only.
+ */
+export type TodayCalendar = { 
+/**
+ * Whether any calendar is set up: with none, Hoje shows no calendar at all.
+ */
+connected: boolean, events: Array<TodayEvent>, 
+/**
+ * When the oldest copy of a linked calendar was read; `None` when no link has a copy.
+ */
+linksReadAt: string | null, 
+/**
+ * Linked calendars not read yet, so not shown: "Refresh" reads them.
+ */
+linksUnread: number, };
+
+/**
+ * One of today's events as Hoje shows it: no notes, no place, no attendees.
+ */
+export type TodayEvent = { title: string, 
+/**
+ * The calendar's name, as the person gave it in Ligações.
+ */
+calendar: string, 
+/**
+ * When it starts; for a day-long event, the start of the window.
+ */
+at: string, allDay: boolean, };
+
 export type TrashItem = { id: string, title: string, deletedAt: string, daysLeft: number, };
 
 export type Turn = { 
