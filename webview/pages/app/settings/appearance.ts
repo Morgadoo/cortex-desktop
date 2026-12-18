@@ -31,6 +31,7 @@ import { effectiveLanguage, setStoredLanguage, storedLanguage } from '../core/i1
 import { type Theme, setTheme, storedTheme } from '../theme/theme';
 import { row } from './row';
 import type { CardContext, Cards } from './card';
+import { plural } from '../core/plural';
 
 /**
  * The interface language (LibreChat's multilingual UI). Portuguese, Spanish, French and German
@@ -63,10 +64,10 @@ function languageCard(): HTMLElement {
           variant: 'secondary',
           icon: 'sparkle',
           label: 'Translate the rest with your model',
-          title: `${missing} texts, in a few requests to ${state.model ?? 'your default model'}`,
+          title: plural(missing, { one: '{0} text, in a few requests to {1}', other: '{0} texts, in a few requests to {1}' }, state.model ?? 'your default model'),
           onClick: async () => {
             if (!state.model) return toast('Choose a model first.', 'error');
-            clear(status, h('span', { class: 'dots' }), ` Translating ${missing} texts…`);
+            clear(status, h('span', { class: 'dots' }), ' ', plural(missing, { one: 'Translating {0} text…', other: 'Translating {0} texts…' }));
             try {
               const after = await invoke<{ known: number; total: number }>('chat_translate_ui', { model: state.model, code: current });
               toast(`${after.known} of ${after.total} translated. Reloading…`);

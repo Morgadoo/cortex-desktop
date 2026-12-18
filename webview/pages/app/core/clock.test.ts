@@ -3,7 +3,7 @@ import test from 'node:test';
 import de from '../../../../src-tauri/i18n/de.json';
 import fr from '../../../../src-tauri/i18n/fr.json';
 import pt from '../../../../src-tauri/i18n/pt.json';
-import { daysAgo, greeting, nextRunLabel, timeLabel, weeklyLabel } from './clock';
+import { dateLabel, daysAgo, greeting, nextRunLabel, timeLabel, weeklyLabel } from './clock';
 import { load, translate } from './i18n';
 
 const at = (hour: number) => new Date(2026, 11, 16, hour, 0);
@@ -71,4 +71,16 @@ test('weekly schedules in French and German', () => {
   assert.equal(translate(weeklyLabel([6], '10:00')), 'Tous les dimanches à 10:00');
   load(de as Record<string, string>, 'de');
   assert.equal(translate(weeklyLabel([0], '05:30')), 'Jeden Montag um 05:30');
+});
+
+test('a day is written as the interface language writes dates, never as ISO', () => {
+  assert.equal(dateLabel('2026-12-17', 'en'), '12/17/2026');
+  assert.equal(dateLabel('2026-12-17T23:30:00Z', 'en'), '12/17/2026', 'the day of a timestamp, not shifted');
+  assert.equal(dateLabel('yesterday', 'pt'), 'yesterday', 'not a date: as it came');
+  // The window's engine has every locale; a Node built with English only skips these.
+  const has = (locale: string) => Intl.DateTimeFormat.supportedLocalesOf([locale]).length > 0;
+  if (has('pt-PT')) assert.equal(dateLabel('2026-12-17', 'pt'), '17/12/2026');
+  if (has('de')) assert.equal(dateLabel('2026-12-17', 'de'), '17.12.2026');
+  if (has('fr')) assert.equal(dateLabel('2026-12-17', 'fr'), '17/12/2026');
+  if (has('ar')) assert.notEqual(dateLabel('2026-12-17', 'ar'), '2026-12-17');
 });

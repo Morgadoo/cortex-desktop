@@ -405,7 +405,8 @@ export async function localModelsCard(): Promise<HTMLElement> {
           'div',
           { class: 'local-model-text' },
           h('strong', {}, m.name),
-          h('small', { class: 'muted' }, `${size(m.sizeMb)} · ${m.note}`),
+          // The size and the note apart, so the note is translated whole (`scripts/ui-strings.mjs`).
+          h('small', { class: 'muted' }, h('span', {}, size(m.sizeMb)), ' · ', h('span', {}, m.note)),
           p ? h('div', { class: 'local-progress' }, h('div', { class: 'local-progress-bar', style: { width: `${pct}%` } }), h('span', { class: 'muted small' }, `${pct}%`)) : null
         ),
         m.installed ? h('span', { class: 'chip-ok' }, icon('check', 13), 'Ready') : null,

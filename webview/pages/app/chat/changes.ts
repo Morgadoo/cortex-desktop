@@ -18,6 +18,7 @@ import { taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 import { deliverablesButton } from './deliverables';
 import { openArtifact } from '../canvas/artifact-panel';
+import { plural } from '../core/plural';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -267,7 +268,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
               { class: 'diff-file' },
               h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, f.path), h('span', { class: `chg-status ${f.status}` }, f.status), h('span', { class: 'spacer' }), revertFileButton(f.path)),
               f.status === 'untracked'
-                ? h('p', { class: 'muted diff-note' }, `New file, ${f.additions} lines, not yet tracked by git.`)
+                ? h('p', { class: 'muted diff-note' }, plural(f.additions, { one: 'New file, {0} line, not yet tracked by git.', other: 'New file, {0} lines, not yet tracked by git.' }))
                 : diffs.get(f.path)
                   ? reviewDiff(target(f.path), f.path, diffs.get(f.path)!)
                   : h('p', { class: 'muted diff-note' }, 'Binary file or no textual changes.')
@@ -433,7 +434,7 @@ export function openFiles(conversationId: string, folder: string) {
         const lines = text.split('\n');
         clear(
           view,
-          h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path), h('span', { class: 'muted' }, `${lines.length} lines`)),
+          h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path), h('span', { class: 'muted' }, plural(lines.length, { one: '{0} line', other: '{0} lines' }))),
           h(
             'div',
             { class: 'file-view' },

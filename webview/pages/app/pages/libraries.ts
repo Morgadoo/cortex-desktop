@@ -427,9 +427,12 @@ export class LibrariesPage {
       removeSelected.textContent = `Remove ${selected.size} selected`;
     };
     removeSelected.addEventListener('click', async () => {
-      if (!(await confirmDialog(`Remove ${selected.size} documents?`, `They leave “${lib.name}”. Files in mirrored folders come back on the next sync unless the folder stops being mirrored.`))) return;
+      if (
+        !(await confirmDialog(plural(selected.size, { one: 'Remove {0} document?', other: 'Remove {0} documents?' }), `They leave “${lib.name}”. Files in mirrored folders come back on the next sync unless the folder stops being mirrored.`))
+      )
+        return;
       for (const id of selected) await reported(api.removeDoc(lib.id, id)).catch(shown);
-      toast(`${selected.size} documents removed.`);
+      toast(plural(selected.size, { one: '{0} document removed.', other: '{0} documents removed.' }));
       await this.load();
     });
     const selectAll = h('input', { type: 'checkbox', title: 'Select all' });

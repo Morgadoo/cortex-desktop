@@ -39,6 +39,11 @@ for (const file of readdirSync(backend, { recursive: true })) {
   for (const m of readFileSync(join(backend, String(file)), 'utf8').matchAll(/\bui_text\(\s*"((?:[^"\\]|\\.)*)"\s*\)/g)) strings.add(JSON.parse(`"${m[1]}"`))
 }
 
+// The built-in models' notes (local_models/catalog.rs), which Settings → Model and the welcome
+// show under each model: the `note: "…"` fields and the strings of the notes' constants.
+const models = readFileSync(join(backend, 'chat', 'models', 'local_models', 'catalog.rs'), 'utf8')
+for (const m of models.matchAll(/\bnote:\s*"((?:[^"\\]|\\.)*)"|const [A-Z_]+_NOTE: &str =\s*"((?:[^"\\]|\\.)*)"/g)) strings.add(JSON.parse(`"${m[1] ?? m[2]}"`))
+
 const list = [...strings].sort((a, b) => a.localeCompare(b))
 const json = `${JSON.stringify(list, null, 1)}\n`
 if (process.argv.includes('--check')) {
