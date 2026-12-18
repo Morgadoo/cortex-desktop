@@ -20,6 +20,8 @@ import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity } from './simple-mode';
 import { hidePseudoCalls } from './pseudo-calls';
+import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
+import { translate } from '../core/i18n';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -560,7 +562,8 @@ export function segmentParts(parts: Part[]): Segment[] {
   const out: Segment[] = [];
   let group: number[] | null = null;
   parts.forEach((part, i) => {
-    if (standalone(part)) {
+    // An answer widget stands in the answer; a refused one only if nothing replaced it.
+    if (isShowCall(part) ? showStandsAlone(parts, i) : standalone(part)) {
       group = null;
       out.push({ kind: 'part', index: i });
       return;
@@ -592,6 +595,7 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
   }
   if (part.kind !== 'tool') return h('div', {});
   if (part.name === 'canvas') return renderCanvasCard(part, live);
+  if (isShowCall(part)) return renderWidget(part, conversationId);
   if (showsView(part)) return renderMcpView(part, live, conversationId);
   if (part.name === 'browser_view' || part.name === 'browser_act') return renderPageView(part, live, conversationId);
   if (part.name === 'generate_image') return renderImage(part, live, conversationId);
@@ -720,7 +724,12 @@ function knowledgePill(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
 
 export function textOf(parts: Part[]): string {
   return parts
-    .filter((p): p is Extract<Part, { kind: 'text' }> => p.kind === 'text')
-    .map((p) => hidePseudoCalls(p.text))
+    .map((p) => {
+      if (p.kind === 'text') return hidePseudoCalls(p.text);
+      // An answer widget copies as the facts it shows, in the person's language.
+      const shown = p.kind === 'tool' && isShowCall(p) ? widgetText(p) : null;
+      return shown ? (translate(shown) ?? shown) : null;
+    })
+    .filter((t): t is string => t !== null)
     .join('\n\n');
 }

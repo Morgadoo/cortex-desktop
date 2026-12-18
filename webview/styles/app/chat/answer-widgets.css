@@ -1,0 +1,94 @@
+/* Answer widgets (change answer-widgets-core, chat/widgets/): one frame for every kind, the app's
+   tokens in both themes and in glass, and the motion tokens: a widget enters once, then nothing
+   moves except a running timer's ring. With Animations off nothing moves at all. */
+.answer-widget { position: relative; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; margin: var(--space-3) 0 var(--space-4); box-shadow: var(--shadow-hairline); max-width: 100%; }
+/* First in an answer, it lines up with where the answer's text would start. */
+.answer-widget:first-child { margin-top: 0; }
+.answer-widget.w-enter { animation: w-enter var(--dur-slow) var(--ease-out) both; }
+@keyframes w-enter { from { opacity: 0; transform: translateY(calc(6px * var(--motion-distance))) scale(0.99); } }
+html[data-material="glass"] .answer-widget { background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: var(--glass-rim); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-rim-top); }
+/* Glass only: one soft light along the top edge as the widget arrives, never again. */
+html[data-material="glass"] .answer-widget.w-enter::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 70%, var(--text)), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: w-glint calc(var(--dur-slow) * 5.4) var(--ease-out) 0.15s both; }
+@keyframes w-glint { from { background-position: -40% 0; opacity: 1; } to { background-position: 140% 0; opacity: 0; } }
+:root[data-motion="reduced"] .answer-widget.w-enter::before, :root[data-motion="off"] .answer-widget.w-enter::before { animation: none; opacity: 0; }
+
+.w-head { display: flex; align-items: center; gap: var(--space-2); padding: 10px 14px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.w-badge { display: inline-flex; width: 22px; height: 22px; flex: none; border-radius: var(--radius-sm); align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); }
+.w-title { color: var(--text); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.w-space { flex: 1; }
+.w-stamp { color: var(--text-muted); font-size: var(--fs-xs); }
+.w-body { padding: 0 14px 14px; }
+.w-foot { display: flex; gap: var(--space-2); align-items: center; padding: 8px 10px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-muted); }
+.w-btn { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-md); border: 1px solid var(--border); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.w-btn:hover { background: var(--bg-hover); color: var(--text); }
+.w-btn.primary { background: var(--accent); color: var(--accent-contrast); border-color: transparent; font-weight: var(--fw-medium); }
+
+/* Chart: series colours from the app's palette; a mark shows its value on hover. */
+.w-chart { width: 100%; height: auto; display: block; overflow: visible; }
+.w-grid { stroke: var(--border); stroke-width: 1; }
+.w-zero { stroke: var(--border-strong); stroke-width: 1; }
+.w-axis { fill: var(--text-muted); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
+.answer-widget .s0 { --w-colour: var(--accent); }
+.answer-widget .s1 { --w-colour: var(--kind-slides); }
+.answer-widget .s2 { --w-colour: var(--kind-app); }
+.answer-widget .s3 { --w-colour: var(--kind-sheet); }
+.answer-widget .s4 { --w-colour: var(--kind-image); }
+.answer-widget .s5 { --w-colour: var(--kind-diagram); }
+.w-mark { fill: var(--w-colour); transition: opacity var(--dur-fast) var(--ease); }
+.w-chart:hover .w-mark:not(:hover), .w-pie:hover .w-mark:not(:hover) { opacity: 0.55; }
+.w-line-path { fill: none; stroke: var(--w-colour); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.w-dot { stroke: var(--bg-elevated); stroke-width: 1.5; }
+.w-enter .w-bar { transform-box: fill-box; transform-origin: bottom; animation: w-grow var(--dur-slow) var(--ease-out) both; animation-delay: calc(var(--w-i, 0) * 30ms * var(--motion-distance)); }
+@keyframes w-grow { from { transform: scaleY(calc(1 - var(--motion-distance))); opacity: 0; } }
+.w-enter .w-line-path { stroke-dasharray: 1; animation: w-draw calc(var(--dur-slow) * 2) var(--ease-out) both; }
+@keyframes w-draw { from { stroke-dashoffset: calc(var(--motion-distance)); } to { stroke-dashoffset: 0; } }
+.w-legend { display: flex; flex-wrap: wrap; gap: 4px var(--space-4); list-style: none; margin: 6px 0 0; padding: 0; font-size: var(--fs-xs); color: var(--text-secondary); }
+.w-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 6px; vertical-align: -1px; background: var(--w-colour); }
+.w-pie-row { display: flex; align-items: center; gap: var(--space-5); flex-wrap: wrap; }
+.w-pie { width: 150px; height: 150px; flex: none; }
+.w-legend-pie { flex-direction: column; flex: 1; min-width: 180px; margin: 0; gap: 6px; }
+.w-legend-pie li { display: flex; align-items: center; gap: var(--space-2); }
+.w-key-label { flex: 1; color: var(--text); }
+.w-key-value { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* Timer */
+.w-timer { display: flex; align-items: center; gap: var(--space-4); }
+.w-ring { position: relative; width: 84px; height: 84px; flex: none; }
+.w-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.w-ring-track { fill: none; stroke: var(--bg-track); stroke-width: 6; }
+.w-ring-value { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+:root[data-motion="off"] .w-ring-value { transition: none; }
+html[data-material="glass"] .w-ring-value { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.w-face { position: absolute; inset: 0; display: grid; place-items: center; font: var(--fw-medium) var(--fs-lg) / var(--lh-none) var(--font-mono); font-variant-numeric: tabular-nums; }
+.w-timer.done .w-ring-value { stroke: var(--success); }
+.w-timer-side { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.w-timer-note { color: var(--text-secondary); font-size: var(--fs-sm); }
+.w-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Clock and countdown */
+.w-big { font-size: var(--fs-3xl); line-height: var(--lh-none); font-weight: var(--fw-medium); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.w-sub { color: var(--text-secondary); font-size: var(--fs-sm); margin-top: 4px; }
+.w-zones { display: grid; gap: 2px; }
+.w-zone { display: flex; align-items: baseline; gap: var(--space-2); padding: 6px 0; }
+.w-zone + .w-zone { border-top: 1px solid var(--border); }
+.w-zone-name { flex: 1; color: var(--text); }
+.w-zone-day { color: var(--text-muted); font-size: var(--fs-xs); }
+.w-zone-time { font-size: var(--fs-lg); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.w-countdown { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.w-when { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* Key figures */
+.w-figures { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.w-figure { padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-hover); min-width: 0; }
+.w-figure-label { color: var(--text-secondary); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-figure-value { display: flex; align-items: baseline; gap: 4px; font-size: var(--fs-2xl); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.w-unit { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-secondary); }
+.w-delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.w-delta.up { color: var(--success); }
+.w-delta.down { color: var(--danger); }
+
+/* A widget that cannot be drawn */
+.w-error .w-badge { background: var(--bg-hover); color: var(--text-secondary); }
+.w-error-text { margin: 0 0 6px; color: var(--text-secondary); font-size: var(--fs-sm); }
+.w-error-details { font-size: var(--fs-xs); color: var(--text-muted); }
+.w-error-details summary { cursor: pointer; }

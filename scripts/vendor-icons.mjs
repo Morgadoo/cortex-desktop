@@ -33,6 +33,7 @@ const GLYPHS = {
   brain: 'brain',
   branch: 'git-branch',
   calendar: 'calendar-blank',
+  chart: 'chart-bar',
   chat: 'chat-circle',
   // A chat that is not kept: Phosphor has no dashed bubble; the ghost is the usual "leaves no trace".
   chatDashed: 'ghost',
@@ -107,8 +108,10 @@ const GLYPHS = {
   terminal: 'terminal-window',
   thumbDown: 'thumbs-down',
   thumbUp: 'thumbs-up',
+  timer: 'timer',
   tool: 'wrench',
   trash: 'trash',
+  trend: 'trend-up',
   undo: 'arrow-u-up-left',
   upload: 'upload-simple',
   user: 'user',

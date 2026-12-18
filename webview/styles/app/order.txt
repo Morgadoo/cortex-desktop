@@ -80,3 +80,4 @@ pages/activity.css
 pages/today.css
 pages/project-tasks.css
 ui/loaders.css
+chat/answer-widgets.css

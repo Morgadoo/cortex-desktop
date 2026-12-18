@@ -312,6 +312,8 @@ export interface AppSettings {
   always_ask_to_send: boolean;
   /** Every built-in tool with each request; off, the occasional ones load on demand (audit M4). */
   send_all_tools: boolean;
+  /** Widgets in answers turned off: the `show` tool leaves every request. */
+  answer_widgets_off?: boolean;
 }
 
 export function newId(): string {
