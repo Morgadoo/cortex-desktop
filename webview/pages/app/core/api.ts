@@ -302,6 +302,8 @@ export interface AppSettings {
   code_folders: string[];
   /** Sending messages and paying ask in every approval mode, scheduled runs included. */
   always_ask_to_send: boolean;
+  /** Every built-in tool with each request; off, the occasional ones load on demand (audit M4). */
+  send_all_tools: boolean;
 }
 
 export function newId(): string {

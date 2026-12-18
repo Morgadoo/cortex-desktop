@@ -178,6 +178,11 @@ impl TurnState<'_> {
         *self.get("workbench", &[], workbench::enabled)
     }
 
+    /// "Send every tool with each request" (audit M4), off unless the person turned it on.
+    pub(crate) fn send_all_tools(&self) -> bool {
+        *self.get("send all tools", &[], crate::settings::send_all_tools)
+    }
+
     pub(crate) fn tasks(&self) -> Arc<Vec<tasks::Task>> {
         self.get("tasks", &[], tasks::load)
     }

@@ -17,7 +17,7 @@ pub(super) struct TurnSteps<'a> {
     pub(super) compaction_failed: bool,
     pub(super) system: String,
     pub(super) offered: Vec<ChatTool>,
-    pub(super) defer: bool,
+    pub(super) defer: deferred::Deferral,
     pub(super) agent: Option<agents::Agent>,
     pub(super) config_dir: std::path::PathBuf,
     pub(super) id: &'a str,

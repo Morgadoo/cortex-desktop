@@ -25,6 +25,7 @@ export type SettingId =
   | "text-to-speech"
   | "model-profiles"
   | "private-internet-search"
+  | "private-off-sends"
   | "device-for-local-models"
   | "local-model-per-profile"
   | "decisor-model"
@@ -58,6 +59,7 @@ export type SettingId =
   | "computer-use"
   | "always-allowed-tools"
   | "always-ask-to-send"
+  | "send-all-tools"
   | "restore-points"
   | "open-links-in-app"
   | "semantic-search"
@@ -378,6 +380,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "In Private, allow internet search",
       keywords: "private privado web search internet engine offline local allow block",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "private-off-sends",
+      section: "model",
+      level: "advanced",
+      label: "Turning off Private in a refused message also sends it",
+      keywords: "private privado turn off send cloud refused not sent one click",
       value: {
         type: "switch",
         default: false
@@ -752,6 +765,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Always ask before sending messages and paying",
       keywords: "approve approval email message send pay payment purchase scheduled tasks confirm",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "send-all-tools",
+      section: "tools",
+      level: "advanced",
+      label: "Send every tool with each request",
+      keywords: "tools definitions tokens cost request size lean load on demand find tools",
       value: {
         type: "switch",
         default: false

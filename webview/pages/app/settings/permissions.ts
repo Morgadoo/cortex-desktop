@@ -477,6 +477,22 @@ async function alwaysAskToSendRow(ctx: CardContext): Promise<HTMLElement> {
 }
 
 /**
+ * Every built-in tool with every request (audit M4). Off: the tools a chat uses now and then load
+ * when the model asks for them, so a plain "Olá" costs less in the cloud and waits less here.
+ */
+async function sendAllToolsRow(ctx: CardContext): Promise<HTMLElement> {
+  const { settings, persist } = await appSettings(ctx);
+  return row(
+    'Send every tool with each request',
+    'Off: the tools a chat uses now and then, such as the canvas or the usage statistics, load when the assistant needs them, so each message costs less. On: every tool goes with every message.',
+    switchInput(settings.send_all_tools, (v) => {
+      settings.send_all_tools = v;
+      void persist(settings);
+    })
+  );
+}
+
+/**
  * Whether "New agent" may ask the local model about a description's unclear hints (R6.7). A
  * preference of this window: the wizard sends it with each request.
  */
@@ -610,6 +626,7 @@ export const permissionCards = {
   'task-commands-image': taskCommandsImageRow,
   'task-commands-programs': taskCommandsProgramsRow,
   'always-ask-to-send': alwaysAskToSendRow,
+  'send-all-tools': sendAllToolsRow,
   'computer-use': computerCard,
   'always-allowed-tools': alwaysAllowedCard,
   'restore-points': restorePointsCard,

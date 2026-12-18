@@ -577,7 +577,7 @@ fn system_prompt(
     conversation: &mut Conversation,
     agent: &Option<agents::Agent>,
     offered: &mut Vec<ChatTool>,
-    defer: bool,
+    defer: deferred::Deferral,
     gate: &Gate,
 ) -> (String, u64) {
     let config_dir = state.dir();
@@ -804,6 +804,8 @@ mod audit_tests;
 mod classification_tests;
 #[cfg(test)]
 mod decision_tests;
+#[cfg(test)]
+mod lean_tools_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]

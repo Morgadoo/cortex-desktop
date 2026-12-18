@@ -31,7 +31,7 @@ pub(super) fn add_turn_sections(
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
     offered: &[ChatTool],
-    defer: bool,
+    defer: deferred::Deferral,
     memories: &memory::Memories,
     pages: &[knowledge::Page],
     recalled: &[&knowledge::Page],
@@ -53,11 +53,11 @@ pub(super) fn add_turn_sections(
             ),
         );
     }
-    if defer {
+    if defer.defers() {
         prompt.push(
             "tools to load",
             ESSENTIAL,
-            deferred::prompt(offered, &conversation.loaded_tools),
+            deferred::prompt(offered, &conversation.loaded_tools, defer),
         );
     }
     if let Some(agent) = agent {
@@ -173,7 +173,7 @@ pub(super) fn completion_request(
     step_system: String,
     last_step: bool,
     offered: &[ChatTool],
-    defer: bool,
+    defer: deferred::Deferral,
     conversation: &Conversation,
     config_dir: &std::path::Path,
     request: &TurnRequest,
@@ -187,7 +187,7 @@ pub(super) fn completion_request(
         let definitions = offered
             .iter()
             .filter(|t| {
-                !defer || !deferred::deferrable(t) || conversation.loaded_tools.contains(&t.name)
+                !deferred::deferrable(t, defer) || conversation.loaded_tools.contains(&t.name)
             })
             .filter_map(ChatTool::definition);
         call = call.tools(definitions);
@@ -298,7 +298,9 @@ pub(super) async fn read_stream(
 }
 
 /// The tools a turn offers the model: the connectors', the built-ins and the user's own, less
-/// what the agent, the chat or the run rules out; and whether some load only on demand.
+/// what the agent, the chat or the run rules out; and which load only on demand (audit M4: the
+/// occasional built-ins wait unless the person asked for every tool, or an agent or a worker
+/// names its own tools).
 pub(super) fn tools_for_turn(
     registry: &crate::tools::registry::ToolRegistry,
     bench: &crate::chat::workbench::Bench,
@@ -307,7 +309,7 @@ pub(super) fn tools_for_turn(
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
     scope: &crate::tools::session_scope::SessionScope,
-) -> (Vec<ChatTool>, bool) {
+) -> (Vec<ChatTool>, deferred::Deferral) {
     let mut offered = tools::available(registry, request.connectors.as_deref(), scope);
     offered.splice(1..1, builtins::definitions_from(bench, state));
     offered.push(read_tool_output_tool());
@@ -387,9 +389,11 @@ pub(super) fn tools_for_turn(
             )
         });
     }
-    // Past a few dozen connector tools, the rest load on demand (Vibe's "Found tools").
-    let defer = deferred::should_defer(&offered);
-    if defer {
+    // Past a few dozen connector tools, the rest load on demand (Vibe's "Found tools"); so do the
+    // occasional built-ins, unless the person asked for every tool or the tools are chosen.
+    let all = state.send_all_tools() || agent.is_some() || request.only_tools.is_some();
+    let defer = deferred::deferral(&offered, all);
+    if defer.defers() {
         offered.push(deferred::find_tools_tool());
         offered.push(handlers::unload_tools_tool());
     }

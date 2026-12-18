@@ -41,7 +41,7 @@ where
     if query.trim().is_empty() {
         return None;
     }
-    let tools: Vec<&ChatTool> = offered.iter().filter(|t| deferred::deferrable(t)).collect();
+    let tools: Vec<&ChatTool> = offered.iter().filter(|t| deferred::findable(t)).collect();
     let text = |t: &ChatTool| {
         format!(
             "{}: {}",
