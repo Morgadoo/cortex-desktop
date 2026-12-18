@@ -1763,7 +1763,7 @@ keepAwake: boolean, };
 /**
  * Why a run did not finish cleanly.
  */
-export type RunProblem = { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" };
+export type RunProblem = { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
 
 /**
  * Where a sub-agent's run stands, as the page and the delegating model see it.
@@ -2131,7 +2131,7 @@ projectId: string, task: ProjectTask, };
  */
 export type TaskRun = { 
 /**
- * The run's chat.
+ * The run's chat; empty for a run that failed before it had one.
  */
 conversationId: string, at: string, status: TaskStatus, 
 /**

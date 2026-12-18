@@ -234,3 +234,31 @@ test('a run whose steps were refused is listed as failed with why, never as fini
   assert.equal(needs.kind, 'failed');
   assert.deepEqual(needs.problem, { kind: 'stepsFailed', count: 2 });
 });
+
+test('a run that ended before its turn, or under a closed app, reads as failed, never as working (R6.23)', () => {
+  // Stopped before it had a chat: its task's own row, under Ended, that opens the task.
+  const early = activityList(
+    input({ tasks: [task('t1', { title: 'Sol Diário', lastStatus: 'failed', lastConversation: '', lastRun: hoursAgo(1), runs: [{ conversationId: '', at: hoursAgo(1), status: 'failed', problem: { kind: 'notStarted' } }] })] }),
+    NOW
+  );
+  assert.equal(early.working.length, 0);
+  const row = early.done[0]!;
+  assert.deepEqual([row.kind, row.source, row.title, row.taskId, row.conversationId], ['failed', 'scheduled', 'Sol Diário', 't1', null]);
+  assert.equal(problemText(row.problem!), 'Failed: it could not start. Try running it again.');
+  // Closed at the next start: its chat's row is failed with why.
+  const closed = activityList(
+    input({
+      conversations: [chat('run-1', { taskId: 't1' })],
+      tasks: [task('t1', { lastStatus: 'failed', lastConversation: 'run-1', runs: [{ conversationId: 'run-1', at: hoursAgo(1), status: 'failed', problem: { kind: 'interrupted' } }] })],
+    }),
+    NOW
+  );
+  assert.equal(closed.working.length, 0);
+  assert.equal(closed.done[0]!.kind, 'failed');
+  assert.equal(problemText(closed.done[0]!.problem!), 'Failed: the app closed while it ran.');
+});
+
+test('a scheduled run still going without a chat is the task’s, not a plain chat', () => {
+  const groups = activityList(input({ tasks: [task('t1', { lastStatus: 'running', lastConversation: '', lastRun: hoursAgo(1) })] }), NOW);
+  assert.equal(groups.working[0]!.source, 'scheduled');
+});

@@ -4178,5 +4178,11 @@
  "What you write, and the files you share, are sent to {0}.": "Ce que tu écris et les fichiers que tu partages sont envoyés à {0}.",
  "What you write, and the files you share, are sent to the service you choose.": "Ce que tu écris et les fichiers que tu partages sont envoyés au service que tu choisis.",
  "{0} routines": "{0, plural, one {# routine} many {# routines} other {# routines}}",
- "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "Une équipe d'assistants dotés de leurs propres instructions, outils et routines. Discute avec l'un d'eux, ou confie-lui des routines qui s'exécutent seules."
+ "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "Une équipe d'assistants dotés de leurs propres instructions, outils et routines. Discute avec l'un d'eux, ou confie-lui des routines qui s'exécutent seules.",
+ "Failed: it could not start. Try running it again.": "Échec : elle n’a pas pu démarrer. Essayez de la relancer.",
+ "Failed: the app closed while it ran.": "Échec : l’app s’est fermée pendant l’exécution.",
+ "The disk is full, so the chat could not be saved. Free some space, then press Continue.": "Le disque est plein : la discussion n’a pas pu être enregistrée. Libérez de l’espace, puis appuyez sur Continuer.",
+ "The model’s provider is busy or out of quota. Wait a moment, then press Continue.": "Le fournisseur du modèle est occupé ou n’a plus de quota. Patientez un instant, puis appuyez sur Continuer.",
+ "The model could not be reached. Check your connection, then press Continue.": "Le modèle est injoignable. Vérifiez votre connexion, puis appuyez sur Continuer.",
+ "Something went wrong while answering. Press Continue to try again.": "Un problème est survenu pendant la réponse. Appuyez sur Continuer pour réessayer."
 }

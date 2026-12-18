@@ -238,3 +238,24 @@ test('tasks due or reminding today join Today, and a project shows its next step
   assert.ok(!find(todaySections(busy(), NOW), 'today')!.items.some((i) => i.kind === 'task'));
   assert.equal(find(todaySections(busy(), NOW), 'projects')!.items[0]!.next, null);
 });
+
+test('a failed run is a failed result with why, never a finished one (R6.23)', () => {
+  // The audit's run: its chat was made, then the app closed under it; the next start closed it.
+  const failed = busy();
+  failed.activity = {
+    ...failed.activity,
+    tasks: [task('t1', { agentId: 'a1', title: 'Morning news', lastStatus: 'failed', lastConversation: 'run-1', runs: [{ conversationId: 'run-1', at: hoursAgo(3), status: 'failed', problem: { kind: 'interrupted' } }] })],
+  };
+  const results = find(todaySections(failed, NOW), 'results')!;
+  assert.equal(results.rows[0]!.kind, 'failed');
+  assert.deepEqual(results.rows[0]!.problem, { kind: 'interrupted' });
+  // One that stopped before it had a chat is a result too, as its task.
+  const early = busy();
+  early.activity = {
+    ...early.activity,
+    tasks: [task('t2', { agentId: 'a1', title: 'Call the bank', lastStatus: 'failed', lastConversation: '', lastRun: hoursAgo(1), runs: [{ conversationId: '', at: hoursAgo(1), status: 'failed', problem: { kind: 'notStarted' } }] })],
+  };
+  const rows = find(todaySections(early, NOW), 'results')!.rows;
+  const row = rows.find((r) => r.taskId === 't2')!;
+  assert.deepEqual([row.kind, row.source, row.title], ['failed', 'scheduled', 'Call the bank']);
+});

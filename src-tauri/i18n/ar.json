@@ -4178,5 +4178,11 @@
  "What you write, and the files you share, are sent to {0}.": "ما تكتبه والملفات التي تشاركها تُرسل إلى {0}.",
  "What you write, and the files you share, are sent to the service you choose.": "ما تكتبه والملفات التي تشاركها تُرسل إلى الخدمة التي تختارها.",
  "{0} routines": "{0, plural, zero {# إجراء روتيني} one {إجراء روتيني واحد} two {إجراءان روتينيان} few {# إجراءات روتينية} many {# إجراءً روتينيًا} other {# إجراء روتيني}}",
- "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "قوة عاملة من المساعدين، لكل منهم تعليماته وأدواته وإجراءاته الروتينية. تحدّث مع أحدهم، أو كلّفه بإجراءات روتينية تعمل من تلقاء نفسها."
+ "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "قوة عاملة من المساعدين، لكل منهم تعليماته وأدواته وإجراءاته الروتينية. تحدّث مع أحدهم، أو كلّفه بإجراءات روتينية تعمل من تلقاء نفسها.",
+ "Failed: it could not start. Try running it again.": "فشل: تعذّر بدء التشغيل. حاول تشغيلها مرة أخرى.",
+ "Failed: the app closed while it ran.": "فشل: أُغلق التطبيق أثناء التشغيل.",
+ "The disk is full, so the chat could not be saved. Free some space, then press Continue.": "القرص ممتلئ، لذا تعذّر حفظ المحادثة. حرّر بعض المساحة، ثم اضغط متابعة.",
+ "The model’s provider is busy or out of quota. Wait a moment, then press Continue.": "مزوّد النموذج مشغول أو نفدت حصّته. انتظر قليلًا، ثم اضغط متابعة.",
+ "The model could not be reached. Check your connection, then press Continue.": "تعذّر الوصول إلى النموذج. تحقّق من اتصالك، ثم اضغط متابعة.",
+ "Something went wrong while answering. Press Continue to try again.": "حدث خطأ أثناء الإجابة. اضغط متابعة للمحاولة مرة أخرى."
 }

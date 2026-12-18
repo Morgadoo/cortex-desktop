@@ -6,6 +6,13 @@ use cortex_artifacts::RunTrigger;
 
 /// Starts the scheduler loop.
 pub fn start(app: AppHandle) {
+    // Before any run can start: the runs the last session left marked running are over.
+    if let Ok(config_dir) = crate::settings::get_config_dir(&app) {
+        let closed = close_interrupted(&config_dir);
+        if closed > 0 {
+            info!("closed {closed} scheduled runs the app closed under");
+        }
+    }
     tauri::async_runtime::spawn(async move {
         // Let the window and providers settle before the first check.
         tokio::time::sleep(Duration::from_secs(5)).await;

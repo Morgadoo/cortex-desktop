@@ -81,6 +81,10 @@ export function problemText(problem: RunProblem): string {
       return 'Failed: nobody approved its step in time.';
     case 'noModel':
       return 'Failed: there was no model to run it on.';
+    case 'notStarted':
+      return 'Failed: it could not start. Try running it again.';
+    case 'interrupted':
+      return 'Failed: the app closed while it ran.';
     case 'stepsFailed':
       return plural(problem.count, { one: 'Failed: a step could not run, and the run did not do it another way.', other: 'Failed: {0} steps could not run, and the run did not do them another way.' });
   }
@@ -144,7 +148,8 @@ class Context {
   private row(kind: RowKind, action: RowAction, at: number, id: string | null, over: Partial<ActivityRow> = {}): ActivityRow {
     const chat = id ? this.chats.get(id) : undefined;
     const code = id ? this.codeByChat.get(id) : undefined;
-    const task = this.task(chat?.taskId);
+    // A run that never had a chat still belongs to its task (R6.23).
+    const task = this.task(chat?.taskId ?? over.taskId);
     const agent = this.agent(chat?.agentId ?? task?.agentId);
     const source: RowSource = code ? 'code' : task ? 'scheduled' : agent ? 'agent' : 'chat';
     const title = chat?.confidential ? null : (code?.title ?? task?.title ?? agent?.name ?? chat?.title ?? null);
@@ -275,6 +280,12 @@ class Context {
       const failed = end && end.status !== 'ok';
       rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, failed ? { problem: end.problem ?? null } : {}));
       this.mark(c.id);
+    }
+    // A run that failed before it had a chat (R6.23): its task's own row, which opens the task.
+    for (const t of this.input.tasks) {
+      if (t.lastConversation || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
+      const end = runEnd(t, '');
+      rows.push(this.row('failed', 'open', time(end?.at) || time(t.lastRun), null, { taskId: t.id, title: t.title, problem: end?.problem ?? null, key: `task:${t.id}` }));
     }
     return rows;
   }

@@ -6,6 +6,11 @@
 //! step failed and no later call of the same tool succeeded: a page that did not load followed by
 //! one that did is the run working around it, a refused `run_code` with nothing after it is the
 //! run not doing what it was asked.
+//!
+//! A run that stops before its turn (its chat could not be saved, or the chat it continues was
+//! busy) fails as not started, and a run the app closed under fails as interrupted: the app
+//! closes the runs still marked running when it starts ([`close_interrupted`]), since only one
+//! instance runs tasks and none of the last one's runs can still be going (R6.23).
 
 use std::path::Path;
 
@@ -13,7 +18,7 @@ use chrono::{DateTime, Utc};
 use rig_core::completion::message::{Message, UserContent};
 use serde::{Deserialize, Serialize};
 
-use super::{load, store, TaskStatus};
+use super::{load, store, Task, TaskStatus};
 
 /// How many runs a task remembers.
 const KEPT: usize = 20;
@@ -31,6 +36,11 @@ pub enum RunProblem {
     StepsFailed { count: u32 },
     /// There was no model to run it on.
     NoModel,
+    /// It stopped before its turn: its chat could not be saved (a full disk), or the chat it
+    /// continues was answering something else.
+    NotStarted,
+    /// The app closed while it ran; found when the app started again.
+    Interrupted,
 }
 
 /// One run of a task, as it ended.
@@ -38,7 +48,7 @@ pub enum RunProblem {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct TaskRun {
-    /// The run's chat.
+    /// The run's chat; empty for a run that failed before it had one.
     pub conversation_id: String,
     pub at: DateTime<Utc>,
     pub status: TaskStatus,
@@ -104,20 +114,75 @@ pub(crate) fn record_end(
     if let Some(task) = tasks.iter_mut().find(|t| t.id == id) {
         task.last_conversation = Some(conversation_id.to_string());
         task.last_status = Some(status);
-        if !conversation_id.is_empty() {
-            task.runs.retain(|r| r.conversation_id != conversation_id);
-            task.runs.push(TaskRun {
-                conversation_id: conversation_id.to_string(),
-                at: Utc::now(),
-                status,
-                problem,
-            });
-            let extra = task.runs.len().saturating_sub(KEPT);
-            task.runs.drain(..extra);
-        }
+        // A run with no chat is kept too, as the one entry with an empty chat, so the window can
+        // say why the latest such run failed.
+        keep_run(task, conversation_id, status, problem);
         let _ = store(config_dir, &tasks);
     }
     status
+}
+
+/// Adds the run in `conversation_id` to `task`'s recent ones, replacing an entry of that chat.
+fn keep_run(
+    task: &mut Task,
+    conversation_id: &str,
+    status: TaskStatus,
+    problem: Option<RunProblem>,
+) {
+    task.runs.retain(|r| r.conversation_id != conversation_id);
+    task.runs.push(TaskRun {
+        conversation_id: conversation_id.to_string(),
+        at: Utc::now(),
+        status,
+        problem,
+    });
+    let extra = task.runs.len().saturating_sub(KEPT);
+    task.runs.drain(..extra);
+}
+
+/// At start, closes the runs the last session left marked running: the app closed (or stopped)
+/// under them, so each is failed as [`RunProblem::Interrupted`], in its task and in the activity
+/// log. Returns how many were closed.
+pub(in crate::chat) fn close_interrupted(config_dir: &Path) -> usize {
+    let mut tasks = load(config_dir);
+    let mut closed = 0;
+    for task in tasks
+        .iter_mut()
+        .filter(|t| t.last_status == Some(TaskStatus::Running))
+    {
+        let chat = task.last_conversation.clone().unwrap_or_default();
+        task.last_status = Some(TaskStatus::Failed);
+        keep_run(
+            task,
+            &chat,
+            TaskStatus::Failed,
+            Some(RunProblem::Interrupted),
+        );
+        crate::chat::audit::record(
+            config_dir,
+            crate::chat::audit::Entry {
+                // By name, as a run's own entries are.
+                agent: task.agent_id.as_deref().map(|id| {
+                    crate::chat::agents::find(config_dir, id)
+                        .map_or_else(|| id.to_string(), |a| a.name)
+                }),
+                run: Some(task.id.clone()),
+                ..crate::chat::audit::Entry::new(
+                    crate::chat::audit::Kind::AgentRun,
+                    crate::chat::audit::Outcome::Failed,
+                    &chat,
+                    &task.title,
+                )
+            },
+        );
+        closed += 1;
+    }
+    if closed > 0 {
+        if let Err(e) = store(config_dir, &tasks) {
+            log::warn!("could not close the interrupted runs: {e}");
+        }
+    }
+    closed
 }
 
 /// The run's report's status line (R6.8), in the interface's language (`ui_text`).
@@ -130,6 +195,10 @@ pub(in crate::chat) fn report_status(
         Some(RunProblem::NoAnswer) => ui_text("Failed: it ended without an answer."),
         Some(RunProblem::TimedOut) => ui_text("Failed: nobody approved its step in time."),
         Some(RunProblem::NoModel) => ui_text("Failed: there was no model to run it on."),
+        Some(RunProblem::NotStarted) => {
+            ui_text("Failed: it could not start. Try running it again.")
+        }
+        Some(RunProblem::Interrupted) => ui_text("Failed: the app closed while it ran."),
         // No count: the window's sentence for it is a plural, which `ui_text` does not read.
         Some(RunProblem::StepsFailed { .. }) => {
             ui_text("Failed: steps it needed could not run, and it did not do them another way.")
@@ -231,6 +300,47 @@ mod tests {
                 .filter(|r| r.conversation_id == "c22")
                 .count(),
             1
+        );
+    }
+
+    /// R6.23: at start, a run the last session left running ends failed as interrupted, with
+    /// its chat when the run had one; a task not running is left alone.
+    #[test]
+    fn a_start_closes_the_runs_left_running() {
+        let dir = tempfile::tempdir().unwrap();
+        let task = |id: &str| -> super::super::Task {
+            serde_json::from_value(json!({
+                "id": id, "title": "Brief", "prompt": "Brief me",
+                "frequency": { "kind": "daily", "time": "08:00" },
+                "createdAt": "2026-12-17T08:00:00Z"
+            }))
+            .unwrap()
+        };
+        store(dir.path(), &[task("t1"), task("t2"), task("t3")]).unwrap();
+        super::super::record(dir.path(), "t1", "run-1", TaskStatus::Running);
+        super::super::record(dir.path(), "t2", "", TaskStatus::Running);
+        record_end(dir.path(), "t3", "run-3", None);
+
+        assert_eq!(close_interrupted(dir.path()), 2);
+        let saved = load(dir.path());
+        for (task, chat) in [(&saved[0], "run-1"), (&saved[1], "")] {
+            assert_eq!(task.last_status, Some(TaskStatus::Failed));
+            let run = task.runs.last().unwrap();
+            assert_eq!(run.conversation_id, chat);
+            assert_eq!(run.problem, Some(RunProblem::Interrupted));
+        }
+        assert_eq!(saved[2].last_status, Some(TaskStatus::Ok));
+        let ends = crate::chat::audit::entries(dir.path(), None);
+        assert_eq!(ends.len(), 2);
+        assert!(ends
+            .iter()
+            .all(|e| e.outcome == crate::chat::audit::Outcome::Failed));
+        // Nothing is left running: a second start closes nothing.
+        assert_eq!(close_interrupted(dir.path()), 0);
+        let english = |s: &str| s.to_string();
+        assert_eq!(
+            report_status(Some(&RunProblem::Interrupted), &english),
+            "Failed: the app closed while it ran."
         );
     }
 }
