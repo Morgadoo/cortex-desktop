@@ -382,9 +382,36 @@ fn the_machine_reaches_out_only_through_its_relay_and_chromium_keeps_its_sandbox
     let policy: serde_json::Value = serde_json::from_str(text("chromium-policy.json")).unwrap();
     assert_eq!(policy["BrowserNetworkTimeQueriesEnabled"], false);
     assert_eq!(policy["NetworkPredictionOptions"], 2);
+    // Autofill and the password manager ask content-autofill.googleapis.com about every form
+    // the agent opens.
+    assert_eq!(policy["AutofillAddressEnabled"], false);
+    assert_eq!(policy["AutofillCreditCardEnabled"], false);
+    assert_eq!(policy["PasswordManagerEnabled"], false);
     assert!(text("Containerfile").contains("/etc/chromium/policies/managed/cortex.json"));
     // `--no-sandbox` only in the branch for a host without user namespaces.
     let launch = browser.split("exec chromium-browser").nth(1).unwrap();
     assert!(!launch.contains("--no-sandbox"));
     assert!(browser.contains("if ! unshare -U true"));
+}
+
+/// An agent that minimised or closed Chromium must still find a way to start it, and a terminal:
+/// Fedora's menu built its entries with a helper that fails in this image.
+#[test]
+fn the_desktop_menu_starts_the_browser_and_a_terminal_directly() {
+    let recipe = text("Containerfile");
+    assert!(recipe.contains("COPY --chmod=0644 openbox-menu.xml /etc/xdg/openbox/menu.xml"));
+    assert!(recipe.contains(r#"key="C-A-t""#));
+    let menu = text("openbox-menu.xml");
+    assert!(menu.contains(r#"<menu id="root-menu""#));
+    for command in ["cortex-browser", "xterm"] {
+        assert!(
+            menu.contains(&format!("<command>{command}</command>")),
+            "{command}"
+        );
+    }
+    assert!(!menu.contains("execute="), "no pipe menu");
+    assert!(
+        !menu.contains(r#"name="Exit""#),
+        "no way to end the desktop"
+    );
 }

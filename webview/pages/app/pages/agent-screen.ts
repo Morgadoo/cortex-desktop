@@ -84,6 +84,18 @@ export function agentScreen(id: string, onChange: () => void): ScreenPanel {
   /** Bumped on every open and close, so a late answer of an old open is ignored. */
   let generation = 0;
 
+  // While the agent holds the machine, the wheel scrolls this page. noVNC would take it and
+  // send it to the bridge, which counts a wheel as the person stepping in and pauses the agent:
+  // scrolling past the screen paused a working agent. Stopped here, in the capture phase, the
+  // event never reaches noVNC's canvas and the page scrolls as usual.
+  frame.addEventListener(
+    'wheel',
+    (event) => {
+      if (control !== 'person') event.stopPropagation();
+    },
+    { capture: true }
+  );
+
   const show = (next: ScreenPhase) => {
     phase = next;
     note.textContent = next === 'live' && control === 'person' ? 'Your keys and clicks reach the machine.' : SCREEN_NOTE[next];

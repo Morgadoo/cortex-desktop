@@ -14,6 +14,7 @@
 # the python3 that Chromium's packages already bring. `chromium-policy.json` turns off
 # Chromium's own requests (network time, preconnects, AI mode, metrics) and makes DuckDuckGo the
 # search engine, so nothing the person did not cause is put to them as a blocked domain.
+# `openbox-menu.xml` is the desktop's right-click menu: the browser and a terminal.
 FROM registry.fedoraproject.org/fedora:44
 
 RUN dnf -y install --setopt=install_weak_deps=False \
@@ -31,6 +32,12 @@ COPY --chmod=0755 start-desktop.sh /usr/local/bin/cortex-desktop
 COPY --chmod=0755 browser.sh /usr/local/bin/cortex-browser
 COPY --chmod=0755 net-relay.py /usr/local/bin/cortex-net-relay
 COPY --chmod=0644 chromium-policy.json /etc/chromium/policies/managed/cortex.json
+COPY --chmod=0644 openbox-menu.xml /etc/xdg/openbox/menu.xml
+# Ctrl+Alt+T opens a terminal, as on most Linux desktops, so an agent can reach one without
+# the menu.
+RUN sed -i 's|<keyboard>|<keyboard>\n  <keybind key="C-A-t"><action name="Execute"><command>xterm</command></action></keybind>|' \
+        /etc/xdg/openbox/rc.xml \
+    && grep -q 'key="C-A-t"' /etc/xdg/openbox/rc.xml
 
 ENV LANG=C.UTF-8 \
     DISPLAY=:1 \

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The agent machine's desktop menu (right click), copied over Fedora's by Containerfile.
+  Fedora's menu builds its Applications and Terminals entries with openbox-xdg-menu, which
+  fails in this image ("Invalid output from pipe-menu"), so an agent that minimised or closed
+  Chromium found no way to start anything. These entries start the programs directly. There
+  is no "Exit": ending openbox would leave the agent a screen it cannot recover.
+-->
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+<menu id="root-menu" label="Cortex">
+  <item label="Browser (Chromium)">
+    <action name="Execute"><command>cortex-browser</command></action>
+  </item>
+  <item label="Terminal (xterm)">
+    <action name="Execute"><command>xterm</command></action>
+  </item>
+  <separator/>
+  <item label="Show all windows">
+    <action name="ShowMenu"><menu>client-list-combined-menu</menu></action>
+  </item>
+</menu>
+</openbox_menu>
