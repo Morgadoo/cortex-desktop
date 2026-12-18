@@ -23,7 +23,7 @@ test('a built-in call says what it does; without an agent, the assistant asks', 
   const write = { connector_id: 'filesystem', tool_name: 'fs_write', input: {} };
   assert.equal(approvalTitle(write, null), 'Allow the assistant to write a file?');
   assert.equal(approvalTitle(write, { name: 'Writer', machine: false }), 'Allow the agent Writer to write a file?');
-  assert.equal(approvalTitle({ connector_id: null, tool_name: 'schedule_task', input: {} }, null), 'Allow the assistant to schedule a task?');
+  assert.equal(approvalTitle({ connector_id: null, tool_name: 'schedule_task', input: {} }, null), 'Allow the assistant to create a routine?');
 });
 
 test("a Ligação's tool keeps its own name, with the Ligação's", () => {

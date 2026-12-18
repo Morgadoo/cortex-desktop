@@ -6,7 +6,7 @@ import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
 import { timeLabel } from '../core/clock';
-import { changed, navigate, state } from '../core/state';
+import { approvalNow, changed, navigate, state } from '../core/state';
 import { lineDiff } from '../canvas/changes';
 import { hostOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
@@ -112,7 +112,7 @@ export async function printConversation(id: string, title: string) {
   // Let the menu that started this close first.
   await new Promise((r) => setTimeout(r, 120));
   const transcript = document.querySelector<HTMLElement>('.chat .transcript');
-  if (!transcript) return void toast('Open the conversation first.', 'error');
+  if (!transcript) return void toast('Open the chat first.', 'error');
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
@@ -334,7 +334,7 @@ export function deleteExchangeButton(turn: Turn, conversationId: string): HTMLEl
       title: 'Delete this message and its reply',
       on: {
         click: async () => {
-          if (!(await confirmDialog('Delete this message?', 'The message and the reply to it are removed from the conversation.'))) return;
+          if (!(await confirmDialog('Delete this message?', 'The message and the reply to it are removed from the chat.'))) return;
           try {
             await call('chat_delete_exchange', { id: conversationId, index: turn.index });
             await reported(viewCache.chat?.refresh(false));
@@ -363,7 +363,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     const save = async () => {
       if (!state.model) return void toast('Choose a model first.', 'error');
       try {
-        await reported(api.send({ conversationId, text: full(), model: state.model, speed: state.speed, approval: state.approval, editIndex: turn.index }));
+        await reported(api.send({ conversationId, text: full(), model: state.model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
       } catch {
         // Already shown.
       }
@@ -401,7 +401,7 @@ function resumeCard(conversationId: string, title: string, hint: string, label: 
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
     resume.disabled = true;
-    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: state.approval, resume: true })).catch(() => {
+    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(() => {
       // reported() has shown why; the button can be tried again.
       resume.disabled = false;
     });

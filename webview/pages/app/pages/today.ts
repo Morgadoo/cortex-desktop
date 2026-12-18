@@ -119,7 +119,7 @@ function todayLine(item: TodayItem): HTMLElement {
     'div',
     { class: 'today-row run', role: 'button', tabindex: 0, 'data-today': item.key, on: { click: open, keydown: (e: KeyboardEvent) => e.key === 'Enter' && open() } },
     h('span', { class: 'today-time' }, timeLabel(item.at)),
-    h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, item.title), agent ? h('span', { class: 'today-detail no-translate' }, agent.name) : h('span', { class: 'today-detail' }, 'Scheduled task'))
+    h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, item.title), agent ? h('span', { class: 'today-detail no-translate' }, agent.name) : h('span', { class: 'today-detail' }, 'Routine'))
   );
 }
 

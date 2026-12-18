@@ -103,7 +103,7 @@ export async function runPalette(action: PaletteAction, fx: PaletteEffects): Pro
       return fx.navigate({ kind: 'home', agentId: action.id });
     case 'runTask':
       await fx.runTask(action.id);
-      return fx.toast(`Running “${action.title}”. It will appear in your conversations.`);
+      return fx.toast(`Running “${action.title}”. It will appear in your chats.`);
     case 'openTasks':
       return fx.openTasks(action.projectId, action.focusAdd ?? false);
     case 'addTask': {

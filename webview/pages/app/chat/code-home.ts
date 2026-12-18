@@ -57,7 +57,7 @@ export function codeHome(quick: HTMLElement[]): HTMLElement {
     { class: 'code-home-inner' },
     h('div', { class: 'code-home-head' }, h('h1', { class: 'code-home-title' }, icon('code', 26), 'Code'), h('p', { class: 'muted' }, 'Repositories, tasks that each work on a branch of their own, and the agents that help.'), actions),
     list.el,
-    h('section', { class: 'code-home-quick' }, h('h2', { class: 'code-tasks-title' }, 'Quick session'), quick),
+    h('section', { class: 'code-home-quick' }, h('h2', { class: 'code-tasks-title' }, 'Chat in a folder'), quick),
     agents
   );
 }

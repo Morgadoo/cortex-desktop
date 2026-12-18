@@ -26,7 +26,7 @@ export function encryptionCard(): HTMLElement {
   const render = (s: Status | null) => {
     const busy = h('p', { class: 'muted small' });
     const sw = switchInput(!!s?.enabled, async (v) => {
-      if (!v && !(await confirmDialog('Decrypt your data?', 'Every conversation, knowledge page and the rest are written back in the clear on this computer, and the key is removed from the keychain.', 'Decrypt'))) return void render(s);
+      if (!v && !(await confirmDialog('Decrypt your data?', 'Every chat, knowledge page and the rest are written back in the clear on this computer, and the key is removed from the keychain.', 'Decrypt'))) return void render(s);
       clear(busy, h('span', { class: 'dots' }), v ? ' Encrypting…' : ' Decrypting…');
       try {
         const n = await call<number>('chat_set_encryption', { on: v });
@@ -46,7 +46,7 @@ export function encryptionCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        'Seal conversations, knowledge, memories, agents, tasks, canvases, libraries, the search index and backups with XChaCha20-Poly1305, under a key kept in the OS keychain. Anyone who copies Cortex’s folder or reads a backup of the disk sees only ciphertext; exports you make are written in the clear. Code sandboxes and skills stay readable for the programs that run them.'
+        'Seal chats, knowledge, memories, agents, tasks, canvases, libraries, the search index and backups with XChaCha20-Poly1305, under a key kept in the OS keychain. Anyone who copies Cortex’s folder or reads a backup of the disk sees only ciphertext; exports you make are written in the clear. Code sandboxes and skills stay readable for the programs that run them.'
       ),
       row(
         'Encrypt data',
@@ -159,25 +159,25 @@ function storageCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        plural(health.conversations, { one: '{0} conversation, {1} on this device.', other: '{0} conversations, {1} on this device.' }, size),
+        plural(health.conversations, { one: '{0} chat, {1} on this device.', other: '{0} chats, {1} on this device.' }, size),
         ' ',
         health.newestBackup
           ? plural(
               health.backupDays,
               {
-                one: 'A copy of each conversation is kept before its first change of the day, for {1} days ({0} day so far, newest {2}).',
-                other: 'A copy of each conversation is kept before its first change of the day, for {1} days ({0} days so far, newest {2}).',
+                one: 'A copy of each chat is kept before its first change of the day, for {1} days ({0} day so far, newest {2}).',
+                other: 'A copy of each chat is kept before its first change of the day, for {1} days ({0} days so far, newest {2}).',
               },
               health.keepDays,
               health.newestBackup ? dateLabel(health.newestBackup, interfaceLanguage()) : ''
             )
-          : `A copy of each conversation is kept before its first change of the day, for ${health.keepDays} days.`
+          : `A copy of each chat is kept before its first change of the day, for ${health.keepDays} days.`
       ),
       health.damaged.length
         ? h(
             'div',
             { class: 'data-warning' },
-            h('strong', {}, plural(health.damaged.length, { one: '{0} conversation file cannot be read', other: '{0} conversation files cannot be read' })),
+            h('strong', {}, plural(health.damaged.length, { one: '{0} chat file cannot be read', other: '{0} chat files cannot be read' })),
             health.damaged.map((d) =>
               h(
                 'div',
@@ -237,7 +237,7 @@ function recentlyDeletedCard(): HTMLElement {
                   onClick: async () => {
                     try {
                       await reported(api.restoreConversation(t.id));
-                      toast('Conversation restored.');
+                      toast('Chat restored.');
                       window.dispatchEvent(new Event('chat:conversations-changed'));
                       void render();
                     } catch {
@@ -264,14 +264,14 @@ function recentlyDeletedCard(): HTMLElement {
                 size: 'sm',
                 label: 'Empty the bin',
                 onClick: async () => {
-                  if (!(await confirmDialog('Empty the bin?', 'The conversations here are deleted for good.', 'Empty the bin'))) return;
+                  if (!(await confirmDialog('Empty the bin?', 'The chats here are deleted for good.', 'Empty the bin'))) return;
                   await api.deleteForever(null);
                   void render();
                 },
               })
             )
           )
-        : h('p', { class: 'muted' }, `Nothing. Deleted conversations wait here for ${health.keepDays} days.`)
+        : h('p', { class: 'muted' }, `Nothing. Deleted chats wait here for ${health.keepDays} days.`)
     );
   };
   void render();
@@ -289,7 +289,7 @@ function yourProfileCard(): HTMLElement {
   });
   return card(
     h('h3', {}, 'Your profile'),
-    h('p', { class: 'muted' }, 'Everything stays on this device. Conversations are saved as files in the app’s config folder; API keys are stored in the OS keychain.'),
+    h('p', { class: 'muted' }, 'Everything stays on this device. Chats are saved as files in the app’s config folder; API keys are stored in the OS keychain.'),
     h('label', { class: 'field-label' }, 'Name'),
     name,
     h('p', { class: 'hint' }, 'Used in the greeting and shared with the model so it can address you.'),
@@ -300,7 +300,7 @@ function yourProfileCard(): HTMLElement {
 function yourDataCard(): HTMLElement {
   return card(
     h('h3', {}, 'Your data'),
-    h('p', { class: 'muted' }, 'Export every conversation as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.'),
+    h('p', { class: 'muted' }, 'Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.'),
     h(
       'div',
       { class: 'card-actions start' },
@@ -333,8 +333,8 @@ function yourDataCard(): HTMLElement {
             if (!report) return;
             toast(
               report.skipped
-                ? plural(report.imported, { one: 'Imported {0} {1} conversation ({2} empty skipped).', other: 'Imported {0} {1} conversations ({2} empty skipped).' }, report.source, report.skipped)
-                : plural(report.imported, { one: 'Imported {0} {1} conversation.', other: 'Imported {0} {1} conversations.' }, report.source)
+                ? plural(report.imported, { one: 'Imported {0} {1} chat ({2} empty skipped).', other: 'Imported {0} {1} chats ({2} empty skipped).' }, report.source, report.skipped)
+                : plural(report.imported, { one: 'Imported {0} {1} chat.', other: 'Imported {0} {1} chats.' }, report.source)
             );
             window.dispatchEvent(new Event('chat:conversations-changed'));
           } catch {
@@ -449,7 +449,7 @@ function syncCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        'Keep conversations, agents, knowledge, memories, projects, canvases and skills the same on your computers through a folder that Syncthing, Nextcloud, Dropbox, iCloud Drive or OneDrive mirrors. Everything is encrypted with your passphrase before it is written there; settings, API keys and the vault stay on each device.'
+        'Keep chats, agents, knowledge, memories, projects, canvases and skills the same on your computers through a folder that Syncthing, Nextcloud, Dropbox, iCloud Drive or OneDrive mirrors. Everything is encrypted with your passphrase before it is written there; settings, API keys and the vault stay on each device.'
       ),
       h('label', { class: 'field-label' }, 'Folder'),
       h('div', { class: 'root-row' }, icon('folder', 16), folderLabel, choose),

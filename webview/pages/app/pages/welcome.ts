@@ -1,5 +1,6 @@
 /**
- * The first-run welcome (report 04 §3.8, roadmap R2.9): four skippable steps over the app —
+ * The first-run welcome (report 04 §3.8, roadmap R2.9): four steps over the app, with one way to
+ * skip it all ("Skip setup"; UX audit M6) —
  * where you work, connect a service, your profile, and "almost ready". The rules (order, when it
  * shows, what it stores, check-then-save) are in core/welcome.ts; this file only draws them.
  *
@@ -13,12 +14,14 @@ import { setStoredLanguage, storedLanguage } from '../core/i18n';
 import { reloadModels } from '../core/models';
 import { programmer } from '../core/prefs';
 import { changed, navigate, state } from '../core/state';
-import { CONNECT_MESSAGE, PLACES, STEPS, connectService, finishWelcome, nextStep, previousStep, welcomeResume, workPlace, type Place, type Step } from '../core/welcome';
+import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, connectService, finishWelcome, nextStep, previousStep, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
 import { composer } from '../chat/composer/current';
 import { localModelsCard } from '../settings/models';
+import { showAdvanced } from '../core/prefs';
 import { thisComputerCard } from '../settings/this-computer';
 import { clear, h } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
+import { icon } from '../ui/icons';
 
 const PLACE_TEXT: Record<Place, [string, string]> = {
   personal: ['Personal', 'Everyday questions, plans, writing, learning something new.'],
@@ -95,7 +98,7 @@ export function openWelcome(from: Step = 'place') {
   };
   document.addEventListener('keydown', onKey, true);
 
-  /** The frame every step shares: counter, heading, body, and Back / Skip / main button. */
+  /** The frame every step shares: counter, heading, body, and Back / main button. */
   const frame = (title: string, lead: string, body: HTMLElement, main: HTMLButtonElement | null) => {
     const n = STEPS.indexOf(step) + 1;
     clear(
@@ -115,14 +118,7 @@ export function openWelcome(from: Step = 'place') {
       h('h1', { id: 'welcome-title' }, title),
       h('p', { class: 'muted welcome-lead' }, lead),
       h('div', { class: 'welcome-body' }, body),
-      h(
-        'div',
-        { class: 'welcome-foot' },
-        previousStep(step) ? button({ variant: 'secondary', icon: 'chevronLeft', label: 'Back', onClick: back }) : null,
-        h('span', { class: 'spacer' }),
-        step === 'ready' ? null : button({ variant: 'subtle', label: 'Skip', onClick: () => go(nextStep(step)) }),
-        main
-      )
+      h('div', { class: 'welcome-foot' }, previousStep(step) ? button({ variant: 'secondary', icon: 'chevronLeft', label: 'Back', onClick: back }) : null, h('span', { class: 'spacer' }), main)
     );
     // The chosen option first, else the step's first field, else its main button.
     (box.querySelector<HTMLElement>('.welcome-body input:checked') ?? box.querySelector<HTMLElement>('.welcome-body input, .welcome-body select, .welcome-foot .btn-primary'))?.focus();
@@ -155,31 +151,42 @@ export function openWelcome(from: Step = 'place') {
   const serviceStep = async () => {
     const providers = (await api.providers().catch(() => [] as ProviderView[])).filter((p) => !p.local && p.checksKey);
     providers.sort((a, b) => rank(a.vendor) - rank(b.vendor));
-    let where: 'cloud' | 'local' = 'cloud';
+    // Nothing is chosen for the person (UX audit M2, U1-02): no place, no provider.
+    let where: Where | '' = INITIAL_WHERE;
     const panel = h('div', { class: 'welcome-panel' });
     const select = h(
       'select',
       { class: 'input', 'aria-label': 'Service' },
+      h('option', { value: '', selected: true, disabled: true }, 'Choose a service…'),
       providers.map((p) => h('option', { value: p.vendor, class: 'no-translate' }, p.label))
     );
     const key = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: 'Paste your API key', 'aria-label': 'API key' });
     const status = h('p', { class: 'welcome-status', 'aria-live': 'polite' });
     const keyLink = h('a', { class: 'link', target: '_blank' }, 'Where do I get a key?');
-    const syncLink = () => {
-      const url = providers.find((p) => p.vendor === select.value)?.keyUrl;
-      if (url) keyLink.setAttribute('href', url);
-      keyLink.hidden = !url;
+    // Where the data goes, in one sentence, naming the chosen service.
+    const notice = h('p', { class: 'welcome-notice' });
+    const sync = () => {
+      const chosen = providers.find((p) => p.vendor === select.value);
+      if (chosen?.keyUrl) keyLink.setAttribute('href', chosen.keyUrl);
+      keyLink.hidden = !chosen?.keyUrl;
+      clear(notice, icon('globe', 15), h('span', {}, cloudNotice(chosen?.label ?? null)));
     };
     select.addEventListener('change', () => {
-      syncLink();
+      sync();
       clear(status);
     });
-    syncLink();
+    sync();
     const check = button({ variant: 'primary', label: 'Check and continue' });
-    const local = button({ variant: 'primary', label: 'Continue', onClick: () => go(nextStep(step)) });
+    const onward = button({ variant: 'primary', label: 'Continue', onClick: () => go(nextStep(step)) });
     const run = async () => {
-      check.disabled = true;
       status.className = 'welcome-status';
+      if (!select.value) {
+        status.className = 'welcome-status error-text';
+        clear(status, 'Choose a service first.');
+        select.focus();
+        return;
+      }
+      check.disabled = true;
       clear(status, h('span', { class: 'dots' }), ' Checking the key…');
       const vendor = select.value;
       const result = await connectService(
@@ -210,18 +217,23 @@ export function openWelcome(from: Step = 'place') {
       { class: 'welcome-fields' },
       h('label', { class: 'field-label' }, 'Service'),
       select,
+      notice,
       h('label', { class: 'field-label' }, 'API key', keyLink),
       key,
       status,
       h('p', { class: 'hint' }, 'The key is checked with the service, then kept in your system’s keychain. It is only ever sent to that service.')
     );
-    const localPanel = h('div', { class: 'welcome-fields' }, h('p', { class: 'muted' }, 'Download a model to run on this computer: private, and it works offline. Larger models answer better but need more memory.'));
-    // What this computer can run first (R5.3), then the models to download.
-    void Promise.all([thisComputerCard(), localModelsCard()]).then(([fit, card]) => localPanel.append(fit, card, h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Providers & models.')));
-    const foot = h('span', { class: 'welcome-main' }, check);
+    const localPanel = h('div', { class: 'welcome-fields' }, h('p', { class: 'muted' }, 'Download a model to run on this computer: what you write never leaves it, and it works offline. These are the ones this computer can run.'));
+    // The profiles this computer can run (R5.3's verdicts), not the whole catalogue (U1-03);
+    // the full list only with advanced options on.
+    void Promise.all([thisComputerCard({ compact: true }), showAdvanced.get() ? localModelsCard() : null]).then(([fit, card]) =>
+      localPanel.append(fit, ...(card ? [card] : []), h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Providers & models.'))
+    );
+    const foot = h('span', { class: 'welcome-main' });
     const show = () => {
-      clear(panel, where === 'cloud' ? cloudPanel : localPanel);
-      clear(foot, where === 'cloud' ? check : local);
+      clear(panel, where === 'cloud' ? cloudPanel : where === 'local' ? localPanel : null);
+      // Nothing chosen: Continue goes on without a model, the same as before a choice.
+      clear(foot, where === 'cloud' ? check : onward);
     };
     const body = h(
       'div',
@@ -229,8 +241,8 @@ export function openWelcome(from: Step = 'place') {
       choices(
         'welcome-where',
         [
-          { value: 'cloud', title: 'A service on the internet', line: 'Use your key from OpenAI, Anthropic, Google, Mistral and others.' },
-          { value: 'local', title: 'On this computer', line: 'Private and offline, with a model you download.' },
+          { value: 'local', title: 'On this computer', line: 'Private: what you write never leaves this computer. Works offline, with a model you download.' },
+          { value: 'cloud', title: 'A service on the internet', line: 'OpenAI, Anthropic, Google, Mistral and others, with your key. What you write is sent to that service.' },
         ],
         where,
         (w) => {
@@ -241,9 +253,9 @@ export function openWelcome(from: Step = 'place') {
       panel
     );
     show();
-    frame('Connect a service', 'The assistant needs a model to answer. Connect a service you have a key for, or use one on this computer.', body, null);
+    frame('Choose where the assistant runs', 'The assistant needs a model to answer. Run one on this computer, or connect a service you have a key for.', body, null);
     box.querySelector('.welcome-foot')?.append(foot);
-    box.querySelector<HTMLElement>('.welcome-body input:checked')?.focus();
+    box.querySelector<HTMLElement>('.welcome-body input')?.focus();
   };
 
   const profileStep = async () => {

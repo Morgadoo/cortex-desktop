@@ -103,11 +103,11 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
 
 /** The Code pillar's list under the navigation. */
 export function renderCodeList(): HTMLElement {
-  const newSession = h('button', { class: 'icon-btn tiny', title: 'New session', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15));
+  const newSession = h('button', { class: 'icon-btn tiny', title: 'New Code chat', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15));
   const section = h('div', { class: 'sidebar-section code-list' }, sectionHeading('Tasks', newSession));
   const { groups, loose } = groupCodeList(state.repos, state.codeTasks, state.conversations);
   const folded = new Set(foldedPref.get());
-  if (!groups.length && !loose.length) section.append(h('p', { class: 'sidebar-empty' }, 'No sessions yet'));
+  if (!groups.length && !loose.length) section.append(h('p', { class: 'sidebar-empty' }, 'No Code chats yet'));
   for (const group of groups) section.append(...repoGroup(group, folded.has(group.repo.id)));
   if (loose.length) {
     section.append(h('div', { class: 'sidebar-date' }, 'No repository'));

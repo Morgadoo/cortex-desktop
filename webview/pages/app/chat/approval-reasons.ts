@@ -54,7 +54,7 @@ export const TASK_SANDBOX =
   'This runs in the task’s sandbox: only the task’s folder can change, and there is no network. Allowing it lets the task’s next commands run without asking; you can take it back in Settings → Privacy & permissions.';
 
 function untrustedLine(sources: string[]): ReasonLine {
-  return { style: 'note', text: `This conversation has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };
+  return { style: 'note', text: `This chat has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };
 }
 
 /**

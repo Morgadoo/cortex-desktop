@@ -83,7 +83,7 @@ export class HomeView {
       ? h(
           'h1',
           { class: 'greeting' },
-          sentence('Ready for a session in {0}?', h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, icon('folder', 26), state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
+          sentence('Ready to work in {0}?', h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, icon('folder', 26), state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
         )
       : agent
         ? h('h1', { class: 'greeting' }, `What should ${agent.name} do?`)
@@ -93,7 +93,7 @@ export class HomeView {
       code && state.workdir
         ? h(
             'label',
-            { class: 'worktree-toggle', title: 'The session becomes a task: a git worktree in Cortex’s own folder, on a branch of its own, so the main checkout stays as it is' },
+            { class: 'worktree-toggle', title: 'The Code chat becomes a task: a git worktree in Cortex’s own folder, on a branch of its own, so the main checkout stays as it is' },
             (() => {
               const box = h('input', { type: 'checkbox', checked: worktreeNext() });
               box.addEventListener('change', () => setWorktreeNext(box.checked));
@@ -222,7 +222,7 @@ async function pickWorkdir() {
   if (!picked) return;
   const repository = repositoryOf(picked);
   const dir = repository ?? picked;
-  if (repository) toast(`A .git folder holds Git’s own files, so the session will work in ${repository} instead.`);
+  if (repository) toast(`A .git folder holds Git’s own files, so the Code chat will work in ${repository} instead.`);
   const settings = await api.appSettings();
   if (!settings.code_folders.includes(dir)) {
     // Asked once per folder: from then on, each Code chat started in it gets it for itself.

@@ -18,6 +18,7 @@ import {
   hasProjectScope,
   isReserved,
   LIBRARY_SECTIONS,
+  startsGroup,
   libraryKey,
   libraryScope,
   libraryView,
@@ -37,7 +38,7 @@ import { back, state } from './state';
 
 test('every kind of the canonical vision is a section that says how to add one', () => {
   // VISAO-CANONICA: memórias, páginas, bibliotecas de ficheiros, instruções, competências, fluxos.
-  const kinds: LibrarySection[] = ['memories', 'pages', 'files', 'instructions', 'skills', 'workflows'];
+  const kinds: LibrarySection[] = ['memories', 'instructions', 'pages', 'files', 'skills', 'workflows'];
   for (const id of kinds) {
     const def = sectionDef(id);
     assert.equal(def.id, id);
@@ -55,8 +56,8 @@ test('every kind of the canonical vision is a section that says how to add one',
 });
 
 test('simple mode shows the essentials and Artifacts, and kinds the user already has', () => {
-  assert.deepEqual(visibleTabs({ advanced: false, counts: {}, current: 'all' }), ['all', 'memories', 'pages', 'files', 'instructions', 'artifacts']);
-  assert.deepEqual(visibleTabs({ advanced: false, counts: { skills: 2, workflows: 0 }, current: 'all' }), ['all', 'memories', 'pages', 'files', 'instructions', 'skills', 'artifacts']);
+  assert.deepEqual(visibleTabs({ advanced: false, counts: {}, current: 'all' }), ['all', 'memories', 'instructions', 'pages', 'files', 'artifacts']);
+  assert.deepEqual(visibleTabs({ advanced: false, counts: { skills: 2, workflows: 0 }, current: 'all' }), ['all', 'memories', 'instructions', 'pages', 'files', 'skills', 'artifacts']);
 });
 
 test('the tab in use always shows', () => {
@@ -324,4 +325,17 @@ test('the project page opens the Library in its own scope', () => {
     const src = readFileSync(join(APP, file), 'utf8');
     assert.ok(!/openLibrary\([^)]*,/.test(src), `${file} chooses the Library's scope`);
   }
+});
+
+test('memories come first, and a separator starts each group: about you, files, abilities, made', () => {
+  assert.equal(LIBRARY_SECTIONS[0]!.id, 'memories');
+  const tabs = visibleTabs({ advanced: true, counts: {}, current: 'all' });
+  const starts = tabs.filter((_, i) => startsGroup(tabs, i));
+  assert.deepEqual(starts, ['files', 'skills', 'artifacts']);
+  // A group's members sit together.
+  const groups = LIBRARY_SECTIONS.map((s) => s.group);
+  assert.deepEqual(
+    groups,
+    [...groups].sort((a, b) => groups.indexOf(a) - groups.indexOf(b))
+  );
 });

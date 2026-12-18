@@ -36,6 +36,24 @@ export function previousStep(step: Step): Step | null {
   return i > 0 ? STEPS[i - 1]! : null;
 }
 
+/**
+ * Where the assistant's model runs, as the service step offers it (UX audit M2, U1-02): on this
+ * computer first, since nothing leaves it; nothing is chosen for the person.
+ */
+export const WHERE = ['local', 'cloud'] as const;
+export type Where = (typeof WHERE)[number];
+
+/** The service step's choice when it opens: none, so no provider is picked for the person. */
+export const INITIAL_WHERE: Where | '' = '';
+
+/**
+ * The one sentence a cloud choice shows: what is sent and to whom. `label` is the chosen
+ * service's name, or null before one is chosen.
+ */
+export function cloudNotice(label: string | null): string {
+  return label ? `What you write, and the files you share, are sent to ${label}.` : 'What you write, and the files you share, are sent to the service you choose.';
+}
+
 /** A provider the user already set up: one that works, holds a key, or was switched on. */
 export function setUp(provider: ProviderView): boolean {
   return provider.ready || provider.settings.hasKey || provider.settings.enabled;

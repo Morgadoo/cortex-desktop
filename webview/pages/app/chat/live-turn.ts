@@ -9,7 +9,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { toast } from '../ui/overlay';
-import { state, type LiveTurn } from '../core/state';
+import { approvalNow, state, type LiveTurn } from '../core/state';
 import { toolLabel, wantsLabel } from './tool-labels';
 import { fadeInFresh, renderGroup, renderStandalone, seconds, segmentParts } from './transcript';
 import { diffBlocks, extendBlocks, partKey } from './stream-blocks';
@@ -61,14 +61,16 @@ interface Slot {
 }
 
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'busy'; text: string; hint: string } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   if (live.pending) {
     // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
     const wants = wantsLabel(live.pending);
-    return { kind: 'pending', text: wants === 'Waiting for your approval' ? `${label.connector ? `${label.connector} · ` : ''}${label.action}…` : `${wants}…`, hint: '' };
+    // In pieces, so the interface translates the action on its own ("Searched the web", then "…").
+    const pieces = wants === 'Waiting for your approval' ? [...(label.connector ? [label.connector, ' · '] : []), label.action, '…'] : [wants, '…'];
+    return { kind: 'pending', text: pieces.join(''), hint: '', pieces };
   }
   const busy = !live.error;
   if (!busy || (live.parts.length > 0 && live.parts[live.parts.length - 1]?.kind === 'text')) return null;
@@ -166,7 +168,7 @@ export class LiveTurnView {
 function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>): HTMLElement[] {
   if (!status) return [];
   if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), status.text)];
-  if (status.kind !== 'busy') return [h('div', { class: 'status-line' }, h('span', { class: 'dots' }), status.text)];
+  if (status.kind !== 'busy') return [h('div', { class: 'status-line' }, h('span', { class: 'dots' }), ...(status.pieces ?? [status.text]).map((p) => h('span', {}, p)))];
   // The timer ticks on its own (transcript.ts), so the line need not be redrawn each second.
   return [
     h(
@@ -197,7 +199,7 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
   const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), 'Continue');
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
-    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: state.approval, resume: true })).catch(shown);
+    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
   return [
     h(
@@ -223,10 +225,10 @@ function copyErrorButton(error: string, conversationId: string): HTMLElement {
     const details = [
       `Error: ${error}`,
       `Model: ${state.model ?? 'none'}`,
-      `Mode: ${state.approval}, speed: ${state.speed}`,
+      `Mode: ${approvalNow(conversationId)}, speed: ${state.speed}`,
       `App: Cortex ${version}`,
       `Platform: ${navigator.platform} (${navigator.userAgent.match(/AppleWebKit\/[\d.]+/)?.[0] ?? 'webview'})`,
-      `Conversation: ${conversationId}`,
+      `Chat: ${conversationId}`,
       `Time: ${new Date().toISOString()}`,
     ].join('\n');
     await navigator.clipboard.writeText(details);

@@ -169,7 +169,7 @@ async function takeLink() {
     const found = state.conversations.find((c) => c.id === link.conversationId);
     // The sidebar follows: a Code session's link selects Code (`core/pillars.ts`).
     if (found) navigate({ kind: 'chat', id: link.conversationId });
-    else toast('That conversation is not here.', 'error');
+    else toast('That chat is not here.', 'error');
     return;
   }
   navigate(link.mode === 'code' ? { kind: 'home', code: true } : { kind: 'home' });

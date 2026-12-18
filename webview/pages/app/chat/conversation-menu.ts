@@ -41,7 +41,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
       icon(ic, 16),
       label
     );
-  const exportMarkdown = () => item('download', 'Export as Markdown', () => void api.exportConversation(id).then((saved) => saved && toast('Conversation exported.')));
+  const exportMarkdown = () => item('download', 'Export as Markdown', () => void api.exportConversation(id).then((saved) => saved && toast('Chat exported.')));
   const copyLink = () => item('link', 'Copy link', () => void navigator.clipboard.writeText(`cortex://chat/${id}`).then(() => toast('Link copied. It opens this chat in Cortex on this computer.')));
   const exportPdf = () => item('download', 'Print or save as PDF', () => void printConversation(id, title));
   const exportPng = () => item('image', 'Export as image', () => void exportImage(id));
@@ -64,7 +64,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
   const entries: Record<EntryId<'conversation'>, () => HTMLElement[]> = {
     rename: () => [
       item('edit', 'Rename', async () => {
-        const next = await promptText('Rename conversation', title);
+        const next = await promptText('Rename chat', title);
         if (next) {
           await api.updateConversation({ id, title: next });
           await refreshConversations();
@@ -109,7 +109,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
                               const next = await reported(api.forkConversation(id, null, false, a.id));
                               await reported(refreshConversations());
                               navigate({ kind: 'chat', id: next });
-                              toast(`${a.name} has the conversation now.`);
+                              toast(`${a.name} has the chat now.`);
                             } catch {
                               // Already shown.
                             }
@@ -145,7 +145,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         'Export as JSON',
         () =>
           void call<boolean>('chat_export_conversation_json', { id })
-            .then((saved) => saved && toast('Conversation exported.'))
+            .then((saved) => saved && toast('Chat exported.'))
             .catch(shown)
       ),
     ],
@@ -178,7 +178,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         await api.updateConversation({ id, archived: archive });
         if (archive && state.view.kind === 'chat' && state.view.id === id) navigate({ kind: 'home' });
         await refreshConversations();
-        toast(archive ? 'Archived. Find it under Archived at the end of the list.' : 'Back in your conversations.');
+        toast(archive ? 'Archived. Find it under Archived at the end of the list.' : 'Back in your chats.');
       }),
     ],
     delete: () => [
@@ -187,11 +187,11 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
         'trash',
         'Delete',
         async () => {
-          if (await confirmDialog('Delete conversation?', `“${title}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).`)) {
+          if (await confirmDialog('Delete chat?', `“${title}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).`)) {
             await api.deleteConversation(id);
             if (state.view.kind === 'chat' && state.view.id === id) navigate({ kind: 'home' });
             await refreshConversations();
-            undoToast('Conversation deleted.', () => void reported(api.restoreConversation(id)).then(refreshConversations, shown), UNDO_MS);
+            undoToast('Chat deleted.', () => void reported(api.restoreConversation(id)).then(refreshConversations, shown), UNDO_MS);
           }
         },
         true

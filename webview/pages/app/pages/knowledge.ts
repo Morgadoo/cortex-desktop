@@ -197,7 +197,7 @@ export class KnowledgePage {
       h(
         'div',
         { class: 'setting-row' },
-        h('div', {}, h('strong', {}, 'Use knowledge'), h('small', { class: 'muted' }, 'Let the assistant use the facts and pages below in new conversations.')),
+        h('div', {}, h('strong', {}, 'Use knowledge'), h('small', { class: 'muted' }, 'Let the assistant use the facts and pages below in new chats.')),
         switchInput(m.enabled, async (v) => this.set(await api.setMemoryEnabled(v)))
       ),
       h(
@@ -364,8 +364,8 @@ export class KnowledgePage {
       : this.project
         ? emptyState('book', 'No facts in this project yet', 'The assistant saves facts here as you chat in this project. You can also add one above.')
         : emptyState('book', 'Nothing saved yet', 'The assistant saves lasting facts as you chat, like your role, your projects and how you like answers.');
-    // The switches govern both kinds; they sit with the facts, which the assistant changes most.
-    clear(this.body, ...(this.tab === 'pages' ? [this.renderPages()] : this.project ? [adder, list] : [toggle, adder, list]));
+    // The memories themselves first (UX audit), then the switches that govern both kinds.
+    clear(this.body, ...(this.tab === 'pages' ? [this.renderPages()] : this.project ? [adder, list] : [adder, list, toggle]));
   }
 
   update() {}

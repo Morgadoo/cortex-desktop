@@ -261,7 +261,7 @@ async function audioForm() {
     instructions: instructionsCard(s, persist),
     actions: h('div', { class: 'card-actions' }, test, save),
     conversation: card(
-      h('h3', {}, 'Voice conversation'),
+      h('h3', {}, 'Voice chat'),
       row(
         'Pause before your turn ends',
         'How long you can stop speaking before your words are sent. Longer suits thinking aloud; shorter feels snappier. Saved straight away.',
@@ -348,7 +348,7 @@ function wakeWordCard(): HTMLElement {
     h(
       'p',
       { class: 'muted' },
-      'Say the wake word and a question (“Hey Cortex, what’s on my calendar today?”) and Cortex comes forward and asks it in a new chat; say it alone to start a voice conversation. Works while Cortex is open or in the tray.'
+      'Say the wake word and a question (“Hey Cortex, what’s on my calendar today?”) and Cortex comes forward and asks it in a new chat; say it alone to start a voice chat. Works while Cortex is open or in the tray.'
     ),
     row(
       'Listen for the wake word',

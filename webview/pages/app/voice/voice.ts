@@ -52,7 +52,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   const status = h('div', { class: 'voice-status' });
   const heard = h('div', { class: 'voice-heard' });
   const end = h('button', { class: 'btn btn-secondary voice-end' }, icon('close', 15), 'End');
-  const overlay = h('div', { class: 'voice-overlay', role: 'dialog', 'aria-label': 'Voice conversation' }, h('div', { class: 'voice-card' }, orb, status, heard, end));
+  const overlay = h('div', { class: 'voice-overlay', role: 'dialog', 'aria-label': 'Voice chat' }, h('div', { class: 'voice-card' }, orb, status, heard, end));
   document.body.append(overlay);
 
   const show = (next: Phase, line?: string) => {

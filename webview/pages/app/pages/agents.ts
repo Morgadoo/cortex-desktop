@@ -12,7 +12,7 @@ import { compactCount } from '../core/format';
 import { historyButton } from '../canvas/versions';
 import { changed, navigate, state } from '../core/state';
 import { TasksPage } from './tasks';
-import { agentPanel } from './agentpanel';
+import { agentMachineRows, agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
 import { modalHeader, switchInput } from '../ui/ui';
 import { agentWizard } from './agent-wizard';
@@ -37,7 +37,7 @@ const TOOL_CHOICES: { id: string; label: string }[] = [
   { id: 'delegate', label: 'Sub-agents' },
   { id: 'update_plan', label: 'Plans' },
   { id: 'canvas', label: 'Canvas' },
-  { id: 'schedule_task', label: 'Schedule tasks' },
+  { id: 'schedule_task', label: 'Create routines' },
   { id: 'use_skill', label: 'Skills' },
   { id: 'remember', label: 'Knowledge' },
   { id: 'generate_image', label: 'Image generation' },
@@ -341,7 +341,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset): Promis
         h(
           'div',
           { class: 'setting-row' },
-          h('div', {}, h('strong', {}, 'Internet for its code'), h('small', { class: 'muted' }, 'Its code runs in an environment of its own, kept across its chats. Allow the network there to install packages (pip, npm) or download data.')),
+          h('div', {}, h('strong', {}, 'Internet for its code'), h('small', { class: 'muted' }, 'Its code keeps its own files and packages across its chats. Allow the network there to install packages (pip, npm) or download data.')),
           codeNetwork
         ),
         h(
@@ -369,7 +369,7 @@ export function editAgent(existing: Agent | null, preset?: WizardPreset): Promis
         resultsClass,
         h('label', { class: 'field-label', title: 'Added to your newest message on every request, so long chats do not drift from it' }, 'Reminder on every turn'),
         reminder,
-        h('label', { class: 'field-label' }, 'Conversation starters (one a line)'),
+        h('label', { class: 'field-label' }, 'Chat starters (one a line)'),
         starters,
         h('label', { class: 'field-label', title: 'The agent searches these before answering and cites what it uses' }, 'Libraries'),
         libraryList,
@@ -420,10 +420,10 @@ async function confirmDeleteAgent(agent: Agent): Promise<{ keepTasks: boolean } 
         'div',
         { class: 'dialog-small' },
         h('h2', {}, 'Delete agent?'),
-        h('p', { class: 'muted' }, `${agent.name} and its settings will be removed. Its conversations stay.`),
+        h('p', { class: 'muted' }, `${agent.name} and its settings will be removed. Its chats stay.`),
         tasks ? h('p', { class: 'muted' }, agentTasksNote(tasks)) : null,
         agent.machine ? h('p', { class: 'muted' }, 'Its machine and the files in it are destroyed too.') : null,
-        tasks ? h('label', { class: 'agent-delete-keep' }, keep, h('span', {}, 'Keep its scheduled tasks')) : null,
+        tasks ? h('label', { class: 'agent-delete-keep' }, keep, h('span', {}, 'Keep its routines')) : null,
         h(
           'div',
           { class: 'dialog-actions' },
@@ -492,7 +492,7 @@ export class AgentsPage {
       h(
         'header',
         { class: 'page-header' },
-        h('div', {}, h('h1', {}, 'Your agents'), h('p', { class: 'muted' }, 'A workforce of assistants with their own instructions, tools and schedules. Chat with one, or give it tasks that run on their own.')),
+        h('div', {}, h('h1', {}, 'Your agents'), h('p', { class: 'muted' }, 'A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.')),
         h('div', { class: 'page-actions' }, importBtn, create)
       ),
       h(
@@ -567,7 +567,7 @@ export class AgentsPage {
             { class: 'agent-card-foot' },
             h('span', { class: `status-badge${busy ? ' warn' : ''}` }, STATE_LABEL[status.kind]),
             status.next ? h('span', { class: 'muted' }, h('span', {}, 'Next run:'), ' ', h('span', {}, status.next)) : null,
-            h('span', { class: 'muted' }, plural(runs.length, { one: '{0} conversation', other: '{0} conversations' })),
+            h('span', { class: 'muted' }, plural(runs.length, { one: '{0} chat', other: '{0} chats' })),
             spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,
             unread ? h('span', { class: 'badge' }, `${unread} new`) : null
           )
@@ -642,7 +642,7 @@ export class AgentPage {
     this.key = `agent:${id}`;
     const tasks = new TasksPage(id);
     tasks.el.classList.add('embedded');
-    this.el.append(this.head, this.stats, agentMachine(id), agentPanel(id), h('div', { class: 'section-title' }, 'Recent conversations'), this.runs, tasks.el);
+    this.el.append(this.head, this.stats, agentMachine(id, agentMachineRows(id)), agentPanel(id, { machineRows: false }), h('div', { class: 'section-title' }, 'Recent chats'), this.runs, tasks.el);
     void api.agentSpend().then((spend) => {
       this.spend = spend[id];
       this.update();
@@ -706,7 +706,7 @@ export class AgentPage {
     const s = this.spend;
     clear(
       this.stats,
-      stat(String(s?.runs ?? 0), 'conversations this month'),
+      stat(String(s?.runs ?? 0), 'chats this month'),
       stat(compactCount(s?.tokens ?? 0), 'tokens this month'),
       stat(spentValue(s), agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month'),
       agent.model
@@ -723,11 +723,11 @@ export class AgentPage {
               { class: 'run-row', on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
               c.unread ? h('span', { class: 'unread-dot' }) : icon(c.taskId ? 'clock' : 'chat', 15),
               h('span', { class: 'run-title' }, c.title),
-              h('span', { class: 'muted' }, c.taskId ? 'Scheduled run' : 'Conversation'),
+              h('span', { class: 'muted' }, c.taskId ? 'Scheduled run' : 'Chat'),
               h('span', { class: 'muted' }, timeLabel(c.updatedAt))
             )
           )
-        : h('p', { class: 'muted empty-line' }, `No conversations with ${agent.name} yet.`)
+        : h('p', { class: 'muted empty-line' }, `No chats with ${agent.name} yet.`)
     );
   }
 }

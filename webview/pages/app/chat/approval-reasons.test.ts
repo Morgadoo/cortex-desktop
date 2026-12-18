@@ -23,10 +23,10 @@ test("a raised ask shows the Decisor's sentence for its level", () => {
 test('a mode card says when the conversation read untrusted content', () => {
   const lines = reasonLines({ reason: decisor('beyond'), untrusted: { kind: 'untrusted_content', sources: ['web', 'mail'] } });
   assert.equal(lines.length, 2);
-  assert.equal(lines[1]?.text, 'This conversation has read content from web, mail, so the call needs your approval.');
+  assert.equal(lines[1]?.text, 'This chat has read content from web, mail, so the call needs your approval.');
   assert.deepEqual(
     reasonLines({ reason: null, untrusted: { kind: 'untrusted_write', sources: ['shell'] } }).map((l) => l.text),
-    ['This conversation has read content from shell, so the call needs your approval.']
+    ['This chat has read content from shell, so the call needs your approval.']
   );
 });
 

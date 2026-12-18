@@ -86,7 +86,7 @@ function projectMenu(anchor: HTMLElement, id: string) {
           on: {
             click: async () => {
               close();
-              if (await confirmDialog('Delete project?', `Its conversations stay, outside any project.`)) {
+              if (await confirmDialog('Delete project?', `Its chats stay, outside any project.`)) {
                 const shown = isProjectShown(state.view, id);
                 // A project has no bin: it leaves the list now and is deleted once the Undo toast
                 // is over (UX audit U1-05), so Undo has nothing to put back.

@@ -104,7 +104,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
         'div',
         { class: 'decision-main' },
         h('div', { class: 'decision-text' }, d.text, status),
-        h('div', { class: 'decision-meta muted' }, `${byline(d)} · ${day(d.decidedAt)}`, sourceButton(d.source)),
+        h('div', { class: 'decision-meta muted' }, metaLine(d, d.decidedAt), sourceButton(d.source)),
         newer ? h('button', { type: 'button', class: 'link decision-newer', on: { click: () => focus(newer.id) } }, `Replaced by: ${newer.text}`) : null
       ),
       actions
@@ -132,7 +132,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
     const review = reviewBox({
       title: 'To review',
       intro: 'Cortex suggested these from the project’s chats. They count as decided only once you accept them.',
-      items: g.proposed.map((d) => ({ id: d.id, text: d.text, meta: `${byline(d)} · ${day(d.changedAt)}`, source: sourceButton(d.source) })),
+      items: g.proposed.map((d) => ({ id: d.id, text: d.text, meta: metaLine(d, d.changedAt), source: sourceButton(d.source) })),
       onAccept: (item, text) => void run(api.acceptDecision(ctx.projectId, item.id, text ?? null)),
       onDecline: (item) => void run(api.declineDecision(ctx.projectId, item.id)),
     });
@@ -209,4 +209,12 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
       } else if (state.focusDecision && view) render();
     },
   };
+}
+
+/**
+ * Who decided, then when, as separate pieces: the interface translates "Suggested by Cortex" on its
+ * own, and a sentence glued to a date would never match the catalogue.
+ */
+function metaLine(d: Decision, at: string): HTMLElement {
+  return h('span', {}, h('span', {}, byline(d)), ' · ', h('span', {}, day(at)));
 }

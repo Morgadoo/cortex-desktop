@@ -481,7 +481,7 @@ const methods = {
           });
         return;
       case 'export':
-        if (id) void api.exportConversation(id).then((saved) => saved && toast('Conversation exported.'));
+        if (id) void api.exportConversation(id).then((saved) => saved && toast('Chat exported.'));
         return;
       case 'context':
         if (id) void showContext(id);

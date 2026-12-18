@@ -197,11 +197,11 @@ async fn run_registered(
         &app,
         &task.title,
         &if timed_out {
-            ui_text("Your scheduled task stopped: nobody approved its step in time.")
+            ui_text("Your routine stopped: nobody approved its step in time.")
         } else if problem.is_none() {
-            ui_text("Your scheduled task finished.")
+            ui_text("Your routine finished.")
         } else {
-            ui_text("Your scheduled task could not finish.")
+            ui_text("Your routine could not finish.")
         },
     );
 }

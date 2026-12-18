@@ -3,7 +3,7 @@ import { api } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
-import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault } from '../core/state';
+import { autocompleteOn, finishNotificationsOn, setAutocomplete, finishSoundOn, followUpsOn, setFinishNotifications, setFinishSound, setFollowUps, changed, setTemporaryByDefault, temporaryByDefault, chatApproval } from '../core/state';
 import { showAdvanced } from '../core/prefs';
 import { button, card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
@@ -51,7 +51,7 @@ function notifyRows(): Drawn {
   return [
     row(
       'Notify when a reply is ready',
-      'A desktop notification when an answer finishes (or fails) while Cortex is in the background. Scheduled tasks always notify.',
+      'A desktop notification when an answer finishes (or fails) while Cortex is in the background. Routines always notify.',
       switchInput(finishNotificationsOn(), (v) => setFinishNotifications(v))
     ),
     row(
@@ -117,6 +117,25 @@ function autocompleteRow(): HTMLElement {
   );
 }
 
+/**
+ * How a chat outside Code decides about changes (R0.8): ask before acting, the default, or act
+ * on its own, where what is hard to undo still asks. Code keeps its own mode pill.
+ */
+function chatApprovalRow(): HTMLElement {
+  const select = h(
+    'select',
+    { class: 'input select-sm', 'aria-label': 'Changes in chats' },
+    h('option', { value: 'ask', selected: chatApproval.get() === 'ask' }, 'Ask before acting'),
+    h('option', { value: 'auto', selected: chatApproval.get() === 'auto' }, 'Act on its own')
+  );
+  select.addEventListener('change', () => chatApproval.set(select.value === 'auto' ? 'auto' : 'ask'));
+  return row(
+    'Changes in chats',
+    'Before the assistant changes something through a connection (sends, writes, deletes), it asks you. Act on its own: it asks only for what is hard to undo, such as sending or paying. Reading never asks. Code has its own modes.',
+    select
+  );
+}
+
 function temporaryRow(): HTMLElement {
   return row(
     'New chats are temporary',
@@ -149,6 +168,7 @@ export const generalCards = {
   'autocomplete-as-you-type': autocompleteRow,
   'defaults-for-every-chat': chatDefaultsCard,
   'new-chats-are-temporary': temporaryRow,
+  'chat-approval': chatApprovalRow,
   'open-links-in-app': openLinksRow,
   'quick-ask-shortcut': quickAskRows,
   'keyboard-shortcuts': shortcutsCard,
@@ -170,8 +190,8 @@ function resetCard(): HTMLElement {
   return card(
     h('h3', {}, 'Reset'),
     row(
-      'Reset tool and connector configuration',
-      'Resets tool permissions, removes your MCP servers and connector settings with their saved credentials, and forgets the folders and shell access you allowed. Conversations, models and other settings stay. Cortex asks first, then restarts.',
+      'Reset tool and connection configuration',
+      'Resets tool permissions, removes your MCP servers and connection settings with their saved credentials, and forgets the folders and shell access you allowed. Chats, models and other settings stay. Cortex asks first, then restarts.',
       button({ variant: 'danger', label: 'Reset and restart…', onClick: () => void call('reset_local_configuration').catch(shown) })
     )
   );
@@ -239,7 +259,7 @@ async function diagnosticsCard(): Promise<HTMLElement> {
   );
   return card(
     h('h3', {}, 'Updates and diagnostics'),
-    h('p', { class: 'muted' }, 'Cortex sends nothing about you or your use. Conversations, files and keys stay on this computer; requests go only to the providers and services you set up.'),
+    h('p', { class: 'muted' }, 'Cortex sends nothing about you or your use. Chats, files and keys stay on this computer; requests go only to the providers and services you set up.'),
     row(
       'Check for updates automatically',
       'When on, Cortex asks GitHub at each start whether a newer version exists. Off by default, and skipped in Privado.',

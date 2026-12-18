@@ -24,6 +24,8 @@ test('Podman ready shows its version, rootless and the socket, and only Verify',
     ['Socket', '/run/user/1000/podman/podman.sock'],
   ]);
   assert.equal(NEXT_STEP[ready.next].command, undefined);
+  // Simple mode: no rootless, no socket path (UX audit M3).
+  assert.deepEqual(facts(ready, false), []);
 });
 
 test('nothing installed names no engine and says how to install', () => {

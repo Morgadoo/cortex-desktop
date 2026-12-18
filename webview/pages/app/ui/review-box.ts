@@ -13,7 +13,8 @@ export interface ReviewItem {
   id: string;
   text: string;
   /** A muted line under the text: who proposed it, when. */
-  meta?: string;
+  /** Text, or an element whose pieces are translated one by one (a byline and a date). */
+  meta?: string | HTMLElement;
   /** A control beside the meta line, such as the source citation. */
   source?: HTMLElement | null;
 }

@@ -64,3 +64,12 @@ export const HUB_TEXT = {
 export function groupOf(view: View): ConnectionGroup {
   return view.kind === 'page' && view.group ? view.group : 'apps';
 }
+
+/**
+ * What Ligações shows only with advanced options on (UX audit M3, U3-06): "Add MCP server" and
+ * the Custom group's tab, the search over the apps, and the container engine's technical facts.
+ * In simple mode a connection that needs setup offers "Set up" instead.
+ */
+export function advancedParts(advanced: boolean): { addMcpServer: boolean; search: boolean; customTab: boolean; engineFacts: boolean } {
+  return { addMcpServer: advanced, search: advanced, customTab: advanced, engineFacts: advanced };
+}

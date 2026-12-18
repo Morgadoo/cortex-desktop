@@ -64,7 +64,11 @@ function downloadAction(p: ProfileVerdict, redraw: () => void) {
   });
 }
 
-function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running: boolean, redraw: () => void) {
+/**
+ * `compact` (the welcome, U1-03): only the profiles this computer can run, with their Download,
+ * and none of the test or the detected hardware.
+ */
+function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running: boolean, redraw: () => void, compact = false) {
   const device = deviceInUse(view);
   const hw = view.hardware;
   clear(
@@ -72,57 +76,63 @@ function draw(body: HTMLElement, view: ThisComputer, rerun: () => void, running:
     h(
       'div',
       { class: 'tc-profiles' },
-      view.profiles.map((p) => {
-        const v = VERDICT[p.verdict];
-        return h(
+      view.profiles
+        .filter((p) => !compact || p.verdict !== 'notAvailable')
+        .map((p) => {
+          const v = VERDICT[p.verdict];
+          return h(
+            'div',
+            { class: `tc-profile tc-${v.tone}`, dataset: { profile: p.profile } },
+            h('strong', {}, PROFILE_LABEL[p.profile]),
+            h('span', { class: 'tc-verdict' }, icon(TONE_ICON[v.tone], 14), h('span', {}, v.label)),
+            h('small', { class: 'muted' }, verdictNote(p)),
+            downloadAction(p, redraw)
+          );
+        })
+    ),
+    compact ? null : h('p', { class: 'tc-where' }, h('span', {}, 'Where it runs:'), ' ', h('strong', {}, device ? deviceName(device) : 'Not detected'), ' ', h('span', { class: 'muted' }, howChosen(view))),
+    compact
+      ? null
+      : h(
           'div',
-          { class: `tc-profile tc-${v.tone}`, dataset: { profile: p.profile } },
-          h('strong', {}, PROFILE_LABEL[p.profile]),
-          h('span', { class: 'tc-verdict' }, icon(TONE_ICON[v.tone], 14), h('span', {}, v.label)),
-          h('small', { class: 'muted' }, verdictNote(p)),
-          downloadAction(p, redraw)
-        );
-      })
-    ),
-    h('p', { class: 'tc-where' }, h('span', {}, 'Where it runs:'), ' ', h('strong', {}, device ? deviceName(device) : 'Not detected'), ' ', h('span', { class: 'muted' }, howChosen(view))),
-    h(
-      'div',
-      { class: 'tc-test' },
-      h(
-        'div',
-        {},
-        testLines(view).map((l) => h('small', { class: 'muted' }, l))
-      ),
-      button({ variant: 'secondary', label: running ? 'Testing…' : view.test ? 'Run the test again' : 'Run the short test', disabled: running || !view.canTest, onClick: rerun })
-    ),
-    h(
-      'details',
-      { class: 'tc-detected' },
-      h('summary', {}, 'What was detected'),
-      h(
-        'dl',
-        {},
-        h('dt', {}, 'Memory'),
-        h('dd', {}, memoryLine(hw)),
-        h('dt', {}, 'Graphics cards'),
-        hw.gpus.length ? cardParts(hw).map((c) => h('dd', {}, parts(c))) : h('dd', {}, 'None detected'),
-        h('dt', {}, 'Processor'),
-        h('dd', {}, parts(processorParts(hw)))
-      )
-    )
+          { class: 'tc-test' },
+          h(
+            'div',
+            {},
+            testLines(view).map((l) => h('small', { class: 'muted' }, l))
+          ),
+          button({ variant: 'secondary', label: running ? 'Testing…' : view.test ? 'Run the test again' : 'Run the short test', disabled: running || !view.canTest, onClick: rerun })
+        ),
+    compact
+      ? null
+      : h(
+          'details',
+          { class: 'tc-detected' },
+          h('summary', {}, 'What was detected'),
+          h(
+            'dl',
+            {},
+            h('dt', {}, 'Memory'),
+            h('dd', {}, memoryLine(hw)),
+            h('dt', {}, 'Graphics cards'),
+            hw.gpus.length ? cardParts(hw).map((c) => h('dd', {}, parts(c))) : h('dd', {}, 'None detected'),
+            h('dt', {}, 'Processor'),
+            h('dd', {}, parts(processorParts(hw)))
+          )
+        )
   );
 }
 
 /** The screen: drawn at once with a placeholder, filled when detection answers. */
-export async function thisComputerCard(): Promise<HTMLElement> {
+export async function thisComputerCard({ compact = false }: { compact?: boolean } = {}): Promise<HTMLElement> {
   const body = h('div', { class: 'this-computer' }, h('small', { class: 'muted' }, 'Looking at this computer…'));
   let view: ThisComputer | null = null;
   // After a download the view is read again, so the row says "Ready".
   const redraw = () => {
-    if (view) draw(body, view, rerun, false, redraw);
+    if (view) draw(body, view, rerun, false, redraw, compact);
     void invoke<ThisComputer>('chat_this_computer').then((v) => {
       view = v;
-      draw(body, v, rerun, false, redraw);
+      draw(body, v, rerun, false, redraw, compact);
     }, shown);
   };
   const rerun = async () => {
@@ -146,7 +156,7 @@ export async function thisComputerCard(): Promise<HTMLElement> {
   void invoke<ThisComputer>('chat_this_computer').then(
     (v) => {
       view = v;
-      draw(body, v, rerun, false, redraw);
+      draw(body, v, rerun, false, redraw, compact);
     },
     (e) => clear(body, h('p', { class: 'error-text' }, String(e)))
   );

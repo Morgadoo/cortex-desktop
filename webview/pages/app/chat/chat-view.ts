@@ -341,7 +341,7 @@ export class ChatView {
             if (shared) void import('../canvas/share').then((s) => s.shareLink(shared.title, shared.page));
           }),
           item('globe', 'Share as web page', 'One file anyone can open in a browser', () => void this.shareAsPage()),
-          item('download', 'Export as Markdown', 'The text, for notes and documents', () => void api.exportConversation(this.id).then((saved) => saved && toast('Conversation exported.')))
+          item('download', 'Export as Markdown', 'The text, for notes and documents', () => void api.exportConversation(this.id).then((saved) => saved && toast('Chat exported.')))
         ),
         'below',
         { focus: true }
@@ -749,7 +749,7 @@ ${body.innerHTML}
     if (!shared) return;
     const { title, page } = shared;
     await call<boolean>('chat_save_shared_page', { title, html: page }).then((ok) => {
-      if (ok) toast('Saved as a web page. Send the file to share the conversation.');
+      if (ok) toast('Saved as a web page. Send the file to share the chat.');
     }, shown);
   }
 

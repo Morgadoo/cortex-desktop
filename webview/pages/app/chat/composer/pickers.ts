@@ -37,7 +37,7 @@ export async function grantFolder() {
 export async function moveToProject(conversationId: string | null) {
   const anchorProjects = state.projects;
   if (!conversationId) {
-    toast('Send a message first, then move the conversation.');
+    toast('Send a message first, then move the chat.');
     return;
   }
   const choices = h('div', { class: 'menu' });

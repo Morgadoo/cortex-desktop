@@ -71,7 +71,7 @@ export function endSteps(turn: LiveTurn) {
   if (last >= 0 && turn.ends[last] === undefined) turn.ends[last] = Date.now();
 }
 
-/** The approval mode, remembered per device; Auto unless chosen. */
+/** The Code approval mode (the pill, Code only), remembered per device; Auto unless chosen. */
 const approvalMode = choice<ApprovalMode>('cortex.mode', ['ask', 'accept_edits', 'plan', 'auto'], 'auto');
 
 function storedMode(): ApprovalMode {
@@ -381,6 +381,22 @@ export function playChime() {
   } catch {
     // No audio output: the notification is enough.
   }
+}
+
+/**
+ * How a chat outside Code decides about changes (R0.8, UX audit R7): ask before acting unless the
+ * person chose "act on its own" in Settings → Privacy and permissions. Remembered per device.
+ */
+export const chatApproval = choice<'ask' | 'auto'>('cortex.chatApproval', ['ask', 'auto'], 'ask');
+
+/**
+ * The mode a message of `conversationId` is sent with (`null`: the chat not sent yet, in the view
+ * open now): the Code pill's for a chat with a working folder or on the Code home, else the Chat
+ * setting's.
+ */
+export function approvalNow(conversationId: string | null): ApprovalMode {
+  const inCode = conversationId ? Boolean(state.conversations.find((c) => c.id === conversationId)?.workdir) : pillarOf(state.view, state.conversations) === 'code';
+  return inCode ? state.approval : chatApproval.get();
 }
 
 export function setMode(mode: ApprovalMode) {

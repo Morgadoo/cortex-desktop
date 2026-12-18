@@ -139,7 +139,7 @@ function draw() {
     h('button', { class: 'icon-btn', title: 'Back', disabled: state.history.length === 0, on: { click: back } }, icon('back', 18)),
     h('button', { class: 'icon-btn', title: 'Forward', disabled: state.future.length === 0, on: { click: forward } }, icon('forward', 18)),
     h('span', { class: 'spacer' }),
-    h('button', { class: 'icon-btn', title: 'Search conversations (Ctrl+K)', on: { click: openSearch } }, icon('search', 18))
+    h('button', { class: 'icon-btn', title: 'Search chats (Ctrl+K)', on: { click: openSearch } }, icon('search', 18))
   );
 
   const entries = navEntries(navConditions(), state.pillar);
@@ -179,7 +179,7 @@ function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: 
   const add = h('button', { class: 'icon-btn tiny', title: 'New agent', on: { click: () => void newAgent() } }, icon('plus', 15));
   const section = h('div', { class: 'sidebar-section' }, sectionHeading('Agents', add));
   section.append(navItem('checklist', 'Activity', activityActive, () => navigate({ kind: 'page', page: 'activity' }), undefined, needs));
-  section.append(navItem('clock', 'Scheduled', scheduledActive, () => navigate({ kind: 'page', page: 'scheduled' })));
+  section.append(navItem('clock', 'Routines', scheduledActive, () => navigate({ kind: 'page', page: 'scheduled' })));
   if (!state.agents.length) section.append(h('p', { class: 'sidebar-empty' }, 'No agents yet'));
   for (const agent of orgOrder(state.agents)) {
     const active = (state.view.kind === 'agent' && state.view.id === agent.id) || (state.view.kind === 'home' && state.view.agentId === agent.id);

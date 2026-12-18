@@ -8,7 +8,7 @@
 import { api } from '../core/api';
 import { invoke } from '../core/call';
 import {
-  ARTIFACT_SECTION,
+  startsGroup,
   artifactProject,
   countsOf,
   groupBySection,
@@ -199,7 +199,7 @@ export class LibraryPage {
   private renderTabs() {
     const tabs = this.tabs();
     const label = (t: LibraryTab) => (t === 'all' ? 'All' : sectionDef(t).label);
-    const buttons = tabs.map((t) => {
+    const buttons = tabs.map((t, i) => {
       const reserved = t !== 'all' && isReserved(t);
       const active = t === this.tab;
       const count = t !== 'all' && !reserved && this.loaded && this.scoped(t) ? h('span', { class: 'tab-count' }, String(this.counts[t] ?? 0)) : null;
@@ -220,8 +220,8 @@ export class LibraryPage {
         count,
         reserved ? h('span', { class: 'tab-soon' }, 'Coming soon') : null
       );
-      // The Artefactos gallery and the reserved Sources start after a thin separator.
-      const first = t === ARTIFACT_SECTION || reserved;
+      // Each group (about you, your files, what it can do, made in chats) starts after a thin separator.
+      const first = startsGroup(tabs, i);
       return first ? [h('span', { class: 'library-tabs-sep', 'aria-hidden': 'true' }), el] : [el];
     });
     clear(this.tabRow, buttons.flat());

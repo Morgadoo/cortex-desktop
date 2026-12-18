@@ -173,7 +173,7 @@ const methods = {
         on.addEventListener('change', () => (on.checked ? connectorsOff.delete(m.id) : connectorsOff.add(m.id)));
         return h('label', { class: 'menu-item static' }, icon(CONNECTOR_ICONS[m.id] ?? 'plug', 16), h('span', { class: 'grow ellipsis' }, m.display_name), on);
       });
-      return [heading('Use in this chat'), ...(rows.length ? rows : [empty('No connectors are ready.')]), sep(), entry('plug', 'Manage connections', null, () => openConnections())];
+      return [heading('Use in this chat'), ...(rows.length ? rows : [empty('No connections are ready.')]), sep(), entry('plug', 'Manage connections', null, () => openConnections())];
     };
     const projects = async () => {
       const current = this.conversationId ? state.conversations.find((c) => c.id === this.conversationId)?.projectId : state.view.kind === 'home' ? state.view.projectId : null;
@@ -300,7 +300,7 @@ const methods = {
       folders: () => [sub('folder', 'Folders', folders)],
       skills: () => [sub('skill', 'Skills', skills)],
       knowledge: () => [sub('book', 'Knowledge', knowledge)],
-      connectors: () => [sub('plug', 'Connectors', connectors)],
+      connectors: () => [sub('plug', 'Connections', connectors)],
       projects: () => [sub('folder', 'Projects', projects)],
       libraries: () => [sub('library', 'Libraries', libraries)],
       workflows: () => [sub('workflow', 'Workflows', workflows)],

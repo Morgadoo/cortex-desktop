@@ -57,7 +57,7 @@ export const PROVIDER_BUTTONS: Preset[] = [
   {
     id: 'outlook',
     label: 'Outlook',
-    hint: 'Outlook.com requires Microsoft sign-in (OAuth2), which this connector doesn’t support yet, so it will most likely refuse your password.',
+    hint: 'Outlook.com requires Microsoft sign-in (OAuth2), which this connection doesn’t support yet, so it will most likely refuse your password.',
     imap: ['outlook.office365.com', 993, 'tls'],
     smtp: ['smtp-mail.outlook.com', 587, 'start_tls'],
   },

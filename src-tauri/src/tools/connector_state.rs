@@ -25,7 +25,7 @@ pub fn load_connector_state(
                 config_failure("Connector state load failed");
             }
         })
-        .map(Option::unwrap_or_default)
+        .map(|saved| saved.unwrap_or_else(ConnectorState::for_new_profile))
         .map_err(String::from)
 }
 

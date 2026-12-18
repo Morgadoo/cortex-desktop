@@ -42,7 +42,8 @@ export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?
 ];
 
 export { MODE_ORDER, MODES } from './modes';
-import { MODE_ORDER, MODES } from './modes';
+import { MODE_ORDER, MODES, modePillShown, THINKING, THINKING_ORDER } from './modes';
+import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
 import { privateBadge, refreshPrivate, watchPrivate } from './private-badge';
 
@@ -139,8 +140,9 @@ export class Composer {
         this.clearSuggestion();
         return;
       }
-      // Shift+Tab cycles the modes, as in Claude. GTK names it ISO_Left_Tab, so match the code too.
-      if (actionFor(e) === 'cycleMode') {
+      // Shift+Tab cycles the modes, as in Claude, where the pill shows (Code). GTK names it
+      // ISO_Left_Tab, so match the code too.
+      if (actionFor(e) === 'cycleMode' && this.showsModePill()) {
         e.preventDefault();
         setMode(MODE_ORDER[(MODE_ORDER.indexOf(state.approval) + 1) % MODE_ORDER.length]!);
         this.renderBar();
@@ -406,6 +408,12 @@ export class Composer {
   /** Whether the queue's controls were drawn for a running reply. */
   chipsDrawnRunning = false;
 
+  /** Whether the mode pill shows: in Code only (`modePillShown`). */
+  showsModePill(): boolean {
+    const view = this.conversationId ? { kind: 'chat' as const, id: this.conversationId } : state.view;
+    return modePillShown(pillarOf(view, state.conversations));
+  }
+
   renderBar() {
     const running = this.running();
     if (this.conversationId && queued.has(this.conversationId) && running !== this.chipsDrawnRunning) this.renderChips();
@@ -413,7 +421,8 @@ export class Composer {
     const plus = h('button', { class: 'icon-btn', title: 'Add' }, icon('plus', 18));
     plus.addEventListener('click', () => this.openPlusMenu(plus));
 
-    // The mode, as in Claude: who decides about changes, and whether to build or plan first.
+    // The mode, as in Claude: who decides about changes, and whether to build or plan first. Code
+    // only (R0.8): a chat elsewhere follows the Chat approval setting and shows no pill.
     const approval = h('button', { class: `mode-pill mode-${state.approval}`, title: 'Mode (Shift+Tab to switch)' }, MODES[state.approval].label);
     approval.addEventListener('click', () => {
       const choose = (value: ApprovalMode) => {
@@ -455,15 +464,15 @@ export class Composer {
     });
 
     const model = currentModel();
-    const SPEED_NAMES: Record<Speed, string> = { fast: 'Fast', low: 'Think a little', think: 'Think', deep: 'Think harder' };
     // The thinking level is offered only where it does something: not for a model that does not
     // reason (the catalogue's `reasoning`). With no model chosen yet it stays, as before.
     // A profile carries its own level (the backend applies it), so the control is for pinned models.
+    // Its names are never a profile's (THINKING in modes.ts): "Fast" is the profile.
     const profile = profileOf(state.model);
     const canThink = !profile && (!model || model.reasoning);
-    const speed = trigger({ label: SPEED_NAMES[state.speed] ?? 'Fast', title: 'Thinking level' });
+    const speed = trigger({ label: THINKING[state.speed]?.label ?? THINKING.fast.label, title: 'Thinking level' });
     speed.addEventListener('click', () => {
-      const option = (value: Speed, name: string, desc: string, ic: string) =>
+      const option = (value: Speed) =>
         h(
           'button',
           {
@@ -476,21 +485,10 @@ export class Composer {
               },
             },
           },
-          icon(ic, 18),
-          h('span', {}, h('strong', {}, name), h('small', {}, desc))
+          icon(THINKING[value].icon, 18),
+          h('span', {}, h('strong', {}, THINKING[value].label), h('small', {}, THINKING[value].desc))
         );
-      const close = popover(
-        speed,
-        h(
-          'div',
-          { class: 'menu' },
-          option('fast', 'Fast', 'Quick answers, no extended reasoning', 'bolt'),
-          option('low', 'Think a little', 'A short reasoning pass', 'brain'),
-          option('think', 'Think', 'Reasons longer for complex tasks', 'brain'),
-          option('deep', 'Think harder', 'The most reasoning, for the hardest problems; slower and costlier', 'brain')
-        ),
-        'above'
-      );
+      const close = popover(speed, h('div', { class: 'menu' }, THINKING_ORDER.map(option)), 'above');
     });
 
     // An agent with a model of its own answers with it: the button names that model (U2-03).
@@ -531,7 +529,7 @@ export class Composer {
     });
     const dictation = this.transcribing ? h('span', { class: 'dots' }) : this.recorder ? h('span', { class: 'dictation' }, discard, mic) : null;
     // Hands-free: talk, it answers aloud, and listens again.
-    const voice = !running && !hasText && !this.recorder && !this.transcribing ? h('button', { class: 'icon-btn', title: 'Voice conversation: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
+    const voice = !running && !hasText && !this.recorder && !this.transcribing ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
     // A taller editor for long prompts (Open WebUI's expand).
     const expand = h('button', { class: `icon-btn${this.expanded ? ' active' : ''}`, title: this.expanded ? 'Shrink the editor' : 'Expand the editor' }, icon('expand', 16));
     expand.addEventListener('click', () => {
@@ -543,7 +541,7 @@ export class Composer {
     });
     clear(
       this.bar,
-      h('div', { class: 'bar-left' }, plus, approval),
+      h('div', { class: 'bar-left' }, plus, this.showsModePill() ? approval : null),
       h(
         'div',
         { class: 'bar-right' },
