@@ -113,6 +113,12 @@ pub(in crate::chat::turn) fn preamble_prompt(
     }
     if let Some(dir) = workdir {
         p.push("code session", ESSENTIAL, crate::chat::code::prompt(dir));
+        let has_run = tools.iter().any(|t| t.name == "bash__run");
+        p.push(
+            "code work",
+            ESSENTIAL,
+            crate::chat::code::work_rules(has_run),
+        );
     }
     p.push("how to use tools", USEFUL, tool_guidance(tools));
     if let Some(memories) = context.memories.and_then(|m| {

@@ -345,7 +345,10 @@ impl Runner<'_> {
                     Some(crate::chat::computer::CONNECTOR) => self.screen_target().effects(),
                     _ => cortex_kernel::approval::Effects::Host,
                 };
+                // In a code task the sandbox is the boundary instead (change `dogfood-fixes-1`):
+                // what leaves it asks in `tools::execute`, and nothing else needs the check.
                 if mode == ApprovalMode::Auto
+                    && !tools::in_task(self.scope)
                     && tools::risk_here(Some(self.config_dir), tool, &arguments).is_none()
                     && tools::needs_approval_in(tool, &arguments, ApprovalMode::Ask, effects)
                 {
@@ -559,8 +562,11 @@ impl Runner<'_> {
         };
         // Auto checks it against the request as it checks `run` (see `run_inner`).
         let mut checked = asked;
+        // A code task's command: its sandbox is the boundary (change `dogfood-fixes-1`), and
+        // `tools::execute` asks when it would leave it.
         if mode == ApprovalMode::Auto
             && !asked
+            && !tools::in_task(self.scope)
             && tools::risk_here(Some(self.config_dir), run, &input).is_none()
         {
             if let Some(reason) = self.auto_check(&run.name, &input).await {

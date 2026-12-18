@@ -8,7 +8,7 @@ use super::{
     save_device_settings, AccountSettings, AppSettings,
 };
 use crate::account::ActiveAccount;
-use crate::tools::commands::on_settings_saved;
+use crate::tools::commands::{on_settings_saved, on_shell_setting_changed};
 use crate::tools::registry::ToolRegistry;
 
 #[tauri::command]
@@ -78,10 +78,19 @@ pub async fn save_app_settings(
         Some(account) => {
             // Code folders are approved only through the folder picker
             // (`chat_approve_code_folder`), never by a page saving its settings.
-            account_settings.code_folders =
-                load_account_settings(&app_handle, &account)?.code_folders;
+            let before = load_account_settings(&app_handle, &account)?;
+            account_settings.code_folders = before.code_folders;
             save_account_settings(&app_handle, &account, &account_settings)?;
             on_settings_saved(&app_handle, registry.inner(), &account).await;
+            // One switch for the Shell: the setting and the Ligações toggle move together.
+            if before.bash_enabled != account_settings.bash_enabled {
+                on_shell_setting_changed(
+                    &app_handle,
+                    registry.inner(),
+                    &account,
+                    account_settings.bash_enabled,
+                )?;
+            }
         }
         None => info!("signed out; kept device settings only"),
     }

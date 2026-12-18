@@ -30,7 +30,11 @@ function approve(view: TaskEnvironmentView): Promise<boolean> {
       'div',
       { class: 'dialog-small task-env-dialog' },
       h('h2', {}, "Run this repository's commands?"),
-      h('p', { class: 'muted' }, "These commands come from the repository's cortex.json and run in this task's folder, on your computer. Approve them only if you trust this repository."),
+      h(
+        'p',
+        { class: 'muted' },
+        "These commands come from the repository's cortex.json and run in this task's folder on your computer, outside the task's sandbox and with the network, for example to install its dependencies. Approve them only if you trust this repository."
+      ),
       row('Setup', config.setup),
       row('Run', config.run ? [config.run] : []),
       row('Tests', config.test ? [config.test] : []),

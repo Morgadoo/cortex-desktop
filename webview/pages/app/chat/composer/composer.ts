@@ -6,7 +6,7 @@ import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
 import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
-import { currentModel, setMode } from '../../core/state';
+import { changed, currentModel, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
@@ -23,7 +23,7 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { openModelPicker } from './pickers';
-import { agentModel } from './answering';
+import { agentModel, keepTaskModel, taskModel } from './answering';
 import { readableName } from '../../core/model-list';
 import { escStopsReply } from '../esc-order';
 import { sentence } from '../../core/i18n';
@@ -42,7 +42,8 @@ export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?
 ];
 
 export { MODE_ORDER, MODES } from './modes';
-import { MODE_ORDER, MODES, modePillShown, THINKING, THINKING_ORDER } from './modes';
+import { MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
+import { showAdvanced } from '../../core/prefs';
 import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
 import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
@@ -146,7 +147,8 @@ export class Composer {
       // ISO_Left_Tab, so match the code too.
       if (actionFor(e) === 'cycleMode' && this.showsModePill()) {
         e.preventDefault();
-        setMode(MODE_ORDER[(MODE_ORDER.indexOf(state.approval) + 1) % MODE_ORDER.length]!);
+        const order = modeOrder(showAdvanced.get(), state.approval);
+        setMode(order[(order.indexOf(state.approval) + 1) % order.length]!);
         this.renderBar();
         return;
       }
@@ -275,6 +277,9 @@ export class Composer {
       draftAttachments.delete(conversationId ?? 'home');
     }
     this.conversationId = conversationId;
+    // A code task answers with the model it last ran with, not the one used last elsewhere.
+    const kept = taskModel(conversationId, state.conversations, state.models);
+    if (kept) state.model = kept;
     this.placeholder = placeholder;
     this.textarea.placeholder = placeholder;
     this.renderChips();
@@ -427,6 +432,7 @@ export class Composer {
     // only (R0.8): a chat elsewhere follows the Chat approval setting and shows no pill.
     const approval = h('button', { class: `mode-pill mode-${state.approval}`, title: 'Mode (Shift+Tab to switch)' }, MODES[state.approval].label);
     approval.addEventListener('click', () => {
+      const order = modeOrder(showAdvanced.get(), state.approval);
       const choose = (value: ApprovalMode) => {
         setMode(value);
         close();
@@ -436,10 +442,10 @@ export class Composer {
       };
       const onKey = (e: KeyboardEvent) => {
         const n = Number(e.key);
-        if (n >= 1 && n <= MODE_ORDER.length) {
+        if (n >= 1 && n <= order.length) {
           e.preventDefault();
           e.stopPropagation();
-          choose(MODE_ORDER[n - 1]!);
+          choose(order[n - 1]!);
         }
       };
       document.addEventListener('keydown', onKey, true);
@@ -449,7 +455,7 @@ export class Composer {
           'div',
           { class: 'menu mode-menu' },
           h('div', { class: 'menu-heading' }, 'Mode'),
-          MODE_ORDER.map((value, i) =>
+          order.map((value, i) =>
             h(
               'button',
               { class: `menu-item rich mode-item${state.approval === value ? ' selected' : ''}`, on: { click: () => choose(value) } },
@@ -508,7 +514,15 @@ export class Composer {
       modelBtn.addEventListener('click', () =>
         fixed
           ? toast(`${fixed.agent.name} always answers with its own model. Change it in the agent’s settings.`)
-          : void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('model', 'providers-and-api-keys'))
+          : void (state.models.length
+              ? reported(
+                  openModelPicker(modelBtn, () => {
+                    // A task's header names its model too: draw it again.
+                    if (keepTaskModel(this.conversationId, state.conversations, state.model)) changed();
+                    this.renderBar();
+                  })
+                )
+              : openSettings('model', 'providers-and-api-keys'))
       );
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);

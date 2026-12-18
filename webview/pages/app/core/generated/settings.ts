@@ -58,6 +58,7 @@ export type SettingId =
   | "task-commands-image"
   | "task-commands-programs"
   | "task-background-commands"
+  | "task-turn-limits"
   | "computer-use"
   | "always-allowed-tools"
   | "always-ask-to-send"
@@ -771,6 +772,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "computer"
         ],
         default: "sandbox"
+      }
+    },
+    {
+      id: "task-turn-limits",
+      section: "tools",
+      level: "advanced",
+      label: "Limits of a code task’s turn",
+      keywords: "steps limit cost budget money time minutes turn code tasks long running stop",
+      value: {
+        type: "group"
       }
     },
     {

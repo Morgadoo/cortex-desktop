@@ -1,5 +1,6 @@
 /** A code run in the conversation: the program, what it printed, and the charts it saved. */
 import type { Part } from '../core/api';
+import { parseRunReport as parse } from './run-report';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
@@ -10,17 +11,6 @@ import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
 import { state } from '../core/state';
 import { awaitsApproval, wantsLabel } from './tool-labels';
-
-interface RunReport {
-  language: string;
-  exit_code: number | null;
-  timed_out: boolean;
-  seconds: number;
-  stdout: string;
-  stderr: string;
-  files: { name: string; bytes: number; new: boolean }[];
-  isolated: boolean;
-}
 
 /** An image being made, by how many were asked for. */
 const CREATING = { one: 'Creating an image…', other: 'Creating {0} images…' };
@@ -33,16 +23,6 @@ export function workspaceUrl(conversationId: string, name: string): string {
   const windows = navigator.userAgent.includes('Windows');
   const path = name.split('/').map(encodeURIComponent).join('/');
   return `${windows ? 'http://cortexapp.localhost' : 'cortexapp://localhost'}/sandbox/${conversationId}/${path}?t=${Date.now()}`;
-}
-
-function parse(output: string | null): RunReport | null {
-  if (!output) return null;
-  try {
-    const json = output.slice(0, output.lastIndexOf('}') + 1);
-    return JSON.parse(json) as RunReport;
-  } catch {
-    return null;
-  }
 }
 
 /** An image the model generated, saved in the conversation's workspace. */

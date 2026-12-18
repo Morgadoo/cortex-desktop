@@ -154,6 +154,17 @@ const RUN_LABELS: Record<string, PluralForms> = {
   remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
 };
 
+/**
+ * How a run of the same tool reads when every call in it failed: a failed edit never reads as
+ * "Edited a file" (change `dogfood-fixes-1`). Other tools keep their label and the red count.
+ */
+const FAILED_RUN_LABELS: Record<string, PluralForms> = {
+  filesystem__fs_edit: { one: 'Edit failed', other: '{0} edits failed' },
+  filesystem__fs_write: { one: 'Could not write the file', other: 'Could not write {0} files' },
+};
+
+const FAILED_COUNT = { one: '{0} call failed', other: '{0} calls failed' };
+
 /** One table row per call: the page or file it touched, or the query and its top hits. */
 function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
   const results = resultRows(part);
@@ -198,8 +209,10 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const running = live && run.some((p) => p.output === null);
   const failed = run.filter((p) => p.isError).length;
   const forms = RUN_LABELS[first.name];
-  // The label and the count apart, so the page translates the label (a bare "×2" is no text).
-  const title = pending ? labelNodes(label) : forms ? [plural(run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
+  const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[first.name] : undefined;
+  // The label and the count apart, so the page translates the label (a bare "×2" is no text). A
+  // count says what was done: the failed calls are the badge's, not the label's.
+  const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - failed || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
   const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
     raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
@@ -211,9 +224,9 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
     h(
       'div',
       { class: 'step-row' },
-      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : label.icon, 16)),
-      h('span', { class: 'step-title' }, ...title),
-      failed ? h('span', { class: 'step-badge' }, `${failed} failed`) : null,
+      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : allFailed ? 'close' : label.icon, 16)),
+      h('span', { class: `step-title${allFailed ? ' failed' : ''}` }, ...title),
+      failed && !allFailed ? h('span', { class: 'step-badge' }, plural(failed, FAILED_COUNT)) : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
     h(
@@ -368,9 +381,11 @@ function waiting(part: Extract<Part, { kind: 'tool' }>, live: boolean): boolean 
 function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, duration: number | undefined): HTMLElement {
   if (part.name === 'delegate') return renderDelegate(part, live, duration);
   if (part.name === 'update_plan') return renderPlanStep(part);
-  const label = stepLabel(part, live);
-  const hint = argumentHint(part.arguments);
   const running = live && part.output === null;
+  const failedForms = part.isError && !running ? FAILED_RUN_LABELS[part.name] : undefined;
+  // A failed edit says so in its title, not "Edited a file" with a badge beside it.
+  const label = failedForms ? { connector: '', action: plural(1, failedForms), icon: 'close' } : stepLabel(part, live);
+  const hint = argumentHint(part.arguments);
   const step = h('div', { class: `step${part.isError ? ' step-error' : ''}` });
   step.append(
     h(
@@ -379,7 +394,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
       h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : label.icon, 16)),
       h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
       hint && !resultRows(part)?.heading ? h('span', { class: 'step-hint' }, hint) : null,
-      part.isError ? h('span', { class: 'step-badge' }, 'failed') : null,
+      part.isError && !failedForms ? h('span', { class: 'step-badge' }, 'Failed') : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     )
   );

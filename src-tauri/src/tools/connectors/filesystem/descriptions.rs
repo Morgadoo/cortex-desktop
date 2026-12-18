@@ -23,9 +23,11 @@ pub(super) fn format_allowed_roots_block(roots: &[String]) -> String {
 
 pub(super) fn fs_search_description(roots: &[String]) -> String {
     format!(
-        "Search for files by name pattern or content. {}\n\
+        "Search file contents for text (the default, ignoring case), or file names with `mode: \
+         name` (a part of the name or a glob such as `*.ts`). Content results give the path and \
+         line number; read around it with fs_read and start_line. Dependency and build folders \
+         (node_modules, target, .git) are skipped unless `root` is inside one. {}\n\
          Use `root` to limit the search to a subdirectory of one allowed root. \
-         Omit `root` to search all allowed directories. \
          Paths may be absolute (under an allowed root) or relative to the first allowed root.",
         format_allowed_roots_block(roots)
     )
@@ -36,10 +38,11 @@ pub(super) fn fs_read_description(roots: &[String]) -> String {
         "Open and read a local file on the user's computer, including files found by fs_search. \
          Use this tool for local files, rather than knowledge-base lookup or analysis tools, which cannot open local filesystem paths. \
          Supports text, code, PDF, documents, CSV, spreadsheets and images, up to 5 MiB per file. \
-         Set `format` to `file` and omit `start` and `end` for whole-file processing. \
-         Returns readable text or image content with an image_id, depending on the file type. \
-         Local files do not need to be uploaded to the chat first. \
-         Byte ranges and `format: raw` return raw content and should be used only for text files. {}\n\
+         Set `format` to `file` for whole-file processing of documents and images. \
+         For text and code, `start_line` and `end_line` (1-based, inclusive) or `limit` read a \
+         window of lines, returned numbered like `cat -n` (at most 2000 lines; `next_line` says \
+         where to go on). The number and tab before each line are not part of the file: leave \
+         them out of an fs_edit old_string. {}\n\
          The `path` must be absolute under one of these roots, or relative to the first allowed root.",
         format_allowed_roots_block(roots)
     )
@@ -77,8 +80,11 @@ pub(super) fn fs_write_description(roots: &[String]) -> String {
 
 pub(super) fn fs_edit_description(roots: &[String]) -> String {
     format!(
-        "Edit a text file by replacing strings. {}\n\
-         Fails if `old_string` is not found unless `replace_all` is true and every occurrence is replaced.",
+        "Edit a text file by replacing exact text. `old_string` must match the file exactly, \
+         spaces and line breaks included, and only once: if it is in several places nothing \
+         changes and the error lists their lines (add surrounding lines to make it unique, or set \
+         `replace_all`); if it is nowhere, the error shows the closest lines. On success the \
+         result shows the changed lines numbered, so there is no need to read the file again. {}",
         format_allowed_roots_block(roots)
     )
 }

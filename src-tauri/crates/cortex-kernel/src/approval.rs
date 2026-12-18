@@ -34,10 +34,14 @@ impl ApprovalMode {
     }
 }
 
-/// Calls that only read, though their tool is not declared read-only: browsing a page, and a GET
-/// fetch.
+/// Calls that only read, though their tool is not declared read-only: browsing a page, a GET
+/// fetch, and a shell command that only reads inside its folder ([`crate::read_only`]).
 pub fn reads_only(tool: &ChatTool, input: &Value) -> bool {
     match (tool.connector_id.as_deref(), tool.tool_name.as_str()) {
+        (Some("bash"), "run") => input
+            .get("command")
+            .and_then(Value::as_str)
+            .is_some_and(crate::read_only::reads_only_here),
         (Some("browser"), "navigate") => true,
         (Some("computer"), _) => input.get("action").and_then(Value::as_str) == Some("screenshot"),
         (Some("browser"), "fetch") => input
@@ -162,6 +166,15 @@ pub const PROTECTED: &str =
 /// on this computer with the user's own access (their home folder, other tasks' worktrees, the
 /// network), not in the task's sandbox.
 pub const OUTSIDE_SANDBOX: &str = "it runs on this computer, outside the task's sandbox";
+
+/// Why Automatic asks before a code task's edits where no sandbox can run (macOS, Windows,
+/// Linux without bubblewrap or Podman): the sandbox is what lets it work on its own (change
+/// `dogfood-fixes-1`).
+pub const NO_SANDBOX: &str = "this computer has no sandbox for code tasks";
+
+/// Why Automatic asks before a code task's command that publishes its work (`git push`, a pull
+/// request): it leaves the sandbox, and it is the person's call (change `dogfood-fixes-1`).
+pub const PUBLISHES_WORK: &str = "it publishes the task's work";
 
 pub fn names_protected(tool: &ChatTool, input: &Value, protected: &[String]) -> bool {
     if tool.read_only {

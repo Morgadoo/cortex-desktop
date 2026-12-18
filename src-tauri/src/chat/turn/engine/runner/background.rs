@@ -104,11 +104,13 @@ impl Runner<'_> {
         let risky = tools::risk_here(Some(self.config_dir), &gate, arguments)
             .or((in_task && !sandboxed).then_some(cortex_kernel::approval::OUTSIDE_SANDBOX));
         // In the sandbox, a grant of the task's chat answers the card, as for the task's `run`.
+        // So does a command that only reads (change `dogfood-fixes-1`).
         let granted = sandboxed
             && risky.is_none()
-            && [tools::TASK_GRANT, gate.name.as_str()]
-                .iter()
-                .any(|tool| crate::chat::grants::allowed(self.config_dir, self.id, tool));
+            && (cortex_kernel::read_only::reads_only(&command)
+                || [tools::TASK_GRANT, gate.name.as_str()]
+                    .iter()
+                    .any(|tool| crate::chat::grants::allowed(self.config_dir, self.id, tool)));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
         let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
         let why = match start_gate(mode, risky, pauses) {
@@ -116,6 +118,9 @@ impl Runner<'_> {
             StartGate::Run => None,
             // Auto: the Decisor can ask; on this computer the harness's check too. In the sandbox
             // there is no check, as for the task's `run`: the sandbox holds what it would weigh.
+            // Automatic in the sandbox: nothing to check, as for the task's `run` (change
+            // `dogfood-fixes-1`); what is hard to undo already asked above.
+            StartGate::Check if sandboxed => None,
             StartGate::Check => {
                 let decisor = approval_risk::decisor(Some(self.config_dir), self.reads.is_some());
                 let assessed = approval_risk::assess(
@@ -132,7 +137,6 @@ impl Runner<'_> {
                         task: sandboxed,
                         ..Why::default()
                     }),
-                    None if sandboxed => None,
                     None => self
                         .auto_check(terminal::START, arguments)
                         .await

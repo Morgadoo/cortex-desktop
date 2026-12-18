@@ -360,24 +360,8 @@ pub(in crate::chat::turn) async fn execute_with(
     frame_always: bool,
     target: &Target,
 ) -> Outcome {
-    // A written tool's effect is read now, not when the turn began: access granted mid-turn
-    // makes it change something from that call on.
-    let fresh;
-    let tool = match (tool.connector_id.as_deref(), host.config_dir()) {
-        (Some(crate::chat::script_tools::CONNECTOR), Ok(dir)) => {
-            match crate::chat::script_tools::load(&dir, &tool.tool_name) {
-                Some(written) => {
-                    fresh = ChatTool {
-                        read_only: !crate::chat::script_tools::has_effects(&dir, &written),
-                        ..tool.clone()
-                    };
-                    &fresh
-                }
-                None => tool,
-            }
-        }
-        _ => tool,
-    };
+    let fresh = with_fresh_effects(host, tool);
+    let tool: &ChatTool = &fresh;
     let Some(connector_id) = tool.connector_id.as_deref() else {
         return Outcome::err("This tool is handled by the app.");
     };
@@ -408,10 +392,19 @@ pub(in crate::chat::turn) async fn execute_with(
             };
         }
     }
+    // Automatic in a code task: what leaves the task's sandbox asks (change `dogfood-fixes-1`).
+    let sandboxed = task_commands::sandboxed(tool, scope, config_dir.as_deref()).await;
+    let outside = match asked {
+        true => None,
+        false => task_commands::automatic_asks(mode, tool, &input, scope, sandboxed).await,
+    };
     // The rules' gate, then the Decisor's say, which can only make it stricter. A call the user
     // just approved has had its card.
-    let base = Level::asks(always.is_some() || needs_approval(tool, &input, mode));
-    let assessed = if asked {
+    let base =
+        Level::asks(always.is_some() || outside.is_some() || needs_approval(tool, &input, mode));
+    // Automatic in a task's sandbox: the sandbox holds what the Decisor would weigh, and what is
+    // hard to undo still asks through the kernel's rules (change `dogfood-fixes-1`).
+    let assessed = if asked || (mode == ApprovalMode::Auto && sandboxed) {
         approval_risk::Assessed {
             level: base,
             decisor: None,
@@ -422,7 +415,7 @@ pub(in crate::chat::turn) async fn execute_with(
     let open = always.is_none() && assessed.decisor.is_none();
     let dir = config_dir.as_deref();
     let (task, granted) =
-        task_commands::granted(open, dir, conversation_id, tool, &input, scope).await;
+        task_commands::granted(open, dir, conversation_id, tool, &input, sandboxed);
     let asks = assessed.level == Level::Ask && !granted;
     let mut context = CallContext {
         conversation: Some(conversation_id),
@@ -436,7 +429,7 @@ pub(in crate::chat::turn) async fn execute_with(
         let shown = untrusted_reason(host, tool, &input, &context, target);
         let why = crate::chat::approval::Why {
             note: None,
-            always,
+            always: always.or(outside),
             decisor: assessed.decisor,
             untrusted: shown.clone(),
             agent: None,
@@ -459,9 +452,7 @@ pub(in crate::chat::turn) async fn execute_with(
         context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
         true
     } else {
-        // Offline in its sandbox, a task's command can send nothing: the gate's question about
-        // untrusted content is answered (hidden text still asks).
-        context.confirmed = task;
+        context.confirmed = task_commands::sends_nothing(task, tool, &input, mode, scope);
         granted || mode_approves(tool, mode)
     };
     let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
@@ -496,6 +487,23 @@ pub(in crate::chat::turn) async fn execute_with(
         }
         Err(e) => Outcome::err(e.to_ipc_string()),
     }
+}
+
+/// `tool` with a written tool's effect read now, not when the turn began: access granted
+/// mid-turn makes it change something from that call on.
+fn with_fresh_effects<'a>(host: &dyn Host, tool: &'a ChatTool) -> std::borrow::Cow<'a, ChatTool> {
+    use crate::chat::script_tools;
+    if let (Some(script_tools::CONNECTOR), Ok(dir)) =
+        (tool.connector_id.as_deref(), host.config_dir())
+    {
+        if let Some(written) = script_tools::load(&dir, &tool.tool_name) {
+            return std::borrow::Cow::Owned(ChatTool {
+                read_only: !script_tools::has_effects(&dir, &written),
+                ..tool.clone()
+            });
+        }
+    }
+    std::borrow::Cow::Borrowed(tool)
 }
 
 /// Whether the turn in `conversation` is a scheduled run that pauses for approval (R6.19).
@@ -583,7 +591,7 @@ mod on_machine;
 mod task_commands;
 use on_machine::on_machine;
 use task_commands::grant_here;
-pub(in crate::chat::turn) use task_commands::{from_run_code, GRANT as TASK_GRANT};
+pub(in crate::chat::turn) use task_commands::{from_run_code, in_task, GRANT as TASK_GRANT};
 
 #[cfg(test)]
 mod isolation_tests;
@@ -592,6 +600,8 @@ mod machine_tests;
 #[cfg(test)]
 mod paused_tests;
 
+#[cfg(test)]
+mod read_only_tests;
 #[cfg(test)]
 mod task_tests;
 #[cfg(test)]

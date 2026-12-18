@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { codeHeader, crumbLabels, folderName } from './code-header';
-import { MODE_ORDER, MODES } from './composer/modes';
+import { MODE_ORDER, MODES, modeOrder } from './composer/modes';
 
 test('the bar holds only Changes, Terminal and ⋯, in both modes', () => {
   for (const advanced of [false, true]) assert.deepEqual(codeHeader(advanced, true).bar, ['changes', 'terminal', 'more']);
@@ -54,7 +54,18 @@ test('the modes have human labels, each with a line, in the same order', () => {
   assert.deepEqual(MODE_ORDER, ['auto', 'accept_edits', 'plan', 'ask']);
   assert.deepEqual(
     MODE_ORDER.map((m) => MODES[m].label),
-    ['Does it all', 'Edits on its own', 'Only plans', 'Asks before editing']
+    ['Automatic', 'Edits on its own', 'Only plans', 'Asks before editing']
   );
   for (const m of MODE_ORDER) assert.ok(MODES[m].desc.length > 10 && !MODES[m].desc.includes('\n'), `${m} has a one-line explanation`);
+});
+
+test("a code task's bar names its model and cost first", () => {
+  for (const advanced of [false, true]) assert.deepEqual(codeHeader(advanced, true, true).bar, ['meter', 'changes', 'terminal', 'more']);
+  assert.deepEqual(codeHeader(false, true, true).menu, codeHeader(false, true).menu, 'the menu is the same');
+});
+
+test('"Asks before editing" is an advanced choice, unless it is the mode in use', () => {
+  assert.deepEqual(modeOrder(false, 'auto'), ['auto', 'accept_edits', 'plan']);
+  assert.deepEqual(modeOrder(true, 'auto'), MODE_ORDER);
+  assert.deepEqual(modeOrder(false, 'ask'), MODE_ORDER);
 });

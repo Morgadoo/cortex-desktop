@@ -52,12 +52,17 @@ pub struct UsageTotals {
     /// What the latest request carried, which the next one sends again.
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub context_tokens: u64,
+    /// The part of `input_tokens` read from the provider's prompt cache (change
+    /// `dogfood-fixes-1`).
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
+    pub cached_tokens: u64,
 }
 
 impl UsageTotals {
     pub fn add(&mut self, usage: &rig_core::completion::Usage) {
         self.input_tokens += usage.input_tokens.unwrap_or(0);
         self.output_tokens += usage.output_tokens.unwrap_or(0);
+        self.cached_tokens += usage.cached_input_tokens.unwrap_or(0);
         self.cost += usage.cost.map_or(0.0, |c| c.total);
         if let Some(context) = usage.context_tokens() {
             self.context_tokens = context;
@@ -115,20 +120,33 @@ fn clip(text: &str, max: usize, note: &str) -> String {
 /// `read_tool_output`.
 pub const RESULT_HEAD: usize = 16_000;
 pub const RESULT_TAIL: usize = 4_000;
+/// The same for a command's output, the other way round: a build's or a test run's errors and
+/// summary are at its end (Oppi keeps a third at the start and two at the end).
+pub const COMMAND_HEAD: usize = 6_000;
+pub const COMMAND_TAIL: usize = 14_000;
 
 /// A long tool result as Vibe shows it: its start and its end, and how to read the middle from
 /// the file it was saved to.
 pub fn head_and_tail(text: &str, call_id: &str) -> String {
+    cut_middle(text, call_id, RESULT_HEAD, RESULT_TAIL)
+}
+
+/// [`head_and_tail`] for a command's output: a shorter start and a longer end.
+pub fn command_head_and_tail(text: &str, call_id: &str) -> String {
+    cut_middle(text, call_id, COMMAND_HEAD, COMMAND_TAIL)
+}
+
+fn cut_middle(text: &str, call_id: &str, head_chars: usize, tail_chars: usize) -> String {
     let total = text.chars().count();
-    if total <= MAX_RESULT_CHARS {
+    if total <= MAX_RESULT_CHARS || total <= head_chars + tail_chars {
         return text.to_string();
     }
-    let head: String = text.chars().take(RESULT_HEAD).collect();
-    let tail: String = text.chars().skip(total - RESULT_TAIL).collect();
+    let head: String = text.chars().take(head_chars).collect();
+    let tail: String = text.chars().skip(total - tail_chars).collect();
     format!(
         "{head}\n[… {} characters not shown of {total}. The whole output is saved; read any part with \
-         read_tool_output(call_id=\"{call_id}\", offset={RESULT_HEAD}) …]\n{tail}",
-        total - RESULT_HEAD - RESULT_TAIL
+         read_tool_output(call_id=\"{call_id}\", offset={head_chars}) …]\n{tail}",
+        total - head_chars - tail_chars
     )
 }
 
@@ -520,6 +538,22 @@ mod tests {
         assert!(shown.contains("10000 characters not shown of 30000"));
         assert!(shown.contains("read_tool_output(call_id=\"call_7\", offset=16000)"));
         assert_eq!(head_and_tail("short", "x"), "short");
+    }
+
+    #[test]
+    fn a_command_keeps_more_of_its_end() {
+        let text: String = (0..30_000)
+            .map(|i| if i < 29_000 { 'a' } else { 'z' })
+            .collect();
+        let shown = command_head_and_tail(&text, "call_8");
+        assert!(
+            shown.ends_with(&"z".repeat(1_000)),
+            "the errors at the end are kept"
+        );
+        assert!(shown.contains("10000 characters not shown of 30000"));
+        assert!(shown.contains("offset=6000"));
+        let head = shown.split('\n').next().unwrap();
+        assert_eq!(head.chars().count(), COMMAND_HEAD);
     }
 
     #[test]

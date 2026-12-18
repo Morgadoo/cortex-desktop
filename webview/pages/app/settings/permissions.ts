@@ -7,6 +7,7 @@ import { state } from '../core/state';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
+import { taskTurnLimitsRow } from './task-limits';
 import { row } from './row';
 import { agentNeedsLocalModel, approveFromActivity, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
@@ -652,6 +653,7 @@ export const permissionCards = {
   'task-commands-image': taskCommandsImageRow,
   'task-commands-programs': taskCommandsProgramsRow,
   'task-background-commands': taskBackgroundRow,
+  'task-turn-limits': taskTurnLimitsRow,
   'always-ask-to-send': alwaysAskToSendRow,
   'send-all-tools': sendAllToolsRow,
   'computer-use': computerCard,

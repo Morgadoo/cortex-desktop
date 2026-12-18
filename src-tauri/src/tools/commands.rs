@@ -71,13 +71,40 @@ pub async fn set_connector_enabled(
     registry: State<'_, ToolRegistry>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    let account = require_account(&active)?;
     registry.set_connector_enabled(&connector_id, enabled);
-    save_connector_state(
-        &app_handle,
-        &require_account(&active)?,
-        &registry.state_snapshot(),
-    )?;
+    save_connector_state(&app_handle, &account, &registry.state_snapshot())?;
+    // The Shell has one switch (change `dogfood-fixes-1`): turning it on in Ligações also allows
+    // shell commands in Settings, so the card is never left saying "Needs setup".
+    if connector_id == SHELL {
+        let mut settings = crate::settings::load_account_settings(&app_handle, &account)?;
+        if settings.bash_enabled != enabled {
+            settings.bash_enabled = enabled;
+            crate::settings::save_account_settings(&app_handle, &account, &settings)?;
+            on_settings_saved(&app_handle, registry.inner(), &account).await;
+        }
+    }
     emit_connectors_changed(&app_handle);
+    Ok(())
+}
+
+/// The Shell connector's id.
+const SHELL: &str = "bash";
+
+/// The other half of the Shell's one switch: Settings → "Allow shell commands" turns the Shell
+/// connector on or off in Ligações too. Called when the saved setting changed.
+pub fn on_shell_setting_changed(
+    app_handle: &AppHandle,
+    registry: &ToolRegistry,
+    account: &AccountId,
+    enabled: bool,
+) -> Result<(), String> {
+    if registry.is_connector_enabled(SHELL) == enabled {
+        return Ok(());
+    }
+    registry.set_connector_enabled(SHELL, enabled);
+    save_connector_state(app_handle, account, &registry.state_snapshot())?;
+    emit_connectors_changed(app_handle);
     Ok(())
 }
 

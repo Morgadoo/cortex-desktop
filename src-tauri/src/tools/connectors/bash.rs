@@ -200,6 +200,11 @@ impl BashConnector {
 }
 
 /// The code task's worktree, when the session is a code task's (R3.2).
+/// Whether a sandbox for code tasks can run here at all (bubblewrap or Podman).
+pub(crate) fn sandbox_available() -> bool {
+    isolation::Backends::detect().any()
+}
+
 fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
     scope
         .roots
@@ -259,12 +264,45 @@ fn task_description(roots: &[String], network: bool) -> String {
     )
 }
 
+/// A command's output as the model gets it: progress bars drawn with `\r` reduced to their last
+/// state, and when still too long, a third from its start and two thirds from its end, cut at
+/// line ends, since a build's or a test run's errors are at its end (change `dogfood-fixes-1`).
 fn truncate_output(text: String) -> (String, bool) {
+    let text = if text.contains('\r') {
+        collapse_carriage_returns(&text)
+    } else {
+        text
+    };
     if text.len() <= MAX_OUTPUT_BYTES {
         return (text, false);
     }
-    let truncated = text[..text.floor_char_boundary(MAX_OUTPUT_BYTES)].to_string();
-    (truncated, true)
+    let head_end = text.floor_char_boundary(MAX_OUTPUT_BYTES / 3);
+    let head_end = text[..head_end].rfind('\n').map_or(head_end, |at| at + 1);
+    let tail_start = text.ceil_char_boundary(text.len() - MAX_OUTPUT_BYTES * 2 / 3);
+    let tail_start = text[tail_start..]
+        .find('\n')
+        .map_or(tail_start, |at| tail_start + at + 1);
+    let cut = tail_start - head_end;
+    (
+        format!(
+            "{}[… {cut} bytes of output cut here …]\n{}",
+            &text[..head_end],
+            &text[tail_start..]
+        ),
+        true,
+    )
+}
+
+/// Each line as a terminal would leave it: what follows its last `\r` (a `\r\n` ending stays a
+/// line ending).
+fn collapse_carriage_returns(text: &str) -> String {
+    text.split('\n')
+        .map(|line| {
+            let line = line.strip_suffix('\r').unwrap_or(line);
+            line.rsplit('\r').next().unwrap_or(line)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[async_trait]
@@ -821,11 +859,31 @@ mod tests {
 
     #[test]
     fn output_limit_does_not_split_unicode() {
-        let text = "a".repeat(MAX_OUTPUT_BYTES - 1) + "🦀";
+        // Both cuts land inside a crab: each moves to a character boundary.
+        let text = "🦀".repeat(MAX_OUTPUT_BYTES / 4 + 1);
         let (output, truncated) = truncate_output(text);
         assert!(truncated);
-        assert_eq!(output, "a".repeat(MAX_OUTPUT_BYTES - 1));
+        let kept: Vec<&str> = output.split("[… ").collect();
+        assert!(kept[0].chars().all(|c| c == '🦀') && !kept[0].is_empty());
+        assert!(output.ends_with('🦀'));
         assert_eq!(truncate_output("é🦀".into()), ("é🦀".into(), false));
+    }
+
+    #[test]
+    fn long_output_keeps_more_of_its_end_cut_at_lines() {
+        let text: String = (0..60_000).map(|i| format!("line {i}\n")).collect();
+        let (output, truncated) = truncate_output(text.clone());
+        assert!(truncated && output.len() <= MAX_OUTPUT_BYTES + 100);
+        assert!(output.starts_with("line 0\n") && output.ends_with("line 59999\n"));
+        let (head, tail) = output.split_once("[… ").unwrap();
+        assert!(head.ends_with('\n'), "cut at a line end");
+        assert!(
+            tail.len() > head.len() * 3 / 2,
+            "the end is the longer part"
+        );
+        // Progress bars keep their last state.
+        let (bar, _) = truncate_output("10%\r50%\r100%\r\ndone\n".into());
+        assert_eq!(bar, "100%\ndone\n");
     }
 
     fn task_scope(tree: &Path, network: Network) -> SessionScope {

@@ -1,0 +1,206 @@
+//! A new worktree's build folders (change `dogfood-fixes-1`): git gives a worktree only the
+//! tracked files, so it has no `node_modules`, no `target` and no `.venv`, and the task's sandbox
+//! has no network to fetch them. In the dogfood the project's checks could not run, and the
+//! model wrote its own build shim instead. These folders are copied from the main checkout as
+//! clones (a reflink on Btrfs and XFS, `clonefile` on APFS): instant, and no disk is used until a
+//! file changes. Where the file system cannot clone, nothing is copied (a full copy of a Rust
+//! `target` can be tens of gigabytes); the repository's `cortex.json` setup, run from the task's
+//! header after the user approves it, is the way then.
+//!
+//! Only folders git ignores in the main checkout are cloned, and only into a worktree that does
+//! not have them: tracked files are never touched. Their contents come from the user's own
+//! checkout, so nothing new is trusted.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::chat::error::ChatError;
+
+/// The folders worth cloning: dependencies and build output that a project's checks need.
+const FOLDERS: &[&str] = &["node_modules", "target", ".venv"];
+
+/// Where to look for them: the checkout's top, and one level down (`src-tauri/target`,
+/// `web/node_modules`).
+fn candidates(repo: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut look = |dir: &Path| {
+        for name in FOLDERS {
+            let path = dir.join(name);
+            if path.is_dir() && !path.is_symlink() {
+                found.push(path);
+            }
+        }
+    };
+    look(repo);
+    if let Ok(entries) = std::fs::read_dir(repo) {
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_dir()
+                    && !p.is_symlink()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| !n.starts_with('.') && !FOLDERS.contains(&n))
+            })
+            .collect();
+        dirs.sort();
+        for dir in dirs {
+            look(&dir);
+        }
+    }
+    found
+}
+
+/// Whether git ignores `path` in `repo`, so cloning it cannot shadow a tracked file.
+fn ignored(repo: &Path, path: &Path) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["check-ignore", "-q", "--"])
+        .arg(path)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Clones `from` to `to` sharing blocks, or fails without leaving a partial copy.
+fn clone_dir(from: &Path, to: &Path) -> Result<(), ChatError> {
+    let mut command = if cfg!(target_os = "macos") {
+        // APFS: `-c` asks for clonefile(2), and fails where it cannot.
+        let mut c = Command::new("cp");
+        c.args(["-c", "-R", "-p"]);
+        c
+    } else if cfg!(target_os = "linux") {
+        let mut c = Command::new("cp");
+        c.args(["-a", "--reflink=always"]);
+        c
+    } else {
+        // Windows: ReFS block cloning is rare on desktops; a full copy is too slow and too big.
+        return Err(ChatError::Internal(
+            "this file system cannot clone folders".into(),
+        ));
+    };
+    let status = command
+        .arg(from)
+        .arg(to)
+        .status()
+        .map_err(|e| ChatError::Internal(e.to_string()))?;
+    if status.success() {
+        Ok(())
+    } else {
+        let _ = std::fs::remove_dir_all(to);
+        Err(ChatError::Internal(
+            "the file system cannot clone it".into(),
+        ))
+    }
+}
+
+/// Clones the main checkout's ignored build folders into the new worktree; returns the ones it
+/// gave, relative to the worktree (`src-tauri/target`).
+pub(in crate::chat::toolkit::code) fn seed(repo: &Path, worktree: &Path) -> Vec<String> {
+    let mut seeded = Vec::new();
+    for from in candidates(repo) {
+        let Ok(relative) = from.strip_prefix(repo) else {
+            continue;
+        };
+        let to = worktree.join(relative);
+        if to.exists() || !to.parent().is_some_and(Path::is_dir) || !ignored(repo, &from) {
+            continue;
+        }
+        match clone_dir(&from, &to) {
+            Ok(()) => seeded.push(relative.to_string_lossy().replace('\\', "/")),
+            Err(e) => log::info!("not cloning {} into the task: {e}", relative.display()),
+        }
+    }
+    seeded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let ok = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+
+    /// A repository with an ignored `node_modules`, an ignored nested `app/target`, and a
+    /// tracked `vendor/target` that must never be copied over.
+    fn repo() -> tempfile::TempDir {
+        let repo = tempfile::tempdir().unwrap();
+        let r = repo.path();
+        git(r, &["init", "-q"]);
+        std::fs::write(r.join(".gitignore"), "node_modules/\napp/target/\n").unwrap();
+        for (path, text) in [
+            ("node_modules/dep/index.js", "module.exports = 1;"),
+            ("app/target/debug/app", "binary"),
+            ("app/main.rs", "fn main() {}"),
+            ("vendor/target/kept.txt", "tracked"),
+        ] {
+            let p = r.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        git(r, &["add", ".gitignore", "app/main.rs", "vendor"]);
+        git(
+            r,
+            &[
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-qm",
+                "x",
+            ],
+        );
+        repo
+    }
+
+    #[test]
+    fn only_ignored_build_folders_are_candidates_to_clone() {
+        let repo = repo();
+        let r = repo.path();
+        let names: Vec<_> = candidates(r)
+            .iter()
+            .map(|p| p.strip_prefix(r).unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.contains(&"node_modules".to_string()), "{names:?}");
+        assert!(names.contains(&"app/target".to_string()), "{names:?}");
+        assert!(ignored(r, &r.join("node_modules")));
+        assert!(ignored(r, &r.join("app/target")));
+        assert!(!ignored(r, &r.join("vendor/target")), "tracked");
+    }
+
+    #[test]
+    fn a_new_worktree_gets_clones_where_the_file_system_can() {
+        let repo = repo();
+        let r = repo.path();
+        let tree = r.join("wt");
+        git(r, &["worktree", "add", "-q", tree.to_str().unwrap()]);
+        let seeded = seed(r, &tree);
+        // The tracked `vendor/target` is the worktree's own, never replaced.
+        assert_eq!(
+            std::fs::read_to_string(tree.join("vendor/target/kept.txt")).unwrap(),
+            "tracked"
+        );
+        if seeded.is_empty() {
+            // tmpfs, ext4…: no clones, and nothing half-copied left behind.
+            assert!(!tree.join("node_modules").exists());
+            return;
+        }
+        assert_eq!(seeded, ["node_modules", "app/target"]);
+        assert_eq!(
+            std::fs::read_to_string(tree.join("node_modules/dep/index.js")).unwrap(),
+            "module.exports = 1;"
+        );
+        // A second call changes nothing: the folders are there now.
+        assert!(seed(r, &tree).is_empty());
+    }
+}

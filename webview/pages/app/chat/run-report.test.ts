@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseRunReport } from './run-report';
+
+test("a task's run, which reports no files, reads as a run with none", () => {
+  const shell = JSON.stringify({ command: 'python3 - <<EOF', exit_code: 0, isolation: 'bubblewrap', stdout: 'ok\n', stderr: '' });
+  const report = parseRunReport(shell);
+  assert.deepEqual(report?.files, []);
+  assert.equal(report?.stdout, 'ok\n');
+  assert.equal(report?.language, '', 'the call names the language');
+});
+
+test('a sandbox run keeps its files, and what is not JSON reads as nothing', () => {
+  const run = JSON.stringify({ language: 'python', exit_code: 1, timed_out: false, seconds: 1, stdout: '', stderr: 'x', files: [{ name: 'a.png', bytes: 3, new: true }], isolated: true });
+  assert.equal(parseRunReport(run)?.files.length, 1);
+  assert.equal(parseRunReport('not json'), null);
+  assert.equal(parseRunReport(null), null);
+});

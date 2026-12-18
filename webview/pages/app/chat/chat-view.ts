@@ -27,6 +27,7 @@ import { composer } from './composer/current';
 import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
 import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
+import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
 import { api, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
@@ -167,7 +168,7 @@ export class ChatView {
         pinned: false,
         turns: [],
         running: true,
-        usage: { inputTokens: 0, outputTokens: 0, cost: 0, contextTokens: 0 },
+        usage: { inputTokens: 0, outputTokens: 0, cost: 0, contextTokens: 0, cachedTokens: 0 },
         compactedBefore: null,
         agentId: null,
         archived: false,
@@ -520,23 +521,9 @@ export class ChatView {
         if (v) this.renderHeader();
       });
     }
-    const { bar, menu } = codeHeader(showAdvanced.get(), this.changeCount !== -1);
+    const { bar, menu } = codeHeader(showAdvanced.get(), this.changeCount !== -1, Boolean(state.conversations.find((s) => s.id === this.id)?.codeTaskId));
     const more = h('button', { class: 'icon-btn', title: 'More', 'aria-haspopup': 'menu' }, icon('more', 18));
-    const item = (ic: string, label: string, run: () => void) =>
-      h(
-        'button',
-        {
-          class: 'menu-item',
-          on: {
-            click: () => {
-              close();
-              run();
-            },
-          },
-        },
-        icon(ic, 16),
-        h('span', {}, label)
-      );
+    const item = (ic: string, label: string, run: () => void) => h('button', { class: 'menu-item', on: { click: () => (close(), run()) } }, icon(ic, 16), h('span', {}, label));
     let close = () => {};
     this.runItems = this.environment
       ? environmentItems(this.id, this.environment, item, () => {
@@ -586,6 +573,8 @@ export class ChatView {
           );
           return btn;
         }
+        case 'meter':
+          return taskMeter((this.conversation?.turns.length ? state.conversations.find((s) => s.id === this.id)?.model : null) ?? state.model, state.usage.get(this.id)?.usage ?? this.conversation?.usage, () => void showContext(this.id));
         case 'terminal':
           return trigger({ icon: 'terminal', label: 'Terminal', title: 'Background commands in this folder', chevron: false, onClick: () => openTerminal(this.id, labels.folder) });
         case 'more':

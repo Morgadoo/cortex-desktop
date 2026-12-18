@@ -28,7 +28,7 @@ function task(id: string, over: Partial<CodeTask> = {}): CodeTask {
     lastRun: null,
     pr: null,
     merged: null,
-    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none' },
+    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [] },
     createdAt: '2026-12-10T00:00:00Z',
     updatedAt: '2026-12-10T00:00:00Z',
     ...over,

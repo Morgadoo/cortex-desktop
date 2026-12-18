@@ -31,9 +31,6 @@ use crate::chat::{
 };
 use crate::tools::registry::ApprovalDecision;
 
-/// Model calls in one turn before the engine stops a tool loop that does not converge. The last
-/// step withholds the tools, so a long research run still ends in an answer.
-const MAX_STEPS: usize = 24;
 /// Attempts per model call when the failure is transient.
 const MAX_ATTEMPTS: u32 = 3;
 
@@ -398,7 +395,11 @@ async fn traced_turn(
     let filter = privacy::load(&config_dir).enabled
         && providers::split_reference(&request.model)
             .is_some_and(|(vendor, _)| privacy::is_cloud(vendor));
-    let max_steps = request.max_steps.unwrap_or(MAX_STEPS).max(1);
+    let (max_steps, budget) = limits::for_turn(
+        &conversation,
+        || crate::chat::code::load_settings(&config_dir),
+        request.max_steps,
+    );
 
     let mut steps = TurnSteps {
         host,
@@ -427,6 +428,9 @@ async fn traced_turn(
         scope,
         checkpointed: false,
         gate,
+        stuck: Default::default(),
+        halted: false,
+        budget,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -739,40 +743,10 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
-/// Replaces screenshots in earlier tool results with a note: only the latest view matters, and
-/// each one costs many tokens.
-fn drop_old_screenshots(messages: &mut [Message]) {
-    use rig_core::completion::message::UserContent;
-    for message in messages.iter_mut() {
-        let Message::User { content } = message else {
-            continue;
-        };
-        for item in content.iter_mut() {
-            if let UserContent::ToolResult(result) = item {
-                let has_image = result
-                    .content
-                    .iter()
-                    .any(|c| matches!(c, ToolResultContent::Image(_)));
-                if has_image {
-                    let kept: Vec<ToolResultContent> = result
-                        .content
-                        .iter()
-                        .filter(|c| !matches!(c, ToolResultContent::Image(_)))
-                        .cloned()
-                        .chain(std::iter::once(ToolResultContent::text(
-                            "[earlier screenshot removed]",
-                        )))
-                        .collect();
-                    result.content = kept;
-                }
-            }
-        }
-    }
-}
-
 mod cards;
 mod compaction;
 mod handlers;
+mod limits;
 pub(in crate::chat) mod mentions;
 pub(crate) mod notebook;
 mod prompt;
@@ -803,6 +777,8 @@ mod audit_tests;
 #[cfg(test)]
 mod background_tests;
 #[cfg(test)]
+mod cache_tests;
+#[cfg(test)]
 mod classification_tests;
 #[cfg(test)]
 mod decision_tests;
@@ -812,6 +788,8 @@ mod lean_tools_tests;
 mod perf_tests;
 #[cfg(test)]
 mod privado_tests;
+#[cfg(test)]
+mod stuck_tests;
 #[cfg(test)]
 mod todo_tests;
 #[cfg(test)]

@@ -1,0 +1,434 @@
+//! Shell commands that only read, which never need an approval card (change `dogfood-fixes-1`):
+//! in the dogfood, 45 cards in a row asked about `grep`, `sed -n` and `git diff`.
+//!
+//! The check is an allowlist over a strict parse, never a denylist: a command reads only when
+//! every word is known. It refuses anything it cannot see through: variables and command
+//! substitution (`$`, backquotes), redirections other than to `/dev/null`, `;`, background `&`,
+//! subshells and braces, assignments before a command (`PAGER=…`), and a program given by path.
+//! Pipes and `&&`/`||` are allowed only between commands that are each read-only themselves.
+//! Each program has its own rules: `find` without `-exec` or `-delete`, `sed` only printing
+//! lines, `git` only its reading subcommands with no options before them (`git -c` can run a
+//! program), `sort` without `-o`, `rg` without `--pre`.
+//!
+//! Where a command runs on this computer rather than in a task's sandbox, [`confined`] also
+//! checks that it names no path outside its folder: no absolute path, no `~`, no `..`.
+
+/// Whether `command` only reads, as far as this parse can tell.
+pub fn reads_only(command: &str) -> bool {
+    parse(command).is_some_and(|segments| segments.iter().all(|argv| allowed(argv)))
+}
+
+/// Whether `command` only reads and every word it names stays inside the folder it runs in.
+pub fn reads_only_here(command: &str) -> bool {
+    parse(command).is_some_and(|segments| {
+        segments
+            .iter()
+            .all(|argv| allowed(argv) && argv[1..].iter().all(|word| confined(word)))
+    })
+}
+
+/// Whether a word names nothing outside the working folder: not absolute, not from the home
+/// folder, never up a level. A flag's value (`--file=/etc/x`) is checked too.
+pub fn confined(word: &str) -> bool {
+    let value = match word.split_once('=') {
+        Some((flag, value)) if flag.starts_with('-') => value,
+        _ => word,
+    };
+    !(value.starts_with('/')
+        || value.starts_with('~')
+        || value.starts_with('\\')
+        || value.split(['/', '\\']).any(|part| part == ".."))
+}
+
+/// A command split into its simple commands' words, or `None` when anything in it is not plain.
+fn parse(command: &str) -> Option<Vec<Vec<String>>> {
+    let mut segments: Vec<Vec<String>> = vec![Vec::new()];
+    let mut word: Option<String> = None;
+    let mut chars = command.trim().chars().peekable();
+    let end_word = |word: &mut Option<String>, segments: &mut Vec<Vec<String>>| {
+        if let (Some(w), Some(last)) = (word.take(), segments.last_mut()) {
+            last.push(w);
+        }
+    };
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' => end_word(&mut word, &mut segments),
+            '|' | '&' => {
+                let fd_redirect = c == '&' && chars.peek() == Some(&'>');
+                if fd_redirect {
+                    return None;
+                }
+                let doubled = chars.peek() == Some(&c);
+                if doubled {
+                    chars.next();
+                } else if c == '&' || chars.peek() == Some(&'&') {
+                    // A lone `&` runs in the background; `|&` pipes standard error.
+                    return None;
+                }
+                end_word(&mut word, &mut segments);
+                if segments.last().is_none_or(Vec::is_empty) {
+                    return None;
+                }
+                segments.push(Vec::new());
+            }
+            '>' => {
+                // Only to /dev/null, or one stream into the other (`2>&1`), from fd 1 or 2.
+                let fd = word.take();
+                if !matches!(fd.as_deref(), None | Some("1") | Some("2")) {
+                    return None;
+                }
+                if chars.peek() == Some(&'>') {
+                    return None;
+                }
+                if chars.peek() == Some(&'&') {
+                    chars.next();
+                    match chars.next() {
+                        Some('1' | '2') => {}
+                        _ => return None,
+                    }
+                } else {
+                    while chars.peek() == Some(&' ') {
+                        chars.next();
+                    }
+                    let target: String = chars.by_ref().take_while(|c| *c != ' ').collect();
+                    if target != "/dev/null" {
+                        return None;
+                    }
+                }
+            }
+            '\'' => {
+                let w = word.get_or_insert_with(String::new);
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        c => w.push(c),
+                    }
+                }
+            }
+            '"' => {
+                let w = word.get_or_insert_with(String::new);
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '$' | '`' => return None,
+                        '\\' => match chars.next()? {
+                            c @ ('"' | '\\' | '$' | '`') => w.push(c),
+                            '\n' => return None,
+                            c => {
+                                w.push('\\');
+                                w.push(c);
+                            }
+                        },
+                        c => w.push(c),
+                    }
+                }
+            }
+            '\\' => match chars.next()? {
+                '\n' | '\r' => return None,
+                c => word.get_or_insert_with(String::new).push(c),
+            },
+            '#' if word.is_none() => return None,
+            '$' | '`' | ';' | '\n' | '\r' | '(' | ')' | '{' | '}' | '<' => return None,
+            c => word.get_or_insert_with(String::new).push(c),
+        }
+    }
+    end_word(&mut word, &mut segments);
+    if segments.iter().any(Vec::is_empty) {
+        return None;
+    }
+    Some(segments)
+}
+
+/// Programs that only read, whatever their arguments (within what the parse allows).
+const PLAIN: &[&str] = &[
+    "ls", "cat", "head", "wc", "pwd", "echo", "stat", "du", "nl", "cut", "tr", "diff", "cmp",
+    "basename", "dirname", "realpath", "readlink", "which", "grep", "egrep", "fgrep",
+];
+
+/// Git's subcommands that only read.
+const GIT_READS: &[&str] = &[
+    "status",
+    "log",
+    "diff",
+    "show",
+    "blame",
+    "ls-files",
+    "rev-parse",
+    "shortlog",
+    "describe",
+    "grep",
+    "branch",
+];
+
+/// Whether one simple command reads only.
+fn allowed(argv: &[String]) -> bool {
+    let Some((program, args)) = argv.split_first() else {
+        return false;
+    };
+    // A path (`./build.sh`, `/usr/bin/x`) or an assignment (`PAGER=x git log`) is not a program
+    // of the list.
+    if program.contains(['/', '\\', '=']) {
+        return false;
+    }
+    let has = |names: &[&str]| {
+        args.iter().any(|a| {
+            names
+                .iter()
+                .any(|n| a == n || a.starts_with(&format!("{n}=")))
+        })
+    };
+    let positional = || args.iter().filter(|a| !a.starts_with('-')).count();
+    match program.as_str() {
+        p if PLAIN.contains(&p) => true,
+        "tail" => !args.iter().any(|a| {
+            a == "--follow"
+                || (a.starts_with('-') && !a.starts_with("--") && a.contains(['f', 'F']))
+        }),
+        "file" => !args.iter().any(|a| a == "-C" || a == "--compile"),
+        "tree" => !args.iter().any(|a| a == "-o"),
+        "sort" => {
+            !has(&["--output", "--compress-program"])
+                && !args.iter().any(|a| {
+                    a.starts_with("-o")
+                        || (a.starts_with('-') && !a.starts_with("--") && a.contains('o'))
+                })
+        }
+        "uniq" => positional() <= 1,
+        "cd" => positional() <= 1,
+        "rg" => !args.iter().any(|a| a.starts_with("--pre")),
+        "find" => !args.iter().any(|a| {
+            matches!(
+                a.as_str(),
+                "-exec"
+                    | "-execdir"
+                    | "-ok"
+                    | "-okdir"
+                    | "-delete"
+                    | "-fprint"
+                    | "-fprint0"
+                    | "-fprintf"
+                    | "-fls"
+            )
+        }),
+        "sed" => sed_prints_only(args),
+        "git" => git_reads_only(args),
+        _ => false,
+    }
+}
+
+/// `sed -n` with one script that only prints line ranges (`10,20p`, `5p`, `$p`, joined by `;`),
+/// and files: no `-i`, no `w` or `e` commands.
+fn sed_prints_only(args: &[String]) -> bool {
+    let mut quiet = false;
+    let mut script = None;
+    for arg in args {
+        match arg.as_str() {
+            "-n" | "--quiet" | "--silent" => quiet = true,
+            "-E" | "-r" | "--regexp-extended" => {}
+            a if a.starts_with('-') => return false,
+            a if script.is_none() => script = Some(a),
+            _ => {}
+        }
+    }
+    quiet && script.is_some_and(|s| s.split(';').all(prints_a_range))
+}
+
+/// `N`, `N,M`, `$` or `N,$` followed by `p`.
+fn prints_a_range(command: &str) -> bool {
+    let Some(address) = command.trim().strip_suffix('p') else {
+        return false;
+    };
+    let line = |a: &str| a == "$" || (!a.is_empty() && a.bytes().all(|b| b.is_ascii_digit()));
+    match address.split_once(',') {
+        Some((from, to)) => line(from.trim()) && line(to.trim()),
+        None => line(address.trim()),
+    }
+}
+
+/// A reading subcommand first (no option before it: `git -c` can run a program), and none of the
+/// options that write a file, open a pager or run an external diff.
+fn git_reads_only(args: &[String]) -> bool {
+    let Some((sub, rest)) = args.split_first() else {
+        return false;
+    };
+    if !GIT_READS.contains(&sub.as_str()) {
+        return false;
+    }
+    let writes = |a: &String| {
+        a.starts_with("--output")
+            || a == "--ext-diff"
+            || a == "-O"
+            || a.starts_with("--open-files-in-pager")
+    };
+    if rest.iter().any(writes) {
+        return false;
+    }
+    // `git branch` lists; with a name or `-d`, `-m`, `-c`… it changes branches.
+    sub != "branch"
+        || rest.iter().all(|a| {
+            matches!(
+                a.as_str(),
+                "-a" | "-r"
+                    | "-v"
+                    | "-vv"
+                    | "--all"
+                    | "--remotes"
+                    | "--list"
+                    | "--show-current"
+                    | "--verbose"
+                    | "--no-color"
+            )
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_reading_commands_read_only() {
+        for command in [
+            "grep -rn 'this.runs' webview/pages",
+            "rg --line-number runs src",
+            "ls -la",
+            "cat src/main.rs",
+            "head -n 40 README.md",
+            "tail -n 20 log.txt",
+            "wc -l a.ts b.ts",
+            "sed -n '700,760p' webview/pages/app/pages/agents.ts",
+            "sed -n 5p file; ",
+            "git status --short",
+            "git log --oneline -5",
+            "git diff HEAD~1 -- src",
+            "git show HEAD:README.md",
+            "git branch -a",
+            "find . -name '*.ts' -type f",
+            "grep -rn foo src | head -20",
+            "grep -c x a.txt && wc -l a.txt",
+            "ls missing || echo none",
+            "grep -rn foo . 2>/dev/null",
+            "cat a 2>&1 | head",
+            "grep \"a b\" 'c d'",
+            "sort -u names.txt",
+            "cd src && ls",
+        ] {
+            let ok = reads_only(command);
+            // `sed -n 5p file; ` has a `;`, which is refused: listed here to pin that.
+            assert_eq!(ok, !command.contains(';'), "{command}");
+        }
+    }
+
+    #[test]
+    fn writers_and_runners_are_refused() {
+        for command in [
+            "rm -rf build",
+            "npm test",
+            "sed -i 's/a/b/' f",
+            "sed -n 'w out' f",
+            "sed -n '1e date' f",
+            "sed 's/a/b/' f",
+            "find . -name x -delete",
+            "find . -exec rm {} \\;",
+            "find . -execdir sh -c x ;",
+            "sort -o out in",
+            "sort in --output=out",
+            "sort -uo out in",
+            "uniq in out",
+            "tail -f log",
+            "tail -nf 10 log",
+            "rg --pre ./evil x",
+            "git commit -m x",
+            "git push",
+            "git -c core.pager=evil log",
+            "git -C .. status",
+            "git diff --output=x",
+            "git diff --ext-diff",
+            "git grep -O x",
+            "git branch new-branch",
+            "git branch -D main",
+            "awk '{print > \"f\"}' a",
+            "xargs rm",
+            "tree -o out",
+            "file -C",
+        ] {
+            assert!(!reads_only(command), "{command}");
+        }
+    }
+
+    #[test]
+    fn shell_tricks_are_refused() {
+        for command in [
+            "cat a > b",
+            "cat a >> b",
+            "cat a >b",
+            "echo x > /dev/nullx",
+            "cat < /etc/passwd",
+            "ls; rm -rf /",
+            "ls && rm -rf /",
+            "ls || rm x",
+            "ls | sh",
+            "grep x | xargs rm",
+            "cat a | tee b",
+            "ls &",
+            "ls & rm x",
+            "ls |& cat",
+            "ls &> /dev/null",
+            "echo $(rm x)",
+            "echo `rm x`",
+            "echo \"$(rm x)\"",
+            "echo \"`rm x`\"",
+            "echo $HOME",
+            "cat ${FILE}",
+            "(rm x)",
+            "{ rm x; }",
+            "PAGER=evil git log",
+            "./ls",
+            "/bin/rm x",
+            "ls\nrm x",
+            "ls \\\nrm",
+            "echo 'unterminated",
+            "echo \"unterminated",
+            "# ls",
+            "ls |",
+            "| ls",
+            "ls && && ls",
+            "",
+            "3>/dev/null ls",
+            "ls 2>out",
+        ] {
+            assert!(!reads_only(command), "{command:?}");
+        }
+    }
+
+    #[test]
+    fn quoting_is_read_as_the_shell_reads_it() {
+        // An operator inside quotes is text, not an operator.
+        assert!(reads_only("grep 'a; rm -rf /' src"));
+        assert!(reads_only("grep \"a && b | c > d\" src"));
+        assert!(reads_only("grep a\\;b src"));
+        // But a program name in quotes is still the program.
+        assert!(!reads_only("'rm' x"));
+        assert!(reads_only("'ls' -la"));
+    }
+
+    #[test]
+    fn on_this_computer_paths_stay_in_the_folder() {
+        assert!(reads_only_here("grep -rn x src"));
+        assert!(reads_only_here("cat ./README.md"));
+        assert!(reads_only_here("grep -rn x . 2>/dev/null"));
+        for command in [
+            "cat /etc/passwd",
+            "cat ~/.ssh/id_ed25519",
+            "cat ../secret",
+            "cat src/../../x",
+            "grep --file=/etc/shadow x",
+            "ls ..",
+            "cd .. && ls",
+        ] {
+            assert!(
+                reads_only(command) && !reads_only_here(command),
+                "{command}"
+            );
+        }
+    }
+}

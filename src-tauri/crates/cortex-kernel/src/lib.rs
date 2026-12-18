@@ -2,7 +2,9 @@
 //! files and no network. The app's loop (`chat/engine.rs`) calls these and does the rest.
 //!
 //! - [`agent_loop`]: the loop's control flow: steps, the last step, guidance, cancelling.
+//! - [`stuck`]: when the model keeps repeating the same failing call.
 //! - [`approval`]: approval modes, hard-to-undo calls, how a change meets the mode.
+//! - [`read_only`]: shell commands that only read, which never ask.
 //! - [`tool`]: a tool as offered to the model, and what a call returned.
 //! - [`context`]: what a request carries, compaction, the context view.
 //! - [`prompt`]: the system prompt as named, budgeted sections.
@@ -22,4 +24,6 @@ pub mod evals;
 pub mod lifecycle;
 pub mod privacy;
 pub mod prompt;
+pub mod read_only;
+pub mod stuck;
 pub mod tool;

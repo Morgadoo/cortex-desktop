@@ -320,7 +320,8 @@ async fn a_task_command_cannot_write_outside_its_worktree() {
 }
 
 /// A command permission given in task A is task A's: task B's command still asks, and neither the
-/// account's settings nor what task B's chat may use changes.
+/// account's settings nor what task B's chat may use changes. (The command writes: one that only
+/// reads, such as `ls`, never asks since change `dogfood-fixes-1`.)
 #[tokio::test]
 async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
     let Some(s) = setup() else { return };
@@ -334,7 +335,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         &s.alpha,
         &run,
         ApprovalMode::Ask,
-        json!({ "command": "ls" }),
+        json!({ "command": "touch made.txt" }),
     )
     .await;
     assert_eq!(asked(&s.host), 1);
@@ -351,7 +352,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         &s.alpha,
         &run,
         ApprovalMode::Ask,
-        json!({ "command": "ls" }),
+        json!({ "command": "touch made.txt" }),
     )
     .await;
     assert_eq!(asked(&s.host), 1, "the grant answers task A's card");
@@ -368,7 +369,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         &s.beta,
         &run,
         ApprovalMode::Ask,
-        json!({ "command": "ls" }),
+        json!({ "command": "touch made.txt" }),
     )
     .await;
     assert_eq!(asked(&s.host), 2, "task B asks for itself");
@@ -521,4 +522,145 @@ fn without_a_sandbox_a_task_follows_the_shell_switch() {
     assert!(!offers_run(&s.host, &s.alpha.scope));
     s.host.registry.set_connector_enabled("bash", true);
     assert!(offers_run(&s.host, &s.alpha.scope));
+}
+
+/// Automatic in a code task (change `dogfood-fixes-1`): edits and commands that stay in the
+/// task's sandbox run without a card; a command that would run on this computer, one that
+/// publishes the work, and, where no sandbox can run, an edit, each ask.
+#[tokio::test]
+async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
+    let Some(s) = setup() else { return };
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let task = &s.alpha;
+    let (write, run) = (
+        tool("filesystem", "fs_write", false),
+        tool("bash", "run", false),
+    );
+    let made = call(
+        &s.host,
+        task,
+        &write,
+        ApprovalMode::Auto,
+        json!({ "path": task.tree.join("new.txt"), "content": "x" }),
+    )
+    .await;
+    let sandboxed = crate::tools::connectors::bash::task_sandboxed(&task.scope, s.host.dir.path());
+    // Where no sandbox can run (as on CI runners without user namespaces), the edit asks.
+    let base = usize::from(!sandboxed);
+    assert_eq!(made.is_error, !sandboxed, "{}", made.text);
+    assert_eq!(
+        asked(&s.host),
+        base,
+        "an edit in the worktree runs on its own in the sandbox"
+    );
+    if sandboxed {
+        let ran = call(
+            &s.host,
+            task,
+            &run,
+            ApprovalMode::Auto,
+            json!({ "command": "touch ran.txt" }),
+        )
+        .await;
+        assert!(!ran.is_error, "{}", ran.text);
+        assert_eq!(
+            asked(&s.host),
+            0,
+            "a command in the sandbox runs on its own"
+        );
+        // The chat has read a command's output now; an edit in the worktree still runs on its
+        // own (in the dogfood every edit after a command asked).
+        let after = call(
+            &s.host,
+            task,
+            &write,
+            ApprovalMode::Auto,
+            json!({ "path": task.tree.join("after.txt"), "content": "y" }),
+        )
+        .await;
+        assert!(!after.is_error, "{}", after.text);
+        assert_eq!(
+            asked(&s.host),
+            0,
+            "an edit after reading a command's output"
+        );
+    }
+    let pushed = call(
+        &s.host,
+        task,
+        &run,
+        ApprovalMode::Auto,
+        json!({ "command": "git push origin HEAD" }),
+    )
+    .await;
+    assert!(pushed.is_error);
+    assert_eq!(asked(&s.host), base + 1, "a push asks");
+    // With the network on, the task's commands run on this computer: they ask.
+    let online = Task {
+        chat: task.chat.clone(),
+        tree: task.tree.clone(),
+        scope: SessionScope {
+            network: crate::tools::session_scope::Network::Open,
+            ..task.scope.clone()
+        },
+    };
+    call(
+        &s.host,
+        &online,
+        &run,
+        ApprovalMode::Auto,
+        json!({ "command": "touch host.txt" }),
+    )
+    .await;
+    assert_eq!(
+        asked(&s.host),
+        base + 2,
+        "a command outside the sandbox asks"
+    );
+    assert!(!task.tree.join("host.txt").exists());
+    let reasons = s.host.reasons.lock().unwrap().clone();
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r.contains(cortex_kernel::approval::PUBLISHES_WORK)),
+        "{reasons:?}"
+    );
+    assert!(
+        reasons
+            .iter()
+            .any(|r| r.contains(cortex_kernel::approval::OUTSIDE_SANDBOX)),
+        "{reasons:?}"
+    );
+}
+
+/// Where no sandbox can run (macOS, Windows, Linux without bubblewrap), Automatic asks before a
+/// code task's edits and commands, and says why; reading still runs on its own.
+#[test]
+fn automatic_without_a_sandbox_asks_for_edits_and_commands() {
+    use cortex_kernel::approval::{NO_SANDBOX, OUTSIDE_SANDBOX};
+    let reason = task_commands::automatic_reason;
+    let (write, read, run) = (
+        tool("filesystem", "fs_write", false),
+        tool("filesystem", "fs_read", true),
+        tool("bash", "run", false),
+    );
+    let edit = json!({ "path": "a.txt", "content": "x" });
+    assert_eq!(reason(&write, &edit, false, false), Some(NO_SANDBOX));
+    assert_eq!(
+        reason(&write, &edit, false, true),
+        None,
+        "with a sandbox, edits run"
+    );
+    assert_eq!(
+        reason(&read, &json!({ "path": "a.txt" }), false, false),
+        None
+    );
+    let touch = json!({ "command": "touch a" });
+    assert_eq!(reason(&run, &touch, false, false), Some(OUTSIDE_SANDBOX));
+    assert_eq!(reason(&run, &touch, true, true), None);
+    assert_eq!(
+        reason(&run, &json!({ "command": "ls" }), false, false),
+        None,
+        "reading"
+    );
 }

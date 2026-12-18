@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use cortex_kernel::stuck::Verdict;
 
 /// A turn's state across its steps, for the kernel's loop ([`cortex_kernel::agent_loop`]): each
 /// step streams one model call, then runs the tools it called.
@@ -35,6 +36,12 @@ pub(super) struct TurnSteps<'a> {
     pub(super) gpu: Option<crate::chat::local_models::gpu::Hold>,
     /// What this turn's model may read from artifacts (R5.10).
     pub(super) gate: Arc<crate::chat::artifact_gate::Gate>,
+    /// Identical failed calls in a row (change `dogfood-fixes-1`).
+    pub(super) stuck: cortex_kernel::stuck::StuckGuard,
+    /// The guard ended the turn.
+    pub(super) halted: bool,
+    /// What the turn may spend before it must answer.
+    pub(super) budget: super::limits::TurnBudget,
 }
 
 impl TurnSteps<'_> {
@@ -68,6 +75,7 @@ impl TurnSteps<'_> {
             filter,
             reasoning,
             gate,
+            budget: self_budget,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
@@ -134,7 +142,8 @@ impl TurnSteps<'_> {
             step_system = redactions.redact(&step_system);
         }
         if last_step {
-            step_system.push_str("\n\nYou have used every tool step available for this request. Answer now from what you have found, and say what you could not finish. No tool runs now: the earlier calls appear as \"[called tool ...]\" text only for this request, so never write one yourself.");
+            let spent = self_budget.spent(conversation.usage.cost);
+            step_system.push_str(super::limits::last_step_note(spent));
         }
         // An agent's reminder rides on the newest message the user typed, every request; it is
         // not saved with the conversation.
@@ -202,7 +211,9 @@ impl Steps for TurnSteps<'_> {
         let response = loop {
             attempt += 1;
             sent_out(config_dir, id, run, model_ref, &call, gate);
-            let mut stream = model.stream(call.clone()).map_err(ChatError::internal)?;
+            let mut stream = model
+                .stream(prompt_cache(call.clone(), model_ref))
+                .map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
                 (read.cancelled, read.text, read.anything, read.thinking);
@@ -223,12 +234,7 @@ impl Steps for TurnSteps<'_> {
                 return Ok(Reply::Cancelled);
             }
 
-            thought_ms = thinking.map(|(start, end)| {
-                end.unwrap_or_else(std::time::Instant::now)
-                    .duration_since(start)
-                    .as_millis()
-                    .min(u32::MAX as u128) as u32
-            });
+            thought_ms = thought_millis(thinking);
             let finished = stream.finish().await;
             crate::chat::traces::model_call(
                 config_dir,
@@ -345,6 +351,8 @@ impl Steps for TurnSteps<'_> {
             calls: pending,
             scope,
             gate,
+            stuck,
+            halted,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
@@ -425,7 +433,16 @@ impl Steps for TurnSteps<'_> {
 
         let mut results = Vec::with_capacity(calls.len());
         for (call, outcome) in calls.iter().zip(outcomes) {
-            let outcome = outcome.unwrap_or_else(cancelled_outcome);
+            let mut outcome = outcome.unwrap_or_else(cancelled_outcome);
+            // The same failing call again and again: the model is told at the third, and the
+            // turn ends at the fifth.
+            let error = outcome.is_error.then_some(outcome.text.as_str());
+            let arguments = Value::Object(call.function.arguments.clone());
+            match stuck.record(call.function.name.as_str(), &arguments, error) {
+                Verdict::Fine => {}
+                Verdict::Nudge(text) => outcome.text.push_str(&text),
+                Verdict::Stop => *halted = true,
+            }
             host.emit(ChatEvent::ToolEnd {
                 conversation_id: id.into(),
                 call_id: call.id.to_string(),
@@ -439,6 +456,9 @@ impl Steps for TurnSteps<'_> {
             results.push(result);
         }
         conversation.messages.push(Message::tool_results(results));
+        if *halted {
+            stopped_stuck(config_dir, conversation);
+        }
         // A tool may have read confidential content for a model here: the chat keeps it from now.
         if gate.read_confidential() {
             conversation.confidential = true;
@@ -452,6 +472,71 @@ impl Steps for TurnSteps<'_> {
     fn has_new_guidance(&self) -> bool {
         self.host.chat_state().has_steering(self.id)
     }
+
+    fn halted(&self) -> bool {
+        self.halted
+    }
+
+    fn over_budget(&self) -> bool {
+        self.budget.spent(self.conversation.usage.cost)
+    }
+}
+
+/// How long the model thought, for "Thought for 4s": from its first thinking to its last, or to
+/// now when it was still thinking as the stream ended.
+fn thought_millis(
+    thinking: Option<(std::time::Instant, Option<std::time::Instant>)>,
+) -> Option<u32> {
+    thinking.map(|(start, end)| {
+        end.unwrap_or_else(std::time::Instant::now)
+            .duration_since(start)
+            .as_millis()
+            .min(u32::MAX as u128) as u32
+    })
+}
+
+/// Replaces screenshots in earlier tool results with a note: only the latest view matters, and
+/// each one costs many tokens.
+fn drop_old_screenshots(messages: &mut [Message]) {
+    use rig_core::completion::message::UserContent;
+    for message in messages.iter_mut() {
+        let Message::User { content } = message else {
+            continue;
+        };
+        for item in content.iter_mut() {
+            if let UserContent::ToolResult(result) = item {
+                let has_image = result
+                    .content
+                    .iter()
+                    .any(|c| matches!(c, ToolResultContent::Image(_)));
+                if has_image {
+                    let kept: Vec<ToolResultContent> = result
+                        .content
+                        .iter()
+                        .filter(|c| !matches!(c, ToolResultContent::Image(_)))
+                        .cloned()
+                        .chain(std::iter::once(ToolResultContent::text(
+                            "[earlier screenshot removed]",
+                        )))
+                        .collect();
+                    result.content = kept;
+                }
+            }
+        }
+    }
+}
+
+/// Ends a turn the stuck guard stopped with an answer that says so, in the person's language, so
+/// the turn never ends on a bare tool result and the next one starts from a clear state.
+fn stopped_stuck(config_dir: &std::path::Path, conversation: &mut Conversation) {
+    let ui_text = crate::chat::ui::ui_language::shown_text(config_dir);
+    // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let text = ui_text("I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.");
+    conversation.messages.push(Message::assistant(text));
+    conversation
+        .times
+        .push((conversation.messages.len() - 1, Utc::now()));
 }
 
 /// Says, in the conversation and to the window, that the turn moved to the backup model.
@@ -629,6 +714,9 @@ fn track_loaded_tools(
     }
 }
 
+/// The tools whose result is a command's output.
+const COMMAND_TOOLS: &[&str] = &["bash__run", "terminal_read", "run_code", "run_script"];
+
 /// A tool result's content: its text, cut to its start and end when long (the whole kept in a
 /// file), and for computer use, the screenshot taken with it.
 fn result_content(
@@ -643,6 +731,10 @@ fn result_content(
     // which is what the model reads, with how to read the rest.
     if text.chars().count() > context::MAX_RESULT_CHARS {
         match save_tool_output(config_dir, id, &call.id.to_string(), &text) {
+            // A command's errors and summary are at its end, so its end is the longer part.
+            Ok(()) if COMMAND_TOOLS.contains(&call.function.name.as_str()) => {
+                text = context::command_head_and_tail(&text, &call.id.to_string())
+            }
             Ok(()) => text = context::head_and_tail(&text, &call.id.to_string()),
             Err(e) => warn!("could not keep a long tool output: {e}"),
         }

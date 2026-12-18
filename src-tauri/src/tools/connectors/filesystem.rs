@@ -558,7 +558,7 @@ impl Connector for FilesystemConnector {
                             "type": "string",
                             "description": fs_search_root_property_description(&roots),
                         },
-                        "mode": { "type": "string", "enum": ["name", "content"], "default": "name" },
+                        "mode": { "type": "string", "enum": ["content", "name"], "default": "content" },
                         "max_results": { "type": "integer", "default": 20 }
                     },
                     "required": ["query"]
@@ -577,13 +577,14 @@ impl Connector for FilesystemConnector {
                             "type": "string",
                             "description": fs_read_path_property_description(&roots),
                         },
-                        "start": { "type": "integer" },
-                        "end": { "type": "integer" },
+                        "start_line": { "type": "integer", "description": "First line to read, from 1" },
+                        "end_line": { "type": "integer", "description": "Last line to read, included" },
+                        "limit": { "type": "integer", "description": "Lines to read from start_line, instead of end_line" },
                         "format": {
                             "type": "string",
                             "enum": ["raw", "file"],
                             "default": "raw",
-                            "description": "Use file for whole-file processing. Use raw only for text or byte-range reads."
+                            "description": "Use file for whole-file processing of documents and images. Use raw for text and code."
                         }
                     },
                     "required": ["path"]
@@ -641,7 +642,7 @@ impl Connector for FilesystemConnector {
                         "replace_all": {
                             "type": "boolean",
                             "default": false,
-                            "description": "Replace every occurrence instead of just the first"
+                            "description": "Replace every occurrence; otherwise old_string must occur exactly once"
                         }
                     },
                     "required": ["path", "old_string", "new_string"]
@@ -705,7 +706,10 @@ fn compact_diff(before: &str, after: &str) -> String {
 
 mod descriptions;
 mod operations;
+mod text_edits;
 use descriptions::*;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod weak_model_tests;
