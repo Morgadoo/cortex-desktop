@@ -515,14 +515,20 @@ pub(crate) fn chat_learning(
     Ok(crate::chat::learning::load(&dir))
 }
 
-/// Earlier versions of an agent, workflow or tool, newest first.
+/// Versions the History dialog lists: the store keeps them all (decision C3), the dialog shows
+/// the newest.
+const VERSIONS_SHOWN: usize = 100;
+
+/// Earlier versions of an item kept in versions (an agent, the memory list…), newest first.
 #[tauri::command]
 pub(crate) fn chat_versions(
     app: AppHandle,
     kind: String,
     id: String,
 ) -> Result<Vec<crate::chat::versions::Version>, String> {
-    crate::chat::versions::list(&config_dir(&app)?, &kind, &id).map_err(String::from)
+    let mut all = crate::chat::versions::list(&config_dir(&app)?, &kind, &id)?;
+    all.truncate(VERSIONS_SHOWN);
+    Ok(all)
 }
 
 #[tauri::command]
