@@ -37,6 +37,18 @@ export function escOwnerOf(e: KeyboardEvent): EscOwner {
   });
 }
 
+/**
+ * The chat view's side panel closes on Esc when the order gives Esc to it: a streaming reply is
+ * stopped first, unless the focus is in the panel.
+ */
+export function closePanelOnEsc(view: HTMLElement, close: () => void): void {
+  view.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !view.classList.contains('with-panel') || escOwnerOf(e) !== 'panel') return;
+    e.preventDefault();
+    close();
+  });
+}
+
 /** The chat whose stop was asked and has not ended yet. */
 let stopping: string | null = null;
 let started = false;
