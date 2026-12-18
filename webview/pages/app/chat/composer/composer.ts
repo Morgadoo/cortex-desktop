@@ -39,6 +39,8 @@ export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?
 
 export { MODE_ORDER, MODES } from './modes';
 import { MODE_ORDER, MODES } from './modes';
+import { plural } from '../../core/plural';
+import { privateBadge, refreshPrivate, watchPrivate } from './private-badge';
 
 // ---------------------------------------------------------------------------------------------
 // Composer
@@ -101,6 +103,7 @@ export class Composer {
 
   constructor() {
     this.textarea = h('textarea', { class: 'composer-input', rows: 1, placeholder: this.placeholder });
+    watchPrivate(() => this.renderBar());
     // Vim keys (Settings → Shortcuts and keyboard), ahead of the box's own keys; menus keep theirs.
     attachVim(
       this.textarea,
@@ -172,7 +175,7 @@ export class Composer {
       if (pasted.length > 2500) {
         e.preventDefault();
         const lines = pasted.split('\n').length;
-        this.attachments.push({ name: `Pasted text (${lines} lines)`, text: pasted });
+        this.attachments.push({ name: plural(lines, { one: 'Pasted text ({0} line)', other: 'Pasted text ({0} lines)' }), text: pasted });
         this.renderChips();
         this.renderBar();
         toast('Long paste added as an attachment.');
@@ -252,6 +255,8 @@ export class Composer {
   folderFiles: { dir: string; files: string[] } | null = null;
 
   attach(conversationId: string | null, placeholder: string) {
+    // Privado's mark (`private-badge.ts`) as the backend has it now.
+    void refreshPrivate();
     // Unsent text stays with its conversation (and the home composer), across restarts.
     if (conversationId !== this.conversationId) {
       saveDraft(this.conversationId, this.textarea.value);
@@ -519,7 +524,21 @@ export class Composer {
       this.renderBar();
       this.focus();
     });
-    clear(this.bar, h('div', { class: 'bar-left' }, plus, approval), h('div', { class: 'bar-right' }, canThink ? speed : null, modelBtn, expand, dictation, voice, action));
+    clear(
+      this.bar,
+      h('div', { class: 'bar-left' }, plus, approval),
+      h(
+        'div',
+        { class: 'bar-right' },
+        canThink ? speed : null,
+        privateBadge(() => void openSettings('model', 'built-in-models')),
+        modelBtn,
+        expand,
+        dictation,
+        voice,
+        action
+      )
+    );
   }
 
   recorder: Recording | null = null;
