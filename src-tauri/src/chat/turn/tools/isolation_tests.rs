@@ -544,9 +544,15 @@ async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
         json!({ "path": task.tree.join("new.txt"), "content": "x" }),
     )
     .await;
-    assert!(!made.is_error, "{}", made.text);
-    assert_eq!(asked(&s.host), 0, "an edit in the worktree runs on its own");
     let sandboxed = crate::tools::connectors::bash::task_sandboxed(&task.scope, s.host.dir.path());
+    // Where no sandbox can run (as on CI runners without user namespaces), the edit asks.
+    let base = usize::from(!sandboxed);
+    assert_eq!(made.is_error, !sandboxed, "{}", made.text);
+    assert_eq!(
+        asked(&s.host),
+        base,
+        "an edit in the worktree runs on its own in the sandbox"
+    );
     if sandboxed {
         let ran = call(
             &s.host,
@@ -588,7 +594,7 @@ async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
     )
     .await;
     assert!(pushed.is_error);
-    assert_eq!(asked(&s.host), 1, "a push asks");
+    assert_eq!(asked(&s.host), base + 1, "a push asks");
     // With the network on, the task's commands run on this computer: they ask.
     let online = Task {
         chat: task.chat.clone(),
@@ -606,7 +612,11 @@ async fn automatic_works_inside_the_sandbox_and_asks_at_its_edge() {
         json!({ "command": "touch host.txt" }),
     )
     .await;
-    assert_eq!(asked(&s.host), 2, "a command outside the sandbox asks");
+    assert_eq!(
+        asked(&s.host),
+        base + 2,
+        "a command outside the sandbox asks"
+    );
     assert!(!task.tree.join("host.txt").exists());
     let reasons = s.host.reasons.lock().unwrap().clone();
     assert!(
