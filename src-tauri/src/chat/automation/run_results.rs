@@ -51,6 +51,8 @@ pub(crate) struct Run<'a> {
     pub messages: &'a [Message],
     /// Whether it ended with an answer.
     pub finished: bool,
+    /// Why it failed, when it did (U2-09): an answer after refused steps is still a failure.
+    pub problem: Option<&'a crate::chat::tasks::RunProblem>,
     /// Whether its chat read confidential content (R5.10).
     pub confidential: bool,
 }
@@ -278,10 +280,9 @@ fn answer(messages: &[Message]) -> String {
 
 /// The report's Markdown (design D2), its labels in the interface's language (`ui_text`).
 fn report(run: &Run, ui_text: &impl Fn(&str) -> String) -> String {
-    let status = if run.finished {
-        ui_text("Finished")
-    } else {
-        ui_text("Did not finish")
+    let status = match (run.problem, run.finished) {
+        (None, false) => ui_text("Did not finish"),
+        (problem, _) => crate::chat::tasks::report_status(problem, ui_text),
     };
     let mut out = format!("# {}\n\n", title(run));
     for (label, value) in [

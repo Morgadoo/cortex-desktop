@@ -283,7 +283,10 @@ impl Runner<'_> {
             && self.agent.is_some_and(|a| agents::asks_first(a, name))
             && !crate::chat::grants::allowed(self.config_dir, self.id, name)
         {
-            if self.request.approval.unattended() {
+            // A scheduled run asks when its task pauses for approval (R6.19), else refuses.
+            if self.request.approval.unattended()
+                && !tools::pauses_for_approval(&**self.host, self.id)
+            {
                 return tools::Outcome { text: format!("{name} asks first under this agent's policy, and nobody is watching this scheduled run to approve it."), is_error: true };
             }
             let gate = ChatTool {
@@ -440,30 +443,44 @@ impl Runner<'_> {
                 // Smart-approve: a command that is hard to undo, or that names the app's own
                 // data, asks even in Full auto.
                 let risky = tools::risk_here(Some(self.config_dir), &gate, arguments);
-                match agents::mode_for(self.agent, terminal::START, self.request.approval) {
-                    ApprovalMode::Plan => return fail("Plan mode: nothing is started yet. Put this command in your plan."),
-                    ApprovalMode::Unattended => return fail("This scheduled run may not start commands."),
-                    ApprovalMode::Autonomous if risky.is_some() => {
-                        return fail(&format!("This command was not started: {}, and nobody is watching this scheduled run to approve it.", risky.unwrap_or_default()))
-                    }
-                    ApprovalMode::Autonomous if risky.is_none() => {}
-                    // Auto: the harness evaluates the command against the request.
+                let pauses = tools::pauses_for_approval(&**self.host, self.id);
+                let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
+                match start_gate(mode, risky, pauses) {
+                    StartGate::Refuse(text) => return fail(&text),
+                    StartGate::Run => {}
                     // Auto: the Decisor, then the harness, evaluate the command; either can ask.
-                    ApprovalMode::Auto if risky.is_none() => {
-                        let decisor = approval_risk::decisor(Some(self.config_dir), self.reads.is_some());
-                        let assessed = approval_risk::assess(decisor, Level::Allow, &gate, arguments, ApprovalMode::Auto).await;
+                    StartGate::Check => {
+                        let decisor =
+                            approval_risk::decisor(Some(self.config_dir), self.reads.is_some());
+                        let assessed = approval_risk::assess(
+                            decisor,
+                            Level::Allow,
+                            &gate,
+                            arguments,
+                            ApprovalMode::Auto,
+                        )
+                        .await;
                         let why = match assessed.decisor {
-                            Some(level) => Some(Why { decisor: Some(level), ..Why::default() }),
-                            None => self.auto_check(terminal::START, arguments).await.map(|r| Why::note(Some(&r))),
+                            Some(level) => Some(Why {
+                                decisor: Some(level),
+                                ..Why::default()
+                            }),
+                            None => self
+                                .auto_check(terminal::START, arguments)
+                                .await
+                                .map(|r| Why::note(Some(&r))),
                         };
                         if let Some(why) = why {
-                            if self.host.approve_why(&gate, arguments, &why).await == ApprovalDecision::Deny {
+                            if self.host.approve_why(&gate, arguments, &why).await
+                                == ApprovalDecision::Deny
+                            {
                                 return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
                             }
                         }
                     }
-                    _ => {
-                        if self.host.approve(&gate, arguments, None).await == ApprovalDecision::Deny {
+                    StartGate::Ask => {
+                        if self.host.approve(&gate, arguments, None).await == ApprovalDecision::Deny
+                        {
                             return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
                         }
                     }
@@ -533,6 +550,7 @@ impl Runner<'_> {
             self.request.approval,
             sandbox::isolated(&self.bench(), self.config_dir),
             sandbox::always_allowed(self.config_dir),
+            tools::pauses_for_approval(&**self.host, self.id),
         );
         match gate {
             sandbox::CodeGate::Refuse(text) => return tools::Outcome::err(text),
@@ -586,6 +604,41 @@ impl Runner<'_> {
             env.as_ref(),
         )
         .await
+    }
+}
+
+/// How a background command meets the approval mode.
+#[derive(Debug, PartialEq)]
+pub(super) enum StartGate {
+    /// Not started; the model is told why.
+    Refuse(String),
+    Run,
+    /// Auto mode: the Decisor and the harness look at it, and either can ask.
+    Check,
+    Ask,
+}
+
+/// The gate for a background command under `mode` (already raised by an agent's "ask first"),
+/// with why it is hard to undo (`risky`) and whether its scheduled run `pauses` for approval
+/// (R6.19): such a run asks on a card instead of refusing, but what is hard to undo is still
+/// refused where nobody is known to be watching (R6.4).
+pub(super) fn start_gate(mode: ApprovalMode, risky: Option<&str>, pauses: bool) -> StartGate {
+    match (mode, risky) {
+        (ApprovalMode::Plan, _) => StartGate::Refuse(
+            "Plan mode: nothing is started yet. Put this command in your plan.".into(),
+        ),
+        (ApprovalMode::Unattended, _) if !pauses => {
+            StartGate::Refuse("This scheduled run may not start commands.".into())
+        }
+        (ApprovalMode::Autonomous | ApprovalMode::Unattended, Some(why)) => {
+            StartGate::Refuse(format!(
+                "This command was not started: {why}, and nobody is watching this scheduled run \
+                 to approve it."
+            ))
+        }
+        (ApprovalMode::Autonomous, None) => StartGate::Run,
+        (ApprovalMode::Auto, None) => StartGate::Check,
+        _ => StartGate::Ask,
     }
 }
 

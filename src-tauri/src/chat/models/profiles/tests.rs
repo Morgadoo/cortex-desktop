@@ -469,3 +469,37 @@ fn private_without_the_tables_model_keeps_working_and_unknown_hardware_changes_n
         None
     );
 }
+
+/// U2-03: an installed agent program never becomes the default on its own; the person's choice,
+/// then Equilibrado, then a model they set up come first, and with only agent programs there is
+/// no default until they pick one.
+#[test]
+fn an_installed_agent_program_is_never_the_default_on_its_own() {
+    let cli = model(crate::chat::agent_cli::VENDOR, "claude-code");
+    let acp = model(crate::chat::acp::VENDOR, "goose");
+    let haiku = model("openai", "claude-haiku-5-5");
+    let balanced = model("profile", "balanced");
+    let balanced = ModelView {
+        reference: Profile::Balanced.reference(),
+        ..balanced
+    };
+    assert_eq!(default_model(None, &[cli.clone(), acp.clone()]), None);
+    assert_eq!(
+        default_model(None, &[cli.clone(), haiku.clone()]),
+        Some(haiku.reference.clone())
+    );
+    assert_eq!(
+        default_model(None, &[cli.clone(), haiku.clone(), balanced.clone()]),
+        Some(Profile::Balanced.reference())
+    );
+    // Picked by the person: kept.
+    assert_eq!(
+        default_model(Some(&cli.reference), &[cli.clone(), haiku.clone()]),
+        Some(cli.reference.clone())
+    );
+    // A saved choice that is gone falls back as if there were none.
+    assert_eq!(
+        default_model(Some("gone/model"), &[cli, haiku.clone()]),
+        Some(haiku.reference)
+    );
+}

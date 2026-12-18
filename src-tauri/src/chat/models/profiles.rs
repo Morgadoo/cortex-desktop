@@ -390,6 +390,29 @@ pub(crate) fn runs_here(reference: &str) -> bool {
     })
 }
 
+/// The model a chat starts on: the one the person chose, while it exists; else Equilibrado once
+/// there is a model for it; else the first model the person set up. Never an external agent
+/// (Claude Agent, Codex…) just because its program is installed (U2-03): it answers with its own
+/// account and tools, so it is used only when picked.
+pub(in crate::chat) fn default_model(saved: Option<&str>, models: &[ModelView]) -> Option<String> {
+    let balanced = Profile::Balanced.reference();
+    saved
+        .filter(|d| models.iter().any(|m| m.reference == *d))
+        .map(str::to_string)
+        .or_else(|| {
+            models
+                .iter()
+                .any(|m| m.reference == balanced)
+                .then_some(balanced)
+        })
+        .or_else(|| {
+            models
+                .iter()
+                .find(|m| !crate::chat::agent_process::is_external(&m.vendor))
+                .map(|m| m.reference.clone())
+        })
+}
+
 /// The models on this computer: local servers' and the downloaded built-in ones.
 pub(crate) async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
     let mut models = providers::local_provider_models(file).await;

@@ -16,6 +16,19 @@ pub struct Spend {
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub tokens: u64,
     pub cost: f64,
+    /// Tokens of chats on a model elsewhere whose price is not known, so `cost` leaves them out:
+    /// the page then says the cost is unknown rather than "$0" (U2-17).
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
+    pub unpriced_tokens: u64,
+}
+
+/// Whether a chat's tokens went to a model elsewhere at a price nobody reported.
+fn unpriced(c: &crate::chat::store::ConversationSummary) -> bool {
+    c.tokens > 0
+        && c.cost <= 0.0
+        && c.model
+            .as_deref()
+            .is_some_and(|m| !crate::chat::profiles::runs_here(m))
 }
 
 pub(in crate::chat) fn spend_this_month(
@@ -35,6 +48,9 @@ pub(in crate::chat) fn spend_this_month(
         entry.runs += 1;
         entry.tokens += c.tokens;
         entry.cost += c.cost;
+        if unpriced(&c) {
+            entry.unpriced_tokens += c.tokens;
+        }
     }
     out
 }
@@ -66,4 +82,52 @@ pub(in crate::chat) fn check_budget(config_dir: &Path, agent: &Agent) -> Result<
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chat(dir: &Path, id: &str, model: &str, tokens: u64, cost: f64) {
+        let mut c = crate::chat::store::Conversation::new(id.into(), None, Some(model.into()));
+        c.agent_id = Some("brief".into());
+        c.usage.input_tokens = tokens;
+        c.usage.cost = cost;
+        crate::chat::store::save_conversation(dir, &c).unwrap();
+    }
+
+    /// U2-17: tokens on a model elsewhere with no known price are counted apart, so the page
+    /// says "cost unknown" instead of "$0"; a model on this computer is free, and priced chats
+    /// add to the cost as before.
+    #[test]
+    fn tokens_without_a_price_are_counted_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        chat(
+            d,
+            "11111111-1111-4111-8111-111111111111",
+            "openai/claude-haiku-5-5",
+            134_000,
+            0.0,
+        );
+        let local = format!("{}/qwen3-4b", crate::chat::local_models::VENDOR);
+        chat(
+            d,
+            "22222222-2222-4222-8222-222222222222",
+            &local,
+            5_000,
+            0.0,
+        );
+        chat(
+            d,
+            "33333333-3333-4333-8333-333333333333",
+            "anthropic/claude-haiku-5-5",
+            1_000,
+            0.25,
+        );
+        let spend = &spend_this_month(d)["brief"];
+        assert_eq!(spend.unpriced_tokens, 134_000);
+        assert_eq!(spend.tokens, 140_000);
+        assert!((spend.cost - 0.25).abs() < 1e-9);
+    }
 }

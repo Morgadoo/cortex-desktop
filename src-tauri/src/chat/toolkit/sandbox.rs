@@ -202,13 +202,20 @@ pub enum CodeGate {
 pub const UNSANDBOXED: &str = "it runs on this computer without a sandbox";
 
 /// The kernel's second tier for native code: isolated runs follow the approval mode; a run that
-/// would not be isolated always asks, whatever the mode, and never runs unattended.
+/// would not be isolated always asks, whatever the mode, and never runs unattended. A scheduled
+/// run that `pauses` for approval (R6.19) asks on a card instead of refusing, as its task promises.
 pub(in crate::chat) fn code_gate(
     mode: ApprovalMode,
     isolated: bool,
     always_allowed: bool,
+    pauses: bool,
 ) -> CodeGate {
     match mode {
+        ApprovalMode::Unattended | ApprovalMode::Autonomous if pauses && !isolated => {
+            CodeGate::Ask(Some(UNSANDBOXED))
+        }
+        ApprovalMode::Unattended if pauses && always_allowed => CodeGate::Run,
+        ApprovalMode::Unattended if pauses => CodeGate::Ask(None),
         ApprovalMode::Unattended => CodeGate::Refuse(
             "This scheduled run may not run code; the user can allow changes for this task.",
         ),
@@ -842,25 +849,54 @@ mod gate_tests {
     fn code_runs_unsandboxed_only_with_the_user() {
         use ApprovalMode::*;
         assert!(matches!(
-            code_gate(Autonomous, false, true),
+            code_gate(Autonomous, false, true, false),
             CodeGate::Refuse(_)
         ));
         assert_eq!(
-            code_gate(Auto, false, true),
+            code_gate(Auto, false, true, false),
             CodeGate::Ask(Some(UNSANDBOXED))
         );
         assert_eq!(
-            code_gate(Ask, false, true),
+            code_gate(Ask, false, true, false),
             CodeGate::Ask(Some(UNSANDBOXED))
         );
-        assert_eq!(code_gate(Autonomous, true, false), CodeGate::Run);
-        assert_eq!(code_gate(Ask, true, true), CodeGate::Run);
-        assert_eq!(code_gate(Ask, true, false), CodeGate::Ask(None));
+        assert_eq!(code_gate(Autonomous, true, false, false), CodeGate::Run);
+        assert_eq!(code_gate(Ask, true, true, false), CodeGate::Run);
+        assert_eq!(code_gate(Ask, true, false, false), CodeGate::Ask(None));
         assert!(matches!(
-            code_gate(Unattended, true, true),
+            code_gate(Unattended, true, true, false),
             CodeGate::Refuse(_)
         ));
-        assert!(matches!(code_gate(Plan, false, true), CodeGate::Refuse(_)));
+        assert!(matches!(
+            code_gate(Plan, false, true, false),
+            CodeGate::Refuse(_)
+        ));
+    }
+
+    /// U2-01: a scheduled run whose task says "pause and tell me" asks before running code, never
+    /// refuses; unsandboxed code asks with its reason, even when the task allows changes.
+    #[test]
+    fn a_paused_scheduled_run_asks_before_running_code() {
+        use ApprovalMode::*;
+        assert_eq!(
+            code_gate(Unattended, true, false, true),
+            CodeGate::Ask(None)
+        );
+        assert_eq!(code_gate(Unattended, true, true, true), CodeGate::Run);
+        assert_eq!(
+            code_gate(Unattended, false, true, true),
+            CodeGate::Ask(Some(UNSANDBOXED))
+        );
+        assert_eq!(
+            code_gate(Autonomous, false, true, true),
+            CodeGate::Ask(Some(UNSANDBOXED))
+        );
+        assert_eq!(code_gate(Autonomous, true, false, true), CodeGate::Run);
+        // Plan mode still describes instead of running, paused or not.
+        assert!(matches!(
+            code_gate(Plan, true, true, true),
+            CodeGate::Refuse(_)
+        ));
     }
 }
 

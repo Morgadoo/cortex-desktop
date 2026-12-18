@@ -5,28 +5,33 @@ use super::*;
 use crate::chat::scheduled_runs::{Ended, ScheduledRun, ScheduledRuns};
 
 /// The model the task runs on, with Privado on the one here nearest to Equilibrado (R5.8);
-/// `None` when there is none, with the task recorded as failed and the person told why.
+/// `None` when it cannot be used, with the task recorded as failed and the person told why.
 async fn run_model(
     app: &AppHandle,
     config_dir: &std::path::Path,
     task: &tasks::Task,
-    model: Option<String>,
+    model: String,
 ) -> Option<String> {
-    let found = match model {
-        Some(model) => crate::chat::connect::for_run(config_dir, &model).await,
-        None => Err(ChatError::Invalid("no model to run on".into())),
-    };
-    match found {
+    match crate::chat::connect::for_run(config_dir, &model).await {
         Ok(model) => Some(model),
         Err(e) => {
             warn!("scheduled task {} not run: {e}", task.title);
-            tasks::record(config_dir, &task.id, "", tasks::TaskStatus::Failed);
+            tasks::record_end(config_dir, &task.id, "", Some(tasks::RunProblem::NoModel));
             if crate::chat::connect::skipped(&e) {
                 notify(app, &task.title, &e.to_string());
             }
             None
         }
     }
+}
+
+/// The model a task runs on: its own, else its agent's, else the person's default, else
+/// Equilibrado, the default the composer shows when none is saved (U2-03).
+pub(super) fn task_model(task: Option<&str>, agent: Option<&str>, saved: Option<&str>) -> String {
+    task.or(agent).or(saved).map_or_else(
+        || crate::chat::profiles::Profile::Balanced.reference(),
+        str::to_string,
+    )
 }
 
 /// Runs a scheduled task: a new unread conversation with the task's prompt, under its agent;
@@ -39,8 +44,9 @@ pub(in crate::chat) async fn run_task(
     trigger: cortex_artifacts::RunTrigger,
 ) {
     let runs = app.state::<ChatState>().part::<ScheduledRuns>();
-    // Pauses for approval unless the task says refuse, or it allows changes (nothing asks).
-    let pauses = task.policy.on_approval == tasks::OnApproval::Pause && !task.allow_changes;
+    // Pauses for approval unless the task says refuse. With changes allowed little asks, but an
+    // agent's "ask first" tools and unsandboxed code still do, and they wait too (U2-01).
+    let pauses = task.policy.on_approval == tasks::OnApproval::Pause;
     let started = runs.begin(ScheduledRun {
         task_id: task.id.clone(),
         title: task.title.clone(),
@@ -78,11 +84,11 @@ async fn run_registered(
         .and_then(|a| agents::find(&config_dir, a));
     let logged = log_run(&config_dir, &task, agent.as_ref(), trigger);
     let providers_file = providers::load(&config_dir);
-    let model = task
-        .model
-        .clone()
-        .or_else(|| agent.as_ref().and_then(|a| a.model.clone()))
-        .or(providers_file.default_model.clone());
+    let model = task_model(
+        task.model.as_deref(),
+        agent.as_ref().and_then(|a| a.model.as_deref()),
+        providers_file.default_model.as_deref(),
+    );
     let Some(model) = run_model(&app, &config_dir, &task, model).await else {
         logged("", crate::chat::audit::Outcome::Failed, None);
         return;
@@ -145,14 +151,16 @@ async fn run_registered(
         .and_then(|c| c.messages.last())
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
     let timed_out = runs.end(&task.id) == Ended::TimedOut;
-    let status = if timed_out {
-        tasks::TaskStatus::TimedOut
-    } else if answered {
-        tasks::TaskStatus::Ok
-    } else {
-        tasks::TaskStatus::Failed
-    };
-    tasks::record(&config_dir, &task.id, &id, status);
+    // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
+    let problem = tasks::problem_of(
+        finished
+            .as_ref()
+            .and_then(|c| c.messages.get(before..))
+            .unwrap_or_default(),
+        answered,
+        timed_out,
+    );
+    let status = tasks::record_end(&config_dir, &task.id, &id, problem.clone());
     let report = match (agent.as_ref(), finished.as_ref()) {
         (Some(agent), Some(chat)) => crate::chat::run_results::record(
             &config_dir,
@@ -165,6 +173,7 @@ async fn run_registered(
                 ended: Utc::now(),
                 messages: chat.messages.get(before..).unwrap_or_default(),
                 finished: answered,
+                problem: problem.as_ref(),
                 confidential: chat.confidential,
             },
         ),
@@ -173,7 +182,7 @@ async fn run_registered(
     let outcome = if timed_out {
         crate::chat::audit::Outcome::TimedOut
     } else {
-        crate::chat::audit::Outcome::ended(answered)
+        crate::chat::audit::Outcome::ended(problem.is_none())
     };
     logged(&id, outcome, report);
     let answer = finished
@@ -189,7 +198,7 @@ async fn run_registered(
         &task.title,
         &if timed_out {
             ui_text("Your scheduled task stopped: nobody approved its step in time.")
-        } else if answered {
+        } else if problem.is_none() {
             ui_text("Your scheduled task finished.")
         } else {
             ui_text("Your scheduled task could not finish.")

@@ -445,6 +445,7 @@ mod tests {
             webhook: None,
             comments: Vec::new(),
             policy: Default::default(),
+            runs: Vec::new(),
         }
     }
 
@@ -677,7 +678,8 @@ mod tests {
             Spend {
                 runs: 1,
                 tokens: 1000,
-                cost: 1.5
+                cost: 1.5,
+                unpriced_tokens: 0
             }
         );
         assert!(check_budget(dir.path(), &agent).is_ok());

@@ -112,6 +112,7 @@ mod tests {
             webhook: None,
             comments: Vec::new(),
             policy: Default::default(),
+            runs: Vec::new(),
         }
     }
 

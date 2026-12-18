@@ -102,6 +102,12 @@ pub(in crate::chat) fn available(config_dir: &Path) -> Vec<crate::chat::provider
     out
 }
 
+/// Whether `vendor` is an external agent's (an ACP agent or an agent program): a program of its
+/// own that answers, never a model the user set up.
+pub(in crate::chat) fn is_external(vendor: &str) -> bool {
+    vendor == super::acp::VENDOR || vendor == super::agent_cli::VENDOR
+}
+
 /// Whether a variable of the app's own environment is kept from an agent: `PORT` and every
 /// `CORTEX_` name, which belong to a code task's processes (R3.5) and never to an agent.
 pub(in crate::chat) fn withheld(name: &str) -> bool {

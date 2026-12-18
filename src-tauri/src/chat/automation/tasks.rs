@@ -134,6 +134,10 @@ pub struct Task {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(as = "Option<RunPolicy>", optional))]
     pub policy: RunPolicy,
+    /// Its recent runs, newest last, with why each failed (U2-09).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<Vec<TaskRun>>", optional))]
+    pub runs: Vec<TaskRun>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
@@ -337,6 +341,8 @@ pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatE
         Some(existing) => {
             // The task as it was stays restorable, like the rest of what can act on its own.
             crate::chat::versions::keep(config_dir, "tasks", &task.id, &*existing, &task)?;
+            // Its runs are the app's record, whatever the editor sent back.
+            task.runs = std::mem::take(&mut existing.runs);
             *existing = task;
         }
         None => tasks.push(task),
@@ -425,12 +431,15 @@ mod folders;
 mod policy;
 #[cfg(test)]
 mod policy_tests;
+mod run_end;
 mod scheduler;
 mod timing;
 mod webhooks;
 pub use feeds::*;
 pub(in crate::chat::automation) use folders::*;
 pub use policy::*;
+pub(in crate::chat) use run_end::{problem_of, record_end, report_status};
+pub use run_end::{RunProblem, TaskRun};
 pub use scheduler::*;
 pub(in crate::chat) use timing::*;
 pub(in crate::chat) use webhooks::*;
@@ -626,6 +635,7 @@ mod tests {
             webhook: None,
             comments: Vec::new(),
             policy: RunPolicy::default(),
+            runs: Vec::new(),
         };
         let mut paused = base.clone();
         paused.id = "p".into();
@@ -672,6 +682,7 @@ mod tests {
             webhook: None,
             comments: Vec::new(),
             policy: RunPolicy::default(),
+            runs: Vec::new(),
         };
         // The folder must come from the picker; saved again unchanged, it is not asked for.
         let chosen = crate::chat::code::PickedFolders::default();
@@ -744,6 +755,7 @@ mod tests {
             webhook: Some("https://example.com/hook".into()),
             comments: Vec::new(),
             policy: RunPolicy::default(),
+            runs: Vec::new(),
         };
         let p = webhook_payload(&task, "c1", TaskStatus::Ok, "Three items today.");
         assert_eq!(
@@ -922,6 +934,7 @@ mod tests {
             webhook: None,
             comments: Vec::new(),
             policy: RunPolicy::default(),
+            runs: Vec::new(),
         };
         save(dir.path(), task).unwrap();
         let next = load(dir.path())[0].next_run.unwrap();
@@ -958,6 +971,7 @@ mod tests {
             webhook: None,
             comments: Vec::new(),
             policy: RunPolicy::default(),
+            runs: Vec::new(),
         });
         store(dir.path(), &t).unwrap();
         assert_eq!(run_prompt(&load(dir.path())[0]), "Summarize the news.");

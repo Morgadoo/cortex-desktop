@@ -529,8 +529,12 @@ pub(in crate::chat) async fn models(file: &ProvidersFile) -> Vec<ModelView> {
     }
     // Coding agent programs installed on this computer.
     out.extend(crate::chat::agent_cli::installed());
-    // Automático, routed among the profiles, once there is any model to route to.
-    if !out.is_empty() {
+    // Automático, routed among the profiles, once there is a model to route to: an external
+    // agent is not one.
+    if out
+        .iter()
+        .any(|m| !crate::chat::agent_process::is_external(&m.vendor))
+    {
         out.push(crate::chat::router::model_view());
     }
     out

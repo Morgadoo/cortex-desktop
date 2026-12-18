@@ -161,7 +161,12 @@ costSeen: Cost | null, at: string, };
 /**
  * What an agent's conversations cost this calendar month.
  */
-export type AgentSpend = { runs: number, tokens: number, cost: number, };
+export type AgentSpend = { runs: number, tokens: number, cost: number, 
+/**
+ * Tokens of chats on a model elsewhere whose price is not known, so `cost` leaves them out:
+ * the page then says the cost is unknown rather than "$0" (U2-17).
+ */
+unpricedTokens: number, };
 
 /**
  * What the task's external agents reported, added up.
@@ -1653,6 +1658,11 @@ waitHours: number,
 keepAwake: boolean, };
 
 /**
+ * Why a run did not finish cleanly.
+ */
+export type RunProblem = { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" };
+
+/**
  * Where a sub-agent's run stands, as the page and the delegating model see it.
  */
 export type RunStatus = "running" | "done" | "failed";
@@ -1896,7 +1906,11 @@ comments?: Array<Comment>,
 /**
  * Missed runs, approvals, the wait and keeping awake (R6.19); defaults when absent.
  */
-policy?: RunPolicy, };
+policy?: RunPolicy, 
+/**
+ * Its recent runs, newest last, with why each failed (U2-09).
+ */
+runs?: Array<TaskRun>, };
 
 /**
  * What a task is doing, as its badge shows it.
@@ -1969,6 +1983,19 @@ export type TaskPr = { forge: Forge, number: number, url: string, title: string,
  * The PR's head commit: merging the PR merges this and what is before it.
  */
 head: string | null, checkedAt: string, };
+
+/**
+ * One run of a task, as it ended.
+ */
+export type TaskRun = { 
+/**
+ * The run's chat.
+ */
+conversationId: string, at: string, status: TaskStatus, 
+/**
+ * Why it failed; `None` when it finished cleanly.
+ */
+problem: RunProblem | null, };
 
 /**
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,
