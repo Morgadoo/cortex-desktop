@@ -568,7 +568,7 @@ Notas sobre o modelo:
 | Receita de dados | `type: recipe` (tipo novo) | A fonte do artefacto é o ficheiro YAML da receita |
 | Conjunto de dados | `type: data`, `subtype: dataset` | Tipo já previsto. Usa o `datapackage.json` que o relatório 09 já adota |
 | Tópico, Entidade | `type: topic`, `type: entity` (tipos novos) | Só os confirmados têm manifesto. Os propostos vivem no diário de eventos |
-| Artefacto, página de conhecimento, caderno | Os tipos do relatório 09, sem alterações (`knowledge-page`, `notebook-project`) | |
+| Artefacto, página de conhecimento, caderno | Os tipos do relatório 09, sem alterações (`knowledge-page`, `project-notebook`) | |
 | Conteúdo | Um blob em `blobs/sha256/` | Não tem manifesto próprio |
 | `cita` | `provenance.sources[]` | O relatório 09 já tem `{ kind, ref, hash, retrievedAt }`. O Hub acrescenta `sourceId`, que aponta para a Fonte |
 | `deriva_de` | `provenance.derivedFrom[]` | Sem alterações |
