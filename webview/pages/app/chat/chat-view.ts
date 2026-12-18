@@ -588,7 +588,7 @@ export class ChatView {
           return btn;
         }
         case 'meter':
-          return taskMeter(state.model, state.usage.get(this.id)?.usage ?? this.conversation?.usage, () => void showContext(this.id));
+          return taskMeter(state.conversations.find((s) => s.id === this.id)?.model ?? state.model, state.usage.get(this.id)?.usage ?? this.conversation?.usage, () => void showContext(this.id));
         case 'terminal':
           return trigger({ icon: 'terminal', label: 'Terminal', title: 'Background commands in this folder', chevron: false, onClick: () => openTerminal(this.id, labels.folder) });
         case 'more':

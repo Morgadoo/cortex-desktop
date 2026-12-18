@@ -6,25 +6,28 @@
  */
 import type { UsageTotals } from '../core/api';
 import { readableName } from '../core/model-list';
+import { PROFILE_LABEL, profileOf } from '../core/profiles';
 import { state } from '../core/state';
 import { h } from '../ui/h';
 
 /** The meter's parts: the model's name, the tokens in thousands and the cost, when known. */
-export function meterParts(model: string | null, usage: UsageTotals | undefined): { name: string | null; tokens: number; cost: string | null } {
+export function meterParts(model: string | null, usage: UsageTotals | undefined): { name: string | null; profile: boolean; tokens: number; cost: string | null } {
   const view = model ? state.models.find((m) => m.reference === model) : undefined;
-  const name = view ? readableName(view) : model ? (model.split('/').pop() ?? model) : null;
+  const profile = profileOf(model);
+  const name = profile ? PROFILE_LABEL[profile] : view ? readableName(view) : model ? (model.split('/').pop() ?? model) : null;
   const tokens = usage ? Math.round((usage.inputTokens + usage.outputTokens) / 1000) : 0;
   const cost = usage && usage.cost > 0 ? `$${usage.cost.toFixed(usage.cost < 0.01 ? 4 : 2)}` : null;
-  return { name, tokens, cost };
+  return { name, profile: Boolean(profile), tokens, cost };
 }
 
 export function taskMeter(model: string | null, usage: UsageTotals | undefined, open: () => void): HTMLElement | null {
-  const { name, tokens, cost } = meterParts(model, usage);
+  const { name, profile, tokens, cost } = meterParts(model, usage);
   if (!name && !tokens) return null;
   return h(
     'button',
     { class: 'usage-meter task-meter', title: cachedNote(usage) ?? 'Usage and context', on: { click: open } },
-    name ? h('span', { class: 'no-translate' }, name) : null,
+    // A profile's name is interface text ("Equilibrado"); a model's is not translated.
+    name ? h('span', { class: profile ? '' : 'no-translate' }, name) : null,
     tokens ? h('span', {}, `${tokens}k tokens`) : null,
     cost ? h('span', { class: 'no-translate' }, cost) : null
   );
