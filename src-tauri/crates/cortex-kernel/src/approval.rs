@@ -34,10 +34,14 @@ impl ApprovalMode {
     }
 }
 
-/// Calls that only read, though their tool is not declared read-only: browsing a page, and a GET
-/// fetch.
+/// Calls that only read, though their tool is not declared read-only: browsing a page, a GET
+/// fetch, and a shell command that only reads inside its folder ([`crate::read_only`]).
 pub fn reads_only(tool: &ChatTool, input: &Value) -> bool {
     match (tool.connector_id.as_deref(), tool.tool_name.as_str()) {
+        (Some("bash"), "run") => input
+            .get("command")
+            .and_then(Value::as_str)
+            .is_some_and(crate::read_only::reads_only_here),
         (Some("browser"), "navigate") => true,
         (Some("computer"), _) => input.get("action").and_then(Value::as_str) == Some("screenshot"),
         (Some("browser"), "fetch") => input

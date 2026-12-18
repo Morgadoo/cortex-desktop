@@ -104,11 +104,13 @@ impl Runner<'_> {
         let risky = tools::risk_here(Some(self.config_dir), &gate, arguments)
             .or((in_task && !sandboxed).then_some(cortex_kernel::approval::OUTSIDE_SANDBOX));
         // In the sandbox, a grant of the task's chat answers the card, as for the task's `run`.
+        // So does a command that only reads (change `dogfood-fixes-1`).
         let granted = sandboxed
             && risky.is_none()
-            && [tools::TASK_GRANT, gate.name.as_str()]
-                .iter()
-                .any(|tool| crate::chat::grants::allowed(self.config_dir, self.id, tool));
+            && (cortex_kernel::read_only::reads_only(&command)
+                || [tools::TASK_GRANT, gate.name.as_str()]
+                    .iter()
+                    .any(|tool| crate::chat::grants::allowed(self.config_dir, self.id, tool)));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
         let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
         let why = match start_gate(mode, risky, pauses) {

@@ -61,8 +61,27 @@ pub(super) async fn sandboxed(tool: &ChatTool, scope: &SessionScope, dir: Option
         .unwrap_or(false)
 }
 
+/// Whether `input` is a Shell command that only reads (change `dogfood-fixes-1`), which never
+/// asks: anywhere in a code task's sandbox (no home folder, no network), and on this computer
+/// when it names nothing outside its folder.
+pub(super) fn reads_only(tool: &ChatTool, input: &Value, sandboxed: bool) -> bool {
+    let command = input.get("command").and_then(Value::as_str);
+    match (
+        tool.connector_id.as_deref(),
+        tool.tool_name.as_str(),
+        command,
+    ) {
+        (Some("bash"), "run", Some(command)) if sandboxed => {
+            cortex_kernel::read_only::reads_only(command)
+        }
+        (Some("bash"), "run", Some(command)) => cortex_kernel::read_only::reads_only_here(command),
+        _ => false,
+    }
+}
+
 /// Whether the call is a code task's sandboxed command, and whether a grant of this chat
-/// answers its card: "Always allow" for the tool, or the task's one yes for a sandboxed command.
+/// answers its card: "Always allow" for the tool, the task's one yes for a sandboxed command, or
+/// a command that only reads ([`reads_only`]).
 /// `open`: nothing that asks in every mode, nor the Decisor, wants the card.
 pub(super) async fn granted(
     open: bool,
@@ -77,7 +96,11 @@ pub(super) async fn granted(
     let once = task
         && super::risk_here(dir, tool, input).is_none()
         && dir.is_some_and(|d| crate::chat::grants::allowed(d, chat, GRANT));
-    (task, open && (once || granted_here(dir, chat, tool, input)))
+    let reading = reads_only(tool, input, task);
+    (
+        task,
+        open && (once || reading || granted_here(dir, chat, tool, input)),
+    )
 }
 
 /// Whether `tool` is a code task's `run` while the user switched the Shell off: it is offered

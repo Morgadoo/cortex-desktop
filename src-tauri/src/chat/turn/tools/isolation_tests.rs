@@ -320,7 +320,8 @@ async fn a_task_command_cannot_write_outside_its_worktree() {
 }
 
 /// A command permission given in task A is task A's: task B's command still asks, and neither the
-/// account's settings nor what task B's chat may use changes.
+/// account's settings nor what task B's chat may use changes. (The command writes: one that only
+/// reads, such as `ls`, never asks since change `dogfood-fixes-1`.)
 #[tokio::test]
 async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
     let Some(s) = setup() else { return };
@@ -334,7 +335,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         &s.alpha,
         &run,
         ApprovalMode::Ask,
-        json!({ "command": "ls" }),
+        json!({ "command": "touch made.txt" }),
     )
     .await;
     assert_eq!(asked(&s.host), 1);
@@ -351,7 +352,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         &s.alpha,
         &run,
         ApprovalMode::Ask,
-        json!({ "command": "ls" }),
+        json!({ "command": "touch made.txt" }),
     )
     .await;
     assert_eq!(asked(&s.host), 1, "the grant answers task A's card");
@@ -368,7 +369,7 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         &s.beta,
         &run,
         ApprovalMode::Ask,
-        json!({ "command": "ls" }),
+        json!({ "command": "touch made.txt" }),
     )
     .await;
     assert_eq!(asked(&s.host), 2, "task B asks for itself");

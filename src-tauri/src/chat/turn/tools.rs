@@ -459,9 +459,10 @@ pub(in crate::chat::turn) async fn execute_with(
         context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
         true
     } else {
-        // Offline in its sandbox, a task's command can send nothing: the gate's question about
-        // untrusted content is answered (hidden text still asks).
-        context.confirmed = task;
+        // Offline in its sandbox, a task's command can send nothing, and a command that only
+        // reads sends nothing either: the gate's question about untrusted content is answered
+        // (hidden text still asks).
+        context.confirmed = task || task_commands::reads_only(tool, &input, task);
         granted || mode_approves(tool, mode)
     };
     let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
@@ -592,6 +593,8 @@ mod machine_tests;
 #[cfg(test)]
 mod paused_tests;
 
+#[cfg(test)]
+mod read_only_tests;
 #[cfg(test)]
 mod task_tests;
 #[cfg(test)]
