@@ -200,6 +200,11 @@ impl BashConnector {
 }
 
 /// The code task's worktree, when the session is a code task's (R3.2).
+/// Whether a sandbox for code tasks can run here at all (bubblewrap or Podman).
+pub(crate) fn sandbox_available() -> bool {
+    isolation::Backends::detect().any()
+}
+
 fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
     scope
         .roots

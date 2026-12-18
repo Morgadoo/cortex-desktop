@@ -83,16 +83,15 @@ pub(super) fn reads_only(tool: &ChatTool, input: &Value, sandboxed: bool) -> boo
 /// answers its card: "Always allow" for the tool, the task's one yes for a sandboxed command, or
 /// a command that only reads ([`reads_only`]).
 /// `open`: nothing that asks in every mode, nor the Decisor, wants the card.
-pub(super) async fn granted(
+pub(super) fn granted(
     open: bool,
     dir: Option<&Path>,
     chat: &str,
     tool: &ChatTool,
     input: &Value,
-    scope: &SessionScope,
+    task: bool,
 ) -> (bool, bool) {
-    // A code task's sandboxed command asks once per task.
-    let task = sandboxed(tool, scope, dir).await;
+    // A code task's sandboxed command (`task`) asks once per task.
     let once = task
         && super::risk_here(dir, tool, input).is_none()
         && dir.is_some_and(|d| crate::chat::grants::allowed(d, chat, GRANT));
@@ -101,6 +100,71 @@ pub(super) async fn granted(
         task,
         open && (once || reading || granted_here(dir, chat, tool, input)),
     )
+}
+
+/// Whether `scope` is a code task's: its worktree is the root commands run in.
+pub(in crate::chat::turn) fn in_task(scope: &SessionScope) -> bool {
+    scope
+        .roots
+        .iter()
+        .any(|r| r.shell && r.origin == crate::tools::session_scope::RootOrigin::Worktree)
+}
+
+/// Why Automatic asks for a call in a code task, if it does (change `dogfood-fixes-1`). The
+/// task's sandbox is the boundary: what stays in it runs on its own. See [`automatic_reason`].
+pub(super) async fn automatic_asks(
+    mode: cortex_kernel::approval::ApprovalMode,
+    tool: &ChatTool,
+    input: &Value,
+    scope: &SessionScope,
+    sandboxed: bool,
+) -> Option<&'static str> {
+    if mode != cortex_kernel::approval::ApprovalMode::Auto || !in_task(scope) {
+        return None;
+    }
+    let available = tokio::task::spawn_blocking(crate::tools::connectors::bash::sandbox_available)
+        .await
+        .unwrap_or(false);
+    automatic_reason(tool, input, sandboxed, available)
+}
+
+/// Commands that publish the task's work: they need the network the sandbox does not have, and
+/// they are for the person to decide.
+const PUBLISHES: &[&str] = &["git push", "gh pr", "glab mr"];
+
+/// Why Automatic asks for a code task's call: a command that would run on this computer (no
+/// sandbox here, or the network on), one that publishes the work (`git push`, a pull request),
+/// and an edit where no sandbox can run at all (`available`), since nothing then holds what the
+/// task's commands could do with it. Reading never asks ([`granted`] answers it). `sandboxed`:
+/// the call is a command in the task's sandbox.
+pub(super) fn automatic_reason(
+    tool: &ChatTool,
+    input: &Value,
+    sandboxed: bool,
+    available: bool,
+) -> Option<&'static str> {
+    use cortex_kernel::approval::{
+        needs_approval, ApprovalMode, NO_SANDBOX, OUTSIDE_SANDBOX, PUBLISHES_WORK,
+    };
+    if !needs_approval(tool, input, ApprovalMode::Ask) {
+        return None;
+    }
+    match (tool.connector_id.as_deref(), tool.tool_name.as_str()) {
+        (Some("bash"), "run") => {
+            let command = input
+                .get("command")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let squeezed = command.split_whitespace().collect::<Vec<_>>().join(" ");
+            if PUBLISHES.iter().any(|p| squeezed.contains(p)) {
+                Some(PUBLISHES_WORK)
+            } else {
+                (!sandboxed).then_some(OUTSIDE_SANDBOX)
+            }
+        }
+        (Some("filesystem"), _) => (!available).then_some(NO_SANDBOX),
+        _ => None,
+    }
 }
 
 /// Whether `tool` is a code task's `run` while the user switched the Shell off: it is offered

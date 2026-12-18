@@ -11,6 +11,7 @@ The trial ran one small real task twice. With a local model (Mistral Small) the 
 - **A turn stuck on one failing call stops.** The third identical failing call adds a note telling the model to change approach; the fifth ends the turn with a clear message to the user (OpenHands' stuck detector).
 - **Room and a budget for code tasks.** A code task's turn has up to 200 steps (a chat keeps 24), and stops at a cost ($2) or time (30 minutes) cap, with the last step asked to summarise. The three limits are an advanced setting.
 - **Commands that only read never ask.** A strict parser recognises commands that only read (`grep`, `rg`, `ls`, `cat`, `head`, `sed -n`, `find` without `-exec`, `git status/log/diff/show`…) and refuses anything with substitution, redirection to a file, `;`, background `&`, or a pipe into a writer. In a task's sandbox they never ask; on this computer they also must stay inside the chat's folder. The Shell's card in Ligações and "Allow shell commands" in Settings become one switch.
+- **Code tasks work on their own ("Automático").** The owner's rule: an autonomous agent that makes the person approve everything makes no sense. The existing "Does it all" mode, already the default, is renamed "Automatic" and, in a code task, uses the sandbox as its boundary: edits, commands and background commands in the sandbox, reads and searches run without a card and without Auto's extra model check. A card appears only for a command on this computer or with the network, a `git push` or pull request, what is hard to undo, and what sends something out; the turn stops at its cost cap. Where no sandbox runs (macOS, Windows), Automatic asks before a task's commands and edits and the card says why. "Asks before editing" moves under advanced options.
 - **A task's worktree can build.** When a task's worktree is made, the main checkout's ignored `node_modules`, `target` and `.venv` are cloned into it (a reflink: instant, no extra disk) where the file system can; otherwise the repository's `cortex.json` setup, which the approval dialog now says runs outside the sandbox with the network, is the way.
 - **A task keeps its model.** Opening a task's chat brings back the model it ran with; the task's header shows the model, tokens and cost.
 - **A short prompt for code tasks** (about 250 tokens): finish what was asked, search then read by line, copy exact text for edits and never repeat a failed call, run the checks yourself, end with an honest summary.
@@ -21,6 +22,7 @@ The trial ran one small real task twice. With a local model (Mistral Small) the 
 ### Modified Capabilities
 
 - `code/tasks`: a task keeps its model and shows its usage; its turn has its own step, cost and time limits.
+- `permissions/approval-risk`: Automatic in a code task asks only at the sandbox's edge.
 - `code/environment`: a new worktree gets the checkout's build folders as clones.
 - `permissions/approval-risk`: commands that only read do not ask.
 - `chat/stop-reply`: a turn stuck on the same failing call stops on its own.

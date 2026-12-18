@@ -2778,7 +2778,6 @@
  "Asks before every change or command": "Fragt vor jeder Änderung und jedem Befehl",
  "Changes ({0})": "Änderungen ({0})",
  "Changes files without asking; asks before commands and other actions": "Ändert Dateien ohne zu fragen; fragt vor Befehlen und anderen Aktionen",
- "Does it all": "Erledigt alles",
  "Edits on its own": "Bearbeitet selbstständig",
  "External agents": "Externe Agenten",
  "Import sessions": "Sitzungen importieren",
@@ -2790,7 +2789,6 @@
  "This now lives in the Code space, with your repositories and tasks.": "Das befindet sich jetzt im Bereich Code, bei deinen Repositorys und Aufgaben.",
  "Usage and context": "Nutzung und Kontext",
  "Which repository?": "Welches Repository?",
- "Works without asking; only steps that are hard to undo ask first": "Arbeitet ohne zu fragen; nur schwer rückgängig zu machende Schritte fragen nach",
  "{0} checks failing": "{0, plural, one {Eine Prüfung schlägt fehl} other {# Prüfungen schlagen fehl}}",
  "{0} checks passed": "{0, plural, one {Eine Prüfung bestanden} other {# Prüfungen bestanden}}",
  "{0} checks running": "{0, plural, one {Eine Prüfung läuft} other {# Prüfungen laufen}}",
@@ -4258,5 +4256,8 @@
  "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "Ich habe angehalten: Ich habe denselben fehlgeschlagenen Schritt mehrmals wiederholt, ohne voranzukommen. Sag mir, was ich anders machen soll, oder bitte mich, es anders zu versuchen.",
  "These commands come from the repository's cortex.json and run in this task's folder on your computer, outside the task's sandbox and with the network, for example to install its dependencies. Approve them only if you trust this repository.": "Diese Befehle stammen aus der cortex.json des Repositorys und laufen im Ordner dieser Aufgabe auf deinem Computer, außerhalb der Sandbox der Aufgabe und mit Netzwerk, zum Beispiel um ihre Abhängigkeiten zu installieren. Genehmige sie nur, wenn du diesem Repository vertraust.",
  "{0}% of the input came from the provider's cache": "{0} % der Eingabe kamen aus dem Cache des Anbieters",
- "{0}k tokens": "{0}k Tokens"
+ "{0}k tokens": "{0}k Tokens",
+ "Works on its own; asks only before what leaves the task’s sandbox or is hard to undo": "Arbeitet selbstständig; fragt nur vor dem, was die Sandbox der Aufgabe verlässt oder schwer rückgängig zu machen ist",
+ "it publishes the task's work": "es veröffentlicht die Arbeit der Aufgabe",
+ "this computer has no sandbox for code tasks": "dieser Computer hat keine Sandbox für Code-Aufgaben"
 }

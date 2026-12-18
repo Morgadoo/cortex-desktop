@@ -2778,7 +2778,6 @@
  "Asks before every change or command": "يسأل قبل كل تغيير أو أمر",
  "Changes ({0})": "التغييرات ({0})",
  "Changes files without asking; asks before commands and other actions": "يغيّر الملفات دون سؤال؛ يسأل قبل الأوامر والإجراءات الأخرى",
- "Does it all": "يفعل كل شيء",
  "Edits on its own": "يعدّل بنفسه",
  "External agents": "الوكلاء الخارجيون",
  "Import sessions": "استيراد الجلسات",
@@ -2790,7 +2789,6 @@
  "This now lives in the Code space, with your repositories and tasks.": "أصبح هذا الآن في مساحة الكود، مع مستودعاتك ومهامك.",
  "Usage and context": "الاستخدام والسياق",
  "Which repository?": "أي مستودع؟",
- "Works without asking; only steps that are hard to undo ask first": "يعمل دون سؤال؛ فقط الخطوات التي يصعب التراجع عنها تطلب التأكيد",
  "{0} checks failing": "{0, plural, zero {لا توجد فحوص فاشلة} one {فحص واحد فاشل} two {فحصان فاشلان} few {# فحوص فاشلة} many {# فحصًا فاشلًا} other {# فحص فاشل}}",
  "{0} checks passed": "{0, plural, zero {لم ينجح أي فحص} one {نجح فحص واحد} two {نجح فحصان} few {نجحت # فحوص} many {نجح # فحصًا} other {نجح # فحص}}",
  "{0} checks running": "{0, plural, zero {لا توجد فحوص قيد التشغيل} one {فحص واحد قيد التشغيل} two {فحصان قيد التشغيل} few {# فحوص قيد التشغيل} many {# فحصًا قيد التشغيل} other {# فحص قيد التشغيل}}",
@@ -4258,5 +4256,8 @@
  "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "توقفت: كررت الخطوة الفاشلة نفسها عدة مرات دون تقدّم. أخبرني بما أفعله بطريقة مختلفة، أو اطلب مني تجربة طريقة أخرى.",
  "These commands come from the repository's cortex.json and run in this task's folder on your computer, outside the task's sandbox and with the network, for example to install its dependencies. Approve them only if you trust this repository.": "تأتي هذه الأوامر من ملف cortex.json في المستودع وتعمل في مجلد هذه المهمة على حاسوبك، خارج المساحة المعزولة للمهمة ومع الشبكة، مثلًا لتثبيت تبعياته. وافق عليها فقط إذا كنت تثق بهذا المستودع.",
  "{0}% of the input came from the provider's cache": "جاء {0}% من المدخلات من ذاكرة التخزين المؤقت لدى المزوّد",
- "{0}k tokens": "{0} ألف رمز"
+ "{0}k tokens": "{0} ألف رمز",
+ "Works on its own; asks only before what leaves the task’s sandbox or is hard to undo": "يعمل بمفرده؛ ولا يسأل إلا قبل ما يخرج من المساحة المعزولة للمهمة أو يصعب التراجع عنه",
+ "it publishes the task's work": "ينشر عمل المهمة",
+ "this computer has no sandbox for code tasks": "لا يحتوي هذا الحاسوب على مساحة معزولة لمهام الكود"
 }

@@ -21,3 +21,18 @@ The Shell's card in Ligações and "Allow shell commands" in Settings SHALL be o
 #### Scenario: Turned on in Ligações
 - **WHEN** the user turns the Shell on in Ligações
 - **THEN** Settings shows shell commands allowed, and the card does not say it needs setup
+
+### Requirement: Automatic in a code task asks only at the sandbox's edge
+In the Automatic mode, a code task's calls that stay in its sandbox SHALL run without a card: edits in its worktree, commands and background commands in the sandbox, reads and searches. A card SHALL still appear for a command that would run on this computer or with the network, a command that publishes the task's work (`git push`, a pull request), what is hard to undo, and what sends something out. Where no sandbox can run, Automatic SHALL ask before a task's edits and commands, and the card SHALL say why.
+
+#### Scenario: Work in the sandbox
+- **WHEN** a code task in Automatic edits a file in its worktree and runs its tests in the sandbox
+- **THEN** no card appears
+
+#### Scenario: A push
+- **WHEN** a code task's model runs `git push origin HEAD` in Automatic
+- **THEN** a card asks, saying it publishes the task's work
+
+#### Scenario: No sandbox here
+- **WHEN** a code task runs in Automatic on a computer without bubblewrap or Podman and the model edits a file
+- **THEN** a card asks, saying this computer has no sandbox for code tasks

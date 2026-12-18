@@ -20,6 +20,12 @@
 - [x] 3.3 One Shell switch between Ligações and Settings
 - [x] 3.4 Tests: adversarial commands; reading asks no card in a task and writing does
 
+## 3b. Automatic (D12)
+
+- [x] 3b.1 "Does it all" becomes "Automatic"; no Auto check in a code task; `automatic_reason` (outside the sandbox, publishing, no sandbox at all)
+- [x] 3b.2 "Asks before editing" under advanced options
+- [x] 3b.3 Tests: a sandboxed edit and `run` ask nothing; a push and a command outside the sandbox ask; without a sandbox, edits and commands ask
+
 ## 4. Worktree, model and prompt (D8–D10)
 
 - [x] 4.1 `environment/seed.rs`: reflink clones of ignored build folders; setup dialog text

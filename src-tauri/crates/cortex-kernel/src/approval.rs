@@ -167,6 +167,15 @@ pub const PROTECTED: &str =
 /// network), not in the task's sandbox.
 pub const OUTSIDE_SANDBOX: &str = "it runs on this computer, outside the task's sandbox";
 
+/// Why Automatic asks before a code task's edits where no sandbox can run (macOS, Windows,
+/// Linux without bubblewrap or Podman): the sandbox is what lets it work on its own (change
+/// `dogfood-fixes-1`).
+pub const NO_SANDBOX: &str = "this computer has no sandbox for code tasks";
+
+/// Why Automatic asks before a code task's command that publishes its work (`git push`, a pull
+/// request): it leaves the sandbox, and it is the person's call (change `dogfood-fixes-1`).
+pub const PUBLISHES_WORK: &str = "it publishes the task's work";
+
 pub fn names_protected(tool: &ChatTool, input: &Value, protected: &[String]) -> bool {
     if tool.read_only {
         return false;

@@ -408,9 +408,16 @@ pub(in crate::chat::turn) async fn execute_with(
             };
         }
     }
+    // Automatic in a code task: what leaves the task's sandbox asks (change `dogfood-fixes-1`).
+    let sandboxed = task_commands::sandboxed(tool, scope, config_dir.as_deref()).await;
+    let outside = match asked {
+        true => None,
+        false => task_commands::automatic_asks(mode, tool, &input, scope, sandboxed).await,
+    };
     // The rules' gate, then the Decisor's say, which can only make it stricter. A call the user
     // just approved has had its card.
-    let base = Level::asks(always.is_some() || needs_approval(tool, &input, mode));
+    let base =
+        Level::asks(always.is_some() || outside.is_some() || needs_approval(tool, &input, mode));
     let assessed = if asked {
         approval_risk::Assessed {
             level: base,
@@ -422,7 +429,7 @@ pub(in crate::chat::turn) async fn execute_with(
     let open = always.is_none() && assessed.decisor.is_none();
     let dir = config_dir.as_deref();
     let (task, granted) =
-        task_commands::granted(open, dir, conversation_id, tool, &input, scope).await;
+        task_commands::granted(open, dir, conversation_id, tool, &input, sandboxed);
     let asks = assessed.level == Level::Ask && !granted;
     let mut context = CallContext {
         conversation: Some(conversation_id),
@@ -436,7 +443,7 @@ pub(in crate::chat::turn) async fn execute_with(
         let shown = untrusted_reason(host, tool, &input, &context, target);
         let why = crate::chat::approval::Why {
             note: None,
-            always,
+            always: always.or(outside),
             decisor: assessed.decisor,
             untrusted: shown.clone(),
             agent: None,
@@ -584,7 +591,7 @@ mod on_machine;
 mod task_commands;
 use on_machine::on_machine;
 use task_commands::grant_here;
-pub(in crate::chat::turn) use task_commands::{from_run_code, GRANT as TASK_GRANT};
+pub(in crate::chat::turn) use task_commands::{from_run_code, in_task, GRANT as TASK_GRANT};
 
 #[cfg(test)]
 mod isolation_tests;

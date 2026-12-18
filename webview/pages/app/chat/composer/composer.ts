@@ -42,7 +42,8 @@ export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?
 ];
 
 export { MODE_ORDER, MODES } from './modes';
-import { MODE_ORDER, MODES, modePillShown, THINKING, THINKING_ORDER } from './modes';
+import { MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
+import { showAdvanced } from '../../core/prefs';
 import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
 import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
@@ -146,7 +147,8 @@ export class Composer {
       // ISO_Left_Tab, so match the code too.
       if (actionFor(e) === 'cycleMode' && this.showsModePill()) {
         e.preventDefault();
-        setMode(MODE_ORDER[(MODE_ORDER.indexOf(state.approval) + 1) % MODE_ORDER.length]!);
+        const order = modeOrder(showAdvanced.get(), state.approval);
+        setMode(order[(order.indexOf(state.approval) + 1) % order.length]!);
         this.renderBar();
         return;
       }
@@ -430,6 +432,7 @@ export class Composer {
     // only (R0.8): a chat elsewhere follows the Chat approval setting and shows no pill.
     const approval = h('button', { class: `mode-pill mode-${state.approval}`, title: 'Mode (Shift+Tab to switch)' }, MODES[state.approval].label);
     approval.addEventListener('click', () => {
+      const order = modeOrder(showAdvanced.get(), state.approval);
       const choose = (value: ApprovalMode) => {
         setMode(value);
         close();
@@ -439,10 +442,10 @@ export class Composer {
       };
       const onKey = (e: KeyboardEvent) => {
         const n = Number(e.key);
-        if (n >= 1 && n <= MODE_ORDER.length) {
+        if (n >= 1 && n <= order.length) {
           e.preventDefault();
           e.stopPropagation();
-          choose(MODE_ORDER[n - 1]!);
+          choose(order[n - 1]!);
         }
       };
       document.addEventListener('keydown', onKey, true);
@@ -452,7 +455,7 @@ export class Composer {
           'div',
           { class: 'menu mode-menu' },
           h('div', { class: 'menu-heading' }, 'Mode'),
-          MODE_ORDER.map((value, i) =>
+          order.map((value, i) =>
             h(
               'button',
               { class: `menu-item rich mode-item${state.approval === value ? ' selected' : ''}`, on: { click: () => choose(value) } },
