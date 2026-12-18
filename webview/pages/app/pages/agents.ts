@@ -492,7 +492,7 @@ export class AgentsPage {
       h(
         'header',
         { class: 'page-header' },
-        h('div', {}, h('h1', {}, 'Your agents'), h('p', { class: 'muted' }, 'A workforce of assistants with their own instructions, tools and schedules. Chat with one, or give it tasks that run on their own.')),
+        h('div', {}, h('h1', {}, 'Your agents'), h('p', { class: 'muted' }, 'A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.')),
         h('div', { class: 'page-actions' }, importBtn, create)
       ),
       h(

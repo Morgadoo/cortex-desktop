@@ -124,7 +124,6 @@
  "A short chime with the notification.": "Um toque curto com a notificação.",
  "A short reasoning pass": "Uma passagem de raciocínio curta",
  "A still from the video": "Fotograma do vídeo",
- "A workforce of assistants with their own instructions, tools and schedules. Chat with one, or give it tasks that run on their own.": "Uma equipa de assistentes com as suas próprias instruções, ferramentas e agendamentos. Fala com um deles ou atribui-lhe tarefas que correm por conta própria.",
  "ACP agents": "Agentes ACP",
  "AI can make mistakes. Check answers.": "A IA pode cometer erros. Verifica as respostas.",
  "API base URL": "URL base da API",
@@ -4178,5 +4177,6 @@
  "Web sign-ins": "Inícios de sessão na web",
  "What you write, and the files you share, are sent to {0}.": "O que escreves e os ficheiros que partilhas são enviados para {0}.",
  "What you write, and the files you share, are sent to the service you choose.": "O que escreves e os ficheiros que partilhas são enviados para o serviço que escolheres.",
- "{0} routines": "{0, plural, one {# rotina} many {# rotinas} other {# rotinas}}"
+ "{0} routines": "{0, plural, one {# rotina} many {# rotinas} other {# rotinas}}",
+ "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "Uma equipa de assistentes com as suas próprias instruções, ferramentas e rotinas. Fala com um deles ou dá-lhe rotinas que correm por conta própria."
 }

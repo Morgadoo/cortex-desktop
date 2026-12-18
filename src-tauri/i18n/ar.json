@@ -124,7 +124,6 @@
  "A short chime with the notification.": "نغمة قصيرة مع الإشعار.",
  "A short reasoning pass": "مرحلة استدلال قصيرة",
  "A still from the video": "صورة ثابتة من الفيديو",
- "A workforce of assistants with their own instructions, tools and schedules. Chat with one, or give it tasks that run on their own.": "قوة عاملة من المساعدين، لكل منهم تعليماته وأدواته وجداوله الزمنية. تحدّث مع أحدهم، أو كلّفه بمهام تعمل من تلقاء نفسها.",
  "ACP agents": "وكلاء ACP",
  "AI can make mistakes. Check answers.": "قد يرتكب الذكاء الاصطناعي أخطاء. تحقّق من الإجابات.",
  "API base URL": "عنوان API الأساسي",
@@ -4178,5 +4177,6 @@
  "Web sign-ins": "تسجيلات الدخول على الويب",
  "What you write, and the files you share, are sent to {0}.": "ما تكتبه والملفات التي تشاركها تُرسل إلى {0}.",
  "What you write, and the files you share, are sent to the service you choose.": "ما تكتبه والملفات التي تشاركها تُرسل إلى الخدمة التي تختارها.",
- "{0} routines": "{0, plural, zero {# إجراء روتيني} one {إجراء روتيني واحد} two {إجراءان روتينيان} few {# إجراءات روتينية} many {# إجراءً روتينيًا} other {# إجراء روتيني}}"
+ "{0} routines": "{0, plural, zero {# إجراء روتيني} one {إجراء روتيني واحد} two {إجراءان روتينيان} few {# إجراءات روتينية} many {# إجراءً روتينيًا} other {# إجراء روتيني}}",
+ "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "قوة عاملة من المساعدين، لكل منهم تعليماته وأدواته وإجراءاته الروتينية. تحدّث مع أحدهم، أو كلّفه بإجراءات روتينية تعمل من تلقاء نفسها."
 }
