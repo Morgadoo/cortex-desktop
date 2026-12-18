@@ -4,14 +4,15 @@
 //
 //   swiftc -O ax.swift -o ax
 //   ax count PID '.welcome'                    how many elements match
-//   ax text  PID '.turn-assistant .markdown'   the text inside the last match
+//   ax text  PID '.welcome'                    the text inside the last match
 //   ax press PID '.welcome-top button'         presses the last match (or the button inside it)
 //   ax focus PID '.composer-input'             gives the last match the keyboard focus
 //   ax front PID ''                            brings the app to the front
 //   ax dump  PID ''                            the whole tree, for a failed step's evidence
 //
-// A selector is a descendant chain of compound class selectors (`.a.b .c`); `button` matches the
-// AXButton role. Exit status 0; 1 when nothing matched (and prints nothing); 2 on a usage error.
+// A selector is a descendant chain of compound class selectors (`.a.b .c`); `button`, `textarea`
+// and `webarea` match those roles. Exit status 0; 1 when nothing matched (and prints nothing); 2
+// on a usage error.
 // The process needs the Accessibility permission, which GitHub's macOS runners give to bash.
 
 import ApplicationServices
@@ -50,6 +51,7 @@ struct Part {
     init(_ text: String) {
         if text == "button" { role = kAXButtonRole as String; return }
         if text == "textarea" { role = kAXTextAreaRole as String; return }
+        if text == "webarea" { role = "AXWebArea"; return }
         classes = Set(text.split(separator: ".").map(String.init))
     }
     func matches(_ e: AXUIElement) -> Bool {

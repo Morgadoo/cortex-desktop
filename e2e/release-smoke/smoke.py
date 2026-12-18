@@ -196,6 +196,10 @@ class WebDriverApp:
     def streaming(self):
         return self.exists(".send-btn.stop")
 
+    def answer(self):
+        """The last answer's text once it has finished, else ''."""
+        return "" if self.streaming() else self.text(ANSWER).strip()
+
     def screenshot(self, path):
         if SYSTEM == "Linux" and os.environ.get("DISPLAY") and shutil.which("import"):
             if subprocess.run(["import", "-window", "root", str(path)], capture_output=True).returncode == 0:
@@ -235,7 +239,7 @@ class MacApp:
             args = ["sandbox-exec", "-f", str(sandbox), *args]
         log = open(self.out / "app-stdout.log", "a")
         self.proc = subprocess.Popen(args, env={**os.environ, **env}, stdout=log, stderr=log)
-        until(lambda: self.ax("count", ".sidebar").strip() not in ("", "0"), "the window", 120)
+        until(lambda: self.ax("count", "webarea").strip() not in ("", "0"), "the window", 120)
         self.ax("front", "")
 
     def ax(self, command, selector):
@@ -266,6 +270,27 @@ class MacApp:
 
     def streaming(self):
         return self.exists(".send-btn.stop")
+
+    def answer(self):
+        """The last answer's text once it has finished, else ''. WebKit leaves plain `div`s out
+        of the accessibility tree, so `.turn-assistant` and `.markdown` are not there: the answer
+        is the text after the last message the person sent, up to the answer's own buttons, and
+        it has finished once its "Regenerate" button is there."""
+        rows = []
+        for line in self.ax("dump", "").splitlines():
+            body = line.strip()
+            role = body.split(" ", 1)[0]
+            rows.append((role, body, body.split(" = ", 1)[1] if " = " in body else ""))
+        sent = [i for i, r in enumerate(rows) if ".bubble-text" in r[1]]
+        if not sent:
+            return ""
+        texts = []
+        for role, body, value in rows[sent[-1] + 2 :]:
+            if role == "AXButton" and "[Regenerate" in body:
+                return " ".join(texts).strip()
+            if role == "AXStaticText" and value and not re.fullmatch(r"\d{1,2}:\d{2}( [AP]M)?", value):
+                texts.append(value)
+        return ""
 
     def screenshot(self, path):
         subprocess.run(["screencapture", "-x", str(path)], check=False)
@@ -408,11 +433,11 @@ class Smoke:
             before = len(self.mock_asked())
             self.skip_welcome()
             self.ui.send(CHAT_MESSAGE)
-            until(lambda: MOCK_REPLY in self.ui.text(ANSWER) and not self.ui.streaming(), "the test model's reply", 90)
+            answer = until(lambda: (a := self.ui.answer()) and MOCK_REPLY in a and a, "the test model's reply", 90)
             asked = [q.get("user", "") for q in self.mock_asked()[before:]]
             assert any(CHAT_MESSAGE in a for a in asked), f"the test model was not asked: {asked}"
             self.shot("2-chat")
-            return self.ui.text(ANSWER).strip()[:80]
+            return answer[:80]
 
         self.step("chat: a message is sent and the test model's reply shown", answered)
 
@@ -431,11 +456,7 @@ class Smoke:
             self.skip_welcome()
             self.ui.send(PRIVATE_MESSAGE)
             until(lambda: "local model server ready" in log_text(f), "the local model server to be ready", 240)
-            answer = until(
-                lambda: (t := self.ui.text(ANSWER).strip()) and not self.ui.streaming() and t,
-                "a finished local answer",
-                240,
-            )
+            answer = until(self.ui.answer, "a finished local answer", 240)
             failed = self.ui.text(".error-card").strip()
             assert not failed, f"the reply failed: {failed[:300]}"
             self.shot("3-private")
