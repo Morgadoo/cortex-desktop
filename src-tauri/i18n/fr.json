@@ -1356,7 +1356,6 @@
  "Recommended": "Recommandé",
  "Record a task": "Enregistrer une tâche",
  "Record a task?": "Enregistrer une tâche ?",
- "Reduce motion": "Réduire les animations",
  "Reflective": "Réfléchi",
  "Refresh": "Actualiser",
  "Refresh tools": "Actualiser les outils",
@@ -1845,7 +1844,6 @@
  "Turn on": "Activer",
  "Turn that answer into a checklist of concrete steps, as a Markdown task list.": "Transformez cette réponse en liste de contrôle d'étapes concrètes, sous forme de liste de tâches Markdown.",
  "Turn the recording into a skill": "Transformer l'enregistrement en compétence",
- "Turns off animations and smooth scrolling, also when the system does not ask for it.": "Désactive les animations et le défilement fluide, même lorsque le système ne le demande pas.",
  "Type": "Type",
  "Type / for quick access": "Tapez / pour un accès rapide",
  "Type a prompt first.": "Saisissez d'abord une requête.",
@@ -2176,7 +2174,6 @@
  "synced {0}": "synchronisé {0}",
  "temperature top-p top_p max tokens reply length model parameters": "température top-p top_p longueur max tokens longueur de réponse modèle paramètres",
  "temporary incognito history": "temporaire incognito historique",
- "text size font zoom scale contrast motion animation accessibility": "taille du texte police zoom échelle contraste mouvement animation accessibilité",
  "text-to-speech (OpenAI or xAI)": "synthèse vocale (OpenAI ou xAI)",
  "the account is out of credit": "le compte n’a plus de crédit",
  "the agent": "l’agent",
@@ -4241,5 +4238,13 @@
  "Was stopped": "Arrêté",
  "Where it runs": "Où il s’exécute",
  "The run’s report": "Le rapport de l’exécution",
- "{0} more": "{0, plural, one {# de plus} many {# de plus} other {# de plus}}"
+ "{0} more": "{0, plural, one {# de plus} many {# de plus} other {# de plus}}",
+ "Answer ready": "Réponse prête",
+ "Automatic (follows the system)": "Automatique (suit le système)",
+ "Full": "Complètes",
+ "Reduced": "Réduites",
+ "Turned off": "Désactivées",
+ "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "Réduites garde de courts fondus sans mouvement ; désactivées affiche tout d’un coup, y compris le texte d’une réponse.",
+ "text size font zoom scale contrast accessibility": "taille du texte police zoom échelle contraste accessibilité",
+ "animation motion reduce movement transitions fade streaming text accessibility": "animation animations mouvement réduire transitions fondu texte en streaming accessibilité"
 }

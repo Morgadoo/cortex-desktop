@@ -1356,7 +1356,6 @@
  "Recommended": "Recomendado",
  "Record a task": "Grabar una tarea",
  "Record a task?": "¿Grabar una tarea?",
- "Reduce motion": "Reducir movimiento",
  "Reflective": "Reflexivo",
  "Refresh": "Actualizar",
  "Refresh tools": "Actualizar herramientas",
@@ -1845,7 +1844,6 @@
  "Turn on": "Activar",
  "Turn that answer into a checklist of concrete steps, as a Markdown task list.": "Convierte esa respuesta en una lista de verificación de pasos concretos, como lista de tareas de Markdown.",
  "Turn the recording into a skill": "Convertir la grabación en una habilidad",
- "Turns off animations and smooth scrolling, also when the system does not ask for it.": "Desactiva las animaciones y el desplazamiento suave, incluso cuando el sistema no lo pida.",
  "Type": "Tipo",
  "Type / for quick access": "Escribe / para acceso rápido",
  "Type a prompt first.": "Escribe primero un prompt.",
@@ -2176,7 +2174,6 @@
  "synced {0}": "sincronizado {0}",
  "temperature top-p top_p max tokens reply length model parameters": "temperatura top-p top_p tokens máx. longitud de respuesta modelo parámetros",
  "temporary incognito history": "temporal incógnito historial",
- "text size font zoom scale contrast motion animation accessibility": "tamaño de texto fuente zoom escala contraste movimiento animación accesibilidad",
  "text-to-speech (OpenAI or xAI)": "texto a voz (OpenAI o xAI)",
  "the account is out of credit": "la cuenta se ha quedado sin crédito",
  "the agent": "el agente",
@@ -4241,5 +4238,13 @@
  "Was stopped": "Se detuvo",
  "Where it runs": "Dónde se ejecuta",
  "The run’s report": "El informe de la ejecución",
- "{0} more": "{0, plural, one {# más} many {# más} other {# más}}"
+ "{0} more": "{0, plural, one {# más} many {# más} other {# más}}",
+ "Answer ready": "Respuesta lista",
+ "Automatic (follows the system)": "Automático (sigue el sistema)",
+ "Full": "Completas",
+ "Reduced": "Reducidas",
+ "Turned off": "Desactivadas",
+ "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "Reducidas mantiene fundidos breves sin movimiento; desactivadas lo muestra todo al instante, también el texto de una respuesta.",
+ "text size font zoom scale contrast accessibility": "tamaño del texto fuente zoom escala contraste accesibilidad",
+ "animation motion reduce movement transitions fade streaming text accessibility": "animación animaciones movimiento reducir transiciones fundido texto en streaming accesibilidad"
 }

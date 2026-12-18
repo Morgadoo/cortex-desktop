@@ -1356,7 +1356,6 @@
  "Recommended": "موصى به",
  "Record a task": "تسجيل مهمة",
  "Record a task?": "تسجيل مهمة؟",
- "Reduce motion": "تقليل الحركة",
  "Reflective": "تأملي",
  "Refresh": "تحديث",
  "Refresh tools": "تحديث الأدوات",
@@ -1845,7 +1844,6 @@
  "Turn on": "تشغيل",
  "Turn that answer into a checklist of concrete steps, as a Markdown task list.": "حوّل هذه الإجابة إلى قائمة تحقق من خطوات محددة، في صورة قائمة مهام بصيغة Markdown.",
  "Turn the recording into a skill": "حوّل التسجيل إلى مهارة",
- "Turns off animations and smooth scrolling, also when the system does not ask for it.": "يُوقف الرسوم المتحركة والتمرير السلس، حتى إذا لم يطلب النظام ذلك.",
  "Type": "كتابة",
  "Type / for quick access": "اكتب / للوصول السريع",
  "Type a prompt first.": "اكتب مطالبة أولاً.",
@@ -2176,7 +2174,6 @@
  "synced {0}": "تمت مزامنة {0}",
  "temperature top-p top_p max tokens reply length model parameters": "درجة الحرارة top-p top_p الحد الأقصى للرموز طول الرد طول الإجابة النموذج معاملات النموذج",
  "temporary incognito history": "مؤقت تصفح متخفٍ سجل",
- "text size font zoom scale contrast motion animation accessibility": "حجم النص الخط تكبير مقياس التباين الحركة الرسوم المتحركة إمكانية الوصول",
  "text-to-speech (OpenAI or xAI)": "تحويل النص إلى كلام (OpenAI أو xAI)",
  "the account is out of credit": "رصيد الحساب نفد",
  "the agent": "الوكيل",
@@ -4241,5 +4238,13 @@
  "Was stopped": "أُوقِف",
  "Where it runs": "مكان التشغيل",
  "The run’s report": "تقرير التشغيل",
- "{0} more": "{0, plural, zero {لا شيء آخر} one {واحد آخر} two {اثنان آخران} few {# أخرى} many {# أخرى} other {# أخرى}}"
+ "{0} more": "{0, plural, zero {لا شيء آخر} one {واحد آخر} two {اثنان آخران} few {# أخرى} many {# أخرى} other {# أخرى}}",
+ "Answer ready": "الإجابة جاهزة",
+ "Automatic (follows the system)": "تلقائي (يتبع النظام)",
+ "Full": "كاملة",
+ "Reduced": "مخففة",
+ "Turned off": "متوقفة",
+ "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "المخففة تُبقي على تلاشٍ قصير بلا حركة؛ والمتوقفة تعرض كل شيء دفعة واحدة، ومنه نص الإجابة.",
+ "text size font zoom scale contrast accessibility": "حجم النص الخط التكبير المقياس التباين إمكانية الوصول",
+ "animation motion reduce movement transitions fade streaming text accessibility": "رسوم متحركة الحركة تقليل الانتقالات التلاشي النص المتدفق إمكانية الوصول"
 }
