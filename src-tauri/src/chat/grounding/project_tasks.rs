@@ -591,6 +591,11 @@ pub struct TasksOverview {
     pub due: Vec<TaskRef>,
     /// Open tasks whose reminder is today, earliest first.
     pub reminders: Vec<TaskRef>,
+    /// Open tasks due tomorrow or whose reminder is tomorrow, each once: Hoje's "Amanhã".
+    pub tomorrow: Vec<TaskRef>,
+    /// Open tasks with no due day and no reminder, oldest first: the rest of the work, which
+    /// Hoje lists after what is due so a list without dates still shows on it.
+    pub undated: Vec<TaskRef>,
 }
 
 /// The overview of `lists` (each with its project id, empty for the person's own) on `today`;
@@ -619,10 +624,22 @@ pub(crate) fn overview(
             if task.remind_at.is_some_and(|at| local_day(at) == today) {
                 out.reminders.push(entry());
             }
+            let tomorrow = today.succ_opt().is_some_and(|day| {
+                task.due == Some(day) || task.remind_at.is_some_and(|at| local_day(at) == day)
+            });
+            if tomorrow {
+                out.tomorrow.push(entry());
+            }
+            if task.due.is_none() && task.remind_at.is_none() {
+                out.undated.push(entry());
+            }
         }
     }
     out.due.sort_by_key(|r| r.task.due);
     out.reminders.sort_by_key(|r| r.task.remind_at);
+    // A reminder's time first, else the day's start: what reminds at 9 comes before a task due.
+    out.tomorrow.sort_by_key(|r| r.task.remind_at);
+    out.undated.sort_by_key(|a| a.task.created_at);
     out
 }
 

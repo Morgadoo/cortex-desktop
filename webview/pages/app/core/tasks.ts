@@ -190,6 +190,42 @@ export function todayTasks(overview: TasksOverview | null, now: Date = new Date(
   return [...seen.values()].sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.at ?? Infinity) - (b.at ?? Infinity) || byDue(a.task, b.task));
 }
 
+/** The task ids that are an active project's next step: Hoje shows those with their project. */
+function nextStepIds(overview: TasksOverview): Set<string> {
+  return new Set([...activeNextSteps(overview).entries()].map(([projectId, t]) => `${projectId}:${t.id}`));
+}
+
+/**
+ * The open tasks with no day and no reminder (audit M1): the rest of the work, oldest first, after
+ * what is due on Hoje's "Today". An active project's next step stays out (its project row shows
+ * it), and so do a paused or finished project's tasks.
+ */
+export function undatedTasks(overview: TasksOverview | null): TodayTask[] {
+  if (!overview) return [];
+  const resting = new Set(overview.lists.filter((l) => l.state !== 'active').map((l) => l.projectId));
+  const next = nextStepIds(overview);
+  return overview.undated
+    .filter((r) => !resting.has(r.projectId) && !next.has(`${r.projectId}:${r.task.id}`))
+    .map((r) => ({ key: ['task', r.projectId, r.task.id].join(':'), projectId: r.projectId, task: r.task, at: null, overdue: false }));
+}
+
+/**
+ * What Hoje's "Tomorrow" lists from the tasks: each open task due tomorrow or reminding tomorrow,
+ * once, with the reminder's time when it has one; a paused or finished project's stay out.
+ */
+export function tomorrowTasks(overview: TasksOverview | null): TodayTask[] {
+  if (!overview) return [];
+  const resting = new Set(overview.lists.filter((l) => l.state !== 'active').map((l) => l.projectId));
+  return overview.tomorrow
+    .filter((r) => !resting.has(r.projectId))
+    .map((r) => ({ key: ['task', r.projectId, r.task.id].join(':'), projectId: r.projectId, task: r.task, at: r.task.remindAt ? Date.parse(r.task.remindAt) : null, overdue: false }));
+}
+
+/** How many tasks a project has open, from the overview; 0 before it is read. */
+export function openOf(overview: TasksOverview | null, projectId: string): number {
+  return summaryOf(overview, projectId)?.open ?? 0;
+}
+
 // -------------------------------------------------------------------------------------------
 // What the assistant's task tools answer
 

@@ -183,7 +183,8 @@ test('the reads are the two local commands for the local day, and nothing else',
       }
       return [{ taskId: 't', at: '2026-12-17T17:00:00Z' }] as T;
     }, now);
-    assert.deepEqual(calls.sort(), ['chat_calendar_today', 'chat_task_calendar']);
+    // Today's runs, tomorrow's runs (audit M1) and today's calendar: local reads only.
+    assert.deepEqual(calls.sort(), ['chat_calendar_today', 'chat_task_calendar', 'chat_task_calendar']);
     assert.equal(reads.planned.length, 1);
     const { from, to } = dayWindow(now);
     assert.equal(from.getHours(), 0);
@@ -196,6 +197,7 @@ test('the reads are the two local commands for the local day, and nothing else',
 test('a failed read counts as empty, so the screen still draws', async () => {
   const reads = await readToday(() => Promise.reject(new Error('down')), new Date(NOW));
   assert.deepEqual(reads.planned, []);
+  assert.deepEqual(reads.tomorrow, []);
   assert.equal(reads.calendar.connected, false);
 });
 
@@ -215,6 +217,8 @@ test('tasks due or reminding today join Today, and a project shows its next step
     ],
     due: [{ projectId: 'p1', task: due }],
     reminders: [{ projectId: '', task: timed }],
+    tomorrow: [],
+    undated: [],
   };
   const sections = todaySections(busy({ tasks, projects: [project('p1', { name: 'Trip to Porto' }), project('p2')] }), NOW);
   const today = find(sections, 'today')!;
@@ -258,4 +262,77 @@ test('a failed run is a failed result with why, never a finished one (R6.23)', (
   const rows = find(todaySections(early, NOW), 'results')!.rows;
   const row = rows.find((r) => r.taskId === 't2')!;
   assert.deepEqual([row.kind, row.source, row.title], ['failed', 'scheduled', 'Call the bank']);
+});
+
+/**
+ * Audit M1: the person with four open tasks without dates and a reminder for tomorrow saw
+ * "Nothing is scheduled today". Now "Today" lists the open tasks after what is due, the project
+ * row says how many are open, and "Tomorrow" lists the reminder and tomorrow's routine.
+ */
+test('Hoje shows the work: open tasks after what is due, open counts, and Tomorrow (audit M1)', () => {
+  const day = dayWindow(new Date(NOW)).day;
+  const tomorrowAt = (h: number) => {
+    const d = new Date(NOW);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, h).toISOString();
+  };
+  const late = todo('late', { due: '2026-12-10', title: 'Pay the plumber' });
+  const next = todo('next', { title: 'Choose the tiles' });
+  const quotes = todo('quotes', { title: 'Ask for quotes', createdAt: hoursAgo(40) });
+  const paint = todo('paint', { title: 'Buy paint', createdAt: hoursAgo(20) });
+  const call = todo('call', { title: 'Call the electrician', remindAt: tomorrowAt(9) });
+  const tasks: TasksOverview = {
+    lists: [{ projectId: 'p1', state: 'active', open: 5, next }],
+    due: [{ projectId: 'p1', task: late }],
+    reminders: [],
+    tomorrow: [{ projectId: 'p1', task: call }],
+    undated: [
+      { projectId: 'p1', task: quotes },
+      { projectId: 'p1', task: next },
+      { projectId: 'p1', task: paint },
+    ],
+  };
+  const base = busy({ tasks, planned: [], projects: [project('p1', { name: 'Kitchen works' })], tomorrow: [{ taskId: 't1', at: tomorrowAt(8) }] });
+  const sections = todaySections(base, NOW);
+  assert.deepEqual(ids(sections), ['needsYou', 'today', 'projects', 'tomorrow', 'results']);
+  const today = find(sections, 'today')!;
+  assert.deepEqual(
+    today.items.map((i) => [i.title, i.kind === 'task' && i.overdue, i.kind === 'task' && i.undated]),
+    [
+      ['Pay the plumber', true, false],
+      ['Ask for quotes', false, true],
+      ['Buy paint', false, true],
+    ],
+    'overdue first, then the open tasks oldest first; the next step stays with its project'
+  );
+  assert.equal(today.empty, null);
+  assert.ok(!today.items.some((i) => i.title === 'Call the electrician'), 'tomorrow is not today');
+  assert.equal(day.length, 10);
+  const projects = find(sections, 'projects')!;
+  assert.deepEqual([projects.items[0]!.next, projects.items[0]!.open], ['Choose the tiles', 5]);
+  const tomorrow = find(sections, 'tomorrow')!;
+  assert.deepEqual(
+    tomorrow.items.map((i) => [i.kind, i.title]),
+    [
+      ['run', 'Morning news'],
+      ['task', 'Call the electrician'],
+    ],
+    "tomorrow's routine and reminder, by time"
+  );
+  // Nothing tomorrow, still loading, or turned off: no "Tomorrow" heading at all.
+  assert.ok(!ids(todaySections({ ...base, tomorrow: [], tasks: { ...tasks, tomorrow: [] } }, NOW)).includes('tomorrow'));
+  assert.ok(!ids(todaySections({ ...base, tomorrow: null }, NOW)).includes('tomorrow'));
+  assert.ok(!ids(todaySections({ ...base, shown: { ...base.shown, tomorrow: false } }, NOW)).includes('tomorrow'));
+});
+
+test('a paused project keeps its open tasks and its tomorrow out of Hoje', () => {
+  const tasks: TasksOverview = {
+    lists: [{ projectId: 'p2', state: 'paused', open: 2, next: null }],
+    due: [],
+    reminders: [],
+    tomorrow: [{ projectId: 'p2', task: todo('x', { due: '2099-01-01' }) }],
+    undated: [{ projectId: 'p2', task: todo('y') }],
+  };
+  const sections = todaySections(busy({ tasks, planned: [], tomorrow: [] }), NOW);
+  assert.ok(!find(sections, 'today')!.items.some((i) => i.kind === 'task'));
+  assert.ok(!ids(sections).includes('tomorrow'));
 });

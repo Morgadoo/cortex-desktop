@@ -342,9 +342,67 @@ fn the_overview_gives_what_is_due_today_and_each_list_s_next_step() {
             ("", ProjectState::Active, 2, None),
         ]
     );
+    // Tomorrow: the reminder at 9 tomorrow; undated: nothing, every open task here has a date.
+    assert_eq!(view.tomorrow.len(), 1);
+    assert_eq!(view.tomorrow[0].task.title, "Amanhã");
+    assert!(view.undated.is_empty());
     // The day is the person's: a reminder late tonight in UTC is tomorrow further east.
     let east = overview(&lists, today, |at| (at + Duration::hours(5)).date_naive());
     assert!(east.reminders.is_empty());
+}
+
+/// Hoje's "Amanhã" and the open tasks with no date (audit M1): a task due tomorrow and one that
+/// reminds tomorrow, each once; undated tasks oldest first; done ones and a later day left out.
+#[test]
+fn the_overview_gives_tomorrow_and_the_undated_tasks() {
+    let today = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap();
+    let mut list = List::default();
+    let due_tomorrow = Details {
+        due: Some(today + Duration::days(1)),
+        remind_at: Some(at(8) + Duration::days(1)),
+        ..Details::default()
+    };
+    let both = list
+        .add("Pagar a luz", due_tomorrow, AddedBy::Person, at(9))
+        .unwrap();
+    let later = Details {
+        due: Some(today + Duration::days(3)),
+        ..Details::default()
+    };
+    list.add("Mais tarde", later, AddedBy::Person, at(9))
+        .unwrap();
+    let first = list
+        .add(
+            "Escolher azulejos",
+            Details::default(),
+            AddedBy::Person,
+            at(9),
+        )
+        .unwrap();
+    let second = list
+        .add(
+            "Pedir orçamento",
+            Details::default(),
+            AddedBy::Person,
+            at(10),
+        )
+        .unwrap();
+    let done = list
+        .add("Já feita", Details::default(), AddedBy::Person, at(9))
+        .unwrap();
+    list.set_done(&done, true, at(11)).unwrap();
+    let view = overview(&[("obras".to_string(), list)], today, |at| at.date_naive());
+    let ids = |refs: &[TaskRef]| refs.iter().map(|r| r.task.id.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        ids(&view.tomorrow),
+        [both],
+        "once, though due and reminding"
+    );
+    assert_eq!(
+        ids(&view.undated),
+        [first, second],
+        "oldest first, open only"
+    );
 }
 
 #[test]
