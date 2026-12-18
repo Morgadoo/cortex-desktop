@@ -28,7 +28,7 @@
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 17 | `[~]` 13 de 17; falta o ACP (R3.13–R3.16) |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 9 | `[x]` |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 15 | `[~]` 14 de 15; falta R5.12 |
-| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 23 | `[~]` 17 de 23; R6.23 com uma falha por corrigir |
+| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 23 | `[~]` 18 de 23 |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 11 | `[~]` 1 de 11 (R7.0) |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 29 | `[~]` 10 de 29 |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.9, R4, R5 | 17 | `[~]` 1 de 17 (R9.16) |
@@ -36,7 +36,7 @@
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 8 | `[!]` |
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` |
 
-**Contagem (18/12):** 108 de 187 linhas feitas (3 da Preparação e 184 pacotes), 3 em curso, 10 bloqueadas, 66 por fazer.
+**Contagem (18/12):** 109 de 187 linhas feitas (3 da Preparação e 184 pacotes), 2 em curso, 10 bloqueadas, 66 por fazer.
 
 ## Caminho crítico
 
@@ -307,11 +307,11 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R6.20 `run-outputs-bar` | Barra de cada execução: onde corre (computador ou máquina), modelo, esforço e resultados ao lado | `webview/pages/app/pages/agent*.ts` | pedido do dono 17/12; Raycast Agents | R6.8 | S | Captura | `[ ]` |
 | R6.21 `needs-you-messenger` | Aprovar ou recusar um pedido do agente pelo mensageiro (Telegram), com o mesmo registo | `integrations/`, `chat/base/approval.rs` | pedido do dono 17/12; Raycast Agents | R6.11 | M | Aprovar pelo mensageiro numa execução real | `[x]` |
 | R6.22 `today-home` | Ecrã "Hoje" no novo chat: "Precisa de ti" (modelo de R6.18), execuções e lembretes de hoje e eventos do calendário (só cópias locais), projetos ativos com "Continuar", resultados recentes; estados vazios que ensinam; secções opcionais em Aparência (avançado) | `webview/pages/app/pages/today*.ts`, `chat/home-view.ts`, `grounding/calendar/copies.rs` | pedido do dono / auditoria UX 17/12 (U3-02) | R6.18 | M | Testes do modelo e das cópias; capturas vazio e com dados, claro e escuro, pt e outra língua | `[x]` |
-| R6.23 `ux-unattended-trust` | Confiar numa execução sem estar a ver: a agenda que pausa para aprovação pede em vez de recusar (código, comandos de fundo, ferramentas "perguntar primeiro"); uma execução falhada diz que falhou e porquê; o "Avançado" do assistente leva a agenda, as ligações e o modelo, e o agente só recebe as ferramentas das suas ligações; o compositor mostra e usa o modelo do agente; "Custo desconhecido" em vez de $0; textos do Telegram coerentes e chamadas à espera no presente | `chat/automation/`, `webview/pages/app/pages/agent*.ts`, `webview/pages/app/chat/` | auditoria UX 17/12 (U2-01–U2-05, U2-08, U2-09, U2-17) | R6.19, R6.21 | M | Testes da pausa e da falha; capturas do assistente e do compositor | `[~]` fundido (#147); a auditoria de 18/12 viu uma execução falhada como "A trabalhar": confirmado no código, uma execução que pára antes do turno (por exemplo, sem conseguir criar a conversa com o disco cheio) não regista o fim e fica "running" para sempre (`turn/engine/scheduled.rs`) |
+| R6.23 `ux-unattended-trust` | Confiar numa execução sem estar a ver: a agenda que pausa para aprovação pede em vez de recusar (código, comandos de fundo, ferramentas "perguntar primeiro"); uma execução falhada diz que falhou e porquê; o "Avançado" do assistente leva a agenda, as ligações e o modelo, e o agente só recebe as ferramentas das suas ligações; o compositor mostra e usa o modelo do agente; "Custo desconhecido" em vez de $0; textos do Telegram coerentes e chamadas à espera no presente | `chat/automation/`, `webview/pages/app/pages/agent*.ts`, `webview/pages/app/chat/` | auditoria UX 17/12 (U2-01–U2-05, U2-08, U2-09, U2-17) | R6.19, R6.21 | M | Testes da pausa e da falha; capturas do assistente e do compositor | `[x]` fundido (#147); a falha vista pela auditoria de 18/12 (uma execução que pára antes do turno ficava "A trabalhar" para sempre) corrigida em `run-end-and-canon`: cada saída regista o fim, o arranque fecha as execuções que ficaram "running", o Hoje mostra a falha, e os erros dizem numa frase o que aconteceu e o que fazer (C6, C7) |
 
 **Soma:** 9 M + 1 L = 33–55 dias (6,6–11 semanas) contra 3–4. R6.14–R6.17 (governo de agentes externos e extensões de assistentes, pedido do dono a 17/12) somam 2 M + 2 L, mais 14–24 dias. R6.18–R6.21 (lista "Precisa de ti", regras das agendas, barra da execução e aprovação pelo mensageiro, inspirados no Raycast) somam 1 S + 3 M, mais 10–17 dias. R6.22 e R6.23 (ecrã "Hoje" e confiança nas execuções sem supervisão, auditoria UX de 17/12) somam 2 M, mais 6–10 dias. Só o relatório 02 já dava 4–6 semanas à máquina.
 
-**O que falta em R6 (18/12):** R6.14–R6.17 (governo dos agentes externos e as extensões para ligar e migrar assistentes, todas opcionais e desligadas por defeito) e R6.20 `run-outputs-bar`, que não está feita: a página do agente ainda não tem a barra da execução, embora cada linha da Atividade (R6.18) já diga onde corre e com que modelo. O resto de R6 está fundido, mas a R6.23 tem uma falha confirmada pela auditoria de 18/12: uma execução que pára antes do turno fica "A trabalhar" para sempre.
+**O que falta em R6 (18/12):** R6.14–R6.17 (governo dos agentes externos e as extensões para ligar e migrar assistentes, todas opcionais e desligadas por defeito) e R6.20 `run-outputs-bar`, que não está feita: a página do agente ainda não tem a barra da execução, embora cada linha da Atividade (R6.18) já diga onde corre e com que modelo. O resto de R6 está fundido; a falha da R6.23 vista pela auditoria de 18/12 foi corrigida em `run-end-and-canon`.
 
 **Fora de R6, sem fase no cânone (a decidir com o dono):** do F2 do relatório 07 ficam fora o Docker completo, a pausa por inatividade, o replay e o orçamento em horas; do F3, o intermediário de credenciais. A lista de domínios (C8, com o proxy de F3) e os pontos de restauro do disco (C10) já estão feitos em R6.12 e R6.13: a máquina nasce sem rede e só chega, pelo proxy da app, aos domínios que a pessoa aprova. A "gravação da máquina" (09 R6) depende do replay e fica de fora.
 
@@ -517,7 +517,7 @@ Estado a 18/12 (auditoria independente): cada caixa diz o que é verdade hoje.
 - [x] `R1.6` fundido antes do primeiro pacote de R2.
 - [x] O dono reviu os nomes dos campos (B3) e a lista de 15 tipos, mais os internos e os 4 do Hub (B2). *Revisto por delegação do dono (`track.md`), não por ele.*
 - [x] Qualquer coisa nova que a app guarde (caderno, decisão, competência, fonte) nasce no envelope. *Caderno, decisões, competências, resultados das execuções e tarefas.*
-- [ ] Um tipo novo é um `subtype`, não um valor novo de `type`; mudar a lista é mudar primeiro o cânone. *Falhou no #152: `task-list` entrou como `type` interno sem passar pelo cânone.*
+- [x] Um tipo novo é um `subtype`, não um valor novo de `type`; mudar a lista é mudar primeiro o cânone. *O #152 pôs `task-list` como `type` interno sem passar pelo cânone; `run-end-and-canon` acertou o cânone (31 tipos, `task-list` descrito no relatório 09 §6.7, decisão na visão canónica §7).*
 - [ ] Onde ficam os campos próprios do Hub (`extensions` com prefixo `hub:`): a decidir na proposta de `R9.2`. *R9.2 por fazer.*
 
 ### T2 — Traduções nas 5 línguas
