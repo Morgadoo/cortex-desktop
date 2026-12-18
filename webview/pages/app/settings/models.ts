@@ -9,6 +9,7 @@ import { call, invoke, reported, shown } from '../core/call';
 import { reloadModels } from '../core/models';
 import { row } from './row';
 import { builtinModelOffered, hasFeature } from '../core/features';
+import { plural } from '../core/plural';
 
 /** A document reader's own name, put into sentences as it is. */
 const engineName = (engine: string) => (engine === 'tika' ? 'Tika' : 'Docling');
@@ -24,6 +25,45 @@ interface EmbeddingSettings {
   vectorStore: string;
   qdrantUrl: string;
   hasQdrantKey: boolean;
+}
+
+/** What a Qdrant at an address would receive (`chat_vector_store_preview`). */
+interface StorePreview {
+  local: boolean;
+  private: boolean;
+  libraries: number;
+  passages: number;
+  kept: number;
+}
+
+/** An address as the backend keeps it: trimmed, without a trailing slash. */
+const normalUrl = (url: string) => url.trim().replace(/\/+$/, '');
+
+/** The host of `url`, or the address itself when it does not parse. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Asks once before libraries are copied to a Qdrant that is not on this computer, saying what goes
+ * there. True when the switch may be saved: the address is local, unchanged, or the person agreed.
+ */
+async function confirmRemoteStore(before: EmbeddingSettings, store: string, url: string): Promise<boolean> {
+  if (store !== 'qdrant' || !url || (before.vectorStore === 'qdrant' && normalUrl(before.qdrantUrl) === url)) return true;
+  const p = await invoke<StorePreview>('chat_vector_store_preview', { url });
+  if (p.local) return true;
+  const body = [
+    plural(p.libraries, { one: 'Cortex will copy {0} library to {1}.', other: 'Cortex will copy {0} libraries to {1}.' }, hostOf(url)),
+    plural(p.passages, { one: 'That is {0} passage, with its text and its vector.', other: 'That is {0} passages, each with its text and its vector.' }),
+    "It is a copy on someone else's server: whoever runs it can read it, and vectors can be turned back into text.",
+  ];
+  if (p.kept) body.push(plural(p.kept, { one: '{0} confidential library stays on this computer.', other: '{0} confidential libraries stay on this computer.' }));
+  if (p.private) body.push('Private is on: nothing is sent while it stays on.');
+  return confirmDialog('Copy your libraries to this server?', body, 'Copy to this server', false);
 }
 
 /** Semantic search for libraries: an OpenAI-compatible embedding model, fused with keyword search. */
@@ -98,6 +138,13 @@ export async function embeddingCard(): Promise<HTMLElement> {
   const qdrantUrl = h('input', { class: 'input', value: current.qdrantUrl ?? '', placeholder: 'http://localhost:6333' });
   const qdrantKey = h('input', { class: 'input', type: 'password', placeholder: current.hasQdrantKey ? 'Saved in the keychain' : 'Only for Qdrant Cloud or a server with a key' });
   const qdrantStatus = h('small', { class: 'muted' });
+  // Privado keeps a Qdrant elsewhere from being used: said under its address.
+  const privadoNote = h('p', { class: 'muted', hidden: true }, 'Private is on: nothing is sent to this server, and libraries are searched on this computer.');
+  const showPrivado = async () => {
+    const url = normalUrl(qdrantUrl.value);
+    const p = store.value === 'qdrant' && url ? await invoke<StorePreview>('chat_vector_store_preview', { url }).catch(() => null) : null;
+    privadoNote.hidden = !p || p.local || !p.private;
+  };
   const checkQdrant = h('button', { class: 'btn btn-secondary' }, 'Check server');
   const qdrantFields = h(
     'div',
@@ -106,10 +153,12 @@ export async function embeddingCard(): Promise<HTMLElement> {
     qdrantUrl,
     h('label', { class: 'field-label' }, 'Qdrant API key'),
     qdrantKey,
+    privadoNote,
     h('div', { class: 'card-actions' }, qdrantStatus, checkQdrant)
   );
   const showStore = () => {
     qdrantFields.hidden = store.value !== 'qdrant';
+    void showPrivado();
   };
   store.addEventListener('change', showStore);
   showStore();
@@ -117,7 +166,14 @@ export async function embeddingCard(): Promise<HTMLElement> {
   const status = h('small', { class: 'muted' });
   const save = h('button', { class: 'btn btn-primary' }, 'Save');
   const indexNow = h('button', { class: 'btn btn-secondary' }, 'Embed documents now');
-  const persist = async () => {
+  /** Saves the card; false when the person declined copying the libraries to a server elsewhere. */
+  const persist = async (): Promise<boolean> => {
+    if (!(await confirmRemoteStore(current, store.value, normalUrl(qdrantUrl.value)))) {
+      store.value = current.vectorStore === 'qdrant' ? 'qdrant' : 'local';
+      qdrantUrl.value = current.qdrantUrl ?? '';
+      showStore();
+      return false;
+    }
     current = await invoke<EmbeddingSettings>('chat_save_embedding_settings', {
       settings: {
         enabled,
@@ -142,11 +198,12 @@ export async function embeddingCard(): Promise<HTMLElement> {
     qdrantKey.placeholder = current.hasQdrantKey ? 'Saved in the keychain' : 'Only for Qdrant Cloud or a server with a key';
     rerankKey.placeholder = current.hasRerankKey ? 'Saved in the keychain' : 'Not needed for local servers';
     key.placeholder = current.hasKey ? 'Saved in the keychain' : 'Not needed for local servers';
+    void showPrivado();
+    return true;
   };
   save.addEventListener('click', async () => {
     try {
-      await reported(persist());
-      toast('Saved.');
+      if (await reported(persist())) toast('Saved.');
     } catch {
       // Already shown.
     }
@@ -154,7 +211,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
   checkQdrant.addEventListener('click', async () => {
     qdrantStatus.textContent = 'Checking…';
     try {
-      await persist();
+      if (!(await persist())) return void (qdrantStatus.textContent = '');
       qdrantStatus.textContent = `Connected: ${await invoke<string>('chat_check_vector_store')}.`;
     } catch (e) {
       qdrantStatus.textContent = String(e);
@@ -164,7 +221,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     indexNow.setAttribute('disabled', '');
     status.textContent = 'Embedding library documents…';
     try {
-      await persist();
+      if (!(await persist())) return void (status.textContent = '');
       const n = await invoke<number>('chat_index_libraries');
       status.textContent = n ? `Embedded ${n} passages. Library searches now match by meaning too.` : 'Every document is already embedded.';
     } catch (e) {
@@ -198,7 +255,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     h(
       'p',
       { class: 'muted' },
-      'Where passage vectors are searched. This computer needs nothing more; Qdrant (on your machine or Qdrant Cloud) suits very large libraries. Vectors stay cached here either way, so switching never embeds again.'
+      "Where passage vectors are searched. This computer needs nothing more. Qdrant suits very large libraries: Cortex copies to it the text and the vector of every passage. A Qdrant on another computer or in Qdrant Cloud keeps that copy on someone else's server; confidential libraries never go there, and with Private on nothing is sent. Vectors stay cached here either way, so switching never embeds again."
     ),
     store,
     qdrantFields,
