@@ -88,7 +88,9 @@ These keep the code base easy to change; reviews hold changes to them.
    keychain names and stored preference keys are what users will have on disk. Until versão
    pessoal 1 ([`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md)), the first public release,
    the app has no users, so these may change without a migration; from that release on, change
-   them only with one. The `v0.6.0-beta.3` pre-release is a test build and is not migrated.
+   them only with one: raise the format's version and add a step, as
+   [`docs/data-formats.md`](docs/data-formats.md) says. The `v0.6.0-beta.3` pre-release is a test
+   build and is not migrated: v1 sets its folder aside.
 10. **Comments say why**, not what. Every file opens with a `//!` (Rust) or `/** */` (TypeScript)
     comment saying what it is for.
 

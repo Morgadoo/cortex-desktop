@@ -40,7 +40,7 @@ A versão pessoal 1 é a primeira versão pública do Cortex para uma pessoa usa
 | 7. Agentes e rotinas | ✓ R6.1–R6.13, R6.18, R6.19, R6.21, R6.23, `run-end-and-canon` (#162) | **R6.20** `run-outputs-bar` (S) |
 | 8. Biblioteca e ficheiros | ✓ R1.5–R1.8, R2.10–R2.16, R8.25 | **R8.9** `single-version-mechanism` (M): muda dados em disco, por isso entra antes da v1 |
 | 9. Chat de código | ✓ R3.1–R3.12, R3.17; nome "Cortex" (F6) | **R1.4**: o teste manual na app (S) |
-| 10. Atualizações | ✓ R5.15 (sem procura antes de a pessoa escolher) | **V1.2** `data-migrations` (M) |
+| 10. Atualizações | ✓ R5.15 (sem procura antes de a pessoa escolher), V1.2 `data-migrations` | — |
 | Para tudo | — | **V1.1** `e2e-in-ci` (M); **V1.4** `v1-walkthrough` (S) |
 
 **Soma do que falta:** 5 M (R5.12, R8.9, V1.1, V1.2, V1.3) e 3 S (R1.4, R6.20, V1.4) = 18–31 dias, cerca de 4 a 6 semanas de uma pessoa.
@@ -74,8 +74,8 @@ A v1 não se publica enquanto uma destas linhas não estiver cumprida.
 | 3 | O teste manual da R1.4 | Duas tarefas de código com pastas diferentes não se veem; um worktree não mexe nas permissões globais | Por fazer |
 | 4 | Instaladores: Flatpak e AppImage no Linux, NSIS (e MSI) no Windows, DMG no macOS, todos com o `llama-server` dentro (R5.12) | Uma instalação nova sem rede corre o Privado; o teste de fumo V1.3 passa no Windows e no macOS | O pipeline de release existe; o `llama-server` só vem no Flatpak; Windows e macOS sem verificação na app real |
 | 5 | Assinatura | As atualizações são assinadas e verificadas (sempre ligado). Assinar o programa no macOS e no Windows precisa de certificados pagos: é um custo novo, decide o dono. Sem eles, a página de transferência explica o primeiro arranque (macOS: botão direito → Abrir; Windows: aviso do SmartScreen) | Atualizações assinadas; certificados por decidir |
-| 6 | Migrações prontas, porque a v1 é a primeira versão migrada | V1.2 fundido: cada ficheiro e base de dados guardados tem uma versão de formato; há um passo de migração testado; uma pasta de dados de antes da v1 (por exemplo da beta `v0.6.0-beta.3`) é posta de lado numa cópia, a app começa limpa e diz-o numa frase | Só os chats e os artefactos têm versão de formato |
-| 7 | Os formatos revistos antes de ficarem fixos | R8.9 fundido; os campos do envelope v1 revistos outra vez (risco 3 do plano) | Por fazer |
+| 6 | Migrações prontas, porque a v1 é a primeira versão migrada | V1.2 fundido: cada ficheiro e base de dados guardados tem uma versão de formato; há um passo de migração testado; uma pasta de dados de antes da v1 (por exemplo da beta `v0.6.0-beta.3`) é posta de lado numa cópia, a app começa limpa e diz-o numa frase | V1.2 feito: `data-format.json` com a versão de cada formato ([`data-formats.md`](data-formats.md)), migrações com cópia e reposição, a pasta de antes da v1 posta de lado com aviso |
+| 7 | Os formatos revistos antes de ficarem fixos | R8.9 fundido; os campos do envelope v1 revistos outra vez (risco 3 do plano) | Revistos na V1.2 (design D6 de `data-migrations`): nenhum campo muda; um campo novo é a versão 2 do envelope, com migração |
 | 8 | Pedidos R2 e R3 da auditoria | Não bloqueiam: não mudam dados nem o que a pessoa vê. Ficam para depois da v1 | — |
 | 9 | Uma pessoa sem conhecimentos técnicos percorre a app num perfil novo, ou um guião equivalente | V1.4: instalar, boas-vindas, um chat local e um na cloud, ligar o Privado, criar um projeto com uma tarefa, ver o Hoje, criar uma rotina, abrir um documento na Biblioteca. Cada dúvida ou palavra estranha fica escrita e corrige-se antes | Por fazer |
 | 10 | Notas da versão | `changelog.md` com o que mudou desde a beta, em linguagem simples, e o aviso de que os dados da beta não passam | Por fazer |

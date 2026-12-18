@@ -11,10 +11,11 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 
 use crate::settings::{self, load_device_settings, DeviceSettings};
 use crate::tools::{self, registry::ToolRegistry};
-use crate::{account, chat, main_window, quick_ask, reset, tray, updater, webview};
+use crate::{account, chat, data_folder, main_window, quick_ask, reset, tray, updater, webview};
+use cortex_store::data_folder::Prepared;
 
 pub fn run() {
-    before_any_window();
+    let startup = before_any_window();
     tauri::Builder::default()
         .invoke_handler(|invoke| {
             let app = invoke.message.webview().app_handle().clone();
@@ -41,18 +42,32 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(setup)
+        .setup(move |app| setup(app, &startup))
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(on_event);
 }
 
-/// What runs before Tauri: unlocking data, and the command-line modes, which exit.
-fn before_any_window() {
+/// What runs before Tauri: the data folder's format, unlocking data, and the command-line
+/// modes, which exit. When the app cannot start on its data, nothing after the check runs and
+/// `setup` says why.
+fn before_any_window() -> data_folder::Startup {
+    let config_dir = crate::reporting::early_config_dir();
+    // First of all: a folder from before v1 is set aside, and newer data is refused before
+    // anything opens a file in it.
+    let prepared = config_dir.as_deref().map(data_folder::prepare);
     // Encrypted data is unlocked with the keychain's key before anything reads it.
     crate::chat::at_rest::unlock_at_start();
+    // Migration steps may read sealed files, so they run with the key in hand.
+    let startup = match (&config_dir, prepared) {
+        (Some(dir), Some((prepared, notes))) => data_folder::finish(dir, prepared, notes),
+        _ => data_folder::finish(std::path::Path::new(""), Prepared::New, Vec::new()),
+    };
+    if !startup.is_open() {
+        return startup;
+    }
     // The key that signs the tools the assistant wrote, when there are any.
-    if let Some(config_dir) = crate::reporting::early_config_dir() {
+    if let Some(config_dir) = config_dir {
         crate::chat::script_tools::unlock_signing(&config_dir);
         // Trial copies of the data that a crash or a quit left behind.
         crate::chat::evals::sweep_trials(&config_dir);
@@ -73,6 +88,7 @@ fn before_any_window() {
             std::process::exit(code);
         }
     }
+    startup
 }
 
 fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -129,7 +145,7 @@ fn serve_app_uri(
     }
 }
 
-fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+fn setup(app: &mut App, startup: &data_folder::Startup) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(updater::UpdateState::default());
     app.manage(crate::dictation::Dictation::default());
     app.manage(chat::recorder::Recorder::default());
@@ -149,6 +165,13 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             "release"
         }
     );
+
+    startup.log();
+    // Before anything else reads or writes the data folder.
+    if !startup.is_open() {
+        data_folder::show_blocked(app, startup);
+        return Ok(());
+    }
 
     if let Err(message) = reset::apply_pending_reset(app.handle()) {
         report_failed_reset(app, message);

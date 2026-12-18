@@ -4216,5 +4216,14 @@
  "Versions": "Versões",
  "Saved {0}": "Guardada em {0}",
  "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Executa a versão guardada em {0}. As edições guardadas ficam em rascunho até as marcares.",
- "it runs on this computer, outside the task's sandbox": "corre neste computador, fora da sandbox da tarefa"
+ "it runs on this computer, outside the task's sandbox": "corre neste computador, fora da sandbox da tarefa",
+ "Cortex can’t open your data": "O Cortex não consegue abrir os teus dados",
+ "Your data was saved by a newer version of Cortex. This version can’t read it, so it left it untouched. Install the latest version of Cortex to continue.": "Os teus dados foram guardados por uma versão mais recente do Cortex. Esta versão não os consegue ler, por isso deixou-os intactos. Instala a versão mais recente do Cortex para continuar.",
+ "Cortex couldn’t update your data": "O Cortex não conseguiu atualizar os teus dados",
+ "Cortex couldn’t bring your data up to this version, so it put it back as it was. Nothing was lost. Install the version of Cortex you used before to keep working.": "O Cortex não conseguiu adaptar os teus dados a esta versão, por isso repô-los como estavam. Não se perdeu nada. Instala a versão do Cortex que usavas antes para continuares a trabalhar.",
+ "Cortex couldn’t bring your data up to this version. A copy of your data from before is in the “data-backups” folder inside Cortex’s data folder.": "O Cortex não conseguiu adaptar os teus dados a esta versão. Há uma cópia dos teus dados de antes na pasta “data-backups”, dentro da pasta de dados do Cortex.",
+ "Cortex started fresh": "O Cortex começou do zero",
+ "Open the old folder": "Abrir a pasta antiga",
+ "You can open that folder to keep or copy anything from it.": "Podes abrir essa pasta para guardar ou copiar o que quiseres dela.",
+ "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "Os teus dados de uma versão de teste do Cortex não podem ser abertos por esta versão, por isso foram movidos para uma pasta à parte. Não se apagou nada."
 }

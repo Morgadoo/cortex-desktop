@@ -4216,5 +4216,14 @@
  "Versions": "Versions",
  "Saved {0}": "Enregistrée le {0}",
  "Runs the version saved {0}. Saved edits stay a draft until you mark them.": "Exécute la version enregistrée le {0}. Les modifications enregistrées restent un brouillon jusqu'à ce que vous les marquiez.",
- "it runs on this computer, outside the task's sandbox": "il s’exécute sur cet ordinateur, hors du bac à sable de la tâche"
+ "it runs on this computer, outside the task's sandbox": "il s’exécute sur cet ordinateur, hors du bac à sable de la tâche",
+ "Cortex can’t open your data": "Cortex ne peut pas ouvrir vos données",
+ "Your data was saved by a newer version of Cortex. This version can’t read it, so it left it untouched. Install the latest version of Cortex to continue.": "Vos données ont été enregistrées par une version plus récente de Cortex. Cette version ne peut pas les lire : elle n’y a donc pas touché. Installez la dernière version de Cortex pour continuer.",
+ "Cortex couldn’t update your data": "Cortex n’a pas pu mettre à jour vos données",
+ "Cortex couldn’t bring your data up to this version, so it put it back as it was. Nothing was lost. Install the version of Cortex you used before to keep working.": "Cortex n’a pas pu adapter vos données à cette version : il les a remises comme elles étaient. Rien n’a été perdu. Installez la version de Cortex que vous utilisiez avant pour continuer à travailler.",
+ "Cortex couldn’t bring your data up to this version. A copy of your data from before is in the “data-backups” folder inside Cortex’s data folder.": "Cortex n’a pas pu adapter vos données à cette version. Une copie de vos données d’avant se trouve dans le dossier « data-backups », dans le dossier de données de Cortex.",
+ "Cortex started fresh": "Cortex repart de zéro",
+ "Open the old folder": "Ouvrir l’ancien dossier",
+ "You can open that folder to keep or copy anything from it.": "Vous pouvez ouvrir ce dossier pour garder ou copier ce que vous voulez.",
+ "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "Cette version ne peut pas ouvrir vos données d’une version d’essai de Cortex : elles ont donc été déplacées dans un dossier à part. Rien n’a été supprimé."
 }

@@ -26,6 +26,7 @@ import type {
   Memories,
   Memory,
   ModelView,
+  DataNotice,
   NotebookVersion,
   NotebookView,
   Part,
@@ -150,6 +151,11 @@ export interface EmailAccount {
 const call = tauriInvoke;
 
 export const api = {
+  /** A notice about the data folder from start (a folder from before v1 set aside), or null. */
+  dataFolderNotice: () => call<DataNotice | null>('data_folder_notice'),
+  dismissDataFolderNotice: () => call<void>('dismiss_data_folder_notice'),
+  /** Opens the folder the notice names; the page passes no path. */
+  openOldDataFolder: () => call<void>('open_old_data_folder'),
   providers: () => call<Provider[]>('chat_list_providers'),
   saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean }) => call<Provider>('chat_save_provider', { provider }),
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),

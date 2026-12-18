@@ -546,6 +546,15 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-data-folder"
+description = "The data folder when the app starts (V1.2 data-migrations) (src/data_folder.rs)"
+commands.allow = [
+  "data_folder_notice",
+  "dismiss_data_folder_notice",
+  "open_old_data_folder",
+]
+
+[[permission]]
 identifier = "allow-dictation"
 description = "System-wide dictation (Osaurus's dictation hotkey) (src/dictation.rs)"
 commands.allow = [
