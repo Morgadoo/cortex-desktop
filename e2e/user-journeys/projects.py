@@ -1,7 +1,7 @@
 """The project page (roadmap R4.1), as a user drives it, with no model: creating a project opens its
 page; its tabs switch by click and from the keyboard, and Back and Forward walk them; the
 instructions are edited and saved on the page; a fact added on the Memories tab applies to the
-project only; a project opens at its Notebook; the Chats tab lists the project's chats and no other; New chat starts one in it.
+project only; a project opens at its Tasks; the Chats tab lists the project's chats and no other; New chat starts one in it.
 And the Library's project scope (R4.8): "View in Library" opens the Library scoped to the project,
 Memories lists only its facts, Pages says it is not kept per project, Everything shows every fact,
 and the scope chosen is remembered after a reload.
@@ -124,8 +124,9 @@ def _():
     box.send_keys("Garden plans")
     box.send_keys(Keys.RETURN)
     assert wait_for(lambda: heading() == "Garden plans", 10), f"the page shows {heading()!r}"
-    assert tabs() == ["notebook", "decisions", "files", "chats", "memories"], tabs()
-    assert wait_for(lambda: selected() == "notebook", 5), selected()
+    assert tabs() == ["tasks", "notebook", "decisions", "files", "chats", "memories"], tabs()
+    # A project opens at its Tasks (R4.9); "open at the Notebook" is an advanced setting.
+    assert wait_for(lambda: selected() == "tasks", 5), selected()
     assert js("return document.querySelector('.sidebar [aria-current=page]')?.dataset.nav") == "projects"
     project = next(p for p in invoke("chat_list_projects") if p["name"] == "Garden plans")
     state["id"] = project["id"]
@@ -164,11 +165,11 @@ def _():
     assert focused() == "memories", f"the focus left the tab: {focused()!r}"
     assert js("return document.querySelector('.project-panel').getAttribute('aria-labelledby')") == "project-tab-memories"
     press(Keys.ARROW_RIGHT)
-    assert focused() == "notebook", f"→ on the last tab went to {focused()!r}"
+    assert focused() == "tasks", f"→ on the last tab went to {focused()!r}"
     press(Keys.END)
     assert focused() == "memories"
     press(Keys.HOME)
-    assert focused() == "notebook"
+    assert focused() == "tasks"
     ring = js("return getComputedStyle(document.activeElement).boxShadow")
     assert ring and ring != "none", "no focus ring"
     return "→, Enter, wrap, Home, End; focus ring shown"
@@ -238,7 +239,7 @@ def _():
 def _():
     js("[...document.querySelectorAll('.sidebar .conv-link.project')].find(e => e.textContent.includes('Lisbon trip')).click()")
     assert wait_for(lambda: heading() == "Lisbon trip", 10)
-    assert wait_for(lambda: selected() == "notebook", 5), selected()
+    assert wait_for(lambda: selected() == "tasks", 5), selected()
     js("document.querySelector(\".project-tabs [data-tab='chats']\").click()")
     assert wait_for(lambda: selected() == "chats", 5), selected()
     assert wait_for(lambda: chat_rows() == ["Hotels in Alfama", "Where to eat"], 10), chat_rows()

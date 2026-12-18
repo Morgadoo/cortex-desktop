@@ -1,0 +1,151 @@
+"""A day with Cortex once a service is set up (versão pessoal 1, outcomes 4 to 8): Privado on keeps
+a message on this computer, sends nothing and keeps the draft; a task added to a project shows in
+Hoje; a routine whose run fails says it failed; a document written in a chat opens from the
+Biblioteca.
+
+    python3 everyday.py OUT
+
+The service is the test model (mock_model.py), set up as OpenAI by run.sh. The routine fails
+because its instructions carry `[mock:fail]`, which the test model refuses; the document comes
+from the test model's `canvas` call, asked for by `[mock:document]`. Each step prints `pass` or
+`FAIL`, with a screenshot after it in OUT."""
+import sys
+
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+from common import Journey, click_text, connect, invoke, model_calls, reply, text_of, until
+
+PROJECT = "Lisbon trip"
+TASK = "Book the flights"
+ROUTINE = "Morning summary"
+DRAFT = "Plan my week, please"
+
+j = Journey("everyday", sys.argv[1])
+d = connect()
+j.d = d
+js = d.execute_script
+
+
+def nav(entry):
+    js("document.querySelector(arguments[0]).click()", f".sidebar [data-nav='{entry}']")
+
+
+def composer():
+    return d.find_element(By.CSS_SELECTOR, "textarea.composer-input")
+
+
+def new_chat():
+    nav("new")
+    until(lambda: js("return !!document.querySelector('textarea.composer-input')"), "the message box")
+
+
+def send(text):
+    box = composer()
+    box.click()
+    box.send_keys(text)
+    box.send_keys(Keys.RETURN)
+
+
+def turn_on_private():
+    """Privado's switch in the model menu, as a person turns it on."""
+    js("document.querySelector('.composer .model-btn').click()")
+    until(lambda: js("return !!document.querySelector('.profile-private input')"), "Privado's switch in the model menu")
+    js("document.querySelector('.profile-private input').click()")
+    until(lambda: invoke(d, "chat_model_profiles")["settings"]["private"], "Privado on")
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    until(lambda: not js("return !!document.querySelector('.profile-private')"), "the menu to close", 10)
+
+
+@j.step("Privado on: a message is not sent, turning it off sends nothing, the message waits")
+def _():
+    new_chat()
+    turn_on_private()
+    # The composer says no model here answers, before anything is sent.
+    until(lambda: js("return !!document.querySelector('.composer .model-btn.no-local')"), "the composer to say no model here answers", 10)
+    before = len(model_calls())
+    send(DRAFT)
+    card = until(lambda: text_of(d, ".private-card"), "the card saying it was not sent", 30)
+    assert "Not sent" in card, card
+    assert DRAFT in text_of(d, ".turn-user"), "the message is not kept in the chat"
+    assert not model_calls()[before:], "Privado sent a request to the service"
+    click_text(d, "Turn off Private", ".private-card")
+    until(lambda: "Private is off" in text_of(d, ".private-card"), "the card to say Privado is off")
+    until(lambda: not invoke(d, "chat_model_profiles")["settings"]["private"], "Privado off")
+    waiting = text_of(d, ".private-card")
+    assert "has not left this computer" in waiting, waiting
+    assert not model_calls()[before:], "turning Privado off sent the message"
+    # Sending is the person's own press, and the message that waited is the one sent.
+    sent_to = js("""const b = [...document.querySelectorAll('.private-card button')].find((b) => b.textContent.trim().startsWith('Send'));
+                    if (!b) return null; b.click(); return b.textContent.trim();""")
+    assert sent_to, "no Send button on the card"
+    reply(d, "Hello from the test model")
+    asked = [r["user"] for r in model_calls()[before:]]
+    assert any(DRAFT in u for u in asked), f"the waiting message was not the one sent: {asked}"
+    return f"Not sent; off: {next(x for x in waiting.splitlines() if 'not left' in x)}; sent on {sent_to!r}"
+
+
+@j.step("a task added to a project shows in Hoje")
+def _():
+    nav("projects")
+    until(lambda: js("return !!document.querySelector('.projects-page')"), "the Projects page")
+    click_text(d, "New project", ".projects-page")
+    box = until(lambda: d.find_element(By.CSS_SELECTOR, ".modal input"), "the name prompt", 10)
+    box.send_keys(PROJECT)
+    box.send_keys(Keys.RETURN)
+    until(lambda: text_of(d, ".project-page h1") == PROJECT, "the project's page")
+    until(lambda: js("return document.querySelector('.project-tabs [aria-selected=true]')?.dataset.tab") == "tasks", "the Tasks tab")
+    add = until(lambda: d.find_element(By.CSS_SELECTOR, ".ptask-add-input"), "the task field", 10)
+    add.send_keys(TASK)
+    add.send_keys(Keys.RETURN)
+    until(lambda: TASK in text_of(d, ".ptask-list-panel"), "the task in the list", 10)
+    nav("chat")
+    row = until(lambda: text_of(d, ".today-section[data-section='today']"), "Hoje's Today section", 20)
+    until(lambda: TASK in text_of(d, ".today-section[data-section='today']"), f"{TASK!r} in Hoje", 20)
+    projects = text_of(d, ".today-section[data-section='projects']")
+    assert PROJECT in projects, f"the project is not among the active ones: {projects!r}"
+    return row.replace("\n", " · ")[:120]
+
+
+@j.step("a routine whose run fails says it failed")
+def _():
+    nav("agents")
+    until(lambda: js("return [...document.querySelectorAll('.sidebar .nav-link, .sidebar button')].some((b) => b.textContent.trim() === 'Routines')"), "Routines in the sidebar", 10)
+    js("[...document.querySelectorAll('.sidebar .nav-link, .sidebar button')].find((b) => b.textContent.trim() === 'Routines').click()")
+    until(lambda: text_of(d, ".page-header h1") == "Routines", "the Routines page")
+    click_text(d, "New routine", ".page-header")
+    title = until(lambda: d.find_element(By.CSS_SELECTOR, ".task-editor input.input"), "the routine editor", 10)
+    title.send_keys(ROUTINE)
+    d.find_element(By.CSS_SELECTOR, ".task-editor textarea").send_keys("Summarise what is planned for today. [mock:fail]")
+    click_text(d, "Schedule", ".task-editor")
+    until(lambda: not js("return !!document.querySelector('.task-editor')"), "the editor to close", 10)
+    until(lambda: ROUTINE in text_of(d, ".task-list"), "the routine in the list", 10)
+    js("""const row = [...document.querySelectorAll('.task-row')].find((r) => r.textContent.includes(arguments[0]));
+          [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Run now').click();""", ROUTINE)
+    until(lambda: "Last run failed" in text_of(d, ".task-list"), "the routine to say its run failed", 90)
+    task = next(t for t in invoke(d, "chat_list_tasks") if t["title"] == ROUTINE)
+    assert task["lastStatus"] == "failed", task["lastStatus"]
+    # Its chat says why.
+    js("""const row = [...document.querySelectorAll('.task-row')].find((r) => r.textContent.includes(arguments[0]));
+          [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Last run failed').click();""", ROUTINE)
+    why = until(lambda: text_of(d, ".error-card"), "the failed run's chat to say why", 20)
+    return why.replace("\n", " · ")[:160]
+
+
+@j.step("a document written in a chat opens from the Biblioteca")
+def _():
+    new_chat()
+    send("Write a packing list for the trip [mock:document]")
+    reply(d, "I wrote the packing list")
+    nav("library")
+    until(lambda: js("return !!document.querySelector(\".library-tabs [data-tab='artifacts']\")"), "the Biblioteca", 20)
+    js("document.querySelector(\".library-tabs [data-tab='artifacts']\").click()")
+    until(lambda: "Packing list" in text_of(d, ".library-body"), "the document in the Biblioteca", 20)
+    js("""const items = [...document.querySelectorAll('.library-body *')].filter((e) => e.children.length === 0 && e.textContent.trim() === 'Packing list');
+          (items[0].closest('button, a, [role=button], .library-item, .card') || items[0]).click();""")
+    opened = until(lambda: "Passport" in js("return document.body.innerText") and js("return document.body.innerText"), "the document to open with its text", 20)
+    return "opened, it reads: " + " ".join(line for line in opened.splitlines() if "Passport" in line)[:80]
+
+
+d.quit()
+sys.exit(1 if j.failed() else 0)
