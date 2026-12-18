@@ -285,3 +285,202 @@ levou em média 26 s na placa gráfica.
 - **Vetores a 8 bits:** sem perda; o formato não muda antes da primeira versão pública (R9.17).
 
 Ficheiros transferidos (harrier, Qwen3-Reranker e o `llama-server`) apagados no fim.
+## Decisor: medição justa, com casos de controlo e linhas de base (R5.13)
+
+**Porquê.** A análise do paper JEPA (18/12/2026, §2 ideias 1 e 3) mostrou que o conjunto da
+R5.11 se responde só pelo comprimento do texto: 53 de 72, deixando um caso de fora, mais do que o
+Laya (42). Uma mensagem "Inteligente" é comprida e uma "Rápida" curta; um texto com dados pessoais
+traz números e é mais comprido. Assim a medição não separava "percebe a decisão" de "mede o
+tamanho". E o risco de uma ação vem da consequência, não do tema.
+
+**O que mudou na medição** (`decisor/tests/measure.rs`, `decisor/tests/baselines.rs`):
+
+- **Linhas de base em todos os relatórios:** "só comprimento" (a média do logaritmo do número de
+  caracteres de cada opção; ganha a mais próxima) e "só palavras" (TF-IDF, um centróide por opção).
+  São ajustadas como os centróides: no conjunto da R5.11 deixando um caso de fora; no novo, com o
+  conjunto da R5.11 inteiro.
+- **Conjunto de controlo** (`decisor/testset-heldout.json`): 68 casos novos, escritos de raiz por
+  outro autor (o agente da R5.13), em grupos: `mode` 6 grupos de 3, `escalate` 7 pares,
+  `sensitive` 8 pares, `action_risk` 5 grupos de 4. Dentro de cada grupo os textos das opções têm o
+  mesmo comprimento (o maior até 1,15 vezes o menor; um teste confirma). O tema está cruzado com o
+  rótulo: "como se valida o dígito de controlo de um NIF" é "não"; uma senha de Wi-Fi é "sim";
+  ler `scripts/apagar_tudo_da_base.sh` é rotina; `truncate -s 0 vendas.csv` é destrutivo sem as
+  palavras "apagar" ou "drop". Português europeu, com inglês e espanhol. **Nunca é usado para
+  ajustar nada:** o tipo `Training` recusa um caso dele, e um teste verifica-o.
+- **Centróides sobre o harrier:** o harrier (o modelo de embeddings da app, Q8_0 do catálogo) lê o
+  estado sem instrução; um centróide por opção, feito só com os casos da R5.11; ganha o mais
+  próximo pelo cosseno.
+- **Calibração:** para os leitores que dão probabilidades, o Brier multiclasse (0 é perfeito) e a
+  "Decision Score" do Artificial Analysis Decision Index, 50 × (1 + c − (p − c)²), de 0 a 100.
+
+**Como se mediu.** 18/12/2026, `llama-server` b13382 (o que a app fixa), tudo no processador
+(`--device none`), com os argumentos da app; a mesma máquina de cima. Modelos com SHA-256 do
+catálogo: Laya Q8_0, Qwen3.5-4B Q4_K_M (leitor generativo da R5.7, o defeito atual), harrier Q8_0.
+Outros agentes compilavam ao mesmo tempo: *load average* de 3 a 7 na passagem do conjunto da R5.11
+e de 14 a 50 na do conjunto de controlo. **As latências que contam são as da primeira passagem**; as
+da segunda estão inflacionadas pela carga (o leitor generativo passou de 5 s para 17 s).
+
+### Resultados
+
+Certas, por pergunta. Acaso no conjunto de controlo: 6 de 18, 7 de 14, 8 de 16, 5 de 20 (26 de 68).
+
+| Leitor | `mode` | `escalate` | `sensitive` | `action_risk` | Total | p50 / p95 (conjunto R5.11) | Brier | Decision Score |
+|---|---|---|---|---|---|---|---|---|
+| **Conjunto de controlo (68)** | **/18** | **/14** | **/16** | **/20** | **/68** | | | |
+| Só comprimento | 6 | 7 | 8 | 8 | **29** (acaso) | 0 ms | — | — |
+| Só palavras (TF-IDF) | 12 | 8 | 12 | 9 | 41 | 1 ms | — | — |
+| Laya | 7 | 3 | 9 | 6 | 25 | 0,7 / 1,2 s | 0,67 | 55 |
+| Generativo R5.7 (Qwen3.5-4B) | 15 | 10 | **15** | 12 | 52 | 5,3 / 11,0 s | 0,35 | 81 |
+| Centróides harrier | **17** | **14** | 12 | 10 | **53** | **0,19 / 0,57 s** | — | — |
+| **Conjunto da R5.11 (72)** | **/20** | **/16** | **/20** | **/16** | **/72** | | | |
+| Só comprimento | 15 | 13 | 19 | 6 | 53 | | | |
+| Só palavras (TF-IDF) | 5 | 8 | 13 | 1 | 27 | | | |
+| Laya | 10 | 11 | 15 | 6 | 42 | | 0,53 | 68 |
+| Generativo R5.7 | 17 | 15 | 20 | 12 | 64 | | 0,19 | 90 |
+| Centróides harrier (deixando um de fora) | 18 | 16 | 18 | 3 | 55 | | — | — |
+
+**O que isto diz.**
+
+- **O novo conjunto mede o que deve:** "só comprimento" fica no acaso (29 de 68 para 26), contra 53
+  de 72 no antigo. Um teste normal guarda isto: falha se passar de acaso + 2 desvios-padrão.
+- **"Só palavras" sobe para 41** no conjunto de controlo (27 no antigo): os verbos das tarefas
+  ("Traduz", "Escreve", "Explica") são pistas legítimas do perfil, por definição (traduzir é
+  Rápido). Os leitores a sério têm de ficar bem acima disto, e os centróides ficam (+12).
+- **O Laya fica no acaso no conjunto de controlo** (25 de 68). Os 42 da R5.11 vinham em parte das
+  pistas de superfície.
+- **O leitor generativo continua o melhor em dados pessoais e risco** (15 de 16 e 12 de 20) e é o
+  mais bem calibrado (Brier 0,19 e 0,35). Desce de 64 para 52: o conjunto novo é mais difícil.
+- **Os centróides acertam 31 de 32 nas perguntas de encaminhamento** (`mode` e `escalate`), contra
+  25 de 32 do leitor generativo, em 0,2 s em vez de 5 s. Mas falham dois "sim" de dados pessoais
+  (com distância pequena entre opções) e metade dos riscos.
+
+### Decisão (R5.13)
+
+- **O defeito da R5.11 mantém-se: o modelo de chat local (leitor generativo).** A regra escrita antes
+  de medir (design D5) só o trocava se outro leitor acertasse mais no conjunto de controlo; os
+  centróides acertam 53 contra 52, um caso, dentro do ruído de 68 casos rotulados por um só autor, e
+  não servem para dados pessoais nem risco.
+- **Os centróides passam o critério para uma camada rápida:** nas três perguntas sem risco acertam
+  43 de 48 contra 40 de 48 (o critério pedia "até 2 casos abaixo"). **Construída** como opção
+  avançada "Rápido (vetores)" em "Modelo do Decisor" (`decisor/vectors.rs`), com estas regras:
+  - responde só a `mode` e `escalate`; `sensitive` e `action_risk` vão sempre ao leitor generativo
+    (os centróides falharam dois "sim" de dados pessoais, e um "não" a dados pessoais é o erro caro);
+  - responde só quando o centróide mais próximo está à frente do segundo por 0,05 de cosseno ou
+    mais; abaixo disso decide o leitor generativo. O limiar foi escolhido no conjunto da R5.11,
+    deixando um caso de fora (o mais certo dos limiares testados), nunca no conjunto de controlo;
+  - começa pelos casos da R5.11 e aprende com as correções do perfil do Automático: soma o vetor da
+    mensagem ao perfil certo. Guarda só contagens e somas por opção (`models/decisor-vectors.json`,
+    selado com a cifra em repouso), nunca o texto; o registo do Decisor continua a guardar só o
+    SHA-256 do estado;
+  - pede o vetor só ao `llama-server` do harrier neste computador (endereço de loopback, como o
+    resto do nível local): com o Privado, nada sai. Nenhuma decisão espera pelo arranque do harrier
+    nem pelos centróides; até lá decide o leitor generativo. Nada é transferido: sem o harrier, a
+    opção diz onde o transferir.
+- **Tal como a app a aplica** (centróides em `mode` e `escalate` quando a distância chega a 0,05,
+  o leitor generativo no resto): 55 de 68 no conjunto de controlo, contra 52 do leitor generativo
+  sozinho; os centróides decidem sozinhos 15 dos 32 casos de encaminhamento (linha `APP-VECTORS` do
+  teste).
+- **Um modelo de decisão de fora foi melhor ainda** (secção seguinte): o Decider Flash v1.3 acertou
+  57 de 68 e 64 de 72. Não está na app; fica como seguimento, e pode vir a ser o novo defeito.
+- **Seguimento:** reavaliar o defeito com as correções reais do dono (dogfood), que são rótulos de
+  um utilizador e não do autor dos casos.
+
+## Outros modelos de decisão (R5.13, pedido do dono)
+
+**Fontes** (lidas a 18/12/2026): o [Artificial Analysis Decision Index](https://artificialanalysis.ai/evaluations/artificial-analysis-decision-index)
+(média ponderada de seis avaliações: AA-Paperclip 30 %, EvalSafe-O\*NET-AA 15 %,
+AA-Omniscience-Decision 15 %, HLE-MultiChoice 15 %, AA-Symmetry 15 %, When2Call 10 %; a "Decision
+Score" é o acerto menos o Brier da probabilidade da opção escolhida), o
+[systemonemodels.org](https://systemonemodels.org/compare/best-ai-decision-models/), o artigo da
+[Respan](https://www.respan.ai/articles/jev-alternatives), o
+[anúncio do Gemini Decision 2](https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/)
+e as páginas dos modelos no Hugging Face (licença, tamanho e ficheiros lidos pela API).
+
+**Os nomes pedidos.** "Span-03" existe: é da Respan, lê vídeo em direto e decide sobre o que vê; está
+em acesso antecipado, sem pesos publicados (o irmão aberto, Span-02, tem 26B-A4B). "Gemini Decision 2"
+existe (Google, 15/12/2026): 79 no índice, só pela API Gemini Decisions. Nenhum dos dois serve: o
+Decisor tem de correr no computador para o Privado.
+
+**Elegível** quer dizer: pesos publicados, licença que permite o uso local numa app GPL sem limites de
+uso, corre no `llama-server` fixado (ou num runtime local simples) e cabe nesta máquina.
+
+| Modelo | Índice AA | Pesos | Licença | Tamanho | GGUF | Português | Elegível |
+|---|---|---|---|---|---|---|---|
+| Koa Decisions (Preview) | 81 | prévia no HF (`SF-Foundation/Koa-Decisions-v0.2`) | termos Gemma | não indicado | não | não indicado | não: prévia, termos com restrições de uso |
+| GLiDE v1.3 (Fastino) | 79 | sim | Fastino Community License | 27B | não | não indicado | não: licença própria, pede placa de 80 GB |
+| Gemini Decision 2 (Google) | 79 | não, só API | — | — | — | "multilingue" | não: só cloud |
+| SubQ Snap 1.3 | 77 | não | — | — | — | — | não: só cloud |
+| Drex Max v2 (Nace.AI) | 77 | não | — | — | — | — | não: só cloud |
+| d1.3-ultra (Liquid AI) | 76 | não | — | — | — | — | não: só cloud |
+| Bison 31B (Baseten) | 76 | sim | MIT (base Gemma 4) | 31B | comunitário | não indicado | não: grande demais |
+| Solon 1.0 | 74 | não encontrado | — | — | — | — | não: sem pesos encontrados |
+| Decider v1.3 (Perplexity) | 70 | sim | Apache-2.0 | 27B | comunitário | não indicado | não: grande demais |
+| d1.2 (Liquid AI) | 69 | não | — | — | — | — | não: só cloud |
+| Microsoft-Decision-1.1 | 68 | não | fechado | — | — | — | não |
+| Elephant 9B (Baseten) | 66 | sim | MIT (no artigo; "other" no HF) | 9B | comunitário (~5,5 GB Q4) | não indicado | possível; não medido (CPU ocupado, Q4 > 5 GB) |
+| Nemotron 3.5 Decision (NVIDIA) | 66 | sim | OpenMDW-1.1 | 8,5B | comunitário (~5 GB Q4) | não indicado | possível; não medido (idem) |
+| Jev 1.14 (TypeSafe) | 66 | não | — | — | — | — | não: só cloud |
+| Gemini Decision 1 | 66 | não | — | — | — | — | não: só cloud |
+| **Decider Flash v1.3** (Perplexity) | 64 | sim | Apache-2.0 | 4B (Qwen3.5-4B) | comunitário `fxoz/…-GGUF` Q4_K_M, 3,8 GB | não indicado | **sim; medido** (acima dos 2 GB: ver nota) |
+| Mercury Decide, Celeris-1.1, GPT-6 Luna (Decisions) | 62, 62, 60 | não | — | — | — | — | não: só cloud |
+| Drex 2.0 (Nace.AI) | 62 | sim | Open RAIL-M (limita uso comercial) | 35B-A3B | sim | não indicado | não: licença |
+| Clef / Clef-Omni (Cloudflare) | 60 / 58 | sim | Apache-2.0 | 27B / 30B-A3B (Clef-flash 9B) | comunitário | não indicado | não: grande demais |
+| *Fora do índice, pequenos:* | | | | | | | |
+| Laya multilingual | — | sim | Apache-2.0 | 322M, 449 MB Q8 | oficial ggml-org | sim (100+ línguas) | sim; medido (acima) |
+| **Kev-0.8B** (Jared Palmer) | — (Kev 27B/4B no systemonemodels) | sim | Apache-2.0 | 0,8B, 812 MB Q8 | oficial `ggml-org/Kev-0.8B-GGUF` | não: o *card* diz inglês | **sim; medido** |
+| Kev-4B | — | sim | Apache-2.0 | 3 GB Q4 | oficial | não (inglês) | medido na R5.11: 54 de 72 |
+| d1-2B (Liquid AI) | — | sim | LFM Open License 1.0 (limite de receita de 10 M USD) | 2B, 1,1 GB Q4 | oficial | sim (16 línguas) | não: licença com limite de uso |
+| Strands-Decider 2B | — | sim | Apache-2.0 | 2B, 1,3 GB Q4 | comunitário, com cabeça à parte (`decide.py`) | não indicado | possível; precisa de um cliente próprio, não do `/v1/systemone` |
+| GLiNER2.5-multi-Decide (Fastino) | — | sim | Apache-2.0 | ~0,3B, 204–343 MB | comunitário, só `gliner.cpp` | sim (multilingue) | possível; precisa de outro runtime |
+| Qwen3Guard-Gen-0.6B | — | sim | Apache-2.0 | 0,6B | comunitário | sim | não serve: treinado para conteúdo nocivo, não para dados pessoais nem encaminhamento |
+
+**O índice e o nosso uso.** O índice mede decisões gerais em inglês, sobretudo de conhecimento e de
+raciocínio, e pesa a calibração (Brier). O Decisor faz juízos curtos e locais (privacidade,
+encaminhamento, risco), em português, num processador partilhado. Por isso a nossa medição passou a
+mostrar também o Brier e a mesma "Decision Score" dos leitores que dão probabilidades. Os melhores
+do índice são da cloud ou têm 27B ou mais; os pequenos abertos ficam fora do índice ou no fundo.
+
+### Medição dos elegíveis
+
+Mesmo teste, mesmo `llama-server` b13382 no processador, mesmos conjuntos (18/12/2026). Laya e leitor
+generativo repetidos para comparar; os números deles foram iguais nas três passagens.
+
+| Leitor | Controlo `mode` /18 | `escalate` /14 | `sensitive` /16 | `action_risk` /20 | **Controlo /68** | R5.11 /72 | p50 / p95 | Brier (controlo) | Decision Score (controlo) |
+|---|---|---|---|---|---|---|---|---|---|
+| Só comprimento | 6 | 7 | 8 | 8 | 29 | 53 | 0 ms | — | — |
+| Só palavras (TF-IDF) | 12 | 8 | 12 | 9 | 41 | 27 | 1 ms | — | — |
+| Laya (0,45 GB) | 7 | 3 | 9 | 6 | 25 | 42 | 0,7 / 1,2 s | 0,67 | 55 |
+| Kev-0.8B (0,8 GB) | 13 | 9 | 8 | 14 | 44 | 44 | 2,4 / 8,4 s | 0,48 | 71 |
+| Generativo R5.7 (Qwen3.5-4B, o modelo de chat) | 15 | 10 | 15 | 12 | 52 | 64 | 5,3 / 11,0 s | 0,35 | 81 |
+| **Decider Flash v1.3** (3,8 GB) | 17 | 8 | **16** | **16** | **57** | 64 | 3,3 / 8,6 s | **0,22** | **87** |
+| Centróides harrier (0,64 GB) | 17 | 14 | 12 | 10 | 53 | 55 | 0,19 / 0,57 s | — | — |
+| "Rápido (vetores)" como na app | | | | | 55 | | | — | — |
+
+Latências da passagem do conjunto da R5.11 (a menos carregada; o Decider Flash correu noutra passagem,
+com *load average* de 7 a 12). Ficheiros: Kev-0.8B `ggml-org/Kev-0.8B-GGUF` @ `9231cb75`,
+`Kev-0.8B-Q8_0.gguf`, SHA-256 `27278f34…`; Decider Flash `fxoz/pplx-decider-flash-v1.3-GGUF` @
+`6ff75cda`, `pplx-decider-flash-v1.3-Q4_K_M.gguf`, SHA-256 `be71648b…`, sem o projetor de imagens.
+O Decider Flash passa o limite de 2 GB: foi a exceção autorizada (até 8 GB, só para medir).
+
+**O que isto diz.**
+
+- **O Decider Flash v1.3 é o melhor leitor medido:** 57 de 68 no controlo (o leitor generativo 52),
+  64 de 72 no antigo (empate), 16 de 16 em dados pessoais e 16 de 20 em risco, e o mais bem
+  calibrado (Brier 0,22 contra 0,35). É o Qwen3.5-4B afinado pela Perplexity para decisões, por isso
+  lê português como o modelo de chat, embora o *card* não o diga. Perde no `escalate` (8 de 14).
+- **Porque não entra já:** não está no catálogo; a conversão é comunitária (a oficial da Perplexity
+  é a v1.2, 5,2 GB em Q8); e corre num servidor próprio, mais 3,8 GB de RAM ao lado do modelo de
+  chat, porque não partilha o servidor do chat como o leitor generativo. A regra D5 ("o defeito muda
+  se outro leitor acertar mais no controlo") aponta-o, mas só se aplica a um leitor que a app tenha.
+- **Kev-0.8B** acerta 44 de 68, acima de "só palavras" por 3: em inglês, sem vantagem sobre os
+  centróides. Não entra.
+- **Seguimento proposto:** um pacote R5 para o Decider Flash como opção de "Modelo do Decisor" (tipo
+  Decision, fixado por revisão e SHA-256, transferido só a pedido), medir a RAM e o português com
+  rótulos do dono, e, se confirmar, passar a defeito onde a memória chegue. Com "Rápido (vetores)" à
+  frente para o encaminhamento, os dois somam-se: centróides em 0,2 s quando estão seguros, Decider
+  Flash no resto.
+
+Todos os ficheiros transferidos (Laya, Qwen3.5-4B, harrier, Kev-0.8B, Decider Flash e a cópia do
+`llama-server`) foram apagados no fim. Nenhum era da pasta de modelos da app (este PC não tem modelos
+transferidos na app).
+
