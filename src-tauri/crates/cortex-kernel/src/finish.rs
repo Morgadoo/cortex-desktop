@@ -1,0 +1,217 @@
+//! Whether a reply with no tool call really ends the turn (change `harness-uplift-1`).
+//!
+//! The loop took any reply without a tool call as the answer. The benchmark trajectories showed
+//! a weak model ending its work that way by accident, about one such reply in six: an empty
+//! reply, or one line that announces the next step ("Let me trace the dispatch path:") with no
+//! call behind it. The run then ended with nothing written or committed. And where it did mean
+//! to finish, it had sometimes skipped a part of the request or never run what it built.
+//!
+//! [`FinishGuard`] reads each such reply once the turn has used a tool:
+//! - an empty reply, or one that ends announcing a step, gets a note and another step, a few
+//!   times a turn, for every turn;
+//! - where nobody reads the answer until the run is over ([`FinishGuard::verifying`]), the first
+//!   reply that claims the work is done gets one check: the request again, and what to confirm
+//!   against it before the run ends.
+//!
+//! The wording is the app's (`chat/turn/engine/finish.rs`); this is the decision.
+
+use rig_core::completion::message::{Message, ToolResultContent, UserContent};
+
+/// Notes for empty or announcing replies before the guard lets a turn end anyway.
+pub const MAX_NUDGES: usize = 3;
+
+/// What to make of a reply that called no tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// The answer: the turn ends.
+    Accept,
+    /// It said nothing at all: ask it to go on.
+    Empty,
+    /// It announced a step and called nothing: ask it to make the call.
+    Announced,
+    /// It claims the work is done and nobody is there to read it: have it check first.
+    Check,
+}
+
+/// Reads a turn's replies that call no tool.
+#[derive(Debug, Default)]
+pub struct FinishGuard {
+    verify: bool,
+    nudges: usize,
+    checked: bool,
+}
+
+impl FinishGuard {
+    /// A guard that also asks for one check before the turn ends: for a run nobody watches.
+    pub fn verifying() -> Self {
+        Self {
+            verify: true,
+            ..Self::default()
+        }
+    }
+
+    /// The verdict on a reply of `text` with no tool call, in a turn that has `used_tools` so
+    /// far. A turn that used none is a conversation, and its reply is the answer, unless the
+    /// guard verifies: a run nobody watches that only talked has not done its task.
+    pub fn judge(&mut self, text: &str, used_tools: bool) -> Verdict {
+        if !used_tools && !self.verify {
+            return Verdict::Accept;
+        }
+        let unfinished = if text.trim().is_empty() {
+            Some(Verdict::Empty)
+        } else if announces(text) {
+            Some(Verdict::Announced)
+        } else {
+            None
+        };
+        if let Some(verdict) = unfinished {
+            if self.nudges < MAX_NUDGES {
+                self.nudges += 1;
+                return verdict;
+            }
+            return Verdict::Accept;
+        }
+        if self.verify && !self.checked {
+            self.checked = true;
+            return Verdict::Check;
+        }
+        Verdict::Accept
+    }
+}
+
+/// Whether a reply ends announcing something still to come: its last line ends with a colon or
+/// an ellipsis, once closing quotes, brackets and emphasis marks are set aside. An answer ends
+/// with a sentence, a list, a table or code; "Now the crucial test:" does not end anything.
+pub fn announces(text: &str) -> bool {
+    let end = text.trim_end_matches(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '*' | '_' | '`' | '"' | '\'' | ')' | ']' | '”' | '’' | '»'
+            )
+    });
+    // `:::` closes a block of the app's own Markdown (a text to copy), which ends an answer.
+    if end.ends_with(":::") {
+        return false;
+    }
+    end.ends_with(':') || end.ends_with('…') || end.ends_with("...") || end.ends_with('：')
+}
+
+/// Adds `note` to the end of a request's messages without breaking the order chat templates
+/// accept: after tool results only the assistant may speak, so there it joins the last result;
+/// after the user's own words it joins them; after the assistant it is a message of its own.
+pub fn append_note(messages: &mut Vec<Message>, note: &str) {
+    let Some(Message::User { content }) = messages.last_mut() else {
+        messages.push(Message::user(note));
+        return;
+    };
+    let result = content.iter_mut().rev().find_map(|item| match item {
+        UserContent::ToolResult(result) => Some(result),
+        _ => None,
+    });
+    let Some(result) = result else {
+        content.push(UserContent::text(note));
+        return;
+    };
+    match result.content.iter_mut().rev().find_map(|part| match part {
+        ToolResultContent::Text(text) => Some(text),
+        _ => None,
+    }) {
+        Some(text) => text.text = format!("{}\n\n{note}", text.text),
+        None => result.content.push(ToolResultContent::text(note)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reply_that_announces_a_step_is_told_apart_from_an_answer() {
+        // The three replies that ended benchmark runs with nothing done.
+        for text in [
+            "Let me trace the dispatch path in Starlette 1.2.1's Router and check FastAPI's OpenAPI generation:",
+            "Now the crucial test: what happens when the buyer/seller records are the *last, short* record in ACCOUNTS.DAT and the transaction would REWRITE it:",
+            "The earlier hang was just my shell usage. Let me run two more quick checks — error propagation and edge cases:",
+            "Vou agora correr os testes…",
+            "**Next, the parser:**",
+            "Reading the file...\n",
+        ] {
+            assert!(announces(text), "{text}");
+        }
+        for text in [
+            "Done. The server listens on port 8080.",
+            "Summary:\n- added `a.rs`\n- ran the tests",
+            "```\ncargo test\n```",
+            "| a | b |\n|---|---|\n| 1 | 2 |",
+            "Both changes are on master (see `git log`).",
+            ":::writing\nDear Ana,\n:::",
+            "",
+        ] {
+            assert!(!announces(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_note_joins_the_request_where_the_template_allows() {
+        use rig_core::completion::message::{CallId, ToolName};
+        // After the assistant's announcement: a message of its own.
+        let mut messages = vec![Message::user("go"), Message::assistant("Let me look:")];
+        append_note(&mut messages, "note");
+        assert_eq!(messages.len(), 3);
+        assert_eq!(crate::context::message_text(&messages[2]), "note");
+        // After tool results (an empty reply was dropped): inside the last result.
+        let mut messages = vec![
+            Message::user("go"),
+            Message::tool_result(CallId::from_wire("c"), ToolName::new("run").unwrap(), "ok"),
+        ];
+        append_note(&mut messages, "note");
+        assert_eq!(messages.len(), 2);
+        let Message::User { content } = &messages[1] else {
+            panic!()
+        };
+        let UserContent::ToolResult(result) = &content[0] else {
+            panic!()
+        };
+        let ToolResultContent::Text(text) = &result.content[0] else {
+            panic!()
+        };
+        assert_eq!(text.text, "ok\n\nnote");
+        // After the user's own words: with them.
+        let mut messages = vec![Message::user("go")];
+        append_note(&mut messages, "note");
+        assert_eq!(crate::context::message_text(&messages[0]), "go\nnote");
+    }
+
+    #[test]
+    fn a_conversation_is_left_alone() {
+        let mut guard = FinishGuard::default();
+        assert_eq!(guard.judge("Here is how it works:", false), Verdict::Accept);
+        assert_eq!(guard.judge("", false), Verdict::Accept);
+        // After work with tools, a finished answer is the answer.
+        assert_eq!(guard.judge("Done, the tests pass.", true), Verdict::Accept);
+    }
+
+    #[test]
+    fn empty_and_announcing_replies_get_a_few_more_steps() {
+        let mut guard = FinishGuard::default();
+        assert_eq!(guard.judge("", true), Verdict::Empty);
+        assert_eq!(guard.judge("Let me check:", true), Verdict::Announced);
+        assert_eq!(guard.judge("  \n", true), Verdict::Empty);
+        // The fourth ends the turn: a model that only announces is not helped by a fifth note.
+        assert_eq!(guard.judge("Let me check:", true), Verdict::Accept);
+    }
+
+    #[test]
+    fn an_unwatched_run_checks_once_before_it_ends() {
+        let mut guard = FinishGuard::verifying();
+        // It announced, was told, then claimed to be done: the check comes once.
+        assert_eq!(guard.judge("Now the test:", true), Verdict::Announced);
+        assert_eq!(guard.judge("All done.", true), Verdict::Check);
+        assert_eq!(guard.judge("Checked: all done.", true), Verdict::Accept);
+        // A run that only talked has not done its task either.
+        let mut guard = FinishGuard::verifying();
+        assert_eq!(guard.judge("You could run `make`.", false), Verdict::Check);
+        assert_eq!(guard.judge("You could run `make`.", false), Verdict::Accept);
+    }
+}

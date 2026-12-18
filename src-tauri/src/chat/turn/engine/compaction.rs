@@ -26,6 +26,7 @@ pub(super) async fn compact_if_needed(
         context::estimate_tokens(&context::request_messages(
             &conversation.messages,
             conversation.summary.as_ref(),
+            conversation.cleared_upto,
         ))
     };
     if !context::should_compact(measured, window) {

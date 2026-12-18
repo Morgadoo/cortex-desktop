@@ -15,6 +15,7 @@ fn the_work_rules_are_short_and_name_only_tools_on_offer() {
         "never ask the user to run",
         "do not edit plans",
         "never repeat the same call",
+        "note in a line what you learned",
     ] {
         assert!(with_run.contains(rule), "{rule}");
     }

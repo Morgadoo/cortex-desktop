@@ -41,6 +41,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         pages_off: Vec::new(),
         instructions_off: false,
         ui_language: None,
+        unwatched: None,
     }
 }
 

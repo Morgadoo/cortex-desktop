@@ -34,7 +34,7 @@ use rig_core::completion::Message;
 use serde::Serialize;
 
 use super::headless::{steps_of, Args, Ending, Step};
-use crate::chat::engine::{ChatEvent, Finish, TurnRequest};
+use crate::chat::engine::{ChatEvent, Finish, TurnRequest, Unwatched};
 use crate::chat::headless_host::HeadlessHost;
 use crate::chat::host::Host;
 use crate::chat::tools::ApprovalMode;
@@ -498,6 +498,11 @@ async fn turn(
         max_steps: Some(args.max_turns.unwrap_or(MAX_STEPS) + 1),
         only_tools: Some(CODE_TOOLS.iter().map(|t| t.to_string()).collect()),
         instructions_off: true,
+        // Nobody reads the answer until the run is over: the turn checks its work first.
+        unwatched: Some(match report.place {
+            Place::Container => Unwatched::Container,
+            Place::Worktree => Unwatched::Worktree,
+        }),
         ..TurnRequest::default()
     };
     let Some(cancel) = host.state.begin(id) else {

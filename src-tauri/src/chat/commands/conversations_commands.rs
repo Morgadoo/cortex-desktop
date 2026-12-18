@@ -389,6 +389,7 @@ pub fn chat_context_breakdown(
     Ok(crate::chat::context::breakdown(
         &c.messages,
         c.summary.as_ref(),
+        c.cleared_upto,
         c.usage.context_tokens,
         crate::chat::context::context_window(&reference),
         &c.prompt_parts,

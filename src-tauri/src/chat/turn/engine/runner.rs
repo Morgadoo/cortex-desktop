@@ -371,8 +371,11 @@ impl Runner<'_> {
                 };
                 // In a code task the sandbox is the boundary instead (change `dogfood-fixes-1`):
                 // what leaves it asks in `tools::execute`, and nothing else needs the check.
+                // Nor inside a disposable container, where every card is answered yes: the
+                // check would be a model call per command that changes nothing.
                 if mode == ApprovalMode::Auto
                     && !tools::in_task(self.scope)
+                    && self.request.unwatched != Some(Unwatched::Container)
                     && tools::risk_here(Some(self.config_dir), tool, &arguments).is_none()
                     && tools::needs_approval_in(tool, &arguments, ApprovalMode::Ask, effects)
                 {

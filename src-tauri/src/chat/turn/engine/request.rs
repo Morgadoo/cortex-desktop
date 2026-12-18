@@ -63,6 +63,18 @@ pub(super) fn effort(speed: Speed) -> Option<Effort> {
     }
 }
 
+/// A run nobody watches until it ends (`cortex-desktop -p --code`, change `harness-uplift-1`):
+/// no one answers a question or reads a message, so the turn checks its own work before it
+/// ends ([`super::finish`]). Never set from the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unwatched {
+    /// In a worktree on this computer, in the code task's sandbox.
+    Worktree,
+    /// Inside a disposable container, where every card is answered yes
+    /// (`--unattended-container`) and what the run starts may outlive it.
+    Container,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRequest {
@@ -141,4 +153,7 @@ pub struct TurnRequest {
     /// written in it. Absent for runs without a window (agents, schedules, the CLI).
     #[serde(default)]
     pub ui_language: Option<String>,
+    /// Set by a headless code run only; see [`Unwatched`].
+    #[serde(skip)]
+    pub unwatched: Option<Unwatched>,
 }

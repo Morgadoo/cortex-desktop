@@ -33,6 +33,9 @@ use crate::tools::registry::ApprovalDecision;
 
 /// Attempts per model call when the failure is transient.
 const MAX_ATTEMPTS: u32 = 3;
+/// The same in a run nobody watches (change `harness-uplift-1`): nobody is there to press
+/// Continue, so it waits out a provider's bad two minutes (2, 4, 8, 16, 32 and 60 seconds).
+const UNWATCHED_ATTEMPTS: u32 = 7;
 
 pub use crate::chat::connect::{ask_text, connect_model};
 pub(in crate::chat) use crate::chat::events::emit;
@@ -49,6 +52,7 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
             // The answer being replaced stays available as an earlier version.
             store::keep_branch(conversation, index, "answer");
             conversation.messages.truncate(index + 1);
+            conversation.cleared_upto = conversation.cleared_upto.min(index + 1);
             conversation.times.retain(|(i, _)| *i <= index);
             conversation.ratings.retain(|(i, _)| *i <= index);
             true
@@ -427,6 +431,13 @@ async fn traced_turn(
         stuck: Default::default(),
         continuation: None,
         budget,
+        finish: match request.unwatched {
+            Some(_) => cortex_kernel::finish::FinishGuard::verifying(),
+            None => Default::default(),
+        },
+        used_tools: false,
+        go_on: false,
+        note: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -664,6 +675,7 @@ fn system_prompt(
                 .as_ref()
                 .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
             query: &latest_prompt,
+            unwatched: request.unwatched,
         },
         offered,
     );
@@ -763,6 +775,7 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
 
 mod cards;
 mod compaction;
+mod finish;
 mod handlers;
 mod limits;
 pub(in crate::chat) mod mentions;
@@ -809,6 +822,8 @@ mod classification_tests;
 mod decision_tests;
 #[cfg(test)]
 mod language_tests;
+#[cfg(test)]
+mod finish_tests;
 #[cfg(test)]
 mod lean_tools_tests;
 #[cfg(test)]

@@ -46,6 +46,14 @@ pub(super) struct TurnSteps<'a> {
     /// Captured before the summary itself adds cost and time.
     pub(super) limit: Option<store::TurnLimit>,
     pub(super) budget: super::limits::TurnBudget,
+    /// Reads the replies that call no tool (change `harness-uplift-1`, [`super::finish`]).
+    pub(super) finish: cortex_kernel::finish::FinishGuard,
+    /// Whether this turn has run a tool.
+    pub(super) used_tools: bool,
+    /// The reply just made was not the answer: the turn takes another step.
+    pub(super) go_on: bool,
+    /// What the next request tells the model about its last reply; not saved.
+    pub(super) note: Option<String>,
 }
 
 impl TurnSteps<'_> {
@@ -93,6 +101,8 @@ impl TurnSteps<'_> {
     /// compacted when the window is filling, and the system prompt and the newest message get
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
+        let about_last_reply = self.note.take();
+        self.go_on = false;
         let TurnSteps {
             host,
             request,
@@ -143,8 +153,20 @@ impl TurnSteps<'_> {
             .await
                 == Compaction::Failed;
         }
+        // Older tool results are cut only when the request outgrows its share of the window,
+        // and then a batch at once, so the history the provider caches stays the same between.
+        let summary = conversation.summary.as_ref();
+        conversation.cleared_upto = cortex_kernel::clearing::clear_point(
+            &conversation.messages,
+            summary,
+            conversation.cleared_upto,
+            window,
+        );
         let mut carried =
-            context::request_messages(&conversation.messages, conversation.summary.as_ref());
+            context::request_messages(&conversation.messages, summary, conversation.cleared_upto);
+        if let Some(note) = about_last_reply {
+            cortex_kernel::finish::append_note(&mut carried, &note);
+        }
         // Mentioned artifacts are filled in here, for this request only, through the gate.
         carried = super::mentions::expand(carried, config_dir, gate);
         if gate.read_confidential() {
@@ -243,6 +265,7 @@ impl Steps for TurnSteps<'_> {
             return Ok(Reply::Answered);
         }
         let call = self.prepare_request(last).await?;
+        let max_attempts = self.max_attempts();
         let TurnSteps {
             host,
             cancel,
@@ -294,8 +317,8 @@ impl Steps for TurnSteps<'_> {
                 Ok(response) => {
                     break response;
                 }
-                Err(e) if e.is_retryable() && !streamed_anything && attempt < MAX_ATTEMPTS => {
-                    let wait = std::time::Duration::from_secs(2u64.pow(attempt));
+                Err(e) if e.is_retryable() && !streamed_anything && attempt < max_attempts => {
+                    let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
                     warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
                     tokio::select! {
                         _ = cancelled(cancel) => return Ok(Reply::Cancelled),
@@ -354,6 +377,7 @@ impl Steps for TurnSteps<'_> {
             .and_then(calls_in)
             .unwrap_or_else(|| response.tool_calls().cloned().collect());
         super::widget_gate::prepare_calls(conversation, &calls);
+        let replied = message.is_some();
         if let Some(message) = message {
             conversation.messages.push(message);
             if let Some(ms) = thought_ms {
@@ -369,6 +393,9 @@ impl Steps for TurnSteps<'_> {
                 .times
                 .push((conversation.messages.len() - 1, Utc::now()));
             let reply = self.answer(last);
+            if matches!(reply, Reply::Answered) && !self.halted() {
+                self.judge_reply(last, replied);
+            }
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
             return Ok(reply);
@@ -397,11 +424,13 @@ impl Steps for TurnSteps<'_> {
             scope,
             gate,
             stuck,
+            used_tools,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
         let config_dir = config_dir.as_path();
         let calls = std::mem::take(pending);
+        *used_tools = true;
         emit_starts(host.as_ref(), id, &calls);
 
         // Decided once: an approval given during the step ("Always allow") must not move a call
@@ -527,7 +556,7 @@ impl Steps for TurnSteps<'_> {
     }
 
     fn has_new_guidance(&self) -> bool {
-        self.host.chat_state().has_steering(self.id)
+        self.go_on || self.host.chat_state().has_steering(self.id)
     }
 
     fn halted(&self) -> bool {

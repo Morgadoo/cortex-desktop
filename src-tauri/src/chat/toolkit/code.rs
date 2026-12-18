@@ -108,12 +108,20 @@ pub(crate) fn prompt(dir: &str) -> String {
     out
 }
 
+/// Files of the repository at `dir` that are changed or new and not committed; `None` where
+/// `dir` is not in a git repository.
+pub(crate) fn uncommitted(dir: &Path) -> Option<usize> {
+    git(dir, &["status", "--porcelain=v1"]).map(|status| status.lines().count())
+}
+
 /// How to work in a coding session (change `dogfood-fixes-1`), in about 250 tokens: the harness
 /// study found a short prompt that says only what the model has (Oppi's, ~230 tokens) does
 /// better than a long one, above all with weaker models. Each line answers a failure from the
 /// dogfood: asking the user to run commands, proposing tasks instead of doing them, editing the
-/// plan unasked, repeating a failed edit, and claiming an edit that failed. `has_run`: the shell
-/// tool is on offer, so the prompt never names a tool the model does not have.
+/// plan unasked, repeating a failed edit, and claiming an edit that failed. The line on notes
+/// is from `harness-uplift-1`: a model that keeps what it learned only in its reasoning, which
+/// is not sent back to it, read the same files again once their results were cut. `has_run`:
+/// the shell tool is on offer, so the prompt never names a tool the model does not have.
 pub(crate) fn work_rules(has_run: bool) -> String {
     let mut rules = String::from(
         "\n\nHow to work here:\n\
@@ -122,6 +130,8 @@ pub(crate) fn work_rules(has_run: bool) -> String {
          doing them.\n\
          - Explore first: search file contents for the names you need, then read the lines around \
          each hit by line number.\n\
+         - Before each tool call, note in a line what you learned and what is next; older \
+         results get cut.\n\
          - Edit with exact text copied from what you read (without the line numbers). An edit \
          that succeeds shows the changed lines, so there is no need to read the file again. If \
          an edit fails, read the lines it shows and fix old_string; never repeat the same call.\n\

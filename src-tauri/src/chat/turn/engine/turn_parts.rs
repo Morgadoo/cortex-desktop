@@ -186,6 +186,7 @@ pub(super) fn apply_request(
         {
             conversation.summary = None;
         }
+        conversation.cleared_upto = conversation.cleared_upto.min(index);
         conversation.messages.push(Message::user(text));
         conversation
             .times
