@@ -25,5 +25,5 @@
 
 ## 5. Checks
 
-- [ ] 5.1 App check on a fresh profile: edit a document twice, restore the first version; Biblioteca versions; screenshots
-- [ ] 5.2 CONTRIBUTING "Before you push", `check-network.py`, `generate-types.sh --check` (LC_ALL=C), `openspec validate single-version-mechanism --strict`
+- [x] 5.1 App check on a fresh profile: edit a document twice, restore the first version; Biblioteca versions; screenshots
+- [x] 5.2 CONTRIBUTING "Before you push", `check-network.py`, `generate-types.sh --check` (LC_ALL=C), `openspec validate single-version-mechanism --strict`
