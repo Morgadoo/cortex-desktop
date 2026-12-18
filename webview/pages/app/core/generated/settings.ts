@@ -18,6 +18,7 @@ export type SettingId =
   | "accent-colour"
   | "background-and-palette"
   | "material"
+  | "home-sections"
   | "providers-and-api-keys"
   | "built-in-models"
   | "speech-to-text"
@@ -305,6 +306,16 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "solid"
         ],
         default: "glass"
+      }
+    },
+    {
+      id: "home-sections",
+      section: "appearance",
+      level: "advanced",
+      label: "Start screen",
+      keywords: "home start screen today hoje sections projects results calendar scheduled",
+      value: {
+        type: "group"
       }
     },
     {
