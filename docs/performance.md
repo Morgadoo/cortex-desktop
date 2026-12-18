@@ -161,6 +161,26 @@ With frames of 1–2 ms, WebKit's whole-millisecond clock makes the growth ratio
 between 0.5 and 1.0 from run to run, and does not rise with the answer's length. The time between
 frames (17 ms median, from 30) is now mostly software painting on `xvfb`.
 
+**With the activity loaders** (`activity-loaders`, R1.9), recorded on 2026-12-18 on branch
+`feat/activity-loaders`: the debug build of master (`a65a0461`, the old `.dots`) against the branch
+(Deriva on the shared animation clock), interleaved, three rounds each, driven by `tauri-driver` on
+a private `xvfb` display with a fresh profile. Each round replays at 20 characters a frame alone,
+then with four chats answering beside it (`parallel: 4`, each showing its working loader in the
+sidebar), then at 80 tokens a second with four beside. Medians of the p95 of the nine runs per
+row; the machine was shared with other builds (1-minute load 3–29).
+
+| Build | Pace | Re-render p95 ms | Frame gap p95 ms | Sidebar renders |
+|---|---|---|---|---|
+| master | 20 chars a frame | 7 | 18 | 1 |
+| master | 20 chars a frame, 4 beside | 8 | 18 | 1 |
+| master | 80 tok/s, 4 beside | 6 | 18 | 1 |
+| loaders | 20 chars a frame | 7 | 18 | 1 |
+| loaders | 20 chars a frame, 4 beside | 7 | 18 | 1 |
+| loaders | 80 tok/s, 4 beside | 6 | 18 | 1 |
+
+No difference beyond the noise: the loaders' clock writes a few attributes per visible loader
+each frame and does not run when none is on screen.
+
 The automated Linux journey (`run.sh perf`, empty profile under `xvfb`) has no row yet: this
 machine's development container lacks `tauri-driver`, `WebKitWebDriver`, `dbus-launch` and
 Python's `selenium`. Neither has a run on a real (GPU-composited) desktop.
