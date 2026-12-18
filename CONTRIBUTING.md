@@ -41,7 +41,7 @@ them before you push a change people will see:
 
 ```bash
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci            # or one journey: first-run, everyday, projects, code-offline
+e2e/user-journeys/run.sh ci            # or one journey: first-run, everyday, projects, code-offline, parallel
 ```
 
 They need `xvfb-run`, `dbus-run-session`, `WebKitWebDriver` (webkit2gtk-driver),
