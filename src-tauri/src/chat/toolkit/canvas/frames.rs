@@ -14,10 +14,52 @@ pub(super) const DIAGRAM_CSP: &str = "default-src 'none'; \
     style-src 'unsafe-inline'; img-src data: blob:; font-src data:; \
     connect-src 'none'; form-action 'none'; base-uri 'none'";
 
-/// The libraries the diagram and editor frames load, served at
-/// `cortexapp://localhost/_vendor/<name>` from the app's embedded `vendor/<name>`.
-/// `scripts/build-webview.mjs` writes them; the names match.
-pub(super) const LIBRARIES: [&str; 3] = ["mermaid.js", "marp.js", "editor.js"];
+/// The libraries the diagram and editor frames load, and the two a mini app may load (Chart.js
+/// and D3), served at `cortexapp://localhost/_vendor/<name>` from the app's embedded
+/// `vendor/<name>`. `scripts/build-webview.mjs` writes them; the names match.
+pub(super) const LIBRARIES: [&str; 5] = ["mermaid.js", "marp.js", "editor.js", "chart.js", "d3.js"];
+
+/// The libraries built in for mini apps: the file under [`LIB_PREFIX`], the package's name on
+/// the CDNs, and the major version bundled (`package.json` pins it).
+const APP_LIBRARIES: [(&str, &str, &str); 2] =
+    [("chart.js", "chart.js", "4"), ("d3.js", "d3", "7")];
+
+/// An app's page with each CDN address of a built-in library replaced by the bundled copy, so an
+/// app written for a CDN (older apps, or a model that forgot) still works offline. The app's
+/// policy refuses every other remote script, so this is a convenience, not the guard. An address
+/// that names another major version is left as it is: that code would not run on ours.
+pub(in crate::chat::toolkit) fn offline_libraries(html: &str) -> String {
+    let Ok(cdn) = regex::Regex::new(
+        r#"(?i)https?://(?:cdn\.jsdelivr\.net/npm/|unpkg\.com/|cdnjs\.cloudflare\.com/ajax/libs/|d3js\.org/)([^"'\s>]*)"#,
+    ) else {
+        return html.to_string();
+    };
+    cdn.replace_all(html, |found: &regex::Captures| {
+        let path = found[1].to_ascii_lowercase();
+        APP_LIBRARIES
+            .iter()
+            .find_map(|(file, package, major)| {
+                let named = version_named(&path, package)?;
+                (named.is_empty() || named == *major).then(|| format!("{LIB_PREFIX}{file}"))
+            })
+            .unwrap_or_else(|| found[0].to_string())
+    })
+    .into_owned()
+}
+
+/// The major version a CDN path names for `package` (empty when it names none), or `None` when
+/// the path is another package. Paths look like `chart.js`, `chart.js@4.4.0/dist/…`,
+/// `chart.js/4.4.0/…` (cdnjs) and `d3.v7.min.js` (d3js.org).
+fn version_named(path: &str, package: &str) -> Option<String> {
+    let after = path.strip_prefix(package)?;
+    let version = match after.chars().next() {
+        None => "",
+        Some('/' | '@') => &after[1..],
+        Some('.') if after.starts_with(".v") => &after[2..],
+        _ => return None,
+    };
+    Some(version.chars().take_while(char::is_ascii_digit).collect())
+}
 
 /// The path prefix, under the app protocol, of the bundled libraries.
 pub const LIB_PREFIX: &str = "/_vendor/";
@@ -174,4 +216,51 @@ pub(super) fn serve_page(id: &str) -> Option<tauri::http::Response<Vec<u8>>> {
         .header("Content-Security-Policy", csp)
         .body(html.as_bytes().to_vec())
         .ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cdn_addresses_of_built_in_libraries_become_the_bundled_copies() {
+        for (cdn, ours) in [
+            ("https://cdn.jsdelivr.net/npm/chart.js", "/_vendor/chart.js"),
+            (
+                "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js",
+                "/_vendor/chart.js",
+            ),
+            ("https://unpkg.com/chart.js@4", "/_vendor/chart.js"),
+            (
+                "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js",
+                "/_vendor/chart.js",
+            ),
+            ("https://cdn.jsdelivr.net/npm/d3@7", "/_vendor/d3.js"),
+            ("https://d3js.org/d3.v7.min.js", "/_vendor/d3.js"),
+            (
+                "https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js",
+                "/_vendor/d3.js",
+            ),
+        ] {
+            let page = format!("<script src=\"{cdn}\"></script>");
+            assert_eq!(
+                offline_libraries(&page),
+                format!("<script src=\"{ours}\"></script>"),
+                "{cdn}"
+            );
+        }
+        // Another major version, another package, or another host stay as written (and the app's
+        // policy refuses them).
+        for kept in [
+            "https://cdn.jsdelivr.net/npm/chart.js@2.9.4/dist/Chart.min.js",
+            "https://d3js.org/d3.v3.min.js",
+            "https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2",
+            "https://unpkg.com/d3-scale@4",
+            "https://cdn.jsdelivr.net/npm/three@0.160/build/three.min.js",
+            "https://example.org/chart.js",
+        ] {
+            let page = format!("<script src='{kept}'></script>");
+            assert_eq!(offline_libraries(&page), page);
+        }
+    }
 }

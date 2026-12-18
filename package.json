@@ -34,6 +34,8 @@
     "@tiptap/markdown": "3.35.2",
     "@tiptap/pm": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
+    "chart.js": "4.6.3",
+    "d3": "7.9.2",
     "dompurify": "^3.5.1",
     "katex": "^0.18.11",
     "marked": "^16.4.2",

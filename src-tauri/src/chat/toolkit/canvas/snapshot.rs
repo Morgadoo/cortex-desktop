@@ -2,8 +2,8 @@
 //! page served at `cortexapp://localhost/snapshot/<id>/`, with its other files under it, so a
 //! card can show what the page looks like without running it.
 //!
-//! Three guards keep it inert: this policy allows no script and no network (the CDNs an app may
-//! use when it runs are not here), every script element is cut from the page before it is
+//! Three guards keep it inert: this policy allows no script and no network (not even the
+//! libraries built in for apps), every script element is cut from the page before it is
 //! served, and the card's frame is sandboxed without `allow-scripts`. A JavaScript file is not
 //! served at all. Nothing is cached: the page is the decrypted content, so it must not land in
 //! the WebView's disk cache.
