@@ -64,6 +64,8 @@ pub(in crate::chat) async fn run_task(
     run_registered(&app, task, trigger, &runs).await;
     // Already ended when the run got that far; this covers the early returns.
     runs.end(&id);
+    // The window reads the task's end again, also after a run that never reached its turn.
+    let _ = tauri::Emitter::emit(&app, crate::chat::scheduled_runs::CHANGED, ());
 }
 
 /// [`run_task`] once the run is registered in [`ScheduledRuns`].
@@ -75,6 +77,8 @@ async fn run_registered(
 ) {
     let app = app.clone();
     let Ok(config_dir) = config_dir(&app) else {
+        // Nothing can be recorded without the app's folder; the next start closes the run.
+        warn!("scheduled task {} not run: no config folder", task.title);
         return;
     };
     let started = Utc::now();
@@ -94,6 +98,7 @@ async fn run_registered(
         return;
     };
     let Some(id) = run_chat(&config_dir, &task, &model) else {
+        not_started(&app, &config_dir, &task, &logged);
         return;
     };
     // Where the run's own messages start, for its report.
@@ -105,45 +110,15 @@ async fn run_registered(
         prompt
     };
     let Some(cancel) = app.state::<ChatState>().begin(&id) else {
+        // The chat it continues is answering something else.
+        not_started(&app, &config_dir, &task, &logged);
         return;
     };
     runs.attach(&task.id, &id);
+    // The run's chat on its task, so a start that finds it still running knows which (R6.23).
+    tasks::record(&config_dir, &task.id, &id, tasks::TaskStatus::Running);
     logged(&id, crate::chat::audit::Outcome::Started, None);
-    let request = TurnRequest {
-        conversation_id: id.clone(),
-        text,
-        model,
-        speed: if agent.as_ref().is_some_and(|a| a.think) {
-            Speed::Think
-        } else {
-            Speed::Fast
-        },
-        approval: if task.allow_changes {
-            ApprovalMode::Autonomous
-        } else {
-            ApprovalMode::Unattended
-        },
-        project_id: None,
-        agent_id: task.agent_id.clone(),
-        images: Vec::new(),
-        edit_index: None,
-        temporary: false,
-        resume: false,
-        workdir: None,
-        folders: Vec::new(),
-        connectors: None,
-        route_notes: Vec::new(),
-        route: None,
-        tools_off: Vec::new(),
-        max_steps: None,
-        only_tools: None,
-        system: None,
-        skills_off: Vec::new(),
-        facts_off: Vec::new(),
-        pages_off: Vec::new(),
-        instructions_off: false,
-        ui_language: None,
-    };
+    let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
     run_turn(app.clone(), request, cancel).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
     let answered = finished
@@ -206,6 +181,77 @@ async fn run_registered(
     );
 }
 
+/// The turn a run sends: the task's prompt in chat `id`, on `model`, unattended unless the task
+/// allows changes, thinking when its agent does.
+fn run_request(
+    task: &tasks::Task,
+    agent: Option<&agents::Agent>,
+    id: String,
+    text: String,
+    model: String,
+) -> TurnRequest {
+    TurnRequest {
+        conversation_id: id,
+        text,
+        model,
+        speed: if agent.is_some_and(|a| a.think) {
+            Speed::Think
+        } else {
+            Speed::Fast
+        },
+        approval: if task.allow_changes {
+            ApprovalMode::Autonomous
+        } else {
+            ApprovalMode::Unattended
+        },
+        project_id: None,
+        agent_id: task.agent_id.clone(),
+        images: Vec::new(),
+        edit_index: None,
+        temporary: false,
+        resume: false,
+        workdir: None,
+        folders: Vec::new(),
+        connectors: None,
+        route_notes: Vec::new(),
+        route: None,
+        tools_off: Vec::new(),
+        max_steps: None,
+        only_tools: None,
+        system: None,
+        skills_off: Vec::new(),
+        facts_off: Vec::new(),
+        pages_off: Vec::new(),
+        instructions_off: false,
+        ui_language: None,
+    }
+}
+
+/// A run that stopped before its turn (R6.23): failed as not started, with no chat, in its task
+/// and the activity log, and the person told.
+fn not_started(
+    app: &AppHandle,
+    config_dir: &std::path::Path,
+    task: &tasks::Task,
+    logged: &impl Fn(&str, crate::chat::audit::Outcome, Option<String>),
+) {
+    let text = record_not_started(config_dir, task, logged);
+    notify(app, &task.title, &text);
+}
+
+/// [`not_started`]'s records; returns what the notification says, in the interface's language.
+fn record_not_started(
+    config_dir: &std::path::Path,
+    task: &tasks::Task,
+    logged: &impl Fn(&str, crate::chat::audit::Outcome, Option<String>),
+) -> String {
+    let problem = tasks::RunProblem::NotStarted;
+    tasks::record_end(config_dir, &task.id, "", Some(problem.clone()));
+    logged("", crate::chat::audit::Outcome::Failed, None);
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    tasks::report_status(Some(&problem), &ui_text)
+}
+
 /// The chat a run works in: the one a follow-up was asked in, while it still exists, or a new
 /// one under the task's agent; marked unread. `None` when it cannot be saved.
 fn run_chat(config_dir: &std::path::Path, task: &tasks::Task, model: &str) -> Option<String> {
@@ -259,5 +305,43 @@ fn log_run<'a>(
             outcome,
             report,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat::audit::{Kind, Outcome};
+
+    /// R6.23: the audit's run, whose chat could not be saved on a full disk, ends failed as not
+    /// started, in its task and in the activity log, instead of staying "running".
+    #[test]
+    fn a_run_whose_chat_cannot_be_saved_ends_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let task: tasks::Task = serde_json::from_value(serde_json::json!({
+            "id": "t1", "title": "Sol Diário", "prompt": "Brief me",
+            "frequency": { "kind": "daily", "time": "08:00" },
+            "createdAt": "2026-12-17T08:00:00Z"
+        }))
+        .unwrap();
+        tasks::save(d, task.clone()).unwrap();
+        tasks::record(d, "t1", "", tasks::TaskStatus::Running);
+        // Where the chats go is a file: no chat can be saved, as on a full disk.
+        let chats = store::chat_dir(d).join("conversations");
+        std::fs::create_dir_all(store::chat_dir(d)).unwrap();
+        std::fs::write(&chats, "").unwrap();
+        assert_eq!(run_chat(d, &task, "anthropic/claude-haiku-5-5"), None);
+
+        let logged = log_run(d, &task, None, cortex_artifacts::RunTrigger::Schedule);
+        let said = record_not_started(d, &task, &logged);
+        assert_eq!(said, "Failed: it could not start. Try running it again.");
+        let saved = tasks::load(d).remove(0);
+        assert_eq!(saved.last_status, Some(tasks::TaskStatus::Failed));
+        let run = saved.runs.last().unwrap();
+        assert_eq!(run.problem, Some(tasks::RunProblem::NotStarted));
+        assert_eq!(run.conversation_id, "");
+        let end = crate::chat::audit::entries(d, None).pop().unwrap();
+        assert_eq!((end.kind, end.outcome), (Kind::AgentRun, Outcome::Failed));
     }
 }
