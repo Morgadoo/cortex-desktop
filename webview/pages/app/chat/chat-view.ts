@@ -523,21 +523,7 @@ export class ChatView {
     }
     const { bar, menu } = codeHeader(showAdvanced.get(), this.changeCount !== -1, Boolean(state.conversations.find((s) => s.id === this.id)?.codeTaskId));
     const more = h('button', { class: 'icon-btn', title: 'More', 'aria-haspopup': 'menu' }, icon('more', 18));
-    const item = (ic: string, label: string, run: () => void) =>
-      h(
-        'button',
-        {
-          class: 'menu-item',
-          on: {
-            click: () => {
-              close();
-              run();
-            },
-          },
-        },
-        icon(ic, 16),
-        h('span', {}, label)
-      );
+    const item = (ic: string, label: string, run: () => void) => h('button', { class: 'menu-item', on: { click: () => (close(), run()) } }, icon(ic, 16), h('span', {}, label));
     let close = () => {};
     this.runItems = this.environment
       ? environmentItems(this.id, this.environment, item, () => {

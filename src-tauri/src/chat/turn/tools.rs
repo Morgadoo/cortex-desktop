@@ -360,24 +360,8 @@ pub(in crate::chat::turn) async fn execute_with(
     frame_always: bool,
     target: &Target,
 ) -> Outcome {
-    // A written tool's effect is read now, not when the turn began: access granted mid-turn
-    // makes it change something from that call on.
-    let fresh;
-    let tool = match (tool.connector_id.as_deref(), host.config_dir()) {
-        (Some(crate::chat::script_tools::CONNECTOR), Ok(dir)) => {
-            match crate::chat::script_tools::load(&dir, &tool.tool_name) {
-                Some(written) => {
-                    fresh = ChatTool {
-                        read_only: !crate::chat::script_tools::has_effects(&dir, &written),
-                        ..tool.clone()
-                    };
-                    &fresh
-                }
-                None => tool,
-            }
-        }
-        _ => tool,
-    };
+    let fresh = with_fresh_effects(host, tool);
+    let tool: &ChatTool = &fresh;
     let Some(connector_id) = tool.connector_id.as_deref() else {
         return Outcome::err("This tool is handled by the app.");
     };
@@ -468,16 +452,7 @@ pub(in crate::chat::turn) async fn execute_with(
         context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
         true
     } else {
-        // Offline in its sandbox, a task's command can send nothing, and a command that only
-        // reads sends nothing either: the gate's question about untrusted content is answered
-        // (hidden text still asks).
-        // So is a code task's file call in Automatic (change `dogfood-fixes-1`): the Filesystem
-        // tools reach only the task's worktree, and its commands run offline in the sandbox.
-        context.confirmed = task
-            || task_commands::reads_only(tool, &input, task)
-            || (mode == ApprovalMode::Auto
-                && tool.connector_id.as_deref() == Some("filesystem")
-                && task_commands::in_task(scope));
+        context.confirmed = task_commands::sends_nothing(task, tool, &input, mode, scope);
         granted || mode_approves(tool, mode)
     };
     let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
@@ -512,6 +487,23 @@ pub(in crate::chat::turn) async fn execute_with(
         }
         Err(e) => Outcome::err(e.to_ipc_string()),
     }
+}
+
+/// `tool` with a written tool's effect read now, not when the turn began: access granted
+/// mid-turn makes it change something from that call on.
+fn with_fresh_effects<'a>(host: &dyn Host, tool: &'a ChatTool) -> std::borrow::Cow<'a, ChatTool> {
+    use crate::chat::script_tools;
+    if let (Some(script_tools::CONNECTOR), Ok(dir)) =
+        (tool.connector_id.as_deref(), host.config_dir())
+    {
+        if let Some(written) = script_tools::load(&dir, &tool.tool_name) {
+            return std::borrow::Cow::Owned(ChatTool {
+                read_only: !script_tools::has_effects(&dir, &written),
+                ..tool.clone()
+            });
+        }
+    }
+    std::borrow::Cow::Borrowed(tool)
 }
 
 /// Whether the turn in `conversation` is a scheduled run that pauses for approval (R6.19).

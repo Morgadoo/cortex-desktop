@@ -234,12 +234,7 @@ impl Steps for TurnSteps<'_> {
                 return Ok(Reply::Cancelled);
             }
 
-            thought_ms = thinking.map(|(start, end)| {
-                end.unwrap_or_else(std::time::Instant::now)
-                    .duration_since(start)
-                    .as_millis()
-                    .min(u32::MAX as u128) as u32
-            });
+            thought_ms = thought_millis(thinking);
             let finished = stream.finish().await;
             crate::chat::traces::model_call(
                 config_dir,
@@ -484,6 +479,50 @@ impl Steps for TurnSteps<'_> {
 
     fn over_budget(&self) -> bool {
         self.budget.spent(self.conversation.usage.cost)
+    }
+}
+
+/// How long the model thought, for "Thought for 4s": from its first thinking to its last, or to
+/// now when it was still thinking as the stream ended.
+fn thought_millis(
+    thinking: Option<(std::time::Instant, Option<std::time::Instant>)>,
+) -> Option<u32> {
+    thinking.map(|(start, end)| {
+        end.unwrap_or_else(std::time::Instant::now)
+            .duration_since(start)
+            .as_millis()
+            .min(u32::MAX as u128) as u32
+    })
+}
+
+/// Replaces screenshots in earlier tool results with a note: only the latest view matters, and
+/// each one costs many tokens.
+fn drop_old_screenshots(messages: &mut [Message]) {
+    use rig_core::completion::message::UserContent;
+    for message in messages.iter_mut() {
+        let Message::User { content } = message else {
+            continue;
+        };
+        for item in content.iter_mut() {
+            if let UserContent::ToolResult(result) = item {
+                let has_image = result
+                    .content
+                    .iter()
+                    .any(|c| matches!(c, ToolResultContent::Image(_)));
+                if has_image {
+                    let kept: Vec<ToolResultContent> = result
+                        .content
+                        .iter()
+                        .filter(|c| !matches!(c, ToolResultContent::Image(_)))
+                        .cloned()
+                        .chain(std::iter::once(ToolResultContent::text(
+                            "[earlier screenshot removed]",
+                        )))
+                        .collect();
+                    result.content = kept;
+                }
+            }
+        }
     }
 }
 

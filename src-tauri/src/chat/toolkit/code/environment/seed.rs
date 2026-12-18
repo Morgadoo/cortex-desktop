@@ -14,6 +14,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::chat::error::ChatError;
+
 /// The folders worth cloning: dependencies and build output that a project's checks need.
 const FOLDERS: &[&str] = &["node_modules", "target", ".venv"];
 
@@ -62,7 +64,7 @@ fn ignored(repo: &Path, path: &Path) -> bool {
 }
 
 /// Clones `from` to `to` sharing blocks, or fails without leaving a partial copy.
-fn clone_dir(from: &Path, to: &Path) -> Result<(), String> {
+fn clone_dir(from: &Path, to: &Path) -> Result<(), ChatError> {
     let mut command = if cfg!(target_os = "macos") {
         // APFS: `-c` asks for clonefile(2), and fails where it cannot.
         let mut c = Command::new("cp");
@@ -74,18 +76,22 @@ fn clone_dir(from: &Path, to: &Path) -> Result<(), String> {
         c
     } else {
         // Windows: ReFS block cloning is rare on desktops; a full copy is too slow and too big.
-        return Err("this file system cannot clone folders".into());
+        return Err(ChatError::Internal(
+            "this file system cannot clone folders".into(),
+        ));
     };
     let status = command
         .arg(from)
         .arg(to)
         .status()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ChatError::Internal(e.to_string()))?;
     if status.success() {
         Ok(())
     } else {
         let _ = std::fs::remove_dir_all(to);
-        Err("the file system cannot clone it".into())
+        Err(ChatError::Internal(
+            "the file system cannot clone it".into(),
+        ))
     }
 }
 

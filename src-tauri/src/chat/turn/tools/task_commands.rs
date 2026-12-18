@@ -79,6 +79,24 @@ pub(super) fn reads_only(tool: &ChatTool, input: &Value, sandboxed: bool) -> boo
     }
 }
 
+/// Whether a call that runs without a card can send nothing, which answers the untrusted-content
+/// gate's question (hidden text still asks): a task's command, offline in its sandbox, and a
+/// command that only reads. So is a code task's file call in Automatic (change
+/// `dogfood-fixes-1`): the Filesystem tools reach only the task's worktree, and its commands run
+/// offline in the sandbox.
+pub(super) fn sends_nothing(
+    task: bool,
+    tool: &ChatTool,
+    input: &Value,
+    mode: cortex_kernel::approval::ApprovalMode,
+    scope: &SessionScope,
+) -> bool {
+    task || reads_only(tool, input, task)
+        || (mode == cortex_kernel::approval::ApprovalMode::Auto
+            && tool.connector_id.as_deref() == Some("filesystem")
+            && in_task(scope))
+}
+
 /// Whether the call is a code task's sandboxed command, and whether a grant of this chat
 /// answers its card: "Always allow" for the tool, the task's one yes for a sandboxed command, or
 /// a command that only reads ([`reads_only`]).

@@ -743,37 +743,6 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
-/// Replaces screenshots in earlier tool results with a note: only the latest view matters, and
-/// each one costs many tokens.
-fn drop_old_screenshots(messages: &mut [Message]) {
-    use rig_core::completion::message::UserContent;
-    for message in messages.iter_mut() {
-        let Message::User { content } = message else {
-            continue;
-        };
-        for item in content.iter_mut() {
-            if let UserContent::ToolResult(result) = item {
-                let has_image = result
-                    .content
-                    .iter()
-                    .any(|c| matches!(c, ToolResultContent::Image(_)));
-                if has_image {
-                    let kept: Vec<ToolResultContent> = result
-                        .content
-                        .iter()
-                        .filter(|c| !matches!(c, ToolResultContent::Image(_)))
-                        .cloned()
-                        .chain(std::iter::once(ToolResultContent::text(
-                            "[earlier screenshot removed]",
-                        )))
-                        .collect();
-                    result.content = kept;
-                }
-            }
-        }
-    }
-}
-
 mod cards;
 mod compaction;
 mod handlers;
