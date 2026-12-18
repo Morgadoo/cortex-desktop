@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { KeyCheck, ProviderView } from './generated/ipc';
-import { cloudNotice, connectService, INITIAL_WHERE, WHERE, finishWelcome, homeSuggestions, nextStep, PLACE_SUGGESTION, PLACES, previousStep, shouldShowWelcome, STEPS, welcomeDone, welcomeResume, workPlace, type Step } from './welcome';
+import {
+  cloudNotice,
+  connectService,
+  INITIAL_WHERE,
+  WHERE,
+  finishWelcome,
+  homeSuggestions,
+  nextStep,
+  PLACE_SUGGESTION,
+  PLACES,
+  previousStep,
+  serviceSave,
+  shouldShowWelcome,
+  STEPS,
+  welcomeDone,
+  welcomeResume,
+  workPlace,
+  type Step,
+} from './welcome';
 
 const store = new Map<string, string>();
 (globalThis as { localStorage?: unknown }).localStorage = {
@@ -113,4 +131,11 @@ test('the service step picks nothing, puts this computer first, and says where d
   assert.deepEqual([...WHERE], ['local', 'cloud']);
   assert.equal(cloudNotice('Anthropic'), 'What you write, and the files you share, are sent to Anthropic.');
   assert.match(cloudNotice(null), /sent to the service you choose/);
+});
+
+test('saving a checked key keeps the address it was checked at, and the models already set', () => {
+  const kept = { enabled: false, hasKey: false, baseUrl: 'http://127.0.0.1:8080/v1', customModels: ['my-model'] };
+  assert.deepEqual(serviceSave('openai', 'sk-1', kept), { vendor: 'openai', enabled: true, apiKey: 'sk-1', baseUrl: 'http://127.0.0.1:8080/v1', customModels: ['my-model'] });
+  // A provider with nothing set yet: its default address.
+  assert.deepEqual(serviceSave('openai', 'sk-1', undefined), { vendor: 'openai', enabled: true, apiKey: 'sk-1', baseUrl: null, customModels: [] });
 });

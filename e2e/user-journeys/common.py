@@ -3,7 +3,10 @@ welcome, waiting on the page's state, and screenshots of what the user sees.
 
 Each journey starts from an empty profile, so the first-run welcome is the first thing on the
 screen when no provider is set up. A journey closes it the way a user who wants to look around
-first does: with "Skip setup"."""
+first does: with "Skip setup" (first_run.py goes through it instead).
+
+Newer journeys report through `Journey` (one `pass` or `FAIL` line and a screenshot per step) and
+ask the test model (mock_model.py) what it was sent."""
 import os
 import pathlib
 import shutil
@@ -47,16 +50,18 @@ def skip_welcome(d, timeout=5):
     return True
 
 
-def connect(size=(1280, 840)):
-    """Starts the app through tauri-driver, waits for its sidebar and closes the welcome."""
+def connect(size=(1280, 840), skip=True):
+    """Starts the app through tauri-driver, waits for its sidebar and, unless `skip` is False,
+    closes the welcome."""
     opts = ArgOptions()
     opts.set_capability("browserName", "wry")
     opts.set_capability("tauri:options", {"application": APP})
     d = webdriver.Remote(command_executor=f"http://127.0.0.1:{PORT}", options=opts)
     d.set_window_size(*size)
     assert wait_for(lambda: d.execute_script("return !!document.querySelector('.sidebar')"), 60), "the app did not start"
-    time.sleep(2)
-    skip_welcome(d)
+    if skip:
+        time.sleep(2)
+        skip_welcome(d)
     return d
 
 
@@ -68,3 +73,105 @@ def screenshot(d, path):
         if done.returncode == 0:
             return
     d.get_screenshot_as_file(str(path))
+
+
+class Journey:
+    """The steps of one journey: each prints `pass` or `FAIL` with a detail, and leaves a
+    screenshot in OUT named after the journey. A failed step does not stop the ones after it,
+    which then fail on their own if they needed it."""
+
+    def __init__(self, name, out, driver=None):
+        self.name = name
+        self.out = pathlib.Path(out)
+        self.d = driver
+        self.results = []
+
+    def step(self, title):
+        def wrap(fn):
+            try:
+                detail = fn() or ""
+                self.results.append((title, "pass", detail))
+            except Exception as e:  # noqa: BLE001 — a journey reports, it does not raise
+                self.results.append((title, "FAIL", f"{type(e).__name__}: {str(e)[:300]}"))
+            print(f"{self.results[-1][1]:5} {self.name}: {title}: {self.results[-1][2]}", flush=True)
+            if self.d is not None:
+                try:
+                    screenshot(self.d, self.out / f"{self.name}-{len(self.results):02d}.png")
+                except Exception:  # noqa: BLE001
+                    pass
+            return fn
+        return wrap
+
+    def failed(self):
+        return any(r[1] == "FAIL" for r in self.results)
+
+
+def until(cond, what, timeout=60):
+    """`wait_for`, failing the step with `what` when the page never gets there."""
+    value = wait_for(cond, timeout)
+    assert value, f"timed out after {timeout}s waiting for {what}"
+    return value
+
+
+def click_text(d, text, scope="body", tag="button"):
+    """Clicks the last visible `tag` whose text is `text` inside the last `scope`."""
+    ok = d.execute_script(
+        """const scopes = [...document.querySelectorAll(arguments[1])]; const scope = scopes[scopes.length - 1];
+           const all = scope ? [...scope.querySelectorAll(arguments[2])] : [];
+           const b = all.filter((b) => b.offsetParent !== null && b.textContent.trim() === arguments[0]).pop();
+           if (!b || b.disabled) return false; b.scrollIntoView({ block: 'center' }); b.click(); return true;""",
+        text, scope, tag)
+    assert ok, f"no {tag} {text!r} in {scope}"
+
+
+def text_of(d, css):
+    """The visible text of the last element matching `css`, or ''."""
+    return d.execute_script(
+        "const all = [...document.querySelectorAll(arguments[0])]; const e = all[all.length - 1]; return e ? e.innerText : '';", css) or ""
+
+
+def invoke(d, command, args=None):
+    """A backend command, to check what the page shows against the record."""
+    d.set_script_timeout(30)
+    out = d.execute_async_script(
+        "const done = arguments[arguments.length - 1];"
+        "window.__TAURI__.core.invoke(arguments[0], arguments[1]).then(done, (e) => done({ error: String(e) }));",
+        command, args or {})
+    assert not (isinstance(out, dict) and "error" in out), out
+    return out
+
+
+def mock_requests():
+    """What the test model (mock_model.py) was asked so far."""
+    import json
+    import urllib.request
+    with urllib.request.urlopen(os.environ["CORTEX_MOCK_URL"] + "/__mock/requests", timeout=5) as r:
+        return json.load(r)
+
+
+def model_calls():
+    """The completions the test model answered: chat and Responses requests."""
+    return [r for r in mock_requests() if r["method"] == "POST" and (r["path"].endswith("/chat/completions") or r["path"].endswith("/responses"))]
+
+
+def reply(d, contains, timeout=60):
+    """The last answer's text once it contains `contains` and has finished; a failed reply's card
+    fails at once with what it says, rather than after the timeout."""
+    def ready():
+        # Privado's card is not a failure: it waits for the person.
+        failed = text_of(d, ".error-card:not(.private-card)")
+        assert not failed or contains in text_of(d, ".turn-assistant .markdown"), f"the reply failed: {failed[:200]}"
+        text = text_of(d, ".turn-assistant .markdown")
+        return contains in text and not d.execute_script("return !!document.querySelector('.send-btn.stop')") and text
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            value = ready()
+        except AssertionError:
+            raise
+        except Exception:  # noqa: BLE001 — between two renders
+            value = None
+        if value:
+            return value
+        time.sleep(0.5)
+    raise AssertionError(f"timed out after {timeout}s waiting for a reply with {contains!r}")

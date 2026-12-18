@@ -14,7 +14,7 @@ import { setStoredLanguage, storedLanguage } from '../core/i18n';
 import { reloadModels } from '../core/models';
 import { programmer } from '../core/prefs';
 import { changed, navigate, state } from '../core/state';
-import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, connectService, finishWelcome, nextStep, previousStep, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
+import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, connectService, finishWelcome, nextStep, previousStep, serviceSave, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
 import { composer } from '../chat/composer/current';
 import { localModelsCard } from '../settings/models';
 import { showAdvanced } from '../core/prefs';
@@ -192,7 +192,7 @@ export function openWelcome(from: Step = 'place') {
       const result = await connectService(
         {
           check: (v, k) => api.checkProviderKey(v, k),
-          save: async (v, k) => void (await api.saveProvider({ vendor: v, enabled: true, apiKey: k })),
+          save: async (v, k) => void (await api.saveProvider(serviceSave(v, k, providers.find((p) => p.vendor === v)?.settings))),
         },
         vendor,
         key.value

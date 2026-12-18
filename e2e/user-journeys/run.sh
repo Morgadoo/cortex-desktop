@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
-# Drives the real app like a user, under a virtual display, against a real model:
+# Drives the real app like a user, under a virtual display.
 #
+# Against the test model (mock_model.py: a local stand-in for a cloud service, no network, no
+# cost). These are the journeys CI runs, `run.sh ci`:
+#   first-run   the welcome a new person sees, in words without jargon; choosing "on this computer"
+#               or a service; connecting the service; the first chat, sent and answered
+#   everyday    with a service set up: Privado on keeps a message from going out and keeps its
+#               draft; a project's task shows in Hoje; a routine whose run fails says it failed;
+#               a document written in a chat opens from the Biblioteca
+#
+# With no model at all (also in `ci`, except perf):
+#   projects    the project page (R4.1): creating a project opens it, its tabs by click and
+#               keyboard, Back and Forward over tabs, instructions saved, a project fact, the
+#               Chats tab against a seeded profile, and the Library's project scope (R4.8)
+#   code-offline  the Code pillar without a model: the journey writes the tasks' changes itself
+#   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
+#               answer replayed three times, the median written to $OUT/perf.json
+#
+# Against a real model, run by hand (CORTEX_TEST_PROVIDERS and the provider's key):
 #   checklist   the manual checklist of docs/codebase-improvements-plan.md section 8, in the light
 #               and dark themes (chat, stop, regenerate, edit, composer menus, modes, queue,
 #               sources, settings, pages, search, language)
@@ -8,57 +25,125 @@
 #               coming back after the app is killed mid-answer
 #   adapt       what the user says about themselves in one chat is remembered, shown to them, and
 #               used in the next chat without being said again
-#   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
-#               answer replayed three times, the median written to $OUT/perf.json; no model
 #   code        the Code pillar: three tasks in parallel in one repository, each in its worktree,
 #               their statuses in the sidebar and on the board, approvals, a restore point, review,
 #               PR, merge and cleanup (through a fake `gh`), and archiving
-#   code-offline  the same without a model: the journey writes the tasks' changes itself
-#   projects    the project page (R4.1), no model: creating a project opens it, its tabs by click
-#               and keyboard, Back and Forward over tabs, instructions saved, a project fact, the
-#               Chats tab against a seeded profile, and the Library's project scope (R4.8)
 #
-#   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh [checklist|multitask|adapt|perf|code|code-offline|projects|all]
-#   e2e/user-journeys/run.sh perf
-#   e2e/user-journeys/run.sh code-offline
-#   e2e/user-journeys/run.sh projects
+#   e2e/user-journeys/run.sh ci                       # what CI runs; no key, no network
+#   e2e/user-journeys/run.sh first-run                # or any one journey
+#   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh checklist
 #
 # CORTEX_TEST_PROVIDERS is a chat/providers.json naming the model to use (its defaultModel); the
-# key goes in the provider's usual environment variable. `perf`, `code-offline` and `projects` need neither.
-# Each run starts from an empty profile in a temporary folder; screenshots and results go to $OUT
-# (default: e2e/user-journeys/out). CORTEX_DRIVER_PORT (default 4444) is tauri-driver's port; the
-# native driver takes the next one.
+# key goes in the provider's usual environment variable. Each journey starts from an empty profile
+# in a temporary folder, removed at the end; screenshots, results, the app's log and the test
+# model's log go to $OUT (default: e2e/user-journeys/out). CORTEX_DRIVER_PORT (default 4444) is
+# tauri-driver's port; the native driver takes the next one. CORTEX_E2E_DISPLAY (default 99) is
+# the first display number tried for the virtual display.
 #
-# Needs: xvfb-run, dbus-launch, WebKitWebDriver (webkit2gtk-driver), tauri-driver
-# (cargo install tauri-driver), python3 with selenium, and a debug build
-# (npm run build:webview && (cd src-tauri && cargo build)).
+# Keys and the artifact store's at-rest key go to a Secret Service on the run's own session bus,
+# never the user's keychain: the command in CORTEX_E2E_SECRETS when set (an in-memory one, for
+# example), else gnome-keyring-daemon in a throwaway folder. Without either, no artifact is saved.
+#
+# Needs: xvfb-run, dbus-run-session, WebKitWebDriver (webkit2gtk-driver), tauri-driver
+# (cargo install tauri-driver), python3 with selenium, gnome-keyring (or CORTEX_E2E_SECRETS), and a
+# debug build (npm run build:webview && (cd src-tauri && cargo build)).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 which="${1:-all}"
-if [ "$which" != perf ] && [ "$which" != code-offline ] && [ "$which" != projects ]; then
-    : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}"
-fi
+case "$which" in
+    checklist|multitask|adapt|code|all)
+        : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
+    first-run|everyday|projects|code-offline|perf|ci) ;;
+    *) echo "unknown journey: $which" >&2; exit 2 ;;
+esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
 OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
 
+# A virtual display, then a session bus of the run's own: nothing reaches the user's desktop or
+# keychain, and the bus ends with the run.
 if [ -z "${INSIDE_XVFB:-}" ]; then
-    INSIDE_XVFB=1 exec xvfb-run -a -s "-screen 0 1440x900x24" "$0" "$@"
+    INSIDE_XVFB=1 exec xvfb-run -a -n "${CORTEX_E2E_DISPLAY:-99}" -s "-screen 0 1440x900x24" "$0" "$@"
 fi
-eval "$(dbus-launch --sh-syntax)"
+if [ -z "${INSIDE_DBUS:-}" ]; then
+    INSIDE_DBUS=1 exec dbus-run-session -- "$0" "$@"
+fi
 # This run's results only: a FAIL left from an earlier run must not fail this one.
 : > "$OUT/summary.txt"
 
+# What this run starts or makes, stopped and removed on the way out.
+driver="" secrets="" mock="" homes=()
+cleanup() {
+    stop_driver
+    if [ -n "$mock" ]; then kill "$mock" 2>/dev/null || true; fi
+    if [ -n "$secrets" ]; then kill "$secrets" 2>/dev/null || true; fi
+    for dir in "${homes[@]}"; do rm -rf "$dir"; done
+}
+trap cleanup EXIT
+
+start_secrets() {
+    if [ -n "${CORTEX_E2E_SECRETS:-}" ]; then
+        "$CORTEX_E2E_SECRETS" > "$OUT/secrets.log" 2>&1 &
+        secrets=$!
+    elif command -v gnome-keyring-daemon > /dev/null; then
+        # Its login keyring is made, unlocked, in a throwaway folder; the password only opens it.
+        local keys
+        keys=$(mktemp -d)
+        homes+=("$keys")
+        printf 'cortex-e2e' | HOME="$keys" XDG_DATA_HOME="$keys" \
+            gnome-keyring-daemon --foreground --components=secrets --unlock > "$OUT/secrets.log" 2>&1 &
+        secrets=$!
+    else
+        echo "No Secret Service (set CORTEX_E2E_SECRETS or install gnome-keyring): no artifact is saved." >&2
+        return
+    fi
+    for _ in $(seq 1 50); do
+        if dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner string:org.freedesktop.secrets 2>/dev/null | grep -q 'boolean true'; then
+            return
+        fi
+        sleep 0.2
+    done
+    echo "The Secret Service did not start; see $OUT/secrets.log" >&2
+    exit 1
+}
+start_secrets
+
+# The test model, for the journeys that talk to one without a key.
+start_mock() {
+    [ -n "$mock" ] && return
+    rm -f "$OUT/mock-port"
+    python3 "$here/mock_model.py" "$OUT/mock-port" > "$OUT/mock-model.log" 2>&1 &
+    mock=$!
+    for _ in $(seq 1 50); do
+        [ -s "$OUT/mock-port" ] && break
+        sleep 0.1
+    done
+    export CORTEX_MOCK_URL="http://127.0.0.1:$(cat "$OUT/mock-port")"
+}
+
+# An empty profile. `profile mock-new` points the OpenAI service at the test model without
+# setting it up, as for a person who has not connected one yet; `profile mock` sets it up.
 profile() {
     export HOME
     HOME=$(mktemp -d)
-    export XDG_CONFIG_HOME="$HOME/.config"
+    homes+=("$HOME")
+    export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
     local dir="$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop"
     mkdir -p "$dir/chat"
     echo '{"updateChecks":false}' > "$dir/diagnostics.json"
-    if [ -n "${CORTEX_TEST_PROVIDERS:-}" ]; then cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json"; fi
+    case "${1:-}" in
+        mock-new)
+            printf '{"providers":{"openai":{"baseUrl":"%s/v1"}}}\n' "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
+        mock)
+            printf '{"providers":{"openai":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
+                "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
+        *)
+            if [ -n "${CORTEX_TEST_PROVIDERS:-}" ]; then cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json"; fi ;;
+    esac
 }
 
 # The app draws on the virtual display: X11 even when the session around it is Wayland (else the
@@ -67,65 +152,105 @@ profile() {
 export GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 LANG=en_US.UTF-8 LANGUAGE=en
 unset WAYLAND_DISPLAY
 export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
-driver=""
 start_driver() {
     tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
-        --native-driver "$(command -v WebKitWebDriver)" > "$OUT/driver.log" 2>&1 &
+        --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
     driver=$!
-    sleep 2
+    # Ready once it accepts connections.
+    for _ in $(seq 1 50); do
+        python3 -c "import socket,sys; socket.create_connection(('127.0.0.1', int(sys.argv[1])), 1)" "$CORTEX_DRIVER_PORT" 2>/dev/null && return
+        sleep 0.2
+    done
 }
+# Ends tauri-driver and the app it started; with a journey's name, keeps the app's log under it.
 stop_driver() {
-    [ -n "$driver" ] && kill "$driver" 2>/dev/null || true
+    if [ -n "$driver" ]; then
+        kill "$driver" 2>/dev/null || true
+        wait "$driver" 2>/dev/null || true
+        driver=""
+    fi
     pkill -f "$CORTEX_APP" 2>/dev/null || true
-    sleep 2
+    local logs="${XDG_DATA_HOME:-/nonexistent}/io.github.morgadoo.cortex-desktop/logs"
+    if [ -n "${1:-}" ] && [ -d "$logs" ]; then
+        mkdir -p "$OUT/logs/$1"
+        cp -r "$logs/." "$OUT/logs/$1/"
+    fi
+    sleep 1
 }
-trap stop_driver EXIT
+
+# Whether journey `$1` is in this run.
+wants() {
+    [ "$which" = "$1" ] && return 0
+    case "$which:$1" in
+        all:code-offline) return 1 ;;
+        all:*|ci:first-run|ci:everyday|ci:projects|ci:code-offline) return 0 ;;
+    esac
+    return 1
+}
 
 status=0
-if [ "$which" = checklist ] || [ "$which" = all ]; then
+if wants first-run; then
+    start_mock
+    profile mock-new
+    start_driver
+    python3 "$here/first_run.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver first-run
+fi
+if wants everyday; then
+    start_mock
+    profile mock
+    # The service is set up with a key from the environment, as the README's gateway setup is.
+    export OPENAI_API_KEY=sk-test-model
+    start_driver
+    python3 "$here/everyday.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver everyday
+    unset OPENAI_API_KEY
+fi
+if wants checklist; then
     for theme in light dark; do
         profile
         start_driver
         python3 "$here/checklist.py" "$OUT" "$theme" | tee -a "$OUT/summary.txt" || status=1
-        stop_driver
+        stop_driver "checklist-$theme"
     done
 fi
-if [ "$which" = multitask ] || [ "$which" = all ]; then
+if wants multitask; then
     profile
     start_driver
     python3 "$here/multitask.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     sleep 3
     python3 "$here/multitask.py" "$OUT" after-restart | tee -a "$OUT/summary.txt" || status=1
-    stop_driver
+    stop_driver multitask
 fi
-if [ "$which" = adapt ] || [ "$which" = all ]; then
+if wants adapt; then
     profile
     start_driver
     python3 "$here/adapt.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
-    stop_driver
+    stop_driver adapt
 fi
-if [ "$which" = perf ] || [ "$which" = all ]; then
+if wants perf; then
     profile
     start_driver
     python3 "$here/perf.py" "$OUT" light | tee -a "$OUT/summary.txt" || status=1
-    stop_driver
+    stop_driver perf
 fi
 for variant in code code-offline; do
-    if [ "$which" = "$variant" ] || { [ "$which" = all ] && [ "$variant" = code ]; }; then
+    if wants "$variant"; then
         profile
         # A repository with a bare remote, a fake `gh` and the repository approved for Code.
         python3 "$here/code_fixture.py" > /dev/null
         export PATH="$HOME/bin:$PATH"
         start_driver
         python3 "$here/code.py" "$OUT" "$([ "$variant" = code ] && echo model || echo offline)" | tee -a "$OUT/summary.txt" || status=1
-        stop_driver
+        stop_driver "$variant"
     fi
 done
-if [ "$which" = projects ] || [ "$which" = all ]; then
+if wants projects; then
     profile
     start_driver
     python3 "$here/projects.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
-    stop_driver
+    stop_driver projects
 fi
+# A journey that stopped before printing a step has no FAIL line; its exit status still counts.
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi
 exit $status

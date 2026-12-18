@@ -1,0 +1,251 @@
+"""A stand-in for a cloud model service, for the journeys that run in CI: an OpenAI-compatible
+server on 127.0.0.1 that answers every request the same way, with no network and no cost.
+
+    python3 mock_model.py PORT_FILE
+
+It listens on a free port and writes that port to PORT_FILE once it accepts connections. The app
+reaches it as the "OpenAI" service with a base URL pointing here (run.sh writes it into the test
+profile), so the welcome's key check, the chat, the title and every other model call land here.
+
+What it answers, decided by markers in the conversation so a journey can ask for a case:
+- by default, a short streamed reply, REPLY below;
+- `[mock:document]` in the last user message: a `canvas` tool call that writes a document, then,
+  once the tool's result comes back, a one-line reply;
+- `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
+  retries, so a routine's run fails at once.
+
+It serves the chat-completions route and the Responses route, since which one the client picks
+depends on the model's catalog row, and an embeddings route of zero vectors. `GET /__mock/requests` lists what it was asked (path, model,
+and the last user message's first 200 characters), so a journey can check that nothing was sent
+while Privado was on. Everything is in memory; it stops with its process."""
+import json
+import os
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+REPLY = "Hello from the test model. This reply never left the test machine."
+DOCUMENT_TITLE = "Packing list"
+DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
+DOCUMENT_REPLY = "I wrote the packing list as a document."
+MODELS = ["test-model"]
+# Between streamed pieces, so a reply is seen arriving rather than all at once.
+PIECE_DELAY = 0.02
+
+requests_seen = []
+lock = threading.Lock()
+
+
+def text_of(content):
+    """A message's text, whether a string or a list of parts."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(text_of(p.get("text") or p.get("content") or "") if isinstance(p, dict) else str(p) for p in content)
+    return ""
+
+
+def last_user(body):
+    """The last user message, in the chat-completions or the Responses shape."""
+    items = body.get("messages") or body.get("input") or []
+    if isinstance(items, str):
+        return items
+    for m in reversed(items):
+        if isinstance(m, dict) and m.get("role") == "user":
+            return text_of(m.get("content"))
+    return ""
+
+
+def tool_answered(body):
+    """Whether the request carries a tool's result after the last user message."""
+    items = body.get("messages") or body.get("input") or []
+    if not isinstance(items, list):
+        return False
+    for m in reversed(items):
+        if not isinstance(m, dict):
+            continue
+        if m.get("role") == "tool" or m.get("type") == "function_call_output":
+            return True
+        if m.get("role") == "user":
+            return False
+    return False
+
+
+def offers(body, name):
+    for t in body.get("tools") or []:
+        if t.get("name") == name or (t.get("function") or {}).get("name") == name:
+            return True
+    return False
+
+
+def decide(body, raw):
+    """What to answer: ("fail", None), ("tool", (name, args)) or ("text", reply)."""
+    if "[mock:fail]" in raw:
+        return "fail", None
+    if "[mock:document]" in last_user(body):
+        if tool_answered(body):
+            return "text", DOCUMENT_REPLY
+        # A call to a tool that waits to be loaded still runs (chat/turn/deferred.rs), so the
+        # canvas is called whether or not it went out with this request.
+        args = {"kind": "document", "title": DOCUMENT_TITLE, "content": DOCUMENT}
+        return "tool", ("canvas", args)
+    return "text", REPLY
+
+
+def pieces(text):
+    words = text.split(" ")
+    return [w + (" " if i < len(words) - 1 else "") for i, w in enumerate(words)]
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # noqa: N802 — the server's own name
+        sys.stderr.write("mock-model: " + (fmt % args) + "\n")
+
+    def send_json(self, status, value):
+        data = json.dumps(value).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):  # noqa: N802
+        path = self.path.split("?")[0].rstrip("/")
+        if path == "/__mock/requests":
+            with lock:
+                return self.send_json(200, list(requests_seen))
+        self.record("GET", path, {}, "")
+        if path.endswith("/models"):
+            return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0, "owned_by": "mock"} for m in MODELS]})
+        return self.send_json(404, {"error": {"message": f"no route {path}", "type": "invalid_request_error"}})
+
+    def do_POST(self):  # noqa: N802
+        path = self.path.split("?")[0].rstrip("/")
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length).decode("utf-8", "replace")
+        try:
+            body = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            body = {}
+        self.record("POST", path, body, raw)
+        if path.endswith("/chat/completions"):
+            return self.chat_completions(body, raw)
+        if path.endswith("/responses"):
+            return self.responses_api(body, raw)
+        if path.endswith("/embeddings"):
+            inputs = body.get("input") or []
+            inputs = [inputs] if isinstance(inputs, str) else inputs
+            return self.send_json(200, {"object": "list", "model": body.get("model", ""), "data": [{"object": "embedding", "index": i, "embedding": [0.0] * 8} for i in range(len(inputs))], "usage": {"prompt_tokens": 1, "total_tokens": 1}})
+        return self.send_json(404, {"error": {"message": f"no route {path}", "type": "invalid_request_error"}})
+
+    def record(self, method, path, body, raw):
+        with lock:
+            requests_seen.append({"method": method, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")), "user": last_user(body)[:200], "at": time.time()})
+
+    def fail(self):
+        self.send_json(400, {"error": {"message": "The test model refused this request on purpose.", "type": "invalid_request_error", "code": "mock_failure"}})
+
+    # --- chat completions -------------------------------------------------------------------
+
+    def chat_completions(self, body, raw):
+        kind, value = decide(body, raw)
+        if kind == "fail":
+            return self.fail()
+        model = body.get("model") or MODELS[0]
+        usage = {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
+        if not body.get("stream"):
+            if kind == "tool":
+                message = {"role": "assistant", "content": None, "tool_calls": [{"id": "call_mock_1", "type": "function", "function": {"name": value[0], "arguments": json.dumps(value[1])}}]}
+                finish = "tool_calls"
+            else:
+                message = {"role": "assistant", "content": value}
+                finish = "stop"
+            return self.send_json(200, {"id": "chatcmpl-mock", "object": "chat.completion", "created": int(time.time()), "model": model, "choices": [{"index": 0, "message": message, "finish_reason": finish}], "usage": usage})
+        self.start_stream()
+        chunk = lambda delta, finish=None: {"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+        self.event(chunk({"role": "assistant", "content": ""}))
+        if kind == "tool":
+            name, args = value
+            self.event(chunk({"tool_calls": [{"index": 0, "id": "call_mock_1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}))
+            self.event(chunk({}, "tool_calls"))
+        else:
+            for piece in pieces(value):
+                self.event(chunk({"content": piece}))
+                time.sleep(PIECE_DELAY)
+            self.event(chunk({}, "stop"))
+        self.event({"id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()), "model": model, "choices": [], "usage": usage})
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
+        self.close_connection = True
+
+    # --- Responses ----------------------------------------------------------------------------
+
+    def responses_api(self, body, raw):
+        kind, value = decide(body, raw)
+        if kind == "fail":
+            return self.fail()
+        model = body.get("model") or MODELS[0]
+        if kind == "tool":
+            name, args = value
+            item = {"type": "function_call", "id": "fc_mock_1", "call_id": "call_mock_1", "name": name, "arguments": json.dumps(args), "status": "completed"}
+        else:
+            item = {"type": "message", "id": "msg_mock_1", "status": "completed", "role": "assistant", "content": [{"type": "output_text", "text": value, "annotations": []}]}
+        usage = {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 10, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 20}
+        response = lambda status, output: {"id": "resp_mock", "object": "response", "created_at": int(time.time()), "status": status, "model": model, "output": output, "usage": usage if status == "completed" else None, "error": None, "incomplete_details": None, "instructions": None, "tools": [], "parallel_tool_calls": True, "tool_choice": "auto", "metadata": {}}
+        if not body.get("stream"):
+            return self.send_json(200, response("completed", [item]))
+        self.start_stream()
+        seq = iter(range(1_000_000))
+        send = lambda kind_, extra: self.event({"type": kind_, "sequence_number": next(seq), **extra}, kind_)
+        send("response.created", {"response": response("in_progress", [])})
+        if kind == "tool":
+            send("response.output_item.added", {"output_index": 0, "item": {**item, "arguments": "", "status": "in_progress"}})
+            send("response.function_call_arguments.delta", {"item_id": item["id"], "output_index": 0, "delta": item["arguments"]})
+            send("response.function_call_arguments.done", {"item_id": item["id"], "output_index": 0, "arguments": item["arguments"]})
+            send("response.output_item.done", {"output_index": 0, "item": item})
+        else:
+            send("response.output_item.added", {"output_index": 0, "item": {**item, "status": "in_progress", "content": []}})
+            send("response.content_part.added", {"item_id": item["id"], "output_index": 0, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": []}})
+            for piece in pieces(value):
+                send("response.output_text.delta", {"item_id": item["id"], "output_index": 0, "content_index": 0, "delta": piece})
+                time.sleep(PIECE_DELAY)
+            send("response.output_text.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "text": value})
+            send("response.content_part.done", {"item_id": item["id"], "output_index": 0, "content_index": 0, "part": item["content"][0]})
+            send("response.output_item.done", {"output_index": 0, "item": item})
+        send("response.completed", {"response": response("completed", [item])})
+        self.wfile.flush()
+        self.close_connection = True
+
+    # --- server-sent events -----------------------------------------------------------------
+
+    def start_stream(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+    def event(self, value, name=None):
+        head = f"event: {name}\n" if name else ""
+        self.wfile.write(f"{head}data: {json.dumps(value)}\n\n".encode())
+        self.wfile.flush()
+
+
+def main():
+    port_file = sys.argv[1]
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    port = server.server_address[1]
+    # The socket listens once the server is made; the port is written whole, so a reader that
+    # finds the file can connect.
+    with open(port_file + ".tmp", "w") as f:
+        f.write(str(port))
+    os.replace(port_file + ".tmp", port_file)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

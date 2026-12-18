@@ -35,8 +35,26 @@ python3 scripts/measure-plan.py --check
 python3 scripts/generate-commands.py --check
 ```
 
-Interface changes have few automated tests. Open the app and try what you changed, in the light
-and dark themes; the checklist in section 8 of
+A change to the app's code also runs the user journeys in CI: the debug build, driven like a
+person on a virtual display, against a stand-in model on this computer (no key, no network). Run
+them before you push a change people will see:
+
+```bash
+npm run build:webview && (cd src-tauri && cargo build)
+e2e/user-journeys/run.sh ci            # or one journey: first-run, everyday, projects, code-offline
+```
+
+They need `xvfb-run`, `dbus-run-session`, `WebKitWebDriver` (webkit2gtk-driver),
+`cargo install tauri-driver --version 2.2.0 --locked`, Python's `selenium`, and `gnome-keyring`
+(or any Secret Service command in `CORTEX_E2E_SECRETS`). Keys go to a keyring on the run's own
+session bus, never yours. `CORTEX_E2E_DISPLAY` and `CORTEX_DRIVER_PORT` move the display and the
+driver off the defaults (99 and 4444). Each step prints `pass` or `FAIL`; screenshots, the app's
+log and the stand-in model's log go to `e2e/user-journeys/out/`, which CI keeps as an artifact
+when a journey fails. A new flow in a pillar brings a step there
+([e2e/user-journeys/README.md](e2e/user-journeys/README.md)).
+
+Interface changes have few automated tests beyond those journeys. Open the app and try what you
+changed, in the light and dark themes; the checklist in section 8 of
 [the improvement plan](docs/codebase-improvements-plan.md) covers the main flows.
 
 ## How the code is written
