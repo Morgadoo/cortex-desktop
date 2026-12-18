@@ -11,9 +11,10 @@ import { viewCache } from './views';
 import { call, reported } from '../core/call';
 import { toolOffered } from '../core/features';
 import type { CodeTask, Repo } from '../core/generated/ipc';
+import { answeringModel } from './composer/answering';
 
 export async function regenerate(conversationId: string) {
-  const model = state.model;
+  const model = answeringModel({ conversationId }, state.model, state.conversations, state.agents);
   if (!model) return void toast('Choose a model first.', 'error');
   try {
     await reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: state.approval }));
@@ -65,7 +66,8 @@ export async function send(text: string, conversationId: string | null, images: 
       api.send({
         conversationId: id,
         text,
-        model: agent?.model ?? model,
+        // The agent's own model, in a new chat with it and in its chats (U2-03).
+        model: answeringModel({ conversationId, agentId }, model, state.conversations, state.agents) ?? model,
         speed: agent?.think ? 'think' : state.speed,
         approval: state.approval,
         projectId,

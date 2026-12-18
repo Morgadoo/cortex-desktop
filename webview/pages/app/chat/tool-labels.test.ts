@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { argumentHint, humanize, toolLabel } from './tool-labels';
+import { argumentHint, awaitsApproval, humanize, toolLabel, wantsLabel } from './tool-labels';
 
 test('tool names read as words', () => {
   assert.equal(humanize('read_file'), 'Read file');
@@ -33,4 +33,17 @@ test('built-in tools read as words, never as their raw names', () => {
   assert.equal(toolLabel('run_code').action, 'Ran code');
   // A Ligação's tool keeps its own name.
   assert.equal(toolLabel('mcp-notion__search_pages').action, 'Search pages');
+});
+
+test('a call waiting for approval says what it wants to do, not that it did it (U2-05)', () => {
+  const edit = { name: 'filesystem__fs_edit', arguments: { path: 'calc.py', old_string: 'a - b', new_string: 'a + b' } };
+  const card = { connector_id: 'filesystem', tool_name: 'fs_edit', input: { new_string: 'a + b', old_string: 'a - b', path: 'calc.py' } };
+  assert.ok(awaitsApproval(edit, [card]), 'the same call, its keys in another order');
+  assert.ok(!awaitsApproval(edit, [{ ...card, input: { path: 'other.py' } }]), 'another call of the same tool');
+  assert.ok(!awaitsApproval(edit, []));
+  assert.ok(awaitsApproval({ name: 'run_code', arguments: { code: 'print(1)' } }, [{ connector_id: 'sandbox', tool_name: 'run_code', input: { code: 'print(1)' } }]));
+  assert.ok(awaitsApproval({ name: 'terminal_start', arguments: { command: 'npm run dev' } }, [{ connector_id: 'terminal', tool_name: 'start', input: { command: 'npm run dev' } }]));
+  assert.equal(wantsLabel('bash__run'), 'Wants to run a command');
+  assert.equal(wantsLabel('filesystem__fs_edit'), 'Wants to edit a file');
+  assert.equal(wantsLabel('some_mcp__tool'), 'Waiting for your approval');
 });

@@ -6,7 +6,8 @@
  * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
  */
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, Task, TaskActivity } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, RunProblem, Task, TaskActivity } from '../core/generated/ipc';
+import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
 
@@ -44,6 +45,8 @@ export interface ActivityRow {
   codeTaskId: string | null;
   agentId: string | null;
   prUrl: string | null;
+  /** Why a scheduled run failed, when it did (U2-09). */
+  problem: RunProblem | null;
 }
 
 export interface ActivityGroups {
@@ -67,6 +70,20 @@ export interface ActivityInput {
   codeTasks: readonly { task: CodeTask; activity: TaskActivity }[];
   /** "Approve simple steps from the Activity list" (default on). */
   approveInline: boolean;
+}
+
+/** Why a run failed, as one sentence for its row (U2-09); the run report says the same. */
+export function problemText(problem: RunProblem): string {
+  switch (problem.kind) {
+    case 'noAnswer':
+      return 'Failed: it ended without an answer.';
+    case 'timedOut':
+      return 'Failed: nobody approved its step in time.';
+    case 'noModel':
+      return 'Failed: there was no model to run it on.';
+    case 'stepsFailed':
+      return plural(problem.count, { one: 'Failed: a step could not run, and the run did not do it another way.', other: 'Failed: {0} steps could not run, and the run did not do them another way.' });
+  }
 }
 
 /** How far back Done reaches before "Show more": 7 days. */
@@ -147,6 +164,7 @@ class Context {
       codeTaskId: code?.id ?? null,
       agentId: agent?.id ?? null,
       prUrl: null,
+      problem: null,
       ...over,
     };
   }
@@ -200,7 +218,7 @@ class Context {
       const id = t.lastConversation;
       if (!id || this.listed.has(id) || (t.lastStatus !== 'failed' && t.lastStatus !== 'timed_out')) continue;
       if (!this.chats.get(id)?.unread || this.input.live.has(id)) continue;
-      rows.push(this.row('failed', 'open', time(t.lastRun), id));
+      rows.push(this.row('failed', 'open', time(t.lastRun), id, { problem: runEnd(t, id)?.problem ?? null }));
       this.mark(id);
     }
     // In the order they asked; approvals the window heard of have no time, and keep theirs.
@@ -252,9 +270,17 @@ class Context {
       // R6.8 writes a report for the scheduled runs of an agent.
       const task = this.task(c.taskId);
       const report = Boolean(task && (c.agentId ?? task.agentId));
-      rows.push(this.row('finished', report ? 'report' : 'open', time(c.updatedAt), c.id));
+      // A run that failed is listed as failed, with why, never as finished (U2-09).
+      const end = task ? runEnd(task, c.id) : undefined;
+      const failed = end && end.status !== 'ok';
+      rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, failed ? { problem: end.problem ?? null } : {}));
       this.mark(c.id);
     }
     return rows;
   }
+}
+
+/** How `task`'s run in chat `id` ended, when the task still remembers it. */
+function runEnd(task: Task, id: string) {
+  return task.runs?.find((r) => r.conversationId === id);
 }

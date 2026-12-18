@@ -23,6 +23,8 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { openModelPicker } from './pickers';
+import { agentModel } from './answering';
+import { readableName } from '../../core/model-list';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
 /** The app's own `/` commands (Open WebUI's built-in slash commands). */
 export const SLASH_COMMANDS: { name: string; desc: string; icon: string; inChat?: boolean }[] = [
@@ -489,8 +491,17 @@ export class Composer {
       );
     });
 
-    const modelBtn = trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' });
-    modelBtn.addEventListener('click', () => void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('model', 'providers-and-api-keys')));
+    // An agent with a model of its own answers with it: the button names that model (U2-03).
+    const fixed = agentModel({ conversationId: this.conversationId, agentId: state.view.kind === 'home' ? state.view.agentId : null }, state.conversations, state.agents);
+    const fixedModel = fixed ? state.models.find((m) => m.reference === fixed.model) : undefined;
+    const modelBtn = fixed
+      ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
+      : trigger({ label: profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider', title: 'Model', class: 'model-btn' });
+    modelBtn.addEventListener('click', () =>
+      fixed
+        ? toast(`${fixed.agent.name} always answers with its own model. Change it in the agent’s settings.`)
+        : void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('model', 'providers-and-api-keys'))
+    );
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);
     const action =

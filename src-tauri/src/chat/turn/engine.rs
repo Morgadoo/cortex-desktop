@@ -812,6 +812,8 @@ mod privado_tests;
 mod turn_state_tests;
 #[cfg(test)]
 mod turn_tests;
+#[cfg(test)]
+mod unattended_tests;
 
 #[cfg(test)]
 mod tests {

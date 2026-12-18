@@ -6,8 +6,11 @@ import { json } from '../core/prefs';
 import { plural } from '../core/plural';
 import { avatarText } from '../ui/avatar-text';
 
+/** Reloads the agents, and the scheduled tasks their cards say "Scheduled" from (U2-02). */
 export async function reloadAgents() {
-  state.agents = await api.agents();
+  const [agents, tasks] = await Promise.all([api.agents(), api.tasks().catch(() => state.scheduledTasks)]);
+  state.agents = agents;
+  state.scheduledTasks = tasks;
   changed();
 }
 

@@ -29,6 +29,7 @@ fn task(frequency: Frequency) -> Task {
         webhook: None,
         comments: Vec::new(),
         policy: RunPolicy::default(),
+        runs: Vec::new(),
     }
 }
 

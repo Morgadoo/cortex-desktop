@@ -44,7 +44,7 @@ pub struct Cli {
 pub const CLIS: &[Cli] = &[
     Cli {
         id: "claude-code",
-        name: "Claude Code",
+        name: "Claude Agent",
         program: "claude",
         output: Output::ClaudeStream,
     },

@@ -84,19 +84,8 @@ pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
     }) {
         models.extend(profiles);
     }
-    // A new installation starts on Equilibrado.
-    let balanced = crate::chat::profiles::Profile::Balanced.reference();
-    let default_model = file
-        .default_model
-        .clone()
-        .filter(|d| models.iter().any(|m| &m.reference == d))
-        .or_else(|| {
-            models
-                .iter()
-                .any(|m| m.reference == balanced)
-                .then_some(balanced)
-        })
-        .or_else(|| models.first().map(|m| m.reference.clone()));
+    let default_model =
+        crate::chat::profiles::default_model(file.default_model.as_deref(), &models);
     Ok(ModelList {
         models,
         default_model,

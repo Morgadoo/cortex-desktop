@@ -62,6 +62,7 @@ fn run_with<'a>(
         ended: started + chrono::Duration::seconds(41),
         messages,
         finished: true,
+        problem: None,
         confidential: false,
     }
 }

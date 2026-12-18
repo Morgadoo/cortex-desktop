@@ -19,7 +19,7 @@ import { activityOf } from '../chat/code-status';
 import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { activityList, needsYouCount, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
+import { activityList, needsYouCount, problemText, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
 
 /** What the model reads, from the state. */
 export function activityInput(): ActivityInput {
@@ -157,7 +157,9 @@ function rowEl(row: ActivityRow): HTMLElement {
       ? h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at))
       : row.kind === 'finished'
         ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
-        : h('span', {}, STATUS[row.kind]);
+        : row.problem
+          ? h('span', { class: 'activity-problem' }, problemText(row.problem))
+          : h('span', {}, STATUS[row.kind]);
   return h(
     'div',
     { class: `activity-row ${row.kind}`, 'data-activity': row.key, role: 'button', tabindex: 0, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },
@@ -203,7 +205,7 @@ export class ActivityPage {
     const groups = activityList(activityInput(), Date.now());
     const done = this.more ? [...groups.done, ...groups.older] : groups.done;
     const more = !this.more && groups.older.length ? h('button', { class: 'btn btn-link btn-sm', on: { click: () => ((this.more = true), this.update()) } }, 'Show more') : null;
-    clear(this.body, group('Needs you', 'Nothing needs you right now.', groups.needsYou), group('Working', 'Nothing is running.', groups.working), group('Done', 'Nothing finished in the last 7 days.', done, more));
+    clear(this.body, group('Needs you', 'Nothing needs you right now.', groups.needsYou), group('Working', 'Nothing is running.', groups.working), group('Ended', 'Nothing finished in the last 7 days.', done, more));
     this.ticking(groups.working.length > 0);
   }
 

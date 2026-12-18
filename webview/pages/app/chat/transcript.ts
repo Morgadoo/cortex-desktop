@@ -13,7 +13,7 @@ import { renderCodeRun, renderImage, renderVideo } from './coderun';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { argumentHint, toolLabel } from './tool-labels';
+import { argumentHint, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity } from './simple-mode';
@@ -191,12 +191,13 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
 
 function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, duration: number | undefined): HTMLElement {
   const first = run[0]!;
-  const label = toolLabel(first.name);
+  const pending = run.find((p) => waiting(p, live));
+  const label = pending ? stepLabel(pending, live) : toolLabel(first.name);
   const running = live && run.some((p) => p.output === null);
   const failed = run.filter((p) => p.isError).length;
   const forms = RUN_LABELS[first.name];
   // The label and the count apart, so the page translates the label (a bare "×2" is no text).
-  const title = forms ? [plural(run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
+  const title = pending ? labelNodes(label) : forms ? [plural(run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
   const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
     raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
@@ -351,10 +352,21 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
   );
 }
 
+/** A step's label: what it wants to do while its approval card waits (U2-05), else what it did. */
+function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
+  const label = toolLabel(part.name);
+  return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
+}
+
+/** Whether `part` has not run yet because its approval card waits. */
+function waiting(part: Extract<Part, { kind: 'tool' }>, live: boolean): boolean {
+  return live && part.output === null && awaitsApproval(part, state.approvals);
+}
+
 function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, duration: number | undefined): HTMLElement {
   if (part.name === 'delegate') return renderDelegate(part, live, duration);
   if (part.name === 'update_plan') return renderPlanStep(part);
-  const label = toolLabel(part.name);
+  const label = stepLabel(part, live);
   const hint = argumentHint(part.arguments);
   const running = live && part.output === null;
   const step = h('div', { class: `step${part.isError ? ' step-error' : ''}` });
@@ -466,7 +478,7 @@ function groupSummary(parts: Part[], live: boolean): string[] {
   if (live) {
     const running = parts.filter((p) => p.kind === 'tool' && p.output === null).length;
     if (running > 1) return [plural(running, { one: 'Running {0} action', other: 'Running {0} actions' })];
-    return [last.kind === 'tool' && last.output === null ? toolLabel(last.name).action : last.kind === 'reasoning' ? 'Thinking' : 'Working'];
+    return [last.kind === 'tool' && last.output === null ? stepLabel(last, live).action : last.kind === 'reasoning' ? 'Thinking' : 'Working'];
   }
   const tools = parts.filter((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool');
   if (!tools.length) {

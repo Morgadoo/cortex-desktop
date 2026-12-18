@@ -94,6 +94,14 @@ export function readableName(model: ModelView): string {
 }
 
 /**
+ * A model's group heading. The backend names the agent programs' group in English; the same
+ * text here puts it in the interface's translations (it showed as "AGENT PROGRAMS", U2-03).
+ */
+function groupLabel(m: ModelView): string {
+  return m.vendor === 'agentcli' ? 'Agent programs' : m.providerLabel;
+}
+
+/**
  * The full list: profiles left out (they are the menu's first page), duplicates by reference
  * dropped, versions folded per provider, filtered by `query`, and the group and row of `active`
  * first. Rows are sorted by name with numeric collation, in English so the order does not move
@@ -107,8 +115,9 @@ export function modelGroups(models: readonly ModelView[], active: string | null,
     const ref = m.reference.toLowerCase();
     if (seen.has(ref)) continue;
     seen.add(ref);
-    const families = byGroup.get(m.providerLabel) ?? new Map<string, ModelView[]>();
-    byGroup.set(m.providerLabel, families);
+    const group = groupLabel(m);
+    const families = byGroup.get(group) ?? new Map<string, ModelView[]>();
+    byGroup.set(group, families);
     const base = versionOf(m.id).base.toLowerCase();
     families.set(base, [...(families.get(base) ?? []), m]);
   }

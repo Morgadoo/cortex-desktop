@@ -8,6 +8,8 @@ import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
 import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
+import { state } from '../core/state';
+import { awaitsApproval, wantsLabel } from './tool-labels';
 
 interface RunReport {
   language: string;
@@ -234,7 +236,7 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   return h(
     'div',
     { class: 'canvas-step' },
-    h('div', { class: 'canvas-label' }, running ? `Running ${name}…` : `Ran ${name}`),
+    h('div', { class: 'canvas-label' }, running ? (awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : `Running ${name}…`) : `Ran ${name}`),
     h('div', { class: `run-card${failed ? ' failed' : ''}` }, h('div', { class: 'run-head' }, icon('terminal', 15), h('strong', {}, name), status, h('span', { class: 'spacer' }), h('span', { class: 'muted run-meta' }, meta)), ...body)
   );
 }
