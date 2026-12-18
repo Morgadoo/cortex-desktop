@@ -107,7 +107,7 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   let toggle: HTMLElement | null = null;
   if (long) {
     body.classList.add('folded');
-    toggle = h('button', { class: 'fold-toggle' }, 'Show more');
+    toggle = h('button', { class: 'fold-toggle app-text' }, 'Show more');
     toggle.addEventListener('click', () => {
       const folded = body.classList.toggle('folded');
       toggle!.textContent = folded ? 'Show more' : 'Show less';

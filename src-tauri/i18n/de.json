@@ -1356,7 +1356,6 @@
  "Recommended": "Empfohlen",
  "Record a task": "Aufgabe aufnehmen",
  "Record a task?": "Aufgabe aufnehmen?",
- "Reduce motion": "Bewegung reduzieren",
  "Reflective": "Nachdenklich",
  "Refresh": "Aktualisieren",
  "Refresh tools": "Werkzeuge aktualisieren",
@@ -1845,7 +1844,6 @@
  "Turn on": "Einschalten",
  "Turn that answer into a checklist of concrete steps, as a Markdown task list.": "Wandle diese Antwort in eine Checkliste mit konkreten Schritten um, als Markdown-Aufgabenliste.",
  "Turn the recording into a skill": "Aufnahme in einen Skill umwandeln",
- "Turns off animations and smooth scrolling, also when the system does not ask for it.": "Schaltet Animationen und sanftes Scrollen aus, auch wenn das System nicht danach fragt.",
  "Type": "Typ",
  "Type / for quick access": "/ eingeben für schnellen Zugriff",
  "Type a prompt first.": "Gib zuerst einen Prompt ein.",
@@ -2176,7 +2174,6 @@
  "synced {0}": "synchronisiert {0}",
  "temperature top-p top_p max tokens reply length model parameters": "temperatur top-p top_p max tokens antwortlänge modell parameter",
  "temporary incognito history": "temporär inkognito verlauf",
- "text size font zoom scale contrast motion animation accessibility": "textgröße schrift zoom skalierung kontrast bewegung animation barrierefreiheit",
  "text-to-speech (OpenAI or xAI)": "Text-zu-Sprache (OpenAI oder xAI)",
  "the account is out of credit": "das Konto hat kein Guthaben mehr",
  "the agent": "der Agent",
@@ -4241,5 +4238,13 @@
  "Was stopped": "Wurde gestoppt",
  "Where it runs": "Ausführungsort",
  "The run’s report": "Der Bericht der Ausführung",
- "{0} more": "{0, plural, one {# weiterer} other {# weitere}}"
+ "{0} more": "{0, plural, one {# weiterer} other {# weitere}}",
+ "Answer ready": "Antwort fertig",
+ "Automatic (follows the system)": "Automatisch (folgt dem System)",
+ "Full": "Vollständig",
+ "Reduced": "Reduziert",
+ "Turned off": "Aus",
+ "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "Reduziert behält kurze Überblendungen ohne Bewegung; Aus zeigt alles sofort, auch den Text einer Antwort.",
+ "text size font zoom scale contrast accessibility": "textgröße schrift zoom skalierung kontrast barrierefreiheit",
+ "animation motion reduce movement transitions fade streaming text accessibility": "animation animationen bewegung reduzieren übergänge überblendung streaming-text barrierefreiheit"
 }

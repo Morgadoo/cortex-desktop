@@ -8,10 +8,14 @@ import { followUps, pausedQueues, queued, setQueue } from './queue';
 import { send, temporaryChats } from './send';
 import { composer } from './composer/current';
 import { viewCache } from './views';
+import { announce } from '../ui/a11y';
+import { translate } from '../core/i18n';
 
 /** After a turn ends: the next queued message goes, or else follow-ups are suggested. */
 export function turnEnded(id: string, ok: boolean) {
   voiceTurnEnded(id, ok);
+  // A screen reader hears that the answer on screen is complete, once (its words were not read as they came).
+  if (ok && state.view.kind === 'chat' && state.view.id === id) announce(translate('Answer ready') ?? 'Answer ready');
   const list = queued.get(id);
   if (ok && list?.length && !pausedQueues.has(id)) {
     const [next, ...rest] = list;

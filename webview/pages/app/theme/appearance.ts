@@ -7,6 +7,7 @@
 import { json, textPref } from '../core/prefs';
 import { callQuiet } from '../core/call';
 import { readableOn } from './contrast';
+import type { Motion } from '../ui/motion';
 
 export interface AccentPreset {
   id: string;
@@ -216,20 +217,38 @@ export const TEXT_SIZES: { id: TextSize; label: string; px: number }[] = [
 ];
 export const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
 
+/** The Animations setting (advanced): Automático follows the system's reduce-motion setting. */
+export type Animations = 'auto' | 'full' | 'reduced' | 'off';
+export const ANIMATIONS: { id: Animations; label: string }[] = [
+  { id: 'auto', label: 'Automatic (follows the system)' },
+  { id: 'full', label: 'Full' },
+  { id: 'reduced', label: 'Reduced' },
+  { id: 'off', label: 'Turned off' },
+];
+
 export interface Readability {
   textSize: TextSize;
   zoom: number;
   highContrast: boolean;
-  reduceMotion: boolean;
+  animations: Animations;
 }
 
 const READABILITY_KEY = 'cortex.readability';
-const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, reduceMotion: false };
+const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, animations: 'auto' };
+
+/** The level the page applies (`:root[data-motion]`, ui/motion.ts): Automático becomes full or reduced. */
+export function resolveMotion(setting: Animations | undefined, systemReduces: boolean): Motion {
+  if (setting === 'full' || setting === 'reduced' || setting === 'off') return setting;
+  return systemReduces ? 'reduced' : 'full';
+}
+
+const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 
 const readabilityPref = json<Readability>(READABILITY_KEY, () => ({ ...DEFAULT_READABILITY }));
 
 export function readability(): Readability {
-  return readabilityPref.get();
+  // A value stored before the Animations setting has none: Automático (no migration before v1).
+  return { ...DEFAULT_READABILITY, ...readabilityPref.get() };
 }
 
 export function setReadability(change: Partial<Readability>) {
@@ -249,11 +268,22 @@ export function stepZoom(direction: 1 | -1 | 0) {
 }
 
 let appliedZoom = 1;
+let watchingMotion = false;
+
+/** Automático follows the system when its setting changes while the app runs. */
+function watchSystemMotion() {
+  if (watchingMotion) return;
+  watchingMotion = true;
+  matchMedia(REDUCE_QUERY).addEventListener('change', () => {
+    document.documentElement.dataset.motion = resolveMotion(readability().animations, matchMedia(REDUCE_QUERY).matches);
+  });
+}
 
 function applyReadability(root: HTMLElement, dark: boolean, borderStrong: string) {
   const r = readability();
   root.style.setProperty('--chat-fs', `${TEXT_SIZES.find((t) => t.id === r.textSize)?.px ?? 15}px`);
-  root.dataset.motion = r.reduceMotion ? 'reduced' : 'full';
+  root.dataset.motion = resolveMotion(r.animations, matchMedia(REDUCE_QUERY).matches);
+  watchSystemMotion();
   root.dataset.contrast = r.highContrast ? 'high' : 'normal';
   if (r.highContrast) {
     // Secondary and muted text close to the main text, and borders that stand out.

@@ -28,8 +28,8 @@ function streaming(): boolean {
 export function escOwnerOf(e: KeyboardEvent): EscOwner {
   return escOwner({
     handled: e.defaultPrevented,
-    menuOpen: Boolean(document.querySelector('.popover')),
-    dialogOpen: Boolean(document.querySelector('.modal-backdrop')),
+    menuOpen: Boolean(document.querySelector('.popover:not(.leaving)')),
+    dialogOpen: Boolean(document.querySelector('.modal-backdrop:not(.leaving)')),
     focus: focusOf(e.target),
     panelOpen: Boolean(document.querySelector('.with-panel')),
     streaming: streaming() && composer.conversationId !== stopping,

@@ -23,6 +23,7 @@ import { citedChats, openCitation, resolveChat, type CitationTarget } from './ch
 import { decisionButton, linkDecisionCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
+import { scrollBehavior } from '../ui/motion';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
 export const bookmarked = new Map<string, Set<number>>();
@@ -166,7 +167,7 @@ function openBranchHere(anchor: HTMLElement, turn: Turn, conversationId: string)
 export function scrollToTurn(index: number) {
   const target = document.querySelector<HTMLElement>(`.turn[data-index="${index}"]`);
   if (!target) return false;
-  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   target.classList.remove('flash');
   void target.offsetWidth;
   target.classList.add('flash');

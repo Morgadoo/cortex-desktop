@@ -114,7 +114,7 @@ export class Composer {
     // Vim keys (Settings → Shortcuts and keyboard), ahead of the box's own keys; menus keep theirs.
     attachVim(
       this.textarea,
-      () => !!this.slashMenu || !!document.querySelector('.popover'),
+      () => !!this.slashMenu || !!document.querySelector('.popover:not(.leaving)'),
       (mode) => {
         this.el.dataset.vim = mode;
       }

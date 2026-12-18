@@ -1,6 +1,11 @@
-/* Smooth streaming: new characters fade in once. */
-.markdown .fresh{animation:fresh-in .35s ease-out}
-@keyframes fresh-in{from{opacity:0}to{opacity:1}}
+/* Smooth streaming (chat/stream-text.ts): new words fade in by opacity only, so wrapping, kerning
+   and Arabic shaping never move; a span drawn again carries a negative delay and goes on where it
+   was. Reduced and off set --dur-text to 0. */
+.markdown .fresh{animation:text-in var(--dur-text) var(--ease-out) both}
+@keyframes text-in{from{opacity:0}}
+/* The model paused mid-answer for a while: a quiet dot after the last word, a slow opacity pulse. */
+.stream-wait{display:inline-block;width:6px;height:6px;margin-inline-start:4px;border-radius:50%;background:var(--text-muted);vertical-align:middle;animation:wait-pulse var(--dur-loop-slow) ease-in-out infinite}
+@keyframes wait-pulse{50%{opacity:.35}}
 
 .doc-tools{gap:8px}
 .doc-tools .doc-filter{max-width:260px}

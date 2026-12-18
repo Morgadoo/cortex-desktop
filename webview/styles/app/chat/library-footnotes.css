@@ -4,7 +4,7 @@
 .footnote-ref:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .footnotes-wrap { border-top: 1px solid var(--border); padding-top: 10px; }
 .footnotes { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.footnote { padding: 8px 10px; border-radius: var(--radius-md); transition: background 0.6s; }
+.footnote { padding: 8px 10px; border-radius: var(--radius-md); transition: background var(--dur-highlight) var(--ease); }
 .footnote.flash { background: var(--accent-soft); }
 .footnote-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .footnote-n { color: var(--accent); font-weight: var(--fw-bold); min-width: 16px; }

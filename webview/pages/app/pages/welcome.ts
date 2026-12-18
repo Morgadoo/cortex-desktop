@@ -76,7 +76,7 @@ export function openWelcome(from: Step = 'place') {
   };
   const onKey = (e: KeyboardEvent) => {
     // A dialog opened from inside the welcome (a download's confirmation) handles its own keys.
-    if (document.querySelector('.modal-backdrop')) return;
+    if (document.querySelector('.modal-backdrop:not(.leaving)')) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

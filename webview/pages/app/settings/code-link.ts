@@ -7,6 +7,7 @@ import { h } from '../ui/h';
 import { button, card } from '../ui/ui';
 import { navigate } from '../core/state';
 import type { CardContext } from './card';
+import { scrollBehavior } from '../ui/motion';
 
 /** A card that says where the setting lives now and opens it; `anchor` is the section to scroll to. */
 export function codeLinkCard(ctx: CardContext, title: string, anchor: string | null): HTMLElement {
@@ -23,7 +24,7 @@ export function codeLinkCard(ctx: CardContext, title: string, anchor: string | n
         onClick: () => {
           ctx.close();
           navigate({ kind: 'home', code: true });
-          if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+          if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }), 300);
         },
       })
     )

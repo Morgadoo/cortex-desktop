@@ -2,6 +2,7 @@
 import { menuRoles } from './a11y';
 import { h } from './h';
 import { menuKey } from './menu-keys';
+import { leave } from './motion';
 
 /** What Tab can reach inside a dialog, as shown. */
 function focusables(box: HTMLElement): HTMLElement[] {
@@ -22,8 +23,12 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
   return new Promise((resolve) => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const backdrop = h('div', { class: 'modal-backdrop' });
+    let closed = false;
     const close = () => {
-      backdrop.remove();
+      if (closed) return;
+      closed = true;
+      // It fades out (ui/motion.ts); meanwhile it is `.leaving` and takes no keys or clicks.
+      leave(backdrop);
       document.removeEventListener('keydown', onKey);
       if (before?.isConnected) before.focus();
       resolve();
@@ -32,7 +37,7 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
     const onKey = (e: KeyboardEvent) => {
       // A modal opened on top of this one (a connection's set-up over the agent wizard) takes
       // the keys: Escape closes only the topmost.
-      const backdrops = document.querySelectorAll('.modal-backdrop');
+      const backdrops = document.querySelectorAll('.modal-backdrop:not(.leaving)');
       if (backdrops[backdrops.length - 1] !== backdrop) return;
       if (e.key === 'Escape') {
         // Taken: Esc closes this dialog and does nothing else (not stop a reply, `chat/esc-order.ts`).
@@ -185,12 +190,15 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   document.querySelectorAll('.popover').forEach((p) => p.remove());
   const pop = h('div', { class: 'popover' }, content);
   document.body.append(pop);
+  let closed = false;
   const rect = anchor.getBoundingClientRect();
   const width = pop.offsetWidth;
   const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
   pop.style.left = `${left}px`;
   if (placement === 'above' || rect.bottom + pop.offsetHeight > window.innerHeight - 8) {
     pop.style.top = `${Math.max(8, rect.top - pop.offsetHeight - 6)}px`;
+    // It grows from the control that opened it, above or below.
+    pop.dataset.side = 'above';
   } else {
     pop.style.top = `${rect.bottom + 6}px`;
   }
@@ -205,7 +213,9 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   }
   const close = () => {
     if (closeOpenPopover === close) closeOpenPopover = null;
-    pop.remove();
+    if (closed) return;
+    closed = true;
+    leave(pop);
     roles.disconnect();
     if (isMenu) anchor.setAttribute('aria-expanded', 'false');
     document.removeEventListener('mousedown', outside, true);
@@ -234,7 +244,7 @@ export function toast(message: string, kind: 'info' | 'error' = 'info') {
   const el = h('div', { class: `toast toast-${kind}`, role: 'status' }, message);
   document.body.append(el);
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.remove(), kind === 'error' ? 6000 : 3000);
+  toastTimer = window.setTimeout(() => leave(el), kind === 'error' ? 6000 : 3000);
 }
 
 /**
@@ -251,10 +261,10 @@ export function actionToast(message: string, label: string, act: () => void, ms:
   const action = h('button', { class: 'toast-action', type: 'button' }, label);
   const el = h('div', { class: 'toast toast-info toast-with-action', role: 'status' }, h('span', {}, message), action);
   action.addEventListener('click', () => {
-    el.remove();
+    leave(el);
     act();
   });
   document.body.append(el);
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.remove(), ms);
+  toastTimer = window.setTimeout(() => leave(el), ms);
 }

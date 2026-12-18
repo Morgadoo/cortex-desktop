@@ -144,10 +144,25 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  /* Motion (openspec motion-and-streaming D1). Durations: --dur-fast for hover, press and focus;
+     --dur for menus, popovers, toasts and tabs; --dur-slow for dialogs and panels; --dur-text for
+     the streamed text's fade. An exit takes about 70% of its entry (--dur-exit). --ease for state
+     changes, --ease-out for what enters (fast start, slow settle), --ease-drawer for panels.
+     Entries move by calc(Npx * var(--motion-distance)), which reduced motion sets to 0. */
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 120ms;
   --dur: 180ms;
+  --dur-exit: 120ms;
+  --dur-slow: 260ms;
+  --dur-text: 400ms;
+  /* A loop that shows work (spinner, shimmer, pulse), and the slower one of a waiting mark. */
+  --dur-loop: 1.2s;
+  --dur-loop-slow: 1.6s;
+  /* A row or card flashed to show where something landed (a bookmark, a setting found). */
+  --dur-highlight: 1.6s;
+  --motion-distance: 1;
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, "Segoe UI", system-ui, Ubuntu, Cantarell, sans-serif;
   --font-serif: Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -320,4 +335,25 @@ html[data-blur="off"] {
 :root[data-theme="dark"] {
     --search-border: rgba(221, 222, 251, 0.16);
     --search-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* Motion levels (Settings → Appearance → Animations; theme/appearance.ts sets data-motion).
+   Reduced: short fades only, no movement, no streamed-text fade. Off: nothing moves at all. Loops
+   get a still, readable state in the stylesheets that draw them. */
+:root[data-motion="reduced"] {
+  --dur-fast: 100ms;
+  --dur: 150ms;
+  --dur-exit: 100ms;
+  --dur-slow: 150ms;
+  --dur-text: 0ms;
+  --motion-distance: 0;
+}
+:root[data-motion="off"] {
+  --dur-fast: 0ms;
+  --dur: 0ms;
+  --dur-exit: 0ms;
+  --dur-slow: 0ms;
+  --dur-text: 0ms;
+  --dur-highlight: 0ms;
+  --motion-distance: 0;
 }

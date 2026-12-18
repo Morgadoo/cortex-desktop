@@ -134,7 +134,7 @@ impl TurnSteps<'_> {
             step_system = redactions.redact(&step_system);
         }
         if last_step {
-            step_system.push_str("\n\nYou have used every tool step available for this request. Answer now from what you have found, and say what you could not finish.");
+            step_system.push_str("\n\nYou have used every tool step available for this request. Answer now from what you have found, and say what you could not finish. No tool runs now: the earlier calls appear as \"[called tool ...]\" text only for this request, so never write one yourself.");
         }
         // An agent's reminder rides on the newest message the user typed, every request; it is
         // not saved with the conversation.

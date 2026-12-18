@@ -1356,7 +1356,6 @@
  "Recommended": "Recomendado",
  "Record a task": "Gravar uma tarefa",
  "Record a task?": "Gravar uma tarefa?",
- "Reduce motion": "Reduzir movimento",
  "Reflective": "Reflexivo",
  "Refresh": "Atualizar",
  "Refresh tools": "Atualizar ferramentas",
@@ -1845,7 +1844,6 @@
  "Turn on": "Ativar",
  "Turn that answer into a checklist of concrete steps, as a Markdown task list.": "Transforma essa resposta numa lista de passos concretos, como uma lista de tarefas Markdown.",
  "Turn the recording into a skill": "Transformar a gravação numa competência",
- "Turns off animations and smooth scrolling, also when the system does not ask for it.": "Desativa as animações e a deslocação suave, mesmo quando o sistema não o pede.",
  "Type": "Tipo",
  "Type / for quick access": "Escreve / para acesso rápido",
  "Type a prompt first.": "Escreve primeiro um prompt.",
@@ -2176,7 +2174,6 @@
  "synced {0}": "sincronizado {0}",
  "temperature top-p top_p max tokens reply length model parameters": "temperatura top-p top_p máx. tokens comprimento da resposta parâmetros do modelo",
  "temporary incognito history": "temporário incógnito histórico",
- "text size font zoom scale contrast motion animation accessibility": "tamanho do texto tipo de letra zoom escala contraste movimento animação acessibilidade",
  "text-to-speech (OpenAI or xAI)": "texto para voz (OpenAI ou xAI)",
  "the account is out of credit": "a conta não tem saldo",
  "the agent": "o agente",
@@ -4241,5 +4238,13 @@
  "Was stopped": "Foi parado",
  "Where it runs": "Onde corre",
  "The run’s report": "O relatório da execução",
- "{0} more": "{0, plural, one {mais #} many {mais #} other {mais #}}"
+ "{0} more": "{0, plural, one {mais #} many {mais #} other {mais #}}",
+ "Answer ready": "Resposta pronta",
+ "Automatic (follows the system)": "Automático (segue o sistema)",
+ "Full": "Completas",
+ "Reduced": "Reduzidas",
+ "Turned off": "Desligadas",
+ "Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.": "Reduzidas mantém transições curtas, sem movimento; desligadas mostra tudo de imediato, também o texto de uma resposta.",
+ "text size font zoom scale contrast accessibility": "tamanho do texto tipo de letra zoom escala contraste acessibilidade",
+ "animation motion reduce movement transitions fade streaming text accessibility": "animação animações movimento reduzir transições desvanecer texto em streaming acessibilidade"
 }

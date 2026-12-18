@@ -29,7 +29,7 @@
 .code-task-open .task-badge{margin-left:0}
 /* The Código sidebar (shell/code-list.ts): repositories that fold, tasks with their badges. */
 .code-repo-row{width:100%;border:0;background:none;font:inherit;color:var(--text);text-align:left;cursor:pointer;font-weight:var(--fw-semibold)}
-.code-repo-chevron{display:inline-flex;flex:none;color:var(--text-secondary);transition:transform .15s}
+.code-repo-chevron{display:inline-flex;flex:none;color:var(--text-secondary);transition:transform var(--dur-fast) var(--ease)}
 .code-repo-chevron.folded{transform:rotate(-90deg)}
 .code-repo-count{flex:none;margin-left:auto;min-width:18px;padding:0 6px;border-radius:var(--radius-pill);background:color-mix(in srgb,var(--text-secondary) 14%,transparent);color:var(--text-secondary);font-size:var(--fs-2xs);text-align:center}
 .code-task-row .conv-title{min-width:0}

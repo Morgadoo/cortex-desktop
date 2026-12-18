@@ -1,7 +1,7 @@
 /* The first-run welcome (pages/welcome.ts): a centred card over the app, under ordinary dialogs (z-index 40) so a confirmation it opens shows above it. */
 
-.welcome-backdrop { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--overlay); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade 0.15s; }
-.welcome { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 24px 28px 22px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); box-shadow: var(--shadow); animation: modal-in var(--dur) var(--ease); }
+.welcome-backdrop { position: fixed; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--overlay); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade var(--dur) var(--ease-out); }
+.welcome { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 24px 28px 22px; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); box-shadow: var(--shadow); animation: modal-in var(--dur-slow) var(--ease-out); }
 .welcome h1 { margin: 10px 0 0; font-size: var(--fs-2xl); letter-spacing: -0.01em; }
 .welcome-lead { margin: 0 0 10px; }
 .welcome-top { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: var(--fs-sm); }

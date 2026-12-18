@@ -11,5 +11,5 @@
 .voice-status { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .voice-heard { color: var(--text-secondary); min-height: 1.4em; }
 .voice-end { margin-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .voice-orb { animation: none !important; transition: none; } }
+
 

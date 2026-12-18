@@ -16,6 +16,7 @@ import { confirmDialog, promptText } from '../ui/overlay';
 import { reviewBox } from '../ui/review-box';
 import { button, emptyState } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
+import { scrollBehavior } from '../ui/motion';
 
 /** A date as the person reads dates. */
 function day(at: string): string {
@@ -115,7 +116,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   const focus = (id: string) => {
     const target = el.querySelector<HTMLElement>(`[data-decision-id="${CSS.escape(id)}"]`);
     if (!target) return;
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     target.classList.remove('flash');
     void target.offsetWidth;
     target.classList.add('flash');

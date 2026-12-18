@@ -41,16 +41,15 @@
 /* Live dictation: the words so far, each new one fading up into place. */
 .live-caption { display: none; font-size: var(--fs-lg); line-height: var(--lh-normal); color: var(--text); padding: 2px 0 8px; overflow-wrap: anywhere; }
 .live-caption.on { display: block; animation: caption-open var(--dur) var(--ease) both; }
-.live-caption.on::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin-left: 3px; vertical-align: -0.2em; border-radius: 1px; background: var(--danger); animation: live-caret 1s steps(1) infinite; }
+.live-caption.on::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin-left: 3px; vertical-align: -0.2em; border-radius: 1px; background: var(--danger); animation: live-caret var(--dur-loop) steps(1) infinite; }
 .live-caption.settling { color: var(--text-secondary); transition: color var(--dur) var(--ease); }
-.live-caption.settling::after { background: var(--accent); animation-duration: 0.5s; }
+.live-caption.settling::after { background: var(--accent); animation-duration: calc(var(--dur-loop) / 2); }
 .live-caption .live-wait { color: var(--text-muted); }
 .live-caption.on + .composer-input::placeholder { color: transparent; }
-.live-caption .word-in { display: inline-block; animation: word-in 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-@keyframes word-in { from { opacity: 0; transform: translateY(0.35em); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.live-caption .word-in { display: inline-block; animation: word-in var(--dur-slow) var(--ease-out) both; }
+@keyframes word-in { from { opacity: 0; transform: translateY(calc(0.35em * var(--motion-distance))); } }
 @keyframes live-caret { 50% { opacity: 0; } }
-@keyframes caption-open { from { opacity: 0; transform: translateY(4px); } }
-@media (prefers-reduced-motion: reduce) { .live-caption .word-in, .live-caption.on { animation: none; } }
+@keyframes caption-open { from { opacity: 0; transform: translateY(calc(4px * var(--motion-distance))); } }
 .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bar-left, .bar-right { display: flex; align-items: center; gap: 4px; }
 .pill-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: var(--fs-md); font-weight: var(--fw-medium); }
@@ -92,11 +91,11 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .turn-actions { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
 .turn-time { font-size: var(--fs-sm); color: var(--text-muted); padding: 0 6px; }
 
-.status-line { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-weight: var(--fw-medium); }
+.status-line { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-weight: var(--fw-medium); }
 .dots { width: 16px; height: 16px; position: relative; display: inline-block; flex-shrink: 0; }
-.dots::before, .dots::after { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); animation: dots 1.1s infinite ease-in-out; }
+.dots::before, .dots::after { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); animation: dots var(--dur-loop) infinite ease-in-out; }
 .dots::before { left: 1px; top: 5px; }
-.dots::after { right: 1px; top: 5px; animation-delay: 0.35s; }
+.dots::after { right: 1px; top: 5px; animation-delay: calc(var(--dur-loop) * 0.3); }
 .dots.small { transform: scale(0.75); }
 @keyframes dots { 0%, 100% { opacity: 0.25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
 
@@ -108,7 +107,7 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .timeline { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 8px; padding-left: 18px; border-left: 1px solid var(--border-strong); }
 .step-row { display: flex; align-items: center; gap: 9px; color: var(--text-secondary); font-weight: var(--fw-medium); min-height: 26px; }
 .step-icon { display: inline-flex; margin-left: -27px; background: var(--bg); padding: 2px 0; color: var(--text-muted); }
-.step-icon.spin .icon { animation: spin 1.2s linear infinite; color: var(--accent-strong); }
+.step-icon.spin .icon { animation: spin var(--dur-loop) linear infinite; color: var(--accent-strong); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .step-title { white-space: nowrap; }
 .step-hint { color: var(--text-muted); font-weight: var(--fw-regular); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-family: ui-monospace, "SF Mono", monospace; font-size: var(--fs-sm); }
@@ -186,7 +185,6 @@ button.question-option:hover .icon { opacity: 1; }
 .code-copy:hover { background: var(--bg-hover); color: var(--text); }
 .code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
 .code-block code { border: 0; background: none; padding: 0; font-size: var(--fs-sm); line-height: var(--lh-body); }
-.streaming > :last-child::after { content: ""; display: inline-block; width: 8px; height: 15px; margin-left: 3px; background: var(--accent); border-radius: 2px; vertical-align: -2px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* Privado is on (private-badge.ts): a calm mark beside the model, not an alarm. */

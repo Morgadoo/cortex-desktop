@@ -23,7 +23,14 @@ export type Counter = 'sidebar' | 'main' | 'markdown' | 'markdown-chars' | 'tran
 
 const counts = new Map<Counter, number>();
 const frames: number[] = [];
+/** Per frame, how long the oldest received text not yet shown had waited (chat/stream-text.ts). */
+const lags: number[] = [];
 let recording = false;
+
+/** How far the shown text is behind the received text, once per streaming frame. */
+export function perfLag(ms: number) {
+  if (recording) lags.push(ms);
+}
 
 /** Adds to a counter while a replay records. */
 export function perfCount(counter: Counter, by = 1) {
@@ -68,6 +75,7 @@ export function quarterGrowth(values: readonly number[]): { first: number; last:
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
+const rounded = ({ p50, p95, max }: Spread): Spread => ({ p50: round(p50), p95: round(p95), max: round(max) });
 
 export interface PerfReport {
   chars: number;
@@ -82,6 +90,12 @@ export interface PerfReport {
   growth: number;
   /** Time between the replay's frames, ms: the re-render plus style, layout and paint. */
   intervalMs: Spread;
+  /** Time between consecutive animation frames over the whole replay, ms (16.7 at 60 Hz). */
+  frameGapMs: Spread;
+  /** How long received text waited before it was shown (the reveal pacer), ms. */
+  lagMs: Spread;
+  /** The replay's pace: `chunk` characters a frame, or `tps` tokens a second, maybe in bursts. */
+  pace: string;
   sidebarRenders: number;
   mainRenders: number;
   /** Markdown conversions, and the characters they parsed in all. */
@@ -101,32 +115,68 @@ export interface ReplayHost {
 
 const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
 
-async function replay(host: ReplayHost, options: { chars?: number; chunk?: number } = {}): Promise<PerfReport> {
+/** How a replay sends its text: by frame (the default), at `tps` tokens a second, or in bursts. */
+export interface ReplayOptions {
+  chars?: number;
+  /** Characters per piece when sending one piece a frame. */
+  chunk?: number;
+  /** Tokens a second (about four characters each), sent on a clock instead of one a frame. */
+  tps?: number;
+  /** With `tps`: the same rate as a cloud provider sends it, 100 characters every so often. */
+  bursty?: boolean;
+}
+
+/** When each piece is sent, ms from the start; null for one piece a frame. */
+function schedule(options: ReplayOptions, pieces: number): number[] | null {
+  if (!options.tps) return null;
+  const every = 1000 / options.tps;
+  return Array.from({ length: pieces }, (_, i) => i * every);
+}
+
+async function replay(host: ReplayHost, options: ReplayOptions = {}): Promise<PerfReport> {
   const chars = options.chars ?? 20_000;
-  const chunk = options.chunk ?? 20;
+  // On a clock: four characters a token, or a hundred a burst at the same rate.
+  const chunk = options.tps ? (options.bursty ? 100 : 4) : (options.chunk ?? 20);
   const pieces = chunks(perfCorpus(chars), chunk);
+  const times = schedule({ ...options, tps: options.tps && options.bursty ? options.tps / 25 : options.tps }, pieces.length);
   const id = `perf-replay-${Date.now()}`;
   const back = host.open(id);
   // Let the chat view build and its (failed) load of the unknown id settle before measuring.
   for (let i = 0; i < 10; i++) await nextFrame();
   counts.clear();
   frames.length = 0;
+  lags.length = 0;
   const intervals: number[] = [];
+  const gaps: number[] = [];
   recording = true;
   const started = performance.now();
+  // Every animation frame of the replay, whoever asked for it, to see the frames the page drops.
+  let watching = true;
+  let lastFrame = -1;
+  const watch = (t: number) => {
+    if (lastFrame >= 0) gaps.push(t - lastFrame);
+    lastFrame = t;
+    if (watching) requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
   try {
     host.feed({ type: 'started', conversationId: id });
     let previous = await nextFrame();
-    for (const text of pieces) {
-      host.feed({ type: 'text', conversationId: id, text });
+    const begin = previous;
+    for (let i = 0; i < pieces.length; ) {
+      // One piece a frame, or every piece whose time has come.
+      let due = times ? 0 : 1;
+      while (times && i + due < pieces.length && times[i + due]! <= previous - begin) due++;
+      for (const text of pieces.slice(i, i + due)) host.feed({ type: 'text', conversationId: id, text });
+      i += due;
       const now = await nextFrame();
       intervals.push(now - previous);
       previous = now;
     }
-    // The last piece's frame. No `done`: the handler would read the chat back from disk.
-    await nextFrame();
-    await nextFrame();
+    // The pacer's last words. No `done`: the handler would read the chat back from disk.
+    for (let i = 0; i < 30; i++) await nextFrame();
   } finally {
+    watching = false;
     recording = false;
     back();
   }
@@ -142,7 +192,10 @@ async function replay(host: ReplayHost, options: { chars?: number; chunk?: numbe
     firstQuarterP95: round(growth.first),
     lastQuarterP95: round(growth.last),
     growth: round(growth.ratio),
-    intervalMs: (({ p50, p95, max }) => ({ p50: round(p50), p95: round(p95), max: round(max) }))(spread(intervals)),
+    intervalMs: rounded(spread(intervals)),
+    frameGapMs: rounded(spread(gaps)),
+    lagMs: rounded(spread(lags)),
+    pace: options.tps ? `${options.tps} tok/s${options.bursty ? ' in bursts' : ''}` : `${chunk} chars a frame`,
     sidebarRenders: count('sidebar'),
     mainRenders: count('main'),
     markdownParses: count('markdown'),
@@ -164,7 +217,7 @@ declare global {
   interface Window {
     /** Only when the `cortex.perf` flag was on at startup (docs/performance.md). */
     cortexPerf?: {
-      replay(options?: { chars?: number; chunk?: number }): Promise<PerfReport>;
+      replay(options?: ReplayOptions): Promise<PerfReport>;
       last(): PerfReport | null;
     };
   }
