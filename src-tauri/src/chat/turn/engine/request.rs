@@ -157,7 +157,8 @@ pub struct TurnRequest {
     #[serde(skip)]
     pub unwatched: Option<Unwatched>,
     /// Supports of change `harness-uplift-1` left out of this turn, to measure what each adds
-    /// (a headless run's `--without`): [`WITHOUT_PLAIN_VIEW`], [`WITHOUT_DONE_CHECK`].
+    /// (a headless run's `--without`): [`WITHOUT_PLAIN_VIEW`], [`WITHOUT_DONE_CHECK`],
+    /// [`WITHOUT_TEST_GATE`].
     #[serde(skip)]
     pub without: Vec<String>,
 }
@@ -166,6 +167,8 @@ pub struct TurnRequest {
 pub const WITHOUT_PLAIN_VIEW: &str = "plain-view";
 /// `--without done-check`: a run nobody watches ends at its first claim that it is done.
 pub const WITHOUT_DONE_CHECK: &str = "done-check";
+/// `--without test-gate`: the turn says nothing about file changes no test has run against.
+pub const WITHOUT_TEST_GATE: &str = "test-gate";
 
 impl TurnRequest {
     /// Whether this turn leaves out the support `name`.

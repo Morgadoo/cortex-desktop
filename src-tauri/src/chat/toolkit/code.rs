@@ -119,6 +119,12 @@ pub(crate) fn uncommitted(dir: &Path) -> Option<Vec<String>> {
         .map(|status| status.lines().map(str::to_string).collect())
 }
 
+/// The command that runs the tests of the project in `dir`: the one its `cortex.json` names,
+/// or the usual one for its files.
+pub(crate) fn tests_command(dir: &Path) -> Option<String> {
+    test_command(dir).or_else(|| usual_test_command(dir).map(str::to_string))
+}
+
 /// The command that usually runs the tests of a project with these files at its root, for a
 /// repository whose `cortex.json` names none (change `harness-uplift-1`): what a developer
 /// knows at a glance, and a model otherwise spends calls finding or never runs.
@@ -167,7 +173,10 @@ fn usual_test_command(dir: &Path) -> Option<&'static str> {
 /// dogfood: asking the user to run commands, proposing tasks instead of doing them, editing the
 /// plan unasked, repeating a failed edit, and claiming an edit that failed. The line on notes
 /// is from `harness-uplift-1`: a model that keeps what it learned only in its reasoning, which
-/// is not sent back to it, read the same files again once their results were cut. `has_run`:
+/// is not sent back to it, read the same files again once their results were cut. So is
+/// "tests first, and after each change": the weak model ran the tests half as often as the
+/// reference harness's did, late or never, where a strong one reads the test helpers within
+/// its first steps. `has_run`:
 /// the shell tool is on offer, so the prompt never names a tool the model does not have.
 pub(crate) fn work_rules(has_run: bool) -> String {
     let mut rules = String::from(
@@ -179,18 +188,18 @@ pub(crate) fn work_rules(has_run: bool) -> String {
          each hit by line number.\n\
          - Before each tool call, note in a line what you learned and what is next; older \
          results get cut.\n\
-         - Edit with exact text copied from what you read (without the line numbers). An edit \
-         that succeeds shows the changed lines, so there is no need to read the file again. If \
-         an edit fails, read the lines it shows and fix old_string; never repeat the same call.\n\
-         - If a step fails twice, stop and think of other causes before trying something else.\n\
+         - Edit with exact text copied from what you read (without the line numbers). A \
+         successful edit shows the changed lines: no need to read the file again. If an edit \
+         fails, read the lines it shows and fix old_string; never repeat the same call.\n\
+         - If a step fails twice, stop and think of other causes before the next try.\n\
          - Keep changes focused; do not edit plans, changelogs or other files you were not asked \
          to change.\n",
     );
     if has_run {
         rules.push_str(
-            "- Run the project's checks (tests, type checks, build) yourself with `run` and fix \
-             what fails; never ask the user to run a command. Commands that only read run \
-             without asking.\n",
+            "- Read the existing tests before changing code; after each change run the tests, \
+             build and type checks with `run` and fix what fails; never ask the user to run a \
+             command. Commands that only read run without asking.\n",
         );
     }
     rules.push_str(

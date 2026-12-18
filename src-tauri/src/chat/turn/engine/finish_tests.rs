@@ -162,3 +162,72 @@ async fn a_reply_cut_short_is_asked_for_again_where_nobody_watched_it() {
     assert!(run(&host, &asked).await.is_err());
     assert_eq!(model.requests().len(), 1);
 }
+
+/// A coding run that changes files and never runs the project's tests is told so as a fact:
+/// while it works, in the check, and once more when its summary comes; and nothing of it
+/// where the run leaves the support out.
+#[tokio::test]
+async fn changes_no_test_has_seen_are_said_before_the_run_ends() {
+    let turns = || {
+        let write = |n: usize| {
+            calls(
+                "filesystem__fs_write",
+                json!({ "path": format!("f{n}.go"), "content": "package main\n" }),
+            )
+        };
+        let mut turns: Vec<_> = (0..6).map(write).collect();
+        turns.extend([says(CLAIM), says(SUMMARY), says(SUMMARY)]);
+        turns
+    };
+    let project = || {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("go.mod"), "module x\n").unwrap();
+        dir
+    };
+    let prepared = |dir: &tempfile::TempDir| {
+        let (host, model, mut asked) = unwatched(turns());
+        host.registry
+            .register(crate::tools::connectors::FilesystemConnector::new(
+                Vec::new(),
+                false,
+            ));
+        *host.code_folders.lock().unwrap() = vec![dir.path().to_path_buf()];
+        // As in a container: no side question about each write, and what would ask is allowed.
+        asked.unwatched = Some(Unwatched::Container);
+        *host.answer.lock().unwrap() = ApprovalDecision::Once;
+        asked.workdir = Some(dir.path().display().to_string());
+        (host, model, asked)
+    };
+
+    let dir = project();
+    let (host, model, asked) = prepared(&dir);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert!(
+        dir.path().join("f5.go").exists(),
+        "the writes ran: {:?}",
+        super::turn_tests::tool_ends(&host)
+    );
+    assert_eq!(model.requests().len(), 9);
+    // After the sixth change, the next request says so, with the project's command.
+    assert!(!history(&model, 5).contains("no test has run yet"));
+    let reminder = history(&model, 6);
+    assert!(
+        reminder.contains("6 file change(s) so far and no test has run yet. Run `go test ./...`"),
+        "{reminder}"
+    );
+    // The check carries the fact, and the summary after it is asked for the run once.
+    let saved = texts(&host);
+    let check = saved.iter().find(|t| t.starts_with("[Automatic check"));
+    assert!(check.unwrap().contains("Tests: 6 file change(s) so far"));
+    assert!(history(&model, 8).contains("The run would end here, with 6 file change(s)"));
+    assert!(saved.iter().all(|text| !text.contains(NOTE)), "{saved:?}");
+    assert_eq!(saved.last().unwrap(), SUMMARY);
+
+    // Left out, the run ends at the summary after the check.
+    let dir = project();
+    let (host, model, mut asked) = prepared(&dir);
+    asked.without = vec![WITHOUT_TEST_GATE.to_string()];
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 8);
+    assert!(!history(&model, 6).contains("no test has run yet"));
+}

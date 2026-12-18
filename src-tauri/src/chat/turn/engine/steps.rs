@@ -54,6 +54,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) go_on: bool,
     /// What the next request tells the model about its last reply; not saved.
     pub(super) note: Option<String>,
+    /// The file changes of this turn since its tests last ran ([`super::finish`]).
+    pub(super) tests: cortex_kernel::verify::TestWatch,
 }
 
 impl TurnSteps<'_> {
@@ -428,6 +430,7 @@ impl Steps for TurnSteps<'_> {
             gate,
             stuck,
             used_tools,
+            tests,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
@@ -536,6 +539,10 @@ impl Steps for TurnSteps<'_> {
                 host.emit(end);
             }
             track_loaded_tools(conversation, call, &outcome);
+            let command = call.function.arguments.get("command");
+            let command = command.and_then(Value::as_str);
+            let name = call.function.name.as_str();
+            super::finish::watch_call(tests, name, command, offered, outcome.is_error);
             let content = result_content(host, config_dir, id, conversation, call, outcome.text);
             let mut result = call.result(content);
             result.is_error = outcome.is_error;
@@ -555,7 +562,9 @@ impl Steps for TurnSteps<'_> {
         for end in confirmations {
             host.emit(end);
         }
-        Ok(*cancel.borrow())
+        self.remind_of_tests();
+
+        Ok(*self.cancel.borrow())
     }
 
     fn has_new_guidance(&self) -> bool {

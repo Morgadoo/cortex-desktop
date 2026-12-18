@@ -8,10 +8,14 @@
 //! - In a run nobody watches, the first reply that claims the work is done is answered with one
 //!   check, saved in the conversation so it stays in view while the model works through it:
 //!   the task again, what to hold against it, and the state of git.
+//! - A coding turn is told, as a fact, when file changes pile up with no test run
+//!   ([`cortex_kernel::verify`]): while it works, in the check, and once more when a run
+//!   nobody watches gives its summary with changes no test has seen.
 
 use super::steps::TurnSteps;
 use super::*;
 use cortex_kernel::finish::Verdict;
+use cortex_kernel::verify::{TestWatch, Untested};
 
 /// Changed files listed in the check.
 const GIT_LINES: usize = 20;
@@ -69,10 +73,71 @@ const CHECK: &str = "[Automatic check before this run ends. Nobody has read your
 const CHECK_END: &str = "If anything is missing, different or untested, fix it now with the \
     tools and check again. When everything holds, reply with the final summary.";
 
+/// Counts a call that ran, of the tool `name`, for the turn's tests: a file tool that writes
+/// changed a file, a `command` may have run the tests. A failed call changed nothing; a failed
+/// command still ran.
+pub(super) fn watch_call(
+    tests: &mut TestWatch,
+    name: &str,
+    command: Option<&str>,
+    offered: &[ChatTool],
+    failed: bool,
+) {
+    let tool = offered.iter().find(|tool| tool.name == name);
+    match tool.and_then(|tool| tool.connector_id.as_deref()) {
+        Some("filesystem") if !failed && tool.is_some_and(|tool| !tool.read_only) => {
+            tests.changed()
+        }
+        Some("bash") => tests.ran(command.unwrap_or_default()),
+        _ if name == crate::chat::terminal::START => tests.ran(command.unwrap_or_default()),
+        _ => {}
+    }
+}
+
+/// "6 file changes since the tests last ran", as a fact for the model.
+fn untested_words(untested: Untested) -> String {
+    match untested {
+        Untested::Never(n) => format!("{n} file change(s) so far and no test has run yet"),
+        Untested::Since(n) => format!("{n} file change(s) since the tests last ran"),
+    }
+}
+
+/// What the model is told while it works, every few changes without a test run.
+fn tests_reminder(untested: Untested, command: &str) -> String {
+    format!(
+        "[Note from the app, not from the user] {}. Run `{command}` now (one package, file or \
+         test of it is faster), so that a mistake is found while it is small; then go on.",
+        untested_words(untested)
+    )
+}
+
+/// What the model is told when its summary comes with changes no test has seen.
+fn tests_gate(untested: Untested, command: &str) -> String {
+    format!(
+        "[Note from the app, not from the user] The run would end here, with {}. Run \
+         `{command}` now (or the part of it your changes touch) and the tests you added, fix \
+         what your changes broke, and then give the final summary. If the tests cannot run \
+         here, say why in the summary.",
+        untested_words(untested)
+    )
+}
+
 /// The check a run nobody watches gets before it ends: what to confirm, the state of git in
-/// `workdir`, and `task` again (the request this turn answers).
-pub(super) fn check_note(task: &str, workdir: Option<&std::path::Path>) -> String {
+/// `workdir`, where the tests stand (`untested`, with the project's test command), and `task`
+/// again (the request this turn answers).
+pub(super) fn check_note(
+    task: &str,
+    workdir: Option<&std::path::Path>,
+    untested: Option<(Untested, String)>,
+) -> String {
     let mut note = String::from(CHECK);
+    if let Some((untested, command)) = untested {
+        note.push_str(&format!(
+            "Tests: {}. Run `{command}` (or the part of it your changes touch) and the tests \
+             you added before the summary.\n",
+            untested_words(untested)
+        ));
+    }
     // What a developer looks at before calling it done: which files the work touched.
     if let Some(changes) = workdir.and_then(crate::chat::code::uncommitted) {
         if changes.is_empty() {
@@ -131,6 +196,28 @@ impl TurnSteps<'_> {
         }
     }
 
+    /// The project's test command, where this turn says how its changes stand against the
+    /// tests: a coding session, unless the run leaves the support out.
+    fn tests_command(&self) -> Option<String> {
+        if self.request.is_without(WITHOUT_TEST_GATE) {
+            return None;
+        }
+        let workdir = self.conversation.workdir.as_deref()?;
+        crate::chat::code::tests_command(std::path::Path::new(workdir))
+    }
+
+    /// After a step's tool calls: every few file changes without a test run, the next request
+    /// says so.
+    pub(super) fn remind_of_tests(&mut self) {
+        let Some(command) = self.tests_command() else {
+            return;
+        };
+        if let Some(untested) = self.tests.reminder_due() {
+            info!("chat turn: reminded of the tests ({untested:?})");
+            self.note = Some(tests_reminder(untested, &command));
+        }
+    }
+
     /// Reads the reply just made, which called no tool, and has the turn go on when it is not
     /// the answer: with a note for the next request, or with the check added to the
     /// conversation. `replied`: the reply was saved as the conversation's last message (an
@@ -149,7 +236,18 @@ impl TurnSteps<'_> {
         let given = self.finish.nudges();
         let verdict = self.finish.judge(&text, self.used_tools);
         let texts: &[&str] = match verdict {
-            Verdict::Accept => return,
+            Verdict::Accept => {
+                // The summary of a run nobody watches, with changes no test has seen: once.
+                let command = self.request.unwatched.and(self.tests_command());
+                if let Some(command) = command {
+                    if let Some(untested) = self.tests.gate_due() {
+                        info!("chat turn: the summary came before the tests ({untested:?})");
+                        self.note = Some(tests_gate(untested, &command));
+                        self.go_on = true;
+                    }
+                }
+                return;
+            }
             Verdict::Empty => {
                 // An empty assistant message is not kept: some providers refuse one.
                 if replied {
@@ -168,7 +266,12 @@ impl TurnSteps<'_> {
                     .map(context::message_text)
                     .unwrap_or_default();
                 let workdir = self.conversation.workdir.clone();
-                let check = check_note(&task, workdir.as_deref().map(std::path::Path::new));
+                let untested = self.tests.untested().zip(self.tests_command());
+                let check = check_note(
+                    &task,
+                    workdir.as_deref().map(std::path::Path::new),
+                    untested,
+                );
                 self.conversation.messages.push(Message::user(check));
                 self.go_on = true;
                 info!("chat turn: the run checks its work before it ends");
@@ -191,6 +294,7 @@ mod tests {
         let note = check_note(
             "Create /app/kv.proto with a `value` field.",
             Some(dir.path()),
+            None,
         );
         assert!(note.starts_with("[Automatic check"));
         assert!(note.contains("exactly as the task writes it"));
@@ -206,12 +310,69 @@ mod tests {
                 .success())
         };
         git(&["init", "-q"]);
-        assert!(check_note("t", Some(dir.path())).contains("Git: nothing is uncommitted."));
+        assert!(check_note("t", Some(dir.path()), None).contains("Git: nothing is uncommitted."));
         std::fs::write(dir.path().join("a.txt"), "a").unwrap();
-        assert!(check_note("t", Some(dir.path()))
+        assert!(check_note("t", Some(dir.path()), None)
             .contains("Git: 1 changed or new file(s) are not committed:\n  ?? a.txt\n"));
         // A very long task is pointed at, not repeated.
         let long = "x".repeat(TASK_CHARS + 1);
-        assert!(check_note(&long, None).ends_with("read it again."));
+        assert!(check_note(&long, None, None).ends_with("read it again."));
+        // Where the tests stand is said as a fact, with the command.
+        let untested = Some((Untested::Since(3), "go test ./...".to_string()));
+        let note = check_note("t", None, untested);
+        assert!(
+            note.contains("Tests: 3 file change(s) since the tests last ran. Run `go test ./...`"),
+            "{note}"
+        );
+        assert!(tests_reminder(Untested::Never(6), "pytest")
+            .contains("6 file change(s) so far and no test has run yet. Run `pytest` now"));
+    }
+
+    #[test]
+    fn file_changes_and_test_runs_are_counted_from_the_calls() {
+        let tool = |name: &str, connector: &str, read_only: bool| ChatTool {
+            name: name.into(),
+            description: String::new(),
+            parameters: serde_json::json!({ "type": "object" }),
+            connector_id: Some(connector.into()),
+            tool_name: name.into(),
+            read_only,
+        };
+        let offered = [
+            tool("filesystem__fs_read", "filesystem", true),
+            tool("filesystem__fs_edit", "filesystem", false),
+            tool("bash__run", "bash", false),
+        ];
+        let mut tests = TestWatch::default();
+        watch_call(&mut tests, "filesystem__fs_read", None, &offered, false);
+        watch_call(&mut tests, "filesystem__fs_edit", None, &offered, true);
+        assert_eq!(
+            tests.untested(),
+            None,
+            "a read and a failed edit change nothing"
+        );
+        watch_call(&mut tests, "filesystem__fs_edit", None, &offered, false);
+        watch_call(
+            &mut tests,
+            "bash__run",
+            Some("go build ./..."),
+            &offered,
+            false,
+        );
+        assert_eq!(tests.untested(), Some(Untested::Never(1)));
+        // A test run that fails is still a test run.
+        watch_call(
+            &mut tests,
+            "bash__run",
+            Some("go test ./..."),
+            &offered,
+            true,
+        );
+        assert_eq!(tests.untested(), None);
+        watch_call(&mut tests, "filesystem__fs_edit", None, &offered, false);
+        assert_eq!(tests.untested(), Some(Untested::Since(1)));
+        let start = crate::chat::terminal::START;
+        watch_call(&mut tests, start, Some("npm test"), &offered, false);
+        assert_eq!(tests.untested(), None);
     }
 }

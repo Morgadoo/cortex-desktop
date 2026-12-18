@@ -439,6 +439,7 @@ async fn traced_turn(
         },
         used_tools: false,
         go_on: false,
+        tests: Default::default(),
         note: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)

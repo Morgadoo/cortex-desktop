@@ -32,4 +32,5 @@ pub mod prompt;
 pub mod read_only;
 pub mod stuck;
 pub mod tool;
+pub mod verify;
 pub mod view;
