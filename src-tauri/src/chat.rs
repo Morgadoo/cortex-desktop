@@ -55,8 +55,8 @@ pub use multimedia::{animation, videogen};
 pub use multimedia::{audio, media, realtime_speech, recorder, successors, video};
 pub mod automation;
 pub use automation::{
-    agents, evals, history, learning, lifecycle, org, pr_watch, run_results, skill_manifest,
-    skills, tasks, workflows,
+    agents, evals, history, learning, lifecycle, live_runs, org, pr_watch, run_results,
+    skill_manifest, skills, tasks, workflows,
 };
 pub mod integrations;
 pub use integrations::{api_server, discord, links, platform, share, slack, telegram};

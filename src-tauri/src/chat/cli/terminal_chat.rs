@@ -4,8 +4,11 @@
 //! app's history, so it can be opened in the window later (`/open` prints its link).
 //!
 //! ```text
-//! cortex-desktop chat [--model vendor/model] [--resume <conversation id>]
+//! cortex-desktop chat [--model vendor/model] [--resume <conversation id>] [--no-record]
 //! ```
+//!
+//! Each reply is in the live-run registry while it is written, so the app shows it live;
+//! `--no-record` (or `CORTEX_NO_RECORD=1`) leaves it out.
 //!
 //! Slash commands: `/help`, `/model [ref]`, `/models`, `/think fast|low|think|deep`,
 //! `/tools on|off`, `/new`, `/open`, `/save <file.md>`, `/exit`. A line ending in `\` continues on
@@ -163,13 +166,15 @@ pub(crate) fn maybe_run() -> Option<i32> {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
+    let record = crate::chat::live_runs::recording_wanted(&args);
     Some(tauri::async_runtime::block_on(run(
         value("--model"),
         value("--resume"),
+        record,
     )))
 }
 
-async fn run(model_arg: Option<String>, resume: Option<String>) -> i32 {
+async fn run(model_arg: Option<String>, resume: Option<String>, record: bool) -> i32 {
     let Some(config_dir) = crate::reporting::early_config_dir() else {
         eprintln!("cortex: the app's config folder could not be found");
         return 1;
@@ -304,10 +309,10 @@ async fn run(model_arg: Option<String>, resume: Option<String>) -> i32 {
         if let Err(e) = turn(
             &config_dir,
             &reference,
-            &conversation.id,
+            &conversation,
             &line,
-            speed,
-            use_tools,
+            (speed, use_tools),
+            record,
         )
         .await
         {
@@ -421,11 +426,26 @@ impl Host for TerminalHost {
 async fn turn(
     config_dir: &Path,
     reference: &str,
-    conversation_id: &str,
+    conversation: &Conversation,
     line: &str,
-    speed: Speed,
-    use_tools: bool,
+    (speed, use_tools): (Speed, bool),
+    record: bool,
 ) -> Result<(), String> {
+    let conversation_id = conversation.id.as_str();
+    // In the live-run registry while it is written, so the app shows it (R6.24).
+    let recorder = record
+        .then(|| {
+            let kind = crate::chat::live_runs::Kind::Chat;
+            let title = conversation.title.clone();
+            crate::chat::live_runs::terminal_recorder(
+                config_dir,
+                kind,
+                title,
+                reference,
+                conversation_id,
+            )
+        })
+        .flatten();
     let host = Arc::new(TerminalHost {
         config_dir: config_dir.to_path_buf(),
         state: crate::chat::ChatState::default(),
@@ -452,9 +472,18 @@ async fn turn(
         .state
         .begin(conversation_id)
         .ok_or("this conversation is busy")?;
-    let dyn_host: Arc<dyn Host> = host.clone();
+    let recording = crate::chat::live_runs::RecordingHost::new(host.clone(), recorder.clone());
+    let dyn_host: Arc<dyn Host> = Arc::new(recording);
     let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
     host.state.finish(conversation_id);
+    if let Some(r) = recorder {
+        use crate::chat::live_runs::State;
+        match &outcome {
+            Ok(false) => r.finish(State::Done, None, false),
+            Ok(true) => r.finish(State::Stopped, None, false),
+            Err(e) => r.finish(State::Failed, Some(&e.to_string()), false),
+        }
+    }
     if host.printing.lock().unwrap_or_else(|p| p.into_inner()).1 {
         println!();
     }

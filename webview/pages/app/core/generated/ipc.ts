@@ -960,6 +960,80 @@ export type ListSummary = {
 projectId: string, state: ProjectState, open: number, next: ProjectTask | null, };
 
 /**
+ * `run.json`.
+ */
+export type LiveRun = { formatVersion: number, id: string, kind: LiveRunKind, origin: LiveRunOrigin, 
+/**
+ * `cortex`, or the external tool (`claude-code`, `codex`, `acp:<name>`).
+ */
+tool: string, 
+/**
+ * Empty for a confidential chat (R5.10).
+ */
+title: string, model: string, workspace: LiveRunWorkspace | null, conversationId: string | null, state: LiveRunState, step: LiveRunStep | null, 
+/**
+ * The approval it waits for (R13.13 fills it).
+ */
+waiting: unknown, cost: LiveRunCost, tokens: LiveRunTokens, startedAt: string, heartbeatAt: string, endedAt: string | null, pid: number, 
+/**
+ * When the process started, so a reused process id is told apart.
+ */
+pidStartedAt: string | null, transcript: LiveRunTranscript, 
+/**
+ * Whether the run reads `control.jsonl` (R13.13); always false here.
+ */
+control: boolean, 
+/**
+ * Its process went away before it ended; the app wrote the end for it.
+ */
+interrupted: boolean, };
+
+/**
+ * What the run cost; `known: false` is "Cost unknown", never $0 (R6.23).
+ */
+export type LiveRunCost = { usd: number, known: boolean, };
+
+/**
+ * What a run is.
+ */
+export type LiveRunKind = "chat" | "code" | "headless" | "eval" | "routine" | "external";
+
+/**
+ * Where it was started.
+ */
+export type LiveRunOrigin = "app" | "terminal" | "routine" | "external";
+
+/**
+ * Where the run stands.
+ */
+export type LiveRunState = "starting" | "running" | "waiting" | "done" | "failed" | "stopped";
+
+/**
+ * The step the run is on.
+ */
+export type LiveRunStep = { n: number, label: string, };
+
+export type LiveRunTokens = { input: number, output: number, cached: number, };
+
+/**
+ * Where the run's conversation is.
+ */
+export type LiveRunTranscript = { 
+/**
+ * `events.jsonl`, when the run writes it.
+ */
+events: string | null, conversation: string | null, 
+/**
+ * Another tool's own transcript file (R13.16).
+ */
+external: string | null, };
+
+/**
+ * The repository a code run works in.
+ */
+export type LiveRunWorkspace = { folder: string | null, repo: string | null, branch: string | null, worktree: string | null, };
+
+/**
  * The production version's parts that run.
  */
 export type LiveWorkflow = { at: string, name: string, steps: Array<string>, };
