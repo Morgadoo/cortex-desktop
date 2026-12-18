@@ -102,8 +102,11 @@ Each system builds in about half an hour. Then it:
    (SmolLM2 135M, pinned by SHA-256) answers on the `llama-server` in the package, which the
    app's log names.
 
-On Windows the app is driven through `tauri-driver` and Edge's WebDriver; on macOS, which has no
-WebDriver for its web view, through the accessibility tree (`e2e/release-smoke/ax.swift`). The
+On Windows the app is driven through `tauri-driver` and Edge's WebDriver. The app's own WebView2
+arguments replace the debugging port that Edge's WebDriver asks for, so the workflow sets it
+through WebView2's machine policy on the runner (never do that on a computer of your own). On
+macOS, which has no WebDriver for its web view, the app is driven through the accessibility tree
+(`e2e/release-smoke/ax.swift`), with the runner's preinstalled Python. The
 run's artifacts hold the installers and their sizes (`installers-<system>`), and the
 screenshots, the app's logs, `summary.txt` and `gatekeeper.txt` (`smoke-<system>`). The job
 summary lists the sizes and each step's `pass` or `FAIL`.

@@ -24,17 +24,19 @@
 - [x] 4.1 `fetch-llama-server.mjs` unpacks with the system's bsdtar on Windows, not Git's GNU tar (test)
 - [x] 4.2 `fetch-llama-server.mjs` reads the llama.cpp licence from a CRLF checkout (test)
 - [x] 4.3 Plan row R5.17: headless runs cannot use built-in models
+- [x] 4.4 Windows: Edge's WebDriver reaches WebView2 through the machine policy (D3)
+- [x] 4.5 macOS: a sandbox profile that blocks on macOS 15, the system's Python, and the answer read without `div`s (D3, D5)
 
 ## 5. Runs
 
-- [ ] 5.1 Windows passes: the welcome, the chat, Privado offline on the bundled server
-- [ ] 5.2 macOS on Apple silicon passes
-- [ ] 5.3 macOS on Intel passes
-- [ ] 5.4 The screenshots and sizes downloaded and looked at
+- [x] 5.1 Windows passes: the welcome, the chat, Privado offline on the bundled server
+- [x] 5.2 macOS on Apple silicon passes
+- [x] 5.3 macOS on Intel passes
+- [x] 5.4 The screenshots and sizes downloaded and looked at
 
 ## 6. Documentation and checks
 
 - [x] 6.1 `docs/releasing.md`: how to run it, and that it must be green before v1
-- [ ] 6.2 Plan V1.3 and `versao-pessoal-1.md` blocker 4 updated with the result
+- [x] 6.2 Plan V1.3 and `versao-pessoal-1.md` blocker 4 updated with the result
 - [x] 6.3 No new user-facing strings (nothing to translate)
-- [ ] 6.4 CONTRIBUTING "Before you push", `scripts/check-network.py`, actionlint, `openspec validate release-smoke-windows-macos --strict`
+- [x] 6.4 CONTRIBUTING "Before you push", `scripts/check-network.py`, actionlint, `openspec validate release-smoke-windows-macos --strict`

@@ -21,13 +21,9 @@ on:
         default: ''
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  # TEMPORARY while the workflow is not on master (workflow_dispatch needs it there): removed
-  # before the pull request.
-  push:
-    branches: [feat/release-smoke-windows-macos]
 
 concurrency:
-  group: smoke-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
+  group: smoke-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -49,7 +45,7 @@ jobs:
     # A labelled pull request runs when it gets the label and on each push after; a manual run
     # always.
     if: >-
-      github.event_name == 'workflow_dispatch' || github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
       (contains(github.event.pull_request.labels.*.name, 'smoke') &&
        (github.event.action != 'labeled' || github.event.label.name == 'smoke'))
     runs-on: ubuntu-latest
@@ -60,8 +56,8 @@ jobs:
     steps:
       - id: pick
         env:
-          WANTED: ${{ inputs.platforms || (github.event_name == 'push' && 'macos-x64') || 'windows,macos-arm64,macos-x64' }}
-          REUSE: ${{ inputs.installers_from_run || (github.event_name == 'push' && '50344403805') || '' }}
+          WANTED: ${{ inputs.platforms || 'windows,macos-arm64,macos-x64' }}
+          REUSE: ${{ inputs.installers_from_run }}
         run: |
           echo "reuse=$REUSE" | tee -a "$GITHUB_OUTPUT"
           all='[

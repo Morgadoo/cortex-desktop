@@ -39,7 +39,7 @@ The app's version is `0.6.0-beta.3`, and an MSI's version cannot carry a pre-rel
 | AppleScript clicks at screen coordinates and `screencapture` | Brittle with window placement and scaling, and it cannot read text, so it cannot assert anything. |
 | **The accessibility tree** | WebKit exposes every web element with its CSS classes (`AXDOMClassList`), its text (`AXValue` of static text) and the `AXPress` and `AXFocused` actions. |
 
-So `e2e/release-smoke/ax.swift`, compiled on the runner with `swiftc`, answers `count`, `text`, `press`, `focus`, `front` and `dump` for a descendant chain of class selectors, matched right to left as CSS does. `smoke.py`'s `MacApp` uses the same selectors as the Windows driver. Typing goes through System Events (`keystroke`, then Return), and screenshots through `screencapture`. GitHub's macOS images grant `bash` and `osascript` Accessibility, Apple Events to System Events, and Screen Recording in their TCC database (`configure-tccdb-macos.sh` in actions/runner-images). A failed step also keeps the whole tree (`*.ax.txt`).
+So `e2e/release-smoke/ax.swift`, compiled on the runner with `swiftc`, answers `count`, `text`, `press`, `focus`, `front` and `dump` for a descendant chain of class selectors, matched right to left as CSS does. `smoke.py`'s `MacApp` uses the same selectors as the Windows driver. WebKit leaves plain `div`s out of the tree, so the answer's `.turn-assistant .markdown` is not there. On macOS the answer is the text after the last sent message (`.bubble-text`), up to the answer's own buttons; it has finished once its Regenerate button is there. The window is ready when the web area is there (an empty `.sidebar` group can be left out too). Typing goes through System Events (`keystroke`, then Return), and screenshots through `screencapture`. GitHub's macOS images grant `bash` and `osascript` Accessibility, Apple Events to System Events, and Screen Recording in their TCC database (`configure-tccdb-macos.sh` in actions/runner-images). A failed step also keeps the whole tree (`*.ax.txt`).
 
 ### D4. The phases and their profiles
 
@@ -56,7 +56,7 @@ The private phase passes when the log line names the package's server (resolved 
 ### D5. Blocking the network for the app
 
 - **Windows**: the firewall's profiles are turned on with outbound allowed by default, and a block rule per program is added for the installed `cortex-desktop.exe` and its `llama.cpp\llama-server.exe`. The Windows firewall does not filter loopback, so the test model and the server's own port stay reachable. The rule is checked first on a copy of `curl.exe` with the same rule: `https://github.com` must fail and a local HTTP server must answer.
-- **macOS**: `pf` cannot match a process, and blocking the runner's own traffic would cut it off from GitHub. `sandbox-exec -f e2e/release-smoke/offline.sb` gives the app a Seatbelt profile that denies `network*` except `localhost` and local sockets (the profile Bazel uses for its macOS sandbox). `sandbox-exec` replaces itself with the app, so the pid is the app's, and `llama-server` inherits the profile. Checked first on `curl` the same way. WebKit's helper processes are started by launchd, outside the profile. The page reaches only the app's own protocols (its content security policy), and the model calls are the Rust process's.
+- **macOS**: `pf` cannot match a process, and blocking the runner's own traffic would cut it off from GitHub. `sandbox-exec -f e2e/release-smoke/offline.sb` gives the app a Seatbelt profile that denies outgoing connections except to `localhost` and local sockets. Bazel's macOS profile, which also allows `network*` for a `local ip` of `localhost`, let curl reach github.com on macOS 15: an outgoing socket's local side matches there, so the profile allows only by the remote address. `sandbox-exec` replaces itself with the app, so the pid is the app's, and `llama-server` inherits the profile. Checked first on `curl` the same way. WebKit's helper processes are started by launchd, outside the profile. The page reaches only the app's own protocols (its content security policy), and the model calls are the Rust process's.
 
 ### D6. Gatekeeper and quarantine
 
@@ -89,4 +89,20 @@ No behaviour of the app changes, so there is no default and alternative to offer
 What the runs found, and what was done:
 
 - `fetch-llama-server.mjs` unpacked the Windows zip with whatever `tar` was first on `PATH`. In the workflows' `shell: bash` on Windows that is Git's GNU tar, which reads `D:\…` as a remote host ("Cannot connect to D: resolve failed"). The release workflow's Windows build would have failed the same way. Fixed: on Windows the script calls `%SystemRoot%\System32\tar.exe` (bsdtar, which reads zip), with a test.
+- `fetch-llama-server.mjs` read the llama.cpp licence with a regex that expects LF, and Git on Windows checks `THIRD-PARTY-NOTICES.md` out with CRLF ("THIRD-PARTY-NOTICES.md has no llama.cpp licence"). Fixed by reading it with LF line ends, with a test. The release workflow had the same failure ahead of it.
+- Edge's WebDriver could not reach the app's WebView2 (D3): the WebView2 machine policy carries the debugging port on the runner. The app is unchanged.
+- On the Intel macOS image, a server started by the tool cache's Python took no connections on 127.0.0.1 while one started by `/usr/bin/python3` did, so the macOS jobs use the system's Python 3.9. The scripts need nothing newer.
 - `cortex-desktop -p --model local/<id>` cannot run a built-in model: `local_models::init` is called only in the window's `setup`, so a headless run says "The model folder is not set up yet." Recorded as a plan row; not needed by the smoke test.
+
+## Results
+
+All three systems passed every step on the same commit's installers: the welcome on an empty profile, the test model's answer, and with Privado on and the network blocked, an answer from SmolLM2 135M on the package's own `llama-server`, which the log names, with nothing sent to the test service.
+
+| System | Run | Installers |
+|---|---|---|
+| Windows (windows-latest) | 50351915555 | NSIS 30.1 MB, MSI 46.7 MB |
+| macOS Apple silicon (macos-latest) | 50361859679 | DMG 34.6 MB |
+| macOS Intel (macos-15-intel) | 50361874006 | DMG 32.9 MB |
+
+`spctl` rejects the ad hoc signed app, as expected (D6); `codesign --verify --deep --strict` passes. The bundled `llama-server` is linker-signed ad hoc on Apple silicon and not signed on Intel, where it is built from source; notarising (blocker 5) has to sign it.
+
