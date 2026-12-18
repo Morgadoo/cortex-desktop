@@ -9,7 +9,8 @@
 //! (R6.5): who may open it and which viewer bytes may reach the machine. [`policy`] decides who
 //! holds an agent's machine, the agent or the person, and the review pause (R6.6). [`egress`] and
 //! [`allowlist`] are the rules of a machine's only way out, the app's proxy, and of the domains
-//! the person approved for it (R6.12).
+//! the person approved for it (R6.12). [`snapshots`] holds the rules of a machine's restore
+//! points: their names and labels, retention, and the space a copy needs (R6.13).
 
 pub mod allowlist;
 pub mod detect;
@@ -17,6 +18,7 @@ pub mod egress;
 pub mod parse;
 pub mod policy;
 pub mod rfb;
+pub mod snapshots;
 pub mod status;
 pub mod task_shell;
 
