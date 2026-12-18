@@ -4,6 +4,8 @@
  * (theme/appearance.ts writes it), and the exit every floating surface takes before it goes.
  */
 
+import { icon } from './icons';
+
 /** The applied level: Automático has already become one of these. */
 export type Motion = 'full' | 'reduced' | 'off';
 
@@ -42,4 +44,32 @@ export function leave(el: Element, done?: () => void): void {
   el.classList.add('leaving');
   el.addEventListener('animationend', (e) => e.target === el && finish());
   setTimeout(finish, EXIT_SAFETY_MS);
+}
+
+/** How long a copy button shows that it copied. */
+const COPIED_MS = 1500;
+const restoring = new WeakMap<HTMLElement, { children: Node[]; label: string | null; timer: number }>();
+
+/**
+ * A copy button says it copied: its icon turns into a check (and its word, when it has one, into
+ * "Copied"), for 1.5 s, then it is as it was. A second click within that time restarts the wait.
+ * The name screen readers hear says "Copied" meanwhile; no toast.
+ */
+export function showCopied(button: HTMLElement, size: number) {
+  const before = restoring.get(button);
+  if (before) window.clearTimeout(before.timer);
+  const saved = before ?? { children: [...button.childNodes], label: button.getAttribute('aria-label'), timer: 0 };
+  const worded = saved.children.some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+  const word = 'Copied';
+  button.replaceChildren(icon('check', size), ...(worded ? [word] : []));
+  button.classList.add('copied');
+  button.setAttribute('aria-label', word);
+  saved.timer = window.setTimeout(() => {
+    restoring.delete(button);
+    button.replaceChildren(...saved.children);
+    button.classList.remove('copied');
+    if (saved.label === null) button.removeAttribute('aria-label');
+    else button.setAttribute('aria-label', saved.label);
+  }, COPIED_MS);
+  restoring.set(button, saved);
 }
