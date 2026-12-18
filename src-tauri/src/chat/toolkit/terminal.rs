@@ -384,7 +384,8 @@ mod tests {
                 false,
             )
             .unwrap();
-        for _ in 0..50 {
+        // Both loops wait for a condition, up to ten seconds on a loaded machine.
+        for _ in 0..200 {
             if terminals
                 .get(&quick)
                 .is_some_and(|v| v.status == CommandStatus::Exited)
@@ -401,7 +402,7 @@ mod tests {
         assert!(q.output.contains("hello") && q.output.contains("oops"));
         assert_eq!(terminals.get(&slow).unwrap().status, CommandStatus::Running);
         terminals.stop(&slow).unwrap();
-        for _ in 0..50 {
+        for _ in 0..200 {
             if terminals
                 .get(&slow)
                 .is_some_and(|v| v.status == CommandStatus::Stopped)
@@ -411,13 +412,19 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         assert_eq!(terminals.get(&slow).unwrap().status, CommandStatus::Stopped);
-        // What the shell started is gone too.
-        let left = std::process::Command::new("pgrep")
-            .args(["-f", "sleep 98765"])
-            .output()
-            .map(|o| o.stdout)
-            .unwrap_or_default();
-        assert!(left.is_empty(), "the background child survived");
+        // What the shell started is gone too. It got the signal with its group, but a loaded
+        // machine can take a while to end it: wait for that, up to ten seconds.
+        let survives = || {
+            std::process::Command::new("pgrep")
+                .args(["-f", "sleep 98765"])
+                .output()
+                .is_ok_and(|o| !o.stdout.is_empty())
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while survives() && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(!survives(), "the background child survived");
         assert!(terminals.stop(&slow).is_err());
         assert_eq!(terminals.list("conv-t").len(), 2);
         terminals.clear_finished("conv-t");

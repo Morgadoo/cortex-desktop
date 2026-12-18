@@ -75,10 +75,13 @@
 .chg-stat .plus { color: var(--success); }
 .chg-stat .minus { color: var(--danger); }
 .changes-diff { overflow: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 16px; }
-.diff-file { border: 1px solid var(--border-strong); border-radius: var(--radius-lg); overflow: hidden; }
+.diff-file { border: 1px solid var(--border-strong); border-radius: var(--radius-lg); overflow: hidden; flex-shrink: 0; }
 .diff-file-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--bg-hover); font-size: var(--fs-sm); }
 .chg-status { margin-left: auto; font-size: var(--fs-2xs); text-transform: uppercase; font-weight: var(--fw-bold); letter-spacing: 0.04em; }
 .diff-note { padding: 10px 12px; margin: 0; }
+.diff-generated { flex-shrink: 0; }
+.diff-generated summary { cursor: pointer; }
+.diff-generated ul { margin: 6px 0 0; padding-left: 18px; font-size: var(--fs-sm); }
 .diff { font: var(--fs-sm)/var(--lh-body) var(--font-mono); overflow-x: auto; }
 .diff-line { white-space: pre; padding: 0 12px; min-width: max-content; }
 .diff-line.add { background: var(--diff-add-bg); color: var(--text); }

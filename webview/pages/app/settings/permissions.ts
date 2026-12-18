@@ -11,7 +11,7 @@ import { row } from './row';
 import { agentNeedsLocalModel, approveFromActivity, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
-import type { Classification, ShellNetwork, TaskSettings } from '../core/generated/ipc';
+import type { Classification, ShellNetwork, ShellPrograms, TaskSettings } from '../core/generated/ipc';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
@@ -571,6 +571,32 @@ async function taskCommandsImageRow(): Promise<HTMLElement> {
   );
 }
 
+/**
+ * Whose programs a code task's offline commands use when the only image is the plain Fedora,
+ * which has no Python or Node.js: this computer's, under bubblewrap (the default, so tests run),
+ * or the image's.
+ */
+async function taskCommandsProgramsRow(): Promise<HTMLElement> {
+  const saved = await invoke<TaskSettings>('chat_task_settings');
+  const labels: Record<ShellPrograms, string> = {
+    computer: 'This computer’s, when the image has none',
+    image: 'Only the container image’s',
+  };
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'Programs for code task commands' },
+    (Object.keys(labels) as ShellPrograms[]).map((value) => h('option', { value, selected: value === saved.shellPrograms }, labels[value]))
+  ) as HTMLSelectElement;
+  select.addEventListener('change', () => {
+    void saveTaskSettings({ shellPrograms: select.value as ShellPrograms }).then((now) => now && toast('Saved.'));
+  });
+  return row(
+    'Programs for code task commands',
+    'Without the agent workbench or an image you named, the container has no Python, Node.js or compilers. By default, offline commands then use this computer’s programs, still isolated: only the task’s folder can change, with no home folder and no network.',
+    select
+  );
+}
+
 /** The cards of this module and of `tools.ts`, by the schema's setting id (see `cards.ts`). */
 export const permissionCards = {
   files: filesCard,
@@ -582,6 +608,7 @@ export const permissionCards = {
   'code-tasks-at-once': codeTasksRow,
   'task-commands-network': taskCommandsNetworkRow,
   'task-commands-image': taskCommandsImageRow,
+  'task-commands-programs': taskCommandsProgramsRow,
   'always-ask-to-send': alwaysAskToSendRow,
   'computer-use': computerCard,
   'always-allowed-tools': alwaysAllowedCard,

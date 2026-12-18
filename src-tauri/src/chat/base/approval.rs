@@ -33,7 +33,14 @@ pub(crate) struct Why {
     pub untrusted: Option<ApprovalReason>,
     /// The agent the chat runs as, by name, for the activity log.
     pub agent: Option<String>,
+    /// A code task's command in its sandbox: one yes covers the task's next ones (change
+    /// `code-run-in-worktree`), and the card says so.
+    pub task: bool,
 }
+
+/// What the card says of a code task's sandboxed command, in English for a host with no card.
+pub(crate) const TASK_SANDBOX: &str = "it runs in this task's sandbox, where only the task's folder \
+    can change and there is no network; allowing it lets the task's next commands run without asking";
 
 impl Why {
     pub(crate) fn note(note: Option<&str>) -> Self {
@@ -53,6 +60,9 @@ impl Why {
             parts.push(level.sentence().into());
         }
         parts.extend(self.note.clone());
+        if self.task {
+            parts.push(TASK_SANDBOX.into());
+        }
         if let Some(untrusted) = &self.untrusted {
             parts.push(format!(
                 "this conversation has read content from {}",
@@ -75,6 +85,9 @@ impl Why {
                 "level": level.name(),
                 "detail": level.sentence(),
             }));
+        }
+        if self.task {
+            return Some(json!({ "kind": "task", "sources": [] }));
         }
         self.note
             .as_ref()

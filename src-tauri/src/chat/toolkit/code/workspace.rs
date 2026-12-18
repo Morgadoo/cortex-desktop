@@ -13,6 +13,9 @@ pub struct ChangedFile {
     pub status: String,
     pub additions: u32,
     pub deletions: u32,
+    /// The path before a rename.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -24,6 +27,9 @@ pub struct Changes {
     /// The unified diff, cut to a size the page can show.
     pub diff: String,
     pub truncated: bool,
+    /// New files that tools made (bytecode, test caches, installed packages), left out of
+    /// `files` and `diff` (see [`super::generated`]).
+    pub generated: Vec<String>,
     /// The chat's code task, while its worktree is there; filled in by the command, which knows
     /// the chat.
     pub task: Option<super::CodeTask>,
@@ -166,6 +172,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
             files: Vec::new(),
             diff: String::new(),
             truncated: false,
+            generated: Vec::new(),
             task: None,
         };
     };
@@ -182,7 +189,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
 
     let numstat = run(with_range(&["diff", "--numstat", "-M"]));
     let names = run(with_range(&["diff", "--name-status", "-M"]));
-    let mut files = parse(&numstat, &names);
+    let parsed = parse(&numstat, &names);
     let new_files = if untracked {
         run(vec![
             "ls-files".into(),
@@ -192,7 +199,18 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
     } else {
         String::new()
     };
-    for untracked in new_files.lines().filter(|l| !l.is_empty()) {
+    // What tools made stays out of the review; a restore point's diff has it as added.
+    let (new_files, mut generated) =
+        super::generated::split(path, new_files.lines().filter(|l| !l.is_empty()));
+    let mut files = Vec::new();
+    for file in parsed {
+        if file.status == "added" && super::generated::is_generated(path, &file.path) {
+            generated.push(file.path);
+        } else {
+            files.push(file);
+        }
+    }
+    for &untracked in &new_files {
         let additions = crate::chat::at_rest::read_to_string(path.join(untracked))
             .map(|t| t.lines().count() as u32)
             .unwrap_or(0);
@@ -201,9 +219,17 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
             status: "untracked".into(),
             additions,
             deletions: 0,
+            from: None,
         });
     }
     let mut diff = run(with_range(&["diff", "-M", "--no-color", "--no-ext-diff"]));
+    // A new file is shown whole, as a diff of additions only (U2-13).
+    for &untracked in &new_files {
+        if diff.len() > DIFF_BYTES {
+            break;
+        }
+        diff.push_str(&new_file_diff(path, untracked));
+    }
     let truncated = diff.len() > DIFF_BYTES;
     if truncated {
         let mut cut = DIFF_BYTES;
@@ -218,7 +244,39 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
         files,
         diff,
         truncated,
+        generated,
         task: None,
+    }
+}
+
+/// `file`, untracked in `dir`, as git shows a new file: `git diff --no-index` against nothing,
+/// which exits 1 when there is a difference. A link shows its target, never what it points to;
+/// a binary file, git's one line. Empty when it cannot be read or is too large to show.
+fn new_file_diff(dir: &Path, file: &str) -> String {
+    let full = dir.join(file);
+    if std::fs::symlink_metadata(&full).map_or(true, |m| m.len() > MAX_FILE_BYTES) {
+        return String::new();
+    }
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "diff",
+            "--no-index",
+            "--no-color",
+            "--no-ext-diff",
+            "--",
+            "/dev/null",
+            file,
+        ])
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("LC_ALL", "C")
+        .output();
+    match out {
+        Ok(out) if matches!(out.status.code(), Some(0 | 1)) => {
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        }
+        _ => String::new(),
     }
 }
 
@@ -305,6 +363,17 @@ pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
         }
     };
     run(&["add", "-A"])?;
+    // What tools made stays out of the commit, as it stayed out of the review.
+    let new = run(&["diff", "--cached", "--name-only", "--diff-filter=A", "-z"])?;
+    let made: Vec<&str> = new
+        .split('\0')
+        .filter(|p| !p.is_empty() && super::generated::is_generated(path, p))
+        .collect();
+    for chunk in made.chunks(200) {
+        let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
+        args.extend(chunk);
+        run(&args)?;
+    }
     run(&["commit", "-q", "-m", message])?;
     Ok(run(&["log", "-1", "--oneline", "--no-decorate"])?
         .trim()

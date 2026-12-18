@@ -140,13 +140,15 @@ fn reads_repository_state_and_changes() {
                 path: "a.txt".into(),
                 status: "modified".into(),
                 additions: 2,
-                deletions: 1
+                deletions: 1,
+                from: None,
             },
             ChangedFile {
                 path: "new.txt".into(),
                 status: "untracked".into(),
                 additions: 2,
-                deletions: 0
+                deletions: 0,
+                from: None,
             },
         ]
     );
@@ -164,6 +166,54 @@ fn reads_repository_state_and_changes() {
     assert!(!changes(plain.path().to_str().unwrap()).git);
     assert!(commit(plain.path().to_str().unwrap(), "x").is_err());
     assert!(!prompt(plain.path().to_str().unwrap()).contains("Git:"));
+}
+
+/// U2-13: the review shows a new file's whole content, a deleted file's, and where a renamed
+/// file came from.
+#[test]
+fn new_deleted_and_renamed_files_are_shown_whole() {
+    if Command::new("git").arg("--version").output().is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    sh(dir, &["init", "-q", "-b", "main"]);
+    std::fs::write(dir.join("gone.py"), "def old():\n    pass\n").unwrap();
+    std::fs::write(dir.join("calc.py"), "def soma(a, b):\n    return a + b\n").unwrap();
+    sh(dir, &["add", "."]);
+    sh(dir, &["commit", "-q", "-m", "first"]);
+    std::fs::remove_file(dir.join("gone.py")).unwrap();
+    sh(dir, &["mv", "calc.py", "maths.py"]);
+    std::fs::write(
+        dir.join("test_calc.py"),
+        "import unittest\nclass T(unittest.TestCase):\n    pass\n",
+    )
+    .unwrap();
+
+    let c = changes(dir.to_str().unwrap());
+    let file = |p: &str| c.files.iter().find(|f| f.path == p).unwrap();
+    assert_eq!(file("test_calc.py").status, "untracked");
+    assert_eq!(file("gone.py").status, "deleted");
+    let moved = file("maths.py");
+    assert_eq!(
+        (moved.status.as_str(), moved.from.as_deref()),
+        ("renamed", Some("calc.py"))
+    );
+    // The new file, whole, under its own header, as the page splits the diff.
+    assert!(
+        c.diff.contains("diff --git a/test_calc.py b/test_calc.py"),
+        "{}",
+        c.diff
+    );
+    for line in [
+        "+import unittest",
+        "+class T(unittest.TestCase):",
+        "+    pass",
+    ] {
+        assert!(c.diff.contains(line), "{line} in {}", c.diff);
+    }
+    assert!(c.diff.contains("-def old():"));
+    assert!(c.diff.contains("rename from calc.py"));
 }
 
 #[test]

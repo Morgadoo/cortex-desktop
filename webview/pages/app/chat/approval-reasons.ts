@@ -49,6 +49,10 @@ export function decisorSentence(level: RiskLevel | undefined): string {
   return 'The Decisor asks first: this may go beyond what you asked.';
 }
 
+/** A code task's command in its sandbox (`Why::task`): one yes covers the task. */
+export const TASK_SANDBOX =
+  'This runs in the task’s sandbox: only the task’s folder can change, and there is no network. Allowing it lets the task’s next commands run without asking; you can take it back in Settings → Privacy & permissions.';
+
 function untrustedLine(sources: string[]): ReasonLine {
   return { style: 'note', text: `This conversation has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };
 }
@@ -64,6 +68,7 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   if (reason?.kind === 'auto') lines.push({ style: 'auto', text: `Auto checked this and wants your OK: ${reason.detail ?? 'it goes beyond what you asked'}.` });
   else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${reason.detail ?? 'it is hard to undo'}.` });
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
+  else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
   else if (reason) lines.push(untrustedLine(reason.sources));
   if (request.untrusted) lines.push(untrustedLine(request.untrusted.sources));
   return lines;

@@ -11,7 +11,7 @@ pub(super) fn on_run_code<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        return r.run_code(&arguments).await;
+        return r.run_code(&arguments, asked).await;
     })
 }
 

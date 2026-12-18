@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { KERNEL_REASONS, decisorSentence, reasonLines } from './approval-reasons';
+import { KERNEL_REASONS, TASK_SANDBOX, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -52,4 +52,9 @@ test("every reason the kernel gives is listed, so the card's sentence is transla
     KERNEL_REASONS.filter((r) => !said.has(r)),
     []
   );
+});
+
+test("a code task's sandboxed command says that one yes covers the task", () => {
+  assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [] } }), [{ style: 'note', text: TASK_SANDBOX }]);
+  assert.match(TASK_SANDBOX, /no network/);
 });

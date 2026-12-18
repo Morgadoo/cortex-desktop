@@ -1766,6 +1766,14 @@ export type ShareMode = "off" | "cards";
  */
 export type ShellNetwork = "agent" | "always";
 
+/**
+ * Whose programs a code task's offline commands use when the only image there is the plain
+ * Fedora, which has no Python, Node.js or compilers. The default runs them with this computer's
+ * own programs under bubblewrap, with the same rules (only the worktree writable, no home, no
+ * network), so the project's tests run; the other answer keeps them in the plain container.
+ */
+export type ShellPrograms = "computer" | "image";
+
 export type Skill = { name: string, description: string, body: string, 
 /**
  * `user` or `builtin`.
@@ -2007,7 +2015,12 @@ export type TaskSettings = { maxRunning: number, shellNetwork: ShellNetwork,
  * workbench's image when it is built, else a plain Fedora pinned by digest
  * ([`cortex_machines::task_shell::choose_image`]).
  */
-shellImage: string, };
+shellImage: string, 
+/**
+ * What runs a command when no image with build tools is there (change
+ * `code-run-in-worktree`, D2).
+ */
+shellPrograms: ShellPrograms, };
 
 /**
  * Where a task is in its life. What it is doing (running, waiting, to review, its pull request)

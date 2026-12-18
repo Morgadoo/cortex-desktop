@@ -545,7 +545,10 @@ impl Runner<'_> {
 
     /// Runs code once the user allows it: every run in "ask" modes, unless they allowed all, and
     /// every run in every mode where it would not be isolated.
-    pub(super) async fn run_code(&self, arguments: &Value) -> tools::Outcome {
+    pub(super) async fn run_code(&self, arguments: &Value, asked: bool) -> tools::Outcome {
+        if let Some(done) = self.run_code_in_task(arguments, asked).await {
+            return done;
+        }
         let gate = sandbox::code_gate(
             self.request.approval,
             sandbox::isolated(&self.bench(), self.config_dir),
@@ -639,6 +642,69 @@ pub(super) fn start_gate(mode: ApprovalMode, risky: Option<&str>, pauses: bool) 
         (ApprovalMode::Autonomous, None) => StartGate::Run,
         (ApprovalMode::Auto, None) => StartGate::Check,
         _ => StartGate::Ask,
+    }
+}
+
+impl Runner<'_> {
+    /// In a code task, code runs where the task's commands do: the Shell connector's `run`, in
+    /// the task's worktree and its sandbox, under the same approval (change
+    /// `code-run-in-worktree`, D1). Not a code task: `None`, and code runs in the chat's own
+    /// workspace as before.
+    async fn run_code_in_task(&self, arguments: &Value, asked: bool) -> Option<tools::Outcome> {
+        use crate::tools::session_scope::RootOrigin;
+        let worktree = self
+            .scope
+            .roots
+            .iter()
+            .any(|r| r.shell && r.origin == RootOrigin::Worktree);
+        if !worktree {
+            return None;
+        }
+        let shell =
+            |t: &&ChatTool| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run";
+        let Some(run) = self.offered.iter().find(shell) else {
+            return Some(tools::Outcome::err(
+                "In a code task, code runs in the task's folder through the Shell tool `run`, \
+                 which is turned off in this chat. Tell the user.",
+            ));
+        };
+        let input = match tools::from_run_code(arguments) {
+            Ok(input) => input,
+            Err(e) => return Some(tools::Outcome::err(e.to_string())),
+        };
+        // Approved a moment ago under the agent's policy: not a second card.
+        let mode = if asked {
+            ApprovalMode::Auto
+        } else {
+            agents::mode_for(self.agent, &run.name, self.request.approval)
+        };
+        // Auto checks it against the request as it checks `run` (see `run_inner`).
+        let mut checked = asked;
+        if mode == ApprovalMode::Auto
+            && !asked
+            && tools::risk_here(Some(self.config_dir), run, &input).is_none()
+        {
+            if let Some(reason) = self.auto_check(&run.name, &input).await {
+                if self.host.approve(run, &input, Some(&reason)).await == ApprovalDecision::Deny {
+                    return Some(tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead."));
+                }
+                checked = true;
+            }
+        }
+        let scope = self.scope;
+        let target = self.screen_target();
+        let outcome = tools::execute(
+            self.host.as_ref(),
+            run,
+            input,
+            mode,
+            checked,
+            self.id,
+            scope,
+            self.reads.as_ref(),
+            &target,
+        );
+        Some(outcome.await)
     }
 }
 

@@ -161,6 +161,42 @@ impl BashConnector {
     }
 }
 
+/// The input key the chat sets on a code task's command that runs under the task's one approval
+/// (change `code-run-in-worktree`): such a command runs isolated or not at all, never on the
+/// host. A model that sets it itself only makes its own command stricter.
+pub(crate) const ISOLATED_ONLY: &str = "isolated_only";
+
+/// Whether a code task's commands in `scope` run isolated and offline: a backend is there, and
+/// neither the session nor the user's setting turns the network on. Blocks the first time (it
+/// asks Podman for its version).
+pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {
+    if task_root(scope).is_none() || scope.network == Network::Open {
+        return false;
+    }
+    if crate::chat::code::load_settings(config_dir).shell_network
+        == crate::chat::code::ShellNetwork::Always
+    {
+        return false;
+    }
+    let backends = isolation::Backends::detect();
+    backends.podman.is_some() || backends.bwrap.is_some()
+}
+
+#[cfg(test)]
+impl BashConnector {
+    /// A connector whose code-task commands read their settings from `config_dir` and keep
+    /// their caches under `cache_dir`, as the app's does.
+    pub(crate) fn for_tests(config_dir: &Path, cache_dir: &Path) -> Self {
+        Self {
+            places: Some(isolation::Places {
+                config_dir: config_dir.to_path_buf(),
+                cache_dir: cache_dir.to_path_buf(),
+            }),
+            ..Self::new(false, Vec::new())
+        }
+    }
+}
+
 /// The code task's worktree, when the session is a code task's (R3.2).
 fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
     scope
@@ -557,6 +593,14 @@ impl BashConnector {
         let prepared = isolation::prepare(places, backends, &self.told, &request).await?;
         let process = match prepared.command {
             Some(command) => command,
+            // Approved for the task's sandbox, which is not there now: not on the host unasked.
+            None if input.get(ISOLATED_ONLY) == Some(&Value::Bool(true)) => {
+                return Err(ToolError::AccessDenied(
+                    "This task's commands cannot be isolated right now, and this one was \
+                     allowed only inside the task's sandbox, so it was not run. Tell the user."
+                        .into(),
+                ))
+            }
             None => host_process(&call, &cwd).await,
         };
         let ran = execute(process, call.timeout_ms).await;

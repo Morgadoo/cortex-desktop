@@ -28,6 +28,8 @@ export interface ChangedFile {
   status: 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked';
   additions: number;
   deletions: number;
+  /** The path before a rename. */
+  from?: string;
 }
 
 export interface Changes {
@@ -36,6 +38,8 @@ export interface Changes {
   files: ChangedFile[];
   diff: string;
   truncated: boolean;
+  /** New files that tools made (bytecode, test caches, installed packages), left out of `files`. */
+  generated: string[];
   /** The chat's code task, while its worktree is there. */
   task: CodeTask | null;
 }
@@ -98,13 +102,39 @@ function splitDiff(diff: string): Map<string, string[]> {
       out.set(header[2]!, current);
       continue;
     }
-    if (!current || /^(index |--- |\+\+\+ |similarity |rename |new file mode|deleted file mode|old mode|new mode)/.test(line)) continue;
+    if (!current || /^(index |--- |\+\+\+ |similarity |rename |new file mode|deleted file mode|old mode|new mode|Binary files )/.test(line)) continue;
     current.push(line);
   }
   return out;
 }
 
 const STATUS_LETTER: Record<ChangedFile['status'], string> = { modified: 'M', added: 'A', deleted: 'D', renamed: 'R', untracked: 'U' };
+/** A file's status as the review names it, in words the page translates. */
+const STATUS_LABEL: Record<ChangedFile['status'], string> = { modified: 'Modified', added: 'Added', deleted: 'Deleted', renamed: 'Renamed', untracked: 'New file' };
+
+/** The files tools made, as one line that opens on their list; nothing when there are none. */
+function generatedNote(paths: string[]): HTMLElement | null {
+  if (!paths.length) return null;
+  return h(
+    'details',
+    { class: 'muted diff-note diff-generated' },
+    h('summary', {}, plural(paths.length, { one: '{0} generated file ignored', other: '{0} generated files ignored' })),
+    h('p', {}, 'Made by tools while building or testing (bytecode, caches, installed packages). They stay out of this review and out of "Commit all".'),
+    h('ul', {}, ...paths.slice(0, 200).map((p) => h('li', {}, h('code', {}, p))))
+  );
+}
+
+/**
+ * One file's diff in the review: a new file whole, as additions only (U2-13), without "Revert
+ * hunk", which has no committed side to go back to; "Revert file" deletes it.
+ */
+function fileDiff(f: ChangedFile, lines: string[] | undefined, target: Parameters<typeof reviewDiff>[0]): HTMLElement {
+  if (f.status === 'untracked') {
+    return lines?.length ? reviewDiff({ ...target, revertHunk: undefined }, f.path, lines) : h('p', { class: 'muted diff-note' }, 'New file, not yet tracked by git: binary or too large to show.');
+  }
+  if (lines?.length) return reviewDiff(target, f.path, lines);
+  return h('p', { class: 'muted diff-note' }, f.from ? 'Same content.' : 'Binary file or no textual changes.');
+}
 
 /**
  * The Changes panel; `onRemoved` runs after the user archived the chat's task (and removed its
@@ -197,7 +227,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           return;
         }
       }
-      const changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, task: null }) as Changes);
+      const changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, generated: [], task: null }) as Changes);
       task = changes.task;
       modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
       showPr();
@@ -216,7 +246,8 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
             'div',
             { class: 'empty-state' },
             icon('check', 22),
-            h('p', { class: 'muted' }, mode === 'branch' ? 'No commits on this branch yet.' : mode === 'checkpoint' ? 'Nothing changed since this restore point.' : 'No uncommitted changes.')
+            h('p', { class: 'muted' }, mode === 'branch' ? 'No commits on this branch yet.' : mode === 'checkpoint' ? 'Nothing changed since this restore point.' : 'No uncommitted changes.'),
+            generatedNote(changes.generated)
           )
         );
         return;
@@ -266,15 +297,13 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
             h(
               'section',
               { class: 'diff-file' },
-              h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, f.path), h('span', { class: `chg-status ${f.status}` }, f.status), h('span', { class: 'spacer' }), revertFileButton(f.path)),
-              f.status === 'untracked'
-                ? h('p', { class: 'muted diff-note' }, plural(f.additions, { one: 'New file, {0} line, not yet tracked by git.', other: 'New file, {0} lines, not yet tracked by git.' }))
-                : diffs.get(f.path)
-                  ? reviewDiff(target(f.path), f.path, diffs.get(f.path)!)
-                  : h('p', { class: 'muted diff-note' }, 'Binary file or no textual changes.')
+              h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, f.path), h('span', { class: `chg-status ${f.status}` }, STATUS_LABEL[f.status]), h('span', { class: 'spacer' }), revertFileButton(f.path)),
+              f.from ? h('p', { class: 'muted diff-note' }, `Renamed from ${f.from}.`) : null,
+              fileDiff(f, diffs.get(f.path), target(f.path))
             )
           ),
           gone.map((path) => h('section', { class: 'diff-file' }, h('div', { class: 'diff-file-head' }, icon('file', 14), h('strong', {}, path)), reviewDiff(target(path), path, null))),
+          file ? null : generatedNote(changes.generated),
           changes.truncated && !file ? h('p', { class: 'muted diff-note' }, 'The diff is long; showing the beginning.') : null
         );
       };
