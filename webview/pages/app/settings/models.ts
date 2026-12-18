@@ -161,6 +161,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     void showPrivado();
   };
   store.addEventListener('change', showStore);
+  qdrantUrl.addEventListener('change', () => void showPrivado());
   showStore();
   let enabled = current.enabled;
   const status = h('small', { class: 'muted' });
