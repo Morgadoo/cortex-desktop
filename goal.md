@@ -37,6 +37,7 @@ O trabalho é implementar o roteiro **R0 a R12**, fase a fase, até ao fim, segu
 | O que foi decidido pelo dono? | [`docs/reports/DECISOES.md`](docs/reports/DECISOES.md) |
 | O que fazer e por que ordem? | [`docs/plano-de-implementacao.md`](docs/plano-de-implementacao.md) |
 | O que entra na primeira versão pública? | [`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md) |
+| E depois dela: agentes mais capazes e extensões? | [`docs/roadmap-agentes.md`](docs/roadmap-agentes.md) e [`docs/extensoes.md`](docs/extensoes.md) |
 | O que está em curso, feito ou bloqueado, e que notas surgiram? | [`track.md`](track.md) |
 | Porquê, e com que detalhe? | Relatórios [`docs/reports/00`](docs/reports/00-relatorio-principal.md) a `10`; resumo em [`SINTESE.md`](docs/reports/SINTESE.md) |
 | Como se planeia cada alteração? | OpenSpec: `openspec/config.yaml` e `openspec/changes/` |

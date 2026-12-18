@@ -40,10 +40,14 @@
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 8 | `[!]` |
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` |
 | V1 Versão pessoal 1 | Fechar a primeira versão pública: e2e no CI, migrações, teste de fumo, percurso de uma pessoa | R1.4, R5.12, R6.20, R8.9 | 4 | `[ ]` |
+| R13 Agentes mais capazes | Medir sempre; arnês, memória, verificação, aprender com as correções, Hoje proativo, local ↔ cloud por passo; depois da v1 ([`roadmap-agentes.md`](roadmap-agentes.md)) | V1, R3.19 | 12 | `[ ]` |
+| X Extensões | Pacotes assinados sobre a caixa de areia WASM: ferramentas, widget, painel, armazenamento, gatilhos; partilha por ficheiro; depois da v1 e dos widgets ([`extensoes.md`](extensoes.md)) | V1, W1, R8.10 | 11 | `[ ]` (X10 `[!]`) |
 
 **Contagem (18/12, depois das decisões F1–F6 e da V1.1):** 111 de 192 linhas feitas (3 da Preparação e 189 pacotes), 1 em curso (R1.4), 9 bloqueadas, 71 por fazer. Saiu a linha repetida da R0.8; entraram R5.16 e V1.1–V1.4; a R3.16 deixou de estar bloqueada.
 
 **A linha de chegada** é a [versão pessoal 1](versao-pessoal-1.md): os pacotes que entram, o que fica de fora e o que bloqueia a publicação. Até lá, os pacotes fora dela esperam.
+
+**Depois da v1 (18/12):** entraram as fases **R13** (12 pacotes) e **X** (11 pacotes, X10 bloqueado), todas `[ ]`. Com elas o plano tem 215 linhas. Nenhuma entra antes da v1; a X0 é só uma nota de documentação e pode entrar a qualquer momento.
 **Contagem (18/12):** 110 de 188 linhas feitas (3 da Preparação e 185 pacotes), 1 em curso, 10 bloqueadas, 67 por fazer.
 
 ## Caminho crítico
@@ -539,6 +543,63 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 
 ---
 
+## R13 — Agentes mais capazes (depois da versão pessoal 1)
+
+**Objetivo:** que os agentes, as rotinas e o chat façam mais com modelos baratos e locais, digam a verdade sobre o que fizeram e aprendam com a pessoa, medidos em cada passo. Desenho, ordem e o que muda na visão: [`roadmap-agentes.md`](roadmap-agentes.md).
+
+**Feito quando:**
+- As 15 tarefas de código e as 15 do dia a dia correm sem janela, com Haiku 5.5 e `local/mistral-5-nano`, e cada pacote mostra o antes e o depois.
+- Um agente não diz "feito" sem verificar, e uma rotina com dúvidas diz porquê.
+- Uma pessoa com 500 memórias tem pedidos do mesmo tamanho que uma com 20.
+- O Hoje propõe até 3 coisas por dia e nada muda sem um clique.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| R13.1 `eval-suite-code` | `cortex-desktop -p --code <repo> --task-file --test`: worktree temporário, turno de código na caixa de areia sem pessoa, relatório com passos, tokens com cache, custo, tempo, ferramentas falhadas, disparos do detetor e resultado do teste; 15 tarefas do histórico do repositório | `src-tauri/src/chat/cli/headless.rs`, `headless_host.rs`, `chat/automation/evals.rs` | estudo dos arneses §5; dogfood 1 | R3.19 | M | Uma ronda com Haiku 5.5 e `local/mistral-5-nano`, 2 tentativas, com os números escritos | `[ ]` |
+| R13.2 `eval-suite-everyday` | 15 tarefas de uma pessoa normal (projeto, decisão, pasta, rotina que falha, Privado, widget, extensão, biblioteca com citação), verificadas por estado guardado; com o modelo simulado no CI | `chat/automation/evals.rs`, `e2e/` | roadmap-agentes §3.0 | R13.1 | M | Corre no CI com o modelo simulado; uma ronda à mão com Haiku e o local | `[ ]` |
+| R13.3 `dogfood-loop` | O dogfood como rotina: ronda R13.1 + R13.2 no fim de cada pacote grande; um pacote S por semana feito pelo Cortex no próprio repositório; falhas S1/S2 viram linhas do plano | `docs/`, `CONTRIBUTING.md` | memória "Dogfood Cortex"; auditoria F7 | R13.1 | S | Duas semanas de registos no `track.md` | `[ ]` |
+| R13.4 `harness-everywhere` | O detetor de "preso" e o orçamento com "Continuar" nos chats, agentes e rotinas; condensação por tamanho absoluto e ao erro de janela excedida; esquemas curtos com sinónimos; erros com a pista seguinte; ferramentas a pedido sempre no fim da lista | `src-tauri/crates/cortex-kernel/src/agent_loop.rs`, `context.rs`, `chat/turn/engine/`, `chat/turn/deferred.rs` | estudo dos arneses T5, T7, T9, T11 | R3.19, R13.1 | M | R13.2 antes e depois; o pedido de um "Olá" não cresce (teste M4) | `[ ]` |
+| R13.5 `memory-retrieval` | Núcleo pequeno de memórias sempre presente; o resto recuperado por vetores e por `recall`; origem de cada memória; substituir em vez de apagar; migração de `memories.json` | `chat/grounding/memory.rs`, `embeddings.rs`, página Conhecimento | 08 §3.B | V1.2, R4.4 | M | Teste com 500 memórias: o pedido fica abaixo de um teto; a memória certa é recuperada; migração testada | `[ ]` |
+| R13.6 `learn-from-corrections` | Edições, recusas com motivo, "não, prefiro…", desfazer e dispensas geram propostas na caixa "Para rever" (modelo local); nada muda sem um clique; definição para desligar | `chat/automation/learning.rs`, `grounding/`, `webview/pages/app/` | roadmap-agentes §3.4 | R13.5 | M | Três correções reais dão três propostas certas; recusar não muda nada | `[ ]` |
+| R13.7 `verify-before-done` | Critério de "acabado" por agente ou rotina; verificação por regra ou pelo Rápido local; uma nova tentativa; "Terminado com dúvidas" na Atividade; numa tarefa de código, o teste corre antes de fechar o turno | `chat/turn/engine/`, `chat/automation/run_results.rs`, `webview/pages/app/pages/activity*.ts` | dogfood 1; auditoria C6; estudo dos arneses T15 | R13.4, R6.23 | M | Um resultado vazio não aparece como feito; jornada e2e | `[ ]` |
+| R13.8 `plan-then-auto` | Plano e âmbito num só cartão; aceite, corre em Auto (leitura, caixa de areia e o que está no âmbito não perguntam); enviar, apagar, pagar, publicar e o que sai do âmbito perguntam sempre; "Continuar" ao fim do orçamento | `chat/turn/approval*.rs`, `cortex-kernel/src/approval.rs`, `webview/pages/app/chat/` | pedido do dono 18/12 (aprovações no Auto) | R13.4, R6.23 | M | Testes da porta: nada irreversível passa sem cartão; um agente de 20 passos dentro do âmbito não pede nenhum; revisão de segurança | `[ ]` |
+| R13.9 `step-routing` | No perfil Automático, cada passo vai primeiro para o local quando a classe foi medida como suficiente; sobe para Haiku ou Sonnet quando o detetor dispara, a verificação falha ou a classe é difícil; nunca com conteúdo confidencial nem no Privado (aí pergunta); a barra da execução diz porquê | `chat/turn/engine/routing.rs`, `chat/models/`, `webview/pages/app/pages/agent*.ts` | 05 §8.1; roadmap-agentes §3.6 | R13.2, R13.4, R5.7 | M | Teste: com o Privado, nada sobe; R13.2 mostra custo menor com a mesma taxa de acerto | `[ ]` |
+| R13.10 `today-proactive` | Até 3 sugestões por manhã com motivo (tarefa atrasada, reunião a preparar, decisão parada), feitas em segundo plano pelo modelo local com orçamento fixo; Aceitar ou Dispensar; definições "Sugestões no Hoje" e "Usar a cloud para as sugestões" | `webview/pages/app/pages/today*.ts`, `chat/automation/` | decisão de 17/12 (agente pessoal); roadmap-agentes §3.5 | R6.22, R13.6, R13.9 | M | Nada é enviado nem marcado sem aceitar; captura do Hoje com sugestões; o custo de CPU em segundo plano medido | `[ ]` |
+| R13.11 `agent-browser-local` | Chromium sem janela gerido pela app, perfil próprio vazio, por CDP; lista de domínios por proxy da R6.12; ecrã ao vivo e "Assumir controlo"; ensaio curto contra o Cua antes de construir | `src-tauri/src/tools/connectors/browser/`, `toolkit/machines/proxy.rs` | 07 §4, §6; roadmap-agentes §3.9 | R6.12, R13.4 | L | Pesquisar e preencher um formulário no Windows e no macOS sem Podman; um domínio fora da lista é recusado; revisão de segurança | `[ ]` |
+| R13.12 `parallel-code-variants` | As "N variantes" da R3.10: N tarefas de código sobre o mesmo pedido, cada uma no seu worktree, comparadas na revisão; os subagentes do chat ficam só de leitura | `chat/toolkit/code/`, `webview/pages/app/pages/code*.ts` | 08 §2; R3.10 | R3.19, R13.1 | M | Duas variantes lado a lado sem conflitos; a revisão compara | `[ ]` |
+
+**Soma:** 1 S + 10 M + 1 L = 37–62 dias (7,4–12,4 semanas). **Ordem:** R13.1 → R13.4 → R13.7 → R13.5 → R13.6 → R13.10 → R13.9 → R13.8, com R13.2 e R13.3 logo a seguir à R13.1; depois R13.11 e R13.12. A voz (R7) e as Ligações da R8b seguem a ordem de [`roadmap-agentes.md`](roadmap-agentes.md) §3.8 e §3.11.
+
+---
+
+## X — Extensões (depois da versão pessoal 1 e dos widgets)
+
+**Objetivo:** que uma pessoa peça ao assistente uma capacidade que o Cortex não tem e a instale em segurança, e que quem programa a escreva à mão, tudo na caixa de areia WASM. Desenho, ameaças e comparação: [`extensoes.md`](extensoes.md).
+
+**Feito quando:**
+- "Faz-me uma extensão que…" dá uma extensão testada na caixa de areia, com pré-visualização e um cartão de capacidades em linguagem simples.
+- As script tools antigas migraram e são extensões de uma ferramenta.
+- Uma extensão com rede não sai com o Privado ligado e diz porquê.
+- Um ficheiro `.cortex-ext` de outra pessoa mostra as capacidades antes de instalar e nada corre antes de Instalar.
+
+| ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|---|---|
+| X0 `extension-format-note` | Reservar em `data-formats.md` o `subtype: "extension"` do tipo `tool` e a pasta `chat/extensions/`; nenhum código | `docs/data-formats.md` | extensoes §12 | — | S | O esquema do envelope v1 aceita o `subtype` (verificado a 18/12) | `[ ]` |
+| X1 `extension-package-and-store` | Manifesto v1 com esquema gerado; pacote no armazém como `tool`/`extension`; concessões seladas à parte; Ligações → Extensões; migração das script tools | `src-tauri/crates/cortex-sandbox/`, `chat/toolkit/script_tools/`, módulo `artifacts`, `webview/pages/app/pages/connectors.ts` | extensoes §3, §11 | V1, R8.10 | M | Uma script tool de antes migra e corre igual (hash e assinatura); desinstalar apaga o armazenamento; teste da migração | `[ ]` |
+| X2 `extension-world-v1` | Mundo `cortex:extension@1.0.0` (rede, ficheiros, armazenamento, notificações, definições, estado da UI); uma pasta WIT por versão; capacidade verificada em cada chamada; `Purpose::Extension` na porta de saída | `cortex-sandbox/wasm/wit/`, `cortex-sandbox/src/`, `chat/models/egress.rs` | extensoes §5 | X1 | M | Um teste por função com e sem capacidade; quota; o Privado bloqueia; `check-network.py`; revisão de segurança | `[ ]` |
+| X3 `extension-widgets` | `kind` das extensões no `show`, com `layout` dos blocos do W1 e dados de `widget-data`; nenhum código da extensão na página | `chat/toolkit/widgets/`, `webview/pages/app/chat/widgets/` | extensoes §4.2 | X2, W1 (proposta de widgets) | M | Um `layout` com HTML é recusado; tokens medidos (teste M4); jornada e2e | `[ ]` |
+| X4 `extension-panel` | Painel em `iframe` com a `APP_CSP`; métodos `ext/*` na ponte | `webview/pages/app/canvas/app-bridge.ts`, `chat/toolkit/canvas.rs` | extensoes §4.3 | X2, R6.10 | M | O painel não faz pedidos de rede; métodos sem capacidade recusados; capturas em claro, escuro e vidro | `[ ]` |
+| X5 `extension-triggers` | Gatilhos como rotinas com origem; `on-trigger`; regras sem supervisão | `chat/automation/tasks.rs`, `base/scheduled_runs.rs` | extensoes §4.5 | X2, R6.19 | S | A rotina aparece na Atividade, falha com motivo e pausa para aprovação | `[ ]` |
+| X6 `extension-authoring` | `create_extension`, `test_extension` com *fixtures*, cartão de pré-visualização e instalação; três exemplos; `cortex-desktop ext test|pack` | `chat/turn/builtins/`, `turn/deferred.rs`, `chat/cli/` | extensoes §8 | X3, X5, R3.19 | M | 5 pedidos do conjunto de avaliação passam com Haiku 5.5; medido com Sonnet 5.5 e o local; uma execução sem supervisão nunca instala | `[ ]` |
+| X7 `extension-share-file` | Ficheiro `.cortex-ext` com assinatura Ed25519 do autor, chave fixada, cartão de importação com capacidades a zero, diferença de capacidades ao atualizar; sem atualização remota | `cortex-sandbox/`, `chat/toolkit/`, Ligações → Extensões | extensoes §9 | X1, X2 | M | Pacote adulterado e outra chave recusados; nada corre antes de Instalar; revisão de segurança | `[ ]` |
+| X8 `extension-rust-template` | Modelo de projeto Rust contra o WIT, documentação e um exemplo compilado no CI | `docs/`, `examples/` | extensoes §6 | X2 | S | O exemplo compila e passa `ext test` no CI | `[ ]` |
+| X9 `extension-python-runtime` | Runtime Python partilhado, descarregado a pedido, que recebe o script como texto | `cortex-sandbox/` | extensoes §6 | X2; procura no dogfood (Q-X3) | L | Tamanho e arranque medidos; um exemplo corre | `[ ]` só com procura |
+| X10 `extension-catalogue` | Catálogo curado num repositório público revisto, consultado só a pedido; atualizações nunca automáticas | Ligações → Extensões | extensoes §9 | X7; decisão do dono (Q-X2) | M | — | `[!]` |
+
+**Soma de X0–X8:** 3 S + 6 M = 21–36 dias (4,2–7,2 semanas). X9 e X10 ficam condicionais. **Ordem:** v1 → W1, W2 → R8.10 com X1 → X2 → X3, X4, X5 → X6 → X7 → X8.
+
+---
+
 ## Trilhos transversais
 
 Verifica cada trilho em todos os PR.
@@ -676,6 +737,9 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | Reescrever o histórico do git (o nome do gateway em 2 commits antigos) | Só se o repositório for promovido | `[x]` decidido a 18/12 (F5): não se reescreve; o anfitrião não é segredo e nunca entrou uma chave; fica a verificação de privacidade do diff antes de fundir |
 | O nome "Cortex" | Nome público da app | `[ ]` |
 | Certificados para assinar o programa no macOS (Apple Developer ID) e no Windows (custo novo) | Bloqueio 5 da versão pessoal 1 | `[ ]` enquanto o dono não responde: as atualizações continuam assinadas e a página de transferência explica o primeiro arranque |
+| Extensões: a caixa de areia e as extensões ficam no núcleo, só a aprendizagem sozinha fica atrás da *feature* `self-improvement` (muda o âmbito de A4 e da R8.5) (Q-X1, [`extensoes.md`](extensoes.md) §2) | X1, R8.5 | `[ ]` enquanto o dono não responde: sim |
+| Extensões: catálogo curado, mais tarde (Q-X2); Python como língua (Q-X3) | X10, X9 | `[ ]` enquanto o dono não responde: não; só o ficheiro assinado e o JavaScript, com Rust por modelo |
+| Mudar o cânone e o `goal.md` depois da v1: nomes dos modelos fora do cânone, o agente corre no computador por defeito com a máquina como opção avançada, voz simples antes da voz em contínuo, R12 fora do roteiro ativo, durações corrigidas (Q-A1–Q-A3, [`roadmap-agentes.md`](roadmap-agentes.md) §2) | Alteração do cânone depois da v1 | `[ ]` enquanto o dono não responde: sim, numa alteração própria depois da v1 |
 
 ---
 
@@ -721,3 +785,4 @@ Somas com S = 1–2 dias, M = 3–5, L = 6–10. São intervalos, não previsõe
 | 2026-12-18 | R1.4 teste na app; **R1 completa** | Duas tarefas de código em repositórios diferentes: a tarefa A não lê nem lista a pasta da B; o `run` em sandbox (bubblewrap) recusa escrever na B, no repositório e na pasta pessoal; "Permitir sempre" na A fica só na A e as definições globais não mudam. Falha encontrada e corrigida: o `terminal_start` de uma tarefa corria no computador e, em "Faz tudo", podia escrever no worktree de outra tarefa sem perguntar; agora pergunta sempre e diz porquê, e uma execução agendada nunca o arranca. Testes de integração sem modelo para as quatro propriedades. Novo pacote R3.18 | este PR |
 | 2026-12-18 | V1.1 `e2e-in-ci` | As jornadas correm no CI (job "User journeys", Linux), contra um modelo de teste local compatível com OpenAI (`mock_model.py`: sem rede nem custo) e um porta-chaves só da corrida. Duas jornadas novas cobrem a v1: `first-run` (boas-vindas sem jargão, local ou serviço, a chave verificada, o primeiro chat respondido) e `everyday` (o Privado não envia nada e a mensagem espera, a tarefa de um projeto no Hoje, uma rotina que falha diz que falhou, um documento abre na Biblioteca). `projects` estava desatualizada (separador Tarefas) e foi corrigida. Encontrado e corrigido: as boas-vindas apagavam o endereço do serviço ao guardar a chave, e o chat ia para outro sítio. Uma jornada partida de propósito faz falhar a corrida; as quatro passam em cerca de 80 s depois da compilação. Falta ver a primeira corrida no GitHub. 111 de 192 linhas feitas | este PR |
 | 2026-12-18 | R3.18 `sandboxed-background` | Numa tarefa de código, os comandos em segundo plano do modelo correm na sandbox bubblewrap da tarefa (só o worktree pode mudar, sem pasta pessoal nem rede) com a mesma aprovação do `run`: um sim vale para os comandos seguintes da tarefa, e "Permitir sempre" fica guardado na tarefa. Opção avançada "Comandos em segundo plano nas tarefas de código: neste computador", que pergunta sempre e já não mostra "Permitir sempre". Com a Shell desligada (o defeito num perfil novo), a tarefa tem o `run` em sandbox; a Shell fica a querer dizer "comandos neste computador". As permissões nas Definições têm nomes humanos em 5 línguas; o selo "Falhou" e o estado no painel Terminal traduzidos. Testado na app com `local/mistral-5-nano`: o servidor em segundo plano corre na sandbox, a escrita fora do worktree falha e dentro funciona, e "Permitir sempre" dispensa o cartão seguinte. Fica de fora a porta do servidor de desenvolvimento | este PR |
+| 2026-12-18 | Desenho das extensões e roteiro dos agentes | Escritos [`extensoes.md`](extensoes.md) (extensões assinadas sobre a caixa de areia WASM: ferramentas, widget declarativo, painel em `iframe`, armazenamento, gatilhos por rotinas, WIT versionado; partilha só por ficheiro assinado, sem catálogo nem atualização remota, como pede a R8.2) e [`roadmap-agentes.md`](roadmap-agentes.md) (releitura crítica da visão e o que mudar; agentes mais capazes medidos com um conjunto de avaliação e o dogfood). Novas fases R13 (12 pacotes) e X (11), todas depois da v1; três perguntas ao dono. Só documentação | este PR |
