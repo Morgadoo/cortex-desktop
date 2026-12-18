@@ -114,3 +114,25 @@ async fn a_model_that_keeps_announcing_ends_the_turn_all_the_same() {
         1 + cortex_kernel::finish::MAX_NUDGES + 1
     );
 }
+
+/// A reply cut short after part of it streamed: where nobody watched it stream, the call is
+/// made again and the whole reply is the answer; in a chat the person saw the part, so the
+/// turn ends with the error as before.
+#[tokio::test]
+async fn a_reply_cut_short_is_asked_for_again_where_nobody_watched_it() {
+    let cut = || vec![MockStreamEvent::text("Half of an ans")];
+    let (host, model, asked) = unwatched(vec![cut(), says("The whole answer."), says("Checked.")]);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+    let saved = texts(&host);
+    assert!(
+        saved.iter().all(|text| !text.contains("Half of")),
+        "{saved:?}"
+    );
+    assert_eq!(saved.last().unwrap(), "Checked.");
+
+    let (host, model, mut asked) = unwatched(vec![cut(), says("never asked for")]);
+    asked.unwatched = None;
+    assert!(run(&host, &asked).await.is_err());
+    assert_eq!(model.requests().len(), 1);
+}

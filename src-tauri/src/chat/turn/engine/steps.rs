@@ -266,6 +266,9 @@ impl Steps for TurnSteps<'_> {
         }
         let call = self.prepare_request(last).await?;
         let max_attempts = self.max_attempts();
+        // Where nobody watched the reply stream, a reply cut short is asked for again: what
+        // streamed of it is dropped, since the answer is built from the finished reply alone.
+        let unwatched = self.request.unwatched.is_some();
         let TurnSteps {
             host,
             cancel,
@@ -317,7 +320,11 @@ impl Steps for TurnSteps<'_> {
                 Ok(response) => {
                     break response;
                 }
-                Err(e) if e.is_retryable() && !streamed_anything && attempt < max_attempts => {
+                Err(e)
+                    if e.is_retryable()
+                        && (!streamed_anything || unwatched)
+                        && attempt < max_attempts =>
+                {
                     let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
                     warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
                     tokio::select! {
