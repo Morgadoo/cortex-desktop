@@ -66,6 +66,7 @@ export type SettingId =
   | "vault"
   | "quick-ask-shortcut"
   | "keyboard-shortcuts"
+  | "esc-stops-reply"
   | "vim-keys"
   | "dictation-anywhere"
   | "updates-and-diagnostics"
@@ -829,6 +830,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       keywords: "hotkeys keys rebind",
       value: {
         type: "group"
+      }
+    },
+    {
+      id: "esc-stops-reply",
+      section: "shortcuts",
+      level: "advanced",
+      label: "Esc stops a reply",
+      keywords: "escape stop cancel interrupt answer streaming generation",
+      value: {
+        type: "switch",
+        default: true
       }
     },
     {

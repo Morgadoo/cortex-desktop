@@ -597,6 +597,14 @@ const SETTINGS: &[SettingDef] = &[
         Group,
     ),
     setting(
+        "esc-stops-reply",
+        Some(Shortcuts),
+        Advanced,
+        "Esc stops a reply",
+        "escape stop cancel interrupt answer streaming generation",
+        Switch { default: true },
+    ),
+    setting(
         "vim-keys",
         Some(Shortcuts),
         Advanced,

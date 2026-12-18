@@ -9,6 +9,7 @@ import { actionFor } from '../core/shortcuts';
 import { api, type ApprovalRequest, type ChatEvent } from '../core/api';
 import { watchViewTools } from '../canvas/mcp-view';
 import { watchMachineControl } from '../pages/machine-control';
+import { watchEscToStop } from '../chat/stop-on-esc';
 import { listen } from '../../../shared/tauri';
 import { recordStepTimes } from '../chat/transcript';
 import { refreshConversations } from '../chat/send';
@@ -322,6 +323,8 @@ async function start() {
   // Which tools show their MCP server's interface in the chat (R6.10).
   watchViewTools();
   watchMachineControl();
+  // Esc stops the open chat's reply when nothing else answers it (U2-12).
+  watchEscToStop();
   void listen<ApprovalRequest>('tool:approval_request', (request) => {
     state.approvals.push(request);
     changed();

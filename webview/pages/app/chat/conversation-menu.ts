@@ -260,7 +260,9 @@ export function selectMessages(conversationId: string) {
     return box;
   });
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') exit();
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    exit();
   };
   const exit = () => {
     checks.forEach((c) => c.remove());
