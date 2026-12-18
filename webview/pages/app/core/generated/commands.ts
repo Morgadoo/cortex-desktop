@@ -169,6 +169,8 @@ export type Command =
   | 'chat_knowledge_pages'
   | 'chat_learning'
   | 'chat_library_connectors'
+  | 'chat_library_self_test'
+  | 'chat_library_self_test_status'
   | 'chat_link_preview'
   | 'chat_list_agents'
   | 'chat_list_canvases'

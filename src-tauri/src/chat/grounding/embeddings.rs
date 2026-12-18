@@ -544,6 +544,18 @@ fn nearest_here(
     Ok(scored.into_iter().take(k).map(|(_, p)| p).collect())
 }
 
+/// How many passages each ranking hands to fusion, per passage fusion keeps.
+pub(in crate::chat::grounding) const WIDE: usize = 3;
+
+/// How many fused passages go on: `k`, or four times `k` for a reranker to choose from.
+pub(in crate::chat::grounding) fn pool(k: usize, reranked: bool) -> usize {
+    if reranked {
+        k * 4
+    } else {
+        k
+    }
+}
+
 /// Library search: hybrid when semantic search is set up, keyword-only otherwise, then
 /// reranked when a reranker can run. The note says when semantic search or reranking was
 /// wanted but could not run.
@@ -572,13 +584,12 @@ pub(in crate::chat::grounding) async fn search_via(
         ));
         None
     });
-    // A reranker gets a wider pool to choose from.
-    let pool = if reranker.is_some() { k * 4 } else { k };
-    let keyword = libraries::search(config_dir, only, query, pool * 3);
+    let pool = pool(k, reranker.is_some());
+    let keyword = libraries::search(config_dir, only, query, pool * WIDE);
     let candidates = if !ready(&settings) {
         keyword.into_iter().take(pool).collect::<Vec<_>>()
     } else {
-        match semantic(local, config_dir, &settings, only, query, pool * 3).await {
+        match semantic(local, config_dir, &settings, only, query, pool * WIDE).await {
             // Meaning first: it decides ties, which come from a passage that only shares
             // common words with the question.
             Ok(meaning) => {
@@ -612,7 +623,9 @@ pub(in crate::chat::grounding) async fn search_via(
     }
 }
 
-pub(in crate::chat::grounding) use rerank::{order as rerank_order, resolve as resolve_reranker};
+pub(in crate::chat::grounding) use rerank::{
+    order as rerank_order, resolve as resolve_reranker, Reranker,
+};
 
 /// Qdrant as the vector store, over its REST API.
 pub mod qdrant;

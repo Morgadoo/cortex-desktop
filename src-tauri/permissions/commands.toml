@@ -298,6 +298,8 @@ commands.allow = [
   "chat_embedding_settings",
   "chat_index_libraries",
   "chat_library_connectors",
+  "chat_library_self_test",
+  "chat_library_self_test_status",
   "chat_list_libraries",
   "chat_move_document",
   "chat_project_library",

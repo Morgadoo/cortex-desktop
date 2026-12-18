@@ -5,6 +5,21 @@ use super::*;
 /// Overlapping passages, cut at whitespace where possible.
 pub(in crate::chat::grounding) fn passages(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
+    passage_spans(&chars)
+        .into_iter()
+        .map(|(start, end)| {
+            chars[start..end]
+                .iter()
+                .collect::<String>()
+                .trim()
+                .to_string()
+        })
+        .collect()
+}
+
+/// Where each passage of [`passages`] starts and ends, in characters: the retrieval self-test
+/// needs them to know which passages hold a section.
+pub(in crate::chat::grounding) fn passage_spans(chars: &[char]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start = 0;
     while start < chars.len() {
@@ -17,13 +32,7 @@ pub(in crate::chat::grounding) fn passages(text: &str) -> Vec<String> {
                 end = start + PASSAGE / 2 + space;
             }
         }
-        out.push(
-            chars[start..end]
-                .iter()
-                .collect::<String>()
-                .trim()
-                .to_string(),
-        );
+        out.push((start, end));
         if end == chars.len() {
             break;
         }

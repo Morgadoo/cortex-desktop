@@ -1,4 +1,4 @@
-//! Libraries: documents, uploads, folders kept in sync, and semantic search.
+//! Libraries: documents, uploads, folders kept in sync, semantic search, and its self-test.
 
 use super::*;
 
@@ -456,4 +456,28 @@ pub fn chat_project_library(
     project.library_id = Some(library.id.clone());
     store::save_projects(&dir, &projects)?;
     Ok(library)
+}
+
+/// Whether a library has enough headings for the retrieval self-test, and its last result.
+#[tauri::command]
+pub(crate) async fn chat_library_self_test_status(
+    app: AppHandle,
+    id: String,
+) -> Result<crate::chat::self_test::Status, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::self_test::status(&dir, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+/// Runs the retrieval self-test on a library, on this computer, and keeps its numbers.
+#[tauri::command]
+pub(crate) async fn chat_library_self_test(
+    app: AppHandle,
+    id: String,
+) -> Result<crate::chat::self_test::SelfTest, String> {
+    crate::chat::self_test::run(&config_dir(&app)?, &id)
+        .await
+        .map_err(String::from)
 }
