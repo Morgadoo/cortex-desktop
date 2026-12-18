@@ -14,6 +14,7 @@ import { openArtifact, reviewChange, textView } from './artifact-panel';
 import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
 import { plural } from '../core/plural';
+import { activity } from '../ui/activity';
 
 interface Canvas {
   id: string;
@@ -76,7 +77,7 @@ function renderAppCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HT
   const created = typeof part.arguments.id !== 'string' || !part.arguments.id;
   const label = h('div', { class: 'canvas-label' }, live && part.output === null ? 'Building an app…' : created ? 'Created an app' : 'Edited an app');
   if (!id || !part.output) {
-    return h('div', { class: 'canvas-step' }, label, h('div', { class: 'canvas-card app-card' }, h('div', { class: 'status-line app-wait' }, h('span', { class: 'dots' }), `Building ${title}…`)));
+    return h('div', { class: 'canvas-step' }, label, h('div', { class: 'canvas-card app-card' }, h('div', { class: 'status-line app-wait' }, activity('tool'), `Building ${title}…`)));
   }
   const app: AppInfo = { id, title, code, version };
   const open = () => void openArtifact(id);
@@ -247,7 +248,7 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
   previewBtn.addEventListener('click', () => showSource(false));
   codeBtn.addEventListener('click', () => showSource(true));
   card.append(
-    h('div', { class: 'canvas-head' }, icon('file', 16), titleEl, h('div', { class: 'view-switch' }, previewBtn, codeBtn), h('span', { class: 'spacer' }), writing ? h('span', { class: 'dots' }) : null, history, edit, copy, download, open),
+    h('div', { class: 'canvas-head' }, icon('file', 16), titleEl, h('div', { class: 'view-switch' }, previewBtn, codeBtn), h('span', { class: 'spacer' }), writing ? activity('tool') : null, history, edit, copy, download, open),
     body,
     expand
   );

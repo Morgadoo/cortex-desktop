@@ -10,6 +10,7 @@ import { markdown } from '../ui/markdown';
 import { modal, toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { button, emptyState, modalHeader, pageHeader } from '../ui/ui';
+import { activity } from '../ui/activity';
 
 const TONES: { id: string; label: string; description: string }[] = [
   { id: '', label: 'Default', description: 'Natural style, no personalization.' },
@@ -72,7 +73,7 @@ export function openInstructions(): Promise<void> {
         clear(previewBody, h('p', { class: 'muted' }, 'Choose a model to preview replies.'));
         return;
       }
-      clear(previewBody, h('div', { class: 'bubble preview-q' }, PREVIEW_PROMPT), h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Writing'));
+      clear(previewBody, h('div', { class: 'bubble preview-q' }, PREVIEW_PROMPT), h('div', { class: 'status-line' }, activity('thinking'), 'Writing'));
       try {
         const reply = await api.previewInstructions(draft, state.model, PREVIEW_PROMPT);
         const answer = h('div', { class: 'markdown' });

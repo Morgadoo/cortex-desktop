@@ -19,6 +19,7 @@ export type SettingId =
   | "background-and-palette"
   | "material"
   | "animations"
+  | "indicator-style"
   | "home-sections"
   | "providers-and-api-keys"
   | "built-in-models"
@@ -331,6 +332,26 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "full",
           "reduced",
           "off"
+        ],
+        default: "auto"
+      }
+    },
+    {
+      id: "indicator-style",
+      section: "appearance",
+      level: "advanced",
+      label: "Indicator style",
+      keywords: "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity",
+      value: {
+        type: "choice",
+        options: [
+          "auto",
+          "glyph",
+          "pulse",
+          "orbit",
+          "signal",
+          "halo",
+          "sigma"
         ],
         default: "auto"
       }

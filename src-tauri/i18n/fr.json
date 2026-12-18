@@ -2313,7 +2313,6 @@
  "· paused": "· en pause",
  "· production": "· production",
  "· sandboxed": "· en bac à sable",
- "· {0}s": "· {0} s",
  "“{0}” and its {1} documents will be removed from this device.": "“{0}” et ses {1} documents seront supprimés de cet appareil.",
  "“{0}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).": "“{0}” est déplacé dans « Supprimés récemment », où il reste pendant 30 jours (Paramètres → Confidentialité et autorisations).",
  "“{0}” will be removed from this device.": "“{0}” sera supprimé de cet appareil.",
@@ -4312,5 +4311,17 @@
  "Unknown price: budgets count it at $15 in, $75 out per million tokens": "Prix inconnu : les budgets le comptent à 15 $ en entrée et 75 $ en sortie par million de tokens",
  "What budgets count for each cloud model, in dollars per million input and output tokens. A model behind a gateway takes its maker’s price; one nobody prices is counted at a high estimate until you enter its price.": "Ce que les budgets comptent pour chaque modèle dans le cloud, en dollars par million de tokens en entrée et en sortie. Un modèle derrière une passerelle prend le prix de son fabricant ; un modèle sans prix est compté à une estimation élevée jusqu’à ce que vous indiquiez son prix.",
  "Your price": "Votre prix",
- "Your price: {0} in, {1} out per million tokens": "Votre prix : {0} en entrée, {1} en sortie par million de tokens"
+ "Your price: {0} in, {1} out per million tokens": "Votre prix : {0} en entrée, {1} en sortie par million de tokens",
+ "{0} min {1}s": "{0} min {1}s",
+ "Copied": "Copié",
+ "Dot grid": "Grille de points",
+ "Dot pulse": "Points pulsants",
+ "Halo": "Halo",
+ "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity": "indicateur chargement animation réflexion points orbite signal halo sigma activité spinner",
+ "Indicator style": "Style de l’indicateur",
+ "Orbit": "Orbite",
+ "Sigma": "Sigma",
+ "Signal": "Signal",
+ "Starting Cortex…": "Démarrage de Cortex…",
+ "What shows while Cortex works. Automatic picks one for each kind of wait: thinking, a tool, a task, a machine starting.": "Ce qui s’affiche pendant que Cortex travaille. Automatique en choisit un pour chaque type d’attente : réflexion, un outil, une tâche, une machine qui démarre."
 }

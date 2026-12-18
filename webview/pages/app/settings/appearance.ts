@@ -32,6 +32,8 @@ import {
 import { effectiveLanguage, setStoredLanguage, storedLanguage } from '../core/i18n';
 import { type Theme, setTheme, storedTheme } from '../theme/theme';
 import { row } from './row';
+import { activity, AUTOMATIC, type IndicatorStyle, INDICATOR_STYLES } from '../ui/activity';
+import { loader } from '../ui/loader';
 import type { CardContext, Cards } from './card';
 import { plural } from '../core/plural';
 
@@ -69,7 +71,7 @@ function languageCard(): HTMLElement {
           title: plural(missing, { one: '{0} text, in a few requests to {1}', other: '{0} texts, in a few requests to {1}' }, state.model ?? 'your default model'),
           onClick: async () => {
             if (!state.model) return toast('Choose a model first.', 'error');
-            clear(status, h('span', { class: 'dots' }), ' ', plural(missing, { one: 'Translating {0} text…', other: 'Translating {0} texts…' }));
+            clear(status, activity('loading'), ' ', plural(missing, { one: 'Translating {0} text…', other: 'Translating {0} texts…' }));
             try {
               const after = await invoke<{ known: number; total: number }>('chat_translate_ui', { model: state.model, code: current });
               toast(`${after.known} of ${after.total} translated. Reloading…`);
@@ -144,6 +146,56 @@ function animationsRow(): HTMLElement {
   );
   select.addEventListener('change', () => setReadability({ animations: select.value as Animations }));
   return row('Animations', 'Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.', select);
+}
+
+/** How each loader is named in the Indicator style row. */
+const INDICATOR_NAMES: Record<IndicatorStyle, string> = {
+  auto: 'Automatic',
+  glyph: 'Dot grid',
+  pulse: 'Dot pulse',
+  orbit: 'Orbit',
+  signal: 'Signal',
+  halo: 'Halo',
+  sigma: 'Sigma',
+};
+
+/**
+ * Indicator style (advanced): each choice shows its own loader, moving, so the choice is made by
+ * looking. Automático shows the ones it uses for thinking, a tool and a task.
+ */
+function indicatorRow(): HTMLElement {
+  const choices = h('div', { class: 'loader-options', role: 'radiogroup', 'aria-label': 'Indicator style' });
+  const draw = () => {
+    const current = readability().indicator;
+    clear(
+      choices,
+      INDICATOR_STYLES.map((style) =>
+        h(
+          'button',
+          {
+            class: `loader-option${style === current ? ' active' : ''}`,
+            role: 'radio',
+            'aria-checked': String(style === current),
+            on: {
+              click: () => {
+                setReadability({ indicator: style });
+                draw();
+              },
+            },
+          },
+          h('span', { class: 'loader-option-preview' }, style === 'auto' ? [AUTOMATIC.thinking.kind, AUTOMATIC.tool.kind, AUTOMATIC.task.kind].map((kind) => loader(kind, 14)) : loader(style, style === 'sigma' ? 28 : 18)),
+          h('span', {}, INDICATOR_NAMES[style])
+        )
+      )
+    );
+  };
+  draw();
+  return h(
+    'div',
+    { class: 'setting-row setting-row-stacked' },
+    h('div', {}, h('strong', {}, 'Indicator style'), h('small', { class: 'muted' }, 'What shows while Cortex works. Automatic picks one for each kind of wait: thinking, a tool, a task, a machine starting.')),
+    choices
+  );
 }
 
 function materialCard(ctx: CardContext): HTMLElement {
@@ -375,4 +427,5 @@ export const appearanceCards = {
   'background-and-palette': (ctx) => [backgroundCard(ctx), backdropCard(ctx)],
   material: materialCard,
   animations: animationsRow,
+  'indicator-style': indicatorRow,
 } satisfies Cards;

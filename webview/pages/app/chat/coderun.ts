@@ -11,6 +11,7 @@ import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
 import { state } from '../core/state';
 import { awaitsApproval, wantsLabel } from './tool-labels';
+import { activity } from '../ui/activity';
 
 /** An image being made, by how many were asked for. */
 const CREATING = { one: 'Creating an image…', other: 'Creating {0} images…' };
@@ -42,7 +43,7 @@ export function renderImage(part: Extract<Part, { kind: 'tool' }>, live: boolean
   const count = typeof part.arguments.count === 'number' ? part.arguments.count : 1;
   let body: HTMLElement;
   if (running) {
-    body = h('div', { class: 'image-wait' }, h('span', { class: 'dots' }), plural(count, CREATING));
+    body = h('div', { class: 'image-wait' }, activity('tool'), plural(count, CREATING));
   } else if (files.length) {
     const imgs = files.map((file, i) => {
       const url = workspaceUrl(conversationId, file);
@@ -133,7 +134,7 @@ export function renderVideo(part: Extract<Part, { kind: 'tool' }>, live: boolean
   }
   const shape = typeof part.arguments.shape === 'string' ? part.arguments.shape : 'landscape';
   const body = running
-    ? h('div', { class: 'image-wait' }, h('span', { class: 'dots' }), animation ? 'Rendering the animation… this takes a minute or more.' : 'Making the video… this takes a minute or two.')
+    ? h('div', { class: 'image-wait' }, activity('tool'), animation ? 'Rendering the animation… this takes a minute or more.' : 'Making the video… this takes a minute or two.')
     : file
       ? workspaceVideo(workspaceUrl(conversationId, file), { class: `generated-video ${shape}`, controls: true, loop: true, playsinline: true, preload: 'metadata' }, { conversationId, path: file })
       : h('pre', { class: 'run-stderr' }, part.output ?? 'The video could not be made.');
@@ -163,7 +164,7 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   const failed = part.isError;
 
   const status = running
-    ? h('span', { class: 'dots' })
+    ? activity('tool')
     : report?.timed_out
       ? h('span', { class: 'step-badge' }, 'timed out')
       : failed
@@ -252,7 +253,7 @@ export function renderPageView(part: Extract<Part, { kind: 'tool' }>, live: bool
     h(
       'div',
       { class: 'image-card' },
-      running ? h('div', { class: 'image-wait' }, h('span', { class: 'dots' }), url) : part.isError ? h('pre', { class: 'run-stderr' }, part.output ?? '') : shot,
+      running ? h('div', { class: 'image-wait' }, activity('tool'), url) : part.isError ? h('pre', { class: 'run-stderr' }, part.output ?? '') : shot,
       out.steps?.length
         ? h(
             'ol',

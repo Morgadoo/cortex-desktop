@@ -47,6 +47,7 @@ const CODE_PROPS = new Set([
   'stroke',
   'd',
   'viewBox',
+  'transform',
   'width',
   'height',
   'min',

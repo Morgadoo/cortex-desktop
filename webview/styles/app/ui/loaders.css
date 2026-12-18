@@ -1,0 +1,127 @@
+/* Activity loaders (ui/loader.ts, openspec activity-loaders). A fixed square box each, contained,
+   so a loader never moves the layout around it; the marks move only by transform and opacity
+   (the Sigma rings by stroke-dashoffset, a repaint of their own small box). Monochrome in the text
+   colour, except the Sigma mark's brand colours. */
+.ld { --ld-size: 16px; --ld-loop: var(--dur-loop); position: relative; display: inline-block; flex: none; width: var(--ld-size); height: var(--ld-size); vertical-align: middle; contain: layout paint style; }
+.ld > i { display: block; background: currentColor; }
+
+/* Glyph: a 3×3 grid of diamonds, a wave along the diagonals. Thinking. */
+.ld-glyph { display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; --ld-loop: 1.6s; }
+.ld-glyph > i { width: calc(var(--ld-size) * 0.19); height: calc(var(--ld-size) * 0.19); border-radius: 1px; opacity: 0.3; transform: rotate(45deg) scale(0.6); animation: ld-glyph var(--ld-loop) ease-in-out infinite; animation-delay: calc(var(--i) * var(--ld-loop) / 5 - var(--ld-loop)); }
+@keyframes ld-glyph { 0%, 45%, 100% { opacity: 0.3; transform: rotate(45deg) scale(0.6); } 18% { opacity: 1; transform: rotate(45deg) scale(1.05); } }
+
+/* Dot pulse: three dots breathing one after another. A task or a chat at work. */
+.ld-pulse { display: inline-flex; align-items: center; justify-content: center; gap: 12%; }
+.ld-pulse > i { width: 22%; height: 22%; border-radius: 50%; opacity: 0.35; animation: ld-pulse var(--ld-loop) var(--ease) infinite; animation-delay: calc(var(--i) * 160ms); }
+@keyframes ld-pulse { 30% { opacity: 1; transform: scale(1.2); } 60%, 100% { opacity: 0.35; transform: none; } }
+
+/* Orbit: one dot around a faint ring. A tool running. */
+.ld-orbit::before { content: ""; position: absolute; inset: 12%; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.22; }
+.ld-orbit > i { position: absolute; inset: 0; background: none; animation: ld-orbit 1.1s linear infinite; }
+.ld-orbit > i::before { content: ""; position: absolute; top: 2%; left: 39%; width: 22%; height: 22%; border-radius: 50%; background: currentColor; }
+@keyframes ld-orbit { to { transform: rotate(360deg); } }
+
+/* Signal: four bars rising in turn. Listening, transcribing. */
+.ld-signal { display: inline-flex; align-items: center; justify-content: center; gap: 10%; }
+.ld-signal > i { width: 13%; height: 70%; border-radius: 1px; transform: scaleY(0.35); opacity: 0.6; animation: ld-signal var(--ld-loop) var(--ease) infinite; animation-delay: calc(var(--i) * 120ms); }
+@keyframes ld-signal { 35% { transform: none; opacity: 1; } 70%, 100% { transform: scaleY(0.35); opacity: 0.6; } }
+
+/* Halo: eight dots around a circle, a light going round. A machine starting or connecting. */
+.ld-halo > i { position: absolute; left: 41%; top: 41%; width: 18%; height: 18%; border-radius: 50%; opacity: 0.18; transform: rotate(calc(var(--i) * 45deg)) translateY(-228%); animation: ld-halo var(--ld-loop) linear infinite; animation-delay: calc(var(--i) * var(--ld-loop) / 8 - var(--ld-loop)); }
+@keyframes ld-halo { 0% { opacity: 1; } 70%, 100% { opacity: 0.18; } }
+
+/* Sigma: the novo3d logo. The core breathes, the dashed ring's dashes run along it, the dotted
+   ring drifts the other way and the two dots orbit, each on a slow loop of its own. */
+.ld-sigma > .sg { display: block; overflow: visible; }
+.sg-p0 { stop-color: var(--sigma-p0); }
+.sg-p1 { stop-color: var(--sigma-p1); }
+.sg-p2 { stop-color: var(--sigma-p2); }
+.sg-p3 { stop-color: var(--sigma-p3); }
+.sg-p4 { stop-color: var(--sigma-p4); }
+.sg-core-a { stop-color: var(--sigma-core-a); }
+.sg-core-b { stop-color: var(--sigma-core-b); }
+.sg-glow-in { stop-color: var(--sigma-glow); stop-opacity: var(--sigma-glow-strength); }
+.sg-glow-out { stop-color: var(--sigma-glow); stop-opacity: 0; }
+.sg-dotted { fill: none; stroke-width: 0.8; opacity: 0.45; stroke-dasharray: 0.6 2.18; stroke-linecap: round; animation: sg-drift 12s linear infinite; }
+.sg-dashed { fill: none; stroke-width: 1.3; stroke-dasharray: 2.1 3.46; animation: sg-run 9s linear infinite; }
+@keyframes sg-drift { to { stroke-dashoffset: 100; } }
+@keyframes sg-run { to { stroke-dashoffset: -100; } }
+.sg-ring { fill: none; stroke: var(--sigma-ring); }
+.sg-core { opacity: 0.9; }
+.sg-heart { transform-box: fill-box; transform-origin: center; animation: sg-breathe 4.8s ease-in-out infinite; }
+@keyframes sg-breathe { 50% { transform: scale(1.06); opacity: 0.88; } }
+.sg-glow { transform-box: fill-box; transform-origin: center; }
+.sg-spin { animation: sg-orbit 14s linear infinite; }
+.sg-unspin { animation: sg-orbit 14s linear infinite reverse; }
+@keyframes sg-orbit { to { transform: rotate(360deg); } }
+.sg-dot-a { fill: var(--sigma-dot-a); }
+.sg-dot-b { fill: var(--sigma-dot-b); }
+/* The small mark sits in a line of text: its ring takes the text's colour. */
+.sg-mark .sg-ring { stroke: currentColor; }
+/* At 32 px the logo's hairlines vanish on a light page: thicker lines, a ring that shows. */
+.sg-medium .sg-ring { stroke: var(--sigma-ring-small); }
+.sg-medium .sg-dashed { stroke-width: 1.9; }
+.sg-medium .sg-dotted { stroke-width: 1.2; opacity: 0.7; }
+.sg-mark .sg-heart { animation: none; }
+
+/* The count of a long wait: figures of one width, so the line holds still as it ticks. */
+.ld-count { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.ld-count:empty { display: none; }
+
+/* A loader in a line of words, and the words: "A pensar…" with a light passing over it. */
+.ld-line { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ld-line .ld-count::before { content: "· "; }
+
+/* Skeletons: grey shapes where a list or a gallery is about to be, a sheen crossing them by
+   transform only. They fade in after 300 ms, so a quick load shows nothing at all. */
+.skel-lines { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 0; }
+.skel-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-3); }
+.skel-lines, .skel-cards { animation: skel-appear var(--dur) var(--ease) 300ms both; }
+@keyframes skel-appear { from { opacity: 0; } }
+.skel { position: relative; overflow: hidden; background: var(--bg-hover); border-radius: var(--radius-sm); contain: paint; }
+.skel-line { height: 12px; }
+.skel-line:nth-child(3n + 2) { width: 82%; }
+.skel-line:nth-child(3n) { width: 64%; }
+.skel-card { height: 150px; border-radius: var(--radius-lg); }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bg-elevated) 70%, transparent), transparent); animation: skel-sheen var(--dur-loop-slow) var(--ease) infinite; }
+@keyframes skel-sheen { to { transform: translateX(100%); } }
+/* A picture still loading: its box in grey, breathing on opacity. */
+img.img-wait { background: var(--bg-hover); animation: ld-breathe var(--dur-loop-slow) ease-in-out infinite; }
+
+/* Where loaders sit. In a badge ("Working"), a small pulse before the word. */
+.task-badge .ld { margin-inline-end: 4px; vertical-align: -1px; }
+/* A chat at work in the sidebar: in the accent, so it cannot pass for the row's grey "More" dots. */
+.conv-link > .ld { color: var(--accent); margin-inline-end: 4px; }
+.status-badge .ld { margin-inline-end: 5px; vertical-align: -2px; }
+.status-line .ld-line { gap: 10px; }
+.activity > summary .ld { color: var(--text-secondary); }
+
+/* Feedback, kept short and quiet. A copy button's check turns in; Send becoming Stop turns its
+   icon in; a step row brightens under the pointer. Reduced motion keeps the fades, not the turns. */
+.copied .icon { animation: icon-in var(--dur-fast) var(--ease-out) both; }
+.send-btn.morph .icon { animation: icon-in var(--dur) var(--ease-out) both; }
+@keyframes icon-in { from { opacity: 0; transform: scale(calc(1 - 0.25 * var(--motion-distance))) rotate(calc(-30deg * var(--motion-distance))); } }
+.step-row .step-title, .step-row .step-hint, .step-row .step-icon { transition: color var(--dur-fast) var(--ease); }
+.step:hover > .step-row .step-title, .step:hover > .step-row .step-icon { color: var(--text); }
+.step:hover > .step-row .step-hint { color: var(--text-secondary); }
+
+/* Animations reduced: every glyph still, in a readable pose, and the whole loader breathing on
+   opacity alone. Off: still, and nothing breathes; the words beside it carry the state. */
+:root:is([data-motion="reduced"], [data-motion="off"]) :is(.ld > i, .sg-dotted, .sg-dashed, .sg-heart, .sg-spin, .sg-unspin, img.img-wait) { animation: none; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .skel::after { display: none; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-glyph > i { opacity: 0.35; transform: rotate(45deg) scale(0.75); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-glyph > i:nth-child(odd) { opacity: 0.9; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-pulse > i { opacity: 0.75; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(1) { transform: scaleY(0.4); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(2) { transform: scaleY(0.6); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(3) { transform: scaleY(0.8); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(4) { transform: none; opacity: 1; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-halo > i { opacity: calc(1 - var(--i) * 0.1); }
+:root[data-motion="reduced"] .ld:not(.ld-sigma) { animation: ld-breathe var(--dur-loop-slow) ease-in-out infinite; }
+@keyframes ld-breathe { 50% { opacity: 0.45; } }
+:root[data-contrast="high"] .skel::after { display: none; }
+
+/* Startup (shell/main.ts): the large Sigma mark on the page colour while the app loads. It fades
+   in after 250 ms, so a quick start shows nothing, and fades out when the app is ready. */
+.boot-splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); animation: fade var(--dur-slow) var(--ease) 250ms both; }
+.boot-splash.leaving { animation: fade-out var(--dur-exit) var(--ease) both; }

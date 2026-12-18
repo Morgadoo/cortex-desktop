@@ -19,6 +19,7 @@ import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './
 import { deliverablesButton } from './deliverables';
 import { openArtifact } from '../canvas/artifact-panel';
 import { plural } from '../core/plural';
+import { activity } from '../ui/activity';
 
 /** Unified or Split, remembered for next time. */
 const diffLayout = choice('cortex.diffLayout', ['unified', 'split'] as const, 'unified');
@@ -178,7 +179,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     // Line comments waiting for the agent; sending them closes the panel to show the reply.
     const bar = reviewBar(conversationId, close);
     const list = h('div', { class: 'changes-files' });
-    const view = h('div', { class: 'changes-diff' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Reading changes'));
+    const view = h('div', { class: 'changes-diff' }, h('div', { class: 'status-line' }, activity('loading'), 'Reading changes'));
     // Other tasks that changed the same files, said once above the diff.
     const overlapSlot = h('div', { class: 'changes-overlap-slot' });
     const title = h('span', { class: 'muted' }, folder);
@@ -489,7 +490,7 @@ function stat(additions: number, deletions: number): HTMLElement {
 export function openFiles(conversationId: string, folder: string) {
   void modal((close) => {
     const filter = h('input', { class: 'input small', placeholder: 'Filter files' });
-    const list = h('div', { class: 'changes-files' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Listing files'));
+    const list = h('div', { class: 'changes-files' }, h('div', { class: 'status-line' }, activity('loading'), 'Listing files'));
     const view = h('div', { class: 'changes-diff' }, h('div', { class: 'empty-state' }, h('p', { class: 'muted' }, 'Choose a file.')));
     let all: string[] = [];
     const open = async (path: string, row: HTMLElement) => {
@@ -541,7 +542,7 @@ export function openFiles(conversationId: string, folder: string) {
 /** The Debug panel of a coding session: what the model is working from, message by message. */
 export function openDebug(conversationId: string) {
   void modal((close) => {
-    const body = h('div', { class: 'debug-body' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Reading the chat'));
+    const body = h('div', { class: 'debug-body' }, h('div', { class: 'status-line' }, activity('loading'), 'Reading the chat'));
     void invoke<{
       id: string;
       model: string | null;

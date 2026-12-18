@@ -16,6 +16,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { archivedChatsLink } from './chat-list';
 import { conversationLink, sectionHeading } from './nav';
+import { activity } from '../ui/activity';
 
 /** Folded repositories, remembered on this device. */
 const foldedPref = json<string[]>('cortex.codeFolded', () => []);
@@ -41,7 +42,9 @@ function taskRow(task: CodeTask): HTMLElement[] {
       on: { click: () => first && navigate({ kind: 'chat', id: first }) },
     },
     h('span', { class: 'conv-title no-translate', title: task.title }, task.title),
-    running ? h('span', { class: 'dots small' }) : null,
+    // The badge already says "Working" with its pulse; a chat of the task running before the
+    // status catches up shows the pulse on its own.
+    running && state.taskStatus.get(task.id)?.kind !== 'running' ? activity('task') : null,
     taskBadge(task)
   );
   // The task's other chats (another agent, a chat started in its worktree) sit under it.

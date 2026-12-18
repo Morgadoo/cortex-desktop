@@ -2313,7 +2313,6 @@
  "· paused": "· em pausa",
  "· production": "· produção",
  "· sandboxed": "· em sandbox",
- "· {0}s": "· {0}s",
  "“{0}” and its {1} documents will be removed from this device.": "“{0}” e os seus {1} documentos serão eliminados deste dispositivo.",
  "“{0}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).": "“{0}” é movido para Eliminados recentemente, onde fica durante 30 dias (Definições → Privacidade e permissões).",
  "“{0}” will be removed from this device.": "“{0}” será eliminado deste dispositivo.",
@@ -4312,5 +4311,17 @@
  "Unknown price: budgets count it at $15 in, $75 out per million tokens": "Preço desconhecido: os orçamentos contam-no a $15 de entrada e $75 de saída por milhão de tokens",
  "What budgets count for each cloud model, in dollars per million input and output tokens. A model behind a gateway takes its maker’s price; one nobody prices is counted at a high estimate until you enter its price.": "O que os orçamentos contam para cada modelo na cloud, em dólares por milhão de tokens de entrada e de saída. Um modelo atrás de uma gateway fica com o preço do seu fabricante; um que ninguém preça é contado a uma estimativa alta até indicares o preço.",
  "Your price": "O teu preço",
- "Your price: {0} in, {1} out per million tokens": "O teu preço: {0} de entrada, {1} de saída por milhão de tokens"
+ "Your price: {0} in, {1} out per million tokens": "O teu preço: {0} de entrada, {1} de saída por milhão de tokens",
+ "{0} min {1}s": "{0} min {1}s",
+ "Copied": "Copiado",
+ "Dot grid": "Grelha de pontos",
+ "Dot pulse": "Pontos a pulsar",
+ "Halo": "Halo",
+ "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity": "indicador carregamento animação a pensar pontos órbita sinal halo sigma atividade spinner",
+ "Indicator style": "Estilo do indicador",
+ "Orbit": "Órbita",
+ "Sigma": "Sigma",
+ "Signal": "Sinal",
+ "Starting Cortex…": "A iniciar o Cortex…",
+ "What shows while Cortex works. Automatic picks one for each kind of wait: thinking, a tool, a task, a machine starting.": "O que aparece enquanto o Cortex trabalha. Automático escolhe um para cada tipo de espera: a pensar, uma ferramenta, uma tarefa, uma máquina a arrancar."
 }

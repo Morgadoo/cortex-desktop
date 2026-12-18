@@ -19,7 +19,7 @@ use super::DEFAULT_SEARCH_SHORTCUT;
 mod types;
 
 pub use types::*;
-use types::{advanced, basic, setting};
+use types::{setting, SECTIONS};
 
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
@@ -31,19 +31,6 @@ pub const SCHEMA: SettingsSchema = SettingsSchema {
     sections: SECTIONS,
     settings: SETTINGS,
 };
-
-const SECTIONS: &[SectionDef] = &[
-    basic(Profile, "Profile", "user"),
-    basic(Appearance, "Appearance", "palette"),
-    basic(Model, "Model", "sparkle"),
-    basic(Privacy, "Privacy & permissions", "shield"),
-    advanced(Tools, "Tools and access", "tool", "Advanced"),
-    advanced(Search, "Search and documents", "search", "Advanced"),
-    advanced(Agents, "Agents and automation", "workflow", "Advanced"),
-    advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
-    advanced(Updates, "Updates", "download", "Advanced"),
-    advanced(Developer, "Developer", "code", "Advanced"),
-];
 
 const SETTINGS: &[SettingDef] = &[
     setting(
@@ -170,6 +157,16 @@ const SETTINGS: &[SettingDef] = &[
         "Animations",
         "animation motion reduce movement transitions fade streaming text accessibility",
         Choice { options: &["auto", "full", "reduced", "off"], default: Some("auto") },
+    ),
+    // Which loader shows while the app works (activity-loaders D4): "auto" gives each state its
+    // own; any other value puts that one kind everywhere (ui/activity.ts).
+    setting(
+        "indicator-style",
+        Some(Appearance),
+        Advanced,
+        "Indicator style",
+        "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity",
+        Choice { options: &["auto", "glyph", "pulse", "orbit", "signal", "halo", "sigma"], default: Some("auto") },
     ),
     setting(
         "home-sections",

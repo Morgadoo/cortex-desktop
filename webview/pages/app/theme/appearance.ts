@@ -8,6 +8,7 @@ import { json, textPref } from '../core/prefs';
 import { callQuiet } from '../core/call';
 import { readableOn } from './contrast';
 import type { Motion } from '../ui/motion';
+import type { IndicatorStyle } from '../ui/activity';
 
 export interface AccentPreset {
   id: string;
@@ -231,10 +232,12 @@ export interface Readability {
   zoom: number;
   highContrast: boolean;
   animations: Animations;
+  /** The loaders: one per state (Automático), or one kind everywhere (ui/activity.ts). */
+  indicator: IndicatorStyle;
 }
 
 const READABILITY_KEY = 'cortex.readability';
-const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, animations: 'auto' };
+const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, animations: 'auto', indicator: 'auto' };
 
 /** The level the page applies (`:root[data-motion]`, ui/motion.ts): Automático becomes full or reduced. */
 export function resolveMotion(setting: Animations | undefined, systemReduces: boolean): Motion {
@@ -284,6 +287,7 @@ function applyReadability(root: HTMLElement, dark: boolean, borderStrong: string
   root.style.setProperty('--chat-fs', `${TEXT_SIZES.find((t) => t.id === r.textSize)?.px ?? 15}px`);
   root.dataset.motion = resolveMotion(r.animations, matchMedia(REDUCE_QUERY).matches);
   watchSystemMotion();
+  root.dataset.loader = r.indicator;
   root.dataset.contrast = r.highContrast ? 'high' : 'normal';
   if (r.highContrast) {
     // Secondary and muted text close to the main text, and borders that stand out.

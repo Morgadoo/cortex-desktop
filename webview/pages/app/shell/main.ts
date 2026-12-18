@@ -20,6 +20,7 @@ import { viewCache } from '../chat/views';
 import { ChatView } from '../chat/chat-view';
 import { turnEnded } from '../chat/turn-end';
 import { clear, h } from '../ui/h';
+import { leave } from '../ui/motion';
 import { toast } from '../ui/overlay';
 import { installGlassLight } from '../ui/glass-light';
 import { startUiLanguage } from '../core/i18n';
@@ -58,6 +59,7 @@ import { RepoBoardPage } from '../pages/repo-board';
 import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
 import { applyColumnWidth, toggleColumnWidth } from '../chat/column-width';
+import { loader } from '../ui/loader';
 
 interface View {
   readonly el: HTMLElement;
@@ -298,6 +300,11 @@ declare global {
 }
 
 async function start() {
+  // The novo3d mark while the chats, agents and models load; it fades in only if that takes a
+  // moment (the stylesheet), and leaves before the first full draw.
+  const splash = h('div', { class: 'boot-splash', role: 'status', 'aria-label': 'Starting Cortex…' }, loader('sigma', 128));
+  document.body.append(splash);
+  const splashAt = performance.now();
   // The interface language first, so the first frame is already translated.
   await startUiLanguage();
   void refreshAudioSettings();
@@ -481,6 +488,9 @@ async function start() {
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
   await reported(reloadModels()).catch(shown);
+  // Not shown yet (it waits 250 ms to fade in): gone at once rather than flashing to fade out.
+  if (performance.now() - splashAt < 250) splash.remove();
+  else leave(splash);
   if (SOLO_CHAT) {
     state.sidebarCollapsed = true;
     document.body.classList.add('solo-window');

@@ -364,6 +364,34 @@ html[data-blur="off"] {
     --search-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
+/* The Sigma loader (ui/loader.ts): the novo3d logo's "iris" palette. Dark draws the white ring of
+   the dark export; light follows the transparent export, its white ring held by a tinted glow, and
+   the small mark's ring takes the text colour. */
+:root,
+:root[data-theme="dark"] {
+    --sigma-p0: #5eead4;
+    --sigma-p1: #7dd3fc;
+    --sigma-p2: #c4b5fd;
+    --sigma-p3: #f9a8d4;
+    --sigma-p4: #fcd34d;
+    --sigma-ring: #ffffff;
+    --sigma-ring-small: #ffffff;
+    --sigma-core-a: #c4b5fd;
+    --sigma-core-b: #93c5fd;
+    --sigma-glow: #ffffff;
+    --sigma-glow-strength: 0.5;
+    --sigma-dot-a: #5eead4;
+    --sigma-dot-b: #fcd34d;
+}
+
+:root[data-theme="light"] {
+    --sigma-ring-small: #818cf8;
+    --sigma-glow: #a5b4fc;
+    --sigma-glow-strength: 0.9;
+    --sigma-dot-a: #2dd4bf;
+    --sigma-dot-b: #f59e0b;
+}
+
 /* Motion levels (Settings → Appearance → Animations; theme/appearance.ts sets data-motion).
    Reduced: short fades only, no movement, no streamed-text fade. Off: nothing moves at all. Loops
    get a still, readable state in the stylesheets that draw them. */

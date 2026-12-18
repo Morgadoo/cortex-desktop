@@ -2313,7 +2313,6 @@
  "· paused": "· pausiert",
  "· production": "· Produktion",
  "· sandboxed": "· in Sandbox",
- "· {0}s": "· {0} s",
  "“{0}” and its {1} documents will be removed from this device.": "“{0}” und seine {1} Dokumente werden von diesem Gerät entfernt.",
  "“{0}” moves to Recently deleted, where it stays for 30 days (Settings → Privacy & permissions).": "“{0}” wird nach “Zuletzt gelöscht” verschoben, wo es 30 Tage bleibt (Einstellungen → Datenschutz und Berechtigungen).",
  "“{0}” will be removed from this device.": "“{0}” wird von diesem Gerät entfernt.",
@@ -4312,5 +4311,17 @@
  "Unknown price: budgets count it at $15 in, $75 out per million tokens": "Unbekannter Preis: Budgets zählen ihn mit $15 Eingabe und $75 Ausgabe pro Million Tokens",
  "What budgets count for each cloud model, in dollars per million input and output tokens. A model behind a gateway takes its maker’s price; one nobody prices is counted at a high estimate until you enter its price.": "Was Budgets für jedes Cloud-Modell zählen, in Dollar pro Million Eingabe- und Ausgabe-Tokens. Ein Modell hinter einem Gateway bekommt den Preis seines Herstellers; eines ohne Preis wird mit einer hohen Schätzung gezählt, bis du seinen Preis einträgst.",
  "Your price": "Dein Preis",
- "Your price: {0} in, {1} out per million tokens": "Dein Preis: {0} Eingabe, {1} Ausgabe pro Million Tokens"
+ "Your price: {0} in, {1} out per million tokens": "Dein Preis: {0} Eingabe, {1} Ausgabe pro Million Tokens",
+ "{0} min {1}s": "{0} Min. {1}s",
+ "Copied": "Kopiert",
+ "Dot grid": "Punktraster",
+ "Dot pulse": "Pulsierende Punkte",
+ "Halo": "Halo",
+ "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity": "Anzeige Ladeanzeige Animation Nachdenken Punkte Orbit Signal Halo Sigma Aktivität Spinner",
+ "Indicator style": "Stil der Anzeige",
+ "Orbit": "Orbit",
+ "Sigma": "Sigma",
+ "Signal": "Signal",
+ "Starting Cortex…": "Cortex wird gestartet…",
+ "What shows while Cortex works. Automatic picks one for each kind of wait: thinking, a tool, a task, a machine starting.": "Was angezeigt wird, während Cortex arbeitet. Automatisch wählt für jede Art des Wartens eine eigene: Nachdenken, ein Werkzeug, eine Aufgabe, eine startende Maschine."
 }

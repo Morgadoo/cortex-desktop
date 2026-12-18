@@ -21,6 +21,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activityList, needsYouCount, problemText, ROW_STATE, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
 import { WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
+import { activity } from '../ui/activity';
 
 /** What the model reads, from the state. */
 export function activityInput(): ActivityInput {
@@ -168,7 +169,7 @@ function rowEl(row: ActivityRow): HTMLElement {
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
   const status =
     row.kind === 'running'
-      ? h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at))
+      ? h('span', { class: 'ld-line' }, activity('task', 12), h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at)))
       : row.kind === 'finished'
         ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
         : row.problem

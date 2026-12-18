@@ -62,6 +62,7 @@ import { importOffice, pickOfficeFile } from './office-import';
 import { api } from '../core/api';
 import { editSkill } from '../pages/skills';
 import { fromTemplate, TEMPLATES, type TemplateId } from './templates';
+import { skeleton } from '../ui/loader';
 
 let describedBy = 0;
 
@@ -304,7 +305,7 @@ export class GalleryPage {
     this.grid.className = this.view === 'list' ? 'gallery-list' : 'gallery-grid';
     this.previews.reset();
     if (!this.loaded) {
-      clear(this.grid, h('p', { class: 'muted' }, 'Loading…'));
+      clear(this.grid, skeleton({ cards: 6 }));
       return;
     }
     const types = typeOptions(this.items);

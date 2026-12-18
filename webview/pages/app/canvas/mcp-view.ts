@@ -17,6 +17,7 @@ import type { Part } from '../core/api';
 import { pageTheme } from './diagrams';
 import { mcpViewFrame } from './app-view';
 import { callToolResult } from './view-protocol';
+import { activity } from '../ui/activity';
 
 /** A tool with an interface, as `chat_mcp_view_tools` lists it. */
 interface ViewTool {
@@ -64,10 +65,10 @@ export function renderMcpView(part: Extract<Part, { kind: 'tool' }>, live: boole
   const body = h('div', { class: 'mcp-view-body' });
   const card = h('div', { class: 'canvas-card mcp-view-card' }, h('div', { class: 'canvas-head' }, icon('plug', 16), h('span', { class: 'canvas-title' }, title)), body);
   if (!tool || part.output === null) {
-    body.append(h('div', { class: 'status-line app-wait' }, h('span', { class: 'dots' }), live ? 'Waiting for the result…' : 'No result.'));
+    body.append(h('div', { class: 'status-line app-wait' }, activity('tool'), live ? 'Waiting for the result…' : 'No result.'));
     return card;
   }
-  body.append(h('div', { class: 'status-line app-wait' }, h('span', { class: 'dots' }), 'Opening the interface…'));
+  body.append(h('div', { class: 'status-line app-wait' }, activity('tool'), 'Opening the interface…'));
   void invoke<{ token: string }>('chat_mcp_view_open', { connectorId: tool.connectorId, toolName: tool.toolName })
     .then(({ token }) => {
       const frame: HTMLIFrameElement = mcpViewFrame({
