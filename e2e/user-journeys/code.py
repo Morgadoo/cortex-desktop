@@ -16,6 +16,7 @@ import sys
 import time
 
 from selenium.webdriver.common.by import By
+from selenium.common.exceptions import StaleElementReferenceException
 from selenium.webdriver.common.keys import Keys
 
 import code_fixture as world
@@ -172,18 +173,31 @@ def _():
     return js("return document.querySelector('.code-repo-head').innerText.replace(/\\n/g, ' ')")
 
 
+def type_into_dialog(text):
+    """Types `text` and Enter in the open dialog's visible input; False if it redrew meanwhile."""
+    try:
+        box = [i for i in qs(".modal input") if i.is_displayed()][0]
+        box.clear()
+        box.send_keys(text)
+        box.send_keys(Keys.RETURN)
+        return True
+    except (StaleElementReferenceException, IndexError):
+        return False
+
+
 @step("three tasks, each in its own worktree and branch")
 def _():
     for title in (GREET, NOTES, LOG):
         # A new task opens its chat; the next one is made from the Code home again.
         open_code_home()
         js("[...document.querySelectorAll('.code-home-actions button')].find((b) => b.textContent.trim() === 'New task').click()")
-        box = wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()][0], 10)
+        wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()], 10)
         # "Run by" shows when an agent CLI is installed: the journey keeps Cortex, never an
         # external agent, so its turns go to the test model.
         js("const s = document.querySelector('.task-new-dialog select'); if (s) { s.value = ''; s.dispatchEvent(new Event('change')); }")
-        box.send_keys(title)
-        box.send_keys(Keys.RETURN)
+        # The dialog can redraw while it settles (the previous task's chat opening behind it):
+        # find the box again and retry if the old one went stale.
+        assert wait_for(lambda: type_into_dialog(title), 10), f"could not type {title} in the New task dialog"
         assert wait_for(lambda: title in badges(), 15), f"{title} is not in the sidebar"
     tasks = [task(t) for t in (GREET, NOTES, LOG)]
     assert all(not t.get("agent") for t in tasks), "a task is run by an external agent"
