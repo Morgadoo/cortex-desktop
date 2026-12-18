@@ -46,8 +46,16 @@ so the first run compiles for a long time.
 ```js
 localStorage.setItem('cortex.perf', '1'); location.reload()   // then:
 await cortexPerf.replay()                                       // { chars: 20000, chunk: 20 } by default
+await cortexPerf.replay({ tps: 80 })                            // on a clock: 80 tokens a second
+await cortexPerf.replay({ tps: 80, bursty: true })              // the same rate in 100-character bursts
 localStorage.removeItem('cortex.perf'); location.reload()      // when done
 ```
+
+By default one piece goes per frame; with `tps` the pieces (four characters, or 100 with `bursty`)
+go on a clock, as a model sends them, and the reveal pacer (`chat/reveal-pacer.ts`) shows them at
+its own pace. The report adds `frameGapMs`, the time between every animation frame of the replay
+(16.7 ms at 60 Hz; a longer gap is a dropped frame), and `lagMs`, how long received text waited
+before it showed.
 
 The replay opens a chat that exists only in the page, streams a deterministic 20,000-character
 Markdown answer (`core/perf-corpus.ts`: headings, paragraphs, a list, a table, two code blocks and

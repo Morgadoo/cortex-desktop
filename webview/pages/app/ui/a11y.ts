@@ -58,3 +58,25 @@ export function iconOnlyLabel(tag: string, attrs: Record<string, unknown>, child
   const hasText = children.flat().some((c) => (typeof c === 'string' ? c.trim() !== '' : c ? Boolean(c.textContent?.trim()) : false));
   return hasText ? null : title;
 }
+
+/** How long the region stays empty before new text, so the same sentence twice is read twice. */
+const ANNOUNCE_DELAY_MS = 60;
+
+/**
+ * Says `text` (already in the interface's language) to a screen reader, politely and once: a
+ * visually hidden status region, never the streamed words themselves ("Answer ready", D9).
+ */
+export function announce(text: string): void {
+  let region = document.getElementById('cortex-announcer');
+  if (!region) {
+    region = document.createElement('div');
+    region.id = 'cortex-announcer';
+    region.className = 'sr-only no-translate';
+    region.setAttribute('role', 'status');
+    region.setAttribute('aria-live', 'polite');
+    document.body.append(region);
+  }
+  region.textContent = '';
+  const target = region;
+  setTimeout(() => (target.textContent = text), ANNOUNCE_DELAY_MS);
+}

@@ -1,58 +1,23 @@
 /**
  * A reply while it streams: its parts so far, the working indicator, and an error to copy. The
  * view is patched frame by frame, not rebuilt: a part keeps its element while what it shows is
- * unchanged, and streaming text converts again only its changed Markdown blocks (stream-blocks.ts).
+ * unchanged, and streaming text is paced and converts again only its changed Markdown blocks
+ * (stream-text.ts).
  */
 import type { Part } from '../core/api';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { markdown } from '../ui/markdown';
 import { toast } from '../ui/overlay';
-import { approvalNow, state, type LiveTurn } from '../core/state';
+import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { toolLabel, wantsLabel } from './tool-labels';
-import { fadeInFresh, renderGroup, renderStandalone, seconds, segmentParts } from './transcript';
-import { diffBlocks, extendBlocks, partKey } from './stream-blocks';
+import { renderGroup, renderStandalone, seconds, segmentParts } from './transcript';
+import { partKey } from './stream-blocks';
+import { StreamText } from './stream-text';
 import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
 import { errorText } from './error-text';
-
-/**
- * A streaming text part, one Markdown block after another. The blocks always end the element, so
- * redrawing from block `k` is: remove everything from block `k`'s first node on, append anew.
- */
-class StreamText {
-  readonly el = h('div', { class: 'markdown' });
-  private text = '';
-  private blocks: string[] = [];
-  /** The first node each block drew, or null when it drew nothing. */
-  private starts: (Node | null)[] = [];
-
-  update(text: string, tail: boolean) {
-    this.el.classList.toggle('streaming', tail);
-    if (text === this.text) return;
-    const grew = text.startsWith(this.text) ? text.length - this.text.length : 0;
-    const next = extendBlocks(this.blocks, this.text, text);
-    const { keep } = diffBlocks(this.blocks, next);
-    const first = this.starts.slice(keep).find((n) => n !== null);
-    if (first) {
-      while (first.nextSibling) first.nextSibling.remove();
-      first.parentNode?.removeChild(first);
-    }
-    this.starts.length = keep;
-    const added: Node[] = [];
-    for (const block of next.slice(keep)) {
-      const nodes = [...markdown(block).childNodes];
-      this.starts.push(nodes[0] ?? null);
-      added.push(...nodes);
-    }
-    this.el.append(...added);
-    if (tail) fadeInFresh(added, grew);
-    this.text = text;
-    this.blocks = next;
-  }
-}
 
 /** One drawn segment of the reply: a text part, a standalone part or a group of steps. */
 interface Slot {
@@ -73,23 +38,20 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending'
     const pieces = wants === 'Waiting for your approval' ? [...(label.connector ? [label.connector, ' · '] : []), label.action, '…'] : [wants, '…'];
     return { kind: 'pending', text: pieces.join(''), hint: '', pieces };
   }
-  const busy = !live.error;
-  if (!busy || (live.parts.length > 0 && live.parts[live.parts.length - 1]?.kind === 'text')) return null;
+  if (live.error) return null;
   const last = live.parts[live.parts.length - 1];
-  // While it reasons, the first words of the thought say what it is working out.
-  const hint =
-    last?.kind === 'reasoning'
-      ? (last.text
-          .trim()
-          .split(/(?<=[.!?])\s/)[0]
-          ?.slice(0, 90) ?? '')
-      : '';
-  return { kind: 'busy', text: last?.kind === 'reasoning' ? 'Thinking' : 'Working', hint };
+  // The open group's title already says it: "Thinking", "Searching the web" (D8). The line shows
+  // while nothing is on screen yet, and between steps.
+  if (last?.kind === 'text' || last?.kind === 'reasoning' || (last?.kind === 'tool' && last.output === null)) return null;
+  return { kind: 'busy', text: 'Working', hint: '' };
 }
 
 export class LiveTurnView {
-  readonly el = h('div', { class: 'turn turn-assistant live' });
+  // Busy while it streams: a screen reader waits for the whole answer, not each word (D9).
+  readonly el = h('div', { class: 'turn turn-assistant live', 'aria-busy': 'true' });
   private slots: Slot[] = [];
+  /** The turn has ended: the text drains, and `settle()` resolves once it has. */
+  private ending: (() => void) | null = null;
   /** The steering notes, status line and error card after the parts, and what they showed. */
   private foot: Node[] = [];
   private footKey = '';
@@ -105,6 +67,9 @@ export class LiveTurnView {
     const now = Date.now();
     const durations = live.starts.map((start, i) => (live.ends[i] ?? now) - start);
     const running = !live.error;
+    const streaming = running && !this.ending;
+    this.el.setAttribute('aria-busy', String(streaming));
+    let more = false;
     const key = `${this.conversationId}:live:${live.startedAt}`;
     const parts = live.parts;
     const stepKey = (i: number) => {
@@ -120,12 +85,12 @@ export class LiveTurnView {
         const id = ['text', segment.index].join(':');
         let slot = previous?.key === id ? previous : undefined;
         if (!slot) {
-          const text = new StreamText();
+          const text = new StreamText(() => changed({ live: this.conversationId }));
           slot = { key: id, node: text.el, text };
           this.place(n, slot);
         }
         const part = parts[segment.index] as Extract<Part, { kind: 'text' }>;
-        slot.text!.update(part.text, running && segment.index === parts.length - 1);
+        more = slot.text!.update(part.text, streaming && segment.index === parts.length - 1) || more;
         return;
       }
       if (segment.kind === 'group') {
@@ -140,6 +105,25 @@ export class LiveTurnView {
     });
     for (const gone of this.slots.splice(segments.length)) gone.node.remove();
     this.updateFoot();
+    // Text still to reveal: the next frame goes on with it (the pacer, stream-text.ts).
+    if (more) changed({ live: this.conversationId });
+    else if (this.ending) {
+      this.ending();
+      this.ending = null;
+    }
+  }
+
+  /**
+   * The turn ended: what the pacer holds back shows in about 120 ms, then this resolves, and the
+   * saved answer takes the live one's place. At most half a second, whatever happens.
+   */
+  settle(): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => resolve();
+      this.ending = done;
+      setTimeout(done, 500);
+      changed({ live: this.conversationId });
+    });
   }
 
   /** Puts `slot` at position `n`, replacing what was there. */
@@ -168,17 +152,34 @@ export class LiveTurnView {
 
 function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>): HTMLElement[] {
   if (!status) return [];
-  if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), status.text)];
-  if (status.kind !== 'busy') return [h('div', { class: 'status-line' }, h('span', { class: 'dots' }), ...(status.pieces ?? [status.text]).map((p) => h('span', {}, p)))];
+  // The icon, then one phrase: the line's gap only separates the two ("Plan updated…", D8).
+  if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), h('span', {}, status.text))];
+  if (status.kind !== 'busy')
+    return [
+      h(
+        'div',
+        { class: 'status-line' },
+        h('span', { class: 'dots' }),
+        h(
+          'span',
+          {},
+          (status.pieces ?? [status.text]).map((p) => h('span', {}, p))
+        )
+      ),
+    ];
   // The timer ticks on its own (transcript.ts), so the line need not be redrawn each second.
   return [
     h(
       'div',
       { class: 'status-line' },
       h('span', { class: 'dots' }),
-      status.text,
-      status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : null,
-      h('span', { class: 'live-timer', 'data-start': String(live.startedAt) }, ` · ${Math.max(0, Math.round((Date.now() - live.startedAt) / 1000))}s`)
+      h(
+        'span',
+        {},
+        status.text,
+        status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : null,
+        h('span', { class: 'live-timer', 'data-start': String(live.startedAt) }, ` · ${Math.max(0, Math.round((Date.now() - live.startedAt) / 1000))}s`)
+      )
     ),
   ];
 }

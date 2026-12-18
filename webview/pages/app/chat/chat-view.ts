@@ -19,6 +19,7 @@ import { renderUserTurn } from './user-turn';
 import { bookmarked, renderAssistantTurn, renderUnanswered, scrollToTurn, sourcesOf, versionSwitcher } from './turn-actions';
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
+import { FollowBottom } from './follow-bottom';
 import { settledTurns } from './live-overlap';
 import { pendingUser, refreshConversations, temporaryChats } from './send';
 import { userParts } from './composer/composer';
@@ -44,6 +45,7 @@ import { showAdvanced } from '../core/prefs';
 import { visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
 import { columnWidthButton } from './column-width';
+import { scrollBehavior } from '../ui/motion';
 
 /**
  * "Ask about this": the selection as a quote, unless it comes from a confidential or restricted
@@ -80,7 +82,8 @@ export class ChatView {
   private changeCount: number | null | undefined = undefined;
   /** The chat's code task environment (R3.5): undefined until asked, null when it is no task's. */
   private environment: TaskEnvironmentView | null | undefined = undefined;
-  private stickToBottom = true;
+  /** Follows the end of the chat while it grows, unless the person scrolled away. */
+  private follow: FollowBottom;
   /** The streaming reply's view, kept across frames so only what changed is redrawn. */
   private liveView: LiveTurnView | null = null;
   /** What the plan panel shows, so it is redrawn only when that changes. */
@@ -98,7 +101,7 @@ export class ChatView {
     // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
     this.transcript.dataset.chat = id;
     this.scroller.append(this.sticky, h('div', { class: 'chat-column' }, this.transcript, this.liveSlot));
-    this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    this.sticky.addEventListener('click', () => this.stickyTarget?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }));
     this.scroller.addEventListener('scroll', () => this.updateSticky());
     // Ctrl+O folds or unfolds every activity group at once.
     this.el.addEventListener('keydown', (e) => {
@@ -109,11 +112,7 @@ export class ChatView {
         groups.forEach((g) => (g.open = open));
       }
     });
-    this.scroller.addEventListener('scroll', () => {
-      const distance = this.scroller.scrollHeight - this.scroller.scrollTop - this.scroller.clientHeight;
-      this.stickToBottom = distance < 80;
-      this.jump.classList.toggle('visible', distance > 300);
-    });
+    this.follow = new FollowBottom(this.scroller, (distance) => this.jump.classList.toggle('visible', distance > 300));
     this.jump.addEventListener('click', () => this.scrollToBottom(true));
     enableAskAboutSelection(this.scroller, (quote, artifactId) => void askAbout(quote, artifactId));
     // Coding sessions read like Vibe Code: "Send a message".
@@ -619,7 +618,7 @@ export class ChatView {
     clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question);
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
-    if (this.stickToBottom) this.scrollToBottom(false);
+    this.follow.keep();
   }
 
   /**
@@ -629,7 +628,7 @@ export class ChatView {
   updateLive(ids: Set<string>) {
     if (!ids.has(this.id)) return;
     this.patchLive();
-    if (this.stickToBottom) this.scrollToBottom(false);
+    this.follow.keep();
   }
 
   /** Brings the live reply and the plan panel up to date; returns the live turn, if any. */
@@ -755,6 +754,8 @@ ${body.innerHTML}
 
   /** The turn ended: the stored conversation replaces the live one. */
   async finished() {
+    // The paced text shows its last words first (live-turn.ts `settle`).
+    await this.liveView?.settle();
     await this.refresh(false);
   }
 
@@ -772,7 +773,7 @@ ${body.innerHTML}
   }
 
   private scrollToBottom(smooth: boolean) {
-    requestAnimationFrame(() => this.scroller.scrollTo({ top: this.scroller.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
+    requestAnimationFrame(() => this.follow.jump(smooth ? scrollBehavior() : 'auto'));
   }
 }
 

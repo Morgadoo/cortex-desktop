@@ -82,7 +82,7 @@ Per app now (done / partial / missing / out of scope): Open WebUI 50 / 0 / 0 / 4
 | LibreChat | Switch model mid-chat | PARTIAL | DONE | `@model` and `/model` (parity L280, L282); the conversation stores its model (api.ts `Conversation.model`) |
 | LibreChat | Drafts saved locally | MISSING | DONE | parity L276 (text and attachments, across restarts) |
 | LibreChat | Collapse long user messages | MISSING | DONE | parity L276; chat.ts:710–720 |
-| LibreChat | Smooth streaming (fade-in, elapsed time) | PARTIAL | DONE | Elapsed seconds while working, and new characters fade in once as they arrive (`fadeInFresh`, chat.ts), respecting reduced motion. Verified live: the newest words of a streamed reply faded in while earlier text stayed still |
+| LibreChat | Smooth streaming (fade-in, elapsed time) | PARTIAL | DONE | Elapsed seconds while working, and new words fade in as the reveal pacer shows them, and keep fading across a redraw (`chat/stream-text.ts`), following the Animations setting. Verified live: the newest words of a streamed reply faded in while earlier text stayed still |
 | LibreChat | Resumable streams | MISSING | DONE | A turn runs in the Rust process, not the page, so closing or reloading a window never stops it; what it has streamed is kept while it runs, and a window that opens (or reloads) during the turn shows all of it and keeps following. Unit-tested; verified live: a chat opened in a new window mid-answer showed the answer so far and continued |
 | LibreChat | Fork options (visible, related, all; leave out files) | PARTIAL | DONE | Branch from a chosen answer, with or without attached files (parity: Branch from a chosen answer) |
 | LibreChat | Continue a cut-off reply | MISSING | DONE | parity L298; chat.ts:836–841 |
