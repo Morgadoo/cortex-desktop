@@ -1,0 +1,151 @@
+//! The settings schema's vocabulary: what a section and a setting are, their levels and value
+//! types, and the constructors `schema.rs` lists them with. Kept apart from the list itself, which
+//! is one constant slice (the window's copy is generated from it) and so cannot be split.
+
+use serde::Serialize;
+
+/// A section of the settings dialog, in the navigation's order: the four basic ones of the
+/// canonical vision, then the advanced ones.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum SettingsSection {
+    Profile,
+    Appearance,
+    /// Models, providers and voice (decision B8: voice lives inside "Modelo").
+    Model,
+    Privacy,
+    Tools,
+    Search,
+    Agents,
+    Shortcuts,
+    Updates,
+    Developer,
+}
+
+/// Who a setting is for: everyone (basic), or only with "Show advanced options" on (advanced).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum SettingLevel {
+    Basic,
+    Advanced,
+}
+
+/// A section's entry in the dialog's navigation.
+#[derive(Serialize, Clone, Copy, Debug)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct SectionDef {
+    pub id: SettingsSection,
+    /// The English text, which is also its key in the translation catalogue.
+    pub label: &'static str,
+    /// An icon name from `ui/icons.ts`.
+    pub icon: &'static str,
+    /// The heading above a run of sections; empty for the basic ones, which have none.
+    pub group: &'static str,
+    pub level: SettingLevel,
+}
+
+/// What kind of value a setting is, and its value when nothing is stored.
+#[derive(Serialize, Clone, Copy, Debug)]
+#[serde(tag = "type", rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum SettingValue {
+    Switch {
+        default: bool,
+    },
+    /// One of a fixed set; `None` when the default is decided at run time.
+    Choice {
+        options: &'static [&'static str],
+        default: Option<&'static str>,
+    },
+    Text {
+        default: &'static str,
+    },
+    /// A whole number between `min` and `max`.
+    Number {
+        default: u32,
+        min: u32,
+        max: u32,
+    },
+    /// A card of several values (the provider list, readability): no single default.
+    Group,
+    /// Something to do rather than a value kept (export, import).
+    Action,
+}
+
+/// One setting, or one card of settings, as the search finds it.
+#[derive(Serialize, Clone, Copy, Debug)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct SettingDef {
+    /// Stable and unique across sections, so a setting can be named without its label.
+    pub id: &'static str,
+    /// `None` for a control of the dialog itself rather than of a section (the switch at the foot
+    /// of the navigation).
+    pub section: Option<SettingsSection>,
+    pub level: SettingLevel,
+    /// The English text of its card heading or row, which is also its key in the translation
+    /// catalogue; the search opens the section at the heading that starts with it.
+    pub label: &'static str,
+    /// Other words for it, lower case, separated by spaces.
+    pub keywords: &'static str,
+    pub value: SettingValue,
+}
+
+/// The whole schema: sections in navigation order, settings in the order the search lists them.
+#[derive(Serialize, Clone, Copy, Debug)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct SettingsSchema {
+    pub sections: &'static [SectionDef],
+    pub settings: &'static [SettingDef],
+}
+
+/// A basic section: always in the navigation, under no heading.
+pub(super) const fn basic(
+    id: SettingsSection,
+    label: &'static str,
+    icon: &'static str,
+) -> SectionDef {
+    SectionDef {
+        id,
+        label,
+        icon,
+        group: "",
+        level: SettingLevel::Basic,
+    }
+}
+
+/// An advanced section: in the navigation only with "Show advanced options" on.
+pub(super) const fn advanced(
+    id: SettingsSection,
+    label: &'static str,
+    icon: &'static str,
+    group: &'static str,
+) -> SectionDef {
+    SectionDef {
+        id,
+        label,
+        icon,
+        group,
+        level: SettingLevel::Advanced,
+    }
+}
+
+/// One setting's definition.
+pub(super) const fn setting(
+    id: &'static str,
+    section: Option<SettingsSection>,
+    level: SettingLevel,
+    label: &'static str,
+    keywords: &'static str,
+    value: SettingValue,
+) -> SettingDef {
+    SettingDef {
+        id,
+        section,
+        level,
+        label,
+        keywords,
+        value,
+    }
+}
