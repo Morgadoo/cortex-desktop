@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, ConversationSummary } from '../../core/api';
-import { agentModel, answeringModel, keepTaskModel, taskModel } from './answering';
+import { agentModel, answeringModel, chatModel, composerModel, keepChatModel } from './answering';
 
 const agents = [{ id: 'brief', name: 'Resumo da manhã', model: 'openai/claude-haiku-5-5' } as Agent, { id: 'free', name: 'Livre', model: null } as Agent];
 const chats = [{ id: 'run-1', agentId: 'brief' } as ConversationSummary, { id: 'plain', agentId: null } as ConversationSummary, { id: 'free-1', agentId: 'free' } as ConversationSummary];
@@ -23,21 +23,28 @@ test("elsewhere, and under an agent without a model of its own, the composer's m
   assert.equal(agentModel({ conversationId: 'free-1' }, chats, agents), null);
 });
 
-test('a code task keeps the model it ran with; another chat does not', () => {
-  const models = [{ reference: 'openai/claude-opus-5-5' }, { reference: 'openai/local/mistral-5-nano' }];
+test('every chat keeps its own model; a new chat starts with the default', () => {
+  const models = [{ reference: 'openai/claude-opus-5-5' }, { reference: 'openai/local/mistral-5-nano' }, { reference: 'openai/claude-haiku-5-5' }];
   const list = [
     { id: 'task', codeTaskId: 't1', model: 'openai/claude-opus-5-5' } as ConversationSummary,
     { id: 'chat', codeTaskId: null, model: 'openai/local/mistral-5-nano' } as ConversationSummary,
     { id: 'gone', codeTaskId: 't2', model: 'removed/model' } as ConversationSummary,
+    { id: 'fresh', codeTaskId: 't3', model: null } as ConversationSummary,
   ];
-  // The dogfood: nano used in a plain chat must not answer the Opus task.
-  assert.equal(taskModel('task', list, models), 'openai/claude-opus-5-5');
-  assert.equal(taskModel('chat', list, models), null);
-  assert.equal(taskModel('gone', list, models), null, 'a model no longer offered is not forced');
-  assert.equal(taskModel(null, list, models), null);
-  // Choosing another model in the task's chat is how it changes.
-  keepTaskModel('task', list, 'openai/local/mistral-5-nano');
-  assert.equal(taskModel('task', list, models), 'openai/local/mistral-5-nano');
-  keepTaskModel('chat', list, 'openai/claude-opus-5-5');
-  assert.equal(list[1]!.model, 'openai/local/mistral-5-nano', 'a plain chat is left as it is');
+  // The dogfood: nano used in one task must not answer the Opus task.
+  assert.equal(chatModel('task', list, models), 'openai/claude-opus-5-5');
+  assert.equal(chatModel('chat', list, models), 'openai/local/mistral-5-nano');
+  assert.equal(chatModel('gone', list, models), null, 'a model no longer offered is not forced');
+  assert.equal(chatModel(null, list, models), null);
+  // The parallel demo: a task that never ran starts with the default, not the last task's pick.
+  const def = 'openai/claude-haiku-5-5';
+  assert.equal(composerModel('fresh', list, models, def, 'openai/local/mistral-5-nano'), def);
+  assert.equal(composerModel(null, list, models, def, 'openai/local/mistral-5-nano'), def);
+  assert.equal(composerModel('task', list, models, def, 'openai/local/mistral-5-nano'), 'openai/claude-opus-5-5');
+  assert.equal(composerModel(null, list, models, null, 'x/y'), 'x/y', 'before the models load');
+  // Choosing another model in a chat is how it changes, for that chat only.
+  assert.equal(keepChatModel('task', list, 'openai/claude-haiku-5-5'), true);
+  assert.equal(chatModel('task', list, models), 'openai/claude-haiku-5-5');
+  assert.equal(list[1]!.model, 'openai/local/mistral-5-nano', 'another chat is left as it is');
+  assert.equal(keepChatModel('unknown', list, 'openai/claude-opus-5-5'), false);
 });

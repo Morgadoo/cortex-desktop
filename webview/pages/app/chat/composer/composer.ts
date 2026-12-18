@@ -23,7 +23,7 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { openModelPicker } from './pickers';
-import { agentModel, keepTaskModel, taskModel } from './answering';
+import { agentModel, composerModel } from './answering';
 import { readableName } from '../../core/model-list';
 import { escStopsReply } from '../esc-order';
 import { sentence } from '../../core/i18n';
@@ -276,10 +276,11 @@ export class Composer {
       this.attachments = draftAttachments.get(conversationId ?? 'home') ?? [];
       draftAttachments.delete(conversationId ?? 'home');
     }
+    const moved = conversationId !== this.conversationId;
     this.conversationId = conversationId;
-    // A code task answers with the model it last ran with, not the one used last elsewhere.
-    const kept = taskModel(conversationId, state.conversations, state.models);
-    if (kept) state.model = kept;
+    // Each chat answers with its own model, not the one picked last in another task; a new chat
+    // (or a task that never ran) starts with the default.
+    if (moved) state.model = composerModel(conversationId, state.conversations, state.models, state.defaultModel, state.model);
     this.placeholder = placeholder;
     this.textarea.placeholder = placeholder;
     this.renderChips();
@@ -518,7 +519,7 @@ export class Composer {
               ? reported(
                   openModelPicker(modelBtn, () => {
                     // A task's header names its model too: draw it again.
-                    if (keepTaskModel(this.conversationId, state.conversations, state.model)) changed();
+                    if (this.conversationId) changed();
                     this.renderBar();
                   })
                 )

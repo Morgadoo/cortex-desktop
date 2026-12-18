@@ -127,6 +127,10 @@ pub struct UpdateConversation {
     /// Whether the project's other chats may see this one.
     #[serde(default)]
     pub share_with_project: Option<bool>,
+    /// The model chosen in this chat's composer: the chat keeps it, and no other chat's choice
+    /// answers here (change `parallel-work-clarity`).
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 /// `Option<Option<T>>` that tells a missing field from an explicit `null`.

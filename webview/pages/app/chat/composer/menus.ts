@@ -1,6 +1,7 @@
 /** The message box's menus: / commands and skills, # sources, @ files and : emoji. */
 import { emojiFor, findEmoji } from '../../ui/emoji';
 import { api } from '../../core/api';
+import { pickModel } from '../../core/models';
 import { popover, toast } from '../../ui/overlay';
 import { skillUses } from '../history';
 import { showContext } from '../chat-settings';
@@ -451,8 +452,7 @@ const methods = {
     }
     if (name.startsWith('model:')) {
       const reference = name.slice(6);
-      state.model = reference;
-      void api.setDefaultModel(reference);
+      pickModel(reference, this.conversationId);
       this.setText('');
       this.renderBar();
       toast(`Using ${state.models.find((m) => m.reference === reference)?.name ?? reference}.`);

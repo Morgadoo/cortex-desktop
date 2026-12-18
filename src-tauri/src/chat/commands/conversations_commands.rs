@@ -78,6 +78,9 @@ pub fn chat_set_conversation(app: AppHandle, update: UpdateConversation) -> Resu
     if let Some(unread) = update.unread {
         conversation.unread = unread;
     }
+    if let Some(model) = update.model.filter(|m| !m.trim().is_empty()) {
+        conversation.model = Some(model);
+    }
     if let Some(tags) = update.tags {
         conversation.tags = store::clean_tags(&tags);
     }
