@@ -306,6 +306,18 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
           listener=$!
           sleep 2
+          # TEMP: loopback
+          {
+            /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate --getblockall --getallowsigned --getstealthmode || true
+            sudo pfctl -s rules 2>&1 | head -20 || true
+            which python3; codesign -dv "$(python3 -c 'import sys; print(sys.executable)')" 2>&1 | head -3
+            for py in python3 /usr/bin/python3; do
+              $py -m http.server 8766 --bind 127.0.0.1 > /dev/null 2>&1 & pid=$!
+              sleep 3
+              curl -sS -m 5 -o /dev/null -w "$py %{http_code}\n" http://127.0.0.1:8766/ || echo "$py blocked"
+              kill $pid; sleep 1
+            done
+          } 2>&1 | tee "$OUT/loopback.txt"
           # TEMP: which profile blocks
           printf '(version 1)\n(allow default)\n(deny network-outbound (remote ip "*:*"))\n(allow network-outbound (remote ip "localhost:*"))\n' > "$RUNNER_TEMP/a.sb"
           printf '(version 1)\n(allow default)\n(deny network*)\n' > "$RUNNER_TEMP/b.sb"
