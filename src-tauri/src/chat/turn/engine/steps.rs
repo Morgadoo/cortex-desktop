@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use cortex_kernel::stuck::Verdict;
 
 /// A turn's state across its steps, for the kernel's loop ([`cortex_kernel::agent_loop`]): each
 /// step streams one model call, then runs the tools it called.
@@ -35,6 +36,12 @@ pub(super) struct TurnSteps<'a> {
     pub(super) gpu: Option<crate::chat::local_models::gpu::Hold>,
     /// What this turn's model may read from artifacts (R5.10).
     pub(super) gate: Arc<crate::chat::artifact_gate::Gate>,
+    /// Identical failed calls in a row (change `dogfood-fixes-1`).
+    pub(super) stuck: cortex_kernel::stuck::StuckGuard,
+    /// The guard ended the turn.
+    pub(super) halted: bool,
+    /// What the turn may spend before it must answer.
+    pub(super) budget: super::limits::TurnBudget,
 }
 
 impl TurnSteps<'_> {
@@ -68,6 +75,7 @@ impl TurnSteps<'_> {
             filter,
             reasoning,
             gate,
+            budget: self_budget,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
@@ -134,7 +142,8 @@ impl TurnSteps<'_> {
             step_system = redactions.redact(&step_system);
         }
         if last_step {
-            step_system.push_str("\n\nYou have used every tool step available for this request. Answer now from what you have found, and say what you could not finish. No tool runs now: the earlier calls appear as \"[called tool ...]\" text only for this request, so never write one yourself.");
+            let spent = self_budget.spent(conversation.usage.cost);
+            step_system.push_str(super::limits::last_step_note(spent));
         }
         // An agent's reminder rides on the newest message the user typed, every request; it is
         // not saved with the conversation.
@@ -345,6 +354,8 @@ impl Steps for TurnSteps<'_> {
             calls: pending,
             scope,
             gate,
+            stuck,
+            halted,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
@@ -425,7 +436,16 @@ impl Steps for TurnSteps<'_> {
 
         let mut results = Vec::with_capacity(calls.len());
         for (call, outcome) in calls.iter().zip(outcomes) {
-            let outcome = outcome.unwrap_or_else(cancelled_outcome);
+            let mut outcome = outcome.unwrap_or_else(cancelled_outcome);
+            // The same failing call again and again: the model is told at the third, and the
+            // turn ends at the fifth.
+            let error = outcome.is_error.then_some(outcome.text.as_str());
+            let arguments = Value::Object(call.function.arguments.clone());
+            match stuck.record(call.function.name.as_str(), &arguments, error) {
+                Verdict::Fine => {}
+                Verdict::Nudge(text) => outcome.text.push_str(&text),
+                Verdict::Stop => *halted = true,
+            }
             host.emit(ChatEvent::ToolEnd {
                 conversation_id: id.into(),
                 call_id: call.id.to_string(),
@@ -439,6 +459,9 @@ impl Steps for TurnSteps<'_> {
             results.push(result);
         }
         conversation.messages.push(Message::tool_results(results));
+        if *halted {
+            stopped_stuck(config_dir, conversation);
+        }
         // A tool may have read confidential content for a model here: the chat keeps it from now.
         if gate.read_confidential() {
             conversation.confidential = true;
@@ -452,6 +475,27 @@ impl Steps for TurnSteps<'_> {
     fn has_new_guidance(&self) -> bool {
         self.host.chat_state().has_steering(self.id)
     }
+
+    fn halted(&self) -> bool {
+        self.halted
+    }
+
+    fn over_budget(&self) -> bool {
+        self.budget.spent(self.conversation.usage.cost)
+    }
+}
+
+/// Ends a turn the stuck guard stopped with an answer that says so, in the person's language, so
+/// the turn never ends on a bare tool result and the next one starts from a clear state.
+fn stopped_stuck(config_dir: &std::path::Path, conversation: &mut Conversation) {
+    let ui_text = crate::chat::ui::ui_language::shown_text(config_dir);
+    // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let text = ui_text("I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.");
+    conversation.messages.push(Message::assistant(text));
+    conversation
+        .times
+        .push((conversation.messages.len() - 1, Utc::now()));
 }
 
 /// Says, in the conversation and to the window, that the turn moved to the backup model.

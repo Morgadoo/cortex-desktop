@@ -4252,5 +4252,10 @@
  "Could not write the file": "{0, plural, zero {لم يُكتب أي ملف} one {تعذّرت كتابة الملف} two {تعذّرت كتابة ملفين} few {تعذّرت كتابة # ملفات} many {تعذّرت كتابة # ملفًا} other {تعذّرت كتابة # ملف}}",
  "Could not write {0} files": "{0, plural, zero {لم يُكتب أي ملف} one {تعذّرت كتابة الملف} two {تعذّرت كتابة ملفين} few {تعذّرت كتابة # ملفات} many {تعذّرت كتابة # ملفًا} other {تعذّرت كتابة # ملف}}",
  "{0} call failed": "{0, plural, zero {لم يفشل شيء} one {فشل واحد} two {فشل اثنان} few {فشل #} many {فشل #} other {فشل #}}",
- "{0} calls failed": "{0, plural, zero {لم يفشل شيء} one {فشل واحد} two {فشل اثنان} few {فشل #} many {فشل #} other {فشل #}}"
+ "{0} calls failed": "{0, plural, zero {لم يفشل شيء} one {فشل واحد} two {فشل اثنان} few {فشل #} many {فشل #} other {فشل #}}",
+ "Cost (USD)": "التكلفة (دولار أمريكي)",
+ "Minutes": "الدقائق",
+ "Limits of a code task’s turn": "حدود دورة مهمة البرمجة",
+ "When a turn reaches one of them, the assistant stops and says what is left; ask it to continue. A chat outside a task stops after 24 steps. Zero turns the cost or the time limit off.": "عندما تبلغ الدورة أحدها، يتوقف المساعد ويذكر ما تبقّى؛ اطلب منه المتابعة. تتوقف المحادثة خارج المهمة بعد 24 خطوة. الصفر يُوقف حدّ التكلفة أو الوقت.",
+ "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "توقفت: كررت الخطوة الفاشلة نفسها عدة مرات دون تقدّم. أخبرني بما أفعله بطريقة مختلفة، أو اطلب مني تجربة طريقة أخرى."
 }

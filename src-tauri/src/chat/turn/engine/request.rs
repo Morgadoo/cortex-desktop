@@ -133,7 +133,8 @@ pub struct TurnRequest {
     /// `web_search`, …).
     #[serde(default)]
     pub tools_off: Vec<String>,
-    /// Model calls before the turn must answer; [`MAX_STEPS`] when absent.
+    /// Model calls before the turn must answer; the chat's or the code task's limit when absent
+    /// ([`super::limits::for_turn`]).
     #[serde(default)]
     pub max_steps: Option<usize>,
     /// Offer only these tools, by name. For runs with a narrow job, such as a headless run that

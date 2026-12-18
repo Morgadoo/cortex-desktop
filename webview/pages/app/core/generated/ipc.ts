@@ -2180,7 +2180,11 @@ shellPrograms: ShellPrograms,
 /**
  * Where the model's background commands run (change `sandboxed-background`, D3).
  */
-background: TaskBackground, };
+background: TaskBackground, 
+/**
+ * How far one turn of a task may go (change `dogfood-fixes-1`).
+ */
+turnLimits: TurnLimits, };
 
 /**
  * Where a task came from: a chat and, when known, the message.
@@ -2338,6 +2342,16 @@ index: number, time: string | null, rating: number,
  * How Automático chose this reply's model.
  */
 route?: RouteNote, };
+
+/**
+ * How far one turn of a code task may go before it must answer: model calls, money and time.
+ * Zero turns the cost or the time cap off.
+ */
+export type TurnLimits = { maxSteps: number, 
+/**
+ * In US cents, as the catalog prices the model; a model with no price never reaches it.
+ */
+maxCostCents: number, maxMinutes: number, };
 
 /**
  * Tokens spent in a conversation, as providers reported them.

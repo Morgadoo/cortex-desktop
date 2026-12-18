@@ -212,6 +212,44 @@ pub struct TaskSettings {
     /// Where the model's background commands run (change `sandboxed-background`, D3).
     #[serde(default)]
     pub background: TaskBackground,
+    /// How far one turn of a task may go (change `dogfood-fixes-1`).
+    #[serde(default)]
+    pub turn_limits: TurnLimits,
+}
+
+/// How far one turn of a code task may go before it must answer: model calls, money and time.
+/// Zero turns the cost or the time cap off.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct TurnLimits {
+    pub max_steps: u32,
+    /// In US cents, as the catalog prices the model; a model with no price never reaches it.
+    pub max_cost_cents: u32,
+    pub max_minutes: u32,
+}
+
+impl Default for TurnLimits {
+    fn default() -> Self {
+        Self {
+            max_steps: 200,
+            max_cost_cents: 200,
+            max_minutes: 30,
+        }
+    }
+}
+
+/// The fewest and most steps a task's turn may be given.
+pub const TURN_STEPS_RANGE: (u32, u32) = (10, 1_000);
+
+impl TurnLimits {
+    /// The limits brought into their ranges: at least ten steps, at most a thousand.
+    fn checked(self) -> Self {
+        Self {
+            max_steps: self.max_steps.clamp(TURN_STEPS_RANGE.0, TURN_STEPS_RANGE.1),
+            ..self
+        }
+    }
 }
 
 /// Where a code task's background commands (a dev server, a watcher) run. By default in the
@@ -266,6 +304,7 @@ impl Default for TaskSettings {
             shell_image: String::new(),
             shell_programs: ShellPrograms::default(),
             background: TaskBackground::default(),
+            turn_limits: TurnLimits::default(),
         }
     }
 }
@@ -286,6 +325,7 @@ pub(crate) fn load_settings(config_dir: &Path) -> TaskSettings {
         max_running: saved
             .max_running
             .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
+        turn_limits: saved.turn_limits.checked(),
         ..saved
     }
 }
@@ -309,6 +349,7 @@ pub(crate) fn save_settings(
         shell_image: image,
         shell_programs: settings.shell_programs,
         background: settings.background,
+        turn_limits: settings.turn_limits.checked(),
     };
     SETTINGS.save(config_dir, &settings)?;
     Ok(settings)

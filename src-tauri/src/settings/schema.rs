@@ -543,6 +543,15 @@ const SETTINGS: &[SettingDef] = &[
             default: Some("sandbox"),
         },
     ),
+    // How far one turn of a code task may go (change `dogfood-fixes-1`): steps, cost and time.
+    setting(
+        "task-turn-limits",
+        Some(Tools),
+        Advanced,
+        "Limits of a code task’s turn",
+        "steps limit cost budget money time minutes turn code tasks long running stop",
+        Group,
+    ),
     setting(
         "computer-use",
         Some(Tools),

@@ -4252,5 +4252,10 @@
  "Could not write the file": "{0, plural, one {Datei konnte nicht geschrieben werden} other {# Dateien konnten nicht geschrieben werden}}",
  "Could not write {0} files": "{0, plural, one {Datei konnte nicht geschrieben werden} other {# Dateien konnten nicht geschrieben werden}}",
  "{0} call failed": "{0, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}",
- "{0} calls failed": "{0, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}"
+ "{0} calls failed": "{0, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}",
+ "Cost (USD)": "Kosten (USD)",
+ "Minutes": "Minuten",
+ "Limits of a code task’s turn": "Grenzen eines Durchgangs einer Code-Aufgabe",
+ "When a turn reaches one of them, the assistant stops and says what is left; ask it to continue. A chat outside a task stops after 24 steps. Zero turns the cost or the time limit off.": "Erreicht ein Durchgang eine davon, hält der Assistent an und sagt, was noch fehlt; bitte ihn weiterzumachen. Ein Chat außerhalb einer Aufgabe hält nach 24 Schritten an. Null schaltet die Kosten- oder Zeitgrenze aus.",
+ "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "Ich habe angehalten: Ich habe denselben fehlgeschlagenen Schritt mehrmals wiederholt, ohne voranzukommen. Sag mir, was ich anders machen soll, oder bitte mich, es anders zu versuchen."
 }

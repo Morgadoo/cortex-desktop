@@ -30,13 +30,23 @@ pub trait Steps: Send {
     async fn run_calls(&mut self, step: usize) -> Result<bool, String>;
     /// Whether the user sent guidance during the step, which earns another step.
     fn has_new_guidance(&self) -> bool;
+    /// Whether the turn must end now, after the calls just run: the model kept repeating the
+    /// same failing call ([`crate::stuck`]), and the app has said so.
+    fn halted(&self) -> bool {
+        false
+    }
+    /// Whether the turn spent what it may (money or time): the next step is its last, which
+    /// answers with no tools.
+    fn over_budget(&self) -> bool {
+        false
+    }
 }
 
 /// Runs a turn of at most `max_steps` model calls. Returns whether the user cancelled it.
 pub async fn run<S: Steps + ?Sized>(steps: &mut S, max_steps: usize) -> Result<bool, String> {
     let max_steps = max_steps.max(1);
     for step in 0..max_steps {
-        let last = step + 1 == max_steps;
+        let last = step + 1 == max_steps || steps.over_budget();
         match steps.call_model(step, last).await? {
             Reply::Cancelled => return Ok(true),
             Reply::Answered if steps.has_new_guidance() && !last => continue,
@@ -44,6 +54,9 @@ pub async fn run<S: Steps + ?Sized>(steps: &mut S, max_steps: usize) -> Result<b
             Reply::CalledTools => {
                 if steps.run_calls(step).await? {
                     return Ok(true);
+                }
+                if steps.halted() || last {
+                    return Ok(false);
                 }
             }
         }
@@ -60,6 +73,10 @@ mod tests {
         replies: Vec<Reply>,
         guidance_after: Option<usize>,
         cancel_tools_at: Option<usize>,
+        /// After this many tool runs, the turn is halted.
+        halt_after: Option<usize>,
+        /// After this many model calls, the budget is spent.
+        budget_after: Option<usize>,
         log: Vec<String>,
     }
 
@@ -79,6 +96,16 @@ mod tests {
                 self.log.iter().filter(|l| l.starts_with("model")).count() == after
             })
         }
+        fn halted(&self) -> bool {
+            self.halt_after.is_some_and(|after| {
+                self.log.iter().filter(|l| l.starts_with("tools")).count() >= after
+            })
+        }
+        fn over_budget(&self) -> bool {
+            self.budget_after.is_some_and(|after| {
+                self.log.iter().filter(|l| l.starts_with("model")).count() >= after
+            })
+        }
     }
 
     fn script(replies: &[Reply]) -> Script {
@@ -86,6 +113,8 @@ mod tests {
             replies: replies.to_vec(),
             guidance_after: None,
             cancel_tools_at: None,
+            halt_after: None,
+            budget_after: None,
             log: Vec::new(),
         }
     }
@@ -136,5 +165,32 @@ mod tests {
         during_tools.cancel_tools_at = Some(0);
         assert!(run_script(&mut during_tools, 5).await);
         assert_eq!(during_tools.log, ["model 0", "tools 0"]);
+    }
+
+    #[tokio::test]
+    async fn a_halted_turn_ends_after_its_tools() {
+        let mut s = script(&[Reply::CalledTools; 10]);
+        s.halt_after = Some(2);
+        assert!(!run_script(&mut s, 10).await);
+        assert_eq!(s.log, ["model 0", "tools 0", "model 1", "tools 1"]);
+    }
+
+    #[tokio::test]
+    async fn a_spent_budget_makes_the_next_step_the_last() {
+        // A model that calls tools on its last step anyway: they run, and the turn ends.
+        let mut s = script(&[Reply::CalledTools; 10]);
+        s.budget_after = Some(2);
+        assert!(!run_script(&mut s, 10).await);
+        assert_eq!(
+            s.log,
+            [
+                "model 0",
+                "tools 0",
+                "model 1",
+                "tools 1",
+                "model 2 last",
+                "tools 2"
+            ]
+        );
     }
 }
