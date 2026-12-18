@@ -493,3 +493,59 @@ fn a_status_carries_the_last_run() {
         serde_json::json!({"files": 2, "additions": 12, "deletions": 3})
     );
 }
+
+#[test]
+fn a_task_needs_the_user_until_its_last_open_card_is_answered() {
+    // The parallel demo: two edits asked at once, and another call ending beside them, left
+    // the task "Working" while both cards waited (change `parallel-work-clarity`).
+    let mut runs: Runs<()> = Runs::default();
+    assert_eq!(runs.admit("c", "t", 3, ()), Some(()));
+    let approval = Some(TaskActivity::NeedsYou {
+        reason: Waiting::Approval,
+    });
+    assert_eq!(
+        runs.observe("c", Signal::Waiting(Waiting::Approval)),
+        Some("t".into())
+    );
+    // The second card changes nothing the badge shows.
+    assert_eq!(runs.observe("c", Signal::Waiting(Waiting::Approval)), None);
+    // Another call of the same step ends: the cards still wait.
+    assert_eq!(feed(&mut runs, &tool_end("c")), None);
+    assert_eq!(runs.live("t"), approval);
+    // One answered, one left.
+    assert_eq!(runs.observe("c", Signal::Resumed), None);
+    assert_eq!(runs.live("t"), approval);
+    assert_eq!(runs.observe("c", Signal::Resumed), Some("t".into()));
+    assert_eq!(runs.live("t"), Some(TaskActivity::Running));
+    // An answer with no card open does not go below zero.
+    assert_eq!(runs.observe("c", Signal::Resumed), None);
+    assert_eq!(
+        runs.observe("c", Signal::Waiting(Waiting::Approval)),
+        Some("t".into())
+    );
+    assert_eq!(runs.live("t"), approval);
+}
+
+#[test]
+fn an_approval_comes_before_a_question_and_both_clear_on_a_new_turn() {
+    let mut runs: Runs<()> = Runs::default();
+    assert_eq!(runs.admit("c", "t", 3, ()), Some(()));
+    feed(&mut runs, &question("c"));
+    runs.observe("c", Signal::Waiting(Waiting::Approval));
+    assert_eq!(
+        runs.live("t"),
+        Some(TaskActivity::NeedsYou {
+            reason: Waiting::Approval
+        })
+    );
+    runs.observe("c", Signal::Resumed);
+    assert_eq!(
+        runs.live("t"),
+        Some(TaskActivity::NeedsYou {
+            reason: Waiting::Question
+        })
+    );
+    runs.observe("c", Signal::Waiting(Waiting::Approval));
+    assert_eq!(feed(&mut runs, &started("c")), Some("t".into()));
+    assert_eq!(runs.live("t"), Some(TaskActivity::Running));
+}

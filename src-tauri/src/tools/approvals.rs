@@ -7,12 +7,9 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 
-/// How long a request waits for the user before it is denied.
-const APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Approval requests waiting for the user's answer, by request id. Held in Tauri's managed state;
 /// switching accounts denies everything pending.
@@ -170,7 +167,13 @@ impl ApprovalGate for InteractiveApprovalGate {
             )
         });
         let asked = std::time::Instant::now();
-        let (decision, timed_out) = match tokio::time::timeout(APPROVAL_TIMEOUT, rx).await {
+        // The asking chat's code task needs the user while the card is open ("Precisa de ti"),
+        // as for the cards its turn's host shows; the guard ends the wait however this ends.
+        let _waiting = conversation
+            .map(|id| crate::chat::task_slots::UserWait::begin(&self.app_handle, id));
+        // As long as the chat's own cards wait: the user may be working in another task.
+        let wait = crate::chat::approval::APPROVAL_WAIT;
+        let (decision, timed_out) = match tokio::time::timeout(wait, rx).await {
             Ok(Ok(decision)) => (decision, false),
             _ => {
                 approvals.cancel(&request_id);
