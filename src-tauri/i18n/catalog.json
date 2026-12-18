@@ -288,6 +288,7 @@
  "{0}/sandbox/{1}/{2}",
  "{0}/sandbox/{1}/{2}?t={3}",
  "{0}% {1}% at",
+ "{0}% of the input came from the provider's cache",
  "{0}| Column | Column |",
  "{0}k",
  "{0}k tokens",

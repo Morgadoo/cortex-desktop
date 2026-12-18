@@ -211,7 +211,9 @@ impl Steps for TurnSteps<'_> {
         let response = loop {
             attempt += 1;
             sent_out(config_dir, id, run, model_ref, &call, gate);
-            let mut stream = model.stream(call.clone()).map_err(ChatError::internal)?;
+            let mut stream = model
+                .stream(prompt_cache(call.clone(), model_ref))
+                .map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, host, id, filter, redactions).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
                 (read.cancelled, read.text, read.anything, read.thinking);

@@ -23,9 +23,15 @@ export function taskMeter(model: string | null, usage: UsageTotals | undefined, 
   if (!name && !tokens) return null;
   return h(
     'button',
-    { class: 'usage-meter task-meter', title: 'Usage and context', on: { click: open } },
+    { class: 'usage-meter task-meter', title: cachedNote(usage) ?? 'Usage and context', on: { click: open } },
     name ? h('span', { class: 'no-translate' }, name) : null,
     tokens ? h('span', {}, `${tokens}k tokens`) : null,
     cost ? h('span', { class: 'no-translate' }, cost) : null
   );
+}
+
+/** How much of the input came from the provider's prompt cache, when any did. */
+function cachedNote(usage: UsageTotals | undefined): string | null {
+  if (!usage?.cachedTokens || !usage.inputTokens) return null;
+  return `${Math.round((usage.cachedTokens / usage.inputTokens) * 100)}% of the input came from the provider's cache`;
 }

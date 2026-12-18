@@ -2369,7 +2369,12 @@ cost: number,
 /**
  * What the latest request carried, which the next one sends again.
  */
-contextTokens: number, };
+contextTokens: number, 
+/**
+ * The part of `input_tokens` read from the provider's prompt cache (change
+ * `dogfood-fixes-1`).
+ */
+cachedTokens: number, };
 
 /**
  * A chat whose card another chat uses.

@@ -808,6 +808,8 @@ mod audit_tests;
 #[cfg(test)]
 mod background_tests;
 #[cfg(test)]
+mod cache_tests;
+#[cfg(test)]
 mod classification_tests;
 #[cfg(test)]
 mod decision_tests;

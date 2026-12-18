@@ -52,12 +52,17 @@ pub struct UsageTotals {
     /// What the latest request carried, which the next one sends again.
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub context_tokens: u64,
+    /// The part of `input_tokens` read from the provider's prompt cache (change
+    /// `dogfood-fixes-1`).
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
+    pub cached_tokens: u64,
 }
 
 impl UsageTotals {
     pub fn add(&mut self, usage: &rig_core::completion::Usage) {
         self.input_tokens += usage.input_tokens.unwrap_or(0);
         self.output_tokens += usage.output_tokens.unwrap_or(0);
+        self.cached_tokens += usage.cached_input_tokens.unwrap_or(0);
         self.cost += usage.cost.map_or(0.0, |c| c.total);
         if let Some(context) = usage.context_tokens() {
             self.context_tokens = context;

@@ -168,7 +168,7 @@ export class ChatView {
         pinned: false,
         turns: [],
         running: true,
-        usage: { inputTokens: 0, outputTokens: 0, cost: 0, contextTokens: 0 },
+        usage: { inputTokens: 0, outputTokens: 0, cost: 0, contextTokens: 0, cachedTokens: 0 },
         compactedBefore: null,
         agentId: null,
         archived: false,

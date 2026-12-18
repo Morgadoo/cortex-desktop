@@ -183,14 +183,7 @@ pub(super) fn completion_request(
         .messages(history.iter().cloned())
         .preamble(step_system);
     if !last_step {
-        // Deferred tools go out once they are loaded; the rest every time.
-        let definitions = offered
-            .iter()
-            .filter(|t| {
-                !deferred::deferrable(t, defer) || conversation.loaded_tools.contains(&t.name)
-            })
-            .filter_map(ChatTool::definition);
-        call = call.tools(definitions);
+        call = call.tools(sent_tools(offered, defer, &conversation.loaded_tools));
     }
     // This conversation's own model settings, then the app-wide defaults.
     let params = conversation
@@ -209,6 +202,38 @@ pub(super) fn completion_request(
         call = call.reasoning(effort);
     }
     call
+}
+
+/// The tools a request carries: those sent every time in their order, then the deferred ones
+/// `find_tools` loaded, in the order they were loaded (change `dogfood-fixes-1`). Loading a tool
+/// adds it at the end, so the tools already sent stay a stable prefix the provider can cache.
+pub(super) fn sent_tools(
+    offered: &[ChatTool],
+    defer: deferred::Deferral,
+    loaded: &[String],
+) -> Vec<rig_core::completion::ToolDefinition> {
+    let always = offered.iter().filter(|t| !deferred::deferrable(t, defer));
+    let found = loaded.iter().filter_map(|name| {
+        offered
+            .iter()
+            .find(|t| &t.name == name && deferred::deferrable(t, defer))
+    });
+    always
+        .chain(found)
+        .filter_map(ChatTool::definition)
+        .collect()
+}
+
+/// Asks Anthropic's own API to cache the request's prefix (change `dogfood-fixes-1`): a top-level
+/// marker, so the cache point moves with the conversation and each step reads the one before
+/// from the cache (a tenth of the price, and faster). Other providers cache on their own
+/// (OpenAI, Gemini, DeepSeek and gateways in front of them) or not at all, and are left as
+/// they are so no provider refuses the request.
+pub(super) fn prompt_cache(call: CompletionRequest, model_ref: &str) -> CompletionRequest {
+    match crate::chat::models::providers::split_reference(model_ref) {
+        Some(("anthropic", _)) => call.cache(rig_core::completion::CacheRetention::Short),
+        _ => call,
+    }
 }
 
 /// What reading one streamed reply produced.
