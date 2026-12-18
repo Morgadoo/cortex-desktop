@@ -23,7 +23,7 @@ import { button } from '../ui/ui';
 import { toast } from '../ui/overlay';
 import { avatarText } from '../ui/avatar-text';
 import { activityInput, actionButton, loadScheduled, openRow, SOURCE, STATUS } from './activity';
-import type { ActivityRow } from './activity-model';
+import { problemText, type ActivityRow } from './activity-model';
 import { newAgent } from './agents';
 import { newProject } from './projects';
 import { readToday, todaySections, type PlannedRun, type ProjectItem, type Section, type TodayItem } from './today-model';
@@ -68,7 +68,9 @@ function activityLine(row: ActivityRow): HTMLElement {
     ? h('span', { class: 'today-detail' }, row.detail)
     : row.kind === 'finished'
       ? h('span', { class: 'today-detail' }, h('span', {}, SOURCE[row.source].label), h('span', { class: 'today-when' }, daysAgo(row.at)), h('span', { class: 'today-when' }, timeLabel(row.at)))
-      : h('span', { class: 'today-detail' }, STATUS[row.kind]);
+      : row.problem
+        ? h('span', { class: 'today-detail activity-problem' }, problemText(row.problem))
+        : h('span', { class: 'today-detail' }, STATUS[row.kind]);
   return h(
     'div',
     { class: `today-row ${row.kind}`, role: 'button', tabindex: 0, 'data-today': row.key, on: { click: () => openRow(row), keydown: (e: KeyboardEvent) => e.key === 'Enter' && openRow(row) } },

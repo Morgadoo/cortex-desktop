@@ -98,9 +98,10 @@ function modelName(ref: string): string {
   return model ? readableName(model) : (ref.split('/').pop() ?? ref);
 }
 
-/** Opens what a row is about: its chat (where the card or the review is). */
+/** Opens what a row is about: its chat (where the card or the review is), or the scheduled tasks for a run that had none. */
 export function openRow(row: ActivityRow) {
   if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
+  else if (row.taskId) navigate({ kind: 'page', page: 'scheduled' });
 }
 
 /**
