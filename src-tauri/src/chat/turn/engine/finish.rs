@@ -66,7 +66,9 @@ const CHECK: &str = "[Automatic check before this run ends. Nobody has read your
     - every file, name, path, field, format and value must be exactly as the task writes it; \
     where the task's wording and your own judgement differ, the task wins;\n\
     - every part the task lists must be there, also the parts you took for optional;\n\
-    - what you built must have been run or tested since your last change to it;\n\
+    - what you built must have been run or tested since your last change to it, and used \
+    once from start to end the way the task says it will be used (the same command, address, \
+    input and names), with the result the task expects;\n\
     - what the task wants left running must be running now, and what it wants committed must \
     be committed.\n";
 
