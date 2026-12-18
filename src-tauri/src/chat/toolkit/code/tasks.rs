@@ -463,7 +463,7 @@ fn create_task_with(
     let folder = folder.canonicalize().unwrap_or(folder);
     let id = uuid::Uuid::new_v4().to_string();
     let files = environment::files_dir(worktrees, &id);
-    let mut environment = environment::prepare(top, &files);
+    let mut environment = environment::prepare(top, &files, &folder);
     let names = environment
         .config
         .as_ref()
@@ -597,6 +597,7 @@ pub(in crate::chat) fn restore_task(
     let mut environment = environment::prepare(
         Path::new(&repo.path),
         &environment::files_dir(worktrees, &task.id),
+        &folder,
     );
     let names = environment
         .config

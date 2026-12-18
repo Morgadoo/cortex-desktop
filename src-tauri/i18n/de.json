@@ -80,7 +80,6 @@
  "The original file is kept with the artifact.": "Die Originaldatei bleibt beim Artefakt gespeichert.",
  "The question": "Die Frage",
  "Their address": "Seine Adresse",
- "These commands come from the repository's cortex.json and run in this task's folder, on your computer. Approve them only if you trust this repository.": "Diese Befehle stammen aus der cortex.json des Repositorys und laufen im Ordner dieser Aufgabe auf deinem Computer. Gib sie nur frei, wenn du diesem Repository vertraust.",
  "{0} · {1} · since {2}": "{0} · {1} · seit {2}",
  "(prefers-color-scheme: dark)": "(prefers-color-scheme: dark)",
  "(prefers-color-scheme: light)": "(prefers-color-scheme: light)",
@@ -2232,7 +2231,6 @@
  "{0} documents": "{0, plural, one {# Dokument} other {# Dokumente}}",
  "{0} documents removed.": "{0, plural, one {# Dokument entfernt.} other {# Dokumente entfernt.}}",
  "{0} earlier messages are carried as a summary.": "{0} frühere Nachrichten werden als Zusammenfassung übernommen.",
- "{0} failed": "{0} fehlgeschlagen",
  "{0} failing": "{0} fehlgeschlagen",
  "{0} files have uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.": "{0, plural, one {Eine Datei hat nicht committete Änderungen. Sie werden in einem Snapshot im Repository gesichert, verlassen aber den Ordner.} other {# Dateien haben nicht committete Änderungen. Sie werden in einem Snapshot im Repository gesichert, verlassen aber den Ordner.}}",
  "{0} functions": "{0} Funktionen",
@@ -4257,5 +4255,6 @@
  "Minutes": "Minuten",
  "Limits of a code task’s turn": "Grenzen eines Durchgangs einer Code-Aufgabe",
  "When a turn reaches one of them, the assistant stops and says what is left; ask it to continue. A chat outside a task stops after 24 steps. Zero turns the cost or the time limit off.": "Erreicht ein Durchgang eine davon, hält der Assistent an und sagt, was noch fehlt; bitte ihn weiterzumachen. Ein Chat außerhalb einer Aufgabe hält nach 24 Schritten an. Null schaltet die Kosten- oder Zeitgrenze aus.",
- "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "Ich habe angehalten: Ich habe denselben fehlgeschlagenen Schritt mehrmals wiederholt, ohne voranzukommen. Sag mir, was ich anders machen soll, oder bitte mich, es anders zu versuchen."
+ "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "Ich habe angehalten: Ich habe denselben fehlgeschlagenen Schritt mehrmals wiederholt, ohne voranzukommen. Sag mir, was ich anders machen soll, oder bitte mich, es anders zu versuchen.",
+ "These commands come from the repository's cortex.json and run in this task's folder on your computer, outside the task's sandbox and with the network, for example to install its dependencies. Approve them only if you trust this repository.": "Diese Befehle stammen aus der cortex.json des Repositorys und laufen im Ordner dieser Aufgabe auf deinem Computer, außerhalb der Sandbox der Aufgabe und mit Netzwerk, zum Beispiel um ihre Abhängigkeiten zu installieren. Genehmige sie nur, wenn du diesem Repository vertraust."
 }

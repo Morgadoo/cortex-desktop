@@ -80,7 +80,6 @@
  "The original file is kept with the artifact.": "يُحفظ الملف الأصلي مع العنصر.",
  "The question": "السؤال",
  "Their address": "عنوانه",
- "These commands come from the repository's cortex.json and run in this task's folder, on your computer. Approve them only if you trust this repository.": "تأتي هذه الأوامر من ملف cortex.json في المستودع وتعمل في مجلد هذه المهمة على حاسوبك. وافق عليها فقط إذا كنت تثق بهذا المستودع.",
  "{0} · {1} · since {2}": "{0} · {1} · منذ {2}",
  "(prefers-color-scheme: dark)": "(prefers-color-scheme: dark)",
  "(prefers-color-scheme: light)": "(prefers-color-scheme: light)",
@@ -2232,7 +2231,6 @@
  "{0} documents": "{0, plural, zero {# مستند} one {مستند واحد} two {مستندان} few {# مستندات} many {# مستندًا} other {# مستند}}",
  "{0} documents removed.": "{0, plural, zero {لم يُزَل أي مستند.} one {أُزيل مستند واحد.} two {أُزيل مستندان.} few {أُزيلت # مستندات.} many {أُزيل # مستندًا.} other {أُزيل # مستند.}}",
  "{0} earlier messages are carried as a summary.": "تم تلخيص {0} من الرسائل السابقة.",
- "{0} failed": "فشل {0}",
  "{0} failing": "{0} فاشل",
  "{0} files have uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.": "{0, plural, zero {لا توجد ملفات بتغييرات غير مُودَعة.} one {في ملف واحد تغييرات غير مُودَعة. تُحفظ في لقطة داخل المستودع، لكنها تغادر المجلد.} two {في ملفين تغييرات غير مُودَعة. تُحفظ في لقطة داخل المستودع، لكنها تغادر المجلد.} few {في # ملفات تغييرات غير مُودَعة. تُحفظ في لقطة داخل المستودع، لكنها تغادر المجلد.} many {في # ملفًا تغييرات غير مُودَعة. تُحفظ في لقطة داخل المستودع، لكنها تغادر المجلد.} other {في # ملف تغييرات غير مُودَعة. تُحفظ في لقطة داخل المستودع، لكنها تغادر المجلد.}}",
  "{0} functions": "{0} دالة",
@@ -4257,5 +4255,6 @@
  "Minutes": "الدقائق",
  "Limits of a code task’s turn": "حدود دورة مهمة البرمجة",
  "When a turn reaches one of them, the assistant stops and says what is left; ask it to continue. A chat outside a task stops after 24 steps. Zero turns the cost or the time limit off.": "عندما تبلغ الدورة أحدها، يتوقف المساعد ويذكر ما تبقّى؛ اطلب منه المتابعة. تتوقف المحادثة خارج المهمة بعد 24 خطوة. الصفر يُوقف حدّ التكلفة أو الوقت.",
- "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "توقفت: كررت الخطوة الفاشلة نفسها عدة مرات دون تقدّم. أخبرني بما أفعله بطريقة مختلفة، أو اطلب مني تجربة طريقة أخرى."
+ "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "توقفت: كررت الخطوة الفاشلة نفسها عدة مرات دون تقدّم. أخبرني بما أفعله بطريقة مختلفة، أو اطلب مني تجربة طريقة أخرى.",
+ "These commands come from the repository's cortex.json and run in this task's folder on your computer, outside the task's sandbox and with the network, for example to install its dependencies. Approve them only if you trust this repository.": "تأتي هذه الأوامر من ملف cortex.json في المستودع وتعمل في مجلد هذه المهمة على حاسوبك، خارج المساحة المعزولة للمهمة ومع الشبكة، مثلًا لتثبيت تبعياته. وافق عليها فقط إذا كنت تثق بهذا المستودع."
 }

@@ -25,6 +25,7 @@ use crate::chat::terminal::Terminals;
 
 mod dotenv;
 mod include;
+mod seed;
 
 pub(super) const CONFIG_FILE: &str = "cortex.json";
 /// Bytes of `cortex.json` read.
@@ -109,6 +110,10 @@ pub struct TaskEnvironment {
     /// The app's folder holding those copies (`<local data>/task-files/<task>`).
     pub files: Option<String>,
     pub setup: SetupState,
+    /// Build folders cloned from the main checkout into the worktree (`node_modules`,
+    /// `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
+    #[serde(default)]
+    pub seeded: Vec<String>,
 }
 
 /// A port's variable, as the task's processes see it.
@@ -275,9 +280,10 @@ pub(super) fn files_dir(worktrees: &Path, task_id: &str) -> PathBuf {
 }
 
 /// Reads the main checkout's configuration and copies the files it and `.worktreeinclude` name
-/// into `files` (the task's folder for copies), and only there: nothing is put in the worktree.
-/// Ports are reserved separately ([`reserve`]).
-pub(super) fn prepare(repo: &Path, files: &Path) -> TaskEnvironment {
+/// into `files` (the task's folder for copies), and only there; the worktree gets only clones of
+/// the checkout's ignored build folders ([`seed::seed`]). Ports are reserved separately
+/// ([`reserve`]).
+pub(super) fn prepare(repo: &Path, files: &Path, worktree: &Path) -> TaskEnvironment {
     let repo = repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
     let (config, problem) = match read_config(&repo) {
         Ok(config) => (config, None),
@@ -308,6 +314,7 @@ pub(super) fn prepare(repo: &Path, files: &Path) -> TaskEnvironment {
         ports: Vec::new(),
         hidden,
         files: Some(files.to_string_lossy().into_owned()),
+        seeded: seed::seed(&repo, worktree),
     }
 }
 

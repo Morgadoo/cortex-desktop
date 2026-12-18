@@ -27,7 +27,7 @@ function task(id: string, repoId: string, over: Partial<CodeTask> = {}): CodeTas
     conversations: [`chat-${id}`],
     snapshot: null,
     lastRun: null,
-    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none' },
+    environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [] },
     pr: null,
     merged: null,
     agent: null,

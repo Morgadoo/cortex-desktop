@@ -32,7 +32,7 @@ const task = (over: Partial<CodeTask> = {}): CodeTask => ({
   conversations: ['c'],
   snapshot: null,
   lastRun: null,
-  environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none' },
+  environment: { config: null, configHash: null, problem: null, ports: [], hidden: [], files: null, setup: 'none', seeded: [] },
   pr: null,
   merged: null,
   agent: null,

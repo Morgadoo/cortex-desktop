@@ -2080,7 +2080,12 @@ hidden: Array<string>,
 /**
  * The app's folder holding those copies (`<local data>/task-files/<task>`).
  */
-files: string | null, setup: SetupState, };
+files: string | null, setup: SetupState, 
+/**
+ * Build folders cloned from the main checkout into the worktree (`node_modules`,
+ * `src-tauri/target`), relative to it (change `dogfood-fixes-1`).
+ */
+seeded: Array<string>, };
 
 /**
  * A task's environment for its header: what is configured, whether the user approved it, and

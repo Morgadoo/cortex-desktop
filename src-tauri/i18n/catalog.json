@@ -3708,7 +3708,7 @@
  "themeLight",
  "themeSystem",
  "There is no model on this computer for this profile yet. Download the one Settings → Model offers for this computer, or turn off Private.",
- "These commands come from the repository's cortex.json and run in this task's folder, on your computer. Approve them only if you trust this repository.",
+ "These commands come from the repository's cortex.json and run in this task's folder on your computer, outside the task's sandbox and with the network, for example to install its dependencies. Approve them only if you trust this repository.",
  "These lines are no longer in the diff; the comments are still sent.",
  "These tasks are already in the list.",
  "They enter the list only when you add them.",

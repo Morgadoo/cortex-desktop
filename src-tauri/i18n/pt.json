@@ -80,7 +80,6 @@
  "The original file is kept with the artifact.": "O ficheiro original fica guardado com o artefacto.",
  "The question": "A questão",
  "Their address": "A morada do destinatário",
- "These commands come from the repository's cortex.json and run in this task's folder, on your computer. Approve them only if you trust this repository.": "Estes comandos vêm do cortex.json do repositório e correm na pasta desta tarefa, no teu computador. Aprova-os só se confias neste repositório.",
  "{0} · {1} · since {2}": "{0} · {1} · desde {2}",
  "(prefers-color-scheme: dark)": "(prefers-color-scheme: dark)",
  "(prefers-color-scheme: light)": "(prefers-color-scheme: light)",
@@ -2232,7 +2231,6 @@
  "{0} documents": "{0, plural, one {# documento} many {# documentos} other {# documentos}}",
  "{0} documents removed.": "{0, plural, one {# documento removido.} many {# de documentos removidos.} other {# documentos removidos.}}",
  "{0} earlier messages are carried as a summary.": "{0} mensagens anteriores são incluídas num resumo.",
- "{0} failed": "{0} com falhas",
  "{0} failing": "{0} a falhar",
  "{0} files have uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.": "{0, plural, one {Um ficheiro tem alterações por confirmar. Ficam guardadas num instantâneo no repositório, mas saem da pasta.} many {# ficheiros têm alterações por confirmar. Ficam guardadas num instantâneo no repositório, mas saem da pasta.} other {# ficheiros têm alterações por confirmar. Ficam guardadas num instantâneo no repositório, mas saem da pasta.}}",
  "{0} functions": "{0} funções",
@@ -4257,5 +4255,6 @@
  "Minutes": "Minutos",
  "Limits of a code task’s turn": "Limites de um turno de uma tarefa de código",
  "When a turn reaches one of them, the assistant stops and says what is left; ask it to continue. A chat outside a task stops after 24 steps. Zero turns the cost or the time limit off.": "Quando um turno chega a um deles, o assistente para e diz o que falta; pede-lhe para continuar. Um chat fora de uma tarefa para ao fim de 24 passos. Zero desliga o limite de custo ou de tempo.",
- "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "Parei: repeti o mesmo passo falhado várias vezes sem avançar. Diz-me o que fazer de outra forma, ou pede-me para tentar outro caminho."
+ "I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.": "Parei: repeti o mesmo passo falhado várias vezes sem avançar. Diz-me o que fazer de outra forma, ou pede-me para tentar outro caminho.",
+ "These commands come from the repository's cortex.json and run in this task's folder on your computer, outside the task's sandbox and with the network, for example to install its dependencies. Approve them only if you trust this repository.": "Estes comandos vêm do cortex.json do repositório e correm na pasta desta tarefa no teu computador, fora da sandbox da tarefa e com rede, por exemplo para instalar as dependências. Aprova-os só se confias neste repositório."
 }
