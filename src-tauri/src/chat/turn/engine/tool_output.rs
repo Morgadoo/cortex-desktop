@@ -100,6 +100,13 @@ pub(super) fn result_content(
     // A long output is kept whole in a file; the conversation keeps its start and end,
     // which is what the model reads, with how to read the rest.
     if text.chars().count() > context::MAX_RESULT_CHARS {
+        // What is kept, cut and read back in parts is the text the model reads, with its
+        // lines whole, not the report's JSON, which a cut in the middle left unreadable.
+        if let Some(plain) = cortex_kernel::view::plain(&text) {
+            text = plain;
+        }
+    }
+    if text.chars().count() > context::MAX_RESULT_CHARS {
         match save_tool_output(config_dir, id, &call.id.to_string(), &text) {
             // A command's errors and summary are at its end, so its end is the longer part.
             Ok(()) if COMMAND_TOOLS.contains(&call.function.name.as_str()) => {

@@ -194,11 +194,31 @@ fn is_answer(result: &rig_core::completion::message::ToolResult) -> bool {
 }
 
 /// The messages a request carries: from the summary on, with the tool results of the messages
-/// before `cleared_upto` cut to a short head (see [`crate::clearing`], which moves that point).
+/// before `cleared_upto` cut to a short head (see [`crate::clearing`], which moves that point),
+/// and the reports of the shell and file tools as plain text ([`crate::view`]).
 pub fn request_messages(
     messages: &[Message],
     summary: Option<&Summary>,
     cleared_upto: usize,
+) -> Vec<Message> {
+    carried(messages, summary, cleared_upto, true)
+}
+
+/// [`request_messages`] with every tool result as its tool reported it, JSON included: what
+/// requests carried before, kept to measure what the plain view adds.
+pub fn request_messages_as_reported(
+    messages: &[Message],
+    summary: Option<&Summary>,
+    cleared_upto: usize,
+) -> Vec<Message> {
+    carried(messages, summary, cleared_upto, false)
+}
+
+fn carried(
+    messages: &[Message],
+    summary: Option<&Summary>,
+    cleared_upto: usize,
+    plain: bool,
 ) -> Vec<Message> {
     let start = summary.map_or(0, |s| s.upto.min(messages.len()));
     let mut out: Vec<Message> = messages[start..].to_vec();
@@ -216,10 +236,12 @@ pub fn request_messages(
             }
             for part in result.content.iter_mut() {
                 if let ToolResultContent::Text(text) = part {
+                    let view = plain.then(|| crate::view::plain(&text.text)).flatten();
+                    let shown = view.as_deref().unwrap_or(&text.text);
                     text.text = if old {
-                        cleared(&text.text)
+                        cleared(shown)
                     } else {
-                        head_and_tail_unsaved(&text.text)
+                        head_and_tail_unsaved(shown)
                     };
                 }
             }

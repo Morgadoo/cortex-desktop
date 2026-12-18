@@ -9,6 +9,7 @@
 //! - [`tool`]: a tool as offered to the model, and what a call returned.
 //! - [`context`]: what a request carries, compaction, the context view.
 //! - [`clearing`]: when older tool results are cut from a request, a batch at a time.
+//! - [`view`]: what the model reads of a shell or file tool's report: plain text.
 //! - [`prompt`]: the system prompt as named, budgeted sections.
 //! - [`privacy`]: personal data swapped for placeholders before a cloud request.
 //! - [`evals`]: what a case expects, grading, comparing runs.
@@ -31,3 +32,4 @@ pub mod prompt;
 pub mod read_only;
 pub mod stuck;
 pub mod tool;
+pub mod view;
