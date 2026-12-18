@@ -39,7 +39,7 @@ The repository SHALL contain, next to the schema, a complete example manifest fo
 - **THEN** the result is the same JSON value as the file
 
 ### Requirement: The type comes from the closed v1 vocabulary
-An envelope's `type` SHALL be one of the 30 values of the v1 vocabulary: the user types `document`, `sheet`, `slides`, `app`, `image`, `diagram`, `code`, `whiteboard`, `data`, `model3d`, `page`, `audio`, `video`, `notebook`, `form`; the internal types `skill`, `tool`, `agent`, `workflow`, `memory`, `knowledge-page`, `instruction`, `project-notebook`, `decision`, `template`, `policy`; and the Hub types `source`, `recipe`, `topic`, `entity`.
+An envelope's `type` SHALL be one of the 31 values of the v1 vocabulary: the user types `document`, `sheet`, `slides`, `app`, `image`, `diagram`, `code`, `whiteboard`, `data`, `model3d`, `page`, `audio`, `video`, `notebook`, `form`; the internal types `skill`, `tool`, `agent`, `workflow`, `memory`, `knowledge-page`, `instruction`, `project-notebook`, `decision`, `task-list`, `template`, `policy`; and the Hub types `source`, `recipe`, `topic`, `entity`.
 
 #### Scenario: A listed type is accepted
 - **WHEN** a manifest has `"type": "whiteboard"`
@@ -52,6 +52,10 @@ An envelope's `type` SHALL be one of the 30 values of the v1 vocabulary: the use
 #### Scenario: A variant is a subtype, not a type
 - **WHEN** a mind map is saved
 - **THEN** its manifest has `"type": "diagram"` and `"subtype": "mindmap"`
+
+#### Scenario: A task list is an internal type
+- **WHEN** a project's task list is saved
+- **THEN** its manifest has `"type": "task-list"` and the Artefactos gallery does not list it
 
 ### Requirement: An artifact keeps one identity
 An envelope's `id` SHALL be a lower-case UUID version 7 generated when the artifact is created, and it SHALL never change: renaming, moving to another Projeto, changing visibility or publishing keep the same `id`.
