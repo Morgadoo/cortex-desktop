@@ -19,6 +19,11 @@ use rig_core::completion::message::{Message, ToolResultContent, UserContent};
 
 /// Notes for empty or announcing replies before the guard lets a turn end anyway.
 pub const MAX_NUDGES: usize = 3;
+/// The same in a run nobody watches: there is no one to say "go on", and a run that ends on
+/// an empty reply has lost all its work.
+pub const UNWATCHED_NUDGES: usize = 6;
+/// A reply shorter than this, in one paragraph, is not a final summary ([`Verdict::Unclear`]).
+const BRIEF_CHARS: usize = 200;
 
 /// What to make of a reply that called no tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +34,10 @@ pub enum Verdict {
     Empty,
     /// It announced a step and called nothing: ask it to make the call.
     Announced,
+    /// A line or two, in a run nobody watches: the end of the work, or one more announcement
+    /// ("Let me look at the main loop.")? Ask for the next call or the summary of the work,
+    /// and keep the check for the reply that claims it.
+    Unclear,
     /// It claims the work is done and nobody is there to read it: have it check first.
     Check,
 }
@@ -61,11 +70,17 @@ impl FinishGuard {
             Some(Verdict::Empty)
         } else if announces(text) {
             Some(Verdict::Announced)
+        } else if self.verify && brief(text) {
+            Some(Verdict::Unclear)
         } else {
             None
         };
+        let most = match self.verify {
+            true => UNWATCHED_NUDGES,
+            false => MAX_NUDGES,
+        };
         if let Some(verdict) = unfinished {
-            if self.nudges < MAX_NUDGES {
+            if self.nudges < most {
                 self.nudges += 1;
                 return verdict;
             }
@@ -77,6 +92,20 @@ impl FinishGuard {
         }
         Verdict::Accept
     }
+}
+
+impl FinishGuard {
+    /// Notes given so far this turn, so each can be worded differently: a model sent the same
+    /// request twice tends to make the same reply twice.
+    pub fn nudges(&self) -> usize {
+        self.nudges
+    }
+}
+
+/// Whether a reply is a line or two in one paragraph: too little for the summary of a task.
+fn brief(text: &str) -> bool {
+    let text = text.trim();
+    !text.contains('\n') && text.chars().count() < BRIEF_CHARS
 }
 
 /// Whether a reply ends announcing something still to come: its last line ends with a colon or
@@ -207,11 +236,29 @@ mod tests {
         let mut guard = FinishGuard::verifying();
         // It announced, was told, then claimed to be done: the check comes once.
         assert_eq!(guard.judge("Now the test:", true), Verdict::Announced);
-        assert_eq!(guard.judge("All done.", true), Verdict::Check);
-        assert_eq!(guard.judge("Checked: all done.", true), Verdict::Accept);
+        // A line is not a summary: it may be one more announcement, as the ones that spent
+        // the check of two benchmark runs and then ended them. It is asked about, and the
+        // check waits for the reply that claims the work.
+        let line = "Let me look at the main run loop to understand the delay-slot semantics.";
+        assert_eq!(guard.judge(line, true), Verdict::Unclear);
+        let summary = "Checked each requirement against the disk:\n- kv.proto has `value`\n- the server answers on 5328";
+        assert_eq!(guard.judge(summary, true), Verdict::Check);
+        assert_eq!(guard.judge("All done.", true), Verdict::Unclear);
+        assert_eq!(guard.judge(summary, true), Verdict::Accept);
         // A run that only talked has not done its task either.
         let mut guard = FinishGuard::verifying();
-        assert_eq!(guard.judge("You could run `make`.", false), Verdict::Check);
-        assert_eq!(guard.judge("You could run `make`.", false), Verdict::Accept);
+        assert_eq!(
+            guard.judge("You could run `make`.", false),
+            Verdict::Unclear
+        );
+        assert_eq!(guard.judge(summary, false), Verdict::Check);
+        assert_eq!(guard.judge(summary, false), Verdict::Accept);
+        // Nobody is there to say "go on": six notes, not three, before an empty reply ends it.
+        let mut guard = FinishGuard::verifying();
+        for n in 0..UNWATCHED_NUDGES {
+            assert_eq!(guard.nudges(), n);
+            assert_eq!(guard.judge("", true), Verdict::Empty);
+        }
+        assert_eq!(guard.judge("", true), Verdict::Accept);
     }
 }

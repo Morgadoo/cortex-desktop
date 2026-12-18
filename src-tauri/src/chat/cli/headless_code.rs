@@ -503,6 +503,7 @@ async fn turn(
             Place::Container => Unwatched::Container,
             Place::Worktree => Unwatched::Worktree,
         }),
+        without: args.without.clone(),
         ..TurnRequest::default()
     };
     let Some(cancel) = host.state.begin(id) else {

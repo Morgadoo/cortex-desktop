@@ -79,6 +79,9 @@ pub struct Args {
     pub prices: Option<[f64; 3]>,
     /// Whether the run is shown in the app while it runs (not with `--no-record`).
     pub record: bool,
+    /// `--without a,b`: supports left out of a code run, to measure what each adds
+    /// (`plain-view`, `done-check`).
+    pub without: Vec<String>,
 }
 
 /// How a run ended, with its exit code.
@@ -196,6 +199,9 @@ pub(in crate::chat::cli) fn parse(
                 .map(|v| super::headless_code::parse_prices(&v))
                 .transpose()?,
             record: crate::chat::live_runs::recording_wanted(args),
+            without: value_of(args, "--without")
+                .map(|v| v.split(',').map(|w| w.trim().to_string()).collect())
+                .unwrap_or_default(),
         })
     })())
 }

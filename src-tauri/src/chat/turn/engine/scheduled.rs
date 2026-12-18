@@ -268,6 +268,7 @@ fn run_request(
         instructions_off: false,
         ui_language: None,
         unwatched: None,
+        without: Vec::new(),
     }
 }
 

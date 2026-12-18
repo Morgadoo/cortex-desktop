@@ -156,4 +156,20 @@ pub struct TurnRequest {
     /// Set by a headless code run only; see [`Unwatched`].
     #[serde(skip)]
     pub unwatched: Option<Unwatched>,
+    /// Supports of change `harness-uplift-1` left out of this turn, to measure what each adds
+    /// (a headless run's `--without`): [`WITHOUT_PLAIN_VIEW`], [`WITHOUT_DONE_CHECK`].
+    #[serde(skip)]
+    pub without: Vec<String>,
+}
+
+/// `--without plain-view`: tool reports go to the model as JSON, as before.
+pub const WITHOUT_PLAIN_VIEW: &str = "plain-view";
+/// `--without done-check`: a run nobody watches ends at its first claim that it is done.
+pub const WITHOUT_DONE_CHECK: &str = "done-check";
+
+impl TurnRequest {
+    /// Whether this turn leaves out the support `name`.
+    pub fn is_without(&self, name: &str) -> bool {
+        self.without.iter().any(|w| w == name)
+    }
 }

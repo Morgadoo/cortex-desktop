@@ -432,8 +432,10 @@ async fn traced_turn(
         continuation: None,
         budget,
         finish: match request.unwatched {
-            Some(_) => cortex_kernel::finish::FinishGuard::verifying(),
-            None => Default::default(),
+            Some(_) if !request.is_without(WITHOUT_DONE_CHECK) => {
+                cortex_kernel::finish::FinishGuard::verifying()
+            }
+            _ => Default::default(),
         },
         used_tools: false,
         go_on: false,

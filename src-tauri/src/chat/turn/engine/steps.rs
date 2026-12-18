@@ -162,8 +162,11 @@ impl TurnSteps<'_> {
             conversation.cleared_upto,
             window,
         );
-        let mut carried =
-            context::request_messages(&conversation.messages, summary, conversation.cleared_upto);
+        let view = match request.is_without(WITHOUT_PLAIN_VIEW) {
+            true => context::request_messages_as_reported,
+            false => context::request_messages,
+        };
+        let mut carried = view(&conversation.messages, summary, conversation.cleared_upto);
         if let Some(note) = about_last_reply {
             cortex_kernel::finish::append_note(&mut carried, &note);
         }
@@ -265,10 +268,7 @@ impl Steps for TurnSteps<'_> {
             return Ok(Reply::Answered);
         }
         let call = self.prepare_request(last).await?;
-        let max_attempts = self.max_attempts();
-        // Where nobody watched the reply stream, a reply cut short is asked for again: what
-        // streamed of it is dropped, since the answer is built from the finished reply alone.
-        let unwatched = self.request.unwatched.is_some();
+        let retries = self.retries();
         let TurnSteps {
             host,
             cancel,
@@ -320,11 +320,7 @@ impl Steps for TurnSteps<'_> {
                 Ok(response) => {
                     break response;
                 }
-                Err(e)
-                    if e.is_retryable()
-                        && (!streamed_anything || unwatched)
-                        && attempt < max_attempts =>
-                {
+                Err(e) if retries.allow(e.is_retryable(), streamed_anything, attempt) => {
                     let wait = std::time::Duration::from_secs(2u64.pow(attempt).min(60));
                     warn!("model call failed ({e}); retrying in {}s", wait.as_secs());
                     tokio::select! {

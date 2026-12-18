@@ -13,16 +13,47 @@ use super::steps::TurnSteps;
 use super::*;
 use cortex_kernel::finish::Verdict;
 
+/// Changed files listed in the check.
+const GIT_LINES: usize = 20;
 /// Characters of the task repeated in the check; a longer one is pointed at instead.
 const TASK_CHARS: usize = 8_000;
 
-const EMPTY: &str = "[Note from the app, not from the user] Your last reply was empty: no text \
-    and no tool call, so nothing happened. The work is not finished. Go on now: call the next \
-    tool. Only if everything asked is done and checked, reply with your final summary instead.";
+/// What the model is told after an empty reply: worded differently each time, since the same
+/// request tends to get the same reply (a benchmark run answered one note with four empty
+/// replies in a row).
+const EMPTY: [&str; 3] = [
+    "Your last reply was empty: no text and no tool call, so nothing happened. The work is not \
+     finished. Go on now: call the next tool. Only if everything asked is done and checked, \
+     reply with your final summary instead.",
+    "Your reply was empty again. Write one sentence saying what the next step is, and make \
+     that tool call in the same reply.",
+    "Still no text and no tool call arrived. Read the last tool result above, decide the next \
+     step, and call a tool now. If the task cannot go on, reply with a summary that says why.",
+];
 
-const ANNOUNCED: &str = "[Note from the app, not from the user] Your last reply announced a \
-    step but called no tool, so nothing ran. Make that tool call now. Only if everything asked \
-    is done and checked, reply with your final summary instead.";
+const ANNOUNCED: [&str; 2] = [
+    "Your last reply announced a step but called no tool, so nothing ran. Make that tool call \
+     now. Only if everything asked is done and checked, reply with your final summary instead.",
+    "Again a step was announced and no tool was called. Do not describe the step: call the \
+     tool for it in this reply.",
+];
+
+const UNCLEAR: [&str; 2] = [
+    "Your last reply called no tool, so the run would end here. If there is more to do, call \
+     the next tool now. If the work is finished, reply with the final summary: what you \
+     changed, what you checked and how, and anything left undone.",
+    "The run ends at your next reply without a tool call. Either call the tool for the next \
+     step, or give the final summary of the finished work.",
+];
+
+/// The `n`th note of a turn (from 0), from `texts`, marked as the app's.
+fn note(texts: &[&str], n: usize) -> String {
+    format!(
+        "[Note {} from the app, not from the user] {}",
+        n + 1,
+        texts[n % texts.len()]
+    )
+}
 
 /// What the check asks, before the task's own text.
 const CHECK: &str = "[Automatic check before this run ends. Nobody has read your reply yet.]\n\
@@ -42,11 +73,22 @@ const CHECK_END: &str = "If anything is missing, different or untested, fix it n
 /// `workdir`, and `task` again (the request this turn answers).
 pub(super) fn check_note(task: &str, workdir: Option<&std::path::Path>) -> String {
     let mut note = String::from(CHECK);
+    // What a developer looks at before calling it done: which files the work touched.
     if let Some(changes) = workdir.and_then(crate::chat::code::uncommitted) {
-        note.push_str(&match changes {
-            0 => "Git: nothing is uncommitted.\n".to_string(),
-            n => format!("Git: {n} changed or new file(s) are not committed.\n"),
-        });
+        if changes.is_empty() {
+            note.push_str("Git: nothing is uncommitted.\n");
+        } else {
+            note.push_str(&format!(
+                "Git: {} changed or new file(s) are not committed:\n",
+                changes.len()
+            ));
+            for line in changes.iter().take(GIT_LINES) {
+                note.push_str(&format!("  {line}\n"));
+            }
+            if changes.len() > GIT_LINES {
+                note.push_str(&format!("  … and {} more\n", changes.len() - GIT_LINES));
+            }
+        }
     }
     note.push_str(CHECK_END);
     if task.chars().count() <= TASK_CHARS {
@@ -57,13 +99,35 @@ pub(super) fn check_note(task: &str, workdir: Option<&std::path::Path>) -> Strin
     note
 }
 
+/// How a turn tries a failed model call again: more times where nobody is there to press
+/// Continue, and there also after part of the reply streamed. Nobody watched that part, and
+/// the answer is built from the finished reply alone; in a chat the person saw it, so the turn
+/// ends with the error.
+pub(super) struct Retries {
+    attempts: u32,
+    after_a_part: bool,
+}
+
+impl Retries {
+    /// Whether attempt number `attempt` (from 1) that failed may be followed by another:
+    /// `retryable` as the provider's error says, `streamed` when part of the reply arrived.
+    pub(super) fn allow(&self, retryable: bool, streamed: bool, attempt: u32) -> bool {
+        retryable && (!streamed || self.after_a_part) && attempt < self.attempts
+    }
+}
+
 impl TurnSteps<'_> {
-    /// Attempts per model call when the failure is transient: more where nobody is there to
-    /// press Continue.
-    pub(super) fn max_attempts(&self) -> u32 {
+    /// How this turn tries a failed model call again.
+    pub(super) fn retries(&self) -> Retries {
         match self.request.unwatched {
-            Some(_) => UNWATCHED_ATTEMPTS,
-            None => MAX_ATTEMPTS,
+            Some(_) => Retries {
+                attempts: UNWATCHED_ATTEMPTS,
+                after_a_part: true,
+            },
+            None => Retries {
+                attempts: MAX_ATTEMPTS,
+                after_a_part: false,
+            },
         }
     }
 
@@ -82,8 +146,9 @@ impl TurnSteps<'_> {
             Some(message) if replied => context::message_text(message),
             _ => String::new(),
         };
+        let given = self.finish.nudges();
         let verdict = self.finish.judge(&text, self.used_tools);
-        let note = match verdict {
+        let texts: &[&str] = match verdict {
             Verdict::Accept => return,
             Verdict::Empty => {
                 // An empty assistant message is not kept: some providers refuse one.
@@ -93,9 +158,10 @@ impl TurnSteps<'_> {
                     self.conversation.thought.retain(|(i, _)| *i < len);
                     self.conversation.times.retain(|(i, _)| *i < len);
                 }
-                EMPTY
+                &EMPTY
             }
-            Verdict::Announced => ANNOUNCED,
+            Verdict::Announced => &ANNOUNCED,
+            Verdict::Unclear => &UNCLEAR,
             Verdict::Check => {
                 let task = store::last_prompt(&self.conversation)
                     .and_then(|i| self.conversation.messages.get(i))
@@ -110,7 +176,7 @@ impl TurnSteps<'_> {
             }
         };
         info!("chat turn: a reply with no tool call was not the answer ({verdict:?})");
-        self.note = Some(note.to_string());
+        self.note = Some(note(texts, given));
         self.go_on = true;
     }
 }
@@ -143,7 +209,7 @@ mod tests {
         assert!(check_note("t", Some(dir.path())).contains("Git: nothing is uncommitted."));
         std::fs::write(dir.path().join("a.txt"), "a").unwrap();
         assert!(check_note("t", Some(dir.path()))
-            .contains("Git: 1 changed or new file(s) are not committed."));
+            .contains("Git: 1 changed or new file(s) are not committed:\n  ?? a.txt\n"));
         // A very long task is pointed at, not repeated.
         let long = "x".repeat(TASK_CHARS + 1);
         assert!(check_note(&long, None).ends_with("read it again."));

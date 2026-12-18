@@ -75,6 +75,10 @@ pub(crate) fn prompt(dir: &str) -> String {
             " The repository's `{}` names its test command: `{test}`.",
             environment::CONFIG_FILE
         ));
+    } else if let Some(test) = usual_test_command(path) {
+        out.push_str(&format!(
+            " Its files suggest the tests run with `{test}`; one file or one test runs faster."
+        ));
     }
     if let Some(branch) = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]) {
         out.push_str(&format!("\n\nGit: on branch `{}`.", branch.trim()));
@@ -108,10 +112,53 @@ pub(crate) fn prompt(dir: &str) -> String {
     out
 }
 
-/// Files of the repository at `dir` that are changed or new and not committed; `None` where
-/// `dir` is not in a git repository.
-pub(crate) fn uncommitted(dir: &Path) -> Option<usize> {
-    git(dir, &["status", "--porcelain=v1"]).map(|status| status.lines().count())
+/// The files of the repository at `dir` that are changed or new and not committed, as
+/// `git status --short` lists them; `None` where `dir` is not in a git repository.
+pub(crate) fn uncommitted(dir: &Path) -> Option<Vec<String>> {
+    git(dir, &["status", "--porcelain=v1"])
+        .map(|status| status.lines().map(str::to_string).collect())
+}
+
+/// The command that usually runs the tests of a project with these files at its root, for a
+/// repository whose `cortex.json` names none (change `harness-uplift-1`): what a developer
+/// knows at a glance, and a model otherwise spends calls finding or never runs.
+fn usual_test_command(dir: &Path) -> Option<&'static str> {
+    let has = |name: &str| dir.join(name).is_file();
+    let script = || {
+        let package = std::fs::read_to_string(dir.join("package.json")).ok()?;
+        let package: serde_json::Value = serde_json::from_str(&package).ok()?;
+        package.get("scripts")?.get("test")?.as_str().map(|_| ())
+    };
+    if has("go.mod") {
+        Some("go test ./...")
+    } else if has("Cargo.toml") {
+        Some("cargo test")
+    } else if has("package.json") && script().is_some() {
+        Some(if has("pnpm-lock.yaml") {
+            "pnpm test"
+        } else if has("yarn.lock") {
+            "yarn test"
+        } else {
+            "npm test"
+        })
+    } else if [
+        "pyproject.toml",
+        "pytest.ini",
+        "tox.ini",
+        "setup.cfg",
+        "setup.py",
+    ]
+    .iter()
+    .any(|name| has(name))
+    {
+        Some("python -m pytest")
+    } else if has("pom.xml") {
+        Some("mvn test")
+    } else if has("gradlew") {
+        Some("./gradlew test")
+    } else {
+        None
+    }
 }
 
 /// How to work in a coding session (change `dogfood-fixes-1`), in about 250 tokens: the harness
