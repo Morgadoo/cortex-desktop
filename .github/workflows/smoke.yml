@@ -170,16 +170,21 @@ jobs:
           path: installers
           run-id: ${{ needs.plan.outputs.reuse || github.run_id }}
           github-token: ${{ github.token }}
+      # On macOS the system's Python: on the Intel image, a server in the tool cache's Python
+      # took no connections on 127.0.0.1, while /usr/bin/python3's did.
       - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
         with:
           python-version: '3.12'
       - name: The tiny model, checked
         shell: bash
+        env:
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || '/usr/bin/python3' }}
         run: |
           mkdir -p "$OUT" "$RUNNER_TEMP/model"
           cp installers/sizes.md "$OUT/"
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/model/model.gguf" "$MODEL_URL"
-          python -c 'import hashlib,sys; h=hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(); sys.exit(0 if h==sys.argv[2] else f"SHA-256 {h} is not the pin")' \
+          "$PYTHON" -c 'import hashlib,sys; h=hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(); sys.exit(0 if h==sys.argv[2] else f"SHA-256 {h} is not the pin")' \
             "$RUNNER_TEMP/model/model.gguf" "$MODEL_SHA256"
 
       # ---- Windows: the MSI and the NSIS installer, silently; the app through tauri-driver.
@@ -301,34 +306,10 @@ jobs:
       # model server it starts inherits it. Checked first on curl.
       - name: Check the network block
         if: runner.os == 'macOS'
-        continue-on-error: true
         run: |
-          python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
+          /usr/bin/python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
           listener=$!
           sleep 2
-          # TEMP: loopback
-          {
-            /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate --getblockall --getallowsigned --getstealthmode || true
-            sudo pfctl -s rules 2>&1 | head -20 || true
-            which python3; codesign -dv "$(python3 -c 'import sys; print(sys.executable)')" 2>&1 | head -3
-            for py in python3 /usr/bin/python3; do
-              $py -m http.server 8766 --bind 127.0.0.1 > /dev/null 2>&1 & pid=$!
-              sleep 3
-              curl -sS -m 5 -o /dev/null -w "$py %{http_code}\n" http://127.0.0.1:8766/ || echo "$py blocked"
-              kill $pid; sleep 1
-            done
-          } 2>&1 | tee "$OUT/loopback.txt"
-          # TEMP: which profile blocks
-          printf '(version 1)\n(allow default)\n(deny network-outbound (remote ip "*:*"))\n(allow network-outbound (remote ip "localhost:*"))\n' > "$RUNNER_TEMP/a.sb"
-          printf '(version 1)\n(allow default)\n(deny network*)\n' > "$RUNNER_TEMP/b.sb"
-          printf '(version 1)\n(allow default)\n(deny network-outbound)\n(allow network-outbound (remote ip "localhost:*"))\n(allow network-outbound (remote unix-socket))\n' > "$RUNNER_TEMP/c.sb"
-          printf '(version 1)\n(deny default)\n(allow network-outbound (remote ip "localhost:*"))\n(allow default)\n' > "$RUNNER_TEMP/d.sb"
-          for v in a b c d; do
-            echo "== $v"; cat "$RUNNER_TEMP/$v.sb"
-            sandbox-exec -f "$RUNNER_TEMP/$v.sb" curl -sS -m 10 -o /dev/null -w 'github %{http_code}\n' https://github.com || echo "github blocked ($?)"
-            sandbox-exec -f "$RUNNER_TEMP/$v.sb" curl -sS -m 10 -o /dev/null -w 'local %{http_code}\n' http://127.0.0.1:8765/ || echo "local blocked ($?)"
-          done 2>&1 | tee "$OUT/sandbox-variants.txt"
-          sw_vers
           if sandbox-exec -f e2e/release-smoke/offline.sb curl -sS -m 10 -o /dev/null https://github.com; then
             echo "::error::the sandbox profile did not block the network"; exit 1
           fi
@@ -340,7 +321,7 @@ jobs:
         env:
           APP: ${{ steps.dmg.outputs.app }}
         run: |
-          python3 e2e/release-smoke/smoke.py --app "$APP" --out "$OUT" --model "$RUNNER_TEMP/model/model.gguf" \
+          /usr/bin/python3 e2e/release-smoke/smoke.py --app "$APP" --out "$OUT" --model "$RUNNER_TEMP/model/model.gguf" \
             --driver macos --ax "$RUNNER_TEMP/ax" --sandbox e2e/release-smoke/offline.sb
 
       - name: Summary
