@@ -43,7 +43,7 @@ function approvalRows(s: TelegramSettings, update: (patch: TelegramPatch) => voi
         h(
           'small',
           { class: 'muted' },
-          'When an agent waits for your approval, your bot sends you a message with Approve and Refuse. It names the agent, the task and the tool, never what the tool would receive; for confidential chats and with Private on, only the agent.'
+          'When a step in the app waits for your approval (an agent at work, a paused scheduled task), your bot sends you a message with Approve and Refuse. It names the agent, the task and the tool, never what the tool would receive; for confidential chats and with Private on, only the agent. Chats you start from Telegram follow Allow changes instead.'
         )
       ),
       switchInput(s.approvals, (v) => update({ approvals: v }))
@@ -132,7 +132,11 @@ export async function telegramCard(): Promise<HTMLElement> {
                 'div',
                 {},
                 h('strong', {}, 'Allow changes'),
-                h('small', { class: 'muted' }, 'Off: it reads and searches, but anything that would change something (send, write, delete) is refused, since you cannot approve it from Telegram.')
+                h(
+                  'small',
+                  { class: 'muted' },
+                  'Off: in chats you start from Telegram it reads and searches, and anything that would change something (send, write, delete) is refused, since nobody is at the app to approve it there. Steps waiting in the app can still ask you through the bot (Ask for approval through the messenger, in advanced options).'
+                )
               ),
               switchInput(s.allowChanges, (v) => void update({ allowChanges: v }))
             ),

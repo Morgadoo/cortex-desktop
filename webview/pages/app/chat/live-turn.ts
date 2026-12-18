@@ -10,7 +10,7 @@ import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { toast } from '../ui/overlay';
 import { state, type LiveTurn } from '../core/state';
-import { toolLabel } from './tool-labels';
+import { toolLabel, wantsLabel } from './tool-labels';
 import { fadeInFresh, renderGroup, renderStandalone, seconds, segmentParts } from './transcript';
 import { diffBlocks, extendBlocks, partKey } from './stream-blocks';
 import { invoke, reported, shown } from '../core/call';
@@ -65,8 +65,10 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending'
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   if (live.pending) {
+    // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
-    return { kind: 'pending', text: `${label.connector ? `${label.connector} · ` : ''}${label.action}…`, hint: '' };
+    const wants = wantsLabel(live.pending);
+    return { kind: 'pending', text: wants === 'Waiting for your approval' ? `${label.connector ? `${label.connector} · ` : ''}${label.action}…` : `${wants}…`, hint: '' };
   }
   const busy = !live.error;
   if (!busy || (live.parts.length > 0 && live.parts[live.parts.length - 1]?.kind === 'text')) return null;

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityList, needsYouCount, simpleApproval, type ActivityInput } from './activity-model';
+import { activityList, needsYouCount, problemText, simpleApproval, type ActivityInput } from './activity-model';
 import type { ApprovalRequest } from '../core/api';
 import type { Agent, CodeTask, ConversationSummary, Task, TaskActivity } from '../core/generated/ipc';
 
@@ -207,4 +207,30 @@ test('the badge counts every row of Needs you once', () => {
   });
   // The code task's approval and its own status are one row; the question is another.
   assert.equal(needsYouCount(data), 3);
+});
+
+test('a run whose steps were refused is listed as failed with why, never as finished (U2-09)', () => {
+  const runs = [
+    { conversationId: 'run-bad', at: hoursAgo(2), status: 'failed' as const, problem: { kind: 'stepsFailed' as const, count: 2 } },
+    { conversationId: 'run-ok', at: hoursAgo(3), status: 'ok' as const, problem: null },
+  ];
+  const data = input({
+    conversations: [chat('run-bad', { taskId: 't1', agentId: 'a1' }), chat('run-ok', { taskId: 't1', agentId: 'a1', updatedAt: hoursAgo(3) })],
+    agents: [agent('a1')],
+    tasks: [task('t1', { agentId: 'a1', runs, lastConversation: 'run-bad', lastStatus: 'failed' })],
+  });
+  const done = activityList(data, NOW).done;
+  const bad = done.find((r) => r.conversationId === 'run-bad')!;
+  assert.equal(bad.kind, 'failed');
+  assert.deepEqual(bad.problem, { kind: 'stepsFailed', count: 2 });
+  assert.equal(problemText(bad.problem!), 'Failed: 2 steps could not run, and the run did not do them another way.');
+  assert.equal(bad.action, 'report');
+  const ok = done.find((r) => r.conversationId === 'run-ok')!;
+  assert.equal(ok.kind, 'finished');
+  assert.equal(ok.problem, null);
+  // Unread, the failure needs the person first, with the same reason.
+  const unread = input({ ...data, conversations: [chat('run-bad', { taskId: 't1', agentId: 'a1', unread: true })] });
+  const needs = activityList(unread, NOW).needsYou[0]!;
+  assert.equal(needs.kind, 'failed');
+  assert.deepEqual(needs.problem, { kind: 'stepsFailed', count: 2 });
 });

@@ -543,7 +543,7 @@ function shortDay(name: string): string {
   return interfaceLanguage() === 'pt' ? shown.toLocaleLowerCase('pt') : shown;
 }
 
-function describe(f: Frequency): string {
+export function describe(f: Frequency): string {
   switch (f.kind) {
     case 'once':
       return `Once on ${dateLabel(f.date, interfaceLanguage())} at ${f.time}`;

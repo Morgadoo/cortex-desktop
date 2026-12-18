@@ -23,3 +23,5 @@
 .nav-badge { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--warning); color: var(--bg); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 18px; text-align: center; }
 .sidebar-nav .icon-btn { position: relative; }
 .sidebar-nav .icon-btn .nav-badge { position: absolute; top: 0; right: 0; min-width: 14px; padding: 0 4px; line-height: 14px; }
+/* A run that failed says why, in the danger colour (U2-09). */
+.activity-problem { color: var(--danger); }

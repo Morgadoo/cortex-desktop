@@ -1,0 +1,33 @@
+/** An agent's state and spend at a glance (U2-08, U2-17). */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Agent, AgentSpend, Task } from '../core/api';
+import { agentState, spendLabel, spentValue } from './agent-status';
+
+const agent = { id: 'brief', name: 'Resumo da manhã', monthlyBudget: null } as Agent;
+const task = (over: Partial<Task>): Task => ({ id: 't', agentId: 'brief', enabled: true, nextRun: null, ...over }) as Task;
+const NOW = new Date('2026-12-17T20:00:00');
+
+test('an agent with scheduled tasks is scheduled, with its next run, never "Idle"', () => {
+  const tomorrow = new Date('2026-12-18T09:00:00').toISOString();
+  const later = new Date('2026-12-19T09:00:00').toISOString();
+  const state = agentState(agent, false, [task({ id: 'a', nextRun: later }), task({ id: 'b', nextRun: tomorrow })], NOW);
+  assert.equal(state.kind, 'scheduled');
+  assert.equal(state.next, 'Tomorrow at 09:00');
+  // A feed or folder trigger has no time: still scheduled.
+  assert.deepEqual(agentState(agent, false, [task({})], NOW), { kind: 'scheduled', next: null });
+  // Paused tasks and other agents' do not count; working wins.
+  assert.equal(agentState(agent, false, [task({ enabled: false }), task({ agentId: 'other' })], NOW).kind, 'ready');
+  assert.equal(agentState(agent, true, [task({ nextRun: tomorrow })], NOW).kind, 'working');
+});
+
+test('a paid model with no known price is "cost unknown", never "$0"', () => {
+  const spend = (cost: number, unpricedTokens: number): AgentSpend => ({ runs: 3, tokens: 134_000, cost, unpricedTokens });
+  assert.equal(spentValue(spend(0, 134_000)), 'Cost unknown');
+  assert.equal(spentValue(spend(1.5, 10_000)), '≥ $1.50');
+  assert.equal(spentValue(spend(1.5, 0)), '$1.50');
+  // Only models on this computer: free, and $0 is the truth.
+  assert.equal(spentValue(spend(0, 0)), '$0');
+  assert.equal(spendLabel(spend(0, 134_000), agent), 'Cost unknown');
+  assert.equal(spendLabel(spend(0, 0), agent), '');
+});

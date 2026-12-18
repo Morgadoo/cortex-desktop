@@ -10,13 +10,13 @@ import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
 import { changed, navigate, state } from '../core/state';
 import { button, modalHeader } from '../ui/ui';
-import { agentNeedsLocalModel } from '../core/prefs';
+import { agentNeedsLocalModel, showAdvanced } from '../core/prefs';
 import { openEmailSetup } from './email-setup';
 import { calendarCard, hasCalendar } from './connections/calendars';
 import { openSettings } from '../settings/index';
-import { avatar } from './agent-list';
+import { avatar, reloadAgents } from './agent-list';
 import { localTemplate } from './agent-templates';
-import { AgentWizard, CONNECTIONS, type Connection, type When } from './agent-wizard-model';
+import { AgentWizard, CONNECTIONS, type Connection, type When, type WizardPreset } from './agent-wizard-model';
 
 const LABELS: Record<Connection, { name: string; what: string; icon: string }> = {
   email: { name: 'Email', what: 'Read, search and send your mail', icon: 'send' },
@@ -51,7 +51,7 @@ async function setUp(connection: Connection): Promise<void> {
 }
 
 /** Opens the wizard, at `template` when given; resolves when it closes, created or not. */
-export function agentWizard(openFullForm: (preset: Agent) => void, template?: Agent): Promise<void> {
+export function agentWizard(openFullForm: (preset: WizardPreset) => void, template?: Agent): Promise<void> {
   const wizard = new AgentWizard({
     needs: (text, tools) => api.agentNeeds(text, tools, agentNeedsLocalModel.get()),
     draft: (text) => api.draftAgent(text),
@@ -104,6 +104,7 @@ export function agentWizard(openFullForm: (preset: Agent) => void, template?: Ag
         if (wizard.step === 3) {
           busy(true, 'Creating…');
           const agent = await wizard.create();
+          void reloadAgents().catch(() => undefined);
           toast(`${agent.name} joined your workforce.`);
           close();
           navigate({ kind: 'agent', id: agent.id });
@@ -247,6 +248,14 @@ export function agentWizard(openFullForm: (preset: Agent) => void, template?: Ag
       dayField.hidden = kind !== 'weekly';
       timeField.hidden = kind === 'ask';
       const missing = wizard.missing();
+      // Which model its runs use, for those who choose (U2-08); the default otherwise.
+      const model = h(
+        'select',
+        { class: 'input small', 'aria-label': 'Model' },
+        h('option', { value: '' }, 'The default model'),
+        state.models.map((m) => h('option', { value: m.reference, selected: wizard.model === m.reference }, `${m.providerLabel} · ${m.name}`))
+      );
+      model.addEventListener('change', () => (wizard.model = model.value || null));
       return [
         wizard.suggested ? h('p', { class: 'muted wizard-suggested' }, icon('sparkle', 14), h('span', {}, 'Chosen from your description. Change it if you like.')) : null,
         h(
@@ -259,6 +268,7 @@ export function agentWizard(openFullForm: (preset: Agent) => void, template?: Ag
           monthly ? option('monthly', 'Every month') : null
         ),
         h('div', { class: 'freq-row' }, dayField, timeField),
+        showAdvanced.get() ? h('div', {}, h('label', { class: 'field-label' }, 'Model'), model) : null,
         missing.map((c) => h('p', { class: 'hint' }, icon('info', 14), h('span', {}, `${LABELS[c].name} is not connected yet. Connect it before the agent first needs it.`))),
       ];
     };

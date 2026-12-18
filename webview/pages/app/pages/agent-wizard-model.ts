@@ -20,6 +20,13 @@ export const CONNECTION_TOOLS: Record<Connection, readonly string[]> = {
   files: ['filesystem'],
 };
 
+/**
+ * What an agent gets when nothing it needs was found or ticked: tools that work inside the app
+ * only (plans, skills, knowledge). An empty list means every tool, terminal and email included,
+ * which an agent the wizard made must never get without the person choosing it (U2-02).
+ */
+export const DEFAULT_TOOLS: readonly string[] = ['update_plan', 'use_skill', 'remember'];
+
 /** Shortest description the wizard goes on with (the draft command's own minimum). */
 export const MIN_TEXT = 8;
 
@@ -44,6 +51,32 @@ export interface WizardDeps {
 /** A schedule the wizard offers: none (only when asked), or a recurring frequency. */
 export type When = Frequency | null;
 
+/** What "Advanced" hands the full form: the agent, and the schedule and prompt its task gets. */
+export interface WizardPreset {
+  agent: Agent;
+  when: When;
+  prompt: string;
+}
+
+/** The task that runs `prompt` as `agent` on `when`, as the wizard and the full form save it. */
+export function scheduleTask(agent: Agent, when: Frequency, prompt: string, id: string, now: string): Omit<Task, 'schedule' | 'needsYou'> {
+  return {
+    id,
+    title: agent.name,
+    prompt,
+    frequency: when,
+    agentId: agent.id,
+    model: null,
+    enabled: true,
+    allowChanges: false,
+    createdAt: now,
+    lastRun: null,
+    lastConversation: null,
+    lastStatus: null,
+    nextRun: null,
+  };
+}
+
 export class AgentWizard {
   step: Step = 1;
   text = '';
@@ -56,6 +89,8 @@ export class AgentWizard {
   /** What the text implied, offered first on step 3. */
   suggested: When = null;
   when: When = null;
+  /** The model chosen on step 3; `null` keeps the default. */
+  model: string | null = null;
   saved = false;
   private draft: Promise<Agent | null> | null = null;
   private draftText = '';
@@ -126,26 +161,31 @@ export class AgentWizard {
     this.step = at;
   }
 
-  /** The agent as it would be saved now, from the template, the draft or the text alone. */
-  async agent(waitForDraft = true): Promise<Agent> {
+  /**
+   * The agent as it would be saved now, from the template, the draft or the text alone, with the
+   * ticked connections and the chosen model. Waits up to `waitMs` for a draft still coming; 0
+   * takes it only if it is already there.
+   */
+  async agent(waitMs = this.deps.draftWaitMs ?? DRAFT_WAIT_MS): Promise<Agent> {
     let base = this.template;
-    if (!base && this.draft && waitForDraft) {
+    if (!base && this.draft) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const wait = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), this.deps.draftWaitMs ?? DRAFT_WAIT_MS)));
+      const wait = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), waitMs)));
       base = await Promise.race([this.draft, wait]);
       clearTimeout(timer);
     }
     const agent = base ? { ...base } : fromText(this.text.trim(), this.deps.now());
     agent.id = this.deps.newId();
     agent.createdAt = this.deps.now();
-    // An empty list is every tool, which includes the connections already.
-    if (agent.tools.length) agent.tools = [...new Set([...agent.tools, ...[...this.ticked].flatMap((c) => CONNECTION_TOOLS[c])])];
+    const tools = [...new Set([...agent.tools, ...[...this.ticked].flatMap((c) => CONNECTION_TOOLS[c])])];
+    agent.tools = tools.length ? tools : [...DEFAULT_TOOLS];
+    if (this.model) agent.model = this.model;
     return agent;
   }
 
-  /** The full form's starting point under "Advanced": what the wizard has, nothing saved. */
-  preset(): Promise<Agent> {
-    return this.agent(false);
+  /** The full form's starting point under "Advanced": everything chosen so far, nothing saved. */
+  async preset(): Promise<WizardPreset> {
+    return { agent: await this.agent(0), when: this.when, prompt: this.text.trim() };
   }
 
   /** Saves the agent, then its schedule as a task that runs the description as it. */
@@ -153,23 +193,7 @@ export class AgentWizard {
     if (this.step !== 3 || this.saved) throw new Error('The agent is saved on the last step.');
     const agent = await this.agent();
     await this.deps.saveAgent(agent);
-    if (this.when) {
-      await this.deps.saveTask({
-        id: this.deps.newId(),
-        title: agent.name,
-        prompt: this.text.trim(),
-        frequency: this.when,
-        agentId: agent.id,
-        model: null,
-        enabled: true,
-        allowChanges: false,
-        createdAt: this.deps.now(),
-        lastRun: null,
-        lastConversation: null,
-        lastStatus: null,
-        nextRun: null,
-      });
-    }
+    if (this.when) await this.deps.saveTask(scheduleTask(agent, this.when, this.text.trim(), this.deps.newId(), this.deps.now()));
     this.saved = true;
     return agent;
   }

@@ -163,3 +163,55 @@ export function argumentHint(args: Record<string, unknown>): string {
   }
   return '';
 }
+
+/**
+ * What a call wants to do while its approval card waits: it has not run yet, so the past tense
+ * ("Ran a command") would say it had (U2-05). Whole sentences, so each language words them.
+ */
+const WANTS: Record<string, string> = {
+  bash__run: 'Wants to run a command',
+  filesystem__fs_write: 'Wants to write a file',
+  filesystem__fs_edit: 'Wants to edit a file',
+  filesystem__fs_delete: 'Wants to delete a file',
+  run_code: 'Wants to run code',
+  run_script: 'Wants to run a script',
+  terminal_start: 'Wants to start a background command',
+  terminal_stop: 'Wants to stop a command',
+  browser_act: 'Wants to use a page',
+  email__send: 'Wants to send an email',
+  schedule_task: 'Wants to schedule a task',
+  manage_agents: 'Wants to change your agents',
+  remember: 'Wants to save to knowledge',
+  knowledge_write: 'Wants to save to knowledge',
+};
+
+/** The label of a call that waits for approval: what it wants to do, or that it waits. */
+export function wantsLabel(name: string): string {
+  return WANTS[name] ?? 'Waiting for your approval';
+}
+
+/** The fields of a waiting approval that say which call it is for. */
+interface Waiting {
+  connector_id: string | null;
+  tool_name: string;
+  input: unknown;
+}
+
+/** JSON with sorted keys, so the same arguments compare equal whatever their order. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/** Whether `call` is the one an approval card in `approvals` waits on. */
+export function awaitsApproval(call: { name: string; arguments: Record<string, unknown> }, approvals: readonly Waiting[]): boolean {
+  const args = stable(call.arguments);
+  return approvals.some((a) => {
+    const names = [a.tool_name, `${a.connector_id ?? ''}__${a.tool_name}`, `${a.connector_id ?? ''}_${a.tool_name}`];
+    return names.includes(call.name) && stable(a.input) === args;
+  });
+}

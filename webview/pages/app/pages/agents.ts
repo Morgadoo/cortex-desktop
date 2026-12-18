@@ -14,10 +14,12 @@ import { changed, navigate, state } from '../core/state';
 import { TasksPage } from './tasks';
 import { agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
-import { button, modalHeader, switchInput } from '../ui/ui';
+import { modalHeader, switchInput } from '../ui/ui';
 import { agentWizard } from './agent-wizard';
+import type { WizardPreset } from './agent-wizard-model';
+import { agentSchedules } from './agent-schedules';
+import { agentState, spendLabel, spentValue, STATE_LABEL } from './agent-status';
 import { localTemplate } from './agent-templates';
-import { editTask } from './tasks';
 import { agentName, agentTasksNote, avatar, pinnedAgents, reloadAgents, togglePinnedAgent } from './agent-list';
 import { call, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
@@ -68,9 +70,9 @@ export function newAgent(template?: Agent): Promise<void> {
   return agentWizard((preset) => void editAgent(null, preset), template);
 }
 
-export function editAgent(existing: Agent | null, preset?: Agent): Promise<void> {
+export function editAgent(existing: Agent | null, preset?: WizardPreset): Promise<void> {
   return modal((close) => {
-    const base = existing ?? preset;
+    const base = existing ?? preset?.agent;
     const name = h('input', { class: 'input', value: base?.name ?? '', placeholder: 'Researcher' });
     const avatarInput = h('input', { class: 'input avatar-input', value: base?.avatar ?? '🤖', maxlength: 4 });
     const titleInput = h('input', { class: 'input', value: base?.title ?? '', placeholder: '3D Artist', maxlength: 60 });
@@ -239,32 +241,15 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
         ['debate', 'Debate: answer, then respond to each other'],
       ].map(([v, l]) => h('option', { value: v, selected: (base?.groupMode || 'parallel') === v }, l))
     );
-    // When it runs: its scheduled tasks, added from here or from its page.
-    const schedules = h('div', { class: 'agent-schedules' });
-    const paintSchedules = async () => {
-      if (!existing) {
-        clear(schedules, h('small', { class: 'muted' }, 'Add a schedule from the agent’s page once it is created, or create it with New agent.'));
-        return;
-      }
-      const mine = (await api.tasks().catch(() => [])).filter((t) => t.agentId === existing.id);
-      clear(
-        schedules,
-        mine.length ? mine.map((t) => h('div', { class: 'agent-schedule' }, icon('clock', 14), h('span', { class: 'run-title' }, t.title), h('span', { class: 'muted' }, t.schedule))) : h('small', { class: 'muted' }, 'Only when you ask.'),
-        button({
-          size: 'sm',
-          variant: 'subtle',
-          icon: 'plus',
-          label: 'Add a schedule',
-          onClick: () => void editTask(null, () => void paintSchedules(), { agentId: existing.id, title: existing.name, prompt: existing.description }),
-        })
-      );
-    };
-    void paintSchedules();
+    // When it runs: its scheduled tasks, or the schedule the wizard found for a new agent.
+    const plan = agentSchedules(existing, preset ?? null);
+    const schedules = plan.el;
     const error = h('p', { class: 'error-text' });
     const save = async () => {
       try {
+        const id = existing?.id ?? preset?.agent.id ?? newId();
         state.agents = await api.saveAgent({
-          id: existing?.id ?? newId(),
+          id,
           name: name.value.trim(),
           title: titleInput.value.trim(),
           avatar: avatarInput.value.trim(),
@@ -294,6 +279,8 @@ export function editAgent(existing: Agent | null, preset?: Agent): Promise<void>
           reportsTo: reportsTo.value || undefined,
           createdAt: existing?.createdAt ?? new Date().toISOString(),
         });
+        const saved = state.agents.find((a) => a.id === id);
+        if (saved) await plan.savePending(saved);
         changed();
         toast(existing ? 'Agent saved.' : `${name.value.trim()} joined your workforce.`);
         close();
@@ -556,6 +543,7 @@ export class AgentsPage {
       orgOrder(state.agents).map((agent) => {
         const runs = state.conversations.filter((c) => c.agentId === agent.id);
         const busy = runs.some((c) => state.live.has(c.id) && !state.live.get(c.id)?.error);
+        const status = agentState(agent, busy, state.scheduledTasks);
         const unread = runs.filter((c) => c.unread).length;
         const boss = agent.reportsTo ? byId.get(agent.reportsTo) : undefined;
         const team = state.agents.filter((a) => a.reportsTo === agent.id).length;
@@ -577,7 +565,8 @@ export class AgentsPage {
           h(
             'div',
             { class: 'agent-card-foot' },
-            h('span', { class: `status-badge${busy ? ' warn' : ''}` }, busy ? 'Working' : 'Idle'),
+            h('span', { class: `status-badge${busy ? ' warn' : ''}` }, STATE_LABEL[status.kind]),
+            status.next ? h('span', { class: 'muted' }, h('span', {}, 'Next run:'), ' ', h('span', {}, status.next)) : null,
             h('span', { class: 'muted' }, plural(runs.length, { one: '{0} conversation', other: '{0} conversations' })),
             spendLabel(this.spend[agent.id], agent) ? h('span', { class: 'muted' }, spendLabel(this.spend[agent.id], agent)) : null,
             unread ? h('span', { class: 'badge' }, `${unread} new`) : null
@@ -719,7 +708,7 @@ export class AgentPage {
       this.stats,
       stat(String(s?.runs ?? 0), 'conversations this month'),
       stat(compactCount(s?.tokens ?? 0), 'tokens this month'),
-      stat(s && s.cost > 0 ? `$${s.cost.toFixed(2)}` : '$0', agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month'),
+      stat(spentValue(s), agent.monthlyBudget ? `of $${agent.monthlyBudget.toFixed(2)} budget` : 'spent this month'),
       agent.model
         ? stat(agent.model.split('/').pop()!, agent.fallbackModel ? `model · backup ${agent.fallbackModel.split('/').pop()}` : 'model')
         : stat('Chat’s model', agent.fallbackModel ? `backup ${agent.fallbackModel.split('/').pop()}` : 'the one chosen in the chat')
@@ -741,9 +730,4 @@ export class AgentPage {
         : h('p', { class: 'muted empty-line' }, `No conversations with ${agent.name} yet.`)
     );
   }
-}
-
-function spendLabel(spend: AgentSpend | undefined, agent: Agent): string {
-  if (!spend || spend.cost <= 0) return '';
-  return agent.monthlyBudget ? `$${spend.cost.toFixed(2)} of $${agent.monthlyBudget.toFixed(0)}` : `$${spend.cost.toFixed(2)} this month`;
 }

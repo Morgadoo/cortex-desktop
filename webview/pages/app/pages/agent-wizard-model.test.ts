@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, AgentNeeds, Task } from '../core/api';
-import { AgentWizard, type Connection, fromText, type WizardDeps } from './agent-wizard-model';
+import { AgentWizard, type Connection, DEFAULT_TOOLS, fromText, scheduleTask, type WizardDeps } from './agent-wizard-model';
 
 /** Whether the promise rejects (this `assert` typing has no `rejects`). */
 async function fails(p: Promise<unknown>): Promise<boolean> {
@@ -128,7 +128,7 @@ test('"Only when I ask" saves no task; an unticked suggestion gives no tool', as
   assert.equal(savedTasks.length, 0);
 });
 
-test('without a draft the agent is made from the text, with every tool', async () => {
+test('without a draft the agent is made from the text, with only what it needs, never every tool', async () => {
   const { wizard } = harness();
   (wizard as unknown as { deps: WizardDeps }).deps.draft = () => Promise.reject(new Error('no model'));
   wizard.setText(UX_47);
@@ -137,7 +137,40 @@ test('without a draft the agent is made from the text, with every tool', async (
   const agent = await wizard.create();
   assert.equal(agent.name, 'Um agente que');
   assert.equal(agent.instructions, UX_47);
-  assert.deepEqual(agent.tools, []);
+  // U2-02: an empty list would be every tool, terminal and email included.
+  assert.deepEqual(agent.tools, ['email']);
+});
+
+test('an agent that needs nothing gets the in-app tools only', async () => {
+  const { wizard } = harness({ needs: [], schedule: null });
+  (wizard as unknown as { deps: WizardDeps }).deps.draft = async (t) => ({ ...draftOf(t), tools: [] });
+  wizard.setText('Escreve-me um poema curto quando eu pedir.');
+  await wizard.next();
+  await wizard.next();
+  const agent = await wizard.create();
+  assert.deepEqual(agent.tools, [...DEFAULT_TOOLS]);
+  for (const risky of ['bash', 'run_code', 'email', 'browser_act', 'filesystem']) assert.ok(!agent.tools.includes(risky), risky);
+});
+
+test('"Advanced" carries the schedule, the connections and the model to the full form (U2-02, U2-08)', async () => {
+  // The audit's journey: "dias úteis às 09:00", only the web ticked, then Advanced on step 3.
+  const weekdays = { kind: 'weekly' as const, days: [0, 1, 2, 3, 4], time: '09:00' };
+  const { wizard, savedAgents, savedTasks } = harness({ needs: [{ connection: 'web', sure: true }], schedule: weekdays });
+  (wizard as unknown as { deps: WizardDeps }).deps.draft = () => new Promise(() => undefined);
+  wizard.setText('Resume os meus feeds de RSS nos dias úteis às 09:00.');
+  await wizard.next();
+  await wizard.next();
+  wizard.model = 'openai/claude-haiku-5-5';
+  const preset = await wizard.preset();
+  assert.deepEqual(preset.when, weekdays);
+  assert.equal(preset.prompt, 'Resume os meus feeds de RSS nos dias úteis às 09:00.');
+  assert.deepEqual(preset.agent.tools, ['web_search', 'browser']);
+  assert.equal(preset.agent.model, 'openai/claude-haiku-5-5');
+  // A draft still on its way is not waited for, and nothing is saved.
+  assert.equal(savedAgents.length + savedTasks.length, 0);
+  const task = scheduleTask(preset.agent, weekdays, preset.prompt, 't1', '2026-12-17T08:00:00Z');
+  assert.equal(task.agentId, preset.agent.id);
+  assert.deepEqual(task.frequency, weekdays);
 });
 
 test('a template is used as it is, with its connections added and no draft', async () => {
