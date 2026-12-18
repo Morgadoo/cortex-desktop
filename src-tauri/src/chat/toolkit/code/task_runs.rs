@@ -209,6 +209,22 @@ pub struct TaskSettings {
     /// `code-run-in-worktree`, D2).
     #[serde(default)]
     pub shell_programs: ShellPrograms,
+    /// Where the model's background commands run (change `sandboxed-background`, D3).
+    #[serde(default)]
+    pub background: TaskBackground,
+}
+
+/// Where a code task's background commands (a dev server, a watcher) run. By default in the
+/// task's sandbox, like its other commands; the other answer, for someone who wants to open the
+/// dev server in the browser (the sandbox has no network), runs them on this computer and asks
+/// each time.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum TaskBackground {
+    #[default]
+    Sandbox,
+    Computer,
 }
 
 /// Whether a code task's commands may reach the network. The report leaves it open ("rede
@@ -249,6 +265,7 @@ impl Default for TaskSettings {
             shell_network: ShellNetwork::default(),
             shell_image: String::new(),
             shell_programs: ShellPrograms::default(),
+            background: TaskBackground::default(),
         }
     }
 }
@@ -291,6 +308,7 @@ pub(crate) fn save_settings(
         shell_network: settings.shell_network,
         shell_image: image,
         shell_programs: settings.shell_programs,
+        background: settings.background,
     };
     SETTINGS.save(config_dir, &settings)?;
     Ok(settings)

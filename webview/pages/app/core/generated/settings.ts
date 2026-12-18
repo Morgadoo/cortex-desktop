@@ -56,6 +56,7 @@ export type SettingId =
   | "task-commands-network"
   | "task-commands-image"
   | "task-commands-programs"
+  | "task-background-commands"
   | "computer-use"
   | "always-allowed-tools"
   | "always-ask-to-send"
@@ -737,6 +738,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "image"
         ],
         default: "computer"
+      }
+    },
+    {
+      id: "task-background-commands",
+      section: "tools",
+      level: "advanced",
+      label: "Background commands in code tasks",
+      keywords: "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal",
+      value: {
+        type: "choice",
+        options: [
+          "sandbox",
+          "computer"
+        ],
+        default: "sandbox"
       }
     },
     {

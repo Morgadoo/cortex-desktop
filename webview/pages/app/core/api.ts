@@ -118,6 +118,8 @@ export interface ApprovalRequest {
    * card instead of approving from the row (R6.18). Absent counts as irreversible.
    */
   irreversible?: boolean;
+  /** The call asks every time, so the card offers no "Always allow" (`Why::once_only`). */
+  once_only?: boolean;
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */

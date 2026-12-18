@@ -2043,6 +2043,14 @@ runs?: Array<TaskRun>, };
 export type TaskActivity = { "kind": "queued", position: number, } | { "kind": "running" } | { "kind": "needsYou", reason: Waiting, } | { "kind": "toReview" } | { "kind": "idle" } | { "kind": "archived" } | { "kind": "prOpen", ci: CiState, } | { "kind": "merged" } | { "kind": "orphan" };
 
 /**
+ * Where a code task's background commands (a dev server, a watcher) run. By default in the
+ * task's sandbox, like its other commands; the other answer, for someone who wants to open the
+ * dev server in the browser (the sandbox has no network), runs them on this computer and asks
+ * each time.
+ */
+export type TaskBackground = "sandbox" | "computer";
+
+/**
  * A command from `cortex.json` the user starts from the task's header.
  */
 export type TaskCommand = "setup" | "run" | "test";
@@ -2168,7 +2176,11 @@ shellImage: string,
  * What runs a command when no image with build tools is there (change
  * `code-run-in-worktree`, D2).
  */
-shellPrograms: ShellPrograms, };
+shellPrograms: ShellPrograms, 
+/**
+ * Where the model's background commands run (change `sandboxed-background`, D3).
+ */
+background: TaskBackground, };
 
 /**
  * Where a task came from: a chat and, when known, the message.

@@ -59,6 +59,10 @@ impl Connector for ConnectorHandle {
         self.inner.tools_in(scope)
     }
 
+    fn on_in(&self, scope: &SessionScope) -> bool {
+        self.inner.on_in(scope)
+    }
+
     async fn invoke_in(
         &self,
         tool_name: &str,

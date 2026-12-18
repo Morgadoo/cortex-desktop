@@ -4225,5 +4225,16 @@
  "Cortex started fresh": "Cortex beginnt von vorn",
  "Open the old folder": "Alten Ordner öffnen",
  "You can open that folder to keep or copy anything from it.": "Du kannst diesen Ordner öffnen, um daraus zu behalten oder zu kopieren, was du möchtest.",
- "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "Diese Version kann deine Daten aus einer Testversion von Cortex nicht öffnen, daher wurden sie in einen eigenen Ordner verschoben. Es wurde nichts gelöscht."
+ "Your data from a test version of Cortex can’t be opened by this version, so it was moved to a separate folder. Nothing was deleted.": "Diese Version kann deine Daten aus einer Testversion von Cortex nicht öffnen, daher wurden sie in einen eigenen Ordner verschoben. Es wurde nichts gelöscht.",
+ "A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.": "Ein Entwicklungsserver oder ein Watcher, den der Assistent startet, läuft in der Sandbox der Aufgabe: Nur der Ordner der Aufgabe kann sich ändern, und es gibt kein Netzwerk, daher kannst du den Server nicht in deinem Browser öffnen. Auf diesem Computer kannst du es, und jeder Start fragt zuerst.",
+ "Background commands in code tasks": "Hintergrundbefehle in Code-Aufgaben",
+ "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal": "hintergrund entwicklungsserver watcher sandbox bubblewrap dieser computer code-aufgaben befehle terminal",
+ "Commands in the code task’s sandbox": "Befehle in der Sandbox der Code-Aufgabe",
+ "Delete files": "Dateien löschen",
+ "Edit files": "Dateien bearbeiten",
+ "Write files": "Dateien schreiben",
+ "In the task’s sandbox": "In der Sandbox der Aufgabe",
+ "On this computer, asking each time": "Auf diesem Computer, mit Nachfrage bei jedem Start",
+ "Run commands": "Befehle ausführen",
+ "Start background commands": "Hintergrundbefehle starten"
 }

@@ -11,7 +11,7 @@ import { row } from './row';
 import { agentNeedsLocalModel, approveFromActivity, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
-import type { Classification, ShellNetwork, ShellPrograms, TaskSettings } from '../core/generated/ipc';
+import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings } from '../core/generated/ipc';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
@@ -613,6 +613,32 @@ async function taskCommandsProgramsRow(): Promise<HTMLElement> {
   );
 }
 
+/**
+ * Where a code task's background commands run (change `sandboxed-background`): in the task's
+ * sandbox by default; on this computer, asking each time, to open a dev server in the browser.
+ */
+async function taskBackgroundRow(): Promise<HTMLElement> {
+  const saved = await invoke<TaskSettings>('chat_task_settings');
+  // Pairs, not a record: the catalog takes a `sandbox:` property for code.
+  const choices: [TaskBackground, string][] = [
+    ['sandbox', 'In the task’s sandbox'],
+    ['computer', 'On this computer, asking each time'],
+  ];
+  const select = h(
+    'select',
+    { class: 'input', 'aria-label': 'Background commands in code tasks' },
+    choices.map(([value, label]) => h('option', { value, selected: value === saved.background }, label))
+  ) as HTMLSelectElement;
+  select.addEventListener('change', () => {
+    void saveTaskSettings({ background: select.value as TaskBackground }).then((now) => now && toast('Saved.'));
+  });
+  return row(
+    'Background commands in code tasks',
+    'A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can, and each start asks first.',
+    select
+  );
+}
+
 /** The cards of this module and of `tools.ts`, by the schema's setting id (see `cards.ts`). */
 export const permissionCards = {
   files: filesCard,
@@ -625,6 +651,7 @@ export const permissionCards = {
   'task-commands-network': taskCommandsNetworkRow,
   'task-commands-image': taskCommandsImageRow,
   'task-commands-programs': taskCommandsProgramsRow,
+  'task-background-commands': taskBackgroundRow,
   'always-ask-to-send': alwaysAskToSendRow,
   'send-all-tools': sendAllToolsRow,
   'computer-use': computerCard,

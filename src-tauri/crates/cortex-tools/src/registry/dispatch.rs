@@ -93,7 +93,11 @@ impl ToolRegistry {
             connector.check_read_only(tool_name)?;
         }
 
-        if !self.is_connector_enabled(connector_id) {
+        // A connector the user switched off still runs where it is on for the session (D4 of
+        // `sandboxed-background`: a code task's sandboxed `run`).
+        if !self.is_connector_enabled(connector_id)
+            && !context.scope.is_some_and(|scope| connector.on_in(scope))
+        {
             return Err(ToolError::ConnectorDisabled);
         }
 

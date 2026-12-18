@@ -240,6 +240,13 @@ pub trait Connector: Send + Sync {
         self.tools()
     }
 
+    /// Whether the connector is on for one session even while the user switched it off: the
+    /// Shell's `run` in a code task, which runs in the task's sandbox and not on this computer
+    /// (change `sandboxed-background`, D4). Off by default: the switch decides.
+    fn on_in(&self, _scope: &SessionScope) -> bool {
+        false
+    }
+
     fn check_read_only(&self, tool_name: &str) -> Result<(), ToolError> {
         if self
             .tools()

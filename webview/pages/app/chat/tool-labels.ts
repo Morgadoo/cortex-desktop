@@ -161,6 +161,28 @@ export function toolLabel(name: string): { connector: string; action: string; ic
   return { connector: known ? '' : label, action: known ?? humanize(tool), icon: CONNECTOR_ICONS[connector] ?? 'tool' };
 }
 
+/**
+ * The "Always allow" grants the app keeps for a chat, by plain name (change
+ * `sandboxed-background`): the stored name is the tool's (`bash__run`), or the code task's one
+ * yes for its sandboxed commands (`task_commands`).
+ */
+const GRANTS: Record<string, string> = {
+  task_commands: 'Commands in the code task’s sandbox',
+  bash__run: 'Run commands',
+  terminal__start: 'Start background commands',
+  filesystem__fs_write: 'Write files',
+  filesystem__fs_edit: 'Edit files',
+  filesystem__fs_delete: 'Delete files',
+};
+
+/** A grant as Settings lists it: its plain name, and the connection it belongs to when it is not one of the app's own. */
+export function grantLabel(name: string): { name: string; connection: string } {
+  const known = GRANTS[name];
+  if (known) return { name: known, connection: '' };
+  const [connector = '', tool = name] = name.includes('__') ? name.split(/__(.*)/s) : ['', name];
+  return { name: humanize(tool), connection: connector ? (CONNECTOR_LABELS[connector] ?? humanize(connector.replace(/^mcp-/, ''))) : '' };
+}
+
 /** The argument worth showing next to a tool step: a path, a URL, a query or a command. */
 export function argumentHint(args: Record<string, unknown>): string {
   for (const key of ['path', 'url', 'query', 'fact', 'command', 'script', 'pattern', 'question', 'name']) {

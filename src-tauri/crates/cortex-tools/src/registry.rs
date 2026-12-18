@@ -324,7 +324,8 @@ impl ToolRegistry {
             .collect();
 
         ConnectorManifest {
-            enabled: self.is_connector_enabled(&descriptor.id),
+            enabled: self.is_connector_enabled(&descriptor.id)
+                || scope.is_some_and(|scope| connector.on_in(scope)),
             activity: capabilities.has_remote().then_some(activity),
             capabilities,
             readiness,

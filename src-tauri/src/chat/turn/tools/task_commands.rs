@@ -80,10 +80,34 @@ pub(super) async fn granted(
     (task, open && (once || granted_here(dir, chat, tool, input)))
 }
 
-/// Marks a task's sandboxed command so the connector runs it isolated or not at all; any other
-/// call is left as it is.
-pub(super) fn isolated_only(task: bool, mut input: Value) -> Value {
-    if let (true, Some(map)) = (task, input.as_object_mut()) {
+/// Whether `tool` is a code task's `run` while the user switched the Shell off: it is offered
+/// only because it runs in the task's sandbox (change `sandboxed-background`, D4), so it runs
+/// there or not at all, never on this computer.
+fn shell_off_in_task(
+    registry: &crate::tools::registry::ToolRegistry,
+    tool: &ChatTool,
+    scope: &SessionScope,
+) -> bool {
+    tool.connector_id.as_deref() == Some("bash")
+        && tool.tool_name == "run"
+        && scope
+            .roots
+            .iter()
+            .any(|r| r.shell && r.origin == crate::tools::session_scope::RootOrigin::Worktree)
+        && !registry.is_connector_enabled("bash")
+}
+
+/// Marks a task's sandboxed command, and a task's `run` with the Shell off, so the connector runs
+/// it isolated or not at all; any other call is left as it is.
+pub(super) fn isolated_only(
+    task: bool,
+    registry: &crate::tools::registry::ToolRegistry,
+    tool: &ChatTool,
+    scope: &SessionScope,
+    mut input: Value,
+) -> Value {
+    let only = task || shell_off_in_task(registry, tool, scope);
+    if let (true, Some(map)) = (only, input.as_object_mut()) {
         map.insert(ISOLATED_ONLY.into(), Value::Bool(true));
     }
     input

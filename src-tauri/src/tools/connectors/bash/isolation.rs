@@ -25,8 +25,13 @@ pub(crate) struct Places {
 
 impl Places {
     fn shell_dir(&self) -> PathBuf {
-        self.cache_dir.join("task-shell")
+        shell_dir(&self.cache_dir)
     }
+}
+
+/// Where the task commands' caches and environment files live under the app's cache folder.
+pub(super) fn shell_dir(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("task-shell")
 }
 
 /// How a command ran, reported in its result.
@@ -65,6 +70,11 @@ impl Backends {
                 .filter(|_| task_shell::bwrap_possible(&task_shell::host_entry))
                 .cloned(),
         }
+    }
+
+    /// Whether a code task's commands can run isolated here at all.
+    pub(crate) fn any(&self) -> bool {
+        self.podman.is_some() || self.bwrap.is_some()
     }
 }
 

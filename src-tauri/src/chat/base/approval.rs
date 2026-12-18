@@ -36,11 +36,17 @@ pub(crate) struct Why {
     /// A code task's command in its sandbox: one yes covers the task's next ones (change
     /// `code-run-in-worktree`), and the card says so.
     pub task: bool,
+    /// The call asks every time, so the card offers no "Always allow": nothing could keep it (a
+    /// code task's background command on this computer; change `sandboxed-background`, D5).
+    pub once_only: bool,
 }
 
 /// What the card says of a code task's sandboxed command, in English for a host with no card.
 pub(crate) const TASK_SANDBOX: &str = "it runs in this task's sandbox, where only the task's folder \
     can change and there is no network; allowing it lets the task's next commands run without asking";
+
+/// What a host with no card says of a call whose yes cannot be kept ([`Why::once_only`]).
+pub(crate) const ONCE_ONLY: &str = "it asks every time";
 
 impl Why {
     pub(crate) fn note(note: Option<&str>) -> Self {
@@ -62,6 +68,9 @@ impl Why {
         parts.extend(self.note.clone());
         if self.task {
             parts.push(TASK_SANDBOX.into());
+        }
+        if self.once_only {
+            parts.push(ONCE_ONLY.into());
         }
         if let Some(untrusted) = &self.untrusted {
             parts.push(format!(
@@ -126,6 +135,7 @@ pub(crate) async fn request_approval_why(
             // The page's Activity list approves only what is not irreversible (R6.18), by the
             // same rule as the messenger.
             "irreversible": super::remote_approval::irreversible(tool, input, why),
+            "once_only": why.once_only,
         }),
     );
     let config_dir = crate::settings::get_config_dir(app).ok();

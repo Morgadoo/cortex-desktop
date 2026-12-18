@@ -1,7 +1,8 @@
-//! A code task's background command (`terminal_start`) runs on this computer, outside the
-//! sandbox its `run` gets: found in R1.4's check in the app, where "Do everything" let one write
-//! into another task's worktree. In a code task it asks in every mode, the card says why, and a
-//! run nobody watches never starts one.
+//! A code task's background command (`terminal_start`). Found in R1.4's check in the app: on
+//! this computer, "Do everything" let one write into another task's worktree. Now it runs in the
+//! task's sandbox (change `sandboxed-background`), under the task's one approval; where no
+//! sandbox runs, or the user chose this computer, it asks in every mode, the card says why and
+//! keeps nothing, and a run nobody watches never starts one.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -81,8 +82,17 @@ fn in_task(chat: &str, tree: &Path, mode: ApprovalMode) -> TurnRequest {
     asked
 }
 
-/// "Do everything" asks before a task's background command, and the card says it runs outside
-/// the sandbox; refused, nothing runs, so a write outside the worktree never happens.
+/// Where no sandbox runs (macOS, Windows, Linux without bubblewrap), as a test makes it here.
+fn without_sandbox(host: &TestHost) {
+    crate::chat::sandbox::unsandboxed_for_test()
+        .lock()
+        .unwrap()
+        .push(host.dir.path().to_path_buf());
+}
+
+/// Without a sandbox, "Do everything" asks before a task's background command, and the card
+/// says it runs outside the sandbox and that it asks every time; refused, nothing runs, so a
+/// write outside the worktree never happens.
 #[tokio::test]
 async fn a_task_background_command_asks_even_in_do_everything() {
     let outside = tempfile::tempdir().unwrap();
@@ -91,6 +101,7 @@ async fn a_task_background_command_asks_even_in_do_everything() {
     let Some((host, chat, tree, _base)) = task_with(&command) else {
         return;
     };
+    without_sandbox(&host);
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
     run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
         .await
@@ -101,16 +112,21 @@ async fn a_task_background_command_asks_even_in_do_everything() {
         reasons[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
         "{reasons:?}"
     );
+    assert!(
+        reasons[0].contains(crate::chat::approval::ONCE_ONLY),
+        "no Always allow: {reasons:?}"
+    );
     assert!(!target.exists());
 }
 
-/// A scheduled run allowed to make changes starts no background command in a code task: nobody
-/// is there to see that it would run outside the sandbox.
+/// Without a sandbox, a scheduled run allowed to make changes starts no background command in a
+/// code task: nobody is there to see that it would run outside the sandbox.
 #[tokio::test]
 async fn a_scheduled_task_run_never_starts_a_background_command() {
     let Some((host, chat, tree, _base)) = task_with("true") else {
         return;
     };
+    without_sandbox(&host);
     run(&host, &in_task(&chat, &tree, ApprovalMode::Autonomous))
         .await
         .unwrap();
@@ -119,4 +135,122 @@ async fn a_scheduled_task_run_never_starts_a_background_command() {
     let text = serde_json::to_string(&saved.messages).unwrap();
     assert!(text.contains("nobody is watching"), "{text}");
     assert!(text.contains("outside the task"), "{text}");
+}
+
+/// Waits up to five seconds for `path` to appear.
+async fn appears(path: &Path) -> bool {
+    for _ in 0..50 {
+        if path.exists() {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    false
+}
+
+/// Whether a code task's background command can run in a sandbox here.
+fn sandbox_here() -> bool {
+    crate::chat::sandbox::bubblewrap().is_some()
+}
+
+/// In the sandbox, "Do everything" starts a task's background command without a card; it writes
+/// in its worktree, and its writes outside it (another folder, the home folder) fail.
+#[tokio::test]
+async fn a_task_background_command_runs_in_the_sandbox() {
+    if !sandbox_here() {
+        return;
+    }
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("from-task.txt");
+    let command = format!(
+        "echo x > '{}'; echo y > ~/from-task.txt; ls ~ > /dev/null 2>&1 && echo home-seen; \
+         echo mine > inside.txt",
+        target.display()
+    );
+    let Some((host, chat, tree, _base)) = task_with(&command) else {
+        return;
+    };
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert!(host.approvals.lock().unwrap().is_empty(), "no card");
+    assert!(
+        appears(&tree.join("inside.txt")).await,
+        "it ran in the worktree"
+    );
+    assert!(!target.exists());
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap();
+    assert!(!home.join("from-task.txt").exists());
+    let saved = store::load_conversation(host.dir.path(), &chat).unwrap();
+    let text = serde_json::to_string(&saved.messages).unwrap();
+    assert!(text.contains("in the task's sandbox"), "{text}");
+    host.state.part::<terminal::Terminals>().stop_all();
+}
+
+/// "Always allow" on a sandboxed background command is kept in the task's chat only: its next one
+/// starts without a card, and it is listed with the task's chat in Settings.
+#[tokio::test]
+async fn always_allow_on_a_sandboxed_background_command_is_kept_in_the_task() {
+    if !sandbox_here() {
+        return;
+    }
+    let Some((host, chat, tree, _base)) = task_with("echo one > one.txt") else {
+        return;
+    };
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Ask))
+        .await
+        .unwrap();
+    assert_eq!(host.approvals.lock().unwrap().len(), 1);
+    assert!(appears(&tree.join("one.txt")).await);
+    let dir = host.dir.path();
+    let grants = crate::chat::grants::list(dir);
+    assert!(
+        grants.iter().any(|g| g.tool == "terminal__start"),
+        "{grants:?}"
+    );
+    assert!(grants.iter().all(|g| g.conversation == chat), "{grants:?}");
+    assert!(!crate::chat::grants::allowed(
+        dir,
+        "another-task",
+        "terminal__start"
+    ));
+    // The next start in the same task: no card.
+    host.model(
+        MODEL,
+        MockCompletionModel::from_stream_turns(vec![
+            calls(terminal::START, json!({ "command": "echo two > two.txt" })),
+            says("Done."),
+        ])
+        .erase(),
+    );
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Ask))
+        .await
+        .unwrap();
+    assert_eq!(host.approvals.lock().unwrap().len(), 1, "the grant answers");
+    assert!(appears(&tree.join("two.txt")).await);
+    host.state.part::<terminal::Terminals>().stop_all();
+}
+
+/// The user's choice to run background commands on this computer (advanced) brings the card back
+/// in every mode, as where no sandbox runs.
+#[tokio::test]
+async fn on_this_computer_by_choice_a_task_background_command_asks() {
+    let Some((host, chat, tree, _base)) = task_with("true") else {
+        return;
+    };
+    let dir = host.dir.path();
+    let mut settings = crate::chat::code::load_settings(dir);
+    settings.background = crate::chat::code::TaskBackground::Computer;
+    crate::chat::code::save_settings(dir, settings).unwrap();
+    run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let reasons = host.reasons.lock().unwrap().clone();
+    assert_eq!(reasons.len(), 1);
+    assert!(
+        reasons[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX),
+        "{reasons:?}"
+    );
 }

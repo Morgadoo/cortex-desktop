@@ -1475,3 +1475,84 @@ fn feed_results_lose_smuggled_characters_and_count_as_web_content() {
         .exposure_of(crate::exposure::Scope::Conversation("a"))
         .is_empty());
 }
+
+/// On in a session's own scope only (`sandboxed-background`, D4), as the Shell is in a code task.
+struct OnInOwnScope;
+
+#[async_trait]
+impl Connector for OnInOwnScope {
+    fn id(&self) -> &str {
+        "scoped"
+    }
+    fn descriptor(&self) -> ConnectorDescriptor {
+        ConnectorDescriptor {
+            id: self.id().into(),
+            display_name: self.id().into(),
+            description: None,
+            version: "test".into(),
+            icon: None,
+            auth: crate::credentials::AuthMechanism::None,
+        }
+    }
+    fn tools(&self) -> Vec<ToolDefinition> {
+        vec![ToolDefinition {
+            name: "probe".into(),
+            policy: ToolPolicy::AutoApprove,
+            ..Default::default()
+        }]
+    }
+    fn readiness(&self) -> Readiness {
+        Readiness::Ready
+    }
+    async fn invoke(&self, _: &str, _: Value) -> Result<Value, ToolError> {
+        Ok(json!("ran"))
+    }
+    fn on_in(&self, scope: &SessionScope) -> bool {
+        !scope.global_roots
+    }
+}
+
+/// A connector the user switched off is offered and runs only where it says it is on for the
+/// session; everywhere else it stays off.
+#[test]
+fn a_switched_off_connector_runs_only_where_it_is_on_for_the_session() {
+    let registry = ToolRegistry::new();
+    registry.register(OnInOwnScope);
+    registry.set_connector_enabled("scoped", false);
+    let own = SessionScope {
+        global_roots: false,
+        ..SessionScope::global()
+    };
+    let enabled = |scope: &SessionScope| {
+        registry
+            .all_manifests_in(scope)
+            .into_iter()
+            .find(|m| m.id == "scoped")
+            .unwrap()
+            .enabled
+    };
+    assert!(enabled(&own));
+    assert!(!enabled(&SessionScope::global()));
+    let call = |scope: &SessionScope| {
+        block_on(registry.dispatch_with_transport(
+            "scoped",
+            "probe",
+            Value::Null,
+            true,
+            false,
+            false,
+            CallContext {
+                scope: Some(scope),
+                ..CallContext::default()
+            },
+        ))
+    };
+    assert_eq!(call(&own).unwrap(), json!("ran"));
+    assert!(matches!(
+        call(&SessionScope::global()),
+        Err(ToolError::ConnectorDisabled)
+    ));
+    // Switched on, it is on everywhere, as before.
+    registry.set_connector_enabled("scoped", true);
+    assert!(enabled(&SessionScope::global()));
+}

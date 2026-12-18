@@ -141,6 +141,28 @@ impl Terminals {
         env: &[(String, String)],
         private: bool,
     ) -> Result<String, ChatError> {
+        #[cfg(windows)]
+        let mut child = tokio::process::Command::new("cmd");
+        #[cfg(windows)]
+        child.args(["/C", command.trim()]);
+        #[cfg(not(windows))]
+        let mut child = tokio::process::Command::new("sh");
+        #[cfg(not(windows))]
+        child.args(["-c", command.trim()]);
+        child.current_dir(dir).envs(env.iter().map(|(k, v)| (k, v)));
+        self.start_process(conversation_id, command, child, private)
+    }
+
+    /// Starts `child`, which runs `command` (as the Terminal panel shows it): a shell on this
+    /// computer from [`Terminals::start`], or a code task's sandbox (change
+    /// `sandboxed-background`). Its output is kept, and it stops with its process group.
+    pub(crate) fn start_process(
+        self: &Arc<Self>,
+        conversation_id: &str,
+        command: &str,
+        mut child: tokio::process::Command,
+        private: bool,
+    ) -> Result<String, ChatError> {
         let command = command.trim();
         if command.is_empty() {
             return Err(ChatError::Invalid("Give the command to run.".into()));
@@ -156,17 +178,7 @@ impl Terminals {
                 "{MAX_RUNNING} commands are already running; stop one first."
             )));
         }
-        #[cfg(windows)]
-        let mut child = tokio::process::Command::new("cmd");
-        #[cfg(windows)]
-        child.args(["/C", command]);
-        #[cfg(not(windows))]
-        let mut child = tokio::process::Command::new("sh");
-        #[cfg(not(windows))]
-        child.args(["-c", command]);
         let child = child
-            .current_dir(dir)
-            .envs(env.iter().map(|(k, v)| (k, v)))
             .env("FORCE_COLOR", "0")
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
