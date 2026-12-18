@@ -139,6 +139,12 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
     let conn = Connection::open(&path)
         .map_err(|e| log::warn!("could not open the trace database: {e}"))
         .ok()?;
+    // A newer file is left alone: this session's statistics are kept in memory instead, and the
+    // warning is logged once.
+    let conn = match known_version(&conn) {
+        true => conn,
+        false => Connection::open_in_memory().ok()?,
+    };
     conn.execute_batch(&format!("PRAGMA journal_mode=WAL; {SCHEMA}"))
         .map_err(|e| log::warn!("could not prepare the trace database: {e}"))
         .ok()?;
@@ -148,6 +154,31 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
     let conn: &'static Mutex<Connection> = Box::leak(Box::new(Mutex::new(conn)));
     open.push((path, conn));
     Some(conn)
+}
+
+/// The database's format version, SQLite's `user_version` (`docs/data-formats.md`).
+pub const DB_VERSION: i64 = 1;
+
+/// Marks a new database with [`DB_VERSION`]; false for a newer one, which an older app must not
+/// write to.
+fn known_version(conn: &Connection) -> bool {
+    let found: i64 = match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
+        Ok(v) => v,
+        Err(e) => {
+            log::warn!("could not read the trace database's version: {e}");
+            return false;
+        }
+    };
+    if found > DB_VERSION {
+        log::warn!("the trace database is at version {found}, newer than {DB_VERSION}; not used");
+        return false;
+    }
+    // Version 0 is every database from before v1 and a new one: the tables are the same.
+    found == DB_VERSION
+        || conn
+            .execute_batch(&format!("PRAGMA user_version = {DB_VERSION}"))
+            .map_err(|e| log::warn!("could not mark the trace database's version: {e}"))
+            .is_ok()
 }
 
 /// Runs `f` on the database; failures are logged and swallowed, since statistics must never stop
@@ -178,6 +209,39 @@ pub use stats::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_database_carries_its_version_and_a_newer_one_is_not_used() {
+        let dir = tempfile::tempdir().unwrap();
+        start_run(dir.path(), "r1", "chat-1", None, "mock/m");
+        let path = chat_dir(dir.path()).join("traces.db");
+        let version = |p: &Path| -> i64 {
+            Connection::open(p)
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(version(&path), DB_VERSION);
+
+        let newer = tempfile::tempdir().unwrap();
+        let newer_path = chat_dir(newer.path()).join("traces.db");
+        std::fs::create_dir_all(newer_path.parent().unwrap()).unwrap();
+        Connection::open(&newer_path)
+            .unwrap()
+            .execute_batch("PRAGMA user_version = 99; CREATE TABLE future (x);")
+            .unwrap();
+        start_run(newer.path(), "r1", "chat-1", None, "mock/m");
+        let c = Connection::open(&newer_path).unwrap();
+        let runs: i64 = c
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'runs'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(runs, 0, "nothing written to a newer database");
+        assert_eq!(version(&newer_path), 99);
+    }
 
     #[test]
     fn a_run_is_traced_and_summed_without_its_content() {

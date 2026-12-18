@@ -9,6 +9,7 @@
 pub mod artifacts;
 pub mod at_rest;
 pub mod backup;
+pub mod data_folder;
 pub mod error;
 pub mod file_cache;
 pub mod file_lock;
