@@ -13,7 +13,8 @@ test('an agent with scheduled tasks is scheduled, with its next run, never "Idle
   const later = new Date('2026-12-19T09:00:00').toISOString();
   const state = agentState(agent, false, [task({ id: 'a', nextRun: later }), task({ id: 'b', nextRun: tomorrow })], NOW);
   assert.equal(state.kind, 'scheduled');
-  assert.equal(state.next, 'Tomorrow at 09:00');
+  // The time follows the system's locale: 09:00, or 09:00 AM on a 12-hour one (CI).
+  assert.match(state.next ?? '', /^Tomorrow at 0?9:00/);
   // A feed or folder trigger has no time: still scheduled.
   assert.deepEqual(agentState(agent, false, [task({})], NOW), { kind: 'scheduled', next: null });
   // Paused tasks and other agents' do not count; working wins.
