@@ -15,6 +15,7 @@ import { choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profile
 import { switchInput } from '../../ui/ui';
 import { offerLabel, privateOffers } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
+import { PRIVATE_CHANGED } from './private-badge';
 
 /** Automático's model reference (`router.rs`). */
 const AUTO = 'auto/router';
@@ -119,6 +120,7 @@ export async function openModelPicker(anchor: HTMLElement, onPick: () => void) {
         // (R5.3), so Settings → Model can say what this computer runs. Never at app start.
         if (on) void invoke('chat_device_test', { onlyIfNeverRun: true }).catch(() => undefined);
         void reported(api.setModelProfiles({ ...view.settings, private: on }))
+          .then(() => window.dispatchEvent(new Event(PRIVATE_CHANGED)))
           .then(() => api.modelProfiles())
           .then((fresh) => {
             view = fresh;

@@ -5,7 +5,7 @@
  * have answered, which teaches the Decisor (`chat_correct_route`). No window code here, so it is
  * unit-tested; `route-pill.ts` draws it.
  */
-import type { Profile, RouteNote, RouteReason } from '../core/generated/ipc';
+import type { HereModel, Profile, RouteNote, RouteReason } from '../core/generated/ipc';
 import { PROFILE_LABEL, PROFILES } from '../core/profiles';
 
 /** The short reason after the profile's name; the backend's `RouteReason`. */
@@ -45,6 +45,44 @@ export const PRIVATE_CHAT = 'Not sent: Private is on and this model is not on th
 
 /** The card's text under its "Not sent" title: the same sentence without repeating the title. */
 export const PRIVATE_CHAT_BODY = 'Private is on and this model is not on this computer. Use the local model, or turn off Private.';
+
+/**
+ * What the backend says when no model can answer (`profiles::NO_LOCAL`, `profiles::NO_CLOUD`,
+ * `local_models::NOT_HERE`), on any path: a turn, an errand's toast. Listed so the sentences are
+ * translated (UX audit U1-01); the first two also get the Privado card (`private-card.ts`).
+ */
+export const NO_LOCAL = 'There is no model on this computer for this profile yet. Download the one Settings → Model offers for this computer, or turn off Private.';
+export const NOT_HERE = 'This profile is not available on this computer: it needs more memory. With Private off, it uses the cloud.';
+export const NO_CLOUD = 'Set up a provider under Settings → Providers & models first.';
+
+/** The card's text when Privado is on and nothing here can answer yet. */
+export const NO_LOCAL_BODY = 'Private is on, and there is no model on this computer yet. Download one to keep this chat here, or turn off Private.';
+
+/** Whether `error` is Privado refusing a turn: a cloud model picked by name, or no model here. */
+export function isPrivateRefusal(error: string): boolean {
+  return error === PRIVATE_CHAT || error === NO_LOCAL || error === NOT_HERE;
+}
+
+/**
+ * The model the card offers to download: Equilibrado's, the profile the app recommends, when it
+ * fits this computer; else the smallest one that fits. Null when none fits.
+ */
+export function recommendedOffer(here: readonly HereModel[]): HereModel | null {
+  const fits = here.filter((m) => m.id && !m.installed && m.fits);
+  return fits.find((m) => m.profile === 'balanced') ?? [...fits].sort((a, b) => a.sizeMb - b.sizeMb)[0] ?? null;
+}
+
+/** The Privado card's buttons, in order. */
+export type PrivateAction = 'useLocal' | 'download' | 'turnOff';
+
+/**
+ * What the card offers: "Use the local model" only when there is one here (it led nowhere
+ * without, UX audit U1-01); else the download of `offer`; and always "Turn off Private".
+ */
+export function privateActions(hasLocal: boolean, offer: HereModel | null): PrivateAction[] {
+  if (hasLocal) return ['useLocal', 'turnOff'];
+  return offer ? ['download', 'turnOff'] : ['turnOff'];
+}
 
 /**
  * What the backend says when an image read outside a turn (a library's OCR, a recording turned

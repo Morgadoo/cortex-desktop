@@ -15,6 +15,8 @@ import { sharedLinksCard } from '../canvas/share';
 import type { Cards } from './card';
 import { codeLinkCard } from './code-link';
 import { plural } from '../core/plural';
+import { dateLabel } from '../core/clock';
+import { interfaceLanguage } from '../core/i18n';
 import { openActivityLog } from './activity-log';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
@@ -28,7 +30,11 @@ export function encryptionCard(): HTMLElement {
       clear(busy, h('span', { class: 'dots' }), v ? ' Encrypting…' : ' Decrypting…');
       try {
         const n = await call<number>('chat_set_encryption', { on: v });
-        toast(v ? `Encrypted ${n} files. New ones are encrypted as they are saved.` : `Decrypted ${n} files.`);
+        toast(
+          v
+            ? plural(n, { one: 'Encrypted {0} file. New ones are encrypted as they are saved.', other: 'Encrypted {0} files. New ones are encrypted as they are saved.' })
+            : plural(n, { one: 'Decrypted {0} file.', other: 'Decrypted {0} files.' })
+        );
       } catch {
         // Already shown.
       }
@@ -44,7 +50,13 @@ export function encryptionCard(): HTMLElement {
       ),
       row(
         'Encrypt data',
-        s?.locked ? 'On, but the key could not be read from the keychain: unlock it and restart Cortex.' : s?.enabled ? `${s.sealed} files encrypted${s.plain ? `, ${s.plain} not yet` : ''}.` : 'Off: files are plain JSON on this computer.',
+        s?.locked
+          ? 'On, but the key could not be read from the keychain: unlock it and restart Cortex.'
+          : s?.enabled
+            ? s.plain
+              ? plural(s.sealed, { one: '{0} file encrypted, {1} not yet.', other: '{0} files encrypted, {1} not yet.' }, s.plain)
+              : plural(s.sealed, { one: '{0} file encrypted.', other: '{0} files encrypted.' })
+            : 'Off: files are plain JSON on this computer.',
         sw
       ),
       busy
@@ -108,7 +120,11 @@ export function importCodingSessions() {
                     { class: 'grow share-row' },
                     h('div', {}, h('strong', { class: 'no-translate' }, s.title || 'Untitled')),
                     h('div', { class: 'muted small mono no-translate share-url' }, s.folder || '(no folder)'),
-                    h('div', { class: 'muted small' }, [s.source === 'codex' ? 'Codex' : 'Claude Code', `${s.messages} messages`, when, s.imported ? 'imported before: updates it' : ''].filter(Boolean).join(' · '))
+                    h(
+                      'div',
+                      { class: 'muted small' },
+                      [s.source === 'codex' ? 'Codex' : 'Claude Code', plural(s.messages, { one: '{0} message', other: '{0} messages' }), when, s.imported ? 'imported before: updates it' : ''].filter(Boolean).join(' · ')
+                    )
                   )
                 );
               })
@@ -127,11 +143,11 @@ export function importCodingSessions() {
   });
 }
 
-/** Storage, backups, anything damaged, and the conversations deleted in the last 30 days. */
+/** Storage, backups and anything damaged (advanced); the bin is its own card, `recentlyDeletedCard`. */
 function storageCard(): HTMLElement {
   const dataCard = card();
   const renderData = async () => {
-    const [health, trash] = await Promise.all([api.storageHealth(), api.trash()]);
+    const health = await api.storageHealth();
     const size = fileSize(Math.max(1000, health.bytes));
     const refresh = () => {
       window.dispatchEvent(new Event('chat:conversations-changed'));
@@ -143,7 +159,8 @@ function storageCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        `${health.conversations.toLocaleString()} conversations, ${size} on this device. `,
+        plural(health.conversations, { one: '{0} conversation, {1} on this device.', other: '{0} conversations, {1} on this device.' }, size),
+        ' ',
         health.newestBackup
           ? plural(
               health.backupDays,
@@ -152,7 +169,7 @@ function storageCard(): HTMLElement {
                 other: 'A copy of each conversation is kept before its first change of the day, for {1} days ({0} days so far, newest {2}).',
               },
               health.keepDays,
-              health.newestBackup ?? ''
+              health.newestBackup ? dateLabel(health.newestBackup, interfaceLanguage()) : ''
             )
           : `A copy of each conversation is kept before its first change of the day, for ${health.keepDays} days.`
       ),
@@ -170,7 +187,7 @@ function storageCard(): HTMLElement {
                   ? button({
                       variant: 'secondary',
                       size: 'sm',
-                      label: `Restore the ${d.backup} backup`,
+                      label: `Restore the ${dateLabel(d.backup, interfaceLanguage())} backup`,
                       onClick: async () => {
                         try {
                           await reported(api.recoverConversation(d.id));
@@ -185,8 +202,24 @@ function storageCard(): HTMLElement {
               )
             )
           )
-        : null,
-      h('h4', {}, 'Recently deleted'),
+        : null
+    );
+  };
+  void renderData();
+  return dataCard;
+}
+
+/**
+ * Recently deleted (basic, UX audit U1-05): the delete dialog sends people here, so it shows in
+ * simple mode. Restore, delete one for good, or empty the bin after asking.
+ */
+function recentlyDeletedCard(): HTMLElement {
+  const box = card();
+  const render = async () => {
+    const [health, trash] = await Promise.all([api.storageHealth(), api.trash()]);
+    clear(
+      box,
+      h('h3', {}, 'Recently deleted'),
       trash.length
         ? h(
             'div',
@@ -195,7 +228,7 @@ function storageCard(): HTMLElement {
               h(
                 'div',
                 { class: 'data-row' },
-                h('span', { class: 'grow' }, t.title),
+                h('span', { class: 'grow no-translate', dir: 'auto' }, t.title),
                 h('span', { class: 'muted' }, plural(t.daysLeft, { one: '{0} day left', other: '{0} days left' })),
                 button({
                   variant: 'secondary',
@@ -205,7 +238,8 @@ function storageCard(): HTMLElement {
                     try {
                       await reported(api.restoreConversation(t.id));
                       toast('Conversation restored.');
-                      refresh();
+                      window.dispatchEvent(new Event('chat:conversations-changed'));
+                      void render();
                     } catch {
                       // Already shown.
                     }
@@ -217,7 +251,7 @@ function storageCard(): HTMLElement {
                   label: 'Delete now',
                   onClick: async () => {
                     await api.deleteForever(t.id);
-                    void renderData();
+                    void render();
                   },
                 })
               )
@@ -228,10 +262,11 @@ function storageCard(): HTMLElement {
               button({
                 variant: 'danger',
                 size: 'sm',
-                label: 'Empty',
+                label: 'Empty the bin',
                 onClick: async () => {
+                  if (!(await confirmDialog('Empty the bin?', 'The conversations here are deleted for good.', 'Empty the bin'))) return;
                   await api.deleteForever(null);
-                  void renderData();
+                  void render();
                 },
               })
             )
@@ -239,8 +274,8 @@ function storageCard(): HTMLElement {
         : h('p', { class: 'muted' }, `Nothing. Deleted conversations wait here for ${health.keepDays} days.`)
     );
   };
-  void renderData();
-  return dataCard;
+  void render();
+  return box;
 }
 
 function yourProfileCard(): HTMLElement {
@@ -318,6 +353,7 @@ export const profileCards = {
   'your-profile': yourProfileCard,
   'your-data': yourDataCard,
   'uploaded-files': uploadsCard,
+  'recently-deleted': recentlyDeletedCard,
   'storage-and-backups': storageCard,
   'encrypt-data': encryptionCard,
   'sync-between-devices': syncCard,

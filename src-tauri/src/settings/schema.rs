@@ -394,11 +394,19 @@ const SETTINGS: &[SettingDef] = &[
         Switch { default: false },
     ),
     setting(
+        "recently-deleted",
+        Some(Privacy),
+        Basic,
+        "Recently deleted",
+        "trash bin restore undo deleted chats conversations",
+        Group,
+    ),
+    setting(
         "storage-and-backups",
         Some(Privacy),
         Advanced,
         "Storage and backups",
-        "backup restore damaged files recently deleted trash",
+        "backup restore damaged files",
         Group,
     ),
     setting(
@@ -895,9 +903,10 @@ mod tests {
         }
     }
 
-    /// Report 04 §3.5: Básico holds about fifteen settings. A change to the split is deliberate.
+    /// Report 04 §3.5: Básico holds about fifteen settings. A change to the split is deliberate:
+    /// "recently-deleted" joined it, as the delete dialog sends people there (UX audit U1-05).
     #[test]
-    fn the_basic_level_holds_fifteen_settings() {
+    fn the_basic_level_holds_about_fifteen_settings() {
         let basic: Vec<_> = SCHEMA
             .settings
             .iter()
@@ -921,6 +930,7 @@ mod tests {
                 "files",
                 "privacy-filter",
                 "your-data",
+                "recently-deleted",
                 "show-advanced-options",
             ]
         );

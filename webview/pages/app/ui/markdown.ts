@@ -108,6 +108,9 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
   const template = document.createElement('template');
   template.innerHTML = clean;
   renderMath(template.content, math.formulas);
+  // Each block takes its direction from its own text (UX audit U3-17): a Portuguese reply in the
+  // Arabic interface keeps its full stop on the right, and an Arabic line in an English one too.
+  for (const block of template.content.querySelectorAll('p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, dd, dt')) block.setAttribute('dir', 'auto');
   // Library citations arrive as [document.ext]; show them as pills like web citations. Project
   // chats arrive as [chat:<id>#<message>] (search_project); the transcript makes them open the
   // message (chat/chat-citations.ts). Decisions arrive as [decision: <id>] (R4.4); the transcript

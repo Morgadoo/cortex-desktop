@@ -3,7 +3,9 @@ import { api } from '../core/api';
 import { refreshConversations } from '../chat/send';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { popover, promptText, confirmDialog } from '../ui/overlay';
+import { popover, promptText, confirmDialog, undoToast } from '../ui/overlay';
+import { reported, shown as alreadyShown } from '../core/call';
+import { afterUndoWindow, UNDO_MS } from '../core/undo';
 import { changed, navigate, state } from '../core/state';
 import { isProjectShown, openProject } from '../core/project-page';
 import { conversationLink, sectionHeading } from './nav';
@@ -86,10 +88,28 @@ function projectMenu(anchor: HTMLElement, id: string) {
               close();
               if (await confirmDialog('Delete project?', `Its conversations stay, outside any project.`)) {
                 const shown = isProjectShown(state.view, id);
-                state.projects = await api.deleteProject(id);
-                await refreshConversations();
+                // A project has no bin: it leaves the list now and is deleted once the Undo toast
+                // is over (UX audit U1-05), so Undo has nothing to put back.
+                state.projects = state.projects.filter((p) => p.id !== id);
+                changed();
                 // Its page (or a new chat in it) has nothing left to show: back to the list.
                 if (shown) navigate({ kind: 'page', page: 'projects' });
+                const pending = afterUndoWindow(async () => {
+                  state.projects = await reported(api.deleteProject(id)).catch(() => api.projects().catch(() => state.projects));
+                  await refreshConversations();
+                  changed();
+                });
+                undoToast(
+                  'Project deleted.',
+                  () => {
+                    if (!pending.undo()) return;
+                    void reported(api.projects()).then((all) => {
+                      state.projects = all;
+                      changed();
+                    }, alreadyShown);
+                  },
+                  UNDO_MS
+                );
               }
             },
           },

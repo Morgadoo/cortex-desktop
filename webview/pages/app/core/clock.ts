@@ -79,3 +79,18 @@ export function nextRunLabel(at: string | number | Date, now: Date = new Date())
   if (days < 7) return WEEKDAY_AT[when.getDay()]!(time);
   return `On ${when.toLocaleDateString([], { day: 'numeric', month: 'numeric' })} at ${time}`;
 }
+
+/**
+ * A calendar day as the interface language writes it (UX audit U1-14): "17/12/2026" in
+ * Portuguese, "17.12.2026" in German, "12/17/2026" in English. A day written as ISO
+ * ("2026-12-17", or the start of a timestamp) is that day where the person is, not UTC midnight;
+ * anything else is returned as it came.
+ */
+export function dateLabel(day: string, language = 'en'): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+  if (!m) return day;
+  const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // The interface's Portuguese is European (`core/plural.ts` does the same for its plurals).
+  const locale = language === 'pt' ? 'pt-PT' : language || 'en';
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'numeric', year: 'numeric' }).format(date);
+}

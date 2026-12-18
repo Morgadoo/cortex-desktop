@@ -16,6 +16,7 @@ import { cardContext, drawCard, drawSettings } from './cards';
 import { hasAdvanced, searchSettings, sectionDef, sectionSettings, settingDef, visibleSections, type SettingId } from './schema';
 import type { SettingsSection } from '../core/generated/ipc';
 import { CONNECTION_GROUPS, connectionGroupFor, openConnections } from '../core/connections';
+import { userAvatar } from '../ui/user-avatar';
 
 /** A section of the dialog; the schema (`./schema`) lists them, with their labels, icons and levels. */
 export type Section = SettingsSection;
@@ -55,7 +56,7 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
     // sits at the foot, out of the list, as wireframe 04 draws it.
     const list = h('div', { class: 'settings-nav-list' });
     const foot = h('div', { class: 'settings-nav-foot' });
-    nav.append(h('div', { class: 'settings-user' }, h('span', { class: 'avatar' }, initials(name)), h('div', {}, h('strong', {}, name), h('small', { class: 'muted' }, 'Local profile'))), search, list, foot);
+    nav.append(h('div', { class: 'settings-user' }, userAvatar(state.instructions.name), h('div', {}, h('strong', {}, name), h('small', { class: 'muted' }, 'Local profile'))), search, list, foot);
 
     /** The switch changed (here or from a section's "Always show"): everything is drawn again. */
     const levelChanged = () => {
@@ -227,15 +228,4 @@ function ids(settings: readonly { id: SettingId }[]): SettingId[] {
 function flash(el: HTMLElement) {
   el.classList.add('flash');
   setTimeout(() => el.classList.remove('flash'), 1600);
-}
-
-function initials(name: string): string {
-  return (
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]!.toUpperCase())
-      .join('') || 'U'
-  );
 }

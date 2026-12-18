@@ -6,7 +6,7 @@ import { moveToProject } from './composer/pickers';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { confirmDialog, popover, promptText, toast } from '../ui/overlay';
+import { confirmDialog, popover, promptText, toast, undoToast } from '../ui/overlay';
 import { switchInput } from '../ui/ui';
 import { navigate, state } from '../core/state';
 import { call, reported, shown } from '../core/call';
@@ -17,6 +17,7 @@ import { showAdvanced } from '../core/prefs';
 import { type EntryId, visible } from './simple-mode';
 import { plural } from '../core/plural';
 import { avatarText } from '../ui/avatar-text';
+import { UNDO_MS } from '../core/undo';
 
 /**
  * A conversation's ⋯ menu, from its title in the chat or its row in the sidebar. Simple mode
@@ -190,6 +191,7 @@ export function conversationMenu(anchor: HTMLElement, id: string, title: string,
             await api.deleteConversation(id);
             if (state.view.kind === 'chat' && state.view.id === id) navigate({ kind: 'home' });
             await refreshConversations();
+            undoToast('Conversation deleted.', () => void reported(api.restoreConversation(id)).then(refreshConversations, shown), UNDO_MS);
           }
         },
         true

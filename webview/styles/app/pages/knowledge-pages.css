@@ -57,7 +57,10 @@
 .library-card-head:disabled { cursor: default; }
 .library-card-head:disabled:hover strong { text-decoration: none; }
 .library-card-icon { display: inline-flex; padding: 6px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--text); }
-.library-card.reserved { opacity: 0.7; }
+/* Not dimmed: its text must stay at >= 4.5:1 (UX audit U3-18); the dashed edge says "not yet". */
+.library-card.reserved { border-style: dashed; }
+.library-card.reserved .library-card-head { color: var(--text-secondary); }
+.library-card.reserved .library-card-icon { opacity: 0.7; }
 .library-card-empty { font-size: var(--fs-sm); color: var(--text-secondary); }
 .library-card .btn { margin-top: 4px; }
 

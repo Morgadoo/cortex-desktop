@@ -18,6 +18,7 @@ import { decisorModelCard, localDeviceCard, localModelChoiceCard, thisComputerCa
 import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
+import { plural } from '../core/plural';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -212,7 +213,7 @@ export function providerCard(provider: Provider): HTMLElement {
       status.textContent = saved.ready ? 'Active' : saved.settings.hasKey ? 'Disabled' : 'Not set up';
       status.classList.toggle('ok', saved.ready);
       await reloadModels();
-      result.textContent = saved.ready ? `Saved. ${state.models.filter((m) => m.vendor === provider.vendor).length} models available.` : 'Saved.';
+      result.textContent = saved.ready ? plural(state.models.filter((m) => m.vendor === provider.vendor).length, { one: 'Saved. {0} model available.', other: 'Saved. {0} models available.' }) : 'Saved.';
     } catch (e) {
       result.textContent = String(e);
       result.classList.add('error-text');

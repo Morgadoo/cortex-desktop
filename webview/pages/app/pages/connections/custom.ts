@@ -6,6 +6,7 @@ import { clear, h } from '../../ui/h';
 import { toast } from '../../ui/overlay';
 import { card, switchInput } from '../../ui/ui';
 import { call, invoke, shown } from '../../core/call';
+import { plural } from '../../core/plural';
 
 interface OpenApiServer {
   id: string;
@@ -28,7 +29,7 @@ export async function openApiCard(): Promise<HTMLElement> {
             h(
               'div',
               { class: 'setting-row' },
-              h('div', {}, h('strong', {}, s.name), h('small', { class: 'muted' }, `${s.operations} tools · ${s.baseUrl}${s.hasKey ? ' · key saved' : ''}`)),
+              h('div', {}, h('strong', {}, s.name), h('small', { class: 'muted' }, `${plural(s.operations, { one: '{0} tool', other: '{0} tools' })} · ${s.baseUrl}${s.hasKey ? ' · key saved' : ''}`)),
               h(
                 'div',
                 { class: 'row-actions' },

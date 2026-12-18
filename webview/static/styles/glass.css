@@ -46,3 +46,24 @@ html[data-material="glass"] :is(.btn-primary, .send-btn:not(:disabled)):focus-vi
 @media (prefers-reduced-transparency: reduce) {
   html[data-material="glass"] :is(.menu, .flyout, .modal, .composer-box, .sticky-prompt) { background: var(--bg-elevated) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* A dialog cannot blur again inside its blurred backdrop (above), so under glass the backdrop
+   itself blurs enough that nothing behind the dialog's tint can be read. */
+html[data-material="glass"] .modal-backdrop {
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* No blur drawn (html[data-blur="off"], appearance.ts): every floating surface is opaque, in
+   either material, so nothing behind a menu, dialog, popover, the palette or the chat header is
+   ever read through it (UX audit U3-01). */
+html[data-blur="off"] :is(.menu, .flyout, .popover, .modal, .modal-backdrop, .sticky-prompt, .composer-box, .question-card, .approval-card, .toast, .chat > .chat-header) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-blur="off"] :is(.menu, .flyout, .modal, .sticky-prompt) {
+  background: var(--bg-elevated) !important;
+}
+html[data-blur="off"] .chat > .chat-header {
+  background: var(--bg) !important;
+}

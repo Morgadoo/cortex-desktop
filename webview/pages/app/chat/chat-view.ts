@@ -42,6 +42,7 @@ import { showContext } from './chat-settings';
 import { showAdvanced } from '../core/prefs';
 import { visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
+import { columnWidthButton } from './column-width';
 
 /**
  * "Ask about this": the selection as a quote, unless it comes from a confidential or restricted
@@ -279,7 +280,7 @@ export class ChatView {
           )
         );
       });
-      const close = popover(anchor, h('div', { class: 'menu outline-menu' }, h('div', { class: 'menu-heading' }, `${prompts.length} messages`), items));
+      const close = popover(anchor, h('div', { class: 'menu outline-menu' }, h('div', { class: 'menu-heading' }, plural(prompts.length, { one: '{0} message', other: '{0} messages' })), items));
     };
     const outlineBtn = prompts.length > 2 ? h('button', { class: 'icon-btn', title: 'Outline of this chat' }, icon('list', 18)) : null;
     outlineBtn?.addEventListener('click', () => showOutline(outlineBtn));
@@ -376,6 +377,7 @@ export class ChatView {
         { class: 'header-actions' },
         // What the chat uses from its project, in both modes (R4's "O topo do chat diz o que está a usar").
         project ? this.usingButton(project, `${summary?.updatedAt ?? ''}:${c?.turns.length ?? 0}`) : null,
+        columnWidthButton(), // Normal or full width, in both modes.
         // Simple mode keeps the title and Share (`simple-mode.ts`); a Code chat's header is `renderCodeHeader`.
         visible('header', showAdvanced.get()).flatMap((id) => {
           switch (id) {
@@ -688,7 +690,7 @@ export class ChatView {
     const body = document.createElement('div');
     for (const turn of c.turns) {
       if (turn.role === 'user') {
-        body.append(h('section', { class: 'you' }, h('div', { class: 'who' }, 'You'), h('div', { class: 'bubble' }, textOf(turn.parts))));
+        body.append(h('section', { class: 'you' }, h('div', { class: 'who' }, 'You'), h('div', { class: 'bubble', dir: 'auto' }, textOf(turn.parts))));
         continue;
       }
       const answer = h('div', { class: 'markdown' });

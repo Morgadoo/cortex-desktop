@@ -4,7 +4,7 @@ import { DEFAULT_POLICY, runOptions } from './task-run-options';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { nextRunLabel, timeLabel, weeklyLabel } from '../core/clock';
+import { dateLabel, nextRunLabel, timeLabel, weeklyLabel } from '../core/clock';
 import { interfaceLanguage, translate } from '../core/i18n';
 import { navigate, state } from '../core/state';
 import { button, modalHeader } from '../ui/ui';
@@ -546,7 +546,7 @@ function shortDay(name: string): string {
 function describe(f: Frequency): string {
   switch (f.kind) {
     case 'once':
-      return `Once on ${f.date} at ${f.time}`;
+      return `Once on ${dateLabel(f.date, interfaceLanguage())} at ${f.time}`;
     case 'daily':
       return `Every day at ${f.time}`;
     case 'hourly':

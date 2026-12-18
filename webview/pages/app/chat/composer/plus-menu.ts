@@ -20,6 +20,7 @@ import { Composer } from './composer';
 import { call, invoke } from '../../core/call';
 import { showAdvanced } from '../../core/prefs';
 import { type EntryId, moreOf, visible } from '../simple-mode';
+import { plural } from '../../core/plural';
 
 const methods = {
   /** Vibe's + menu: upload, then a flyout for each kind of context. */
@@ -146,7 +147,7 @@ const methods = {
       toggle.addEventListener('change', () => void api.setMemoryEnabled(toggle.checked).then(() => toast(toggle.checked ? 'Knowledge is on.' : 'Knowledge is off for every chat.')));
       return [
         h('label', { class: 'menu-item static' }, icon('book', 16), h('span', { class: 'grow' }, 'Use knowledge'), toggle),
-        h('div', { class: 'muted small flyout-note' }, `${memories.items.length} things remembered`),
+        h('div', { class: 'muted small flyout-note' }, plural(memories.items.length, { one: '{0} thing remembered', other: '{0} things remembered' })),
         sep(),
         entry('settings', 'Open Knowledge', null, () => openLibrary('memories')),
       ];
@@ -195,7 +196,7 @@ const methods = {
               entry(
                 'library',
                 l.name,
-                `${l.documents.length} docs`,
+                plural(l.documents.length, { one: '{0} doc', other: '{0} docs' }),
                 () => {
                   this.library = l.name;
                   this.renderChips();

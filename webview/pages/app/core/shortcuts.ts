@@ -17,6 +17,7 @@ export type ShortcutAction =
   | 'promptHistory'
   | 'toggleSteps'
   | 'cycleMode'
+  | 'columnWidth'
   | 'chat1'
   | 'chat2'
   | 'chat3'
@@ -42,6 +43,7 @@ export const SHORTCUTS: { action: ShortcutAction; label: string; fallback: strin
   { action: 'promptHistory', label: 'Search earlier prompts (in the message box)', fallback: 'Mod+R' },
   { action: 'toggleSteps', label: 'Fold or unfold every activity group', fallback: 'Mod+O' },
   { action: 'cycleMode', label: 'Next approval mode (in the message box)', fallback: 'Shift+Tab' },
+  { action: 'columnWidth', label: 'Chat at full width, or back to the normal column', fallback: 'Mod+Shift+E' },
   ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => ({ action: `chat${n}` as ShortcutAction, label: `Open chat ${n} in the sidebar`, fallback: `Mod+${n}` })),
 ];
 

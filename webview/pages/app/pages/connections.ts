@@ -24,6 +24,7 @@ import { discordCard, slackCard, telegramCard } from './connections/messengers';
 import { mcpCard, openApiCard } from './connections/custom';
 import { openCatalogSetup } from './connections/catalog-setup';
 import { serverFor } from './connections/catalog-servers';
+import { plural } from '../core/plural';
 
 // ---------------------------------------------------------------------------------------------
 
@@ -137,7 +138,9 @@ export class ConnectionsPage {
               },
             },
           },
-          t === 'all' ? `Yours ${this.connectors.length}` : t === 'enabled' ? `Enabled ${this.connectors.filter((c) => c.enabled).length}` : `Catalog ${FEATURED_MCP_SERVERS.length}`
+          // The name and the count apart (UX audit U3-07): "As tuas 4" read as a broken phrase.
+          h('span', {}, t === 'all' ? 'Your apps' : t === 'enabled' ? 'Turned on' : 'Catalog'),
+          h('span', { class: 'tab-count' }, String(t === 'all' ? this.connectors.length : t === 'enabled' ? this.connectors.filter((c) => c.enabled).length : FEATURED_MCP_SERVERS.length))
         )
       )
     );
@@ -255,7 +258,7 @@ export class ConnectionsPage {
         c.icon?.startsWith('data:')
           ? h('img', { class: 'connector-icon', src: c.icon, alt: '' })
           : h('span', { class: 'connector-icon fallback' }, icon(c.id === 'bash' ? 'terminal' : c.id === 'filesystem' ? 'file' : c.id === 'browser' ? 'globe' : 'plug', 18)),
-        h('span', { class: 'connector-text' }, h('strong', {}, c.display_name), h('small', { class: 'muted' }, c.description ?? `${c.tools.length} tools`)),
+        h('span', { class: 'connector-text' }, h('strong', {}, c.display_name), h('small', { class: 'muted' }, c.description ?? plural(c.tools.length, { one: '{0} tool', other: '{0} tools' }))),
         h('span', { class: `status-badge ${ready ? 'ok' : 'warn'}` }, READINESS[c.readiness.state] ?? c.readiness.state),
         c.id === EMAIL_CONNECTOR ? this.emailButton(c, ready) : !ready && c.id.startsWith('mcp-') ? this.connectButton(c) : null,
         toggle

@@ -20,7 +20,9 @@ test('templates keep inserted values and translate inserted interface words', ()
   load(ptText);
   assert.equal(translate('Good morning. Ready when you are'), word('Good morning. Ready when you are'));
   assert.equal(translate('Good morning, Ana. Ready when you are'), word('Good morning, {0}. Ready when you are').replace('{0}', 'Ana'));
-  assert.equal(translate('90 conversations, 6.7 MB on this device.'), word('{0} conversations, {1} on this device.').replace('{0}', '90').replace('{1}', '6.7 MB'));
+  // A plural pair with a second slot: the count picks the form, the size is kept.
+  assert.equal(translate('90 conversations, 6.7 MB on this device.'), '90 conversas, 6.7 MB neste dispositivo.');
+  assert.equal(translate('1 conversation, 6.7 MB on this device.'), '1 conversa, 6.7 MB neste dispositivo.');
 });
 
 test('what users write is not catalog text', () => {

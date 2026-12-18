@@ -11,7 +11,7 @@
 .home-inner .agent-panel{margin:22px auto 0}
 
 /* All chats: status tabs and a card view. */
-.tab-count{margin-left:6px;font-size:var(--fs-2xs);color:var(--text-muted)}
+.tab-count{margin-inline-start:6px;font-size:var(--fs-2xs);color:var(--text-muted)}
 .view-switch{display:flex;gap:2px;margin-left:auto}
 .view-switch .icon-btn.active{background:var(--bg-hover);color:var(--text)}
 .chat-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}

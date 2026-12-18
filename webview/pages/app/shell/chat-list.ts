@@ -3,12 +3,14 @@ import { api } from '../core/api';
 import { refreshConversations } from '../chat/send';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { modal, popover } from '../ui/overlay';
+import { modal, popover, undoToast } from '../ui/overlay';
+import { reported, shown } from '../core/call';
 import { avatar, pinnedAgents } from '../pages/agent-list';
 import { changed, navigate, state } from '../core/state';
 import { button, emptyState, iconButton, modalHeader } from '../ui/ui';
 import { choice, json } from '../core/prefs';
 import { conversationLink, sectionHeading } from './nav';
+import { UNDO_MS } from '../core/undo';
 
 type ChatSort = 'recent' | 'created' | 'title' | 'unread';
 const CHAT_SORTS: Record<ChatSort, string> = { recent: 'Recent activity', created: 'Newest first', title: 'A–Z', unread: 'Unread first' };
@@ -307,6 +309,7 @@ export function openArchived() {
                     await api.deleteConversation(c.id);
                     await refreshConversations();
                     render();
+                    undoToast('Conversation deleted.', () => void reported(api.restoreConversation(c.id)).then(refreshConversations, shown), UNDO_MS);
                   },
                 })
               )

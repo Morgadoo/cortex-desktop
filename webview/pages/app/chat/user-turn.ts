@@ -6,6 +6,7 @@ import { timeLabel } from '../core/clock';
 import { IMAGE_TEMPLATES } from './send';
 import { bookmarkButton, deleteExchangeButton, editButton } from './turn-actions';
 import { textOf } from './transcript';
+import { plural } from '../core/plural';
 
 export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLElement | null = null): HTMLElement {
   const text = textOf(turn.parts);
@@ -76,7 +77,7 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   const files: HTMLElement[] = [];
   rest = rest
     .replace(/\n*<attachment name="([^"]*)">\n?([\s\S]*?)\n?<\/attachment>/g, (_, name: string, body: string) => {
-      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name), h('small', { class: 'muted' }, `${body.split('\n').length} lines`)), h('pre', {}, body)));
+      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name), h('small', { class: 'muted' }, plural(body.split('\n').length, { one: '{0} line', other: '{0} lines' }))), h('pre', {}, body)));
       return '';
     })
     .trim();
@@ -98,7 +99,8 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
       return '';
     })
     .trim();
-  const body = h('div', { class: 'bubble-text' }, rest);
+  // Its direction from its own text, as the reply's blocks (`ui/markdown.ts`).
+  const body = h('div', { class: 'bubble-text', dir: 'auto' }, rest);
   const bubble = h('div', { class: 'bubble' }, gallery, quoteEl, chips, body, files.length ? h('div', { class: 'bubble-files' }, files) : null);
   // Long messages (pasted documents, logs) fold to a few lines, with Show more.
   const long = rest.length > 1200 || rest.split('\n').length > 16;

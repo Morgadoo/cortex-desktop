@@ -53,6 +53,7 @@ import { ActivityPage, watchActivity } from '../pages/activity';
 import { RepoBoardPage } from '../pages/repo-board';
 import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
+import { applyColumnWidth, toggleColumnWidth } from '../chat/column-width';
 
 interface View {
   readonly el: HTMLElement;
@@ -284,6 +285,7 @@ async function start() {
 
   document.body.append(h('div', { class: 'app' }, sidebar, main));
   applyBackdrop();
+  applyColumnWidth();
   subscribe((topics) => {
     const running = runningChats();
     if (topics.all || running !== sidebarRunning) {
@@ -376,6 +378,7 @@ async function start() {
       } else if (action === 'search') openSearch();
       else if (action === 'searchAll') openSearchMode();
       else if (action === 'newChat') newChat();
+      else if (action === 'columnWidth') toggleColumnWidth();
       else if (action === 'sidebar') {
         state.sidebarCollapsed = !state.sidebarCollapsed;
         changed();

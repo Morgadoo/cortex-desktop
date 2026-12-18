@@ -450,7 +450,7 @@ export function reviewRecording(status: { seconds: number; steps: number }) {
       'div',
       { class: 'dialog-small' },
       modalHeader('Turn the recording into a skill', () => void discard(), { flush: true }),
-      h('p', { class: 'muted' }, status.steps ? `${status.steps} steps seen in ${minutes}.` : 'Nothing changed on screen while recording, so there is nothing to learn from. Try again.'),
+      h('p', { class: 'muted' }, status.steps ? plural(status.steps, { one: '{0} step seen in {1}.', other: '{0} steps seen in {1}.' }, minutes) : 'Nothing changed on screen while recording, so there is nothing to learn from. Try again.'),
       h('label', { class: 'field-label' }, 'What was the task? (optional, helps the model)'),
       note,
       error,

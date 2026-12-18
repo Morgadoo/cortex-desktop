@@ -196,7 +196,7 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   const codeBlock = h(
     'details',
     { class: 'run-code', open: running },
-    h('summary', {}, icon('chevron', 13), `${code.split('\n').length} lines of ${name}`, h('span', { class: 'spacer' }), copy),
+    h('summary', {}, icon('chevron', 13), plural(code.split('\n').length, { one: '{0} line of {1}', other: '{0} lines of {1}' }, name), h('span', { class: 'spacer' }), copy),
     h('pre', { class: 'step-pre' }, h('code', {}, code))
   );
 
