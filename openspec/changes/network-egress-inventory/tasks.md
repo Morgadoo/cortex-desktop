@@ -23,5 +23,5 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Run CONTRIBUTING's "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `openspec validate network-egress-inventory --strict`
-- [ ] 4.2 In the app, on a fresh profile and without network: no connection at first start; a mini app draws a chart with the bundled Chart.js
+- [x] 4.1 Run CONTRIBUTING's "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `openspec validate network-egress-inventory --strict`
+- [x] 4.2 In the app, on a fresh profile and without network: no connection at first start; a mini app draws a chart with the bundled Chart.js
