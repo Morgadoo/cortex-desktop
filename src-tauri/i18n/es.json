@@ -4314,14 +4314,13 @@
  "Your price: {0} in, {1} out per million tokens": "Tu precio: {0} de entrada, {1} de salida por millón de tokens",
  "{0} min {1}s": "{0} min {1}s",
  "Copied": "Copiado",
- "Dot grid": "Cuadrícula de puntos",
- "Dot pulse": "Puntos que laten",
- "Halo": "Halo",
- "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity": "indicador carga animación pensando puntos órbita señal halo sigma actividad spinner",
- "Indicator style": "Estilo del indicador",
  "Orbit": "Órbita",
  "Sigma": "Sigma",
- "Signal": "Señal",
  "Starting Cortex…": "Iniciando Cortex…",
- "What shows while Cortex works. Automatic picks one for each kind of wait: thinking, a tool, a task, a machine starting.": "Lo que se muestra mientras Cortex trabaja. Automático elige uno para cada tipo de espera: pensando, una herramienta, una tarea, una máquina que arranca."
+ "Sync": "Sincronía",
+ "Matrix": "Matriz",
+ "Drift": "Deriva",
+ "Loading animation": "Animación de carga",
+ "What moves while Cortex thinks or works, everywhere it waits.": "Lo que se mueve mientras Cortex piensa o trabaja, en cada espera.",
+ "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity": "animación de carga indicador pensando puntos deriva órbita sincronía matriz sigma actividad spinner"
 }

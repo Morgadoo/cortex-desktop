@@ -59,7 +59,7 @@ import { RepoBoardPage } from '../pages/repo-board';
 import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
 import { applyColumnWidth, toggleColumnWidth } from '../chat/column-width';
-import { loader } from '../ui/loader';
+import { activity } from '../ui/activity';
 
 interface View {
   readonly el: HTMLElement;
@@ -302,7 +302,7 @@ declare global {
 async function start() {
   // The novo3d mark while the chats, agents and models load; it fades in only if that takes a
   // moment (the stylesheet), and leaves before the first full draw.
-  const splash = h('div', { class: 'boot-splash', role: 'status', 'aria-label': 'Starting Cortex…' }, loader('sigma', 128));
+  const splash = h('div', { class: 'boot-splash', role: 'status', 'aria-label': 'Starting Cortex…' }, activity('waiting', 128));
   document.body.append(splash);
   const splashAt = performance.now();
   // The interface language first, so the first frame is already translated.

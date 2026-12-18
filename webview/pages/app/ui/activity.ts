@@ -1,11 +1,12 @@
 /**
  * The activity vocabulary (openspec activity-loaders D2): which loader each state of the app
- * shows, in one place, so the same wait looks the same everywhere. The "Indicator style"
- * setting (Appearance, advanced) can put one kind everywhere instead; the page keeps the choice
- * on `:root[data-loader]` (theme/appearance.ts), read here as `ui/motion.ts` reads the motion level.
+ * shows, and at what size, in one place, so the same wait looks the same everywhere. One loading
+ * animation shows for every wait (Deriva by default; Settings → Appearance → Loading animation
+ * picks another), except speech, which keeps its signal bars. The page keeps the choice on
+ * `:root[data-loader]` (theme/appearance.ts), read here as `ui/motion.ts` reads the motion level.
  */
 import { h } from './h';
-import { elapsed, LOADER_KINDS, loader, type LoaderKind } from './loader';
+import { elapsed, LOADER_KINDS, loader, type LoaderKind, type SvgLoaderKind } from './loader';
 
 /** What the app is waiting on. */
 export type ActivityState =
@@ -24,46 +25,38 @@ export type ActivityState =
   /** Speech is heard or transcribed. */
   | 'audio';
 
-/** The Automático mapping: one kind per state, and the size it shows at by default. */
-export const AUTOMATIC: Record<ActivityState, { kind: LoaderKind; size: number }> = {
-  waiting: { kind: 'sigma', size: 32 },
-  thinking: { kind: 'glyph', size: 16 },
-  tool: { kind: 'orbit', size: 16 },
-  task: { kind: 'pulse', size: 14 },
-  loading: { kind: 'pulse', size: 16 },
-  machine: { kind: 'halo', size: 16 },
-  audio: { kind: 'signal', size: 16 },
-};
+/** The size each state's loader shows at: the place's own, whichever animation is chosen. */
+export const SIZE: Record<ActivityState, number> = { waiting: 20, thinking: 16, tool: 16, task: 14, loading: 16, machine: 16, audio: 16 };
 
-/** The setting: Automático, or one kind for every state. */
-export type IndicatorStyle = 'auto' | LoaderKind;
+/** The setting: which loading animation shows. */
+export type IndicatorStyle = SvgLoaderKind;
 
-export const INDICATOR_STYLES: readonly IndicatorStyle[] = ['auto', ...LOADER_KINDS];
+/** The owner's choice (18/12): Deriva, the dots that leave a grid, turn once and settle. */
+export const DEFAULT_STYLE: IndicatorStyle = 'drift';
 
-/** The kind a state shows under `style`. Pure, for the tests. */
+/** The choices, the default first. */
+export const INDICATOR_STYLES: readonly IndicatorStyle[] = LOADER_KINDS;
+
+/** The kind a state shows under `style`. Pure, for the tests. Speech keeps its bars: they mean a voice. */
 export function loaderFor(state: ActivityState, style: IndicatorStyle): LoaderKind {
-  return style === 'auto' ? AUTOMATIC[state].kind : style;
+  return state === 'audio' ? 'signal' : style;
 }
 
-/**
- * The size a state's loader shows at. A single kind chosen for everything keeps the line's own
- * size, so the signature Sigma of "waiting" does not grow a sidebar row, and the reverse.
- */
-export function sizeFor(state: ActivityState, style: IndicatorStyle): number {
-  if (style === 'auto' || state !== 'waiting') return AUTOMATIC[state].size;
-  return style === 'sigma' ? AUTOMATIC.waiting.size : 16;
+/** The size a state's loader shows at. */
+export function sizeFor(state: ActivityState): number {
+  return SIZE[state];
 }
 
-/** The style the page applies; Automático when none is set (the small windows, tests). */
+/** The style the page applies; Deriva when none is set (the small windows, tests). */
 export function indicatorStyle(): IndicatorStyle {
   const value = typeof document === 'undefined' ? undefined : document.documentElement.dataset.loader;
-  return (INDICATOR_STYLES as readonly string[]).includes(value ?? '') ? (value as IndicatorStyle) : 'auto';
+  return (INDICATOR_STYLES as readonly string[]).includes(value ?? '') ? (value as IndicatorStyle) : DEFAULT_STYLE;
 }
 
 /** The loader for `state`, at its size unless `size` is given. */
 export function activity(state: ActivityState, size?: number): HTMLElement {
   const style = indicatorStyle();
-  return loader(loaderFor(state, style), size ?? sizeFor(state, style));
+  return loader(loaderFor(state, style), size ?? sizeFor(state));
 }
 
 /**

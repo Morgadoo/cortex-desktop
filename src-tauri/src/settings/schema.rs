@@ -158,15 +158,15 @@ const SETTINGS: &[SettingDef] = &[
         "animation motion reduce movement transitions fade streaming text accessibility",
         Choice { options: &["auto", "full", "reduced", "off"], default: Some("auto") },
     ),
-    // Which loader shows while the app works (activity-loaders D4): "auto" gives each state its
-    // own; any other value puts that one kind everywhere (ui/activity.ts).
+    // The animation that shows while the app thinks or works (activity-loaders D4), everywhere
+    // it waits (ui/activity.ts). Deriva is the owner's choice; the others are there to pick.
     setting(
-        "indicator-style",
+        "loading-animation",
         Some(Appearance),
-        Advanced,
-        "Indicator style",
-        "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity",
-        Choice { options: &["auto", "glyph", "pulse", "orbit", "signal", "halo", "sigma"], default: Some("auto") },
+        Basic,
+        "Loading animation",
+        "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity",
+        Choice { options: &["drift", "orbit", "sync", "matrix", "sigma"], default: Some("drift") },
     ),
     setting(
         "home-sections",
@@ -1035,7 +1035,8 @@ mod tests {
     }
 
     /// Report 04 §3.5: Básico holds about fifteen settings. A change to the split is deliberate:
-    /// "recently-deleted" joined it, as the delete dialog sends people there (UX audit U1-05).
+    /// "recently-deleted" joined it, as the delete dialog sends people there (UX audit U1-05);
+    /// "loading-animation" too, as the owner wants it in plain sight (activity-loaders D4).
     #[test]
     fn the_basic_level_holds_about_fifteen_settings() {
         let basic: Vec<_> = SCHEMA
@@ -1054,6 +1055,7 @@ mod tests {
                 "theme",
                 "readability",
                 "accent-colour",
+                "loading-animation",
                 "providers-and-api-keys",
                 "built-in-models",
                 "speech-to-text",

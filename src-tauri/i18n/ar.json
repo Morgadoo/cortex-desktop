@@ -4314,14 +4314,13 @@
  "Your price: {0} in, {1} out per million tokens": "سعرك: {0} للإدخال و{1} للإخراج لكل مليون رمز",
  "{0} min {1}s": "{0} د {1}s",
  "Copied": "تم النسخ",
- "Dot grid": "شبكة نقاط",
- "Dot pulse": "نقاط نابضة",
- "Halo": "هالة",
- "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity": "مؤشر تحميل رسوم متحركة تفكير نقاط مدار إشارة هالة سيغما نشاط",
- "Indicator style": "نمط المؤشر",
  "Orbit": "مدار",
  "Sigma": "سيغما",
- "Signal": "إشارة",
  "Starting Cortex…": "جارٍ تشغيل Cortex…",
- "What shows while Cortex works. Automatic picks one for each kind of wait: thinking, a tool, a task, a machine starting.": "ما يظهر أثناء عمل Cortex. يختار «تلقائي» مؤشرًا لكل نوع من الانتظار: التفكير، أداة، مهمة، آلة قيد التشغيل."
+ "Sync": "تزامن",
+ "Matrix": "مصفوفة",
+ "Drift": "انجراف",
+ "Loading animation": "رسوم التحميل المتحركة",
+ "What moves while Cortex thinks or works, everywhere it waits.": "ما يتحرك أثناء تفكير Cortex أو عمله، في كل انتظار.",
+ "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity": "رسوم التحميل المتحركة مؤشر تفكير نقاط انجراف مدار تزامن مصفوفة سيغما نشاط"
 }

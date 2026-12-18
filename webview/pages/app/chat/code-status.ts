@@ -109,7 +109,7 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
 export function taskBadge(task: CodeTask): HTMLElement {
   const b = badge(activityOf(task, state.taskStatus), task);
   // A task at work says so with the same dot pulse as a chat at work in the sidebar.
-  return h('span', { class: `task-badge app-text ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.tone === 'running' ? activity('task', 10) : null, b.label);
+  return h('span', { class: `task-badge app-text ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.tone === 'running' ? activity('task', 12) : null, b.label);
 }
 
 /** Loads the repositories, tasks and statuses into the state; the sidebar redraws. */

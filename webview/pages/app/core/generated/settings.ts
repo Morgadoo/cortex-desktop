@@ -19,7 +19,7 @@ export type SettingId =
   | "background-and-palette"
   | "material"
   | "animations"
-  | "indicator-style"
+  | "loading-animation"
   | "home-sections"
   | "providers-and-api-keys"
   | "built-in-models"
@@ -337,23 +337,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "indicator-style",
+      id: "loading-animation",
       section: "appearance",
-      level: "advanced",
-      label: "Indicator style",
-      keywords: "indicator loader spinner loading animation thinking dots orbit signal halo sigma activity",
+      level: "basic",
+      label: "Loading animation",
+      keywords: "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity",
       value: {
         type: "choice",
         options: [
-          "auto",
-          "glyph",
-          "pulse",
+          "drift",
           "orbit",
-          "signal",
-          "halo",
+          "sync",
+          "matrix",
           "sigma"
         ],
-        default: "auto"
+        default: "drift"
       }
     },
     {

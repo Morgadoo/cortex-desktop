@@ -32,7 +32,7 @@ import {
 import { effectiveLanguage, setStoredLanguage, storedLanguage } from '../core/i18n';
 import { type Theme, setTheme, storedTheme } from '../theme/theme';
 import { row } from './row';
-import { activity, AUTOMATIC, type IndicatorStyle, INDICATOR_STYLES } from '../ui/activity';
+import { activity, type IndicatorStyle, INDICATOR_STYLES } from '../ui/activity';
 import { loader } from '../ui/loader';
 import type { CardContext, Cards } from './card';
 import { plural } from '../core/plural';
@@ -148,23 +148,18 @@ function animationsRow(): HTMLElement {
   return row('Animations', 'Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.', select);
 }
 
-/** How each loader is named in the Indicator style row. */
+/** How each animation is named in the Loading animation row. */
 const INDICATOR_NAMES: Record<IndicatorStyle, string> = {
-  auto: 'Automatic',
-  glyph: 'Dot grid',
-  pulse: 'Dot pulse',
+  drift: 'Drift',
   orbit: 'Orbit',
-  signal: 'Signal',
-  halo: 'Halo',
+  sync: 'Sync',
+  matrix: 'Matrix',
   sigma: 'Sigma',
 };
 
-/**
- * Indicator style (advanced): each choice shows its own loader, moving, so the choice is made by
- * looking. Automático shows the ones it uses for thinking, a tool and a task.
- */
+/** Loading animation: each choice shows its own animation, moving, so the choice is made by looking. */
 function indicatorRow(): HTMLElement {
-  const choices = h('div', { class: 'loader-options', role: 'radiogroup', 'aria-label': 'Indicator style' });
+  const choices = h('div', { class: 'loader-options', role: 'radiogroup', 'aria-label': 'Loading animation' });
   const draw = () => {
     const current = readability().indicator;
     clear(
@@ -183,19 +178,14 @@ function indicatorRow(): HTMLElement {
               },
             },
           },
-          h('span', { class: 'loader-option-preview' }, style === 'auto' ? [AUTOMATIC.thinking.kind, AUTOMATIC.tool.kind, AUTOMATIC.task.kind].map((kind) => loader(kind, 14)) : loader(style, style === 'sigma' ? 28 : 18)),
+          h('span', { class: 'loader-option-preview' }, loader(style, 24)),
           h('span', {}, INDICATOR_NAMES[style])
         )
       )
     );
   };
   draw();
-  return h(
-    'div',
-    { class: 'setting-row setting-row-stacked' },
-    h('div', {}, h('strong', {}, 'Indicator style'), h('small', { class: 'muted' }, 'What shows while Cortex works. Automatic picks one for each kind of wait: thinking, a tool, a task, a machine starting.')),
-    choices
-  );
+  return h('div', { class: 'setting-row setting-row-stacked' }, h('div', {}, h('strong', {}, 'Loading animation'), h('small', { class: 'muted' }, 'What moves while Cortex thinks or works, everywhere it waits.')), choices);
 }
 
 function materialCard(ctx: CardContext): HTMLElement {
@@ -427,5 +417,5 @@ export const appearanceCards = {
   'background-and-palette': (ctx) => [backgroundCard(ctx), backdropCard(ctx)],
   material: materialCard,
   animations: animationsRow,
-  'indicator-style': indicatorRow,
+  'loading-animation': indicatorRow,
 } satisfies Cards;

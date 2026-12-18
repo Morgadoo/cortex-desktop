@@ -8,7 +8,7 @@ import { json, textPref } from '../core/prefs';
 import { callQuiet } from '../core/call';
 import { readableOn } from './contrast';
 import type { Motion } from '../ui/motion';
-import type { IndicatorStyle } from '../ui/activity';
+import { DEFAULT_STYLE, type IndicatorStyle } from '../ui/activity';
 
 export interface AccentPreset {
   id: string;
@@ -232,12 +232,12 @@ export interface Readability {
   zoom: number;
   highContrast: boolean;
   animations: Animations;
-  /** The loaders: one per state (Automático), or one kind everywhere (ui/activity.ts). */
+  /** The loading animation (ui/activity.ts): Deriva unless another is chosen. */
   indicator: IndicatorStyle;
 }
 
 const READABILITY_KEY = 'cortex.readability';
-const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, animations: 'auto', indicator: 'auto' };
+const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, animations: 'auto', indicator: DEFAULT_STYLE };
 
 /** The level the page applies (`:root[data-motion]`, ui/motion.ts): Automático becomes full or reduced. */
 export function resolveMotion(setting: Animations | undefined, systemReduces: boolean): Motion {

@@ -21,18 +21,18 @@ function rules(prefix: string): [string, string][] {
 test('reduced and off stop every loop of every loader', () => {
   const stopped = rules(STILL).find(([, body]) => /animation:\s*none/.test(body));
   assert.ok(stopped, 'one rule stops the loops');
-  for (const part of ['.ld > i', '.sg-dotted', '.sg-dashed', '.sg-heart', '.sg-spin', '.sg-unspin']) assert.ok(stopped[0].includes(part), part);
+  assert.ok(stopped[0].includes('.ld > i'), 'the CSS loaders');
 });
 
-test('each glyph has a still pose that still reads as working', () => {
+test('the CSS bars have a still pose that still reads as working', () => {
   const still = rules(STILL).map(([selector]) => selector);
-  for (const kind of ['glyph', 'pulse', 'signal', 'halo'])
+  for (const kind of ['signal'])
     assert.ok(
       still.some((s) => s.includes(`.ld-${kind}`)),
       kind
     );
-  // The orbit keeps its dot on the ring and the Sigma its logo pose: their resting state is the pose.
-  assert.ok(LOADER_KINDS.includes('orbit') && LOADER_KINDS.includes('sigma'));
+  // The SVG loaders draw a still frame of their own (REST in loader.ts); none has CSS motion.
+  for (const kind of LOADER_KINDS) assert.ok(!CSS.includes(`.ld-${kind}`), kind);
 });
 
 test('reduced keeps only a slow opacity pulse; off keeps nothing moving', () => {
