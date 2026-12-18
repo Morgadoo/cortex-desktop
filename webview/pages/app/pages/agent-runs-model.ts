@@ -46,11 +46,12 @@ export interface RunBar {
 export const MAX_OUTPUTS = 4;
 
 /**
- * What one chat of an agent made for it, newest first, with the report (its newest document, the
- * Activity's rule) moved to the front.
+ * What one chat of an agent made for it: artifacts attributed to that agent, or left without run
+ * attribution, newest first. Artifacts explicitly attributed to another agent stay out. The report
+ * (its newest document, the Activity's rule) is moved to the front.
  */
 export function runOutputs(chatId: string, agentId: string, items: readonly GalleryItem[]): RunOutput[] {
-  const made = items.filter((i) => i.chatId === chatId && i.agentRun?.agentId === agentId).sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
+  const made = items.filter((i) => i.chatId === chatId && (!i.agentRun || i.agentRun.agentId === agentId)).sort((a, b) => (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0));
   const report = made.find((i) => i.artifactType === 'document');
   const ordered = report ? [report, ...made.filter((i) => i !== report)] : made;
   return ordered.map((i) => ({ id: i.id, title: i.title, type: i.artifactType, report: i === report }));

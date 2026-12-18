@@ -36,14 +36,14 @@ test('the effort is the agent’s own: think, or a direct answer', () => {
   assert.equal(agentEffort({ think: false }), 'fast');
 });
 
-test('a run’s outputs are only its chat’s, for that agent, the report first and then the newest', () => {
+test('a run’s outputs include its chat’s artifacts without a run, the report first and then the newest', () => {
   const items = [
     item('old-file', { artifactType: 'sheet', modified: '2026-12-18T09:00:00Z' }),
     item('report', { modified: '2026-12-18T08:00:00Z' }),
     item('new-file', { artifactType: 'image', modified: '2026-12-18T11:00:00Z' }),
     item('other-chat', { chatId: 'c2' }),
     item('other-agent', { agentRun: { agentId: 'a2', agentName: 'Rui', runId: 'r', trigger: 'manual', startedAt: '', endedAt: '' } }),
-    item('by-hand', { agentRun: null }),
+    item('by-hand', { agentRun: null, modified: '2026-12-18T07:00:00Z' }),
   ];
   const outputs = runOutputs('c1', 'a1', items);
   assert.deepEqual(
@@ -52,6 +52,7 @@ test('a run’s outputs are only its chat’s, for that agent, the report first 
       ['report', true],
       ['new-file', false],
       ['old-file', false],
+      ['by-hand', false],
     ]
   );
 });
