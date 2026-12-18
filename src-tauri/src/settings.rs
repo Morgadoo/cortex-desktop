@@ -54,6 +54,9 @@ pub struct AppSettings {
     /// Sending messages and paying ask in every approval mode, scheduled runs included.
     #[serde(default)]
     pub always_ask_to_send: bool,
+    /// Every built-in tool goes out with each request (off: the occasional ones load on demand).
+    #[serde(default)]
+    pub send_all_tools: bool,
 }
 
 /// Global rather than per-account: the shortcut is registered before any account is known, and
@@ -84,6 +87,10 @@ pub struct AccountSettings {
     /// default: a scheduled run the user allowed to make changes may send).
     #[serde(default)]
     pub always_ask_to_send: bool,
+    /// Every built-in tool goes out with each request (audit M4). Off by default: a plain "Olá"
+    /// then sends the core tools only, and the occasional ones load when the model asks.
+    #[serde(default)]
+    pub send_all_tools: bool,
 }
 
 impl Default for DeviceSettings {
@@ -105,6 +112,7 @@ impl AppSettings {
             bash_enabled: account.bash_enabled,
             code_folders: account.code_folders,
             always_ask_to_send: account.always_ask_to_send,
+            send_all_tools: account.send_all_tools,
         }
     }
 
@@ -120,6 +128,7 @@ impl AppSettings {
                 bash_enabled: self.bash_enabled,
                 code_folders: self.code_folders.clone(),
                 always_ask_to_send: self.always_ask_to_send,
+                send_all_tools: self.send_all_tools,
             },
         )
     }
@@ -129,6 +138,17 @@ impl AppSettings {
 /// account. Read from its file under `config_dir`, since a turn (a scheduled run's too) knows its
 /// data folder, not the app. Off when the file is missing or unreadable, as by default.
 pub fn always_ask_to_send(config_dir: &std::path::Path) -> bool {
+    local_account(config_dir).is_some_and(|settings| settings.always_ask_to_send)
+}
+
+/// Whether the user turned on "Send every tool with each request", for the one local account, as
+/// [`always_ask_to_send`] reads its file. Off when the file is missing or unreadable.
+pub fn send_all_tools(config_dir: &std::path::Path) -> bool {
+    local_account(config_dir).is_some_and(|settings| settings.send_all_tools)
+}
+
+/// The local account's settings, read from under `config_dir`.
+fn local_account(config_dir: &std::path::Path) -> Option<AccountSettings> {
     let path = config_dir
         .join("accounts")
         .join(crate::chat::LOCAL_ACCOUNT)
@@ -136,7 +156,6 @@ pub fn always_ask_to_send(config_dir: &std::path::Path) -> bool {
     settings_file::read_json::<AccountSettings>(&path, Storage::Plain)
         .ok()
         .flatten()
-        .is_some_and(|settings| settings.always_ask_to_send)
 }
 
 /// The app's own settings stay plain JSON: they are read before encryption at rest is unlocked.
@@ -293,6 +312,7 @@ mod tests {
                 bash_enabled: true,
                 code_folders: vec!["/tmp/code".to_string()],
                 always_ask_to_send: true,
+                send_all_tools: true,
             },
         );
 
@@ -308,5 +328,6 @@ mod tests {
         assert!(account.bash_enabled);
         assert_eq!(account.code_folders, vec!["/tmp/code".to_string()]);
         assert!(account.always_ask_to_send);
+        assert!(account.send_all_tools);
     }
 }

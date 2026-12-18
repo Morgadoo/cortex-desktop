@@ -1,14 +1,15 @@
 /**
  * The Hoje (Today) start screen's model, without the window: which sections show, in which
  * order, with which items, and what an empty one teaches. It is built only from what the window
- * already holds plus local reads (today's planned runs and calendar events, and the overview of
- * the task lists, R4.9), so it makes no
- * network call and costs nothing to rebuild on every change. "Needs you", "Working" and the
+ * already holds plus local reads (today's and tomorrow's planned runs, today's calendar events,
+ * and the overview of the task lists, R4.9), so it makes no network call and costs nothing to
+ * rebuild on every change. Since audit M1 it shows the work: the open tasks after what is due,
+ * each project's open count beside its next step, and "Tomorrow". "Needs you", "Working" and the
  * recent results are the Activity list's own rows (`activity-model.ts`, R6.18): one rule for
  * what needs the person, in one place. A confidential chat never lends its title (R5.10).
  */
 import type { ConversationSummary, Project, Task, TasksOverview, TodayCalendar } from '../core/generated/ipc';
-import { activeNextSteps, stateOf, todayTasks, type TodayTask } from '../core/tasks';
+import { activeNextSteps, openOf, stateOf, todayTasks, tomorrowTasks, undatedTasks, type TodayTask } from '../core/tasks';
 import { activityList, type ActivityInput, type ActivityRow } from './activity-model';
 import { homeSuggestions, type Place, type Suggestion } from '../core/welcome';
 
@@ -20,10 +21,11 @@ export interface PlannedRun {
 
 /**
  * One line of the "Today" section: a planned run, a calendar event, or a task of the person's
- * that is due (today or before) or reminds today (R4.9); `timed` says whether `at` is a time to show.
+ * that is due (today or before) or reminds today (R4.9), or an open task with no day (`undated`,
+ * audit M1); `timed` says whether `at` is a time to show.
  */
 export type TodayItem =
-  | { kind: 'task'; key: string; at: number; timed: boolean; overdue: boolean; title: string; projectId: string; taskId: string }
+  | { kind: 'task'; key: string; at: number; timed: boolean; overdue: boolean; undated: boolean; title: string; projectId: string; taskId: string }
   | { kind: 'run'; key: string; at: number; taskId: string; title: string; agentId: string | null }
   | { kind: 'event'; key: string; at: number; allDay: boolean; title: string; calendar: string };
 
@@ -37,6 +39,8 @@ export interface ProjectItem {
   at: number;
   /** The next step the person chose for it (R4.9), when there is one. */
   next: string | null;
+  /** How many tasks it has open (audit M1); 0 before the overview is read. */
+  open: number;
 }
 
 /** What an empty "Today" teaches: ask for a first reminder, or nothing is left today. */
@@ -47,6 +51,7 @@ export type Section =
   | { id: 'working'; rows: ActivityRow[]; total: number }
   | { id: 'today'; items: TodayItem[]; more: number; empty: TodayEmpty | null; calendar: { readAt: number | null; unread: number; links: boolean } | null }
   | { id: 'projects'; items: ProjectItem[]; total: number }
+  | { id: 'tomorrow'; items: TodayItem[]; more: number }
   | { id: 'results'; rows: ActivityRow[] }
   | { id: 'start'; suggestions: Suggestion[] };
 
@@ -57,6 +62,8 @@ export interface Shown {
   today: boolean;
   projects: boolean;
   results: boolean;
+  /** "Tomorrow" (audit M1); on when not given. */
+  tomorrow?: boolean;
 }
 
 export interface TodayInput {
@@ -66,6 +73,8 @@ export interface TodayInput {
   planned: readonly PlannedRun[] | null;
   /** Today's calendar events; `null` while they load. */
   calendar: TodayCalendar | null;
+  /** Tomorrow's planned runs; absent or `null` while they load ("Tomorrow" then waits). */
+  tomorrow?: readonly PlannedRun[] | null;
   /** Every task list's overview (R4.9); absent or `null` while it loads: tasks then join when it arrives. */
   tasks?: TasksOverview | null;
   advanced: boolean;
@@ -74,7 +83,7 @@ export interface TodayInput {
 }
 
 /** How many rows each section shows before "See all": few, so the screen stays calm. */
-export const LIMITS = { needsYou: 3, working: 3, today: 6, projects: 3, results: 3 } as const;
+export const LIMITS = { needsYou: 3, working: 3, today: 6, projects: 3, tomorrow: 3, results: 3 } as const;
 
 /** Whether the person has made nothing yet: no chat, project, agent or scheduled task. */
 export function freshStart(input: TodayInput): boolean {
@@ -106,6 +115,7 @@ export function activeProjects(projects: readonly Project[], conversations: read
           confidential: Boolean(chat?.confidential),
           at: chat ? Date.parse(chat.updatedAt) || 0 : 0,
           next: next.get(project.id)?.title ?? null,
+          open: openOf(tasks, project.id),
         },
         order,
       };
@@ -129,16 +139,29 @@ export function todayItems(planned: readonly PlannedRun[], tasks: readonly Task[
   for (const [i, e] of (calendar?.events ?? []).entries()) {
     items.push({ kind: 'event', key: `event:${i}:${e.at}`, at: Date.parse(e.at), allDay: e.allDay, title: e.title, calendar: e.calendar });
   }
-  for (const t of todos) items.push({ kind: 'task', key: t.key, at: t.at ?? 0, timed: t.at !== null, overdue: t.overdue, title: t.task.title, projectId: t.projectId, taskId: t.task.id });
+  for (const t of todos) items.push(taskItem(t, false));
   // 0: a day-long event; 1: a task due with no time; 2: what has a time.
   const rank = (i: TodayItem) => (i.kind === 'event' && i.allDay ? 0 : i.kind === 'task' && !i.timed ? 1 : 2);
   const late = (i: TodayItem) => Number(i.kind === 'task' && i.overdue);
   return items.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? late(b) - late(a) : a.at - b.at));
 }
 
+function taskItem(t: TodayTask, undated: boolean): Extract<TodayItem, { kind: 'task' }> {
+  return { kind: 'task', key: t.key, at: t.at ?? 0, timed: t.at !== null, overdue: t.overdue, undated, title: t.task.title, projectId: t.projectId, taskId: t.task.id };
+}
+
 function todaySection(input: TodayInput, now: number): Section | null {
   if (input.planned === null || input.calendar === null) return null;
-  const all = todayItems(input.planned, input.activity.tasks, input.calendar, todayTasks(input.tasks ?? null, new Date(now)));
+  const tasks = input.tasks ?? null;
+  // What is dated today first; then the rest of the open work, so a list without dates shows.
+  const dated = todayItems(input.planned, input.activity.tasks, input.calendar, todayTasks(tasks, new Date(now)));
+  const seen = new Set(dated.map((i) => i.key));
+  const all = [
+    ...dated,
+    ...undatedTasks(tasks)
+      .filter((t) => !seen.has(t.key))
+      .map((t) => taskItem(t, true)),
+  ];
   const links = input.calendar.linksReadAt !== null || input.calendar.linksUnread > 0;
   const calendar = input.calendar.connected ? { readAt: input.calendar.linksReadAt ? Date.parse(input.calendar.linksReadAt) : null, unread: input.calendar.linksUnread, links } : null;
   // Nothing scheduled and no calendar: teach the first reminder. Something scheduled, just not
@@ -148,8 +171,20 @@ function todaySection(input: TodayInput, now: number): Section | null {
 }
 
 /**
+ * Tomorrow's planned runs and the tasks due or reminding tomorrow: the tasks with no time first,
+ * then by time. `null` while tomorrow's runs load, and when there is nothing: an empty
+ * "Tomorrow" is left out, so the screen stays calm (audit M1).
+ */
+function tomorrowSection(input: TodayInput): Section | null {
+  if (!input.tomorrow) return null;
+  const items = todayItems(input.tomorrow, input.activity.tasks, null, tomorrowTasks(input.tasks ?? null));
+  if (!items.length) return null;
+  return { id: 'tomorrow', items: items.slice(0, LIMITS.tomorrow), more: Math.max(0, items.length - LIMITS.tomorrow) };
+}
+
+/**
  * The sections to draw, in order: what needs the person first (it blocks their agents), then
- * what runs now (advanced only), today, the active projects and the recent results. A fresh
+ * what runs now (advanced only), today, the active projects, tomorrow and the recent results. A fresh
  * profile gets one "Get started" section instead of a column of empty ones. Hidden: an empty
  * "Needs you" and "Working" (quiet until needed), a section the person turned off, recent
  * results when there are agents but nothing finished this week.
@@ -170,6 +205,10 @@ export function todaySections(input: TodayInput, now: number): Section[] {
   if (input.shown.projects) {
     const projects = activeProjects(input.projects, input.activity.conversations, input.tasks ?? null);
     sections.push({ id: 'projects', items: projects.slice(0, LIMITS.projects), total: projects.length });
+  }
+  if (input.shown.tomorrow ?? true) {
+    const tomorrow = tomorrowSection(input);
+    if (tomorrow) sections.push(tomorrow);
   }
   if (input.shown.results) {
     // The results of runs: an agent's or a scheduled task's, newest first (R6.8 reports).
@@ -193,18 +232,19 @@ export type TodayCommand = 'chat_task_calendar' | 'chat_calendar_today';
 export interface TodayReads {
   planned: PlannedRun[];
   calendar: TodayCalendar;
+  /** Tomorrow's planned runs: the same read for the next day. */
+  tomorrow: PlannedRun[];
 }
 
 /**
- * Reads today's planned runs and calendar events through `invoke`, from this computer only. A
- * failed read counts as empty, so the screen still draws.
+ * Reads today's and tomorrow's planned runs and today's calendar events through `invoke`, from
+ * this computer only. A failed read counts as empty, so the screen still draws.
  */
 export async function readToday(invoke: <T>(command: TodayCommand, args: Record<string, unknown>) => Promise<T>, now: Date): Promise<TodayReads> {
   const { from, to, day } = dayWindow(now);
+  const next = dayWindow(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   const none: TodayCalendar = { connected: false, events: [], linksReadAt: null, linksUnread: 0 };
-  const [planned, calendar] = await Promise.all([
-    invoke<PlannedRun[]>('chat_task_calendar', { from: from.toISOString(), to: to.toISOString() }).catch(() => [] as PlannedRun[]),
-    invoke<TodayCalendar>('chat_calendar_today', { from: from.toISOString(), to: to.toISOString(), day }).catch(() => none),
-  ]);
-  return { planned, calendar };
+  const runs = (a: Date, b: Date) => invoke<PlannedRun[]>('chat_task_calendar', { from: a.toISOString(), to: b.toISOString() }).catch(() => [] as PlannedRun[]);
+  const [planned, calendar, tomorrow] = await Promise.all([runs(from, to), invoke<TodayCalendar>('chat_calendar_today', { from: from.toISOString(), to: to.toISOString(), day }).catch(() => none), runs(next.from, next.to)]);
+  return { planned, calendar, tomorrow };
 }

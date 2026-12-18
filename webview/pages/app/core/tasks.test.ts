@@ -13,6 +13,7 @@ import {
   groups,
   localDay,
   openCount,
+  openOf,
   overdue,
   pageSuggestion,
   parseDay,
@@ -25,6 +26,8 @@ import {
   stateOf,
   todayTasks,
   todoResult,
+  tomorrowTasks,
+  undatedTasks,
   undoOf,
 } from './tasks';
 
@@ -149,8 +152,35 @@ function overview(): TasksOverview {
       { projectId: 'clients', task: both },
       { projectId: '', task: pill },
     ],
+    tomorrow: [
+      { projectId: 'clients', task: task('soon', { due: '2026-12-19' }) },
+      { projectId: 'trip', task: task('flight', { due: '2026-12-19' }) },
+    ],
+    undated: [
+      { projectId: 'clients', task: task('tiles') },
+      { projectId: 'trip', task: task('bags') },
+      { projectId: '', task: task('mine') },
+    ],
   };
 }
+
+test('open tasks with no date and tomorrow\u2019s tasks, for Hoje (audit M1)', () => {
+  assert.deepEqual(
+    undatedTasks(overview()).map((t) => t.task.id),
+    ['tiles', 'mine'],
+    'a paused project rests'
+  );
+  assert.deepEqual(
+    tomorrowTasks(overview()).map((t) => t.task.id),
+    ['soon']
+  );
+  assert.equal(openOf(overview(), 'clients'), 3);
+  assert.equal(openOf(null, 'clients'), 0);
+  // A project's next step is shown with its project, not again among the open tasks.
+  const o = overview();
+  o.undated.push({ projectId: 'clients', task: o.lists[0]!.next! });
+  assert.ok(!undatedTasks(o).some((t) => t.task.id === 'call'));
+});
 
 test('the overview gives Hoje today\u2019s tasks once each, and each active project\u2019s next step', () => {
   const today = todayTasks(overview(), NOW);

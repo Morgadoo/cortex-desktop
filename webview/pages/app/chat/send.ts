@@ -12,9 +12,16 @@ import { call, reported } from '../core/call';
 import { toolOffered } from '../core/features';
 import type { CodeTask, Repo } from '../core/generated/ipc';
 import { answeringModel } from './composer/answering';
+import { privateSendModel } from './composer/private-answer';
+import { privateKnown, privateView } from './composer/private-badge';
+
+/** The model chosen in the composer, or with Privado on the model here that the composer names (C9). */
+function chosenModel(): string | null {
+  return state.model && privateSendModel(privateView(), privateKnown() === true, state.model);
+}
 
 export async function regenerate(conversationId: string) {
-  const model = answeringModel({ conversationId }, state.model, state.conversations, state.agents);
+  const model = answeringModel({ conversationId }, chosenModel(), state.conversations, state.agents);
   if (!model) return void toast('Choose a model first.', 'error');
   try {
     await reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: approvalNow(conversationId) }));
@@ -67,7 +74,7 @@ export async function send(text: string, conversationId: string | null, images: 
         conversationId: id,
         text,
         // The agent's own model, in a new chat with it and in its chats (U2-03).
-        model: answeringModel({ conversationId, agentId }, model, state.conversations, state.agents) ?? model,
+        model: answeringModel({ conversationId, agentId }, chosenModel(), state.conversations, state.agents) ?? model,
         speed: agent?.think ? 'think' : state.speed,
         approval: approvalNow(conversationId),
         projectId,

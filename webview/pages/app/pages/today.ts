@@ -1,8 +1,9 @@
 /**
  * The Hoje (Today) start screen's sections, under the greeting and the message box: what needs
- * the person, today's runs and events, the active projects and the recent results
- * (`today-model.ts` decides which show). It redraws from the state on every change and reads
- * today's planned runs and calendar events once per day, again when the scheduled tasks change,
+ * the person, today's runs, events and open tasks, the active projects, tomorrow and the recent
+ * results (`today-model.ts` decides which show). It redraws from the state on every change and
+ * reads today's and tomorrow's planned runs and today's calendar events once per day, again when
+ * the scheduled tasks change,
  * and when the person refreshes a linked calendar; and the task lists' overview (R4.9) whenever a
  * list changes: all from this computer.
  */
@@ -11,7 +12,7 @@ import { call, invoke, reported } from '../core/call';
 import { refusalText } from '../core/tasks';
 import type { TasksOverview, TodayCalendar } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
-import { homeShowsProjects, homeShowsResults, homeShowsToday, showAdvanced } from '../core/prefs';
+import { homeShowsProjects, homeShowsResults, homeShowsToday, homeShowsTomorrow, showAdvanced } from '../core/prefs';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { interfaceLanguage } from '../core/i18n';
@@ -90,8 +91,16 @@ function working(s: Extract<Section, { id: 'working' }>): HTMLElement {
   return h('section', { class: 'today-section', 'data-section': 'working' }, heading('Working', more), h('div', { class: 'today-rows' }, s.rows.map(activityLine)));
 }
 
-/** A task due or reminding today: it opens its list, and Done ticks it from here. */
-function taskLine(item: Extract<TodayItem, { kind: 'task' }>): HTMLElement {
+/** What a task line says where a time would be: due, late, or simply open. */
+function taskWhen(item: Extract<TodayItem, { kind: 'task' }>, tomorrow: boolean): string {
+  if (item.timed) return timeLabel(item.at);
+  if (item.overdue) return 'Overdue';
+  if (item.undated) return 'To do';
+  return tomorrow ? 'Due tomorrow' : 'Due today';
+}
+
+/** A task due or reminding today (or tomorrow), or open: it opens its list, and Done ticks it. */
+function taskLine(item: Extract<TodayItem, { kind: 'task' }>, tomorrow = false): HTMLElement {
   const project = item.projectId ? state.projects.find((p) => p.id === item.projectId) : undefined;
   const open = () => (item.projectId ? openProject(item.projectId, 'tasks') : navigate({ kind: 'page', page: 'projects' }));
   const done = button({ variant: 'secondary', size: 'sm', icon: 'check', label: 'Mark as done', onClick: () => void reported(api.setTaskDone(item.projectId, item.taskId, true), refusalText).catch(() => undefined) });
@@ -99,14 +108,14 @@ function taskLine(item: Extract<TodayItem, { kind: 'task' }>): HTMLElement {
   return h(
     'div',
     { class: `today-row task${item.overdue ? ' overdue' : ''}`, role: 'button', tabindex: 0, 'data-today': item.key, on: { click: open, keydown: (e: KeyboardEvent) => e.key === 'Enter' && e.target === e.currentTarget && open() } },
-    h('span', { class: 'today-time' }, item.timed ? timeLabel(item.at) : item.overdue ? 'Overdue' : 'Due today'),
+    h('span', { class: 'today-time' }, taskWhen(item, tomorrow)),
     h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, item.title), project ? h('span', { class: 'today-detail no-translate' }, project.name) : h('span', { class: 'today-detail' }, 'Your tasks')),
     done
   );
 }
 
-function todayLine(item: TodayItem): HTMLElement {
-  if (item.kind === 'task') return taskLine(item);
+function todayLine(item: TodayItem, tomorrow = false): HTMLElement {
+  if (item.kind === 'task') return taskLine(item, tomorrow);
   if (item.kind === 'event') {
     return h(
       'div',
@@ -138,9 +147,31 @@ function today(s: Extract<Section, { id: 'today' }>, fill: Fill, refresh: () => 
     : null;
   let body: HTMLElement;
   if (s.empty === 'firstReminder') body = teach('Nothing is scheduled today. Ask for a reminder and it shows here.', button({ variant: 'secondary', size: 'sm', label: 'Try it', onClick: () => fill(REMINDER_EXAMPLE) }));
-  else if (s.empty === 'nothingLeft') body = h('p', { class: 'today-quiet' }, 'Nothing else today.');
-  else body = h('div', { class: 'today-rows' }, s.items.map(todayLine), s.more ? h('p', { class: 'today-quiet' }, plural(s.more, { one: 'And {0} more today', other: 'And {0} more today' })) : null);
+  else if (s.empty === 'nothingLeft') body = teach('Nothing left for today. Add a task to a project, or ask for a reminder.', button({ variant: 'secondary', size: 'sm', label: 'Try it', onClick: () => fill(REMINDER_EXAMPLE) }));
+  else
+    body = h(
+      'div',
+      { class: 'today-rows' },
+      s.items.map((i) => todayLine(i)),
+      s.more ? h('p', { class: 'today-quiet' }, plural(s.more, { one: 'And {0} more today', other: 'And {0} more today' })) : null
+    );
   return h('section', { class: 'today-section', 'data-section': 'today' }, heading('Today', read), body);
+}
+
+/** Tomorrow's routines and tasks: shown only when there is something (`today-model.ts`). */
+function tomorrow(s: Extract<Section, { id: 'tomorrow' }>): HTMLElement {
+  const more = s.more ? h('p', { class: 'today-quiet' }, plural(s.more, { one: 'And {0} more tomorrow', other: 'And {0} more tomorrow' })) : null;
+  return h(
+    'section',
+    { class: 'today-section', 'data-section': 'tomorrow' },
+    heading('Tomorrow'),
+    h(
+      'div',
+      { class: 'today-rows' },
+      s.items.map((i) => todayLine(i, true)),
+      more
+    )
+  );
 }
 
 function projectLine(item: ProjectItem): HTMLElement {
@@ -148,10 +179,13 @@ function projectLine(item: ProjectItem): HTMLElement {
   const last = item.chatId ? (item.chatTitle ?? 'A confidential chat') : 'No chats yet';
   // The latest chat and when, on one line; the title is the person's own text.
   // The next step the person chose says more than the latest chat's title (R4.9).
+  // How much is open says how much work is left (audit M1).
+  const open = item.open ? h('span', { class: 'today-when' }, plural(item.open, { one: '{0} open task', other: '{0} open tasks' })) : null;
   const detail = h(
     'span',
     { class: 'today-detail' },
     item.next ? h('span', { class: 'today-next' }, icon('star', 12), h('span', { class: 'no-translate today-clip' }, item.next)) : h('span', { class: item.chatTitle ? 'no-translate today-clip' : 'today-clip' }, last),
+    open,
     item.at ? h('span', { class: 'today-when' }, daysAgo(item.at)) : null,
     item.at ? h('span', { class: 'today-when' }, timeLabel(item.at)) : null
   );
@@ -210,6 +244,7 @@ export class TodayPanel {
   readonly el = h('div', { class: 'today', 'aria-label': 'Today' });
   private planned: PlannedRun[] | null = null;
   private calendar: TodayCalendar | null = null;
+  private tomorrow: PlannedRun[] | null = null;
   private tasks: TasksOverview | null = null;
   /** The task lists' changes the overview was read at. */
   private tasksFor: string | null = null;
@@ -231,9 +266,10 @@ export class TodayPanel {
         projects: state.projects,
         planned: this.planned,
         calendar: this.calendar,
+        tomorrow: this.tomorrow,
         tasks: this.tasks,
         advanced: showAdvanced.get(),
-        shown: { today: homeShowsToday.get(), projects: homeShowsProjects.get(), results: homeShowsResults.get() },
+        shown: { today: homeShowsToday.get(), projects: homeShowsProjects.get(), results: homeShowsResults.get(), tomorrow: homeShowsTomorrow.get() },
         place: workPlace.get(),
       },
       Date.now()
@@ -250,6 +286,8 @@ export class TodayPanel {
             return today(s, this.fill, () => void this.refreshCalendar());
           case 'projects':
             return projects(s);
+          case 'tomorrow':
+            return tomorrow(s);
           case 'results':
             return results(s);
           case 'start':
@@ -272,10 +310,11 @@ export class TodayPanel {
     void readToday((command, args) => invoke(command, args), new Date()).then((r) => {
       this.planned = r.planned;
       this.calendar = r.calendar;
+      this.tomorrow = r.tomorrow;
       // The assistant's `schedule_task` sends no event: a run of a task the window has not
       // heard of means the list is behind, so read it again (once: then it knows the task).
       const known = new Set(state.scheduledTasks.map((t) => t.id));
-      if (r.planned.some((run) => !known.has(run.taskId))) void loadScheduled();
+      if ([...r.planned, ...r.tomorrow].some((run) => !known.has(run.taskId))) void loadScheduled();
       this.update();
     });
   }

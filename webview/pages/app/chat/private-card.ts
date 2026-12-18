@@ -3,7 +3,10 @@
  * model on this computer yet. Nothing was sent. With a local model it offers that model; without
  * one it offers to download the one recommended for this computer, with its size, shows the
  * download's progress in the card and sends the message again when it is done. "Turn off Private"
- * is always there. Which buttons show is decided in `route-reason.ts`, where it is tested.
+ * is always there, and it only turns Privado off (audit C10): the card then says the message has
+ * not left this computer and offers "Send to" the service it would go to, so sending out is the
+ * person's own press. The advanced setting `privateOffSends` puts back the one click, as a
+ * secondary "Turn off and send to …". Which buttons show is decided in `route-reason.ts`.
  */
 import { listen } from '../../../shared/tauri';
 import { api } from '../core/api';
@@ -11,20 +14,35 @@ import { reported, shown } from '../core/call';
 import type { HereModel, Profile } from '../core/generated/ipc';
 import { profileReference } from '../core/profiles';
 import { approvalNow, state } from '../core/state';
+import { privateOffSends } from '../core/prefs';
 import { downloadSize } from '../core/this-computer';
 import { downloadProfileModel } from '../settings/this-computer';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { PRIVATE_CHANGED } from './composer/private-badge';
-import { NO_LOCAL, NO_LOCAL_BODY, NOT_HERE, PRIVATE_CHAT_BODY, privateActions, recommendedOffer } from './route-reason';
+import { destination, NO_LOCAL, NO_LOCAL_BODY, NOT_HERE, PRIVATE_CHAT_BODY, privateActions, recommendedOffer } from './route-reason';
 
 /** The card for `error`, one of the refusals `isPrivateRefusal` knows. */
 export function privateCard(conversationId: string, error: string): HTMLElement {
   const text = h('div', {}, error === NOT_HERE ? NOT_HERE : error === NO_LOCAL ? NO_LOCAL_BODY : PRIVATE_CHAT_BODY);
   const actions = h('div', { class: 'error-actions' });
-  const card = h('div', { class: 'error-card notice private-card' }, icon('shield', 16), h('div', { class: 'grow' }, h('strong', {}, 'Not sent'), text), actions);
+  const title = h('strong', {}, 'Not sent');
+  const card = h('div', { class: 'error-card notice private-card' }, icon('shield', 16), h('div', { class: 'grow' }, title, text), actions);
   const again = (model: string) => void reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
-  const turnOffButton = () => h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void turnOff(() => again(state.model ?? profileReference('balanced'))) } }, 'Turn off Private');
+  const cloudModel = () => state.model ?? profileReference('balanced');
+  // Where the message would go with Privado off, once the profiles are read.
+  let to: string | null = null;
+  // Off: the card says so and the person sends; nothing leaves on this click (C10).
+  const offNow = () =>
+    void turnOff(() => {
+      title.textContent = 'Private is off';
+      text.textContent = 'The message has not left this computer. Send it when you are ready.';
+      const send = h('button', { class: 'btn btn-primary btn-sm', on: { click: () => again(cloudModel()) } }, icon('send', 14), to ? `Send to ${to}` : 'Send');
+      clear(actions, send);
+    });
+  const turnOffButton = () => h('button', { class: 'btn btn-secondary btn-sm', on: { click: offNow } }, 'Turn off Private');
+  // The advanced setting's one click: secondary, and it names the destination.
+  const turnOffAndSend = () => (to && privateOffSends.get() ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => void turnOff(() => again(cloudModel())) } }, `Turn off and send to ${to}`) : turnOffButton());
   const draw = (hasLocal: boolean, offer: HereModel | null) => {
     if (!hasLocal && error !== NOT_HERE) text.textContent = NO_LOCAL_BODY;
     clear(
@@ -52,7 +70,7 @@ export function privateCard(conversationId: string, error: string): HTMLElement 
               `Download ${offer!.name ?? ''} (${downloadSize(offer!.sizeMb)})`
             );
           case 'turnOff':
-            return turnOffButton();
+            return turnOffAndSend();
         }
       })
     );
@@ -60,7 +78,10 @@ export function privateCard(conversationId: string, error: string): HTMLElement 
   // What is here decides the buttons; until it is known, only "Turn off Private".
   clear(actions, turnOffButton());
   void api.modelProfiles().then(
-    (view) => draw(Boolean(view.local.find((c) => c.profile === 'balanced')?.reference), recommendedOffer(view.here)),
+    (view) => {
+      to = destination(cloudModel(), view.provider, state.models);
+      draw(Boolean(view.local.find((c) => c.profile === 'balanced')?.reference), recommendedOffer(view.here));
+    },
     () => undefined
   );
   return card;

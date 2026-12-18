@@ -195,5 +195,6 @@ button.question-option:hover .icon { opacity: 1; }
 .private-badge:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 .private-explain { max-width: 300px; }
 .private-explain .menu-note { margin: 4px 8px 6px; white-space: normal; line-height: var(--lh-snug); }
+.private-explain .error-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 8px 6px; }
 /* The chat at the window's full width (column-width.ts); a side panel still narrows it. */
 html[data-column="full"] :is(.chat-column, .sticky-prompt, .chat-bottom) { max-width: none; }

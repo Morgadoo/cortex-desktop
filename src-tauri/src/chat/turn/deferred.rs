@@ -4,6 +4,11 @@
 //! sent costs context on every request. Past [`DEFER_OVER`] connector tools, only the core ones
 //! go out with each request; the rest are named by connector in the prompt, and the model loads
 //! what it needs with `find_tools`. What it loads stays with the conversation.
+//!
+//! The app's own tools that a chat uses now and then ([`OCCASIONAL`]: the canvas, writing tools,
+//! sub-agents, the usage statistics) wait the same way (audit M4): a plain
+//! "Olá" sent all 36 built-ins, about 6,800 tokens of definitions. The setting "Send every tool
+//! with each request" (`settings::send_all_tools`, off) sends them as before.
 
 use serde_json::{json, Value};
 
@@ -24,16 +29,78 @@ const CORE: &[&str] = &[
     "sandbox",
 ];
 
-/// Whether a tool may wait to be loaded: a connector's, outside the core.
-pub(in crate::chat::turn) fn deferrable(tool: &ChatTool) -> bool {
+/// Built-in tools a chat uses now and then, which wait to be loaded in a lean request. What the
+/// assistant uses in most chats stays core: web search, the plan, memory and knowledge, earlier
+/// chats, skills, the task list, routines, asking the person, notifying. A call to one of these
+/// before it is loaded still runs: the engine dispatches on what was offered, not on what went out.
+const OCCASIONAL: &[&str] = &[
+    crate::chat::tool_names::CANVAS,
+    crate::chat::tool_names::DELEGATE,
+    crate::chat::tool_names::SAVE_SKILL,
+    crate::chat::tool_names::QUERY_TRACES,
+    crate::chat::tool_names::GET_RUN,
+    crate::chat::tool_names::USAGE_STATS,
+    crate::chat::tool_names::FAILURE_SUMMARY,
+    crate::chat::sandbox::RUN_CODE,
+    crate::chat::script_tools::RUN_SCRIPT,
+    crate::chat::script_tools::CREATE_TOOL,
+    crate::chat::script_tools::PROMOTE_TOOL,
+    crate::chat::script_tools::RETIRE_TOOL,
+    crate::chat::script_tools::REQUEST_CAPABILITY,
+    crate::chat::proposals::PROPOSE_CHANGE,
+];
+
+/// Which tools wait to be loaded in a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Deferral {
+    /// The connectors' tools outside the core: past [`DEFER_OVER`] of them, as before.
+    pub connectors: bool,
+    /// The [`OCCASIONAL`] built-ins: unless the person asked for every tool (audit M4).
+    pub occasional: bool,
+}
+
+impl Deferral {
+    pub fn defers(self) -> bool {
+        self.connectors || self.occasional
+    }
+}
+
+/// A connector's tool outside the core.
+fn deferrable_connector(tool: &ChatTool) -> bool {
     tool.connector_id
         .as_deref()
         .is_some_and(|c| !CORE.contains(&c))
 }
 
-/// Whether this request should load some tools on demand.
+/// One of the app's own tools a chat uses now and then.
+fn occasional(tool: &ChatTool) -> bool {
+    tool.connector_id.is_none() && OCCASIONAL.contains(&tool.name.as_str())
+}
+
+/// Whether a tool waits to be loaded under `mode`.
+pub(in crate::chat::turn) fn deferrable(tool: &ChatTool, mode: Deferral) -> bool {
+    (mode.connectors && deferrable_connector(tool)) || (mode.occasional && occasional(tool))
+}
+
+/// Whether `find_tools` searches a tool: whatever can wait in any request. Finding one that
+/// already went out does no harm; it only joins the loaded tools.
+pub(in crate::chat::turn) fn findable(tool: &ChatTool) -> bool {
+    deferrable_connector(tool) || occasional(tool)
+}
+
+/// Which tools of `offered` wait: the connectors' past [`DEFER_OVER`], and the occasional
+/// built-ins unless `all` (the person's setting, or tools chosen on purpose) asks for every one.
+pub(in crate::chat::turn) fn deferral(offered: &[ChatTool], all: bool) -> Deferral {
+    Deferral {
+        connectors: offered.iter().filter(|t| deferrable_connector(t)).count() > DEFER_OVER,
+        occasional: !all && offered.iter().any(occasional),
+    }
+}
+
+/// Whether this request should load some tools on demand, by the connector rule alone.
+#[cfg(test)]
 pub(in crate::chat::turn) fn should_defer(offered: &[ChatTool]) -> bool {
-    offered.iter().filter(|t| deferrable(t)).count() > DEFER_OVER
+    deferral(offered, true).defers()
 }
 
 pub(in crate::chat::turn) fn find_tools_tool() -> ChatTool {
@@ -60,7 +127,7 @@ pub(in crate::chat::turn) fn search<'a>(
     limit: usize,
 ) -> Vec<&'a ChatTool> {
     use crate::chat::retrieval::{tokens, Corpus};
-    let candidates: Vec<&ChatTool> = offered.iter().filter(|t| deferrable(t)).collect();
+    let candidates: Vec<&ChatTool> = offered.iter().filter(|t| findable(t)).collect();
     // The name counts three times; words match as prefixes, so `email` finds `emails`.
     let corpus = Corpus::new(candidates.iter().map(|t| {
         let name = tokens(&t.name.replace("__", " ").replace('_', " "));
@@ -98,7 +165,7 @@ pub(in crate::chat::turn) fn find_with(
     let lexical = search(offered, query, MATCHES * 3);
     let found: Vec<&ChatTool> = match semantic {
         Some(semantic) => {
-            let candidates: Vec<&ChatTool> = offered.iter().filter(|t| deferrable(t)).collect();
+            let candidates: Vec<&ChatTool> = offered.iter().filter(|t| findable(t)).collect();
             let index = |name: &str| candidates.iter().position(|t| t.name == name);
             let by_words: Vec<usize> = lexical.iter().filter_map(|t| index(&t.name)).collect();
             let by_meaning: Vec<usize> = semantic
@@ -129,30 +196,42 @@ pub(in crate::chat::turn) fn find_with(
     (text, found.iter().map(|t| t.name.clone()).collect())
 }
 
-/// The part of the instructions that says which tools wait to be loaded.
-pub(in crate::chat::turn) fn prompt(offered: &[ChatTool], loaded: &[String]) -> String {
+/// The part of the instructions that says which tools wait to be loaded: a connector's by their
+/// count, the app's own by name (they are few, and their names say what they do).
+pub(in crate::chat::turn) fn prompt(
+    offered: &[ChatTool],
+    loaded: &[String],
+    mode: Deferral,
+) -> String {
     let mut by_connector: Vec<(String, usize)> = Vec::new();
+    let mut own: Vec<&str> = Vec::new();
     for tool in offered
         .iter()
-        .filter(|t| deferrable(t) && !loaded.contains(&t.name))
+        .filter(|t| deferrable(t, mode) && !loaded.contains(&t.name))
     {
-        let connector = tool.connector_id.clone().unwrap_or_default();
+        let Some(connector) = tool.connector_id.clone() else {
+            own.push(&tool.name);
+            continue;
+        };
         match by_connector.iter_mut().find(|(c, _)| *c == connector) {
             Some((_, n)) => *n += 1,
             None => by_connector.push((connector, 1)),
         }
     }
-    if by_connector.is_empty() {
-        return String::new();
-    }
-    let list: Vec<String> = by_connector
+    let mut list: Vec<String> = by_connector
         .iter()
         .map(|(c, n)| format!("{} ({n})", c.trim_start_matches("mcp-")))
         .collect();
+    if !own.is_empty() {
+        list.push(format!("the app's own {}", own.join(", ")));
+    }
+    if list.is_empty() {
+        return String::new();
+    }
     format!(
         "\n\n## More tools\nMore tools are available but not loaded, to keep requests small: {}. When the task needs \
-         one of these services, call `{FIND_TOOLS}` with what you need to do; the matches load for your next step.",
-        list.join(", ")
+         one of these, call `{FIND_TOOLS}` with what you need to do; the matches load for your next step.",
+        list.join("; ")
     )
 }
 
@@ -187,10 +266,7 @@ mod tests {
             "Create a calendar event with attendees",
         ));
         assert!(should_defer(&offered));
-        assert!(
-            !deferrable(&offered[0]),
-            "core connectors are never deferred"
-        );
+        assert!(!findable(&offered[0]), "core connectors are never deferred");
 
         let (text, loaded) = find(&offered, &json!({ "query": "schedule a calendar event" }));
         assert_eq!(loaded, vec!["mcp-calendar__create_event".to_string()]);
@@ -198,8 +274,62 @@ mod tests {
         let (_, none) = find(&offered, &json!({ "query": "zzz" }));
         assert!(none.is_empty());
 
-        let p = prompt(&offered, &loaded);
+        let p = prompt(&offered, &loaded, deferral(&offered, true));
         assert!(p.contains("crm (30)") && !p.contains("calendar"));
+    }
+}
+
+#[cfg(test)]
+mod lean_tests {
+    use super::*;
+
+    fn tool(connector: Option<&str>, name: &str) -> ChatTool {
+        ChatTool {
+            name: name.into(),
+            description: format!("Does {name}."),
+            parameters: json!({}),
+            connector_id: connector.map(str::to_string),
+            tool_name: name.into(),
+            read_only: true,
+        }
+    }
+
+    /// Audit M4: the occasional built-ins wait, a few connector tools do not, and the prompt
+    /// names the app's own by name; with every tool asked for, nothing waits.
+    #[test]
+    fn the_occasional_built_ins_wait_and_are_named() {
+        let offered = vec![
+            tool(None, crate::chat::tool_names::WEB_SEARCH),
+            tool(None, crate::chat::tool_names::CANVAS),
+            tool(None, crate::chat::tool_names::USAGE_STATS),
+            tool(Some("mcp-mail"), "mcp-mail__send"),
+        ];
+        let lean = deferral(&offered, false);
+        assert_eq!(
+            lean,
+            Deferral {
+                connectors: false,
+                occasional: true
+            }
+        );
+        let waiting: Vec<&str> = offered
+            .iter()
+            .filter(|t| deferrable(t, lean))
+            .map(|t| t.name.as_str())
+            .collect();
+        assert_eq!(
+            waiting,
+            ["canvas", "usage_stats"],
+            "a few connector tools still go out"
+        );
+        let p = prompt(&offered, &["canvas".to_string()], lean);
+        assert!(
+            p.contains("the app's own usage_stats") && !p.contains("canvas"),
+            "{p}"
+        );
+        assert!(!deferral(&offered, true).defers());
+        // `find_tools` searches them whatever the mode.
+        assert!(findable(&offered[2]) && findable(&offered[3]) && !findable(&offered[0]));
     }
 }
 

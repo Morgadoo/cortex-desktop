@@ -219,6 +219,17 @@ const SETTINGS: &[SettingDef] = &[
         "private privado web search internet engine offline local allow block",
         Switch { default: false },
     ),
+    // Audit C10: turning Privado off from a "Not sent" card used to send the message at once.
+    // Now it only turns it off, and the card offers to send it to the named provider; this puts
+    // back the one click. Kept in the window's preferences (`cortex.privateOffSends`), off.
+    setting(
+        "private-off-sends",
+        Some(Model),
+        Advanced,
+        "Turning off Private in a refused message also sends it",
+        "private privado turn off send cloud refused not sent one click",
+        Switch { default: false },
+    ),
     // R5.3: where the built-in models run; "Automático" unless chosen here.
     setting(
         "device-for-local-models",
@@ -535,6 +546,16 @@ const SETTINGS: &[SettingDef] = &[
         "approve approval email message send pay payment purchase scheduled tasks confirm",
         Switch { default: false },
     ),
+    // Audit M4: by default the occasional built-in tools load when the model asks for them, so
+    // a plain "Olá" is small; this sends them all with every request, as before.
+    setting(
+        "send-all-tools",
+        Some(Tools),
+        Advanced,
+        "Send every tool with each request",
+        "tools definitions tokens cost request size lean load on demand find tools",
+        Switch { default: false },
+    ),
     setting(
         "restore-points",
         Some(Tools),
@@ -835,6 +856,9 @@ mod tests {
         let account = crate::settings::AccountSettings::default();
         assert!(
             matches!(find("always-ask-to-send").value, Switch { default } if default == account.always_ask_to_send)
+        );
+        assert!(
+            matches!(find("send-all-tools").value, Switch { default } if default == account.send_all_tools)
         );
         let browser = crate::inapp_browser::Prefs::default();
         assert!(

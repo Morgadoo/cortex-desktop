@@ -2183,7 +2183,16 @@ due: Array<TaskRef>,
 /**
  * Open tasks whose reminder is today, earliest first.
  */
-reminders: Array<TaskRef>, };
+reminders: Array<TaskRef>, 
+/**
+ * Open tasks due tomorrow or whose reminder is tomorrow, each once: Hoje's "Amanhã".
+ */
+tomorrow: Array<TaskRef>, 
+/**
+ * Open tasks with no due day and no reminder, oldest first: the rest of the work, which
+ * Hoje lists after what is due so a list without dates still shows on it.
+ */
+undated: Array<TaskRef>, };
 
 /**
  * The last startup test.

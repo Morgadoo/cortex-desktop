@@ -1,0 +1,188 @@
+//! A lighter request (audit M4): a plain "Olá" goes out with the core tools only, a message that
+//! needs an occasional tool still reaches it through `find_tools`, and "Send every tool with
+//! each request" puts everything back. The sizes are printed, so `--nocapture` gives the numbers
+//! the change reports.
+
+use std::sync::Arc;
+
+use rig_core::completion::CompletionRequest;
+use rig_core::test_utils::MockCompletionModel;
+use serde_json::json;
+
+use super::turn_tests::{calls, request, run, says};
+use super::*;
+use crate::chat::host::testing::TestHost;
+
+const MODEL: &str = "mock/main";
+
+fn host_with(
+    turns: Vec<Vec<rig_core::test_utils::MockStreamEvent>>,
+) -> (Arc<TestHost>, MockCompletionModel) {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model(MODEL, model.clone().erase());
+    (host, model)
+}
+
+/// The request's size in tokens, estimated as a quarter of its characters as serialized: the
+/// tool definitions, and the whole request (system prompt and message included).
+fn sizes(sent: &CompletionRequest) -> (usize, usize) {
+    let tools = serde_json::to_string(&sent.tools).unwrap().len() / 4;
+    let whole = serde_json::to_string(sent).unwrap().len() / 4;
+    (tools, whole)
+}
+
+fn names(sent: &CompletionRequest) -> Vec<String> {
+    sent.tools.iter().map(|t| t.name.to_string()).collect()
+}
+
+fn send_all_tools(host: &TestHost) {
+    let dir = host
+        .dir
+        .path()
+        .join("accounts")
+        .join(crate::chat::LOCAL_ACCOUNT);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("settings.json"), r#"{"send_all_tools": true}"#).unwrap();
+}
+
+#[tokio::test]
+async fn a_plain_hello_goes_out_with_the_core_tools_only() {
+    let (host, model) = host_with(vec![says("Olá!")]);
+    run(&host, &request("Olá", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let sent = &model.requests()[0];
+    let (tools, preamble) = sizes(sent);
+    println!(
+        "M4 lean: {} tools, ~{tools} tool tokens, ~{preamble} request tokens: {:?}",
+        sent.tools.len(),
+        names(sent)
+    );
+    let offered = names(sent);
+    // The core stays: searching the web, the plan, memory, the task list, asking the person.
+    for core in [
+        builtins::WEB_SEARCH,
+        builtins::UPDATE_PLAN,
+        builtins::REMEMBER,
+        builtins::ADD_TODO,
+        ASK_USER,
+    ] {
+        assert!(
+            offered.iter().any(|n| n == core),
+            "{core} missing from {offered:?}"
+        );
+    }
+    // What a chat uses now and then waits, and the way to load it is there.
+    for occasional in [
+        builtins::QUERY_TRACES,
+        builtins::USAGE_STATS,
+        crate::chat::script_tools::CREATE_TOOL,
+    ] {
+        assert!(
+            !offered.iter().any(|n| n == occasional),
+            "{occasional} was sent"
+        );
+    }
+    assert!(offered.iter().any(|n| n == deferred::FIND_TOOLS));
+    let whole = serde_json::to_string(sent).unwrap();
+    assert!(
+        whole.contains("## More tools"),
+        "the prompt names what can be loaded"
+    );
+}
+
+#[tokio::test]
+async fn every_tool_goes_out_when_the_person_asks_for_it() {
+    let (host, model) = host_with(vec![says("Olá!")]);
+    send_all_tools(&host);
+    run(&host, &request("Olá", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let sent = &model.requests()[0];
+    let (tools, preamble) = sizes(sent);
+    println!(
+        "M4 all: {} tools, ~{tools} tool tokens, ~{preamble} request tokens",
+        sent.tools.len()
+    );
+    let offered = names(sent);
+    assert!(offered.iter().any(|n| n == builtins::QUERY_TRACES));
+    assert!(!offered.iter().any(|n| n == deferred::FIND_TOOLS));
+}
+
+/// A message that needs an occasional tool: the model finds it, it is sent from the next step,
+/// and the call runs.
+#[tokio::test]
+async fn a_tool_that_waits_is_found_loaded_and_called() {
+    let (host, model) = host_with(vec![
+        calls(
+            deferred::FIND_TOOLS,
+            json!({ "query": "usage statistics of tools and models" }),
+        ),
+        calls(builtins::USAGE_STATS, json!({})),
+        says("Here is your usage."),
+    ]);
+    run(
+        &host,
+        &request("How much did I use this week?", ApprovalMode::Ask),
+    )
+    .await
+    .unwrap();
+    let requests = model.requests();
+    let (first, second) = (sizes(&requests[0]).1, sizes(&requests[1]).1);
+    println!("M4 tool-needing: ~{first} request tokens, then ~{second} with the tool loaded");
+    assert!(!names(&requests[0])
+        .iter()
+        .any(|n| n == builtins::USAGE_STATS));
+    assert!(
+        names(&requests[1])
+            .iter()
+            .any(|n| n == builtins::USAGE_STATS),
+        "loaded for the next step"
+    );
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(saved
+        .loaded_tools
+        .iter()
+        .any(|n| n == builtins::USAGE_STATS));
+}
+
+/// A message about a reminder needs no loading: the task list is core.
+#[tokio::test]
+async fn a_reminder_reaches_the_task_list_at_once() {
+    let (host, model) = host_with(vec![
+        calls(
+            builtins::ADD_TODO,
+            json!({ "title": "Call Ana", "remind_at": "17:00" }),
+        ),
+        says("Done."),
+    ]);
+    run(
+        &host,
+        &request("Remind me today at 17:00 to call Ana", ApprovalMode::Ask),
+    )
+    .await
+    .unwrap();
+    assert!(names(&model.requests()[0])
+        .iter()
+        .any(|n| n == builtins::ADD_TODO));
+}
+
+/// A model that calls a waiting tool by name, without loading it first, still gets it run: the
+/// engine runs what was offered, not only what went out.
+#[tokio::test]
+async fn a_waiting_tool_called_by_name_still_runs() {
+    let (host, _) = host_with(vec![calls(builtins::USAGE_STATS, json!({})), says("Done.")]);
+    run(&host, &request("Usage?", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let ends: Vec<bool> = host
+        .events()
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatEvent::ToolEnd { is_error, .. } => Some(is_error),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ends, [false], "ran without an error");
+}

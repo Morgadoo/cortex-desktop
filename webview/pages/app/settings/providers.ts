@@ -20,6 +20,7 @@ import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
 import { plural } from '../core/plural';
 import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
+import { privateOffSends } from '../core/prefs';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -298,6 +299,15 @@ async function privateWebSearchCard(): Promise<HTMLElement> {
   );
 }
 
+/** Audit C10: the one click that turns Privado off and sends, for who wants it back. */
+function privateOffSendsRow(): HTMLElement {
+  return row(
+    'Turning off Private in a refused message also sends it',
+    'Off: “Turn off Private” only turns it off, and you send the message yourself, to the service it names. On: one click turns it off and sends the message.',
+    switchInput(privateOffSends.get(), (v) => void privateOffSends.set(v))
+  );
+}
+
 /** The cards of this module and of `models.ts`, by the schema's setting id (see `cards.ts`). */
 export const providerCards = {
   'providers-and-api-keys': providersCard,
@@ -307,6 +317,7 @@ export const providerCards = {
   'local-model-per-profile': localModelChoiceCard,
   'decisor-model': decisorModelCard,
   'private-internet-search': privateWebSearchCard,
+  'private-off-sends': privateOffSendsRow,
   'model-profiles': async (ctx) => profilesCard(await ctx.once('providers', () => api.providers())),
   // The models that step in for another: the backup, the reviewer and Auto's pair.
   'backup-model': async () => [await backupModelCard(), await reviewModelCard(), await autoModelCard()],

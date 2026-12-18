@@ -142,6 +142,14 @@ export const approveFromActivity = flag('cortex.approveFromActivity', true);
 export const homeShowsToday = flag('cortex.home.today', true);
 export const homeShowsProjects = flag('cortex.home.projects', true);
 export const homeShowsResults = flag('cortex.home.results', true);
+/**
+ * Whether "Turn off Private" in a "Not sent" card also sends the message (audit C10). Off: it
+ * only turns Privado off, and the card then offers "Send to" the named provider.
+ */
+export const privateOffSends = flag('cortex.privateOffSends', false);
+
+/** Hoje's "Tomorrow" (audit M1): on by default; it shows only when tomorrow has something. */
+export const homeShowsTomorrow = flag('cortex.home.tomorrow', true);
 
 /**
  * Where a project's page opens (R4.9): at its tasks by default; on, at its notebook, as before
