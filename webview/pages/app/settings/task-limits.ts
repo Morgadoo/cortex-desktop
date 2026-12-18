@@ -31,9 +31,18 @@ export async function taskTurnLimitsRow(): Promise<HTMLElement> {
   const controls = h(
     'div',
     { class: 'row-inline' },
-    field('Steps', limitInput('Steps', limits.maxSteps, '10', 1, (n) => void save({ maxSteps: n }))),
-    field('Cost (USD)', limitInput('Cost (USD)', limits.maxCostCents, '0.5', 100, (n) => void save({ maxCostCents: n }))),
-    field('Minutes', limitInput('Minutes', limits.maxMinutes, '5', 1, (n) => void save({ maxMinutes: n })))
+    field(
+      'Steps',
+      limitInput('Steps', limits.maxSteps, '10', 1, (n) => void save({ maxSteps: n }))
+    ),
+    field(
+      'Cost (USD)',
+      limitInput('Cost (USD)', limits.maxCostCents, '0.5', 100, (n) => void save({ maxCostCents: n }))
+    ),
+    field(
+      'Minutes',
+      limitInput('Minutes', limits.maxMinutes, '5', 1, (n) => void save({ maxMinutes: n }))
+    )
   );
   return row(
     'Limits of a code task’s turn',

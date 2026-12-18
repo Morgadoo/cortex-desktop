@@ -58,3 +58,8 @@ test('the modes have human labels, each with a line, in the same order', () => {
   );
   for (const m of MODE_ORDER) assert.ok(MODES[m].desc.length > 10 && !MODES[m].desc.includes('\n'), `${m} has a one-line explanation`);
 });
+
+test("a code task's bar names its model and cost first", () => {
+  for (const advanced of [false, true]) assert.deepEqual(codeHeader(advanced, true, true).bar, ['meter', 'changes', 'terminal', 'more']);
+  assert.deepEqual(codeHeader(false, true, true).menu, codeHeader(false, true).menu, 'the menu is the same');
+});

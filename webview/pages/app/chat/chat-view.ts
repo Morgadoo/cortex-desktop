@@ -27,6 +27,7 @@ import { composer } from './composer/current';
 import { approvalPointer, renderApprovals, renderQuestion } from './approvals';
 import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
+import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
 import { api, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
@@ -520,7 +521,7 @@ export class ChatView {
         if (v) this.renderHeader();
       });
     }
-    const { bar, menu } = codeHeader(showAdvanced.get(), this.changeCount !== -1);
+    const { bar, menu } = codeHeader(showAdvanced.get(), this.changeCount !== -1, Boolean(state.conversations.find((s) => s.id === this.id)?.codeTaskId));
     const more = h('button', { class: 'icon-btn', title: 'More', 'aria-haspopup': 'menu' }, icon('more', 18));
     const item = (ic: string, label: string, run: () => void) =>
       h(
@@ -586,6 +587,8 @@ export class ChatView {
           );
           return btn;
         }
+        case 'meter':
+          return taskMeter(state.model, state.usage.get(this.id)?.usage ?? this.conversation?.usage, () => void showContext(this.id));
         case 'terminal':
           return trigger({ icon: 'terminal', label: 'Terminal', title: 'Background commands in this folder', chevron: false, onClick: () => openTerminal(this.id, labels.folder) });
         case 'more':

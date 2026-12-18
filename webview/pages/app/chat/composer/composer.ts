@@ -23,7 +23,7 @@ import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { openModelPicker } from './pickers';
-import { agentModel } from './answering';
+import { agentModel, keepTaskModel, taskModel } from './answering';
 import { readableName } from '../../core/model-list';
 import { escStopsReply } from '../esc-order';
 import { sentence } from '../../core/i18n';
@@ -275,6 +275,9 @@ export class Composer {
       draftAttachments.delete(conversationId ?? 'home');
     }
     this.conversationId = conversationId;
+    // A code task answers with the model it last ran with, not the one used last elsewhere.
+    const kept = taskModel(conversationId, state.conversations, state.models);
+    if (kept) state.model = kept;
     this.placeholder = placeholder;
     this.textarea.placeholder = placeholder;
     this.renderChips();
@@ -508,7 +511,14 @@ export class Composer {
       modelBtn.addEventListener('click', () =>
         fixed
           ? toast(`${fixed.agent.name} always answers with its own model. Change it in the agent’s settings.`)
-          : void (state.models.length ? reported(openModelPicker(modelBtn, () => this.renderBar())) : openSettings('model', 'providers-and-api-keys'))
+          : void (state.models.length
+              ? reported(
+                  openModelPicker(modelBtn, () => {
+                    keepTaskModel(this.conversationId, state.conversations, state.model);
+                    this.renderBar();
+                  })
+                )
+              : openSettings('model', 'providers-and-api-keys'))
       );
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);
