@@ -31,9 +31,21 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::timeout;
 
-const DEFAULT_TIMEOUT_MS: u64 = 30_000;
-const MAX_TIMEOUT_MS: u64 = 120_000;
+/// A command's time limit when the call names none, and the most a call may ask for (change
+/// `harness-uplift-1`). They were 30 s and 2 min: a build or a test suite of a real repository
+/// takes longer, and the model had no way to give it the time.
+const DEFAULT_TIMEOUT_MS: u64 = 120_000;
+const MAX_TIMEOUT_MS: u64 = 1_800_000;
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+/// How long a command's output is still read after its shell ended: a job it left in the
+/// background (`server &`) keeps the pipes open, and the call must not wait for that job.
+const DRAIN_MS: u64 = 400;
+/// What the model reads, after the command's own stderr, when the command left a job behind.
+const LEFT_BEHIND: &str = "\n[A process this command left in the background was still attached \
+    to the command's output, so it was stopped when the command ended. To leave one running, \
+    send its output to a file: `cmd > cmd.log 2>&1 &`.]";
+/// Characters of each stream's end shown when a command is stopped at its time limit.
+const TIMEOUT_TAIL_CHARS: usize = 3_000;
 
 pub struct BashConnector {
     enabled: RwLock<bool>,
@@ -264,8 +276,11 @@ fn bash_description(roots: &[String]) -> String {
     format!(
         "Run a shell command on this device. {}\n\
          Use `workdir` to choose a starting directory under an allowed root; defaults to the first allowed root. \
-         Returns exit code, stdout, and stderr.",
-        format_allowed_roots_block(roots)
+         Returns exit code, stdout, and stderr. A command is stopped after {} seconds unless \
+         `timeout` gives it longer (milliseconds, up to {MAX_TIMEOUT_MS}): give a build, an \
+         install or a test suite the time it needs.",
+        format_allowed_roots_block(roots),
+        DEFAULT_TIMEOUT_MS / 1000
     )
 }
 
@@ -369,7 +384,7 @@ impl Connector for BashConnector {
                     },
                     "timeout": {
                         "type": "integer",
-                        "description": "Optional timeout in milliseconds",
+                        "description": "Time limit in milliseconds; 120000 when absent",
                         "minimum": 1,
                         "maximum": MAX_TIMEOUT_MS
                     },
@@ -551,16 +566,22 @@ async fn host_process(call: &Call, cwd: &Path) -> Command {
 }
 
 /// Runs `process` to its end or its time limit, stopping its whole process tree on a timeout.
+/// The output read until then is not lost: the error carries its end, with what to do next
+/// (change `harness-uplift-1`). A job the command left in the background does not hold the call:
+/// once the shell has ended, what is still to read gets [`DRAIN_MS`]; a job that still holds
+/// the output then is stopped, and the result says so ([`LEFT_BEHIND`]).
 async fn execute(
     mut process: Command,
     timeout_ms: u64,
     linked: Option<&cortex_machines::task_shell::Linked>,
 ) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), ToolError> {
-    // Match Command::output's stdio defaults while retaining the process wrappers.
+    // Match Command::output's stdio defaults while retaining the process wrappers. A turn the
+    // user stops drops this call: its shell must not run on.
     process
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
     let mut child = background_command(process)
         .spawn()
         .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
@@ -575,40 +596,92 @@ async fn execute(
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     // Retain the wrapper so timeout and output errors can both stop the process tree.
-    let result = timeout(Duration::from_millis(timeout_ms), async {
-        let output = async {
+    let result = {
+        // Both pipes are read while the command runs; what they got stays in the buffers when
+        // the reading is given up.
+        let read = async {
             tokio::try_join!(
-                child.wait(),
                 stdout_pipe.read_to_end(&mut stdout),
                 stderr_pipe.read_to_end(&mut stderr),
             )
+            .map(|_| ())
         };
-        let Some(view) = linked else {
-            return output.await;
-        };
-        tokio::pin!(output);
-        loop {
-            tokio::select! {
-                result = &mut output => return result,
-                _ = tokio::time::sleep(Duration::from_millis(100)) => view.check_space()?,
-            }
+        tokio::pin!(read);
+        let waited = timeout(Duration::from_millis(timeout_ms), async {
+            let mut read_all = false;
+            let status = loop {
+                tokio::select! {
+                    done = &mut read, if !read_all => {
+                        done?;
+                        read_all = true;
+                    }
+                    status = child.wait() => break status?,
+                    _ = tokio::time::sleep(Duration::from_millis(100)), if linked.is_some() => {
+                        if let Some(view) = linked {
+                            view.check_space()?;
+                        }
+                    }
+                }
+            };
+            let left_behind = !read_all
+                && timeout(Duration::from_millis(DRAIN_MS), &mut read)
+                    .await
+                    .is_err();
+            Ok::<_, std::io::Error>((status, left_behind))
+        })
+        .await;
+        match waited {
+            Ok(Ok(status)) => Ok(status),
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(_) => Err(String::new()),
         }
-    })
-    .await;
-    let result = match result {
-        Ok(Ok((status, _, _))) => Ok(status),
-        Ok(Err(error)) => Err(error.to_string()),
-        Err(_) => Err(format!("command timed out after {timeout_ms}ms")),
     };
     match result {
-        Ok(status) => Ok((status, stdout, stderr)),
+        Ok((status, left_behind)) => {
+            if left_behind {
+                // What it left would lose its output with this call, and fail at its next
+                // line: it is stopped, and the model is told how to leave one running.
+                let _ = Box::into_pin(child.kill()).await;
+                stderr.extend_from_slice(LEFT_BEHIND.as_bytes());
+            }
+            Ok((status, stdout, stderr))
+        }
         Err(error) => {
+            let error = if error.is_empty() {
+                timed_out(timeout_ms, &stdout, &stderr)
+            } else {
+                error
+            };
             Box::into_pin(child.kill()).await.map_err(|e| {
                 ToolError::ExecutionFailed(format!("{error}; failed to stop process tree: {e}"))
             })?;
             Err(ToolError::ExecutionFailed(error))
         }
     }
+}
+
+/// What the model is told when a command is stopped at its time limit: what to do next, and the
+/// end of what the command had printed.
+fn timed_out(timeout_ms: u64, stdout: &[u8], stderr: &[u8]) -> String {
+    let mut text = format!(
+        "command timed out after {timeout_ms}ms and was stopped. If it needs longer, call it \
+         again with a larger `timeout` (milliseconds, up to {MAX_TIMEOUT_MS}), or start it in \
+         the background and read its output as it runs."
+    );
+    for (name, bytes) in [("stdout", stdout), ("stderr", stderr)] {
+        let shown = String::from_utf8_lossy(bytes);
+        let shown = collapse_carriage_returns(shown.trim_end());
+        if shown.is_empty() {
+            continue;
+        }
+        let total = shown.chars().count();
+        let tail: String = shown
+            .chars()
+            .skip(total.saturating_sub(TIMEOUT_TAIL_CHARS))
+            .collect();
+        text.push_str(&format!("\n\nThe end of its {name} until then:\n{tail}"));
+    }
+    text
 }
 
 fn report(
@@ -776,6 +849,85 @@ mod tests {
             surviving.is_empty(),
             "processes survived timeout: {surviving:?}"
         );
+    }
+
+    /// Change `harness-uplift-1`: what a command printed before its time limit is not lost,
+    /// and the model is told how to give it longer.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_timeout_keeps_the_output_and_says_what_to_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let connector = BashConnector::new(true, vec![dir.path().to_path_buf()]);
+        let error = connector
+            .run_command(
+                json!({ "command": "echo compiling step 1; echo warn >&2; sleep 30", "timeout": 700 }),
+                &connector.shell_roots(&SessionScope::global()),
+            )
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("command timed out after 700ms"), "{error}");
+        assert!(error.contains("larger `timeout`"), "{error}");
+        assert!(
+            error.contains("stdout until then:\ncompiling step 1"),
+            "{error}"
+        );
+        assert!(error.contains("stderr until then:\nwarn"), "{error}");
+    }
+
+    /// A job the command leaves in the background keeps the pipes open; the call returns when
+    /// the shell ends, with what was printed, and does not wait for the job or its time limit.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_job_left_in_the_background_does_not_hold_the_call() {
+        let dir = tempfile::tempdir().unwrap();
+        let connector = BashConnector::new(true, vec![dir.path().to_path_buf()]);
+        let started = std::time::Instant::now();
+        let output = connector
+            .run_command(
+                json!({ "command": "sleep 31729 & echo started", "timeout": 15000 }),
+                &connector.shell_roots(&SessionScope::global()),
+            )
+            .await
+            .unwrap();
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
+        assert_eq!(output["exit_code"], 0);
+        assert_eq!(output["stdout"], "started\n");
+        // It was stopped, and the model is told how to leave one running.
+        let stderr = output["stderr"].as_str().unwrap();
+        assert!(stderr.contains("send its output to a file"), "{stderr}");
+        let survives = || {
+            std::process::Command::new("pgrep")
+                .args(["-f", "sleep 31729"])
+                .output()
+                .is_ok_and(|o| !o.stdout.is_empty())
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while survives() && std::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(!survives(), "the job left behind survived");
+
+        // One that keeps its own output is left alone, and the call says nothing of it.
+        let output = connector
+            .run_command(
+                json!({ "command": "sleep 2 > /dev/null 2>&1 & echo started" }),
+                &connector.shell_roots(&SessionScope::global()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(output["stderr"], "");
+    }
+
+    #[test]
+    fn the_description_names_the_time_limits() {
+        let text = bash_description(&["/work".to_string()]);
+        assert!(text.contains("stopped after 120 seconds"), "{text}");
+        assert!(text.contains("up to 1800000"), "{text}");
     }
 
     #[test]
