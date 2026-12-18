@@ -303,6 +303,7 @@ commands.allow = [
   "chat_project_library",
   "chat_read_document",
   "chat_save_embedding_settings",
+  "chat_set_library_classification",
   "chat_set_library_connector",
   "chat_sync_library",
   "chat_upload_to_library",
@@ -445,6 +446,7 @@ commands.allow = [
   "chat_telegram",
   "chat_trash",
   "chat_ui_languages",
+  "chat_vector_store_preview",
 ]
 
 [[permission]]

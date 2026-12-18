@@ -126,12 +126,12 @@ pub(super) async fn knowledge_search(config_dir: &Path, args: &Value) -> Outcome
 }
 
 /// `READ_DOCUMENT`.
-pub(super) async fn read_document(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn read_document(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let wanted = str_arg("document");
     let in_library = str_arg("library");
     let part = args.get("part").and_then(Value::as_u64).unwrap_or(1).max(1) as usize;
-    match crate::chat::libraries::read_document(config_dir, &in_library, &wanted, part) {
+    match crate::chat::libraries::read_document(config_dir, &in_library, &wanted, part, gate) {
         Ok(text) => ok(text),
         Err(e) => err(e),
     }

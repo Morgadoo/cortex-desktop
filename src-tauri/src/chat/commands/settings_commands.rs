@@ -475,6 +475,20 @@ pub async fn chat_check_vector_store(app: AppHandle) -> Result<String, String> {
         .map_err(String::from)
 }
 
+/// What a Qdrant at `url` would receive: whether it is on this computer, whether Privado holds it
+/// back, and how many libraries and passages would be copied there, for the window to confirm
+/// a switch to a server elsewhere once.
+#[tauri::command]
+pub fn chat_vector_store_preview(
+    app: AppHandle,
+    url: String,
+) -> Result<crate::chat::embeddings::reach::Preview, String> {
+    Ok(crate::chat::embeddings::reach::preview(
+        &config_dir(&app)?,
+        &url,
+    ))
+}
+
 /// How the stored data is doing: counts, size, backups, and files that cannot be read.
 #[tauri::command]
 pub async fn chat_storage_health(app: AppHandle) -> Result<crate::chat::backup::Health, String> {

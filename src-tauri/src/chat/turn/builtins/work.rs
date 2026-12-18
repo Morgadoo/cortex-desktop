@@ -111,7 +111,11 @@ pub(super) async fn find_contact(config_dir: &Path, args: &Value) -> Outcome {
 }
 
 /// `SEARCH_LIBRARY`.
-pub(super) async fn search_library(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn search_library(
+    config_dir: &Path,
+    args: &Value,
+    gate: &crate::chat::artifact_gate::Gate,
+) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let query = str_arg("query");
     if query.is_empty() {
@@ -149,6 +153,9 @@ pub(super) async fn search_library(config_dir: &Path, args: &Value) -> Outcome {
             .collect(),
         None => hits,
     };
+    // Passages of a confidential library reach a model on this computer only (R5.10).
+    let hits = crate::chat::libraries::readable(config_dir, hits, gate);
+    let note = gate.sentence().or(note);
     let note = match (since, hits.is_empty()) {
         (Some(cutoff), true) => Some(format!(
             "No document changed since {} matched; search without `since` to include older ones.",

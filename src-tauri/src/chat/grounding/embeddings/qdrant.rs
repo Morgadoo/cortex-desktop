@@ -1,4 +1,5 @@
-//! Qdrant as the vector store, over its REST API.
+//! Qdrant as the vector store, over its REST API. What it may receive is decided in
+//! `reach.rs`: [`sync`] sends only the libraries its [`Reach`] lets go.
 
 use crate::chat::error::ChatError;
 use std::collections::{BTreeMap, BTreeSet};
@@ -6,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use super::{libraries, read_cache, EmbeddingSettings, Passage};
+use super::{libraries, read_cache, EmbeddingSettings, Passage, Reach};
 
 /// Points sent per upsert.
 const UPSERT_BATCH: usize = 128;
@@ -155,6 +156,28 @@ async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Resul
     Ok(())
 }
 
+/// Deletes a document's passages from collection `name`; `what` names the step in the error.
+async fn delete(
+    settings: &EmbeddingSettings,
+    name: &str,
+    library: &str,
+    document: &str,
+    what: &str,
+) -> Result<(), ChatError> {
+    let filter = json!({ "must": [{ "key": "library_id", "match": { "value": library } }, { "key": "document_id", "match": { "value": document } }] });
+    let (status, body) = call(
+        settings,
+        reqwest::Method::POST,
+        &format!("/collections/{name}/points/delete?wait=true"),
+        Some(json!({ "filter": filter })),
+    )
+    .await?;
+    if status != 200 {
+        return Err(ChatError::Invalid(failed(what, status, &body)));
+    }
+    Ok(())
+}
+
 /// What is in Qdrant, as Cortex last left it: per collection, `library/document/passages`.
 pub(in crate::chat::grounding) fn marker_path(config_dir: &Path) -> std::path::PathBuf {
     crate::chat::store::chat_dir(config_dir).join("qdrant-sync.json")
@@ -166,14 +189,19 @@ fn read_marker(config_dir: &Path) -> Marker {
     crate::chat::store::read_json(&marker_path(config_dir)).unwrap_or_default()
 }
 
-/// Brings the collection in line with the libraries: new and changed documents are added,
-/// removed ones (and removed libraries) are deleted. Only documents already embedded are
-/// sent; the vectors come from the local cache.
+/// Brings the collection in line with the libraries `reach` sends: new and changed documents are
+/// added, removed ones (and removed libraries, and libraries it no longer sends, such as one made
+/// confidential) are deleted. Only documents already embedded are sent; the vectors come from the
+/// local cache. A copy to a Qdrant elsewhere is recorded first in the activity log.
 pub(in crate::chat::grounding) async fn sync(
     config_dir: &Path,
     settings: &EmbeddingSettings,
     dimension: usize,
+    reach: Reach,
 ) -> Result<(), ChatError> {
+    if !reach.uses_qdrant() {
+        return Ok(());
+    }
     let name = collection(&settings.model);
     let mut marker = read_marker(config_dir);
     let known = marker
@@ -181,12 +209,13 @@ pub(in crate::chat::grounding) async fn sync(
         .cloned()
         .unwrap_or_default();
     let mut now: BTreeSet<String> = BTreeSet::new();
-    let mut library_ids = Vec::new();
     let mut pending: Vec<Value> = Vec::new();
     let mut width = 0;
     let mut changed_docs: Vec<(String, String)> = Vec::new();
-    for library in libraries::list(config_dir) {
-        library_ids.push(library.id.clone());
+    for library in libraries::list(config_dir)
+        .into_iter()
+        .filter(|l| reach.sends(l))
+    {
         let doc_dir = libraries::docs_dir(config_dir, &library.id)?;
         for document in &library.documents {
             let Ok(text) =
@@ -243,21 +272,23 @@ pub(in crate::chat::grounding) async fn sync(
     }
     // A changed document's old passages go first (it may now have fewer).
     for (library, document) in &changed_docs {
-        let filter = json!({ "must": [{ "key": "library_id", "match": { "value": library } }, { "key": "document_id", "match": { "value": document } }] });
-        let (status, body) = call(
+        delete(
             settings,
-            reqwest::Method::POST,
-            &format!("/collections/{name}/points/delete?wait=true"),
-            Some(json!({ "filter": filter })),
+            &name,
+            library,
+            document,
+            "remove a document's old passages",
         )
         .await?;
-        if status != 200 {
-            return Err(ChatError::Invalid(failed(
-                "remove a document's old passages",
-                status,
-                &body,
-            )));
-        }
+    }
+    if reach == Reach::RemoteQdrant && !pending.is_empty() {
+        let libraries: BTreeSet<&str> = changed_docs.iter().map(|(l, _)| l.as_str()).collect();
+        super::reach::record(
+            config_dir,
+            &settings.qdrant_url,
+            libraries.len(),
+            pending.len(),
+        );
     }
     for batch in pending.chunks(UPSERT_BATCH) {
         let (status, body) = call(
@@ -287,21 +318,14 @@ pub(in crate::chat::grounding) async fn sync(
         })
         .collect();
     for (library, document) in gone.difference(&still) {
-        let filter = json!({ "must": [{ "key": "library_id", "match": { "value": library } }, { "key": "document_id", "match": { "value": document } }] });
-        let (status, body) = call(
+        delete(
             settings,
-            reqwest::Method::POST,
-            &format!("/collections/{name}/points/delete?wait=true"),
-            Some(json!({ "filter": filter })),
+            &name,
+            library,
+            document,
+            "remove a deleted document",
         )
         .await?;
-        if status != 200 {
-            return Err(ChatError::Invalid(failed(
-                "remove a deleted document",
-                status,
-                &body,
-            )));
-        }
     }
     marker.insert(format!("{}|{name}", settings.qdrant_url), now);
     crate::chat::store::write_json(&marker_path(config_dir), &marker)

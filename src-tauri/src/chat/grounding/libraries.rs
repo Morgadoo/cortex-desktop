@@ -47,6 +47,11 @@ pub struct Library {
     pub connectors: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub synced_at: Option<DateTime<Utc>>,
+    /// Who may read it, as for an artifact (R5.10): a `confidential` or `restricted` library
+    /// goes to models on this computer only and is never copied to a vector store elsewhere.
+    /// Libraries kept before it existed read as `internal`, the envelope's default.
+    #[serde(default)]
+    pub classification: cortex_artifacts::Classification,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -123,9 +128,48 @@ pub(crate) fn create(
         folders: Vec::new(),
         connectors: Vec::new(),
         synced_at: None,
+        // As new artifacts: a person who makes new content confidential keeps new libraries here.
+        classification: crate::chat::privacy::new_artifacts(config_dir),
     };
     save(config_dir, &library)?;
     Ok(library)
+}
+
+/// Sets who may read a library (R5.10). A library made confidential leaves a remote vector store
+/// at its next sync.
+pub(in crate::chat) fn set_classification(
+    config_dir: &Path,
+    id: &str,
+    classification: cortex_artifacts::Classification,
+) -> Result<Library, ChatError> {
+    let mut library = load(config_dir, id)?;
+    library.classification = classification;
+    save(config_dir, &library)?;
+    Ok(library)
+}
+
+/// The passages `gate`'s reader may read: a confidential library's go to a model on this computer
+/// only. Passages name their library; two libraries of one name count as the stricter.
+pub(in crate::chat) fn readable(
+    config_dir: &Path,
+    passages: Vec<Passage>,
+    gate: &crate::chat::artifact_gate::Gate,
+) -> Vec<Passage> {
+    let libraries = list(config_dir);
+    passages
+        .into_iter()
+        .filter_map(|p| {
+            let confidential = libraries
+                .iter()
+                .any(|l| l.name == p.library && l.classification.stays_here());
+            let class = if confidential {
+                cortex_artifacts::Classification::Confidential
+            } else {
+                cortex_artifacts::Classification::Internal
+            };
+            gate.pass(&p.library.clone(), class, p)
+        })
+        .collect()
 }
 
 pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<(), ChatError> {
@@ -282,6 +326,7 @@ pub(in crate::chat) fn read_document(
     library: &str,
     name: &str,
     part: usize,
+    gate: &crate::chat::artifact_gate::Gate,
 ) -> Result<String, ChatError> {
     let wanted = name.trim().to_lowercase();
     let found = list(config_dir)
@@ -305,6 +350,13 @@ pub(in crate::chat) fn read_document(
             "No library document is named {name}; use a name from search_library."
         )));
     };
+    // A confidential library is read by a model on this computer only (R5.10).
+    if gate
+        .pass(&library.name, library.classification, ())
+        .is_none()
+    {
+        return Err(ChatError::Invalid(gate.sentence().unwrap_or_default()));
+    }
     let text = crate::chat::at_rest::read_to_string(
         docs_dir(config_dir, &library.id)?.join(format!("{}.txt", doc.id)),
     )
@@ -676,15 +728,29 @@ mod tests {
             &"clause ".repeat(12_000),
         )
         .unwrap();
-        let first = read_document(config.path(), "", "LEASE", 1).unwrap();
+        use crate::chat::artifact_gate::{Gate, Reader};
+        let cloud = Gate::new(Reader::Cloud);
+        let first = read_document(config.path(), "", "LEASE", 1, &cloud).unwrap();
         assert!(
             first.starts_with("# lease.md (Contracts), part 1 of 3"),
             "{}",
             &first[..60]
         );
-        assert!(read_document(config.path(), "Contracts", "lease", 3).is_ok());
-        assert!(read_document(config.path(), "", "lease.md", 4).is_err());
-        assert!(read_document(config.path(), "", "missing", 1).is_err());
+        assert!(read_document(config.path(), "Contracts", "lease", 3, &cloud).is_ok());
+        assert!(read_document(config.path(), "", "lease.md", 4, &cloud).is_err());
+        assert!(read_document(config.path(), "", "missing", 1, &cloud).is_err());
+        // A confidential library is read here only, and reading it here is remembered.
+        set_classification(
+            config.path(),
+            &lib.id,
+            cortex_artifacts::Classification::Confidential,
+        )
+        .unwrap();
+        let refused = read_document(config.path(), "", "lease", 1, &cloud).unwrap_err();
+        assert!(refused.to_string().contains("Contracts"), "{refused}");
+        let here = Gate::new(Reader::Here);
+        assert!(read_document(config.path(), "", "lease", 1, &here).is_ok());
+        assert!(here.read_confidential());
     }
 
     #[test]
@@ -806,6 +872,54 @@ mod tests {
         assert_eq!(
             extract(&path).unwrap(),
             "Quarterly report & plan Revenue 12 €"
+        );
+    }
+
+    #[test]
+    fn confidential_libraries_reach_models_through_the_gate() {
+        use crate::chat::artifact_gate::{Gate, Reader};
+        use cortex_artifacts::Classification;
+        let config = tempfile::tempdir().unwrap();
+        let open = create(config.path(), "Contracts", "").unwrap();
+        assert_eq!(open.classification, Classification::Internal);
+        let closed = create(config.path(), "Salaries", "").unwrap();
+        set_classification(config.path(), &closed.id, Classification::Restricted).unwrap();
+        let hit = |library: &str| Passage {
+            library: library.into(),
+            document: "d".into(),
+            passage: 0,
+            text: "t".into(),
+            score: 1.0,
+        };
+        let cloud = Gate::new(Reader::Cloud);
+        let kept = readable(
+            config.path(),
+            vec![hit("Contracts"), hit("Salaries")],
+            &cloud,
+        );
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].library, "Contracts");
+        assert!(cloud.sentence().unwrap().contains("Salaries"));
+        let here = Gate::new(Reader::Here);
+        assert_eq!(
+            readable(config.path(), vec![hit("Salaries")], &here).len(),
+            1
+        );
+        assert!(here.read_confidential());
+        // A new library takes the classification of new artifacts.
+        crate::chat::privacy::save(
+            config.path(),
+            &crate::chat::privacy::PrivacySettings {
+                default_classification: Classification::Confidential,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let new = create(config.path(), "Notes", "").unwrap();
+        assert_eq!(new.classification, Classification::Confidential);
+        assert_eq!(
+            load(config.path(), &new.id).unwrap().classification,
+            Classification::Confidential
         );
     }
 
