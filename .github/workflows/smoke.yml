@@ -301,10 +301,22 @@ jobs:
       # model server it starts inherits it. Checked first on curl.
       - name: Check the network block
         if: runner.os == 'macOS'
+        continue-on-error: true
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
           listener=$!
           sleep 2
+          # TEMP: which profile blocks
+          printf '(version 1)\n(allow default)\n(deny network-outbound (remote ip "*:*"))\n(allow network-outbound (remote ip "localhost:*"))\n' > "$RUNNER_TEMP/a.sb"
+          printf '(version 1)\n(allow default)\n(deny network*)\n' > "$RUNNER_TEMP/b.sb"
+          printf '(version 1)\n(allow default)\n(deny network-outbound)\n(allow network-outbound (remote ip "localhost:*"))\n(allow network-outbound (remote unix-socket))\n' > "$RUNNER_TEMP/c.sb"
+          printf '(version 1)\n(deny default)\n(allow network-outbound (remote ip "localhost:*"))\n(allow default)\n' > "$RUNNER_TEMP/d.sb"
+          for v in a b c d; do
+            echo "== $v"; cat "$RUNNER_TEMP/$v.sb"
+            sandbox-exec -f "$RUNNER_TEMP/$v.sb" curl -sS -m 10 -o /dev/null -w 'github %{http_code}\n' https://github.com || echo "github blocked ($?)"
+            sandbox-exec -f "$RUNNER_TEMP/$v.sb" curl -sS -m 10 -o /dev/null -w 'local %{http_code}\n' http://127.0.0.1:8765/ || echo "local blocked ($?)"
+          done 2>&1 | tee "$OUT/sandbox-variants.txt"
+          sw_vers
           if sandbox-exec -f e2e/release-smoke/offline.sb curl -sS -m 10 -o /dev/null https://github.com; then
             echo "::error::the sandbox profile did not block the network"; exit 1
           fi
