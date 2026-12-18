@@ -60,8 +60,8 @@ jobs:
     steps:
       - id: pick
         env:
-          WANTED: ${{ inputs.platforms || (github.event_name == 'push' && 'windows') || 'windows,macos-arm64,macos-x64' }}
-          REUSE: ${{ inputs.installers_from_run || (github.event_name == 'push' && '50344969885') || '' }}
+          WANTED: ${{ inputs.platforms || (github.event_name == 'push' && 'macos-arm64') || 'windows,macos-arm64,macos-x64' }}
+          REUSE: ${{ inputs.installers_from_run || (github.event_name == 'push' && '') || '' }}
         run: |
           echo "reuse=$REUSE" | tee -a "$GITHUB_OUTPUT"
           all='[
@@ -229,6 +229,12 @@ jobs:
           "native=$dir\msedgedriver.exe" >> $env:GITHUB_OUTPUT
           cargo install tauri-driver --version 2.2.0 --locked
           python -m pip install --quiet 'selenium==4.*'
+          # Edge's WebDriver asks WebView2 for its debugging port through an environment variable,
+          # but the browser arguments wry always sets replace it ("DevToolsActivePort file doesn't
+          # exist"). WebView2's own policy for an executable's extra arguments is added to them.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force -Path $policy -Name 'cortex-desktop.exe' -Value '--remote-debugging-port=0' | Out-Null
       # A firewall rule per program blocks the app and its model server from every other computer;
       # Windows never filters loopback, so the test model and the server stay reachable. The rule
       # is checked first on a copy of curl.
@@ -253,40 +259,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the firewall rule blocked this computer's own address" }
           Stop-Process $listener.Id
           "blocked: $env:APP, $env:SERVER (checked on a copy of curl)" | Tee-Object "$env:OUT\network-block.txt"
-      - name: DEBUG what starts
-        if: runner.os == 'Windows'
-        shell: pwsh
-        continue-on-error: true
-        env:
-          APP: ${{ steps.nsis.outputs.app }}
-          NATIVE: ${{ steps.driver.outputs.native }}
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Shot($name) {
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
-            [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
-            $bmp.Save("$env:OUT\$name.png")
-          }
-          function Procs($name) {
-            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cortex|msedgewebview2|msedgedriver|tauri' } |
-              Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-List | Out-String -Width 400 | Tee-Object "$env:OUT\$name.txt"
-          }
-          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-          New-Item -Force $policy | Out-Null
-          New-ItemProperty -Force -Path $policy -Name 'cortex-desktop.exe' -Value '--remote-debugging-port=0' | Out-Null
-          $driver = Start-Process tauri-driver -ArgumentList '--port', '4444', '--native-port', '4445', '--native-driver', $env:NATIVE -PassThru -RedirectStandardOutput "$env:OUT\diag-driver-out.txt" -RedirectStandardError "$env:OUT\diag-driver-err.txt"
-          Start-Sleep 3
-          $body = @{ capabilities = @{ alwaysMatch = @{ browserName = 'wry'; 'tauri:options' = @{ application = $env:APP } } } } | ConvertTo-Json -Depth 6
-          $job = Start-Job { param($b) try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:4444/session -Body $b -ContentType 'application/json' -TimeoutSec 120 | ConvertTo-Json -Depth 6 } catch { "ERR $_" } } -ArgumentList $body
-          Start-Sleep 25
-          Shot 'diag-driver'
-          Procs 'diag-driver-procs'
-          Get-ChildItem $env:LOCALAPPDATA, $env:TEMP -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | Select-Object FullName | Out-String -Width 300 | Tee-Object "$env:OUT\diag-devtools.txt"
-          Wait-Job $job -Timeout 100 | Out-Null
-          Receive-Job $job | Tee-Object "$env:OUT\diag-session.txt"
-          Stop-Process $driver.Id -Force -ErrorAction SilentlyContinue
-          Stop-Process -Name cortex-desktop, msedgewebview2, msedgedriver -Force -ErrorAction SilentlyContinue
       - name: Drive the installed app
         if: runner.os == 'Windows'
         shell: bash

@@ -128,7 +128,7 @@ def bundled_server(app):
 def log_text(f):
     texts = []
     for p in sorted(f["logs"].glob("*.log")) if f["logs"].is_dir() else []:
-        texts.append(p.read_text(errors="replace"))
+        texts.append(p.read_text(encoding="utf-8", errors="replace"))
     return "\n".join(texts)
 
 
@@ -272,7 +272,7 @@ class MacApp:
 
     def dump(self, path):
         try:
-            path.write_text(self.ax("dump", ""))
+            path.write_text(self.ax("dump", ""), encoding="utf-8")
         except Exception as e:  # noqa: BLE001
             path.write_text(f"no tree: {e}")
 
@@ -349,7 +349,7 @@ class Smoke:
         self.results.append((title, *result))
         line = f"{result[0]:5} {title}: {result[1]}"
         print(line, flush=True)
-        with open(self.out / "summary.txt", "a") as s:
+        with open(self.out / "summary.txt", "a", encoding="utf-8") as s:
             s.write(line + "\n")
         return result[0] == "pass"
 
@@ -461,7 +461,7 @@ class Smoke:
         self.step("private: nothing was sent out", nothing_out)
 
     def run(self):
-        (self.out / "summary.txt").write_text("")
+        (self.out / "summary.txt").write_text("", encoding="utf-8")
         self.start_mock()
         try:
             base = f"{self.mock_url}/v1"
