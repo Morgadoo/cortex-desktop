@@ -13,31 +13,10 @@ import { plural } from '../core/plural';
 import { listen } from '../../../shared/tauri';
 import { call, invoke, reported } from '../core/call';
 import { avatarPrefix, avatarText } from '../ui/avatar-text';
+import { workPlace } from '../core/welcome';
+import { routineSuggestions } from './routine-suggestions';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-const SUGGESTIONS: { title: string; prompt: string; frequency: Frequency }[] = [
-  {
-    title: 'Weekly AI industry news summary',
-    prompt: 'Send me a summary of the most important AI industry news from the past week: model releases, funding, regulation and notable research. Five bullets with dates and sources.',
-    frequency: { kind: 'weekly', days: [0], time: '05:30' },
-  },
-  {
-    title: 'Weekly deep research report on AI agent tools',
-    prompt: 'Research what changed this week in AI agent tools and frameworks (open source and commercial). Write a short report with a comparison table and sources.',
-    frequency: { kind: 'weekly', days: [0], time: '10:50' },
-  },
-  {
-    title: 'Track major AI product announcements',
-    prompt: 'Check for major AI product announcements since the last run and alert me to anything significant, with one line on why it matters and a link.',
-    frequency: { kind: 'weekly', days: [4], time: '10:10' },
-  },
-  {
-    title: 'Weekly economy and market trends',
-    prompt: 'Send me a weekly summary of the main economic and market trends: indices, rates, energy prices and notable company news, with sources.',
-    frequency: { kind: 'weekly', days: [0], time: '08:15' },
-  },
-];
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -349,10 +328,19 @@ export class TasksPage {
       this.tab === 'scheduled' && !this.agentId
         ? [
             h('div', { class: 'section-title' }, 'Suggested'),
-            ...SUGGESTIONS.filter((s) => !this.tasks.some((t) => t.title === s.title)).map((s) =>
+            // By the place the person chose in the welcome (audit M7); a routine already made is not offered.
+            ...routineSuggestions(
+              workPlace.get(),
+              this.tasks.map((t) => t.title),
+              (text) => translate(text) ?? text
+            ).map((s) =>
               h(
                 'button',
-                { class: 'task-row suggestion-row', on: { click: () => void editTask(null, (t) => this.set(t), { title: s.title, prompt: s.prompt, frequency: s.frequency }) } },
+                {
+                  class: 'task-row suggestion-row',
+                  // The routine is written in the person's language, as they would have typed it.
+                  on: { click: () => void editTask(null, (t) => this.set(t), { title: translate(s.title) ?? s.title, prompt: translate(s.prompt) ?? s.prompt, frequency: s.frequency }) },
+                },
                 icon('clock', 17),
                 h('strong', {}, s.title),
                 h('span', { class: 'muted' }, describe(s.frequency))
