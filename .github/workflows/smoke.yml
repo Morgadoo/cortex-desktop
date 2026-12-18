@@ -272,13 +272,9 @@ jobs:
             Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cortex|msedgewebview2|msedgedriver|tauri' } |
               Select-Object ProcessId, ParentProcessId, Name, CommandLine | Format-List | Out-String -Width 400 | Tee-Object "$env:OUT\$name.txt"
           }
-          $p = Start-Process $env:APP -PassThru
-          Start-Sleep 25
-          Shot 'diag-direct'
-          Procs 'diag-direct-procs'
-          Get-Process cortex-desktop -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle, Responding | Format-Table | Out-String | Tee-Object "$env:OUT\diag-direct-windows.txt"
-          Stop-Process -Name cortex-desktop, msedgewebview2 -Force -ErrorAction SilentlyContinue
-          Start-Sleep 3
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force -Path $policy -Name 'cortex-desktop.exe' -Value '--remote-debugging-port=0' | Out-Null
           $driver = Start-Process tauri-driver -ArgumentList '--port', '4444', '--native-port', '4445', '--native-driver', $env:NATIVE -PassThru -RedirectStandardOutput "$env:OUT\diag-driver-out.txt" -RedirectStandardError "$env:OUT\diag-driver-err.txt"
           Start-Sleep 3
           $body = @{ capabilities = @{ alwaysMatch = @{ browserName = 'wry'; 'tauri:options' = @{ application = $env:APP } } } } | ConvertTo-Json -Depth 6
