@@ -51,8 +51,15 @@ pub(crate) fn prompt(dir: &str) -> String {
     let mut out = format!(
         "\n\nThis is a coding session in the folder `{dir}`. Read the code before changing it, \
          keep changes focused, run the project's own build and test commands to check your work, \
-         and report what you changed."
+         and report what you changed. Run tests and programs with the shell tool `run`: it starts \
+         in this folder, so what it reports is about this code, never a copy of it."
     );
+    if let Some(test) = test_command(path) {
+        out.push_str(&format!(
+            " The repository's `{}` names its test command: `{test}`.",
+            environment::CONFIG_FILE
+        ));
+    }
     if let Some(branch) = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]) {
         out.push_str(&format!("\n\nGit: on branch `{}`.", branch.trim()));
         let status = git(path, &["status", "--porcelain=v1"]).unwrap_or_default();
@@ -83,6 +90,13 @@ pub(crate) fn prompt(dir: &str) -> String {
         ));
     }
     out
+}
+
+/// The test command `cortex.json` in `dir` names (R3.5's Testes), when the file is a valid plain
+/// file; its first line, as the model is told it.
+fn test_command(dir: &Path) -> Option<String> {
+    let test = environment::read_config(dir).ok()??.test?;
+    Some(test.lines().next()?.trim().to_string()).filter(|t| !t.is_empty())
 }
 
 /// The first of the project's instruction files in `dir` that is a regular file of the folder
@@ -142,19 +156,22 @@ fn read_instructions(root: &Path, name: &str) -> Option<String> {
 }
 
 fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
-    let statuses: Vec<(String, String)> = names
+    // `R100\told\tnew` for a rename, `M\tpath` for the rest.
+    let statuses: Vec<(String, &str, Option<String>)> = names
         .lines()
         .filter_map(|line| {
             let mut parts = line.split('\t');
             let code = parts.next()?;
-            let path = parts.next_back()?;
+            let first = parts.next()?;
+            let path = parts.next_back().unwrap_or(first);
             let status = match code.chars().next()? {
                 'A' => "added",
                 'D' => "deleted",
                 'R' => "renamed",
                 _ => "modified",
             };
-            Some((path.to_string(), status.to_string()))
+            let from = (status == "renamed").then(|| first.to_string());
+            Some((path.to_string(), status, from))
         })
         .collect();
     numstat
@@ -172,15 +189,16 @@ fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
             } else {
                 raw.split(" => ").last().unwrap_or(raw).to_string()
             };
-            let status = statuses
+            let (status, from) = statuses
                 .iter()
-                .find(|(p, _)| *p == path)
-                .map_or("modified".to_string(), |(_, s)| s.clone());
+                .find(|(p, ..)| *p == path)
+                .map_or(("modified", None), |(_, s, from)| (*s, from.clone()));
             Some(ChangedFile {
                 path,
-                status,
+                status: status.to_string(),
                 additions,
                 deletions,
+                from,
             })
         })
         .collect()
@@ -191,6 +209,7 @@ mod checkpoints;
 mod deliverables;
 mod environment;
 mod folders;
+mod generated;
 mod integration;
 mod pull_requests;
 mod task_pr;

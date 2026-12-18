@@ -470,6 +470,19 @@ const SETTINGS: &[SettingDef] = &[
         // Empty: the agent workbench's image when it is built, else a plain Fedora.
         Text { default: "" },
     ),
+    // With only the plain image, offline commands use this computer's programs under
+    // bubblewrap, so the project's tests run (change `code-run-in-worktree`, D2).
+    setting(
+        "task-commands-programs",
+        Some(Tools),
+        Advanced,
+        "Programs for code task commands",
+        "container podman bubblewrap python node tests programs toolchain code tasks commands shell",
+        Choice {
+            options: &["computer", "image"],
+            default: Some("computer"),
+        },
+    ),
     setting(
         "computer-use",
         Some(Tools),
@@ -813,6 +826,10 @@ mod tests {
         let network = serde_json::to_value(tasks.shell_network).unwrap();
         assert!(
             matches!(find("task-commands-network").value, Choice { options, default: Some(default) } if network == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::ShellNetwork>(serde_json::json!(o)).is_ok()))
+        );
+        let programs = serde_json::to_value(tasks.shell_programs).unwrap();
+        assert!(
+            matches!(find("task-commands-programs").value, Choice { options, default: Some(default) } if programs == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::ShellPrograms>(serde_json::json!(o)).is_ok()))
         );
         let diagnostics = crate::reporting::DiagnosticsPrefs::default();
         assert!(

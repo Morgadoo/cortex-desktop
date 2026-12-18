@@ -123,9 +123,19 @@ pub fn check_image(image: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The whole environment of a task's command, the same in both backends: no `HOME`, the caches
-/// in `/cache`, scratch configuration in `/tmp`, and nothing of the app's own environment.
-pub fn environment() -> Vec<(String, String)> {
+/// The whole environment of a task's command in `worktree`, the same in both backends: no
+/// `HOME`, the caches in `/cache`, scratch configuration in `/tmp`, and nothing of the app's own
+/// environment. What test tools would write into the worktree goes elsewhere, so it never shows
+/// in the task's changes: no Python bytecode, and the pytest, mypy and Ruff caches in a folder of
+/// this task's own under `/cache`.
+pub fn environment(worktree: &Path) -> Vec<(String, String)> {
+    let mine = format!("{CACHE}/tasks/{}", task_key(worktree));
+    let tools = [
+        ("PYTHONDONTWRITEBYTECODE", "1".to_string()),
+        ("PYTEST_ADDOPTS", format!("-o cache_dir={mine}/pytest")),
+        ("MYPY_CACHE_DIR", format!("{mine}/mypy")),
+        ("RUFF_CACHE_DIR", format!("{mine}/ruff")),
+    ];
     [
         (
             "PATH",
@@ -147,7 +157,31 @@ pub fn environment() -> Vec<(String, String)> {
     ]
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
+    .chain(tools.into_iter().map(|(k, v)| (k.to_string(), v)))
     .collect()
+}
+
+/// A folder name for the task working in `worktree`: its last two path parts (the repository's
+/// folder and the task's), in letters, digits, `.`, `_` and `-`.
+fn task_key(worktree: &Path) -> String {
+    let parts: Vec<String> = worktree
+        .components()
+        .rev()
+        .take(2)
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let joined: String = parts.into_iter().rev().collect::<Vec<_>>().join("-");
+    let safe: String = joined
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    safe.trim_start_matches('.').to_string()
 }
 
 /// The arguments after `podman`: a fresh, locked-down container (design D3). `git` is the
@@ -386,6 +420,15 @@ pub fn ensure_image(runner: &dyn Runner, image: &str) -> Result<ImageReady, Stri
     }
 }
 
+/// Whether the agent workbench's image (`workbench`, a local tag) is on this computer. Only
+/// looked for, never built or pulled.
+pub fn workbench_built(runner: &dyn Runner, workbench: &str) -> Result<bool, String> {
+    Ok(check_image(workbench).is_ok()
+        && runner
+            .podman(&["image", "exists", workbench], EXISTS_LIMIT)?
+            .ok)
+}
+
 /// Where the image a task's commands run in came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageKind {
@@ -417,11 +460,7 @@ pub fn choose_image(
 ) -> Result<ChosenImage, String> {
     let (image, kind) = match configured.map(str::trim).filter(|i| !i.is_empty()) {
         Some(image) => (image, ImageKind::Configured),
-        None if check_image(workbench).is_ok()
-            && runner
-                .podman(&["image", "exists", workbench], EXISTS_LIMIT)?
-                .ok =>
-        {
+        None if workbench_built(runner, workbench)? => {
             return Ok(ChosenImage {
                 image: workbench.to_string(),
                 kind: ImageKind::Workbench,

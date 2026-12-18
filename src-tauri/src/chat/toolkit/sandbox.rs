@@ -626,7 +626,7 @@ fn run_command(
 }
 
 /// The language a run asks for, by the names models use for it.
-fn language_of(args: &Value) -> String {
+pub(in crate::chat) fn language_of(args: &Value) -> String {
     let language = args
         .get("language")
         .and_then(Value::as_str)

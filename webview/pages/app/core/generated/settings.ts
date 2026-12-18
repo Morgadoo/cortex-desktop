@@ -52,6 +52,7 @@ export type SettingId =
   | "code-tasks-at-once"
   | "task-commands-network"
   | "task-commands-image"
+  | "task-commands-programs"
   | "computer-use"
   | "always-allowed-tools"
   | "always-ask-to-send"
@@ -678,6 +679,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       value: {
         type: "text",
         default: ""
+      }
+    },
+    {
+      id: "task-commands-programs",
+      section: "tools",
+      level: "advanced",
+      label: "Programs for code task commands",
+      keywords: "container podman bubblewrap python node tests programs toolchain code tasks commands shell",
+      value: {
+        type: "choice",
+        options: [
+          "computer",
+          "image"
+        ],
+        default: "computer"
       }
     },
     {

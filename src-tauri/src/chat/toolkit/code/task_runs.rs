@@ -205,6 +205,10 @@ pub struct TaskSettings {
     /// ([`cortex_machines::task_shell::choose_image`]).
     #[serde(default)]
     pub shell_image: String,
+    /// What runs a command when no image with build tools is there (change
+    /// `code-run-in-worktree`, D2).
+    #[serde(default)]
+    pub shell_programs: ShellPrograms,
 }
 
 /// Whether a code task's commands may reach the network. The report leaves it open ("rede
@@ -222,6 +226,19 @@ pub enum ShellNetwork {
     Always,
 }
 
+/// Whose programs a code task's offline commands use when the only image there is the plain
+/// Fedora, which has no Python, Node.js or compilers. The default runs them with this computer's
+/// own programs under bubblewrap, with the same rules (only the worktree writable, no home, no
+/// network), so the project's tests run; the other answer keeps them in the plain container.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ShellPrograms {
+    #[default]
+    Computer,
+    Image,
+}
+
 /// The fewest and most task turns the limit allows.
 pub const MAX_RUNNING_RANGE: (u32, u32) = (1, 10);
 
@@ -231,6 +248,7 @@ impl Default for TaskSettings {
             max_running: 3,
             shell_network: ShellNetwork::default(),
             shell_image: String::new(),
+            shell_programs: ShellPrograms::default(),
         }
     }
 }
@@ -272,6 +290,7 @@ pub(crate) fn save_settings(
             .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
         shell_network: settings.shell_network,
         shell_image: image,
+        shell_programs: settings.shell_programs,
     };
     SETTINGS.save(config_dir, &settings)?;
     Ok(settings)

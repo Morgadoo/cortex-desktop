@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 use cortex_machines::task_shell::{self, ChosenImage, ImageKind, PrefixRunner, Program, TaskShell};
 
-use crate::chat::code::TaskSettings;
+use crate::chat::code::{ShellPrograms, TaskSettings};
 use crate::tools::error::ToolError;
 
 /// Where the connector finds the code tasks' settings and keeps the caches and environment
@@ -76,6 +76,7 @@ enum Notice {
     Fallback,
     NetworkOff,
     NotIsolated,
+    ComputerPrograms,
 }
 
 #[derive(Debug, Default)]
@@ -217,10 +218,25 @@ pub(crate) async fn prepare(
     let tree = request.worktree;
     // Secrets the user granted to the chat's agent, as for every command; nothing else of the
     // app's environment.
-    let mut vars = task_shell::environment();
+    let mut vars = task_shell::environment(request.worktree);
     vars.extend(crate::chat::vault::current());
 
     let mut fallback = None;
+    if let (Some(bwrap), Some(prefix)) = (&backends.bwrap, &backends.podman) {
+        if computer_programs_first(prefix, &settings, network).await {
+            told.once(
+                tree,
+                Notice::ComputerPrograms,
+                format!(
+                    "This task's commands run with this computer's programs under bubblewrap \
+                     (only this folder writable, no home folder, no network), because the \
+                     container image has no build tools; to run them in a container, {MORE_TOOLS}."
+                ),
+                &mut notices,
+            );
+            return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices);
+        }
+    }
     if let Some(prefix) = &backends.podman {
         match podman(places, prefix, &settings, &spec, git.as_deref(), &vars).await {
             Ok((command, container, chosen)) => {
@@ -257,19 +273,7 @@ pub(crate) async fn prepare(
                 &mut notices,
             );
         }
-        let cache = places.shell_dir().join("cache");
-        std::fs::create_dir_all(&cache)
-            .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
-        let args = task_shell::bwrap_args(&spec, git.as_deref(), &cache, &task_shell::host_entry);
-        let mut command = tokio::process::Command::new(bwrap);
-        command.args(args).env_clear().envs(vars);
-        return Ok(Prepared {
-            command: Some(command),
-            isolation: Isolation::Bubblewrap,
-            notices,
-            container: None,
-            image: None,
-        });
+        return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices);
     }
     let mut text = String::from(
         "Commands in this task are not isolated: neither Podman nor bubblewrap is available, so \
@@ -282,6 +286,59 @@ pub(crate) async fn prepare(
     Ok(Prepared {
         command: None,
         isolation: Isolation::None,
+        notices,
+        container: None,
+        image: None,
+    })
+}
+
+/// Whether an offline command should skip the plain container for this computer's programs
+/// under bubblewrap (design D2 of `code-run-in-worktree`): the user left the choice to the app,
+/// named no image, and the agent workbench is not built, so the only image would be the plain
+/// Fedora, where `python3 -m pytest` or `npm test` is not found. With the network on, the
+/// container stays: bubblewrap has no network.
+async fn computer_programs_first(
+    prefix: &[OsString],
+    settings: &TaskSettings,
+    network: bool,
+) -> bool {
+    if network
+        || settings.shell_programs != ShellPrograms::Computer
+        || settings.configured_image().is_some()
+    {
+        return false;
+    }
+    let prefix = prefix.to_vec();
+    let workbench = crate::chat::workbench::image_tag();
+    tokio::task::spawn_blocking(move || {
+        task_shell::workbench_built(&PrefixRunner(&prefix), &workbench)
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    // Podman could not answer: the container path below says why and falls back.
+    .is_some_and(|built| !built)
+}
+
+/// The bubblewrap command (design D4 of `task-bash-container`): the system read-only, the
+/// worktree and the cache writable, nothing else, the network off.
+fn bubblewrap(
+    places: &Places,
+    bwrap: &Path,
+    spec: &TaskShell<'_>,
+    git: Option<&Path>,
+    vars: Vec<(String, String)>,
+    notices: Vec<String>,
+) -> Result<Prepared, ToolError> {
+    let cache = places.shell_dir().join("cache");
+    std::fs::create_dir_all(&cache)
+        .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
+    let args = task_shell::bwrap_args(spec, git, &cache, &task_shell::host_entry);
+    let mut command = tokio::process::Command::new(bwrap);
+    command.args(args).env_clear().envs(vars);
+    Ok(Prepared {
+        command: Some(command),
+        isolation: Isolation::Bubblewrap,
         notices,
         container: None,
         image: None,

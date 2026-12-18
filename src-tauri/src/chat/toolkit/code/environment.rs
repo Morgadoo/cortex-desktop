@@ -248,7 +248,7 @@ pub(super) fn config_hash(config: &RepoConfig) -> String {
 
 /// The main checkout's `cortex.json`: none when absent, else the configuration or why it was
 /// refused.
-fn read_config(repo: &Path) -> Result<Option<RepoConfig>, ChatError> {
+pub(super) fn read_config(repo: &Path) -> Result<Option<RepoConfig>, ChatError> {
     let path = repo.join(CONFIG_FILE);
     let Ok(meta) = std::fs::symlink_metadata(&path) else {
         return Ok(None);

@@ -284,13 +284,37 @@ fn the_workbench_image_is_the_default_when_it_is_built() {
 
 #[test]
 fn the_environment_has_no_home_and_no_secrets() {
-    let env = environment();
+    let env = environment(Path::new("/w/calc-2ce5/fix"));
     let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     assert_eq!(get("HOME"), Some("/nonexistent"));
     assert_eq!(get("CARGO_HOME"), Some("/cache/cargo"));
     assert!(env
         .iter()
         .all(|(k, v)| !k.contains("KEY") && !k.contains("TOKEN") && !v.contains("/home")));
+}
+
+#[test]
+fn test_tools_write_their_caches_outside_the_worktree() {
+    let env = environment(Path::new("/w/calc-2ce5/fix it"));
+    let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    assert_eq!(get("PYTHONDONTWRITEBYTECODE"), Some("1"));
+    assert_eq!(
+        get("PYTEST_ADDOPTS"),
+        Some("-o cache_dir=/cache/tasks/calc-2ce5-fix_it/pytest")
+    );
+    assert_eq!(
+        get("MYPY_CACHE_DIR"),
+        Some("/cache/tasks/calc-2ce5-fix_it/mypy")
+    );
+    assert_eq!(
+        get("RUFF_CACHE_DIR"),
+        Some("/cache/tasks/calc-2ce5-fix_it/ruff")
+    );
+    // Another task has its own.
+    let other = environment(Path::new("/w/calc-2ce5/other"));
+    assert!(other
+        .iter()
+        .any(|(_, v)| v.contains("/cache/tasks/calc-2ce5-other/")));
 }
 
 /// A worktree with a `.git` file, as `git worktree add` makes it, in a temporary folder under
@@ -367,7 +391,7 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let out = Command::new(bwrap)
         .args(&args)
         .env_clear()
-        .envs(environment())
+        .envs(environment(&tree))
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout);
@@ -413,7 +437,7 @@ fn a_real_podman_run_writes_only_the_worktree() {
     let spec = shell(&tree, &tree, false, &probe);
     let git = spec.check().unwrap();
     let env_file = tree.join(".env-file-for-test");
-    let lines: String = environment()
+    let lines: String = environment(&tree)
         .iter()
         .map(|(k, v)| format!("{k}={v}\n"))
         .collect();
