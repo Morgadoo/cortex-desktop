@@ -101,9 +101,15 @@ async fn only_this_computer_is_asked() {
             "{url}: {err}"
         );
     }
-    assert!(is_loopback("http://localhost:11434/v1"));
-    assert!(is_loopback("http://[::1]:8080/v1"));
-    assert!(is_loopback("http://127.0.0.1:1234/v1"));
+    assert!(crate::chat::egress::on_this_computer(
+        "http://localhost:11434/v1"
+    ));
+    assert!(crate::chat::egress::on_this_computer(
+        "http://[::1]:8080/v1"
+    ));
+    assert!(crate::chat::egress::on_this_computer(
+        "http://127.0.0.1:1234/v1"
+    ));
 }
 
 /// A fake server per device: `Some(speed)` answers at that speed, `None` fails to load.

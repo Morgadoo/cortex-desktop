@@ -5,6 +5,7 @@
  */
 import { tauriInvoke } from '../../../shared/tauri';
 import { toast } from '../ui/overlay';
+import { blockedSentence, showBlocked } from './privado';
 import type { Command as AppCommand } from './generated/commands';
 
 /** A command the app registers, or one of a Tauri plugin's (`plugin:<name>|<command>`). */
@@ -51,6 +52,12 @@ function showError(e: unknown): unknown {
 
 /** Shows a failure caught outside `call` (a recording, a playback) the same way `call` does. */
 export function reportError(e: unknown): void {
+  // Privado's refusals say why in one sentence, with a link to the setting.
+  const blocked = blockedSentence(e);
+  if (blocked) {
+    showBlocked(blocked);
+    return;
+  }
   toast(String(e).replace(/^Error:\s*/, ''), 'error');
 }
 

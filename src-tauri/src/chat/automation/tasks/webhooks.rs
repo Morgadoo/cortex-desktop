@@ -38,6 +38,10 @@ pub(in crate::chat) async fn notify_webhook(
     else {
         return;
     };
+    if let Err(blocked) = crate::chat::egress::check(crate::chat::egress::Purpose::Webhook, url) {
+        log::info!("{blocked}");
+        return;
+    }
     let Ok(client) = crate::support::http::client(std::time::Duration::from_secs(15)) else {
         return;
     };

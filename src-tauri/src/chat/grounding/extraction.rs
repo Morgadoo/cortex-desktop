@@ -73,6 +73,7 @@ pub(in crate::chat) async fn convert(
     bytes: Vec<u8>,
 ) -> Result<String, ChatError> {
     let base = e.url.trim().trim_end_matches('/');
+    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, base)?;
     let client = crate::support::http::client(std::time::Duration::from_secs(300))
         .map_err(ChatError::Invalid)?;
     match e.engine.as_str() {

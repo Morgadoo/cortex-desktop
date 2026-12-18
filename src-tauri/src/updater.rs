@@ -243,10 +243,7 @@ pub fn startup(app: &AppHandle) {
     let Ok(dir) = crate::settings::get_config_dir(app) else {
         return;
     };
-    if !automatic_check(
-        crate::reporting::load_prefs(&dir).update_checks,
-        crate::chat::providers::load(&dir).profiles.private,
-    ) {
+    if !crate::reporting::load_prefs(&dir).update_checks || !automatic_check(&dir) {
         return;
     }
     // Acquire the update guard before spawning to prevent concurrent manual checks.
@@ -261,8 +258,14 @@ pub fn startup(app: &AppHandle) {
 
 /// Whether the app looks for an update by itself at start: the person turned it on, and Privado is
 /// off.
-fn automatic_check(turned_on: bool, privado: bool) -> bool {
-    turned_on && !privado
+/// Whether the egress gate lets the automatic check reach GitHub: not in Privado.
+fn automatic_check(config_dir: &std::path::Path) -> bool {
+    crate::chat::egress::check_in(
+        config_dir,
+        crate::chat::egress::Purpose::AutomaticUpdate,
+        "https://github.com",
+    )
+    .is_ok()
 }
 
 async fn run_check(app: &AppHandle, startup: bool) {
@@ -368,11 +371,17 @@ mod tests {
     }
 
     #[test]
-    fn only_a_person_who_turned_it_on_gets_automatic_checks_and_never_in_privado() {
-        assert!(automatic_check(true, false));
-        assert!(!automatic_check(false, false));
-        assert!(!automatic_check(true, true));
-        assert!(!automatic_check(false, true));
+    fn the_automatic_check_never_runs_in_privado() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(automatic_check(dir.path()));
+        let mut file = crate::chat::providers::load(dir.path());
+        file.profiles.private = true;
+        crate::chat::providers::save(dir.path(), &file).unwrap();
+        assert!(!automatic_check(dir.path()));
+        // Allowing web search in Privado does not allow this.
+        file.profiles.private_web_search = true;
+        crate::chat::providers::save(dir.path(), &file).unwrap();
+        assert!(!automatic_check(dir.path()));
     }
 
     #[test]

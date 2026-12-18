@@ -19,6 +19,7 @@ import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
 import { plural } from '../core/plural';
+import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -272,6 +273,31 @@ async function providersCard(ctx: CardContext): Promise<Drawn> {
   return [h('p', { class: 'muted intro' }, 'Use any provider you have a key for, or a model running on your own machine. Keys never leave the OS keychain except to call their provider.'), list];
 }
 
+/**
+ * "In Private, allow internet search": Privado blocks every destination outside this computer; this
+ * lets web search reach the chosen engine and nothing else. Off by default; while it is on, the
+ * composer's Private mark says so.
+ */
+async function privateWebSearchCard(): Promise<HTMLElement> {
+  const view = await api.modelProfiles();
+  const toggle = switchInput(
+    view.settings.privateWebSearch,
+    (on) =>
+      void call('chat_set_model_profiles', { settings: { ...view.settings, privateWebSearch: on } })
+        .then(() => {
+          view.settings.privateWebSearch = on;
+          window.dispatchEvent(new Event(PRIVATE_CHANGED));
+          toast('Saved.');
+        })
+        .catch(shown)
+  );
+  return row(
+    'In Private, allow internet search',
+    'Private keeps everything on this computer. When on, web search still reaches the search engine you chose, which receives your search words; pages, previews, voice and connections stay blocked.',
+    toggle
+  );
+}
+
 /** The cards of this module and of `models.ts`, by the schema's setting id (see `cards.ts`). */
 export const providerCards = {
   'providers-and-api-keys': providersCard,
@@ -280,6 +306,7 @@ export const providerCards = {
   'device-for-local-models': localDeviceCard,
   'local-model-per-profile': localModelChoiceCard,
   'decisor-model': decisorModelCard,
+  'private-internet-search': privateWebSearchCard,
   'model-profiles': async (ctx) => profilesCard(await ctx.once('providers', () => api.providers())),
   // The models that step in for another: the backup, the reviewer and Auto's pair.
   'backup-model': async () => [await backupModelCard(), await reviewModelCard(), await autoModelCard()],

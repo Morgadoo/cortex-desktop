@@ -83,6 +83,7 @@ async fn call(
     path: &str,
     body: Option<Value>,
 ) -> Result<Value, String> {
+    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
     let client = crate::support::http::client(Duration::from_secs(30))?;
     let mut request = client
         .request(method, format!("{}{path}", api_base()))
@@ -230,6 +231,7 @@ async fn session(app: &AppHandle, config_dir: &Path, token: &str) -> Result<(), 
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Discord gave no Gateway address.")?;
+    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Messaging, url)?;
     let (ws, _) = tokio_tungstenite::connect_async(format!("{url}/?v=10&encoding=json"))
         .await
         .map_err(|e| format!("could not connect: {e}"))?;

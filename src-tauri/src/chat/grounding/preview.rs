@@ -180,6 +180,7 @@ pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
     {
         return Ok(cached);
     }
+    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::LinkPreview, url)?;
     let client =
         crate::support::http::browser_client(Duration::from_secs(8)).map_err(ChatError::Invalid)?;
     let response = client
@@ -212,6 +213,17 @@ pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Privado refuses a link preview with its code, even with internet search allowed.
+    #[tokio::test]
+    async fn privado_fetches_no_link_preview() {
+        let dir = crate::chat::egress::private_folder(true);
+        let e = get(dir.path(), "https://example.org/a").await.unwrap_err();
+        assert!(
+            e.to_string().starts_with("[privado-blocked:link-preview]"),
+            "{e}"
+        );
+    }
 
     #[test]
     fn reads_open_graph_and_fallbacks() {

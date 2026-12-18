@@ -27,6 +27,7 @@ pub(super) async fn connect_imap(
     password: &str,
 ) -> Result<ImapSession, String> {
     validate_config(config)?;
+    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, &config.imap_host)?;
     let tcp = timeout(
         IO_TIMEOUT,
         TcpStream::connect((config.imap_host.as_str(), config.imap_port)),
@@ -159,6 +160,7 @@ pub(super) fn smtp_transport(
     password: &str,
 ) -> Result<AsyncSmtpTransport<Tokio1Executor>, String> {
     validate_config(config)?;
+    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, &config.smtp_host)?;
     // lettre checks the certificate with the system's verifier unless told otherwise.
     let tls_parameters = TlsParameters::builder(config.smtp_host.clone())
         .dangerous_accept_invalid_certs(is_loopback(&config.smtp_host))

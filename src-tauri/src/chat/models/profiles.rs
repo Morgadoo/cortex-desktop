@@ -117,6 +117,9 @@ impl ProfileModels {
 pub struct ProfileSettings {
     /// "Privado (no computador)": the profiles use models on this computer only.
     pub private: bool,
+    /// "In Private, allow internet search" (advanced, off): with Privado on, `web_search` may still
+    /// reach the chosen engine. Nothing else leaves (`egress.rs`).
+    pub private_web_search: bool,
     /// The cloud provider the profiles use; when unset, the default model's, else the first
     /// one set up.
     pub provider: Option<String>,
@@ -131,6 +134,7 @@ impl ProfileSettings {
     pub fn cleaned(self) -> Self {
         ProfileSettings {
             private: self.private,
+            private_web_search: self.private_web_search,
             provider: self.provider.filter(|p| !p.trim().is_empty()),
             cloud: self
                 .cloud

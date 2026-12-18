@@ -263,6 +263,7 @@ impl LocalTier {
         state: &State,
         question: &Question,
     ) -> Result<Guess, ChatError> {
+        crate::chat::egress::check(crate::chat::egress::Purpose::Model, &endpoint.base_url)?;
         let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
         let root = root_url(&endpoint.base_url);
         let ids = self
@@ -295,6 +296,7 @@ impl LocalTier {
         state: &State,
         question: &Question,
     ) -> Result<Guess, ChatError> {
+        crate::chat::egress::check(crate::chat::egress::Purpose::Model, &endpoint.base_url)?;
         let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
         let url = format!("{}/v1/systemone", root_url(&endpoint.base_url));
         let reply = send(

@@ -5,8 +5,12 @@ The promise is that nothing leaves the computer without the person having config
 check keeps the list of what can leave honest. It fails when:
 
   - the shipped code holds a URL whose host is not in a table of docs/network.md, or
-  - a file starts making connections of its own (an HTTP client, a WebSocket, a raw socket)
-    without being listed in scripts/check-network-clients.txt.
+  - a file starts making connections (an HTTP client, the shared one of support/http.rs, a
+    WebSocket, a raw socket) without being listed in scripts/check-network-clients.txt, or
+  - a listed file never asks the egress gate (`egress::`, src-tauri/src/chat/models/egress.rs),
+    which is where Privado keeps everything on this computer. A file that cannot or need not ask
+    it says why on its line, after a `|` (it reaches only this computer, or another file asks
+    the gate for it).
 
 Comments, test modules and test files do not count: they never run in the app. Hosts reserved
 for examples (`.example`, `.test`, `.invalid`, `example.com`) and this computer (`localhost`,
@@ -55,7 +59,11 @@ CLIENT = re.compile(
     r"|connect_async|tokio_tungstenite|\bTcpStream::connect|\bUdpSocket::bind"
     r"|\blookup_host\(|\bto_socket_addrs\(|\bupdater_builder\("
     r"|\bnew WebSocket\(|\bnew EventSource\(|\bsendBeacon\("
+    r"|\bsupport::http::(?:client|browser_client)\("
 )
+
+# A call to the egress gate (`crate::chat::egress::check…`, `egress::on_this_computer`).
+GATE = re.compile(r"\begress::(?:check|check_in|on_this_computer|decide)\b")
 
 NEVER_DESTINATIONS = [
     "localhost", "*.localhost", "127.*", "0.0.0.0", "[::1]", "[::]",
@@ -113,10 +121,12 @@ def files():
 
 
 def scan():
-    """({host: [where]}, {file that opens connections})."""
-    hosts, clients = {}, set()
+    """({host: [where]}, {file that opens connections}, {file that asks the egress gate})."""
+    hosts, clients, gated = {}, set(), set()
     for path, rel in files():
         code = without_tests(path.read_text(errors="replace"), path.suffix)
+        if GATE.search(code):
+            gated.add(str(rel))
         for number, line in enumerate(code.splitlines(), 1):
             for m in URL.finditer(line):
                 if in_comment(line, m.start()):
@@ -131,7 +141,7 @@ def scan():
                 c = CLIENT.search(line)
                 if not in_comment(line, c.start()):
                     clients.add(str(rel))
-    return hosts, clients
+    return hosts, clients, gated
 
 
 def rows():
@@ -168,7 +178,7 @@ def listed(host, patterns):
 
 
 def main():
-    hosts, clients = scan()
+    hosts, clients, gated = scan()
     if "--list" in sys.argv:
         for host in sorted(hosts):
             print(f"{host}\t{hosts[host][0]}\t({len(hosts[host])})")
@@ -180,15 +190,25 @@ def main():
         if listed(host, NEVER_DESTINATIONS) or listed(host, patterns):
             continue
         problems.append(f"{host} ({where[0]}) is not in docs/network.md")
-    known = {
-        line.strip()
-        for line in CLIENTS.read_text().splitlines()
-        if line.strip() and not line.startswith("#")
-    }
+    # `path` or `path | why it does not ask the gate`.
+    known, exempt = set(), set()
+    for line in CLIENTS.read_text().splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        path, bar, why = line.partition("|")
+        known.add(path.strip())
+        if bar:
+            if not why.strip():
+                problems.append(f"{path.strip()}: the reason after `|` is empty")
+            exempt.add(path.strip())
     for path in sorted(clients - known):
         problems.append(f"{path} opens connections but is not in {CLIENTS.relative_to(ROOT)}")
     for path in sorted(known - clients):
         problems.append(f"{path} is in {CLIENTS.relative_to(ROOT)} but opens no connection: delete its line")
+    for path in sorted((known & clients) - exempt - gated):
+        problems.append(f"{path} connects without asking the egress gate (crate::chat::egress)")
+    for path in sorted(exempt & gated):
+        problems.append(f"{path} asks the egress gate now: drop the `|` reason on its line")
     for p in problems:
         print(f"check-network: {p}")
     if problems:
@@ -196,7 +216,7 @@ def main():
         return 1
     print(
         f"check-network: {len(hosts)} hosts and {len(clients)} client files, all in the "
-        f"inventory ({len(rows())} rows)"
+        f"inventory ({len(rows())} rows); {len(clients - exempt)} ask the egress gate"
     )
     return 0
 

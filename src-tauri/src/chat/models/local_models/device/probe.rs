@@ -47,25 +47,10 @@ fn prompt() -> String {
     )
 }
 
-fn is_loopback(base_url: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(base_url) else {
-        return false;
-    };
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    host.eq_ignore_ascii_case("localhost")
-        || host
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
-}
-
 /// Generation and reading speed of one short request: llama-server's own `timings` when it
 /// sends them, else the tokens it wrote over the time it took.
 pub(crate) async fn measure(endpoint: &ServerEndpoint) -> Result<(f64, Option<f64>), ChatError> {
-    if !is_loopback(&endpoint.base_url) {
+    if !crate::chat::egress::on_this_computer(&endpoint.base_url) {
         return Err(ChatError::Invalid(
             "The startup test only talks to a server on this computer.".into(),
         ));

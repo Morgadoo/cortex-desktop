@@ -70,6 +70,12 @@ pub(crate) async fn check(vendor: &str, key: &str, base_url: Option<&str>) -> Ke
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(|u| normalize_base_url(vendor, u));
+    // Privado: a provider elsewhere is not asked; the key is kept unchecked, as for a provider
+    // with no free check. No address of its own is the vendor's cloud.
+    let address = base.as_deref().unwrap_or_default();
+    if crate::chat::egress::check(crate::chat::egress::Purpose::Model, address).is_err() {
+        return KeyCheck::Unsupported;
+    }
     let key = key.trim().to_string();
     let verify = async move {
         match verifier {

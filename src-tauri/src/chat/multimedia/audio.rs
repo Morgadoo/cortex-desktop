@@ -253,6 +253,30 @@ fn mime_of(audio: &[u8]) -> &'static str {
     }
 }
 
+/// Where a speech engine sends the audio or text, for the egress gate: `None` for the engines that
+/// stay here (the page's own voice, the built-in Whisper) or go through a provider (`media.rs`
+/// asks the gate for those). Empty means the service's own cloud address.
+fn speech_address<'a>(engine: &str, base_url: &'a str) -> Option<&'a str> {
+    match engine {
+        "openai" | "xai" => Some(base_url),
+        "elevenlabs" if base_url.is_empty() => Some(ELEVENLABS),
+        "elevenlabs" => Some(base_url),
+        _ => None,
+    }
+}
+
+/// Asks the egress gate before speech leaves for `engine` at `base_url` (Privado).
+fn speech_gate(config_dir: &Path, engine: &str, base_url: &str) -> Result<(), ChatError> {
+    match speech_address(engine, base_url) {
+        Some(url) => Ok(crate::chat::egress::check_in(
+            config_dir,
+            crate::chat::egress::Purpose::Speech,
+            url,
+        )?),
+        None => Ok(()),
+    }
+}
+
 fn http() -> reqwest::Client {
     crate::support::http::client(std::time::Duration::from_secs(120)).unwrap_or_default()
 }
@@ -268,6 +292,7 @@ pub(in crate::chat) async fn speak(
     let speed = (settings.speed - 1.0).abs() > f32::EPSILON;
     let instructions =
         crate::chat::realtime_speech::instructions(ui_language, &settings.instructions);
+    speech_gate(config_dir, &settings.engine, &settings.base_url)?;
     let audio = match settings.engine.as_str() {
         "off" => {
             return Err(ChatError::Invalid(
@@ -439,6 +464,7 @@ pub(in crate::chat) async fn transcribe(
     settings: &SttSettings,
     live: bool,
 ) -> Result<String, ChatError> {
+    speech_gate(config_dir, &settings.engine, &settings.base_url)?;
     match settings.engine.as_str() {
         "off" => Err(ChatError::Invalid(
             "Voice input is off in Settings → Audio.".into(),
@@ -558,14 +584,15 @@ async fn builtin(
 pub(in crate::chat) async fn elevenlabs_voices(
     base_url: &str,
 ) -> Result<Vec<(String, String)>, ChatError> {
-    let key = secret(TTS_SECRET)
-        .await?
-        .ok_or_else(|| ChatError::Invalid("Add your ElevenLabs API key first.".into()))?;
     let base = if base_url.is_empty() {
         ELEVENLABS
     } else {
         base_url
     };
+    crate::chat::egress::check(crate::chat::egress::Purpose::Speech, base)?;
+    let key = secret(TTS_SECRET)
+        .await?
+        .ok_or_else(|| ChatError::Invalid("Add your ElevenLabs API key first.".into()))?;
     let body: Value = http()
         .get(format!("{base}/v1/voices"))
         .header("xi-api-key", key)
@@ -592,6 +619,34 @@ pub(in crate::chat) async fn elevenlabs_voices(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Privado: cloud speech is refused before a key is read or a byte sent, both ways; the
+    /// built-in Whisper and a server on this computer are not the gate's to refuse.
+    #[tokio::test]
+    async fn privado_keeps_speech_on_this_computer() {
+        let dir = crate::chat::egress::private_folder(true);
+        let stt = SttSettings {
+            engine: "elevenlabs".into(),
+            base_url: String::new(),
+            model: String::new(),
+            language: String::new(),
+            auto_send: false,
+            has_key: true,
+        };
+        let e = transcribe(dir.path(), vec![0; 8], "a.wav", &stt, false)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().starts_with("[privado-blocked:speech]"), "{e}");
+        let tts = TtsSettings {
+            engine: "openai".into(),
+            base_url: "https://api.openai.com/v1".into(),
+            ..TtsSettings::default()
+        };
+        let e = speak(dir.path(), "hello", &tts, None).await.unwrap_err();
+        assert!(e.to_string().starts_with("[privado-blocked:speech]"), "{e}");
+        assert!(speech_gate(dir.path(), "openai", "http://127.0.0.1:8000/v1").is_ok());
+        assert!(speech_gate(dir.path(), "builtin", "").is_ok());
+    }
 
     #[test]
     fn live_transcripts_use_only_engines_on_this_computer() {

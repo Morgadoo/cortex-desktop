@@ -38,11 +38,24 @@ Existing `diagnostics.json` files keep their value; there are no migrations befo
 `docs/network.md` is the inventory, for people. `scripts/check-network.py` keeps it honest, in the style of `check-layers.py`:
 
 - **Hosts.** It scans what ships (Rust in `src-tauri/src` and the crates, JSON beside it, the window's TS/HTML/CSS/JSON, the extension, `tauri.conf.json`, the machine assets) for `http`, `https`, `ws` and `wss` URLs, leaving out comments, `#[cfg(test)]` modules, test files and generated files. Each host must match a backticked host in the first column of a table of `docs/network.md`, or a line of `docs/network-hosts.txt` (for rows that name a service generically, as model providers are), and each line there must point at an existing row. Hosts reserved for examples and loopback never count. A placeholder host (`https://{host}`) is skipped: that is an address the person types.
-- **Clients.** A file that opens connections itself (a `reqwest` client, a WebSocket, a socket, a name lookup, the updater) must be listed in `scripts/check-network-clients.txt`, and a listed file must still do so. Files that use the shared client of `support::http` are not listed: their URLs are checked instead.
+- **Clients.** A file that opens connections (a `reqwest` client, the shared one of `support::http`, a WebSocket, a socket, a name lookup, the updater) must be listed in `scripts/check-network-clients.txt`, and a listed file must still do so.
+- **The gate.** A listed file must ask the egress gate (D5), unless its line gives a reason after a `|` (it reaches only this computer, or another file asks for it). Seven lines do: the shared client builder, the built-in server on 127.0.0.1, the machine viewer's loopback listener, the share's address lookup, the sandbox crate (the app drops the hosts the gate refuses before a script tool runs) and Qdrant (`reach.rs` decides).
 
 Alternatives weighed: a Rust test (would miss the window's TypeScript and the JSON catalogs); a proper lexer per language (heavier; the comment rule "a `//` not preceded by `:`, or a line that starts a block comment" has no false failure on today's code, and a false pass only lets a URL hide in a comment, which never runs).
 
 What the check cannot see: destinations a dependency builds (each model provider's API host inside `rig`), and addresses the person types. The inventory lists them in words.
+
+### D5. Privado: one egress gate
+
+Privado's promise is that nothing leaves this computer, and it held only for the cloud models. The fix is one function every connecting file asks before it connects, `egress::check_in(config_dir, purpose, url)` (or `check(purpose, url)` where no config folder is at hand), in `chat/models/egress.rs`, next to the other model-routing rules. `Purpose` is a closed list (web search, page, icon, preview, speech, media, embeddings, model server, connector, chat platform, webhook, skill download, model download, automatic update) so each refusal has its sentence. Rules, in order: Privado off lets everything through; a model download passes (it sends nothing of the person's and Privado needs a model here); web search passes when "In Private, allow internet search" is on; an address on this computer passes (`decisor::local::on_this_computer`, the test `reach.rs` uses; a LAN address is another machine); everything else is refused.
+
+The refusal is text that starts with a code, `[privado-blocked:<purpose>]`, then an English sentence. A model reads the sentence when a tool was refused; the window's error path (`core/call.ts`) turns the code into "Blocked by Private: …" in the person's language with a "Private settings" link. Icons fail soft (the letter stays and no miss is cached); previews say why in the citation card.
+
+The setting follows the doubt→setting rule: off by default, because Privado's promise is the stronger default, and one switch for the one thing many people want in Privado. It lives in `ProfileSettings` beside `private`, so Privado's state and its exception are read together. Allowing search does not allow reading the pages found: a page read sends the address to its site, which is more than a search engine learns.
+
+Alternatives weighed: a gate inside `support::http::client` (most files use it, but it cannot know the purpose for the sentence, and WebSockets, raw sockets and rig clients bypass it); blocking at the OS (a per-app firewall is not portable across Linux, macOS and Windows, and gives no sentence).
+
+What stays outside: programs the app starts (`git`, `podman`, a local MCP server) connect on their own; a coding agent picked by name is already refused in Privado. A share link the person starts is them sending a page.
 
 ## Layers
 
@@ -50,4 +63,4 @@ What the check cannot see: destinations a dependency builds (each model provider
 
 ## Approval and sandbox
 
-Nothing here runs commands or lets a model act. The mini app sandbox gets stricter. The update check that runs is either turned on by the person or asked for by them.
+Nothing here runs commands or lets a model act. The mini app sandbox gets stricter, and in Privado script tools and agent machines lose every host outside this computer. The update check that runs is either turned on by the person or asked for by them.

@@ -4,6 +4,7 @@
  * asked for; or they go into a new chat as context.
  */
 import { invoke } from '../core/call';
+import { blockedSentence, OPEN_PRIVATE_SETTING } from '../core/privado';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
@@ -98,7 +99,7 @@ export function openSearchMode(initial = '') {
         const r = await invoke<{ cards: Card[]; notes: string[] }>('chat_search_everything', { query, web });
         cards = r.cards;
         const counts = (['library', 'knowledge', 'chat', 'web'] as const).map((k) => [k, cards.filter((c) => c.kind === k).length] as const).filter(([, n]) => n);
-        clear(status, cards.length ? counts.flatMap(([k, n], i) => [i ? ' · ' : '', h('span', {}, plural(n, FOUND[k]))]) : 'Nothing found.', r.notes.length ? h('div', {}, r.notes.join(' ')) : null);
+        clear(status, cards.length ? counts.flatMap(([k, n], i) => [i ? ' · ' : '', h('span', {}, plural(n, FOUND[k]))]) : 'Nothing found.', r.notes.length ? h('div', {}, r.notes.map(noteShown)) : null);
         actions.hidden = !cards.length;
         clear(
           grid,
@@ -162,4 +163,12 @@ function linkCitations(root: HTMLElement, count: number, open: (n: number) => vo
     frag.append(value.slice(last));
     node.replaceWith(frag);
   }
+}
+
+/** A note as shown: Privado's refusal as its one sentence with a link to the setting, any other
+ * note as written. */
+function noteShown(note: string): HTMLElement {
+  const blocked = blockedSentence(note);
+  if (!blocked) return h('span', {}, note, ' ');
+  return h('span', {}, h('span', {}, blocked), ' ', h('button', { class: 'link-btn', type: 'button', on: { click: () => window.dispatchEvent(new Event(OPEN_PRIVATE_SETTING)) } }, 'Private settings'), ' ');
 }

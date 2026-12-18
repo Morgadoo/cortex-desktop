@@ -663,6 +663,11 @@ pub(in crate::chat) async fn import_from_link(
     config_dir: &Path,
     link: &str,
 ) -> Result<String, ChatError> {
+    crate::chat::egress::check_in(
+        config_dir,
+        crate::chat::egress::Purpose::SkillDownload,
+        link,
+    )?;
     let client = crate::support::http::client(std::time::Duration::from_secs(20))
         .map_err(ChatError::Invalid)?;
     let mut last = String::from("No SKILL.md was found there.");

@@ -294,8 +294,10 @@ async fn run(config_dir: &Path, conversation_id: &str, args: &Value) -> Result<S
         None => None,
     };
     let body = start_body(model, &prompt, seconds, &shape, image_url.as_deref());
+    let base = base_url(&file, vendor);
+    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Media, &base)?;
     let bytes = make_at(
-        &base_url(&file, vendor),
+        &base,
         &key(&file, vendor).await?,
         &body,
         Duration::from_secs(5),

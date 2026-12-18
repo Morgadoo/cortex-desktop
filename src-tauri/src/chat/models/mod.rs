@@ -8,6 +8,7 @@ pub mod agent_process;
 pub mod artifact_gate;
 pub mod connect;
 pub mod decisor;
+pub mod egress;
 pub mod image_reader;
 pub mod key_check;
 pub mod local_models;

@@ -99,6 +99,7 @@ async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
 /// [`call`] on the Bot API at `base`. An error never carries the request's URL, which holds the
 /// token.
 async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<Value, String> {
+    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, base)?;
     let r = client()
         .post(format!("{base}/bot{token}/{method}"))
         .json(&body)

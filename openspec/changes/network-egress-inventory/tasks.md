@@ -21,7 +21,18 @@
 - [x] 3.2 `scripts/check-network.py` and `scripts/check-network-clients.txt`; in CI and in CONTRIBUTING (D4)
 - [x] 3.3 Tried: a new URL and a new client in a file fail the check; the same in a comment or a test module do not
 
-## 4. Checks
+## 4. Privado keeps everything here
 
-- [x] 4.1 Run CONTRIBUTING's "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `openspec validate network-egress-inventory --strict`
-- [x] 4.2 In the app, on a fresh profile and without network: no connection at first start; a mini app draws a chart with the bundled Chart.js
+- [x] 4.1 `egress.rs`: one gate, `check_in(config_dir, purpose, url)` and `check(purpose, url)`; loopback passes, model downloads pass, web search passes only with the setting (D5)
+- [x] 4.2 Every file that connects asks it: web search, pages, icons, previews, speech, images and video, embeddings and reranking, model servers, connectors (MCP, OpenAPI, email, calendar, extraction, script tools, agent machines), chat platforms, webhooks, feeds, skills, the automatic update check
+- [x] 4.3 "In Private, allow internet search" (advanced, off); the composer's mark says when it is on
+- [x] 4.4 The window turns a refusal into "Blocked by Private: …" with a link to the setting; a source keeps its letter; its card says why there is no preview
+- [x] 4.5 `check-network.py` fails when a listed file never asks the gate, unless its line says why
+- [x] 4.6 Tests: each kind refused in Privado (web search, icon, preview, speech, connector, updater); loopback allowed; the setting allows only search
+- [x] 4.7 Strings in five languages
+
+## 5. Checks
+
+- [x] 5.1 Run CONTRIBUTING's "Before you push", `LC_ALL=C scripts/generate-types.sh --check` and `openspec validate network-egress-inventory --strict`
+- [x] 5.2 In the app, on a fresh profile and without network: no connection at first start; a mini app draws a chart with the bundled Chart.js
+- [x] 5.3 In the app, without network and with Privado on: a chat that would search the web and a page with links make no connection attempt

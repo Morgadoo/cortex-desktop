@@ -54,7 +54,9 @@ These keep the code base easy to change; reviews hold changes to them.
    through `core/api.ts` or `core/call.ts`, formatting through `core/format.ts`. A second
    implementation is a review finding.
    A new network destination, or a new file that opens connections, goes in
-   [docs/network.md](docs/network.md); `scripts/check-network.py` fails until it does.
+   [docs/network.md](docs/network.md), and the file asks the egress gate
+   (`crate::chat::egress`) before it connects, so Privado keeps it on this computer;
+   `scripts/check-network.py` fails until both are true.
 5. **A closed set of values is an enum** (on both sides of IPC), not string literals.
 6. **No new process-wide mutable `static`.** State a module keeps while the app runs is a type
    of its own in `ChatState` (`state.part::<T>()`), or in Tauri's managed state, reached from the

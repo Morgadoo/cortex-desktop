@@ -256,6 +256,7 @@ async fn fetch(url: &str) -> Result<String, ChatError> {
         what: format!("the feed {url}"),
         reason: e.to_string(),
     };
+    crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)?;
     let client =
         crate::support::http::client(Duration::from_secs(20)).map_err(ChatError::Internal)?;
     let mut response = client

@@ -15,16 +15,19 @@ export const PRIVATE_CHANGED = 'cortex:private-changed';
 
 /** Privado's state as last read: null before the first read. */
 let known: boolean | null = null;
+/** Whether "In Private, allow internet search" is on, as last read. */
+let webSearch = false;
 const watchers = new Set<() => void>();
 
 /** Reads Privado's state; tells the watchers when it changed. */
 export async function refreshPrivate(): Promise<void> {
-  const on = await api
+  const read = await api
     .modelProfiles()
-    .then((v) => v.settings.private)
-    .catch(() => known);
-  if (on === known) return;
-  known = on;
+    .then((v) => ({ on: v.settings.private, web: v.settings.privateWebSearch }))
+    .catch(() => ({ on: known, web: webSearch }));
+  if (read.on === known && read.web === webSearch) return;
+  known = read.on;
+  webSearch = read.web;
   for (const w of watchers) w();
 }
 
@@ -59,7 +62,10 @@ export async function setPrivate(on: boolean): Promise<void> {
 /** The mark, or null while Privado is off. */
 export function privateBadge(openSetting: () => void): HTMLElement | null {
   if (!known) return null;
-  const badge = h('button', { class: 'private-badge', type: 'button', title: 'Private is on' }, icon('shield', 14), h('span', {}, 'Private'));
+  // With web search allowed, the mark says so: the one thing that may leave.
+  const badge = webSearch
+    ? h('button', { class: 'private-badge', type: 'button', title: 'Private is on, with web search allowed' }, icon('shield', 14), h('span', {}, 'Private + web search'))
+    : h('button', { class: 'private-badge', type: 'button', title: 'Private is on' }, icon('shield', 14), h('span', {}, 'Private'));
   badge.addEventListener('click', () => {
     const close = popover(
       badge,
@@ -67,6 +73,7 @@ export function privateBadge(openSetting: () => void): HTMLElement | null {
         'div',
         { class: 'menu private-explain' },
         h('p', { class: 'menu-note' }, 'Private is on: your messages and files stay on this computer, and a model here answers them.'),
+        webSearch ? h('p', { class: 'menu-note' }, 'Web search is allowed: your search words go to the search engine you chose. Nothing else leaves.') : null,
         h(
           'button',
           {

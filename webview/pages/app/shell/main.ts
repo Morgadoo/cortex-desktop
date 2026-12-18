@@ -33,6 +33,7 @@ import { ChatsPage } from '../pages/chatspage';
 import { LibraryPage } from '../pages/library';
 import { libraryKey, type LibraryScope, type LibraryTab } from '../core/library';
 import { openSettings } from '../settings/index';
+import { OPEN_PRIVATE_SETTING } from '../core/privado';
 import { openAbout } from './about';
 import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
@@ -338,6 +339,10 @@ async function start() {
     // The app menu's Settings item (Ctrl+,) and the tray route here.
     void listen('chat://open-settings', () => {
       if (!document.querySelector('.modal .settings')) void openSettings();
+    });
+    // A Privado refusal's link (`core/privado.ts`).
+    window.addEventListener(OPEN_PRIVATE_SETTING, () => {
+      if (!document.querySelector('.modal .settings')) void openSettings('model', 'private-internet-search');
     });
     // The tray's About Cortex.
     void listen('chat://open-about', () => openAbout());
