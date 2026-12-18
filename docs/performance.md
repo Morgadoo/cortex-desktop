@@ -48,6 +48,7 @@ localStorage.setItem('cortex.perf', '1'); location.reload()   // then:
 await cortexPerf.replay()                                       // { chars: 20000, chunk: 20 } by default
 await cortexPerf.replay({ tps: 80 })                            // on a clock: 80 tokens a second
 await cortexPerf.replay({ tps: 80, bursty: true })              // the same rate in 100-character bursts
+await cortexPerf.replay({ parallel: 4 })                        // with four chats answering beside it
 localStorage.removeItem('cortex.perf'); location.reload()      // when done
 ```
 
@@ -56,6 +57,10 @@ go on a clock, as a model sends them, and the reveal pacer (`chat/reveal-pacer.t
 its own pace. The report adds `frameGapMs`, the time between every animation frame of the replay
 (16.7 ms at 60 Hz; a longer gap is a dropped frame), and `lagMs`, how long received text waited
 before it showed.
+
+With `parallel`, that many fake chats are listed in the sidebar and answer at the same time: each
+gets a `started` event and one piece of text per frame, so the sidebar shows them working (their
+running mark) while the open chat streams. They are removed when the replay ends.
 
 The replay opens a chat that exists only in the page, streams a deterministic 20,000-character
 Markdown answer (`core/perf-corpus.ts`: headings, paragraphs, a list, a table, two code blocks and
