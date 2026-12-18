@@ -111,6 +111,7 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
         "terminal chat: for_run, then refuses_turn",
     ),
     ("chat/cli/headless.rs", "headless runs: for_run"),
+    ("chat/cli/headless_code.rs", "headless code runs: for_run"),
     (
         "chat/commands/providers_commands.rs",
         "testing the model the person names",
