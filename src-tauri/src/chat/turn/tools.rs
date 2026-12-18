@@ -441,6 +441,7 @@ pub(in crate::chat::turn) async fn execute_with(
             untrusted: shown.clone(),
             agent: None,
             task,
+            once_only: false,
         };
         match host.approve_why(tool, &input, &why).await {
             ApprovalDecision::Deny => {
@@ -463,7 +464,7 @@ pub(in crate::chat::turn) async fn execute_with(
         context.confirmed = task;
         granted || mode_approves(tool, mode)
     };
-    let input = task_commands::isolated_only(task, input);
+    let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
     if is_external(connector_id) {
         return execute_external(host, tool, input, approved, context, target).await;
     }
@@ -581,8 +582,8 @@ pub(crate) fn registry_connectors(
 mod on_machine;
 mod task_commands;
 use on_machine::on_machine;
-pub(in crate::chat::turn) use task_commands::from_run_code;
 use task_commands::grant_here;
+pub(in crate::chat::turn) use task_commands::{from_run_code, GRANT as TASK_GRANT};
 
 #[cfg(test)]
 mod isolation_tests;

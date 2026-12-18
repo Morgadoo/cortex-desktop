@@ -41,7 +41,7 @@ export function openTerminal(conversationId: string, folder: string) {
       clear(
         list,
         commands.map((c) => {
-          const status = h('span', { class: `term-status ${c.status}` }, c.status === 'running' ? 'running' : c.status === 'stopped' ? 'stopped' : `exit ${c.exitCode ?? '?'}`);
+          const status = h('span', { class: `term-status ${c.status}` }, c.status === 'running' ? 'Running' : c.status === 'stopped' ? 'Was stopped' : `Exit code ${c.exitCode ?? '?'}`);
           const stop =
             c.status === 'running'
               ? iconButton({

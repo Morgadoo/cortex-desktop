@@ -2,7 +2,10 @@
 //! code task's commands run isolated (`isolation`, R6.9); other sessions' run on this computer,
 //! as they always have, each behind the approval prompt.
 
+mod background;
 mod isolation;
+
+pub(crate) use background::in_task_sandbox;
 
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
@@ -178,8 +181,7 @@ pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {
     {
         return false;
     }
-    let backends = isolation::Backends::detect();
-    backends.podman.is_some() || backends.bwrap.is_some()
+    isolation::Backends::detect().any()
 }
 
 #[cfg(test)]
@@ -328,6 +330,25 @@ impl Connector for BashConnector {
 
     fn readiness(&self) -> Readiness {
         self.readiness_in(&SessionScope::global())
+    }
+
+    /// A code task's `run` runs in its sandbox, not on this computer, so the Shell switch, which
+    /// is about commands on this computer, does not take it away where a sandbox runs (change
+    /// `sandboxed-background`, D4). Blocks the first time (it asks Podman for its version).
+    fn on_in(&self, scope: &SessionScope) -> bool {
+        let Some(places) = &self.places else {
+            return false;
+        };
+        #[cfg(test)]
+        if crate::chat::sandbox::unsandboxed_for_test()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(&places.config_dir)
+        {
+            return false;
+        }
+        let _ = places;
+        task_root(scope).is_some() && isolation::Backends::detect().any()
     }
 
     fn readiness_in(&self, scope: &SessionScope) -> Readiness {

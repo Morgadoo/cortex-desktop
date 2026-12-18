@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { argumentHint, awaitsApproval, humanize, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, awaitsApproval, grantLabel, humanize, toolLabel, wantsLabel } from './tool-labels';
 
 test('tool names read as words', () => {
   assert.equal(humanize('read_file'), 'Read file');
@@ -46,4 +46,14 @@ test('a call waiting for approval says what it wants to do, not that it did it (
   assert.equal(wantsLabel('bash__run'), 'Wants to run a command');
   assert.equal(wantsLabel('filesystem__fs_edit'), 'Wants to edit a file');
   assert.equal(wantsLabel('some_mcp__tool'), 'Waiting for your approval');
+});
+
+test('grants read as plain names, never as their stored ones (R3.18)', () => {
+  assert.deepEqual(grantLabel('task_commands'), { name: 'Commands in the code task’s sandbox', connection: '' });
+  assert.deepEqual(grantLabel('bash__run'), { name: 'Run commands', connection: '' });
+  assert.deepEqual(grantLabel('terminal__start'), { name: 'Start background commands', connection: '' });
+  // Any other tool: its action in words, with its connection.
+  assert.deepEqual(grantLabel('mcp-github__create_issue'), { name: 'Create issue', connection: 'Github' });
+  assert.deepEqual(grantLabel('browser__fetch'), { name: 'Fetch', connection: 'Web' });
+  for (const name of ['task_commands', 'bash__run', 'terminal__start', 'filesystem__fs_write']) assert.ok(!grantLabel(name).name.includes('_'), name);
 });

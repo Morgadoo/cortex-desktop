@@ -519,6 +519,20 @@ const SETTINGS: &[SettingDef] = &[
             default: Some("computer"),
         },
     ),
+    // Where a code task's background commands run (change `sandboxed-background`, D3): in the
+    // task's sandbox by default; on this computer, asking each time, for a dev server to open
+    // in the browser.
+    setting(
+        "task-background-commands",
+        Some(Tools),
+        Advanced,
+        "Background commands in code tasks",
+        "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal",
+        Choice {
+            options: &["sandbox", "computer"],
+            default: Some("sandbox"),
+        },
+    ),
     setting(
         "computer-use",
         Some(Tools),
@@ -887,6 +901,10 @@ mod tests {
         let programs = serde_json::to_value(tasks.shell_programs).unwrap();
         assert!(
             matches!(find("task-commands-programs").value, Choice { options, default: Some(default) } if programs == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::ShellPrograms>(serde_json::json!(o)).is_ok()))
+        );
+        let background = serde_json::to_value(tasks.background).unwrap();
+        assert!(
+            matches!(find("task-background-commands").value, Choice { options, default: Some(default) } if background == default && options.iter().all(|o| serde_json::from_value::<crate::chat::code::TaskBackground>(serde_json::json!(o)).is_ok()))
         );
         let diagnostics = crate::reporting::DiagnosticsPrefs::default();
         assert!(

@@ -403,3 +403,122 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
     .await;
     assert!(outside.is_error, "{}", outside.text);
 }
+
+/// R3.18: a task's background command runs in the task's sandbox (change `sandboxed-background`,
+/// D1), so task A's dev server cannot write in task B's worktree, beside it or in the home folder,
+/// and writes in its own. Skipped where bubblewrap cannot run.
+#[tokio::test]
+async fn a_task_background_command_cannot_write_outside_its_worktree() {
+    let Some(s) = setup() else { return };
+    let (theirs, beside) = (
+        s.beta.tree.join("from-alpha-bg.txt"),
+        s.beta.tree.parent().unwrap().join("from-alpha-bg.txt"),
+    );
+    let command = format!(
+        "for f in '{}' '{}' ~/from-alpha-bg.txt; do (echo x > \"$f\") 2>/dev/null; done; \
+         echo mine > inside-bg.txt",
+        theirs.display(),
+        beside.display()
+    );
+    let cache = tempfile::tempdir().unwrap();
+    let Some(process) = crate::tools::connectors::bash::in_task_sandbox(
+        &s.alpha.scope,
+        cache.path(),
+        &command,
+        &[],
+    )
+    .unwrap() else {
+        return;
+    };
+    let terminals = std::sync::Arc::new(crate::chat::terminal::Terminals::default());
+    let id = terminals
+        .start_process(&s.alpha.chat, &command, process, false)
+        .unwrap();
+    let inside = s.alpha.tree.join("inside-bg.txt");
+    for _ in 0..50 {
+        let done = terminals
+            .get(&id)
+            .is_some_and(|v| v.status != crate::chat::terminal::CommandStatus::Running);
+        if done && inside.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(std::fs::read_to_string(&inside).unwrap(), "mine\n");
+    assert!(!theirs.exists() && !beside.exists());
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap();
+    assert!(!home.join("from-alpha-bg.txt").exists());
+    // Not a code task: no sandbox, the caller runs it as before.
+    let plain = crate::tools::connectors::bash::in_task_sandbox(
+        &SessionScope::global(),
+        cache.path(),
+        "true",
+        &[],
+    )
+    .unwrap();
+    assert!(plain.is_none());
+}
+
+fn offers_run(host: &TestHost, scope: &SessionScope) -> bool {
+    available(&host.registry, None, scope)
+        .iter()
+        .any(|t| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run")
+}
+
+/// R3.18: with the Shell switched off (a new profile's default), a code task still has its
+/// sandboxed `run` and runs the project's commands in the sandbox (D4); a chat that is not a task
+/// does not get the Shell. Skipped where no sandbox runs.
+#[tokio::test]
+async fn a_task_has_its_sandboxed_run_with_the_shell_off() {
+    let Some(s) = setup() else { return };
+    s.host.registry.set_connector_enabled("bash", false);
+    let folder = SessionScope {
+        roots: vec![crate::tools::session_scope::ScopedRoot {
+            path: s.alpha.tree.clone(),
+            write: true,
+            shell: true,
+            origin: RootOrigin::ChatFolder,
+        }],
+        global_roots: false,
+        ..SessionScope::global()
+    };
+    assert!(
+        !offers_run(&s.host, &folder),
+        "a Code chat follows the switch"
+    );
+    assert!(!offers_run(&s.host, &SessionScope::global()));
+    if !crate::tools::connectors::bash::task_sandboxed(&s.alpha.scope, s.host.dir.path()) {
+        return;
+    }
+    assert!(
+        offers_run(&s.host, &s.alpha.scope),
+        "the task keeps its run"
+    );
+    *s.host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let done = call(
+        &s.host,
+        &s.alpha,
+        &tool("bash", "run", false),
+        ApprovalMode::Ask,
+        json!({ "command": "echo ok > tested.txt" }),
+    )
+    .await;
+    let out: Value = serde_json::from_str(&done.text).unwrap_or_else(|_| panic!("{}", done.text));
+    assert_ne!(out["isolation"], "none", "{out}");
+    assert!(s.alpha.tree.join("tested.txt").exists());
+}
+
+/// Where no sandbox runs (macOS, Windows, Linux without bubblewrap or Podman), the Shell switch
+/// decides for a code task too: off, the task gets no `run`, as before R3.18.
+#[test]
+fn without_a_sandbox_a_task_follows_the_shell_switch() {
+    let Some(s) = setup() else { return };
+    s.host.registry.set_connector_enabled("bash", false);
+    crate::chat::sandbox::unsandboxed_for_test()
+        .lock()
+        .unwrap()
+        .push(s.host.dir.path().to_path_buf());
+    assert!(!offers_run(&s.host, &s.alpha.scope));
+    s.host.registry.set_connector_enabled("bash", true);
+    assert!(offers_run(&s.host, &s.alpha.scope));
+}

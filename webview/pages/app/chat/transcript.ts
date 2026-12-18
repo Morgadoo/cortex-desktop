@@ -156,7 +156,7 @@ const RUN_LABELS: Record<string, PluralForms> = {
 /** One table row per call: the page or file it touched, or the query and its top hits. */
 function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
   const results = resultRows(part);
-  const status = running ? h('span', { class: 'step-icon spin inline' }, icon('spinner', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'failed') : null;
+  const status = running ? h('span', { class: 'step-icon spin inline' }, icon('spinner', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
   if (results?.heading) {
     return [
       h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),

@@ -14,6 +14,7 @@ import { state } from '../core/state';
 import { button, card, modalHeader } from '../ui/ui';
 import { row } from './row';
 import type { Cards } from './card';
+import { grantLabel } from '../chat/tool-labels';
 
 type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine' | 'machine_network';
 type Retention = '30' | '90' | '365' | 'forever';
@@ -343,6 +344,12 @@ function retentionRow(): Promise<HTMLElement> {
   });
 }
 
+/** A grant's plain name (`grantLabel`), with its connection when it is not one of the app's own. */
+function grantName(tool: string): HTMLElement {
+  const label = grantLabel(tool);
+  return h('strong', {}, label.name, label.connection ? h('span', { class: 'muted' }, ' · ', label.connection) : null);
+}
+
 /** "Always allow" in chats: each grant with its chat, and a way to take it back. */
 function grantsCard(): HTMLElement {
   const list = h('div', { class: 'hook-list' });
@@ -358,7 +365,7 @@ function grantsCard(): HTMLElement {
               h(
                 'div',
                 { class: 'grow' },
-                h('strong', { class: 'no-translate' }, g.tool),
+                grantName(g.tool),
                 h('small', { class: 'muted no-translate activity-grant-line' }, [g.title || g.conversation, g.agent].filter(Boolean).join(' · ')),
                 h('small', { class: 'muted activity-grant-line' }, new Date(g.at).toLocaleString())
               ),

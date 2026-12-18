@@ -93,7 +93,8 @@ export function renderApprovals(conversationId: string | null, unowned = true): 
       'div',
       { class: 'dialog-actions' },
       h('button', { class: 'btn btn-secondary', on: { click: () => void respond(false) } }, 'Decline'),
-      h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
+      // A call that asks every time has nothing to keep (a code task's command on this computer).
+      request.once_only ? null : h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
       h('button', { class: 'btn btn-primary', on: { click: () => void respond(true) } }, domain !== null ? 'Allow this domain' : 'Continue')
     )
   );

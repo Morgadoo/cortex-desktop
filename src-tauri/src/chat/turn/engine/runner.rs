@@ -1,10 +1,11 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
-use crate::chat::approval::Why;
-use crate::chat::turn::approval_risk;
 use crate::tools::session_scope::RootOrigin;
-use cortex_kernel::approval::Level;
+
+mod background;
+#[cfg(test)]
+pub(super) use background::{start_gate, StartGate};
 
 /// Runs one tool call, `run`, the way every loop that calls tools must: between the user's
 /// `before_tool` and `after_tool` hooks, with `agent`'s vault secrets reaching the processes it
@@ -140,7 +141,7 @@ impl Runner<'_> {
             .part::<crate::chat::workbench::Bench>()
     }
 
-    fn terminals(&self) -> std::sync::Arc<terminal::Terminals> {
+    pub(super) fn terminals(&self) -> std::sync::Arc<terminal::Terminals> {
         self.host.chat_state().part::<terminal::Terminals>()
     }
 
@@ -425,107 +426,7 @@ impl Runner<'_> {
                 },
                 Err(e) => fail(&e.to_string()),
             },
-            _ => {
-                // The session's own folder as its scope has it: a folder the chat was not
-                // granted (an imported session's, say) starts nothing.
-                let Some(dir) = crate::chat::scope::shell_folder(self.scope)
-                    .map(|dir| dir.to_string_lossy().into_owned())
-                else {
-                    return fail("Background commands need a coding session with a folder.");
-                };
-                let gate = ChatTool {
-                    name: "terminal__start".into(),
-                    description: String::new(),
-                    parameters: Value::Null,
-                    connector_id: Some("terminal".into()),
-                    tool_name: "start".into(),
-                    read_only: false,
-                };
-                // Smart-approve: a command that is hard to undo, or that names the app's own
-                // data, asks even in Full auto. So does any in a code task: its `run` is
-                // sandboxed, but a background command runs on this computer with the user's own
-                // access (R1.4), so a scheduled run never starts one and a card always says so.
-                let in_task = self
-                    .scope
-                    .roots
-                    .iter()
-                    .any(|r| r.shell && r.origin == RootOrigin::Worktree);
-                let risky = tools::risk_here(Some(self.config_dir), &gate, arguments)
-                    .or(in_task.then_some(cortex_kernel::approval::OUTSIDE_SANDBOX));
-                let pauses = tools::pauses_for_approval(&**self.host, self.id);
-                let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
-                match start_gate(mode, risky, pauses) {
-                    StartGate::Refuse(text) => return fail(&text),
-                    StartGate::Run => {}
-                    // Auto: the Decisor, then the harness, evaluate the command; either can ask.
-                    StartGate::Check => {
-                        let decisor =
-                            approval_risk::decisor(Some(self.config_dir), self.reads.is_some());
-                        let assessed = approval_risk::assess(
-                            decisor,
-                            Level::Allow,
-                            &gate,
-                            arguments,
-                            ApprovalMode::Auto,
-                        )
-                        .await;
-                        let why = match assessed.decisor {
-                            Some(level) => Some(Why {
-                                decisor: Some(level),
-                                ..Why::default()
-                            }),
-                            None => self
-                                .auto_check(terminal::START, arguments)
-                                .await
-                                .map(|r| Why::note(Some(&r))),
-                        };
-                        if let Some(why) = why {
-                            if self.host.approve_why(&gate, arguments, &why).await
-                                == ApprovalDecision::Deny
-                            {
-                                return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
-                            }
-                        }
-                    }
-                    StartGate::Ask => {
-                        let why = Why {
-                            always: risky,
-                            ..Why::default()
-                        };
-                        if self.host.approve_why(&gate, arguments, &why).await
-                            == ApprovalDecision::Deny
-                        {
-                            return fail("The user declined to start this command. Do not retry it; ask what they would like instead.");
-                        }
-                    }
-                }
-                // A code task's ports, so its servers do not collide with another task's; never
-                // its env files' variables, which are for the processes the user starts.
-                let env = store::load_conversation(self.config_dir, self.id)
-                    .map(|c| crate::chat::code::process_env(self.config_dir, &c))
-                    .unwrap_or_default();
-                match self
-                    .terminals()
-                    .start(self.id, &dir, &arg("command"), &env, false)
-                {
-                    Ok(id) => {
-                        // A moment for the first lines (a server's address, an early error).
-                        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-                        let view = self.terminals().get(&id);
-                        tools::Outcome {
-                            text: format!(
-                                "Started in the background with id {id}. Status: {}.\n{}",
-                                view.as_ref().map_or("running", |v| v.status.as_str()),
-                                view.as_ref()
-                                    .map(|v| terminal::tail(v, 2000))
-                                    .unwrap_or_default()
-                            ),
-                            is_error: false,
-                        }
-                    }
-                    Err(e) => fail(&e.to_string()),
-                }
-            }
+            _ => self.start_background(arguments).await,
         }
     }
 
@@ -621,41 +522,6 @@ impl Runner<'_> {
             env.as_ref(),
         )
         .await
-    }
-}
-
-/// How a background command meets the approval mode.
-#[derive(Debug, PartialEq)]
-pub(super) enum StartGate {
-    /// Not started; the model is told why.
-    Refuse(String),
-    Run,
-    /// Auto mode: the Decisor and the harness look at it, and either can ask.
-    Check,
-    Ask,
-}
-
-/// The gate for a background command under `mode` (already raised by an agent's "ask first"),
-/// with why it is hard to undo (`risky`) and whether its scheduled run `pauses` for approval
-/// (R6.19): such a run asks on a card instead of refusing, but what is hard to undo is still
-/// refused where nobody is known to be watching (R6.4).
-pub(super) fn start_gate(mode: ApprovalMode, risky: Option<&str>, pauses: bool) -> StartGate {
-    match (mode, risky) {
-        (ApprovalMode::Plan, _) => StartGate::Refuse(
-            "Plan mode: nothing is started yet. Put this command in your plan.".into(),
-        ),
-        (ApprovalMode::Unattended, _) if !pauses => {
-            StartGate::Refuse("This scheduled run may not start commands.".into())
-        }
-        (ApprovalMode::Autonomous | ApprovalMode::Unattended, Some(why)) => {
-            StartGate::Refuse(format!(
-                "This command was not started: {why}, and nobody is watching this scheduled run \
-                 to approve it."
-            ))
-        }
-        (ApprovalMode::Autonomous, None) => StartGate::Run,
-        (ApprovalMode::Auto, None) => StartGate::Check,
-        _ => StartGate::Ask,
     }
 }
 
