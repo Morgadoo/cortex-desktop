@@ -21,3 +21,21 @@ Passages and documents of a `confidential` or `restricted` library SHALL reach a
 #### Scenario: A local model reads a confidential document
 - **WHEN** a turn on a model on this computer calls `read_document` on a document of a confidential library
 - **THEN** it gets the text, and the chat is marked confidential
+
+### Requirement: Search mode answers from confidential libraries only with a model here
+When Search mode answers from its results, the cards of a `confidential` or `restricted` library SHALL go only to a model on this computer; for a cloud model they SHALL be left out.
+
+#### Scenario: Answering with a cloud model
+- **WHEN** the results hold a card of a confidential library and a card of an internal one, and the answer's model is in the cloud
+- **THEN** only the internal library's card is sent
+
+### Requirement: The local API keeps confidential libraries out by default
+The local API's MCP `search_libraries` SHALL NOT return passages of a `confidential` or `restricted` library, and SHALL say that they were left out, unless the person turned on the advanced setting "Confidential libraries" of the local API, which is off by default.
+
+#### Scenario: Default
+- **WHEN** a client searches and a confidential library matches
+- **THEN** its passages are not returned and the answer says confidential libraries were left out
+
+#### Scenario: Allowed
+- **WHEN** the setting is on and a client searches
+- **THEN** the confidential library's passages are returned

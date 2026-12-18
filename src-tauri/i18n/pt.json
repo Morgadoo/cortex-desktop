@@ -3753,7 +3753,6 @@
  "this goes beyond what you asked": "isto vai além do que pediste",
  "Used a page": "Usou uma página",
  "Used the screen": "Usou o ecrã",
- "openai compatible server port token curl mcp anthropic ollama": "openai servidor compatível porta token curl mcp anthropic ollama",
  "{0} thing needs you": "{0, plural, one {# coisa precisa de ti} many {# coisas precisam de ti} other {# coisas precisam de ti}}",
  "A confidential chat": "Um chat confidencial",
  "A step that is easy to undo shows Approve in its row. Off: every step opens its card in its chat. Steps that are hard to undo always open their card.": "Um passo fácil de desfazer mostra Aprovar na sua linha. Desligado: cada passo abre o seu cartão no chat. Os passos difíceis de desfazer abrem sempre o seu cartão.",
@@ -4135,5 +4134,7 @@
  "Private is on: nothing is sent to this server, and libraries are searched on this computer.": "O Privado está ligado: nada é enviado para este servidor, e as bibliotecas são pesquisadas neste computador.",
  "Private is on: nothing is sent while it stays on.": "O Privado está ligado: nada é enviado enquanto continuar ligado.",
  "Where passage vectors are searched. This computer needs nothing more. Qdrant suits very large libraries: Cortex copies to it the text and the vector of every passage. A Qdrant on another computer or in Qdrant Cloud keeps that copy on someone else's server; confidential libraries never go there, and with Private on nothing is sent. Vectors stay cached here either way, so switching never embeds again.": "Onde se pesquisam os vetores dos excertos. Este computador não precisa de mais nada. O Qdrant serve para bibliotecas muito grandes: o Cortex copia para lá o texto e o vetor de cada excerto. Um Qdrant noutro computador ou no Qdrant Cloud guarda essa cópia no servidor de outra pessoa; as bibliotecas confidenciais nunca vão para lá, e com o Privado ligado nada é enviado. Os vetores ficam sempre guardados aqui, por isso mudar nunca volta a calcular os embeddings.",
- "Who may read this library": "Quem pode ler esta biblioteca"
+ "Who may read this library": "Quem pode ler esta biblioteca",
+ "Confidential libraries": "Bibliotecas confidenciais",
+ "Let the MCP library search return confidential libraries. The app that asks may send them on to a model in the cloud.": "Deixa a pesquisa de bibliotecas do MCP devolver bibliotecas confidenciais. A aplicação que pede pode enviá-las a um modelo na cloud."
 }

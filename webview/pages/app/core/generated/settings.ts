@@ -935,7 +935,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "developer",
       level: "advanced",
       label: "Local API",
-      keywords: "openai compatible server port token curl mcp anthropic ollama",
+      keywords: "openai compatible server port token curl mcp anthropic ollama confidential libraries",
       value: {
         type: "group"
       }

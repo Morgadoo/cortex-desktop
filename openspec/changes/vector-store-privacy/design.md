@@ -6,7 +6,7 @@ Semantic search (R5.6) caches each document's passage vectors next to its text. 
 
 **Goals:** with Privado on, nothing about a library leaves for a vector store elsewhere; a confidential library never does; the person knows what a remote Qdrant receives before it receives it; every copy is in the activity log. A Qdrant on this computer behaves as before.
 
-**Non-Goals:** encrypting the payload for Qdrant (it must read the vectors to search them), a per-document classification, Search mode and the local API (follow-ups).
+**Non-Goals:** encrypting the payload for Qdrant (it must read the vectors to search them), a per-document classification (a follow-up).
 
 ## Decisions
 
@@ -24,7 +24,7 @@ With `RemoteQdrant`, the libraries in scope split in two: Qdrant searches the on
 ### D4. Libraries get a classification
 A field `classification` on `Library`, the envelope's enum, `internal` by default (missing in stored files reads as `internal`: no migration). New libraries take the classification of new artifacts (`privacy::new_artifacts`), as images read outside a turn do (private-image-reading D3), so a person who makes new content confidential keeps new libraries here too; that setting is the alternative to the default (owner rule), no new setting.
 
-Keeping a confidential library off a remote store but letting a cloud model read it would make the word mean less than it does for an artifact. So the same gate filters library passages in the three tools a turn reads libraries with: `search_library` and `read_document` (now given the turn's gate), and `search_project` (the project's library). A local model reading them marks the chat confidential, as for an artifact. The Libraries page sets it from a "Classification" menu (the artifact menu's items) with the shield badge on the button. Search mode and the local API's MCP search do not have a gate yet: listed as follow-ups.
+Keeping a confidential library off a remote store but letting a cloud model read it would make the word mean less than it does for an artifact. So the same gate filters library passages in the three tools a turn reads libraries with: `search_library` and `read_document` (now given the turn's gate), and `search_project` (the project's library). A local model reading them marks the chat confidential, as for an artifact. The Libraries page sets it from a "Classification" menu (the artifact menu's items) with the shield badge on the button. Search mode and the local API follow in D8 and D9: a gate closed on some paths only would be worse than none, since the person trusts the word.
 
 ### D5. A library that becomes confidential, or a Privado switch
 A library made confidential drops out of `sync`'s "now" set, so the existing marker logic deletes its points from the remote collection at the next sync (a delete names ids only). While Privado is on nothing is sent at all, deletes included, and the marker is untouched; the next sync after Privado is turned off brings the store in line.
@@ -35,6 +35,12 @@ The window asks before saving when the store becomes a Qdrant elsewhere: Qdrant 
 ### D7. Activity log
 Before the first upsert of a sync to a Qdrant elsewhere, one `egress` entry with the tool `vector_store`: the address's host as its argument, the passage count in `messages`, and "N passages (text and vectors) of M libraries" as its detail. No text, no ids, no vectors. It is an `egress` because data leaves the computer, so the log's "cloud" filter shows it. A Qdrant on this computer records nothing, as a local model does not.
 
+### D8. Search mode's answer
+Search mode shows its cards to the person, on this computer, unchanged. "Answer from these" sends the cards to a model: `search_all::readable` now puts library cards through the gate as it already did chat cards (by the library the card names, the stricter when two share a name), so a cloud model gets no confidential library's passage and the error says which library was left out when nothing is left. The cards come from the window, so the check is done again in the backend.
+
+### D9. The local API's MCP search
+The local API answers clients on this computer, which is "here" by R5.11's test; but the client is another program (an editor, a coding agent) that usually sends what it gets to its own cloud model, and Cortex cannot see where. Treating it as here would let a confidential library reach the cloud through one hop; treating it as the cloud is the safe reading. Several answers are valid, so by the owner's rule the safe one is the default and the other is a setting: `search_libraries` leaves confidential libraries' passages out and says so in one sentence that names the setting; "Confidential libraries" in Settings → Local API (already an advanced section, off by default, five languages) lets them through for a person who knows the client is local. The rest of the API (`ask`, chat completions, tasks) does not read libraries.
+
 ## Risks / Trade-offs
 
 - A LAN Qdrant gets no data under Privado (D2). Accepted: Privado means this computer.
@@ -43,5 +49,4 @@ Before the first upsert of a sync to a Qdrant elsewhere, one `egress` entry with
 
 ## Follow-ups
 
-- The gate for Search mode's cards and answer, and for the local API's MCP search.
 - A classification per document, and the "Uploads" library from a confidential chat.

@@ -3753,7 +3753,6 @@
  "this goes beyond what you asked": "cela va au-delà de ce que tu as demandé",
  "Used a page": "A utilisé une page",
  "Used the screen": "A utilisé l’écran",
- "openai compatible server port token curl mcp anthropic ollama": "openai serveur compatible port jeton curl mcp anthropic ollama",
  "{0} thing needs you": "{0, plural, one {# élément requiert ton attention} many {# éléments requièrent ton attention} other {# éléments requièrent ton attention}}",
  "A confidential chat": "Un chat confidentiel",
  "A step that is easy to undo shows Approve in its row. Off: every step opens its card in its chat. Steps that are hard to undo always open their card.": "Une étape facile à annuler affiche Approuver dans sa ligne. Désactivé : chaque étape ouvre sa carte dans son chat. Les étapes difficiles à annuler ouvrent toujours leur carte.",
@@ -4135,5 +4134,7 @@
  "Private is on: nothing is sent to this server, and libraries are searched on this computer.": "Privé est activé : rien n’est envoyé à ce serveur, et les bibliothèques sont recherchées sur cet ordinateur.",
  "Private is on: nothing is sent while it stays on.": "Privé est activé : rien n’est envoyé tant qu’il reste activé.",
  "Where passage vectors are searched. This computer needs nothing more. Qdrant suits very large libraries: Cortex copies to it the text and the vector of every passage. A Qdrant on another computer or in Qdrant Cloud keeps that copy on someone else's server; confidential libraries never go there, and with Private on nothing is sent. Vectors stay cached here either way, so switching never embeds again.": "Où les vecteurs des passages sont recherchés. Cet ordinateur n’a besoin de rien d’autre. Qdrant convient aux très grandes bibliothèques : Cortex y copie le texte et le vecteur de chaque passage. Un Qdrant sur un autre ordinateur ou dans Qdrant Cloud garde cette copie sur le serveur de quelqu’un d’autre ; les bibliothèques confidentielles n’y vont jamais, et avec Privé activé rien n’est envoyé. Les vecteurs restent en cache ici dans tous les cas, donc changer ne recalcule jamais les embeddings.",
- "Who may read this library": "Qui peut lire cette bibliothèque"
+ "Who may read this library": "Qui peut lire cette bibliothèque",
+ "Confidential libraries": "Bibliothèques confidentielles",
+ "Let the MCP library search return confidential libraries. The app that asks may send them on to a model in the cloud.": "Laisser la recherche de bibliothèques MCP renvoyer les bibliothèques confidentielles. L’application qui demande peut les transmettre à un modèle dans le cloud."
 }

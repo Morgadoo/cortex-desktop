@@ -673,7 +673,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Developer),
         Advanced,
         "Local API",
-        "openai compatible server port token curl mcp anthropic ollama",
+        "openai compatible server port token curl mcp anthropic ollama confidential libraries",
         Group,
     ),
     setting(

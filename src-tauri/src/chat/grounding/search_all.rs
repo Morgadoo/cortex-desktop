@@ -137,6 +137,36 @@ pub(crate) async fn search(config_dir: &Path, query: &str, web: bool) -> Results
     out
 }
 
+/// The cards `gate`'s reader may read (R5.10): a confidential chat's or library's only by a model
+/// on this computer. The cards come from the window, so each is checked by what it names.
+pub(crate) fn readable(
+    config_dir: &Path,
+    cards: Vec<Card>,
+    gate: &crate::chat::artifact_gate::Gate,
+) -> Vec<Card> {
+    let chats = crate::chat::index::list(config_dir);
+    let libraries = crate::chat::libraries::list(config_dir);
+    cards
+        .into_iter()
+        .filter(|c| match c.kind.as_str() {
+            "chat" => chats
+                .iter()
+                .find(|s| s.id == c.target)
+                .is_none_or(|s| gate.chat(&s.title, s.confidential)),
+            "library" => {
+                let class = libraries
+                    .iter()
+                    .filter(|l| l.name == c.place)
+                    .map(|l| l.classification)
+                    .find(|k| k.stays_here())
+                    .unwrap_or_default();
+                gate.pass(&c.place, class, ()).is_some()
+            }
+            _ => true,
+        })
+        .collect()
+}
+
 /// The prompt for an answer built only from the cards, citing them by number.
 pub(in crate::chat) fn answer_prompt(query: &str, cards: &[Card]) -> String {
     let sources: Vec<serde_json::Value> = cards
@@ -155,6 +185,36 @@ pub(in crate::chat) fn answer_prompt(query: &str, cards: &[Card]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_confidential_library_card_reaches_a_model_here_only() {
+        use crate::chat::artifact_gate::{Gate, Reader};
+        let dir = tempfile::tempdir().unwrap();
+        let lib = crate::chat::libraries::create(dir.path(), "Salaries", "").unwrap();
+        crate::chat::libraries::create(dir.path(), "Handbook", "").unwrap();
+        crate::chat::libraries::set_classification(
+            dir.path(),
+            &lib.id,
+            cortex_artifacts::Classification::Confidential,
+        )
+        .unwrap();
+        let card = |place: &str| Card {
+            kind: "library".into(),
+            title: "doc".into(),
+            place: place.into(),
+            snippet: "secret".into(),
+            target: format!("{place}:doc"),
+        };
+        let cards = vec![card("Salaries"), card("Handbook")];
+        let cloud = Gate::new(Reader::Cloud);
+        let kept = readable(dir.path(), cards.clone(), &cloud);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].place, "Handbook");
+        assert!(cloud.sentence().unwrap().contains("Salaries"));
+        let here = Gate::new(Reader::Here);
+        assert_eq!(readable(dir.path(), cards, &here).len(), 2);
+        assert!(here.read_confidential());
+    }
 
     #[tokio::test]
     async fn one_query_finds_libraries_knowledge_and_chats() {

@@ -50,6 +50,10 @@ pub const DEFAULT_PORT: u16 = 8484;
 pub struct ApiServerSettings {
     pub enabled: bool,
     pub port: u16,
+    /// Whether `search_libraries` returns confidential libraries' passages. Off: a client on this
+    /// computer may hand them on to a model in the cloud, which R5.10 forbids (design D8 of
+    /// vector-store-privacy).
+    pub confidential_libraries: bool,
 }
 
 impl Default for ApiServerSettings {
@@ -57,6 +61,7 @@ impl Default for ApiServerSettings {
         Self {
             enabled: false,
             port: DEFAULT_PORT,
+            confidential_libraries: false,
         }
     }
 }
@@ -772,6 +777,7 @@ mod tests {
             &ApiServerSettings {
                 enabled: true,
                 port: 80,
+                ..Default::default()
             }
         )
         .is_err());

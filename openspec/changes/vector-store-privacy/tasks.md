@@ -7,6 +7,8 @@
 
 - [x] 2.1 `Library.classification` (default `internal`, new libraries take the classification of new artifacts), `set_classification`, `readable` (design D4)
 - [x] 2.2 The gate in `search_library`, `read_document` and `search_project`
+- [x] 2.4 Search mode's answer filters library cards through the gate (design D8)
+- [x] 2.5 The local API's `search_libraries` leaves confidential libraries out unless "Confidential libraries" is on (design D9)
 - [x] 2.3 Commands `chat_set_library_classification` and `chat_vector_store_preview`
 
 ## 3. Window and strings
@@ -20,6 +22,8 @@
 - [x] 4.1 Rust: the local test covers loopback, `::1`, `localhost`, a LAN address, a `.local` name and a cloud URL; `Reach` for Privado and confidential libraries
 - [x] 4.2 Rust, against a fake Qdrant reached at a non-local address: with Privado on it receives nothing and the search answers from here with the note, while the same address with Privado off receives passages; a confidential library's text and id never reach it and its passages are still found; a library made confidential is deleted there; a Qdrant here gets everything and no record; the activity log holds the host and count, no text
 - [x] 4.3 Rust: a confidential library's document is refused to a cloud reader and read by a local one, which marks it; `readable` filters passages; a new library takes the classification of new artifacts
+
+- [x] 4.4 Rust: Search mode's cards for a cloud reader drop a confidential library's and keep the rest; the local API's search leaves them out with its sentence, also when the library is named, and returns them once allowed
 
 ## 5. Checks
 

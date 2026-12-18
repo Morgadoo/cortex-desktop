@@ -47,20 +47,10 @@ pub async fn chat_answer_from_results(
     cards: Vec<crate::chat::search_all::Card>,
 ) -> Result<String, String> {
     let dir = config_dir(&app)?;
-    // A chat that read confidential content is answered from only by a model here (R5.10).
+    // A confidential chat or library is answered from only by a model here (R5.10).
     let model = crate::chat::connect::concrete(&dir, &model).await?;
     let gate = crate::chat::artifact_gate::Gate::for_model(&model);
-    let chats = crate::chat::index::list(&dir);
-    let cards: Vec<_> = cards
-        .into_iter()
-        .filter(|c| {
-            c.kind != "chat"
-                || chats
-                    .iter()
-                    .find(|s| s.id == c.target)
-                    .is_none_or(|s| gate.chat(&s.title, s.confidential))
-        })
-        .collect();
+    let cards = crate::chat::search_all::readable(&dir, cards, &gate);
     if cards.is_empty() {
         return Err(gate
             .sentence()
