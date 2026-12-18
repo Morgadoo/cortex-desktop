@@ -93,9 +93,12 @@ export function selectFiles(dir, osName) {
   return out.sort((a, b) => a[1].localeCompare(b[1]));
 }
 
-/** llama.cpp's MIT licence, as `THIRD-PARTY-NOTICES.md` quotes it under "## llama.cpp". */
+/**
+ * llama.cpp's MIT licence, as `THIRD-PARTY-NOTICES.md` quotes it under "## llama.cpp". Git on
+ * Windows checks the file out with CRLF line ends, so they are read as LF.
+ */
 export function llamaLicence(notices = fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8')) {
-  const text = /## llama\.cpp\n[\s\S]*?```\n([\s\S]*?)```/.exec(notices)?.[1];
+  const text = /## llama\.cpp\n[\s\S]*?```\n([\s\S]*?)```/.exec(notices.replace(/\r\n/g, '\n'))?.[1];
   if (!text?.startsWith('MIT License')) throw new Error('fetch-llama-server: THIRD-PARTY-NOTICES.md has no llama.cpp licence');
   return text;
 }

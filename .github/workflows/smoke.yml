@@ -27,7 +27,7 @@ on:
     branches: [feat/release-smoke-windows-macos]
 
 concurrency:
-  group: smoke-${{ github.ref }}
+  group: smoke-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
     steps:
       - id: pick
         env:
-          WANTED: ${{ inputs.platforms || 'windows,macos-arm64,macos-x64' }}
+          WANTED: ${{ inputs.platforms || (github.event_name == 'push' && 'windows') || 'windows,macos-arm64,macos-x64' }}
           REUSE: ${{ inputs.installers_from_run }}
         run: |
           echo "reuse=$REUSE" | tee -a "$GITHUB_OUTPUT"

@@ -79,6 +79,9 @@ test("a package without llama.cpp's licence file gets it from the notices", () =
   const text = llamaLicence();
   assert.match(text, /^MIT License\n\nCopyright \(c\) \d{4}-\d{4} The ggml authors/);
   assert.throws(() => llamaLicence('# Third-party notices\n'), /no llama.cpp licence/);
+  // A Windows checkout has CRLF line ends (seen in the V1.3 smoke run).
+  const crlf = fs.readFileSync(path.join(import.meta.dirname, '../THIRD-PARTY-NOTICES.md'), 'utf8').replace(/\r?\n/g, '\r\n');
+  assert.equal(llamaLicence(crlf), text);
 });
 
 test("Windows unpacks with the system's bsdtar, not a tar found first on PATH", () => {
