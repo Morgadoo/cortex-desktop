@@ -81,6 +81,9 @@ mod tests {
             std::fs::write(full, text).unwrap();
         };
         sh(dir, &["init", "-q", "-b", "main"]);
+        // `commit` uses the repository's own identity; CI machines have none.
+        sh(dir, &["config", "user.name", "Ana"]);
+        sh(dir, &["config", "user.email", "ana@example.com"]);
         write("calc.py", "def soma(a, b):\n    return a - b\n");
         write(".gitignore", "*.log\n");
         sh(dir, &["add", "."]);
