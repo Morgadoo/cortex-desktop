@@ -11,3 +11,12 @@
 .material-swatch{display:block;width:100%;height:46px;border-radius:12px;margin-bottom:8px}
 .material-swatch.solid{background:var(--bg-elevated);border:1px solid var(--border-strong)}
 .material-swatch.glass{background:var(--glass-sample-bg);border:1px solid var(--glass-sample-border);box-shadow:var(--glass-sample-highlight)}
+/* The glass materials (openspec glass-materials): the same coloured scene under a pane of each
+   material, clearer to more frosted. No backdrop-filter here: the settings dialog sits in a blurred
+   backdrop and WebKitGTK draws no blur when one nests in another. */
+.glass-options{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.material-swatch.glass-clear,.material-swatch.glass-regular,.material-swatch.glass-frosted{position:relative;overflow:hidden}
+.material-swatch.glass-clear::before,.material-swatch.glass-regular::before,.material-swatch.glass-frosted::before{content:"";position:absolute;inset:9px 10px 9px 34%;border-radius:8px;box-shadow:var(--glass-sample-highlight),0 0 0 1px var(--glass-sample-border)}
+.material-swatch.glass-clear::before{background:color-mix(in srgb,var(--bg-elevated) 12%,transparent)}
+.material-swatch.glass-regular::before{background:color-mix(in srgb,var(--bg-elevated) 55%,transparent)}
+.material-swatch.glass-frosted::before{background:color-mix(in srgb,var(--bg-elevated) 92%,transparent)}

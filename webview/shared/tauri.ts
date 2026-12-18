@@ -24,3 +24,21 @@ export function listen<T>(event: string, handler: (payload: T) => void): Promise
   if (!listener) return Promise.resolve(() => {});
   return listener(event, (e) => handler(e.payload as T));
 }
+
+/**
+ * Calls `handler` when this window gains or loses the focus, from Tauri's own window events: unlike
+ * the page's `focus` and `blur`, they do not fire when the focus moves into a frame of the page.
+ * Outside a Tauri webview, falls back to the page's events. Resolves to the unsubscribe function.
+ */
+export function onWindowFocus(handler: (focused: boolean) => void): Promise<() => void> {
+  const current = window.__TAURI__?.window?.getCurrentWindow?.();
+  if (current?.onFocusChanged) return current.onFocusChanged((e) => handler(Boolean(e.payload)));
+  const on = () => handler(true);
+  const off = () => handler(false);
+  window.addEventListener('focus', on);
+  window.addEventListener('blur', off);
+  return Promise.resolve(() => {
+    window.removeEventListener('focus', on);
+    window.removeEventListener('blur', off);
+  });
+}

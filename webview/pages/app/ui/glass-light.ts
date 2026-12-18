@@ -67,6 +67,8 @@ export interface LightState {
   motion?: string;
   blur?: string;
   contrast?: string;
+  /** `reduced` when the person or the system asked for less transparency (theme/glass-material.ts). */
+  transparency?: string;
 }
 
 /**
@@ -74,7 +76,7 @@ export interface LightState {
  * compositing any repaint costs a core), normal contrast and no request for less transparency.
  */
 export function lightAllowed(page: LightState, reducedTransparency: boolean): boolean {
-  return page.material === 'glass' && (page.motion ?? 'full') === 'full' && page.blur !== 'off' && page.contrast !== 'high' && !reducedTransparency;
+  return page.material === 'glass' && (page.motion ?? 'full') === 'full' && page.blur !== 'off' && page.contrast !== 'high' && page.transparency !== 'reduced' && !reducedTransparency;
 }
 
 /** What the light needs from the page, so it can be tested without one. */

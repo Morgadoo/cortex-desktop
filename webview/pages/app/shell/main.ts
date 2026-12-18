@@ -22,6 +22,7 @@ import { turnEnded } from '../chat/turn-end';
 import { clear, h } from '../ui/h';
 import { toast } from '../ui/overlay';
 import { installGlassLight } from '../ui/glass-light';
+import { installGlass } from '../theme/glass';
 import { startUiLanguage } from '../core/i18n';
 import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
@@ -354,6 +355,7 @@ async function start() {
   watchEscToStop();
   // The glass material's light near the pointer, and the pause of its glow (ui/glass-light.ts).
   installGlassLight();
+  installGlass();
   void listen<ApprovalRequest>('tool:approval_request', (request) => {
     state.approvals.push(request);
     changed();
