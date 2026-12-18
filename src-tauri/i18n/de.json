@@ -4178,5 +4178,11 @@
  "What you write, and the files you share, are sent to {0}.": "Was du schreibst und die Dateien, die du teilst, werden an {0} gesendet.",
  "What you write, and the files you share, are sent to the service you choose.": "Was du schreibst und die Dateien, die du teilst, werden an den Dienst gesendet, den du wählst.",
  "{0} routines": "{0, plural, one {# Routine} other {# Routinen}}",
- "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "Eine Belegschaft von Assistenten mit eigenen Anweisungen, Werkzeugen und Routinen. Chatte mit einem davon oder gib ihm Routinen, die selbstständig laufen."
+ "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "Eine Belegschaft von Assistenten mit eigenen Anweisungen, Werkzeugen und Routinen. Chatte mit einem davon oder gib ihm Routinen, die selbstständig laufen.",
+ "Failed: it could not start. Try running it again.": "Fehlgeschlagen: Der Lauf konnte nicht starten. Versuche es erneut.",
+ "Failed: the app closed while it ran.": "Fehlgeschlagen: Die App wurde während der Ausführung geschlossen.",
+ "The disk is full, so the chat could not be saved. Free some space, then press Continue.": "Der Datenträger ist voll, daher konnte der Chat nicht gespeichert werden. Gib etwas Speicherplatz frei und klicke dann auf Fortsetzen.",
+ "The model’s provider is busy or out of quota. Wait a moment, then press Continue.": "Der Anbieter des Modells ist ausgelastet oder sein Kontingent ist aufgebraucht. Warte einen Moment und klicke dann auf Fortsetzen.",
+ "The model could not be reached. Check your connection, then press Continue.": "Das Modell war nicht erreichbar. Prüfe deine Verbindung und klicke dann auf Fortsetzen.",
+ "Something went wrong while answering. Press Continue to try again.": "Beim Antworten ist etwas schiefgelaufen. Klicke auf Fortsetzen, um es erneut zu versuchen."
 }

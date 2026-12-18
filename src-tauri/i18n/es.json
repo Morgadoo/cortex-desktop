@@ -4178,5 +4178,11 @@
  "What you write, and the files you share, are sent to {0}.": "Lo que escribes y los archivos que compartes se envían a {0}.",
  "What you write, and the files you share, are sent to the service you choose.": "Lo que escribes y los archivos que compartes se envían al servicio que elijas.",
  "{0} routines": "{0, plural, one {# rutina} many {# rutinas} other {# rutinas}}",
- "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "Un equipo de asistentes con sus propias instrucciones, herramientas y rutinas. Chatea con uno o dale rutinas que se ejecuten por su cuenta."
+ "A workforce of assistants with their own instructions, tools and routines. Chat with one, or give it routines that run on their own.": "Un equipo de asistentes con sus propias instrucciones, herramientas y rutinas. Chatea con uno o dale rutinas que se ejecuten por su cuenta.",
+ "Failed: it could not start. Try running it again.": "Falló: no pudo empezar. Intenta ejecutarla de nuevo.",
+ "Failed: the app closed while it ran.": "Falló: la app se cerró mientras se ejecutaba.",
+ "The disk is full, so the chat could not be saved. Free some space, then press Continue.": "El disco está lleno, así que no se pudo guardar el chat. Libera algo de espacio y pulsa Continuar.",
+ "The model’s provider is busy or out of quota. Wait a moment, then press Continue.": "El proveedor del modelo está ocupado o sin cuota. Espera un momento y pulsa Continuar.",
+ "The model could not be reached. Check your connection, then press Continue.": "No se pudo contactar con el modelo. Comprueba tu conexión y pulsa Continuar.",
+ "Something went wrong while answering. Press Continue to try again.": "Algo salió mal al responder. Pulsa Continuar para volver a intentarlo."
 }
