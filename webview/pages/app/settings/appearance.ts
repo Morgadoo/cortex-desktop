@@ -18,6 +18,8 @@ import {
   storedBackdrop,
   TEXT_SIZES,
   ZOOMS,
+  ANIMATIONS,
+  type Animations,
   accentHex,
   readability,
   setAccent,
@@ -106,7 +108,7 @@ function themeCard(ctx: CardContext): HTMLElement {
 }
 
 function readabilityCard(): HTMLElement {
-  // Readability: chat text size, the zoom of the whole interface, contrast and motion.
+  // Readability: chat text size, the zoom of the whole interface and contrast.
   const r = readability();
   const sizeSelect = h(
     'select',
@@ -128,13 +130,20 @@ function readabilityCard(): HTMLElement {
       'High contrast',
       'Stronger text, borders and focus rings, and underlined links.',
       switchInput(r.highContrast, (v) => setReadability({ highContrast: v }))
-    ),
-    row(
-      'Reduce motion',
-      'Turns off animations and smooth scrolling, also when the system does not ask for it.',
-      switchInput(r.reduceMotion, (v) => setReadability({ reduceMotion: v }))
     )
   );
+}
+
+/** Animations (advanced): how much the interface moves, from following the system to none. */
+function animationsRow(): HTMLElement {
+  const current = readability().animations;
+  const select = h(
+    'select',
+    { class: 'input select-sm', 'aria-label': 'Animations' },
+    ANIMATIONS.map((a) => h('option', { value: a.id, selected: a.id === current }, a.label))
+  );
+  select.addEventListener('change', () => setReadability({ animations: select.value as Animations }));
+  return row('Animations', 'Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.', select);
 }
 
 function materialCard(ctx: CardContext): HTMLElement {
@@ -365,4 +374,5 @@ export const appearanceCards = {
   'accent-colour': accentCard,
   'background-and-palette': (ctx) => [backgroundCard(ctx), backdropCard(ctx)],
   material: materialCard,
+  animations: animationsRow,
 } satisfies Cards;

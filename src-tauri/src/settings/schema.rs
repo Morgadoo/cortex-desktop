@@ -134,7 +134,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Appearance),
         Basic,
         "Readability",
-        "text size font zoom scale contrast motion animation accessibility",
+        "text size font zoom scale contrast accessibility",
         Group,
     ),
     setting(
@@ -160,6 +160,16 @@ const SETTINGS: &[SettingDef] = &[
         "Material",
         "liquid glass apple translucent blur frosted material solid",
         Choice { options: &["glass", "solid"], default: Some("glass") },
+    ),
+    // How much the interface moves (motion-and-streaming): "auto" follows the system's
+    // reduce-motion setting; the window applies it (theme/appearance.ts `resolveMotion`).
+    setting(
+        "animations",
+        Some(Appearance),
+        Advanced,
+        "Animations",
+        "animation motion reduce movement transitions fade streaming text accessibility",
+        Choice { options: &["auto", "full", "reduced", "off"], default: Some("auto") },
     ),
     setting(
         "home-sections",

@@ -11,7 +11,7 @@
 /* "Show advanced options" at the foot of the navigation; the list above it scrolls. */
 .settings-nav-foot { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--border); }
 .settings-nav-foot .setting-row { border-top: 0; padding: 4px 0; gap: 12px; }
-.settings-nav-foot.flash { animation: turn-flash 1.6s ease-out; border-radius: var(--radius-sm); }
+.settings-nav-foot.flash { animation: turn-flash var(--dur-highlight) var(--ease-out); border-radius: var(--radius-sm); }
 .settings-hit .tag { flex: none; }
 /* Where a basic section's advanced settings start while the switch is off. */
 .settings-advanced-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-muted); }

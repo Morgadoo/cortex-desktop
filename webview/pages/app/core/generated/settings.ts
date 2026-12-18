@@ -18,6 +18,7 @@ export type SettingId =
   | "accent-colour"
   | "background-and-palette"
   | "material"
+  | "animations"
   | "home-sections"
   | "providers-and-api-keys"
   | "built-in-models"
@@ -275,7 +276,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "appearance",
       level: "basic",
       label: "Readability",
-      keywords: "text size font zoom scale contrast motion animation accessibility",
+      keywords: "text size font zoom scale contrast accessibility",
       value: {
         type: "group"
       }
@@ -313,6 +314,23 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "solid"
         ],
         default: "glass"
+      }
+    },
+    {
+      id: "animations",
+      section: "appearance",
+      level: "advanced",
+      label: "Animations",
+      keywords: "animation motion reduce movement transitions fade streaming text accessibility",
+      value: {
+        type: "choice",
+        options: [
+          "auto",
+          "full",
+          "reduced",
+          "off"
+        ],
+        default: "auto"
       }
     },
     {

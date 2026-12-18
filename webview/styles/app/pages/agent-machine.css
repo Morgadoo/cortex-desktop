@@ -25,7 +25,6 @@
 .agent-mark-target { width: 40px; height: 40px; margin: -20px 0 0 -20px; border-color: var(--danger); }
 .agent-countdown { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow); pointer-events: auto; }
 @keyframes agent-mark-in { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .agent-mark { animation: none; } }
 /* The countdown when the agent's screen is not shown (pages/machine-control.ts): under the chat header (58px), so it hides neither the chat's title nor the composer. */
 .machine-countdown-bar { position: fixed; left: 50%; top: calc(58px + var(--space-3)); transform: translateX(-50%); z-index: 61; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--danger); box-shadow: var(--shadow); font-size: var(--fs-sm); }
 

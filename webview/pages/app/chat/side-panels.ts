@@ -13,6 +13,7 @@ import { closePanel } from '../canvas/side-panel';
 import { siteIcon } from '../ui/favicon';
 import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
+import { scrollBehavior } from '../ui/motion';
 
 /** The Sources panel beside the conversation: each page with its site, title and what it says. */
 /** Asks which library, then saves the page's text there. */
@@ -246,7 +247,7 @@ export function numberLibraryCitations(el: HTMLElement, parts: Part[]) {
     const target = notes.children[n - 1] as HTMLElement;
     const marker = h('button', { class: 'footnote-ref', title: doc }, String(n));
     marker.addEventListener('click', () => {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       target.classList.remove('flash');
       void target.offsetWidth;
       target.classList.add('flash');

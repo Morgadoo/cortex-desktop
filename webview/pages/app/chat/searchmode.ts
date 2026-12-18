@@ -15,6 +15,7 @@ import { button, modalHeader, switchInput } from '../ui/ui';
 import { composer } from './composer/current';
 import { flag } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
+import { scrollBehavior } from '../ui/motion';
 
 interface Card {
   kind: 'library' | 'knowledge' | 'chat' | 'web';
@@ -83,7 +84,7 @@ export function openSearchMode(initial = '') {
         const text = await invoke<string>('chat_answer_from_results', { model: state.model, query, cards });
         clear(answer, h('div', { class: 'markdown' }, markdown(text)));
         // [n] in the answer jumps to card n.
-        linkCitations(answer, cards.length, (n) => grid.querySelector<HTMLElement>(`[data-card="${n}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+        linkCitations(answer, cards.length, (n) => grid.querySelector<HTMLElement>(`[data-card="${n}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));
       } catch (e) {
         clear(answer, h('p', { class: 'error-text' }, String(e)));
       }
