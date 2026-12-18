@@ -86,6 +86,27 @@ Nothing reaches users until step 3, so a failed build leaves only a draft to del
   cannot carry a pre-release part such as `-beta.2`.
 - **A failed build.** A re-run builds the same commit with the same workflow, so after a fix,
   delete the draft release and tag the next version (`0.6.0-beta.3`).
+- **`llama-server` in the packages (R5.12).** Every package carries the pinned `llama-server`
+  of llama.cpp (decision B6), so a fresh install runs Privado's built-in models with no
+  download. Before `tauri build`, the workflow runs
+  `node scripts/fetch-llama-server.mjs --target <triple>`, which reads the one pin
+  (`src-tauri/src/chat/models/local_models/llama-release.json`, which the Flatpak manifest and the
+  app's fallback download share), downloads the release archive, refuses it unless its SHA-256
+  matches, and keeps the server, its libraries and the licences in `src-tauri/llama.cpp/`.
+  `src-tauri/tauri.llama.conf.json` puts that folder in the package's resources and adds the
+  libraries it needs from the system to the `.deb` and `.rpm` (OpenMP and OpenSSL; Vulkan
+  recommended). The build is the one R5.2 runs: Vulkan on Linux and Windows, Metal on Apple
+  silicon. Intel Macs have no prebuilt archive, so the script builds `llama-server` there from
+  the pinned commit (static, on the processor). The app looks for its own copy first and
+  downloads only when it has none. To build a package with it yourself:
+  `node scripts/fetch-llama-server.mjs`, then
+  `npx tauri build --config src-tauri/tauri.llama.conf.json`. A plain `tauri build` makes a
+  package without it, which downloads it on first use.
+- **Package size.** `llama-server` makes every package bigger: on Linux the folder is about
+  64 MB unpacked (the server, the Vulkan backend and one processor backend per CPU family), and
+  the `.deb` grows by about 25 MB; the Windows and macOS packages grow by similar amounts.
+  Changing the pinned version: update the tag and the checksums in `llama-release.json` and in
+  the Flatpak manifest (a test checks they agree), and the commit for the source build.
 - **Linux.** The AppImage updates itself; `.deb` and `.rpm` installs are updated by installing
   the new package.
 - **Flatpak.** `flatpak/` holds the manifest, desktop entry and metainfo; the package is the

@@ -15,7 +15,7 @@
     "check:tokens": "node scripts/check-tokens.mjs",
     "format": "biome format --write",
     "lint": "biome check && node scripts/check-html-sinks.mjs && node scripts/check-import-cycles.mjs && node scripts/check-tokens.mjs",
-    "test": "node scripts/test-webview.mjs"
+    "test": "node scripts/test-webview.mjs && node --test scripts/*.test.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

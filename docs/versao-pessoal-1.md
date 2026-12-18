@@ -31,7 +31,7 @@ A versão pessoal 1 é a primeira versão pública do Cortex para uma pessoa usa
 
 | Resultado | Feito | Falta |
 |---|---|---|
-| 1. Instalar | ✓ R5.2, R5.3, R5.4 | **R5.12** `bundle-llama-server` (M); **V1.3** `release-smoke-windows-macos` (M) |
+| 1. Instalar | ✓ R5.2, R5.3, R5.4, R5.12 | **V1.3** `release-smoke-windows-macos` (M) |
 | 2. Primeiro arranque | ✓ R0 (12), R2.1, R2.2, R2.9, R2.17, R2.18, R2.20, `naming-and-ia` (#161) | — |
 | 3. Conversar | ✓ R1.1–R1.3, R2.3–R2.5, R2.21, R2.22, R5.5–R5.8 | — |
 | 4. Privado | ✓ R5.9, R5.10, R5.14, R5.15, `today-and-privado` (#163) | — |
@@ -43,7 +43,7 @@ A versão pessoal 1 é a primeira versão pública do Cortex para uma pessoa usa
 | 10. Atualizações | ✓ R5.15 (sem procura antes de a pessoa escolher), V1.2 `data-migrations` | — |
 | Para tudo | — | **V1.1** `e2e-in-ci` (M); **V1.4** `v1-walkthrough` (S) |
 
-**Soma do que falta:** 5 M (R5.12, R8.9, V1.1, V1.2, V1.3) e 3 S (R1.4, R6.20, V1.4) = 18–31 dias, cerca de 4 a 6 semanas de uma pessoa.
+**Soma do que falta:** 4 M (R8.9, V1.1, V1.2, V1.3) e 3 S (R1.4, R6.20, V1.4) = 15–26 dias, cerca de 3 a 5 semanas de uma pessoa (R5.12 feita a 18/12).
 
 Os pacotes V1.1 a V1.4 são novos e estão no plano, na secção [Versão pessoal 1](plano-de-implementacao.md#versão-pessoal-1).
 
@@ -72,7 +72,7 @@ A v1 não se publica enquanto uma destas linhas não estiver cumprida.
 | 1 | O CI do `master` verde em todos os sistemas: Rust, Webview, macOS e Windows | As últimas corridas do `master` verdes; cada fusão esperou pelo CI (F3) | Verde desde o #153; a regra vale desde 18/12 |
 | 2 | Os testes e2e (`e2e/user-journeys/`) correm no CI | V1.1 fundido; uma jornada partida faz falhar o CI | V1.1 pronta: o job "User journeys" corre `run.sh ci`; uma jornada partida faz falhar a corrida (provado localmente). Falta a primeira corrida no GitHub |
 | 3 | O teste manual da R1.4 | Duas tarefas de código com pastas diferentes não se veem; um worktree não mexe nas permissões globais | Por fazer |
-| 4 | Instaladores: Flatpak e AppImage no Linux, NSIS (e MSI) no Windows, DMG no macOS, todos com o `llama-server` dentro (R5.12) | Uma instalação nova sem rede corre o Privado; o teste de fumo V1.3 passa no Windows e no macOS | O pipeline de release existe; o `llama-server` só vem no Flatpak; Windows e macOS sem verificação na app real |
+| 4 | Instaladores: Flatpak e AppImage no Linux, NSIS (e MSI) no Windows, DMG no macOS, todos com o `llama-server` dentro (R5.12) | Uma instalação nova sem rede corre o Privado; o teste de fumo V1.3 passa no Windows e no macOS | R5.12 feita: todos os pacotes trazem o `llama-server`; o `.deb` e o AppImage, construídos e abertos sem rede, correm o Privado com um modelo local. Falta o V1.3: Windows e macOS na app real |
 | 5 | Assinatura | As atualizações são assinadas e verificadas (sempre ligado). Assinar o programa no macOS e no Windows precisa de certificados pagos: é um custo novo, decide o dono. Sem eles, a página de transferência explica o primeiro arranque (macOS: botão direito → Abrir; Windows: aviso do SmartScreen) | Atualizações assinadas; certificados por decidir |
 | 6 | Migrações prontas, porque a v1 é a primeira versão migrada | V1.2 fundido: cada ficheiro e base de dados guardados tem uma versão de formato; há um passo de migração testado; uma pasta de dados de antes da v1 (por exemplo da beta `v0.6.0-beta.3`) é posta de lado numa cópia, a app começa limpa e diz-o numa frase | V1.2 feito: `data-format.json` com a versão de cada formato ([`data-formats.md`](data-formats.md)), migrações com cópia e reposição, a pasta de antes da v1 posta de lado com aviso |
 | 7 | Os formatos revistos antes de ficarem fixos | R8.9 fundido; os campos do envelope v1 revistos outra vez (risco 3 do plano) | Revistos na V1.2 (design D6 de `data-migrations`): nenhum campo muda; um campo novo é a versão 2 do envelope, com migração |

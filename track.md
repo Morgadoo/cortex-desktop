@@ -17,7 +17,7 @@ Diário de trabalho do projeto: o que está a ser feito agora, o que vem a segui
 | Estado | O quê | Onde | Notas |
 |---|---|---|---|
 | ⏳ | **R6** | branches `feat/<nome>` | Feitos R6.1 a R6.13, R6.18, R6.19, R6.21, R6.22 e R6.23 (a falha da auditoria de 18/12 corrigida em `run-end-and-canon`: cada saída de uma execução regista o fim, e o arranque fecha as que ficaram "running"). Faltam R6.14–R6.17 (agentes externos, opcionais) e R6.20 `run-outputs-bar`. |
-| ⏭️ | **Versão pessoal 1** | [`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md) | A linha de chegada (decisão F4). Ordem: V1.1 `e2e-in-ci`, teste manual da R1.4, R8.9, V1.2 `data-migrations`, R5.12, V1.3 `release-smoke-windows-macos`, R6.20, V1.4 `v1-walkthrough`. O que está fora dela espera. |
+| ⏭️ | **Versão pessoal 1** | [`docs/versao-pessoal-1.md`](docs/versao-pessoal-1.md) | A linha de chegada (decisão F4). Ordem: V1.1 `e2e-in-ci`, teste manual da R1.4, R8.9, V1.2 `data-migrations`, R5.12 (feita), V1.3 `release-smoke-windows-macos`, R6.20, V1.4 `v1-walkthrough`. O que está fora dela espera. |
 | ⏳ | **R8a** | — | Os cortes primeiro: R8.2 (feito), R8.5, R8.6, R8.9, R8.10 e R8.28. Antes da versão pessoal 1 só a R8.9, porque muda dados em disco; o resto fica para depois dela. As ligações novas (R8b) ficam para depois de R9. |
 | ⏳ | **CI do `master`** | GitHub Actions | Verificar depois de cada lote de fusões. A auditoria de 18/12 viu o macOS vermelho há 9 corridas e 13 corridas em fila; o #153 pô-lo verde nos três sistemas. Desde 18/12 cada fusão espera pelo CI (decisão F3). |
 | ⏳ | **CI completo no `master`** depois das fusões | GitHub Actions | É a rede de segurança: se ficar vermelho, corrigir já. |

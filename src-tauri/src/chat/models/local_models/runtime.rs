@@ -1,7 +1,8 @@
 //! The `llama-server` binary the built-in chat models run on (decision B6, report 05 §6.1): the
-//! copy bundled with the app (the Flatpak has one), else one downloaded once from llama.cpp's
-//! GitHub release, pinned by tag and SHA-256 in `llama-release.json`. Nothing is fetched until
-//! the user downloads or uses a built-in chat model.
+//! copy bundled with the app (every package has one, R5.12), else, in a development build or an
+//! install that lost it, one downloaded once from llama.cpp's GitHub release, pinned by tag and
+//! SHA-256 in `llama-release.json`. Nothing is fetched until the user downloads or uses a
+//! built-in chat model, and never when a bundled copy is there.
 
 use super::downloads::fetch_verified;
 use crate::chat::error::ChatError;
@@ -12,7 +13,8 @@ use std::path::{Path, PathBuf};
 /// download anywhere else.
 const RELEASES: &str = "https://github.com/ggml-org/llama.cpp/releases/download";
 
-/// The release Cortex was tested with; the Flatpak manifest carries the same pins (a test checks).
+/// The release Cortex was tested with: the one pin, which the Flatpak manifest repeats (a test
+/// checks) and `scripts/fetch-llama-server.mjs` reads to bundle it in the other packages.
 const PINS: &str = include_str!("llama-release.json");
 
 const BINARY: &str = if cfg!(windows) {
@@ -70,19 +72,32 @@ fn installed_dir(models_root: &Path, tag: &str) -> PathBuf {
 }
 
 /// The places the binary may be, in order: a path in `CORTEX_LLAMA_SERVER` (development and
-/// tests), the copy bundled next to the app, then the downloaded one.
+/// tests), the copy bundled with the app, then the downloaded one.
 fn candidates(models_root: &Path, env: Option<PathBuf>, exe: Option<PathBuf>) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = env.into_iter().collect();
     if let Some(dir) = exe.as_deref().and_then(Path::parent) {
-        // Linux packages and the Flatpak: <prefix>/bin/cortex-desktop, <prefix>/lib/cortex-desktop/.
-        out.push(dir.join("../lib/cortex-desktop/llama.cpp").join(BINARY));
-        // Windows and macOS: next to the executable.
-        out.push(dir.join("llama.cpp").join(BINARY));
+        out.extend(bundled(dir));
     }
     if let Some((tag, _)) = pinned(std::env::consts::OS, std::env::consts::ARCH) {
         out.push(installed_dir(models_root, &tag).join(BINARY));
     }
     out
+}
+
+/// Where the packages put the bundled copy, from the folder of the app's executable: Tauri's
+/// resource folder for each package (`src-tauri/tauri.llama.conf.json`), and the Flatpak's.
+fn bundled(exe_dir: &Path) -> [PathBuf; 4] {
+    [
+        // .deb, .rpm and AppImage: <prefix>/bin/cortex-desktop, resources in <prefix>/lib/cortex/
+        // (the Linux product name, src-tauri/tauri.linux.conf.json).
+        exe_dir.join("../lib/cortex/llama.cpp").join(BINARY),
+        // The Flatpak: /app/bin/cortex-desktop, /app/lib/cortex-desktop/ (flatpak/).
+        exe_dir.join("../lib/cortex-desktop/llama.cpp").join(BINARY),
+        // macOS: Cortex.app/Contents/MacOS/, resources in Contents/Resources/.
+        exe_dir.join("../Resources/llama.cpp").join(BINARY),
+        // Windows, and a build run from `target/`: next to the executable.
+        exe_dir.join("llama.cpp").join(BINARY),
+    ]
 }
 
 /// The binary, if this computer has one; never touches the network.

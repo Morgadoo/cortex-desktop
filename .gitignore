@@ -38,3 +38,6 @@ __pycache__/
 # The PT-PT blind test's answers, sheet and key (scripts/pt-pt-test/README.md)
 scripts/pt-pt-test/out/
 __pycache__/
+
+# The bundled llama-server, put there by scripts/fetch-llama-server.mjs
+src-tauri/llama.cpp/
