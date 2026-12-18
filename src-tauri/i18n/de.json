@@ -4272,5 +4272,19 @@
  "What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.": "Was dich braucht, was arbeitet, was zu prüfen ist und was beendet ist, über deine Agenten, Routinen und Code-Aufgaben.",
  "Working now, and queued to start.": "Jetzt in Arbeit, und wartend auf den Start.",
  "One active task (not archived)": "{0, plural, one {Eine aktive Aufgabe (nicht archiviert)} other {# aktive Aufgaben (nicht archiviert)}}",
- "This task and “{1}” changed the same file: {2}.": "{0, plural, one {Diese Aufgabe und „{1}“ haben dieselbe Datei geändert: {2}.} other {Diese Aufgabe und „{1}“ haben dieselben # Dateien geändert: {2}.}}"
+ "This task and “{1}” changed the same file: {2}.": "{0, plural, one {Diese Aufgabe und „{1}“ haben dieselbe Datei geändert: {2}.} other {Diese Aufgabe und „{1}“ haben dieselben # Dateien geändert: {2}.}}",
+ "{0} run started outside the app is working": "{0, plural, one {# außerhalb der App gestartete Ausführung arbeitet} other {# außerhalb der App gestartete Ausführungen arbeiten}}",
+ "Another tool": "Ein anderes Werkzeug",
+ "In the terminal": "Im Terminal",
+ "Interrupted: its process ended before it finished": "Unterbrochen: Ihr Prozess endete, bevor sie fertig war",
+ "No signal for 20 seconds": "Seit 20 Sekunden kein Signal",
+ "Read only": "Nur lesen",
+ "Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.": "Ausführungen, die du in einem Terminal startest (cortex-desktop -p, cortex-desktop chat), erscheinen live unter Aktivität, wo du sie verfolgen kannst. Aus: Sie laufen weiter, werden hier aber nicht aufgeführt.",
+ "Show runs started outside the app": "Außerhalb der App gestartete Ausführungen zeigen",
+ "Started outside the app. Follow it here; stop it where it runs.": "Außerhalb der App gestartet. Hier verfolgen; dort stoppen, wo sie läuft.",
+ "This run is no longer here": "Diese Ausführung ist nicht mehr da",
+ "This run kept no record of its steps.": "Diese Ausführung hat ihre Schritte nicht aufgezeichnet.",
+ "Waiting for the first words…": "Warte auf die ersten Worte …",
+ "Untitled run": "Ausführung ohne Titel",
+ "{0} runs started outside the app are working": "{0, plural, one {# außerhalb der App gestartete Ausführung arbeitet} other {# außerhalb der App gestartete Ausführungen arbeiten}}"
 }

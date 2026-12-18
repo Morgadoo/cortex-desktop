@@ -18,6 +18,7 @@ import { HomeView } from '../chat/home-view';
 import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
 import { ChatView } from '../chat/chat-view';
+import { RunView } from '../chat/run-view';
 import { turnEnded } from '../chat/turn-end';
 import { clear, h } from '../ui/h';
 import { toast } from '../ui/overlay';
@@ -50,7 +51,7 @@ import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
 import { applyTaskStatus, loadCodeTasks, refreshBadges, startsWaiting, waitingNotice } from '../chat/code-status';
 import { reconcileTasks } from '../chat/task-pr';
-import type { CodeTaskStatus, TaskActivity } from '../core/generated/ipc';
+import type { CodeTaskStatus, LiveRun, TaskActivity } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
 import { ActivityPage, watchActivity } from '../pages/activity';
@@ -85,6 +86,7 @@ function viewKey(): string {
   if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : v.page === 'library' ? libraryKey(v.tab, v.scope) : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
   if (v.kind === 'board') return `board:${v.repoId}`;
+  if (v.kind === 'run') return `run:${v.id}`;
   // Without the tab: switching tabs updates the page, which keeps its header and an edit in progress.
   if (v.kind === 'project') return `project:${v.id}`;
   return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${v.code ? 'code' : ''}`;
@@ -96,11 +98,14 @@ function viewKey(): string {
  */
 let sidebarRunning = '';
 function runningChats(): string {
-  return [...state.live]
-    .filter(([, live]) => !live.error)
-    .map(([id]) => id)
-    .sort()
-    .join(',');
+  return (
+    [...state.live]
+      // Outside runs (`run:<id>`) are not chats of the sidebar.
+      .filter(([id, live]) => !live.error && !id.startsWith('run:'))
+      .map(([id]) => id)
+      .sort()
+      .join(',')
+  );
 }
 
 /** A streaming frame: only the live turns of the chats in `ids`, if the view shows them. */
@@ -130,6 +135,8 @@ function renderMain() {
     view = new AgentPage(v.id, (agentId) => navigate({ kind: 'home', agentId }));
   } else if (v.kind === 'board') {
     view = new RepoBoardPage(v.repoId);
+  } else if (v.kind === 'run') {
+    view = new RunView(v.id);
   } else if (v.kind === 'project') {
     view = new ProjectHome(v.id);
   } else {
@@ -250,6 +257,14 @@ function tellWaiting(before: TaskActivity | undefined, status: CodeTaskStatus) {
  */
 export function onChatEvent(event: ChatEvent) {
   const id = event.conversationId;
+  // A run started outside the window (R6.25): drawn as it streams, kept after it ends for its
+  // read-only view, with no notification, unread mark or conversation of its own to reload.
+  if (id.startsWith('run:')) {
+    const had = state.live.has(id);
+    const ended = applyEvent(event);
+    changed(ended ? 'all' : eventTopic(event, !had && state.live.has(id)));
+    return;
+  }
   // A scheduled run starts a conversation the page has not seen yet.
   if (event.type === 'started' && !state.conversations.some((c) => c.id === id)) void refreshConversations();
   const had = state.live.has(id);
@@ -443,6 +458,12 @@ async function start() {
   await reloadAgents().catch(() => undefined);
   // The Activity list's scheduled tasks, kept current by their events (R6.18).
   if (!SOLO_CHAT) watchActivity();
+  // Runs started outside the window, from the live-run registry (R6.25).
+  void listen<LiveRun[]>('chat://live-runs', (runs) => {
+    state.liveRuns = runs;
+    changed();
+  });
+  state.liveRuns = await invoke<LiveRun[]>('chat_live_runs').catch(() => state.liveRuns);
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
   await reported(reloadModels()).catch(shown);

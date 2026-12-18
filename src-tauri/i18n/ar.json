@@ -4272,5 +4272,19 @@
  "What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.": "ما يحتاج إليك، وما يعمل، وما يجب مراجعته، وما انتهى، عبر وكلائك وإجراءاتك الروتينية ومهامك البرمجية.",
  "Working now, and queued to start.": "تعمل الآن، وفي الطابور لتبدأ.",
  "One active task (not archived)": "{0, plural, zero {لا توجد مهام نشطة (غير مؤرشفة)} one {مهمة نشطة واحدة (غير مؤرشفة)} two {مهمتان نشطتان (غير مؤرشفتين)} few {# مهام نشطة (غير مؤرشفة)} many {# مهمة نشطة (غير مؤرشفة)} other {# مهمة نشطة (غير مؤرشفة)}}",
- "This task and “{1}” changed the same file: {2}.": "{0, plural, zero {غيّرت هذه المهمة و«{1}» الملفات نفسها: {2}.} one {غيّرت هذه المهمة و«{1}» الملف نفسه: {2}.} two {غيّرت هذه المهمة و«{1}» الملفين نفسيهما: {2}.} few {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.} many {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.} other {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.}}"
+ "This task and “{1}” changed the same file: {2}.": "{0, plural, zero {غيّرت هذه المهمة و«{1}» الملفات نفسها: {2}.} one {غيّرت هذه المهمة و«{1}» الملف نفسه: {2}.} two {غيّرت هذه المهمة و«{1}» الملفين نفسيهما: {2}.} few {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.} many {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.} other {غيّرت هذه المهمة و«{1}» الملفات # نفسها: {2}.}}",
+ "{0} run started outside the app is working": "{0, plural, zero {لا تعمل أي عملية تشغيل بدأت خارج التطبيق} one {تعمل عملية تشغيل واحدة بدأت خارج التطبيق} two {تعمل عمليتا تشغيل بدأتا خارج التطبيق} few {تعمل # عمليات تشغيل بدأت خارج التطبيق} many {تعمل # عملية تشغيل بدأت خارج التطبيق} other {تعمل # عملية تشغيل بدأت خارج التطبيق}}",
+ "Another tool": "أداة أخرى",
+ "In the terminal": "في الطرفية",
+ "Interrupted: its process ended before it finished": "متوقفة: انتهت عمليتها قبل أن تكتمل",
+ "No signal for 20 seconds": "لا إشارة منذ 20 ثانية",
+ "Read only": "للقراءة فقط",
+ "Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.": "تظهر عمليات التشغيل التي تبدؤها في طرفية (cortex-desktop -p، cortex-desktop chat) مباشرةً في النشاط، حيث يمكنك متابعتها. عند الإيقاف: تستمر في العمل، لكنها لا تُدرج هنا.",
+ "Show runs started outside the app": "إظهار عمليات التشغيل التي بدأت خارج التطبيق",
+ "Started outside the app. Follow it here; stop it where it runs.": "بدأت خارج التطبيق. تابعها هنا؛ وأوقفها حيث تعمل.",
+ "This run is no longer here": "لم تعد عملية التشغيل هذه هنا",
+ "This run kept no record of its steps.": "لم تحتفظ عملية التشغيل هذه بسجل لخطواتها.",
+ "Waiting for the first words…": "في انتظار الكلمات الأولى…",
+ "Untitled run": "عملية تشغيل بلا عنوان",
+ "{0} runs started outside the app are working": "{0, plural, zero {لا تعمل أي عملية تشغيل بدأت خارج التطبيق} one {تعمل عملية تشغيل واحدة بدأت خارج التطبيق} two {تعمل عمليتا تشغيل بدأتا خارج التطبيق} few {تعمل # عمليات تشغيل بدأت خارج التطبيق} many {تعمل # عملية تشغيل بدأت خارج التطبيق} other {تعمل # عملية تشغيل بدأت خارج التطبيق}}"
 }

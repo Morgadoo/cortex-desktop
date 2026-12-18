@@ -184,7 +184,7 @@ function tomorrowSection(input: TodayInput): Section | null {
 
 /**
  * The sections to draw, in order: what needs the person first (it blocks their agents), then
- * what runs now (advanced only), today, the active projects, tomorrow and the recent results. A fresh
+ * what runs now (advanced only, or when a run started outside the window works), today, the active projects, tomorrow and the recent results. A fresh
  * profile gets one "Get started" section instead of a column of empty ones. Hidden: an empty
  * "Needs you" and "Working" (quiet until needed), a section the person turned off, recent
  * results when there are agents but nothing finished this week.
@@ -193,11 +193,14 @@ export function todaySections(input: TodayInput, now: number): Section[] {
   const groups = activityList(input.activity, now);
   const sections: Section[] = [];
   if (groups.needsYou.length) sections.push({ id: 'needsYou', rows: groups.needsYou.slice(0, LIMITS.needsYou), total: groups.needsYou.length });
+  // A run started in a terminal (R6.25) shows here in simple mode too: nothing else in the
+  // window says it runs.
+  const outside = groups.working.some((r) => r.runId !== null);
+  if ((input.advanced || outside) && groups.working.length) sections.push({ id: 'working', rows: groups.working.slice(0, LIMITS.working), total: groups.working.length });
   if (freshStart(input)) {
     sections.push({ id: 'start', suggestions: homeSuggestions(input.place) });
     return sections;
   }
-  if (input.advanced && groups.working.length) sections.push({ id: 'working', rows: groups.working.slice(0, LIMITS.working), total: groups.working.length });
   if (input.shown.today) {
     const today = todaySection(input, now);
     if (today) sections.push(today);

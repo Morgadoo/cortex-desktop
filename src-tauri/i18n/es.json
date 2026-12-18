@@ -4272,5 +4272,19 @@
  "What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.": "Lo que te necesita, lo que está trabajando, lo que hay que revisar y lo que terminó, en tus agentes, rutinas y tareas de código.",
  "Working now, and queued to start.": "Trabajando ahora, y en cola para empezar.",
  "One active task (not archived)": "{0, plural, one {Una tarea activa (no archivada)} many {# tareas activas (no archivadas)} other {# tareas activas (no archivadas)}}",
- "This task and “{1}” changed the same file: {2}.": "{0, plural, one {Esta tarea y «{1}» cambiaron el mismo archivo: {2}.} many {Esta tarea y «{1}» cambiaron los mismos # archivos: {2}.} other {Esta tarea y «{1}» cambiaron los mismos # archivos: {2}.}}"
+ "This task and “{1}” changed the same file: {2}.": "{0, plural, one {Esta tarea y «{1}» cambiaron el mismo archivo: {2}.} many {Esta tarea y «{1}» cambiaron los mismos # archivos: {2}.} other {Esta tarea y «{1}» cambiaron los mismos # archivos: {2}.}}",
+ "{0} run started outside the app is working": "{0, plural, one {# ejecución iniciada fuera de la app está trabajando} many {# de ejecuciones iniciadas fuera de la app están trabajando} other {# ejecuciones iniciadas fuera de la app están trabajando}}",
+ "Another tool": "Otra herramienta",
+ "In the terminal": "En el terminal",
+ "Interrupted: its process ended before it finished": "Interrumpida: su proceso terminó antes de que acabara",
+ "No signal for 20 seconds": "Sin señal desde hace 20 segundos",
+ "Read only": "Solo lectura",
+ "Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.": "Las ejecuciones que inicias en un terminal (cortex-desktop -p, cortex-desktop chat) aparecen en directo en Actividad, donde puedes seguirlas. Desactivado: siguen ejecutándose, pero no aparecen aquí.",
+ "Show runs started outside the app": "Mostrar ejecuciones iniciadas fuera de la app",
+ "Started outside the app. Follow it here; stop it where it runs.": "Iniciada fuera de la app. Síguela aquí; detenla donde se ejecuta.",
+ "This run is no longer here": "Esta ejecución ya no está aquí",
+ "This run kept no record of its steps.": "Esta ejecución no guardó registro de sus pasos.",
+ "Waiting for the first words…": "Esperando las primeras palabras…",
+ "Untitled run": "Ejecución sin título",
+ "{0} runs started outside the app are working": "{0, plural, one {# ejecución iniciada fuera de la app está trabajando} many {# de ejecuciones iniciadas fuera de la app están trabajando} other {# ejecuciones iniciadas fuera de la app están trabajando}}"
 }

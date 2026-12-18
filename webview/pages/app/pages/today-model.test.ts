@@ -336,3 +336,34 @@ test('a paused project keeps its open tasks and its tomorrow out of Hoje', () =>
   assert.ok(!find(sections, 'today')!.items.some((i) => i.kind === 'task'));
   assert.ok(!ids(sections).includes('tomorrow'));
 });
+
+test('a run started in the terminal shows Working in simple mode, even on a fresh profile', () => {
+  const run = {
+    formatVersion: 1,
+    id: 'r1',
+    kind: 'headless',
+    origin: 'terminal',
+    tool: 'cortex',
+    title: 'Count',
+    model: 'openai/test-model',
+    workspace: null,
+    conversationId: null,
+    state: 'running',
+    step: null,
+    waiting: null,
+    cost: { usd: 0, known: false },
+    tokens: { input: 0, output: 0, cached: 0 },
+    startedAt: new Date(NOW - 60_000).toISOString(),
+    heartbeatAt: new Date(NOW - 1_000).toISOString(),
+    endedAt: null,
+    pid: 1,
+    pidStartedAt: null,
+    transcript: { events: null, conversation: null, external: null },
+    control: false,
+    interrupted: false,
+  } as const;
+  const sections = todaySections(input({ activity: { ...activity(), liveRuns: [run] } }), NOW);
+  const working = sections.find((s) => s.id === 'working');
+  assert.ok(working && working.id === 'working');
+  assert.equal(working.rows[0]!.source, 'terminal');
+});

@@ -651,6 +651,15 @@ const SETTINGS: &[SettingDef] = &[
         "activity needs you approve approval inline list agents runs",
         Switch { default: true },
     ),
+    // Kept in the window's preferences (`cortex.showOutsideRuns`), R6.25.
+    setting(
+        "show-outside-runs",
+        Some(Agents),
+        Advanced,
+        "Show runs started outside the app",
+        "activity terminal command line headless running live runs outside routines",
+        Switch { default: true },
+    ),
     setting(
         "vault",
         Some(Agents),

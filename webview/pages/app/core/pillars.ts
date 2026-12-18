@@ -92,6 +92,7 @@ export function pillarOf(view: View, chats: readonly ChatPlace[]): Pillar | null
       return c.workdir ? 'code' : c.agentId ? 'agents' : c.projectId ? 'projects' : 'chat';
     }
     case 'agent':
+    case 'run':
       return 'agents';
     case 'board':
       return 'code';
