@@ -399,12 +399,16 @@ impl FilesystemCore {
             )));
         }
 
+        // The folders a new file needs are made with it; the path was checked against the
+        // allowed folders as it will be, new folders included.
         if let Some(parent) = path.parent() {
             if !parent.is_dir() {
-                return Err(ToolError::InvalidInput(format!(
-                    "parent directory does not exist: {}",
-                    parent.display()
-                )));
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    ToolError::ExecutionFailed(format!(
+                        "could not create the folder {}: {e}",
+                        parent.display()
+                    ))
+                })?;
             }
         }
 
