@@ -52,3 +52,10 @@ Interface translation SHALL NOT process the text of a streaming answer, and SHAL
 #### Scenario: Streaming in Portuguese
 - **WHEN** the interface language is Portuguese and an answer streams
 - **THEN** no node inside the answer's text is passed to translation, and interface labels in the live turn such as the status line are still shown translated
+
+### Requirement: A running turn's steps are drawn once
+While a turn runs, the chat SHALL draw each of its steps once. When the chat is opened, or opened again, during a turn whose finished steps are already saved, those steps SHALL be drawn by the live reply only; when the turn ends, the saved conversation SHALL be drawn in full.
+
+#### Scenario: Back to a chat during a run
+- **WHEN** the person opens the agent's page during a turn and comes back to the chat while the turn waits for an approval
+- **THEN** the agent's messages of that turn show once, and after the turn ends the whole answer shows once
