@@ -227,3 +227,61 @@ primeira medição; só inglês, 3 GB), ou um Laya afinado com o registo de deci
 
 Ficheiros transferidos para as duas medições (Laya, Qwen3.5-4B, Kev-4B e o `llama-server`, no
 *scratchpad*) apagados no fim.
+
+## Autoteste de recuperação (R9.16)
+
+**O que se mediu.** O autoteste sem etiquetas sobre os relatórios do projeto (`docs/reports/*.md`):
+cada título é a pergunta e as passagens da sua secção, com todos os títulos cortados, são a
+resposta. 248 títulos, 716 passagens de 1 200 caracteres. Teste:
+`scripts/retrieval-self-test.sh` (instruções no topo). Data: 18/12/2026.
+
+- **Servidores:** `llama-server` b13382, com os argumentos da app para cada papel, mas na Intel Arc
+  (Vulkan) em vez do processador: a app corre-os com `--device none`, e com a carga deste PC (load
+  10–30) o harrier no processador levou mais de 25 minutos só a embeber. As latências abaixo são da
+  placa gráfica, não do processador.
+- **Modelos:** harrier-oss-v1-0.6b Q8_0 e Qwen3-Reranker-0.6B Q8_0, os do catálogo (SHA-256
+  confirmado).
+- **O reordenador** leu 100 dos 248 títulos (escolhidos a intervalos iguais), 40 passagens cada; os
+  outros números são dos 248.
+
+| Configuração (R@10, %) | 248 títulos | 100 títulos |
+|---|---|---|
+| Só palavras (BM25) | 34,3 | 35,0 |
+| Só significado (harrier) | **44,8** | **45,0** |
+| Palavras + significado (fusão, sem reordenador) | 40,7 | — |
+| Pesquisa da app (fusão + reordenador) | — | 39,0 |
+| Pesquisa da app, a saltar o reordenador no terço de maior margem | — | 41,0 |
+| Só significado, vetores a 8 bits | 45,2 | — |
+
+R@1 e MRR: só palavras 11,3 e 17,1; só significado 14,5 e 21,7; fusão 11,3 e 19,9 (248 títulos);
+pesquisa com reordenador 14,0 e 21,7 (100 títulos).
+
+**Margem entre o 1.º e o 2.º resultado do harrier.** AUC 0,62 (248 títulos; 0,58 nos 100). No
+terço de maior margem o primeiro resultado está certo em 22,9 % dos casos, no de menor em 9,8 %. O
+limiar do terço de cima é 0,0143 de cosseno.
+
+**Saltar o reordenador no terço de maior margem** (100 títulos): R@10 passa de 39,0 para 41,0 (não
+perde; ganha 2 pontos) e poupa 34,2 % do tempo de reordenação. Cada reordenação de 40 passagens
+levou em média 26 s na placa gráfica.
+
+**8 bits.** R@10 45,2 contra 44,8, R@1 igual (14,5): sem perda. Por passagem: 4 096 B em `f32`,
+1 024 B em `i8`; o JSON de hoje gasta 12 754 B.
+
+**O que isto diz.**
+
+- **O teste separa as configurações** que o conjunto público não separava: o significado ganha 10,5
+  pontos às palavras (a análise JEPA já tinha 45,9 para o harrier contra 29,7 do e5 neste corpus).
+- **A fusão e o reordenador baixam o R@10 neste teste** (44,8 → 40,7 → 39,0). Um título partilha
+  poucas palavras com a sua secção, e o BM25 puxa passagens que só repetem palavras do título; o
+  reordenador lê "pergunta e passagem" e um título não é uma pergunta. Isto não prova que a fusão
+  piore as perguntas reais; fica como sinal para a R9.15 e para um teste com perguntas escritas por
+  pessoas, antes de mexer nos pesos.
+- **Saltar o reordenador cumpre a regra** (perda abaixo de 1 ponto: aqui ganho), por isso entra na
+  app com a opção avançada "Saltar o reordenador quando a pesquisa está segura", ligada por defeito,
+  só para o harrier (limiar 0,014). A margem é um sinal fraco nestes títulos (AUC 0,62, contra 0,82
+  nas perguntas do SQuAD na análise JEPA): o ganho vem mais de o reordenador não ajudar aqui do que
+  de a margem acertar.
+- **Marcar como "incerta" uma resposta de margem baixa: não.** Com AUC 0,58–0,62 seria ruído.
+- **Vetores a 8 bits:** sem perda; o formato não muda antes da primeira versão pública (R9.17).
+
+Ficheiros transferidos (harrier, Qwen3-Reranker e o `llama-server`) apagados no fim.

@@ -39,7 +39,7 @@ pub mod grounding;
 pub use grounding::{
     calendar, chat_cards, decision_log, embeddings, extraction, knowledge, libraries, memory,
     project_notebook, project_search, project_sources, project_tasks, reader, retrieval, search,
-    search_all,
+    search_all, self_test,
 };
 use grounding::{favicon, preview};
 pub mod toolkit;

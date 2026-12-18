@@ -167,6 +167,8 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_knowledge_pages,
         crate::chat::commands::chat_learning,
         crate::chat::commands::chat_library_connectors,
+        crate::chat::commands::chat_library_self_test,
+        crate::chat::commands::chat_library_self_test_status,
         crate::chat::commands::chat_link_preview,
         crate::chat::commands::chat_list_agents,
         crate::chat::commands::chat_list_canvases,

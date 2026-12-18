@@ -5,13 +5,14 @@ import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay'
 import { timeLabel } from '../core/clock';
 import { characterCount } from '../core/format';
 import { modalHeader } from '../ui/ui';
-import { choice, json } from '../core/prefs';
+import { choice, json, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import { translate } from '../core/i18n';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
 import { classificationBadge, classificationItems } from '../canvas/classification';
 import type { Classification } from '../core/generated/ipc';
+import { selfTestSection } from './library-self-test';
 
 interface Doc {
   id: string;
@@ -137,6 +138,15 @@ export async function createLibrary(): Promise<string | null> {
 /** Every library, for the Library's counts and search. */
 export function listLibraries(): Promise<Library[]> {
   return api.list();
+}
+
+/** A library's advanced details; the self-test reads every document, so only once opened. */
+function advancedDetails(libraryId: string): HTMLElement {
+  const details = h('details', { class: 'library-advanced' }, h('summary', {}, 'Advanced details'));
+  details.addEventListener('toggle', () => {
+    if (details.open && details.childElementCount === 1) details.append(selfTestSection(libraryId));
+  });
+  return details;
 }
 
 export class LibrariesPage {
@@ -585,7 +595,8 @@ export class LibrariesPage {
       docs,
       h('div', { class: 'section-title' }, 'Test a search'),
       h('div', { class: 'search-wrap' }, icon('search', 16), query),
-      results
+      results,
+      showAdvanced.get() ? advancedDetails(lib.id) : null
     );
   }
 

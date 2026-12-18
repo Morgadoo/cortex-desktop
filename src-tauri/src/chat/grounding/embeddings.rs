@@ -74,6 +74,9 @@ pub struct EmbeddingSettings {
     /// The Qdrant server, e.g. `http://localhost:6333`.
     pub qdrant_url: String,
     pub has_qdrant_key: bool,
+    /// Skip the reranker when meaning's first result leads its second by a wide margin (R9.16:
+    /// on the retrieval self-test this lost no recall and saved a third of reranking time).
+    pub skip_sure_rerank: bool,
 }
 
 impl Default for EmbeddingSettings {
@@ -91,6 +94,7 @@ impl Default for EmbeddingSettings {
             vector_store: "local".into(),
             qdrant_url: String::new(),
             has_qdrant_key: false,
+            skip_sure_rerank: true,
         }
     }
 }
@@ -544,6 +548,37 @@ fn nearest_here(
     Ok(scored.into_iter().take(k).map(|(_, p)| p).collect())
 }
 
+/// harrier's gap between its first and second cosine above which the first is taken as sure:
+/// the top third of gaps on the retrieval self-test over the project's reports (R9.16, measured
+/// 18/12; `docs/modelos-locais-medicoes.md`). Other models' cosines have other scales, so they
+/// are never taken as sure.
+const SURE_GAP: f64 = 0.014;
+
+/// Whether `model`'s gap between its first two cosines is wide enough to skip the reranker.
+pub(in crate::chat::grounding) fn sure(model: &str, gap: f64) -> bool {
+    model.to_lowercase().contains("harrier") && gap >= SURE_GAP
+}
+
+/// The gap between meaning's first two results.
+fn gap(meaning: &[Passage]) -> f64 {
+    match meaning {
+        [first, second, ..] => first.score - second.score,
+        _ => 0.0,
+    }
+}
+
+/// How many passages each ranking hands to fusion, per passage fusion keeps.
+pub(in crate::chat::grounding) const WIDE: usize = 3;
+
+/// How many fused passages go on: `k`, or four times `k` for a reranker to choose from.
+pub(in crate::chat::grounding) fn pool(k: usize, reranked: bool) -> usize {
+    if reranked {
+        k * 4
+    } else {
+        k
+    }
+}
+
 /// Library search: hybrid when semantic search is set up, keyword-only otherwise, then
 /// reranked when a reranker can run. The note says when semantic search or reranking was
 /// wanted but could not run.
@@ -572,19 +607,20 @@ pub(in crate::chat::grounding) async fn search_via(
         ));
         None
     });
-    // A reranker gets a wider pool to choose from.
-    let pool = if reranker.is_some() { k * 4 } else { k };
-    let keyword = libraries::search(config_dir, only, query, pool * 3);
+    let pool = pool(k, reranker.is_some());
+    let keyword = libraries::search(config_dir, only, query, pool * WIDE);
+    let mut skip_rerank = false;
     let candidates = if !ready(&settings) {
         keyword.into_iter().take(pool).collect::<Vec<_>>()
     } else {
-        match semantic(local, config_dir, &settings, only, query, pool * 3).await {
+        match semantic(local, config_dir, &settings, only, query, pool * WIDE).await {
             // Meaning first: it decides ties, which come from a passage that only shares
             // common words with the question.
             Ok(meaning) => {
                 if Reach::now(config_dir, &settings) == Reach::HeldBack {
                     note.get_or_insert_with(|| reach::HELD_BACK.into());
                 }
+                skip_rerank = settings.skip_sure_rerank && sure(&settings.model, gap(&meaning));
                 fuse(&[meaning, keyword], pool)
             }
             Err(e) => {
@@ -596,7 +632,7 @@ pub(in crate::chat::grounding) async fn search_via(
             }
         }
     };
-    let Some(reranker) = reranker.filter(|_| candidates.len() > 1) else {
+    let Some(reranker) = reranker.filter(|_| candidates.len() > 1 && !skip_rerank) else {
         return (candidates.into_iter().take(k).collect(), note);
     };
     let texts: Vec<&str> = candidates.iter().map(|p| p.text.as_str()).collect();
@@ -612,7 +648,9 @@ pub(in crate::chat::grounding) async fn search_via(
     }
 }
 
-pub(in crate::chat::grounding) use rerank::{order as rerank_order, resolve as resolve_reranker};
+pub(in crate::chat::grounding) use rerank::{
+    order as rerank_order, resolve as resolve_reranker, Reranker,
+};
 
 /// Qdrant as the vector store, over its REST API.
 pub mod qdrant;

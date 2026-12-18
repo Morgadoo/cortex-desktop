@@ -417,8 +417,10 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R9.13 `page-citations` | Citações com o número da página | `grounding/libraries.rs` (`Passage`) | relatório LightOn | R9.4 | M | Uma citação abre a página certa | `[ ]` |
 | R9.14 `extract-fields` | Extrair campos com um esquema, com a página de onde veio cada valor | `turn/builtins/`, `grounding/` | relatório LightOn | R9.12, R9.13 | M | Extrair os campos de uma fatura de exemplo | `[ ]` |
 | R9.15 `late-interaction-check` | Ensaio escrito: mLateOn contra o harrier atual, em português | `docs/` | relatório LightOn | R7.3 | S | Relatório com números | `[ ]` |
+| R9.16 `retrieval-self-test` | Teste de recuperação sem etiquetas: títulos contra as passagens da sua secção, nos documentos do próprio utilizador; dá R@10 e a margem; serve a R9.15 e qualquer troca de modelo | `src-tauri/src/chat/grounding/` (testes), `docs/` | análise JEPA de 18/12, §2 n.º 2 e 4 | R5.6 | S | Nos relatórios do projeto, separa o harrier de um modelo pior (na análise: 45,9 contra 29,7) | `[x]` |
+| R9.17 `vectors-8bit` | Guardar os vetores das passagens a 8 bits (um quarto do espaço); só depois da primeira versão pública, com migração | `grounding/embeddings.rs`, `space.rs` | análise JEPA, §2 n.º 8; medido na R9.16 | R9.16, primeira versão pública | S | O autoteste da R9.16 não perde mais de 0,5 pontos de R@10 | `[ ]` |
 
-**Soma:** 3 S + 6 M + 1 L = 27–46 dias (5,4–9,2 semanas) contra 3–4. R9.11–R9.15 (OCR local, citações por página e extração, pedido do dono a 17/12) somam 1 S + 4 M, mais 15–25 dias. O nome "Receita de dados" precisa do teste com pessoas (B7).
+**Soma:** 3 S + 6 M + 1 L = 27–46 dias (5,4–9,2 semanas) contra 3–4. R9.11–R9.15 (OCR local, citações por página e extração, pedido do dono a 17/12) somam 1 S + 4 M, mais 15–25 dias. R9.16–R9.17 (autoteste de recuperação e vetores a 8 bits, da análise JEPA de 18/12) somam 2 S, mais 2–4 dias. O nome "Receita de dados" precisa do teste com pessoas (B7).
 
 ---
 

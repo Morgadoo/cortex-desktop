@@ -298,7 +298,7 @@ pub(in crate::chat) fn read_text(path: &Path) -> Result<String, ChatError> {
     Ok(text)
 }
 
-/// The text of a file, by its kind, with whitespace collapsed for indexing.
+/// The text of a file, by its kind, tidied for indexing ([`tidy`]).
 pub(in crate::chat::grounding) fn extract(path: &Path) -> Result<String, ChatError> {
     let ext = path
         .extension()
@@ -306,7 +306,7 @@ pub(in crate::chat::grounding) fn extract(path: &Path) -> Result<String, ChatErr
         .unwrap_or_default()
         .to_ascii_lowercase();
     let text = read_text(path)?;
-    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = tidy(&text);
     if text.trim().is_empty() {
         return Err(if ext == "pdf" {
             ChatError::Invalid(format!("{} has no text layer (a scan?). Add its pages as images instead; they are read by your model.", path.display()))
