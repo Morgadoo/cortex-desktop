@@ -36,8 +36,10 @@ export function taskModel(conversationId: string | null, conversations: readonly
   return model && available.some((m) => m.reference === model) ? model : null;
 }
 
-/** Records a model chosen in a code task's chat as the task's, so reopening the chat keeps it. */
-export function keepTaskModel(conversationId: string | null, conversations: ConversationSummary[], model: string | null) {
+/** Records a model chosen in a code task's chat as the task's, so reopening the chat keeps it; true when it did. */
+export function keepTaskModel(conversationId: string | null, conversations: ConversationSummary[], model: string | null): boolean {
   const chat = conversationId ? conversations.find((c) => c.id === conversationId) : undefined;
-  if (chat?.codeTaskId && model) chat.model = model;
+  if (!chat?.codeTaskId || !model) return false;
+  chat.model = model;
+  return true;
 }

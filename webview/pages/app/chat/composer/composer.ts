@@ -6,7 +6,7 @@ import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
 import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
-import { currentModel, setMode } from '../../core/state';
+import { changed, currentModel, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
@@ -517,7 +517,8 @@ export class Composer {
           : void (state.models.length
               ? reported(
                   openModelPicker(modelBtn, () => {
-                    keepTaskModel(this.conversationId, state.conversations, state.model);
+                    // A task's header names its model too: draw it again.
+                    if (keepTaskModel(this.conversationId, state.conversations, state.model)) changed();
                     this.renderBar();
                   })
                 )
