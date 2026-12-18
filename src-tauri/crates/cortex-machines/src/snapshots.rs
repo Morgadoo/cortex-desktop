@@ -282,7 +282,8 @@ pub fn read_disk(json: &str, agent: &str) -> Result<Disk, String> {
             }
         }
     }
-    disk.points.sort_by_key(|point| std::cmp::Reverse(point.0.number));
+    disk.points
+        .sort_by_key(|point| std::cmp::Reverse(point.0.number));
     Ok(disk)
 }
 
