@@ -18,6 +18,7 @@ import { argumentHint, awaitsApproval, toolLabel, wantsLabel } from './tool-labe
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity } from './simple-mode';
+import { hidePseudoCalls } from './pseudo-calls';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -552,7 +553,7 @@ export const BACKEND_NOTICES = [
 
 /** One part shown on its own. A text part is drawn whole; the live turn draws its text block by block. */
 export function renderStandalone(part: Part, live: boolean, conversationId: string): HTMLElement {
-  if (part.kind === 'text') return h('div', { class: 'markdown' }, markdown(part.text));
+  if (part.kind === 'text') return h('div', { class: 'markdown' }, markdown(hidePseudoCalls(part.text)));
   if (part.kind === 'notice') {
     // Inline, as in Vibe 3.1.0: what happened to the reply stays with it.
     return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
@@ -589,7 +590,9 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     const index = indices[j]!;
     if (p.kind !== 'tool') {
       const stepLive = isTail && index === parts.length - 1;
-      if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms));
+      // A group that is only a thought: its title names it, so the thought shows without a second one (D8).
+      if (p.kind === 'reasoning' && members.length === 1) timeline.append(h('div', { class: 'step-content reasoning-text' }, p.text.trim()));
+      else if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms));
       j += 1;
       continue;
     }
@@ -638,38 +641,6 @@ export function renderParts(parts: Part[], live: boolean, key: string, durations
   });
 }
 
-/**
- * Smooth streaming (LibreChat's fade-in): the last `fresh` characters of the text under `roots`,
- * the ones that arrived since the last frame, are wrapped in a span that fades in, once; what
- * was already shown is left as it is, so nothing flickers when the reply is drawn again.
- */
-export function fadeInFresh(roots: Node[], fresh: number) {
-  if (fresh <= 0 || fresh > 400 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const nodes: Text[] = [];
-  for (const root of roots) {
-    if (root.nodeType === Node.TEXT_NODE) {
-      nodes.push(root as Text);
-      continue;
-    }
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
-  }
-  for (let k = nodes.length - 1; k >= 0 && fresh > 0; k--) {
-    const node = nodes[k]!;
-    if (!node.data.trim() || node.parentElement?.closest('pre, code, .katex')) {
-      fresh -= node.data.length;
-      continue;
-    }
-    const take = Math.min(fresh, node.data.length);
-    const tail = node.splitText(node.data.length - take);
-    const span = document.createElement('span');
-    span.className = 'fresh';
-    tail.replaceWith(span);
-    span.append(tail);
-    fresh -= take;
-  }
-}
-
 const KNOWLEDGE_TOOLS = ['remember', 'forget', 'knowledge_write', 'knowledge_read'];
 
 /** A knowledge page write, a whole sentence with or without the page's title. */
@@ -714,7 +685,7 @@ function knowledgePill(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
 export function textOf(parts: Part[]): string {
   return parts
     .filter((p): p is Extract<Part, { kind: 'text' }> => p.kind === 'text')
-    .map((p) => p.text)
+    .map((p) => hidePseudoCalls(p.text))
     .join('\n\n');
 }
 
