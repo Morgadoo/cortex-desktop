@@ -109,7 +109,21 @@ A "Restore points" part of the Machine section, shown when the agent has a machi
 - "Go back" confirms: everything in the machine's home since that moment is lost (files, downloads, sign-ins), the current state is saved first so it can be undone, and the machine restarts. After it: a toast with "Undo" (which goes back to the point made first).
 - Delete confirms. "Destroy machine" says how many restore points go with it.
 - Advanced: "Automatic restore points" (Off / At risky moments / Before every chat) and "Automatic points to keep", plus the note on sizes (D3).
-- Icons: existing names only (`plus`, `trash`, `refresh`); no new icon paths.
+- The list is asked again when who holds the machine changes (`chat://machine-control`), so the point made on "Devolver" shows without reopening the page.
+- Icons: existing names only (`plus`, `trash`, `undo`); no new icon paths.
+
+### D10. The real run (2026-12-18, this computer, the app on a private Xvfb with a fresh profile)
+
+A machine made by the app from `localhost/cortex-desktop:ad72a91a6a50`, a home of 267 MB (a 250 MB file and 2 000 small ones, plus Chromium's profile):
+
+- "Criar ponto de restauro" on the running machine: done in about a second; the volume has the five labels; the machine was running again afterwards.
+- A file deleted, 1 100 more deleted, 30 MB of junk written, a file left in `/tmp`; "Voltar a este ponto": about 8 s from the confirmation to the machine running again (most of it `podman stop` and the desktop starting). The deleted files were back, the junk and the `/tmp` file gone, Chromium running on the restored profile.
+- Going back to "Antes de voltar atrás" brought the junk state again, and "Anular" on the toast did the same in one click.
+- "Assumir controlo" then "Devolver" made a `give_back` point; the second one was the sixth automatic point, and the oldest automatic one was removed while the named one stayed.
+- After the app was restarted, the machine and its points were found again from Podman's labels alone.
+- "Destruir" said "Os seus 5 pontos de restauro também são apagados." and left no container or volume.
+
+Found in the run and fixed: what made a point was not translated when joined to the date in one text, and the list did not follow "Devolver". Left as it is: every going back, an undo included, adds an "Antes de voltar atrás" point, so a few of them pile up until retention removes them; and the toast's "Anular" lasts 8 s (the app's undo time), after which the same undo is the top row of the list.
 
 ## Approval and sandboxing
 

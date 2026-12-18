@@ -2,10 +2,10 @@
  * The restore points of the agent machine's disk on its page (R6.13, decision C10): the list
  * with what made each one, "Create restore point", "Go back to this point" with its
  * confirmation and undo, delete, and, under advanced options, when the app makes points by
- * itself and how many it keeps. Podman is asked when the section is drawn and after each
- * action, never in the background.
+ * itself and how many it keeps. Podman is asked when the section is drawn, after each action
+ * and when who holds the machine changes, never on a timer.
  */
-import type { AutoPoints, MachineState, PointOutcome, RestoreOutcome, RestorePoint, RestoreSettings } from '../core/generated/ipc';
+import type { AutoPoints, ControlEvent, MachineState, PointOutcome, RestoreOutcome, RestorePoint, RestoreSettings } from '../core/generated/ipc';
 import { clear, h } from '../ui/h';
 import { confirmDialog, promptText, toast, undoToast } from '../ui/overlay';
 import { button, iconButton } from '../ui/ui';
@@ -16,6 +16,7 @@ import { fileSize } from '../core/format';
 import { interfaceLanguage } from '../core/i18n';
 import { plural } from '../core/plural';
 import { UNDO_MS } from '../core/undo';
+import { listen } from '../../../shared/tauri';
 import { reloadAgents } from './agent-list';
 import { AUTO_OPTIONS, KEEP_CHOICES, TRIGGER_LABEL, autoNote, goBackBody, keepChoice, lowSpaceText, pointTitle, pointWhen, totalLine } from './agent-machine-points-model';
 
@@ -111,7 +112,8 @@ export function machinePoints(id: string, onWentBack: (state: MachineState) => v
         'div',
         { class: 'agent-points-what' },
         h('strong', {}, pointTitle(point)),
-        h('small', { class: 'muted' }, [pointWhen(point, interfaceLanguage()), fileSize(point.bytes), point.name ? TRIGGER_LABEL[point.trigger] : ''].filter(Boolean).join(' · '))
+        // What made it is its own element, so it is shown in the interface's language.
+        h('small', { class: 'muted agent-points-meta' }, h('span', {}, `${pointWhen(point, interfaceLanguage())} · ${fileSize(point.bytes)}`), point.name ? h('span', {}, TRIGGER_LABEL[point.trigger]) : null)
       ),
       button({ label: 'Go back to this point', icon: 'undo', size: 'sm', variant: 'secondary', disabled: Boolean(busy), onClick: () => void goBack(point) }),
       bin
@@ -168,6 +170,14 @@ export function machinePoints(id: string, onWentBack: (state: MachineState) => v
       showAdvanced.get() ? options() : null
     );
   }
+
+  // The app makes a point when the person gives the machine back: the list follows who holds
+  // the machine. The first event after the page is gone ends the listener.
+  let stop: (() => void) | null = null;
+  void listen<ControlEvent>('chat://machine-control', (event) => {
+    if (!el.isConnected) return stop?.();
+    if (event.kind === 'state' && event.agent === id && !busy) void refresh();
+  }).then((unlisten) => (stop = unlisten));
 
   return { el, refresh, count: () => points?.length ?? 0 };
 }

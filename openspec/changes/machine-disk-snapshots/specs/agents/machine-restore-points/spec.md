@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A restore point is a labelled copy of the machine's home
-A restore point SHALL be a copy of the agent machine's home volume, kept as a Podman volume named `cortex-agent-<id>-snap-<n>` that carries the label `cortex.machine.agent=<id>` and labels for its number, name, trigger and size. The app SHALL find restore points only through Podman's list of volumes with the agent's label, and SHALL never read, write or remove a volume without it. The copy SHALL share blocks with the home where the filesystem allows, and fall back to a full copy where it does not.
+A restore point SHALL be a copy of the agent machine's home volume, kept as a Podman volume named `cortex-agent-<id>-snap-<n>` that carries the label `cortex.machine.agent=<id>` and labels for its number, name, trigger and size. The app SHALL find restore points only through Podman's list of volumes with the agent's label, and SHALL never read, write or remove a volume without it.
 
 #### Scenario: Naming and labels
 - **WHEN** the first restore point of agent `a1` is created by hand with the name "Before the upgrade"
@@ -10,6 +10,9 @@ A restore point SHALL be a copy of the agent machine's home volume, kept as a Po
 #### Scenario: Someone else's volume
 - **WHEN** a volume named `cortex-agent-a1-snap-9` exists without the app's label
 - **THEN** it is not listed as a restore point and no command of the app touches it
+
+### Requirement: The copy shares blocks where it can
+The copy SHALL share blocks with the home where the filesystem allows, and fall back to a full copy where it does not.
 
 #### Scenario: A filesystem without shared blocks
 - **WHEN** the shared copy is refused by the filesystem
