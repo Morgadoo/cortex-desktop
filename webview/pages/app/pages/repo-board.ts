@@ -1,6 +1,7 @@
 /**
- * A repository's task board (report 08 §5.4, §7 phase 5): its tasks in five columns, Queued,
- * Working, Needs you, To review and Done, each card with its branch, badge, last activity, the
+ * A repository's task board (report 08 §5.4, §7 phase 5): its tasks in the columns of the shared
+ * vocabulary (`core/work-state.ts`): Queued, Working, Needs you, To review, Completed, and
+ * Interrupted when a task is there, each column's meaning in its tooltip, each card with its branch, badge, last activity, the
  * change count of its last run and its quick actions. The columns are the statuses the backend
  * works out (`chat://code-task`, kept in the state by `chat/code-status.ts`), so the board only
  * redraws when one changes: no polling, and no dragging, since a column is not the user's to set.
@@ -14,26 +15,20 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
 import { activityOf, badge, loadCodeTasks, taskBadge } from '../chat/code-status';
+import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
 import { newTask, taskActions } from '../chat/code-tasks';
 import { openChanges } from '../chat/changes';
 import { refreshConversations } from '../chat/send';
 import { ciSummary } from '../chat/task-pr';
-import { archivedCount, boardColumns, COLUMNS, type Column, lastActivity, moveFocus, type Spot } from './repo-board-model';
-
-const TITLES: Record<Column, string> = {
-  queued: 'Queued',
-  working: 'Working',
-  needsYou: 'Needs you',
-  toReview: 'To review',
-  done: 'Done / merged',
-};
+import { archivedCount, boardColumns, type Column, lastActivity, moveFocus, type Spot, visibleColumns } from './repo-board-model';
 
 const EMPTY: Record<Column, string> = {
   queued: 'Nothing waiting to start.',
   working: 'Nothing running.',
   needsYou: 'Nothing waits for you.',
   toReview: 'Nothing to review.',
-  done: 'Nothing done yet.',
+  done: 'Nothing completed yet.',
+  interrupted: 'Nothing interrupted.',
 };
 
 /** Loads the tasks again after an action; the board redraws from the state. */
@@ -100,22 +95,23 @@ export class RepoBoardPage {
     toggle.setAttribute('aria-pressed', String(this.showArchived));
     const columns = boardColumns(repo.id, state.codeTasks, state.taskStatus, state.taskSeen, this.showArchived);
     // The card in the tab order: the last focused if it is still on the board, else the first.
-    const all = COLUMNS.flatMap((c) => columns[c]);
+    const shown = visibleColumns(columns);
+    const all = shown.flatMap((c) => columns[c]);
     if (!all.some((t) => t.id === this.current)) this.current = all[0]?.id ?? null;
-    this.cards = COLUMNS.map((c) => columns[c].map((task) => this.card(task)));
+    this.cards = shown.map((c) => columns[c].map((task) => this.card(task)));
     clear(
       this.el,
       pageHeader(repo.name, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path, toggle, button({ variant: 'primary', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, reload) })),
       h(
         'div',
         { class: 'repo-board' },
-        COLUMNS.map((column, i) => {
+        shown.map((column, i) => {
           const id = `board-col-${column}`;
           const cards = this.cards[i] ?? [];
           return h(
             'section',
             { class: `board-column ${column}` },
-            h('h2', { class: 'board-column-head', id }, h('span', {}, TITLES[column]), h('span', { class: 'board-count' }, String(cards.length))),
+            h('h2', { class: 'board-column-head', id, title: WORK_MEANING[column] }, h('span', {}, WORK_LABEL[column]), h('span', { class: 'board-count' }, String(cards.length))),
             h('div', { class: 'board-cards', role: 'list', 'aria-labelledby': id }, cards.length ? cards : h('p', { class: 'muted board-empty' }, EMPTY[column]))
           );
         })
@@ -128,7 +124,7 @@ export class RepoBoardPage {
 
   private card(task: CodeTask): HTMLElement {
     const chat = task.conversations[0];
-    const b = badge(activityOf(task, state.taskStatus));
+    const b = badge(activityOf(task, state.taskStatus), task);
     const at = lastActivity(task, state.taskSeen);
     // A run that changed nothing shows no count: "0 files" says less than nothing.
     const changes = task.lastRun?.changes?.files ? task.lastRun.changes : null;

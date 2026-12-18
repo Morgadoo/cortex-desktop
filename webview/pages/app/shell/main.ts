@@ -47,9 +47,9 @@ import { showDataNotice } from './data-notice';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
-import { applyTaskStatus, loadCodeTasks, refreshBadges } from '../chat/code-status';
+import { applyTaskStatus, loadCodeTasks, refreshBadges, startsWaiting, waitingNotice } from '../chat/code-status';
 import { reconcileTasks } from '../chat/task-pr';
-import type { CodeTaskStatus } from '../core/generated/ipc';
+import type { CodeTaskStatus, TaskActivity } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
 import { ActivityPage, watchActivity } from '../pages/activity';
@@ -175,7 +175,15 @@ async function takeLink() {
   }
   navigate(link.mode === 'code' ? { kind: 'home', code: true } : { kind: 'home' });
   if (link.model) {
-    if (state.models.some((m) => m.reference === link.model)) state.model = link.model;
+    // Once the home view has attached the composer, which shows the default model.
+    const wanted = link.model;
+    if (state.models.some((m) => m.reference === wanted))
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          state.model = wanted;
+          composer.renderBar();
+        })
+      );
     else toast(`The link asks for ${link.model}, which is not set up here; using ${state.model ?? 'your default'}.`);
   }
   composer.setText(link.prompt);
@@ -219,6 +227,20 @@ function notifyFinished(id: string, failed: boolean) {
   const body = failed ? `The reply could not finish${live?.error ? `: ${live.error}` : '.'}` : plain || 'Your answer is ready.';
   void callQuiet('chat_notify', { title: summary?.title || 'Cortex', body });
   if (finishSoundOn()) playChime();
+}
+
+/**
+ * A code task started waiting for the person while it is not on screen: a toast in the window,
+ * and a desktop notification when the window is in the background (as for a finished reply).
+ */
+function tellWaiting(before: TaskActivity | undefined, status: CodeTaskStatus) {
+  if (SOLO_CHAT || status.activity.kind !== 'needsYou' || !startsWaiting(before, status.activity)) return;
+  const task = state.codeTasks.find((t) => t.id === status.taskId);
+  if (!task) return;
+  const onScreen = state.view.kind === 'chat' && task.conversations.includes(state.view.id);
+  const text = waitingNotice(task.title, status.activity.reason);
+  if (!onScreen) toast(text);
+  if (!document.hasFocus() && finishNotificationsOn()) void callQuiet('chat_notify', { title: task.title, body: text });
 }
 
 /**
@@ -319,8 +341,10 @@ async function start() {
   // A code task's status changed (queued, working, needs you, to review, its PR…): its badge
   // follows, and the task's record too when the status is about what it records.
   void listen<CodeTaskStatus>('chat://code-task', (status) => {
+    const before = state.taskStatus.get(status.taskId);
     if (applyTaskStatus(status)) void loadCodeTasks().then(() => refreshBadges(status.taskId));
     else refreshBadges(status.taskId);
+    tellWaiting(before, status);
   });
   // Which tools show their MCP server's interface in the chat (R6.10).
   watchViewTools();

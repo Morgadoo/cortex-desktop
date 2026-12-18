@@ -175,6 +175,8 @@ def _():
 @step("three tasks, each in its own worktree and branch")
 def _():
     for title in (GREET, NOTES, LOG):
+        # A new task opens its chat; the next one is made from the Code home again.
+        open_code_home()
         js("[...document.querySelectorAll('.code-home-actions button')].find((b) => b.textContent.trim() === 'New task').click()")
         box = wait_for(lambda: [i for i in qs(".modal input") if i.is_displayed()][0], 10)
         # "Run by" shows when an agent CLI is installed: the journey keeps Cortex, never an
@@ -221,7 +223,7 @@ def _():
     for title in (NOTES, LOG, GREET):
         open_task(title)
         send(PROMPTS[title])
-        assert wait_for(lambda: badges()[title] not in ("Inactive", ""), 30), f"{title} did not start"
+        assert wait_for(lambda: badges()[title] not in ("Queued", ""), 30), f"{title} did not start"
     seen = {t: set() for t in PROMPTS}
     together = []
 
@@ -361,7 +363,7 @@ def _():
     assert "Merge this task?" in dialog_text(), dialog_text()
     confirm()
     assert wait_for(lambda: js("return document.querySelector('.task-pr-bar')?.innerText.toLowerCase().startsWith('merged')"), 20), "not merged"
-    merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Merged" else None, 10)
+    merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Completed" else None, 10)
     click("Clean up", ".task-pr-bar")
     assert "Clean up this merged task?" in dialog_text(), dialog_text()
     confirm()

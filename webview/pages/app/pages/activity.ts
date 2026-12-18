@@ -1,6 +1,6 @@
 /**
- * The Activity page (R6.18): one calm list of what needs the person, what is working and what is
- * done, across agent runs, scheduled runs and code tasks (`activity-model.ts` decides which row
+ * The Activity page (R6.18): one calm list of what needs the person, what is working, what waits
+ * for review and what ended, each row with its state in the shared vocabulary (`core/work-state.ts`), across agent runs, scheduled runs and code tasks (`activity-model.ts` decides which row
  * goes where). It redraws on the state's changes, which the existing events drive; the scheduled
  * tasks join the state here (`watchActivity`). A 30-second tick only rewrites elapsed times.
  */
@@ -19,7 +19,8 @@ import { activityOf } from '../chat/code-status';
 import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { activityList, needsYouCount, problemText, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
+import { activityList, needsYouCount, problemText, ROW_STATE, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
+import { WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
 
 /** What the model reads, from the state. */
 export function activityInput(): ActivityInput {
@@ -63,7 +64,8 @@ export function watchActivity() {
 export const SOURCE: Record<RowSource, { label: string; icon: string }> = {
   chat: { label: 'Chat', icon: 'chat' },
   agent: { label: 'Agent run', icon: 'user' },
-  scheduled: { label: 'Scheduled run', icon: 'clock' },
+  // A routine's run, on its schedule or from "Run now": both are the routine's.
+  scheduled: { label: 'Routine run', icon: 'clock' },
   code: { label: 'Code task', icon: 'code' },
 };
 
@@ -151,6 +153,15 @@ export function actionButton(row: ActivityRow): HTMLElement {
   return h('button', { class: `btn btn-sm ${primary ? 'btn-primary' : 'btn-secondary'}`, on: { click: run } }, label);
 }
 
+/** Each state's badge colour, as the code tasks' badges (`chat/code-status.ts`). */
+const TONE: Record<WorkState, string> = { queued: 'queued', working: 'running', needsYou: 'needs', toReview: 'review', done: 'merged', interrupted: 'needs' };
+
+/** A row's state as a badge: the same word and meaning as the board and the sidebar. */
+export function stateBadge(row: ActivityRow): HTMLElement {
+  const work = ROW_STATE[row.kind];
+  return h('span', { class: `task-badge app-text ${TONE[work]}`, title: WORK_MEANING[work] }, WORK_LABEL[work]);
+}
+
 function rowEl(row: ActivityRow): HTMLElement {
   const source = SOURCE[row.source];
   const confidential = row.title === null && row.conversationId !== null && state.conversations.find((c) => c.id === row.conversationId)?.confidential;
@@ -170,7 +181,7 @@ function rowEl(row: ActivityRow): HTMLElement {
     h(
       'div',
       { class: 'activity-text' },
-      h('div', { class: 'activity-title' }, h('strong', { class: row.title ? 'no-translate' : '' }, title), h('span', { class: 'activity-source muted' }, source.label)),
+      h('div', { class: 'activity-title' }, h('strong', { class: row.title ? 'no-translate' : '', title }, title), h('span', { class: 'activity-source muted' }, source.label), stateBadge(row)),
       h('div', { class: 'activity-detail' }, row.detail ? h('span', {}, row.detail) : confidential && row.kind === 'approval' ? h('span', {}, 'Needs your approval') : status),
       h('div', { class: 'activity-meta muted' }, h('span', {}, PLACE[row.place]), row.model ? h('span', { class: 'no-translate' }, modelName(row.model)) : null, row.detail ? status : null)
     ),
@@ -178,11 +189,11 @@ function rowEl(row: ActivityRow): HTMLElement {
   );
 }
 
-function group(heading: string, empty: string, rows: ActivityRow[], extra?: HTMLElement | null): HTMLElement {
+function group(heading: string, meaning: string, empty: string, rows: ActivityRow[], extra?: HTMLElement | null): HTMLElement {
   return h(
     'section',
     { class: 'activity-group' },
-    h('h2', { class: 'activity-heading' }, h('span', {}, heading), rows.length ? h('span', { class: 'activity-count' }, String(rows.length)) : null),
+    h('h2', { class: 'activity-heading', title: meaning }, h('span', {}, heading), rows.length ? h('span', { class: 'activity-count' }, String(rows.length)) : null),
     rows.length ? h('div', { class: 'activity-rows' }, rows.map(rowEl)) : h('p', { class: 'muted activity-empty' }, empty),
     extra ?? null
   );
@@ -196,7 +207,7 @@ export class ActivityPage {
   private tick: number | null = null;
 
   constructor() {
-    this.el.append(h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Activity'), h('p', { class: 'muted' }, 'What needs you, what is working and what is done, across your agents, routines and code tasks.'))), this.body);
+    this.el.append(h('header', { class: 'page-header' }, h('div', {}, h('h1', {}, 'Activity'), h('p', { class: 'muted' }, 'What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.'))), this.body);
     void loadScheduled();
     this.update();
   }
@@ -205,7 +216,13 @@ export class ActivityPage {
     const groups = activityList(activityInput(), Date.now());
     const done = this.more ? [...groups.done, ...groups.older] : groups.done;
     const more = !this.more && groups.older.length ? h('button', { class: 'btn btn-link btn-sm', on: { click: () => ((this.more = true), this.update()) } }, 'Show more') : null;
-    clear(this.body, group('Needs you', 'Nothing needs you right now.', groups.needsYou), group('Working', 'Nothing is running.', groups.working), group('Ended', 'Nothing finished in the last 7 days.', done, more));
+    clear(
+      this.body,
+      group(WORK_LABEL.needsYou, WORK_MEANING.needsYou, 'Nothing needs you right now.', groups.needsYou),
+      group(WORK_LABEL.working, 'Working now, and queued to start.', 'Nothing is running.', groups.working),
+      group(WORK_LABEL.toReview, WORK_MEANING.toReview, 'Nothing to review.', groups.toReview),
+      group('Ended', 'Completed or interrupted in the last 7 days.', 'Nothing finished in the last 7 days.', done, more)
+    );
     this.ticking(groups.working.length > 0);
   }
 

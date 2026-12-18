@@ -86,6 +86,8 @@ export const state = {
   projects: [] as Project[],
   models: [] as Model[],
   model: null as string | null,
+  /** The model new chats start with (`chat_set_default_model`); a chat keeps its own (`core/models.ts → pickModel`). */
+  defaultModel: null as string | null,
   speed: 'fast' as Speed,
   // Auto by default: the assistant decides when to ask (remembered per device).
   approval: storedMode(),
@@ -121,6 +123,8 @@ export const state = {
   taskStatus: new Map<string, TaskActivity>(),
   /** When this window last received each code task's status, by task id: the board's last activity. */
   taskSeen: new Map<string, number>(),
+  /** How many code task turns run at once (Settings), for the queue's explanation. */
+  taskLimit: 3,
   /** The scheduled tasks, for the Activity list and its badge (`pages/activity.ts → watchActivity`). */
   scheduledTasks: [] as Task[],
   history: [] as View[],

@@ -1,16 +1,19 @@
 /**
  * A code task's status as the page shows it: the statuses the backend works out
  * (`chat_task_states`, then `chat://code-task` as they change) kept in the state with the
- * repositories and tasks, and the badge that shows one (A trabalhar, Precisa de ti, Para rever,
- * Inativa, Arquivada, queued with its place, and R3.8's PR aberto, CI a correr / a falhar /
- * passou, Integrada and Órfã), and the grouping of tasks by repository the
- * sidebar draws. Shared by the sidebar and the Code home; no window is needed but for the badge.
+ * repositories and tasks, and the badge that shows one in the shared vocabulary of
+ * `core/work-state.ts` (Na fila with its place, A trabalhar, Precisa de ti, Para rever,
+ * Concluída, Interrompida; R3.8's PR aberto and CI a correr / a falhar / passou for an open
+ * pull request, Arquivada in the archived list), and the grouping of tasks by repository the
+ * sidebar draws. Shared by the sidebar, the board and the Code home; no window is needed but for
+ * the badge.
  */
 import { api } from '../core/api';
 import { call, shown } from '../core/call';
-import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity } from '../core/generated/ipc';
+import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, TaskActivity, TaskSettings } from '../core/generated/ipc';
 import { changed, state } from '../core/state';
 import { h } from '../ui/h';
+import { codeTaskState, queueLine, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
 
 /** What the grouping reads of a conversation. */
 type CodeChat = Pick<ConversationSummary, 'id' | 'archived' | 'projectId' | 'agentId' | 'workdir' | 'codeTaskId'>;
@@ -60,54 +63,63 @@ export type BadgeTone = 'queued' | 'running' | 'needs' | 'review' | 'idle' | 'pr
 function prBadge(ci: CiState): { label: string; title: string; tone: BadgeTone } {
   switch (ci) {
     case 'running':
-      return { label: 'CI running', title: 'Its pull request is open and its checks are running.', tone: 'queued' };
+      return { label: 'CI running', title: 'To review: its pull request is open and its checks are running.', tone: 'queued' };
     case 'failing':
-      return { label: 'CI failing', title: 'A check of its pull request failed. "Fix CI" sends the failure to the agent.', tone: 'needs' };
+      return { label: 'CI failing', title: 'To review: a check of its pull request failed. "Fix CI" sends the failure to the agent.', tone: 'needs' };
     case 'passing':
-      return { label: 'CI passed', title: 'Its pull request is open and every check passed.', tone: 'review' };
+      return { label: 'CI passed', title: 'To review: its pull request is open and every check passed.', tone: 'review' };
     case 'none':
-      return { label: 'PR open', title: 'Its pull request is open.', tone: 'pr' };
+      return { label: 'PR open', title: 'To review: its pull request is open.', tone: 'pr' };
   }
 }
 
-/** How a status reads on its badge: a short label, a sentence for the tooltip, and its colour. */
-export function badge(activity: TaskActivity): { label: string; title: string; tone: BadgeTone } {
+/** Each state's colour. */
+const TONE: Record<WorkState, BadgeTone> = { queued: 'queued', working: 'running', needsYou: 'needs', toReview: 'review', done: 'merged', interrupted: 'needs' };
+
+/**
+ * How a status reads on its badge: a short label from the shared vocabulary, a sentence for the
+ * tooltip, and its colour. `task` tells a task that never ran (Queued) from one that finished
+ * (Completed); `limit` is the number of tasks that run at once, for the queue's sentence.
+ */
+export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = { lastRun: null }, limit = state.taskLimit): { label: string; title: string; tone: BadgeTone } {
+  const work = codeTaskState(activity, task);
+  const plain = (title: string = WORK_MEANING[work]) => ({ label: WORK_LABEL[work], title, tone: TONE[work] });
   switch (activity.kind) {
     case 'queued':
-      return { label: `Queued · ${activity.position}`, title: `Number ${activity.position} in the queue. It starts when a running task finishes.`, tone: 'queued' };
-    case 'running':
-      return { label: 'Working', title: 'The assistant is working on this task.', tone: 'running' };
-    case 'needsYou':
-      return {
-        label: 'Needs you',
-        title: activity.reason === 'approval' ? 'Waiting for you to approve a step.' : activity.reason === 'question' ? 'Waiting for your answer.' : 'The last run failed.',
-        tone: 'needs',
-      };
-    case 'toReview':
-      return { label: 'To review', title: 'The last run finished with changes to review.', tone: 'review' };
+      return { label: `Queued · ${activity.position}`, title: queueLine(activity.position, limit), tone: 'queued' };
     case 'idle':
-      return { label: 'Inactive', title: 'Nothing is running in this task.', tone: 'idle' };
+      return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : plain(queueLine(null, limit));
+    case 'needsYou':
+      return plain(activity.reason === 'approval' ? 'Waiting for you to approve a step.' : activity.reason === 'question' ? 'Waiting for your answer.' : 'Its last run failed. Open it to see why; a new message goes on.');
     case 'archived':
       return { label: 'Archived task', title: 'Its branch stays in the repository; restore it from the Code home.', tone: 'idle' };
     case 'prOpen':
       return prBadge(activity.ci);
     case 'merged':
-      return { label: 'Merged', title: 'Its branch is merged. Clean it up to remove its worktree and branch.', tone: 'merged' };
+      return plain('Its branch is merged. Clean it up to remove its worktree and branch.');
     case 'orphan':
-      return { label: 'Orphaned', title: 'Its worktree is gone. Restore it from its branch, or forget the task.', tone: 'needs' };
+      return plain('Its worktree is gone. Restore it from its branch, or forget the task.');
+    default:
+      return plain();
   }
 }
 
 /** The badge element for a task. */
 export function taskBadge(task: CodeTask): HTMLElement {
-  const b = badge(activityOf(task, state.taskStatus));
+  const b = badge(activityOf(task, state.taskStatus), task);
   return h('span', { class: `task-badge app-text ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.label);
 }
 
 /** Loads the repositories, tasks and statuses into the state; the sidebar redraws. */
 export async function loadCodeTasks(): Promise<void> {
-  const [repos, tasks, statuses] = await Promise.all([call<Repo[]>('chat_repo_list'), call<CodeTask[]>('chat_task_list', {}), call<CodeTaskStatus[]>('chat_task_states')]).catch(() => [null, null, null] as const);
+  const [repos, tasks, statuses, settings] = await Promise.all([
+    call<Repo[]>('chat_repo_list'),
+    call<CodeTask[]>('chat_task_list', {}),
+    call<CodeTaskStatus[]>('chat_task_states'),
+    call<TaskSettings>('chat_task_settings').catch(() => null),
+  ]).catch(() => [null, null, null, null] as const);
   if (!repos || !tasks || !statuses) return;
+  if (settings) state.taskLimit = settings.maxRunning;
   setCodeTasks(repos, tasks, statuses);
 }
 
@@ -143,6 +155,21 @@ export function applyTaskStatus(status: CodeTaskStatus, now: number = Date.now()
   }
 }
 
+/**
+ * Whether a status just started waiting for the person (an approval or an answer), so the page
+ * tells them when the task is not on screen: a background task that waits is otherwise only a
+ * badge in the sidebar.
+ */
+export function startsWaiting(before: TaskActivity | undefined, after: TaskActivity): boolean {
+  if (after.kind !== 'needsYou' || after.reason === 'failed') return false;
+  return !(before?.kind === 'needsYou' && before.reason === after.reason);
+}
+
+/** What the notice says when task `title` starts waiting for `reason`. */
+export function waitingNotice(title: string, reason: 'approval' | 'question' | 'failed'): string {
+  return reason === 'question' ? `“${title}” needs you: it is waiting for your answer.` : `“${title}” needs you: it is waiting for your approval.`;
+}
+
 /** Lists drawn once (the Code home's) keep their rows: their badges for `taskId` change in place. */
 export function refreshBadges(taskId: string) {
   const task = state.codeTasks.find((t) => t.id === taskId);
@@ -161,7 +188,7 @@ export function queueNotice(conversationId: string): HTMLElement | null {
   return h(
     'div',
     { class: 'task-queued', role: 'status' },
-    h('span', { class: 'grow' }, `Waiting for a free slot: number ${activity.position} in the queue. It starts when a running task finishes.`),
+    h('span', { class: 'grow' }, queueLine(activity.position, state.taskLimit)),
     h('button', { class: 'link-btn', on: { click: () => void api.cancel(conversationId).catch(shown) } }, 'Cancel')
   );
 }

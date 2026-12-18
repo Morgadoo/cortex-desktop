@@ -155,6 +155,9 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
     const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: asked.title, agent: asked.agent });
     toast(`Task created on the branch ${task.branch}.`);
     await refresh();
+    // The next step is telling it what to do: its chat opens, ready to type in.
+    const chat = task.conversations[0];
+    if (chat) navigate({ kind: 'chat', id: chat });
   } catch {
     // Already shown.
   }
@@ -191,7 +194,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       h('strong', { class: 'no-translate' }, repo.name),
       h('span', { class: 'muted code-repo-path no-translate', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
       h('span', { class: 'grow' }),
-      button({ size: 'sm', variant: 'subtle', icon: 'columns', label: 'Board', title: 'The tasks in columns: queued, working, needs you, to review, done', onClick: () => navigate({ kind: 'board', repoId: repo.id }) }),
+      button({ size: 'sm', variant: 'subtle', icon: 'columns', label: 'Board', title: 'The tasks in columns: queued, working, needs you, to review, completed', onClick: () => navigate({ kind: 'board', repoId: repo.id }) }),
       button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, refresh) }),
       iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
     ),
