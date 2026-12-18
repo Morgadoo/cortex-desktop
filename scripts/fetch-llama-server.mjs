@@ -127,12 +127,21 @@ export async function download(url, file, expected) {
   fs.renameSync(part, file);
 }
 
+/**
+ * The `tar` to unpack with. On Windows, the system's own bsdtar: in a Git Bash shell (the CI's
+ * `shell: bash`) `tar` is Git's GNU tar, which reads `D:\...` as a remote host and cannot open
+ * a zip (seen in the V1.3 smoke run).
+ */
+export function tarCommand(platform = process.platform, env = process.env) {
+  return platform === 'win32' ? path.win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+}
+
 function unpack(archive, into) {
   fs.mkdirSync(into, { recursive: true });
   if (!archive.endsWith('.zip')) {
-    execFileSync('tar', ['-xzf', archive, '-C', into], { stdio: 'inherit' });
+    execFileSync(tarCommand(), ['-xzf', archive, '-C', into], { stdio: 'inherit' });
   } else if (process.platform === 'win32' || process.platform === 'darwin') {
-    execFileSync('tar', ['-xf', archive, '-C', into], { stdio: 'inherit' }); // bsdtar reads zip
+    execFileSync(tarCommand(), ['-xf', archive, '-C', into], { stdio: 'inherit' }); // bsdtar reads zip
   } else {
     execFileSync('unzip', ['-q', archive, '-d', into], { stdio: 'inherit' });
   }
