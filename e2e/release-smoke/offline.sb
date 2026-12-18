@@ -1,0 +1,12 @@
+;; The release smoke test's network block on macOS (V1.3): a sandbox-exec profile that lets the
+;; app do everything except reach another computer. Its own addresses (the test model, the
+;; llama-server it starts) and local sockets stay open; later rules override earlier ones. The
+;; model server the app starts inherits the profile. WebKit's own helper processes are started by
+;; launchd and do not, but the page reaches only the app's own protocols (its content security
+;; policy). Bazel's darwin profile, which adds (allow network* (local ip "localhost:*")), let curl
+;; reach github.com on macOS 15: an outgoing socket's local side matches "localhost" there.
+(version 1)
+(allow default)
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (remote unix-socket))

@@ -74,6 +74,51 @@ release whose version did not change is one no installed copy would take.
 
 Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
 
+## The release smoke test (before v1)
+
+`.github/workflows/smoke.yml` ("Release smoke") builds the installers the way the release
+workflow does, installs them on fresh Windows and macOS runners and drives the installed app.
+It publishes nothing. **It must be green on Windows, macOS on Apple silicon and macOS on Intel
+before versão pessoal 1 is tagged** (blocker 4 of [`versao-pessoal-1.md`](versao-pessoal-1.md)),
+and again before any release that changes packaging, `llama-server` or the first run.
+
+Run it from **Actions → Release smoke → Run workflow** (or
+`gh workflow run smoke.yml --ref <branch>`), or put the `smoke` label on a pull request: it then
+runs on that pull request's pushes too. A manual run can name an earlier run's id in
+`installers_from_run` to repeat the checks on its installers without building again, and
+`platforms` picks the systems (`windows,macos-arm64,macos-x64`).
+
+Each system builds in about half an hour. Then it:
+
+1. installs the MSI silently, checks that it holds `llama-server.exe`, and removes it (Windows);
+2. installs the NSIS installer with `/S`, or opens the DMG and copies `Cortex.app` to a folder
+   of Applications, with the quarantine flag a browser download would leave. Gatekeeper's
+   verdict and the signatures go to `gatekeeper.txt`, then the flag is taken off, which is what
+   a person's right-click → Open does;
+3. runs `e2e/release-smoke/smoke.py` on an empty profile three times: the welcome opens by
+   itself; the test model (`e2e/user-journeys/mock_model.py`) answers a chat; with Privado on
+   and the network blocked for the app (a firewall rule per program on Windows, `sandbox-exec`
+   with `e2e/release-smoke/offline.sb` on macOS, each checked on `curl` first), a tiny model
+   (SmolLM2 135M, pinned by SHA-256) answers on the `llama-server` in the package, which the
+   app's log names.
+
+On Windows the app is driven through `tauri-driver` and Edge's WebDriver. The app's own WebView2
+arguments replace the debugging port that Edge's WebDriver asks for, so the workflow sets it
+through WebView2's machine policy on the runner (never do that on a computer of your own). On
+macOS, which has no WebDriver for its web view, the app is driven through the accessibility tree
+(`e2e/release-smoke/ax.swift`), with the runner's preinstalled Python. The
+run's artifacts hold the installers and their sizes (`installers-<system>`), and the
+screenshots, the app's logs, `summary.txt` and `gatekeeper.txt` (`smoke-<system>`). The job
+summary lists the sizes and each step's `pass` or `FAIL`.
+
+To run the checks yourself on Linux against a build, with `tauri-driver` and `WebKitWebDriver`
+installed, on a virtual display and a session bus of your own as the user journeys do:
+`python3 e2e/release-smoke/smoke.py --app src-tauri/target/debug/cortex-desktop --out out
+--model <a .gguf> --native-driver "$(command -v WebKitWebDriver)"`, with `llama-server` copied
+to `src-tauri/target/debug/llama.cpp/`. It replaces the app's profile folders, so it runs only on
+a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME`) pointing at a throwaway folder.
+
 ## What to know
 
 - **Code signing.** The workflow builds without an Apple Developer ID or a Windows certificate:

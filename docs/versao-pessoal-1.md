@@ -31,7 +31,7 @@ A versão pessoal 1 é a primeira versão pública do Cortex para uma pessoa usa
 
 | Resultado | Feito | Falta |
 |---|---|---|
-| 1. Instalar | ✓ R5.2, R5.3, R5.4, R5.12 | **V1.3** `release-smoke-windows-macos` (M) |
+| 1. Instalar | ✓ R5.2, R5.3, R5.4, R5.12, V1.3 | — |
 | 2. Primeiro arranque | ✓ R0 (12), R2.1, R2.2, R2.9, R2.17, R2.18, R2.20, `naming-and-ia` (#161) | — |
 | 3. Conversar | ✓ R1.1–R1.3, R2.3–R2.5, R2.21, R2.22, R5.5–R5.8 | — |
 | 4. Privado | ✓ R5.9, R5.10, R5.14, R5.15, `today-and-privado` (#163) | — |
@@ -72,7 +72,7 @@ A v1 não se publica enquanto uma destas linhas não estiver cumprida.
 | 1 | O CI do `master` verde em todos os sistemas: Rust, Webview, macOS e Windows | As últimas corridas do `master` verdes; cada fusão esperou pelo CI (F3) | Verde desde o #153; a regra vale desde 18/12 |
 | 2 | Os testes e2e (`e2e/user-journeys/`) correm no CI | V1.1 fundido; uma jornada partida faz falhar o CI | V1.1 pronta: o job "User journeys" corre `run.sh ci`; uma jornada partida faz falhar a corrida (provado localmente). Falta a primeira corrida no GitHub |
 | 3 | O teste manual da R1.4 | Duas tarefas de código com pastas diferentes não se veem; um worktree não mexe nas permissões globais | Por fazer |
-| 4 | Instaladores: Flatpak e AppImage no Linux, NSIS (e MSI) no Windows, DMG no macOS, todos com o `llama-server` dentro (R5.12) | Uma instalação nova sem rede corre o Privado; o teste de fumo V1.3 passa no Windows e no macOS | R5.12 feita: todos os pacotes trazem o `llama-server`; o `.deb` e o AppImage, construídos e abertos sem rede, correm o Privado com um modelo local. Falta o V1.3: Windows e macOS na app real |
+| 4 | Instaladores: Flatpak e AppImage no Linux, NSIS (e MSI) no Windows, DMG no macOS, todos com o `llama-server` dentro (R5.12) | Uma instalação nova sem rede corre o Privado; o teste de fumo V1.3 passa no Windows e no macOS | R5.12 feita: todos os pacotes trazem o `llama-server`; o `.deb` e o AppImage, construídos e abertos sem rede, correm o Privado com um modelo local. V1.3 feita: o teste de fumo (`smoke.yml`) instalou e abriu o NSIS e o DMG no Windows, no macOS Apple silicon e no macOS Intel; boas-vindas, um chat e o Privado sem rede no `llama-server` do pacote passaram nos três. Corre outra vez antes da v1 |
 | 5 | Assinatura | As atualizações são assinadas e verificadas (sempre ligado). Assinar o programa no macOS e no Windows precisa de certificados pagos: é um custo novo, decide o dono. Sem eles, a página de transferência explica o primeiro arranque (macOS: botão direito → Abrir; Windows: aviso do SmartScreen) | Atualizações assinadas; certificados por decidir |
 | 6 | Migrações prontas, porque a v1 é a primeira versão migrada | V1.2 fundido: cada ficheiro e base de dados guardados tem uma versão de formato; há um passo de migração testado; uma pasta de dados de antes da v1 (por exemplo da beta `v0.6.0-beta.3`) é posta de lado numa cópia, a app começa limpa e diz-o numa frase | V1.2 feito: `data-format.json` com a versão de cada formato ([`data-formats.md`](data-formats.md)), migrações com cópia e reposição, a pasta de antes da v1 posta de lado com aviso |
 | 7 | Os formatos revistos antes de ficarem fixos | R8.9 fundido; os campos do envelope v1 revistos outra vez (risco 3 do plano) | Revistos na V1.2 (design D6 de `data-migrations`): nenhum campo muda; um campo novo é a versão 2 do envelope, com migração |

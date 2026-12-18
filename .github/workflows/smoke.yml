@@ -1,0 +1,341 @@
+name: Release smoke
+
+# The release smoke test (V1.3, docs/releasing.md): builds the real installers for Windows and
+# macOS the way the release workflow does, but publishes nothing, installs them, and drives the
+# installed app on a fresh profile (e2e/release-smoke/smoke.py): the welcome shows, a chat is
+# answered by the test model, and with Privado on and the network blocked for the app, a
+# built-in model answers on the llama-server the package carries (R5.12).
+#
+# Runs by hand (Actions → Release smoke → Run workflow) and on pull requests labelled `smoke`.
+# Never on tags or pushes: it is a check, not a release. A manual run can reuse the installers
+# of an earlier run (`installers_from_run`) to try the checks again without building.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Comma-separated: windows, macos-arm64, macos-x64'
+        default: 'windows,macos-arm64,macos-x64'
+      installers_from_run:
+        description: 'Reuse the installers of this earlier run (its id); empty builds them'
+        default: ''
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # To download the installers of an earlier run.
+  actions: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # SmolLM2 135M Instruct (Apache-2.0, 105 MB), pinned by commit and checked by SHA-256: it stands
+  # in for a downloaded built-in model, so Privado has something to run without a 500 MB file.
+  MODEL_URL: https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/09816acd5d99df7be770d85ea30822623dab342c/SmolLM2-135M-Instruct-Q4_K_M.gguf
+  MODEL_SHA256: 2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d
+
+jobs:
+  plan:
+    name: Which systems
+    # A labelled pull request runs when it gets the label and on each push after; a manual run
+    # always.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'smoke') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'smoke'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+      reuse: ${{ steps.pick.outputs.reuse }}
+    steps:
+      - id: pick
+        env:
+          WANTED: ${{ inputs.platforms || 'windows,macos-arm64,macos-x64' }}
+          REUSE: ${{ inputs.installers_from_run }}
+        run: |
+          echo "reuse=$REUSE" | tee -a "$GITHUB_OUTPUT"
+          all='[
+            {"platform":"windows","os":"windows-latest","target":"x86_64-pc-windows-msvc"},
+            {"platform":"macos-arm64","os":"macos-latest","target":"aarch64-apple-darwin"},
+            {"platform":"macos-x64","os":"macos-15-intel","target":"x86_64-apple-darwin"}
+          ]'
+          wanted=$(jq -cn --arg w "$WANTED" '$w | split(",") | map(gsub("^\\s+|\\s+$"; ""))')
+          matrix=$(jq -c --argjson w "$wanted" '{include: map(select(.platform as $p | $w | index($p)))}' <<< "$all")
+          echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.platform }})
+    needs: plan
+    if: needs.plan.outputs.reuse == ''
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      # As in release.yml: the compiler rust-toolchain.toml pins, with this build's target.
+      - name: Rust toolchain, with the target
+        shell: bash
+        working-directory: src-tauri
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: smoke-${{ matrix.target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: llama-server for the packages
+        shell: bash
+        run: node scripts/fetch-llama-server.mjs --target ${{ matrix.target }}
+      # The release settings without update packages (they need the signing key, and nothing is
+      # published): ad hoc on macOS, unsigned on Windows. Windows makes the NSIS installer and the
+      # MSI; an MSI's version cannot carry a pre-release part (-beta.3), so it gets the numbers
+      # only, as the v1 release's will be.
+      - name: Smoke configuration
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.github.conf.json", "utf8"));
+            const version = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8")).version;
+            conf.bundle.createUpdaterArtifacts = false;
+            if (process.env.RUNNER_OS === "Windows") {
+              conf.bundle.targets = ["nsis", "msi"];
+              conf.bundle.windows = { ...conf.bundle.windows, wix: { version: version.split("-")[0] } };
+            } else {
+              conf.bundle.targets = ["app", "dmg"];
+            }
+            fs.writeFileSync("src-tauri/tauri.smoke.conf.json", JSON.stringify(conf, null, 2));
+          '
+          cat src-tauri/tauri.smoke.conf.json
+      - name: Build the installers
+        shell: bash
+        env:
+          CORTEX_RELEASES_REPO: ${{ github.repository }}
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json
+      - name: The installers and their sizes
+        shell: bash
+        run: |
+          bundle=src-tauri/target/${{ matrix.target }}/release/bundle
+          mkdir -p installers
+          find "$bundle" -maxdepth 2 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' \) -exec cp {} installers/ \;
+          {
+            echo "| ${{ matrix.platform }} installer | MB |"
+            echo "|---|---|"
+            for f in installers/*; do
+              printf '| %s | %s |\n' "$(basename "$f")" "$(node -p "(require('fs').statSync(process.argv[1]).size / 1e6).toFixed(1)" "$f")"
+            done
+          } | tee installers/sizes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: installers
+          retention-days: 7
+          if-no-files-found: error
+
+  smoke:
+    name: Smoke (${{ matrix.platform }})
+    needs: [plan, build]
+    if: >-
+      always() && needs.plan.result == 'success' &&
+      (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.plan.outputs.reuse != ''))
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      OUT: ${{ github.workspace }}/smoke-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: installers
+          run-id: ${{ needs.plan.outputs.reuse || github.run_id }}
+          github-token: ${{ github.token }}
+      # On macOS the system's Python: on the Intel image, a server in the tool cache's Python
+      # took no connections on 127.0.0.1, while /usr/bin/python3's did.
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+      - name: The tiny model, checked
+        shell: bash
+        env:
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || '/usr/bin/python3' }}
+        run: |
+          mkdir -p "$OUT" "$RUNNER_TEMP/model"
+          cp installers/sizes.md "$OUT/"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/model/model.gguf" "$MODEL_URL"
+          "$PYTHON" -c 'import hashlib,sys; h=hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest(); sys.exit(0 if h==sys.argv[2] else f"SHA-256 {h} is not the pin")' \
+            "$RUNNER_TEMP/model/model.gguf" "$MODEL_SHA256"
+
+      # ---- Windows: the MSI and the NSIS installer, silently; the app through tauri-driver.
+      - name: Install the MSI, check its llama-server, remove it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem installers -Filter *.msi | Select-Object -First 1
+          if (-not $msi) { throw "no MSI was built" }
+          $p = Start-Process msiexec -ArgumentList "/i `"$($msi.FullName)`" /qn /l*v `"$env:OUT\msi-install.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec /i failed: $($p.ExitCode)" }
+          $server = Get-ChildItem "$env:ProgramFiles\Cortex" -Recurse -Filter llama-server.exe | Select-Object -First 1
+          if (-not $server) { throw "the MSI installed no llama-server.exe" }
+          & $server.FullName --version 2>&1 | Tee-Object "$env:OUT\msi-llama-server-version.txt"
+          $p = Start-Process msiexec -ArgumentList "/x `"$($msi.FullName)`" /qn" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec /x failed: $($p.ExitCode)" }
+      - name: Install with the NSIS installer
+        if: runner.os == 'Windows'
+        id: nsis
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installers -Filter *-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw "no NSIS installer was built" }
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the installer failed: $($p.ExitCode)" }
+          # Per-user by default: %LOCALAPPDATA%\Cortex.
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Cortex", "$env:ProgramFiles\Cortex" -Filter cortex-desktop.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw "cortex-desktop.exe is not where the installer puts it" }
+          Get-ChildItem $app.DirectoryName -Recurse | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 300 | Tee-Object "$env:OUT\installed-files.txt"
+          "app=$($app.FullName)" >> $env:GITHUB_OUTPUT
+          "server=$(Join-Path $app.DirectoryName 'llama.cpp\llama-server.exe')" >> $env:GITHUB_OUTPUT
+      # Edge's WebDriver must match the WebView2 runtime's version, which the image updates on
+      # its own schedule; the runner's preinstalled driver is used when they already match.
+      - name: tauri-driver and the matching Edge WebDriver
+        if: runner.os == 'Windows'
+        id: driver
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key).pv
+          "WebView2 $version"
+          $dir = "$env:RUNNER_TEMP\edgedriver"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$dir\driver.zip"
+          Expand-Archive "$dir\driver.zip" -DestinationPath $dir -Force
+          & "$dir\msedgedriver.exe" --version
+          "native=$dir\msedgedriver.exe" >> $env:GITHUB_OUTPUT
+          cargo install tauri-driver --version 2.2.0 --locked
+          python -m pip install --quiet 'selenium==4.*'
+          # Edge's WebDriver asks WebView2 for its debugging port through an environment variable,
+          # but the browser arguments wry always sets replace it ("DevToolsActivePort file doesn't
+          # exist"). WebView2's own policy for an executable's extra arguments is added to them.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force -Path $policy -Name 'cortex-desktop.exe' -Value '--remote-debugging-port=0' | Out-Null
+      # A firewall rule per program blocks the app and its model server from every other computer;
+      # Windows never filters loopback, so the test model and the server stay reachable. The rule
+      # is checked first on a copy of curl.
+      - name: Block the network for the app and its model server
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          APP: ${{ steps.nsis.outputs.app }}
+          SERVER: ${{ steps.nsis.outputs.server }}
+        run: |
+          Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow -DefaultInboundAction Allow
+          $curl = "$env:RUNNER_TEMP\blocked-curl.exe"
+          Copy-Item "$env:SystemRoot\System32\curl.exe" $curl
+          foreach ($program in @($env:APP, $env:SERVER, $curl)) {
+            New-NetFirewallRule -DisplayName "cortex-smoke-offline" -Direction Outbound -Action Block -Program $program | Out-Null
+          }
+          $listener = Start-Process python -ArgumentList '-m', 'http.server', '8765', '--bind', '127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          & $curl -sS -m 10 -o NUL https://github.com
+          if ($LASTEXITCODE -eq 0) { throw "the firewall rule did not block a program" }
+          & $curl -sS -m 10 -o NUL http://127.0.0.1:8765/
+          if ($LASTEXITCODE -ne 0) { throw "the firewall rule blocked this computer's own address" }
+          Stop-Process $listener.Id
+          "blocked: $env:APP, $env:SERVER (checked on a copy of curl)" | Tee-Object "$env:OUT\network-block.txt"
+      - name: Drive the installed app
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          APP: ${{ steps.nsis.outputs.app }}
+          NATIVE: ${{ steps.driver.outputs.native }}
+        run: |
+          python e2e/release-smoke/smoke.py --app "$APP" --out "$OUT" --model "$RUNNER_TEMP/model/model.gguf" \
+            --driver webdriver --native-driver "$NATIVE"
+
+      # ---- macOS: the DMG opened and copied as a person does; the app through accessibility.
+      - name: Open the DMG and copy the app
+        if: runner.os == 'macOS'
+        id: dmg
+        run: |
+          dmg=$(find installers -name '*.dmg' | head -1)
+          # As if downloaded with a browser: the quarantine flag, which the copied app inherits.
+          xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$dmg"
+          mkdir -p "$RUNNER_TEMP/Applications"
+          ditto "$RUNNER_TEMP/dmg/Cortex.app" "$RUNNER_TEMP/Applications/Cortex.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/Applications/Cortex.app"
+          {
+            echo "## quarantine"; xattr -p com.apple.quarantine "$app" || echo none
+            echo "## codesign --verify --deep --strict"; codesign --verify --deep --strict --verbose=2 "$app" 2>&1 || echo "FAILED"
+            echo "## the bundled server's signature"; codesign -dv "$app/Contents/Resources/llama.cpp/llama-server" 2>&1 || true
+            echo "## Gatekeeper (spctl)"; spctl --assess --type execute -vv "$app" 2>&1 || true
+            echo "## files"; ls -la "$app/Contents/MacOS" "$app/Contents/Resources/llama.cpp"
+          } | tee "$OUT/gatekeeper.txt"
+          # Gatekeeper refuses an ad-hoc-signed app from the internet until the person allows it
+          # (right-click → Open, or System Settings → Privacy & Security → Open Anyway); a runner
+          # has nobody to click. Taking the flag off is what that permission amounts to.
+          xattr -dr com.apple.quarantine "$app"
+          echo "app=$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)" >> "$GITHUB_OUTPUT"
+      - name: The accessibility helper
+        if: runner.os == 'macOS'
+        run: swiftc -O e2e/release-smoke/ax.swift -o "$RUNNER_TEMP/ax"
+      # sandbox-exec gives the app a profile that allows only this computer's own addresses; the
+      # model server it starts inherits it. Checked first on curl.
+      - name: Check the network block
+        if: runner.os == 'macOS'
+        run: |
+          /usr/bin/python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
+          listener=$!
+          sleep 2
+          if sandbox-exec -f e2e/release-smoke/offline.sb curl -sS -m 10 -o /dev/null https://github.com; then
+            echo "::error::the sandbox profile did not block the network"; exit 1
+          fi
+          sandbox-exec -f e2e/release-smoke/offline.sb curl -sS -m 10 -o /dev/null http://127.0.0.1:8765/
+          kill $listener
+          echo "blocked: the app under sandbox-exec -f e2e/release-smoke/offline.sb (checked on curl)" | tee "$OUT/network-block.txt"
+      - name: Drive the installed app
+        if: runner.os == 'macOS'
+        env:
+          APP: ${{ steps.dmg.outputs.app }}
+        run: |
+          /usr/bin/python3 e2e/release-smoke/smoke.py --app "$APP" --out "$OUT" --model "$RUNNER_TEMP/model/model.gguf" \
+            --driver macos --ax "$RUNNER_TEMP/ax" --sandbox e2e/release-smoke/offline.sb
+
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.platform }}"
+            cat "$OUT/sizes.md" 2>/dev/null || true
+            echo
+            echo '```'
+            cat "$OUT/summary.txt" 2>/dev/null || echo "no summary"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.platform }}
+          path: smoke-out
+          retention-days: 14
+          if-no-files-found: ignore

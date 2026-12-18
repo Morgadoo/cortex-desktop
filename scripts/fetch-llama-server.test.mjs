@@ -12,7 +12,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { download, llamaLicence, loadName, planFor, platformOf, selectFiles } from './fetch-llama-server.mjs';
+import { download, llamaLicence, loadName, planFor, platformOf, selectFiles, tarCommand } from './fetch-llama-server.mjs';
 
 const pins = JSON.parse(fs.readFileSync(new URL('../src-tauri/src/chat/models/local_models/llama-release.json', import.meta.url), 'utf8'));
 
@@ -79,4 +79,14 @@ test("a package without llama.cpp's licence file gets it from the notices", () =
   const text = llamaLicence();
   assert.match(text, /^MIT License\n\nCopyright \(c\) \d{4}-\d{4} The ggml authors/);
   assert.throws(() => llamaLicence('# Third-party notices\n'), /no llama.cpp licence/);
+  // A Windows checkout has CRLF line ends (seen in the V1.3 smoke run).
+  const crlf = fs.readFileSync(path.join(import.meta.dirname, '../THIRD-PARTY-NOTICES.md'), 'utf8').replace(/\r?\n/g, '\r\n');
+  assert.equal(llamaLicence(crlf), text);
+});
+
+test("Windows unpacks with the system's bsdtar, not a tar found first on PATH", () => {
+  assert.equal(tarCommand('win32', { SystemRoot: 'C:\\Windows' }), 'C:\\Windows\\System32\\tar.exe');
+  assert.equal(tarCommand('win32', {}), 'C:\\Windows\\System32\\tar.exe');
+  assert.equal(tarCommand('linux', {}), 'tar');
+  assert.equal(tarCommand('darwin', {}), 'tar');
 });

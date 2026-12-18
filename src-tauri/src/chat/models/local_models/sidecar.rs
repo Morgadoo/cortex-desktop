@@ -449,6 +449,13 @@ async fn start(
     for _ in 0..3 {
         let port = free_port().map_err(|e| Start::Failed(e.to_string()))?;
         let key = new_key();
+        // Which copy runs (the package's own, a downloaded one or a developer's) is what a bug
+        // report about a built-in model needs first; the release smoke test reads it (V1.3).
+        log::info!(
+            "local model server for {}: {}",
+            launch.model,
+            launch.binary.display()
+        );
         let proc = spawn(launch, port, &key).map_err(|e| {
             Start::Failed(format!(
                 "The local model server could not start ({}): {e}",
