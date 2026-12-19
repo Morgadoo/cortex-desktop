@@ -195,14 +195,54 @@ pub(super) fn recognize(
     }
     let recognizer = sherpa_onnx::OfflineRecognizer::create(&config).ok_or_else(failure)?;
     let mut text = Vec::new();
-    // Bound the attention matrix for long dictations. Both transducers detect the language.
+    // Bound the attention matrix for long dictations. Parakeet detects the language.
     for chunk in samples.chunks(30 * 16000) {
         let stream = recognizer.create_stream();
+        if let ("qwen3-asr-int8", Some(name)) = (id, qwen_language(language)) {
+            stream.set_option("language", name);
+        }
         stream.accept_waveform(16000, chunk);
         recognizer.decode(&stream);
         text.push(stream.get_result().ok_or_else(failure)?.text);
     }
     Ok(text.join(" ").trim().to_owned())
+}
+
+/// Qwen's prompt uses the English language name, unlike Whisper's ISO tokens.
+fn qwen_language(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "pt" => "Portuguese",
+        "en" => "English",
+        "fr" => "French",
+        "de" => "German",
+        "es" => "Spanish",
+        "ar" => "Arabic",
+        "zh" => "Chinese",
+        "yue" => "Cantonese",
+        "id" => "Indonesian",
+        "it" => "Italian",
+        "ko" => "Korean",
+        "ru" => "Russian",
+        "th" => "Thai",
+        "vi" => "Vietnamese",
+        "ja" => "Japanese",
+        "tr" => "Turkish",
+        "hi" => "Hindi",
+        "ms" => "Malay",
+        "nl" => "Dutch",
+        "sv" => "Swedish",
+        "da" => "Danish",
+        "fi" => "Finnish",
+        "pl" => "Polish",
+        "cs" => "Czech",
+        "tl" => "Filipino",
+        "fa" => "Persian",
+        "el" => "Greek",
+        "hu" => "Hungarian",
+        "mk" => "Macedonian",
+        "ro" => "Romanian",
+        _ => return None,
+    })
 }
 
 fn whisper(
