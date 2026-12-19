@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityOf, applyTaskStatus, badge, groupCodeList, startsWaiting, waitingNotice } from './code-status';
+import { activityOf, applyTaskStatus, badge, commitReceipt, groupCodeList, startsWaiting, waitingNotice } from './code-status';
 import type { CodeTask, Repo, TaskActivity, TaskPr } from '../core/generated/ipc';
 import { state } from '../core/state';
 
@@ -173,4 +173,15 @@ test('pull requests, merges and orphans have their badges, from events or the re
   state.codeTasks = [task('a', 'r1')];
   assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'prOpen', ci: 'running' }, lastRun: null }), true);
   assert.equal(applyTaskStatus({ taskId: 'a', activity: { kind: 'running' }, lastRun: null }), false);
+});
+
+test('a commit on a task without a PR suggests Branch and preserves the whole subject', () => {
+  assert.deepEqual(commitReceipt('53da37c fix: guardar <texto> e espaços', { pr: null }), { summary: '53da37c: fix: guardar <texto> e espaços', suggestBranch: true });
+});
+
+test('an existing PR or a checkout without a task needs no Branch suggestion', () => {
+  const pr: TaskPr = { forge: 'github', number: 4, url: '', title: '', state: 'open', checks: [], ci: 'failing', head: null, checkedAt: '' };
+  for (const context of [{ pr }, null]) {
+    assert.deepEqual(commitReceipt('123456789abc Count the notes', context), { summary: '123456789abc: Count the notes', suggestBranch: false });
+  }
 });

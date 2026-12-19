@@ -179,7 +179,14 @@ def type_into_dialog(text):
         box = [i for i in qs(".modal input") if i.is_displayed()][0]
         box.clear()
         box.send_keys(text)
-        box.send_keys(Keys.RETURN)
+        # Check in the same event turn, even if the test worktree is ready immediately.
+        assert js("""
+            const input = arguments[0];
+            const button = input.closest('.task-new-dialog').querySelector('.btn-primary');
+            input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+            return button.isConnected && button.disabled && button.getAttribute('aria-busy') === 'true'
+                && button.textContent.includes('Preparing task…');
+        """, box), "no progress while creating the task"
         return True
     except (StaleElementReferenceException, IndexError):
         return False
@@ -359,11 +366,18 @@ def _():
     # A click that lands while the panel redraws (its lists load in steps) is lost: try again.
     for _ in range(3):
         assert wait_for(message, 10), "no commit message box"
+        assert js("""
+            const box = document.querySelector('.commit-box');
+            return box.querySelector('input').offsetWidth >= box.clientWidth * 0.9;
+        """), "commit message does not fill the column"
         click("Commit all")
         committed = wait_for(lambda: git("status", "--porcelain", cwd=t["worktree"]) == "", 6)
         if committed:
             break
     assert committed, f"nothing was committed; toast {js('return document.querySelector(\'.toast\')?.innerText')!r}"
+    short = git("rev-parse", "--short", "HEAD", cwd=t["worktree"]).strip()
+    receipt = wait_for(lambda: js("return document.querySelector('.commit-receipt')?.innerText"), 6)
+    assert receipt and f"Committed {short}: Count the notes" in receipt and "View branch" in receipt, receipt
     click("Open PR", ".task-pr-bar")
     assert wait_for(lambda: "Open a pull request" in dialog_text(), 10), dialog_text()
     click("Push and open", ".modal")

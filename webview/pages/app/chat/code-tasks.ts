@@ -8,17 +8,18 @@
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { button, field, iconButton } from '../ui/ui';
-import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
+import { button, iconButton } from '../ui/ui';
+import { activity } from '../ui/activity';
+import { confirmDialog, modal, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { changed, navigate, state } from '../core/state';
-import type { CodeTask, ModelView, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
+import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { setCodeTasks, taskBadge } from './code-status';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
-import { agentLine, availableAgents, RUN_BY_HINT, runBySelect } from './task-agent';
+import { agentLine, availableAgents, runByField, runBySelect } from './task-agent';
 
 /** The folder's last name, as a list shows it. */
 const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -108,59 +109,54 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
   return { el, refresh };
 }
 
-/**
- * Asks for the task's title and, when an external agent is available, who runs it (Cortex first);
- * resolves to null when cancelled. With no agent it is the plain title prompt.
- */
-async function askTask(agents: ModelView[]): Promise<{ title: string; agent: string | null } | null> {
-  if (!agents.length) {
-    const title = await promptText('New task', '', 'What the task is about');
-    return title ? { title, agent: null } : null;
-  }
-  let result: { title: string; agent: string | null } | null = null;
-  await modal((close) => {
-    const input = h('input', { class: 'input', placeholder: 'What the task is about' });
-    const runBy = runBySelect(agents, null);
-    const submit = () => {
-      const title = input.value.trim();
-      if (!title) return void input.focus();
-      result = { title, agent: runBy.value || null };
-      close();
-    };
-    input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      // Else the same key press reaches the button that opened the dialog, focused again on closing.
-      e.preventDefault();
-      submit();
-    });
-    queueMicrotask(() => input.focus());
-    return h(
-      'div',
-      { class: 'dialog-small task-new-dialog' },
-      h('h2', {}, 'New task'),
-      input,
-      field('Run by', runBy, RUN_BY_HINT),
-      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Create'))
-    );
-  });
-  return result;
-}
-
-/** Asks for a task's title (and who runs it) and creates it in `repo`; one backend command. */
+/** Keep the dialog visible while git and the dependency setup prepare the worktree. */
 export async function newTask(repo: Repo, refresh: () => Promise<void>) {
   const agents = await availableAgents();
-  const asked = await askTask(agents);
-  if (!asked) return;
-  try {
-    const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title: asked.title, agent: asked.agent });
-    toast(`Task created on the branch ${task.branch}.`);
-    await refresh();
-    // The next step is telling it what to do: its chat opens, ready to type in.
-    const chat = task.conversations[0];
-    if (chat) navigate({ kind: 'chat', id: chat });
-  } catch {
-    // Already shown.
-  }
+  let busy = false;
+  await modal(
+    (close) => {
+      const input = h('input', { class: 'input', placeholder: 'What the task is about' });
+      const runBy = agents.length ? runBySelect(agents, null) : null;
+      const cancel = h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel');
+      const create = h('button', { class: 'btn btn-primary' }, 'Create');
+      const submit = async () => {
+        if (busy) return;
+        const title = input.value.trim();
+        if (!title) return void input.focus();
+        busy = input.disabled = cancel.disabled = create.disabled = true;
+        if (runBy) runBy.disabled = true;
+        create.setAttribute('aria-busy', 'true');
+        clear(create, activity('task'), 'Preparing task…');
+        try {
+          const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title, agent: runBy?.value || null });
+          close();
+          await openCreatedTask(task, refresh);
+        } catch {
+          // The command already showed the error.
+          close();
+        }
+      };
+      create.addEventListener('click', submit);
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        // Else the same key press reaches the button that opened the dialog, focused again on closing.
+        e.preventDefault();
+        void submit();
+      });
+      queueMicrotask(() => input.focus());
+      return h('div', { class: 'dialog-small task-new-dialog' }, h('h2', {}, 'New task'), input, runBy ? runByField(runBy) : null, h('div', { class: 'dialog-actions' }, cancel, create));
+    },
+    false,
+    () => !busy
+  );
+}
+
+async function openCreatedTask(task: CodeTask, refresh: () => Promise<void>) {
+  toast(`Task created on the branch ${task.branch}.`);
+  await refresh();
+  // The next step is telling it what to do: its chat opens, ready to type in.
+  const chat = task.conversations[0];
+  if (chat) navigate({ kind: 'chat', id: chat });
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {

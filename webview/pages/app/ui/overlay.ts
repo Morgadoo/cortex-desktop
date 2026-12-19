@@ -19,7 +19,7 @@ let closeOpenPopover: (() => void) | null = null;
  * A modal dialog over the page. Resolves when closed. It is named by its first heading, keeps
  * Tab inside itself, and gives the focus back to where it was when it closes.
  */
-export function modal(build: (close: () => void) => HTMLElement, wide = false): Promise<void> {
+export function modal(build: (close: () => void) => HTMLElement, wide = false, canDismiss = () => true): Promise<void> {
   return new Promise((resolve) => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const backdrop = h('div', { class: 'modal-backdrop' });
@@ -42,7 +42,7 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
       if (e.key === 'Escape') {
         // Taken: Esc closes this dialog and does nothing else (not stop a reply, `chat/esc-order.ts`).
         e.preventDefault();
-        close();
+        if (canDismiss()) close();
       } else if (e.key === 'Tab') trapTab(box, e);
     };
     box.append(build(close));
@@ -53,7 +53,7 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false): 
     }
     backdrop.append(box);
     backdrop.addEventListener('mousedown', (e) => {
-      if (e.target === backdrop) close();
+      if (e.target === backdrop && canDismiss()) close();
     });
     document.addEventListener('keydown', onKey);
     document.body.append(backdrop);
