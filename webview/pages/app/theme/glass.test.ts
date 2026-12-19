@@ -158,3 +158,14 @@ test('no row of items blurs per item: table cells, chips and buttons share a sur
     []
   );
 });
+
+test('a popover does not fade itself: it would cut the menu inside it off from the blur behind', () => {
+  const own = rules(APP).filter(([selector, body]) => /^\.popover(\.leaving)?$/.test(selector) && /animation:/.test(body));
+  assert.ok(own.length >= 1);
+  for (const [, body] of own) {
+    const name = body.match(/animation:\s*([\w-]+)/)![1]!;
+    const frames = APP.match(new RegExp(`@keyframes ${name}\\s*\\{([^@]*?\\}\\s*)\\}`));
+    assert.ok(frames, `no keyframes ${name}`);
+    assert.ok(!/opacity/.test(frames[1]!), `${name} fades the popover`);
+  }
+});
