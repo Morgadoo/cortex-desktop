@@ -1,0 +1,96 @@
+# O Córtex: o arnês que faz os modelos render mais do que valem sozinhos
+
+**19 de dezembro de 2026** · Visão e plano, só documentação. Serve [`goal.md`](../goal.md), o [roteiro dos agentes](roadmap-agentes.md) e a [medição do agente](medir-o-agente.md). Acrescenta as linhas **R13.19–R13.24** ao [plano](plano-de-implementacao.md).
+
+## Resumo
+
+1. **A ideia do dono:** o Cortex é o córtex à volta de um modelo de IA. O modelo traz o conhecimento e a linguagem. O Cortex traz o resto: o objetivo, o plano, a memória, os sentidos (ferramentas), a verificação, a introspeção e a persistência. Onde o modelo é fraco, o arnês compensa. Quando a pessoa define um objetivo, o agente usa tudo o que tem ao seu alcance para o cumprir, **dentro dos limites que a pessoa lhe deu**.
+2. **É possível, e os números já o mostram.**
+   - Na tabela pública com o mesmo modelo, o arnês, por si só, faz o GLM-5.3-Flash variar entre 50,6% (Codex) e 70,5% (Pi + Oppi): 20 pontos sem trocar de modelo.
+   - O melhor arnês põe esse modelo ao nível da mediana de um modelo melhor (DeepSeek-V4.1-Flash, 68,4%).
+   - Em dois dias, o Cortex passou de 60% para 83% no piloto do Terminal-Bench, acima do Oppi (77%).
+3. **Ainda há muito espaço.** No piloto do Terminal-Bench, ronda 3, o Cortex resolve 83% das tentativas, mas **resolve todas as 10 tarefas pelo menos uma vez em 3 tentativas**. A diferença entre "uma tentativa" e "a melhor de três" é trabalho que o arnês pode fazer: várias tentativas em paralelo e uma verificação que escolhe a certa.
+4. **O que o arnês não consegue:** dar ao modelo um conhecimento que ele não tem, ou um raciocínio acima da sua capacidade num único passo. Compensa-se pedindo ajuda: documentação, pesquisa, partir o problema em passos menores e, nos pontos de decisão, um modelo mais forte como consultor.
+5. **Plano:** seis pacotes novos, R13.19–R13.24, medidos sempre contra o Pi + Oppi com o mesmo modelo, e uma "academia" de tarefas que corre a cada mudança, para nunca piorar sem se ver.
+
+---
+
+## 1. O que medimos até agora
+
+| O quê | Número | Fonte |
+|---|---|---|
+| Quanto o arnês mexe num modelo (GLM-5.3-Flash, 25 arneses) | 50,6% → 70,5% | tabela pública, `cells.csv` de 19/12 |
+| O mesmo para DeepSeek-V4.1-Flash e Qwen4-35B | 61,7% → 73,9% · 48,1% → 61,9% | idem |
+| Cortex, piloto Terminal-Bench (10 × 3) | 60% → **83%** (Oppi 77%) | `harness-uplift-1`, ronda 3 |
+| Cortex, Terminal-Bench, tarefas novas (20 × 1) | 50% → **60%** (Oppi 45%) | idem |
+| Cortex, DeepSWE, piloto | 0% → **27–38%** (Oppi 23%) | idem |
+| Tarefas resolvidas pelo menos uma vez em 3 tentativas (piloto TB) | **10 de 10** | idem |
+
+As falhas que corrigimos eram todas **de processo, não de inteligência**:
+- o agente parava a meio;
+- testava tarde ou nunca;
+- dava "feito" sem experimentar o resultado;
+- os serviços que arrancava morriam;
+- desistia num erro do gateway;
+- lia saídas em JSON escapado.
+
+Um programador com o mesmo conhecimento e melhores hábitos teria resolvido as mesmas tarefas. É exatamente o que um arnês dá.
+
+**Um aviso:** no DeepSWE, o Oppi resolve 64% na tabela pública e só 23% na nossa montagem. Antes de comparar números do DeepSWE com a tabela, temos de corrigir a montagem: tempos, carga no gateway e configuração.
+
+---
+
+## 2. O Córtex, camada a camada
+
+A metáfora do cérebro serve para arrumar as funções. Não é uma promessa de biologia.
+
+| Camada | No cérebro | No Cortex | Já existe | Falta |
+|---|---|---|---|---|
+| **Objetivo e plano** | córtex pré-frontal | Um *contrato de objetivo*: o que é "feito", como se verifica, o que não se pode tocar, o orçamento | Plano no Código; critério de "acabado" (R13.7) | Contrato verificável escrito antes de começar; o agente reescreve o plano quando os factos mudam |
+| **Sentidos e mãos** | córtex sensorial e motor | Ferramentas de programador: ler com números de linha, editar, testes com resultado legível, diagnósticos depois de cada edição, mapa do repositório, navegador, máquina própria | Quase tudo (R3, R6) | Diagnósticos (LSP) ao editar; executor de testes com resultado estruturado |
+| **Memória de trabalho** | memória de curto prazo | Notas fixas da tarefa, resumo do que se sabe e do que falta, contexto limpo | Condensação, StuckGuard | Notas que sobrevivem à condensação; "o que já tentei" explícito |
+| **Memória longa** | hipocampo | Lições de execuções anteriores, convertidas em competências (*skills*) por tipo de tarefa | Memórias, competências manuais | Aprender sozinho com cada execução, com aprovação da pessoa (R13.6) |
+| **Correção de erros** | cerebelo | Verificar antes de dizer "feito": testes, usar o resultado de ponta a ponta, rever o diff com contexto limpo | Rondas 3–5 do `harness-uplift-1` | Revisor independente (outro modelo, ou o mesmo sem o histórico) |
+| **Introspeção** | metacognição | Perceber que está preso, que não converge ou que o plano falhou, e mudar de estratégia | StuckGuard (repetições) | Detetor de não-convergência: N testes a falhar da mesma forma → reler o enunciado, isolar o 1.º teste, voltar atrás |
+| **Matriz de computação** | muitas regiões em paralelo | Várias tentativas ao mesmo tempo, cada uma no seu worktree ou contentor, e uma verificação que escolhe a melhor | Worktrees, contentores, N variantes (R13.12) | Escolha automática pela verificação; juntar a melhor parte de cada tentativa |
+| **Ligação entre regiões** | corpo caloso | Cada passo vai ao modelo certo: barato para o volume, forte para decidir, local para o privado | Perfis, Decisor | Consultor forte só nos pontos de decisão (plano, impasse, revisão final) |
+
+---
+
+## 3. Dá para ir mais longe? Sim. Estas são as alavancas, por ganho esperado
+
+| # | Alavanca | Ganho esperado | Custo | Prova que já temos |
+|---|---|---|---|---|
+| 1 | **Melhor de N com verificação**: 3 tentativas em paralelo, escolhida a que passa a verificação; se nenhuma passar, a mais avançada continua | Do "uma tentativa" (83%) até ao "pelo menos uma" (100%) no piloto TB; na prática, +5 a +12 pontos | ×N em tokens; mesmo tempo de relógio | 10/10 tarefas resolvidas pelo menos uma vez |
+| 2 | **Detetor de não-convergência e mudança de estratégia** | Recupera as execuções que chegam ao limite sem resolver (dasel, path-tracing, fix-ocaml-gc) | Baixo | 4 das 5 falhas do piloto TB e as maiores do DeepSWE são deste tipo |
+| 3 | **Consultor forte nos pontos de decisão**: um modelo melhor revê o plano, o impasse e o diff final; o fraco faz o volume | +5 a +10 pontos em tarefas difíceis com 5–15% dos tokens no modelo forte | Médio | Trajetórias do Opus divergem do GLM sobretudo no plano inicial |
+| 4 | **Contrato de objetivo verificável** antes de começar | Menos "feito" falso; menos trabalho fora do pedido | Baixo | O caso do servidor git que respondia 404 |
+| 5 | **Aprender com cada execução**: lições curtas por tipo de tarefa, revistas pela pessoa | Ganho que cresce com o uso | Baixo | Padrão do Rattle e das competências |
+| 6 | **Ferramentas de programador** (diagnósticos ao editar, testes estruturados) | +2 a +5 pontos, sobretudo em modelos fracos | Médio | Os testes legíveis já ajudaram na ronda 2 |
+
+Os ganhos são estimativas, a confirmar uma a uma com e sem a alavanca, no mesmo conjunto de tarefas.
+
+---
+
+## 4. Limites que não mudam
+
+"Seguir tudo o que estiver ao seu alcance" tem fronteiras claras:
+- **O alcance é o que a pessoa deu:** a caixa de areia, as pastas, os sites e o orçamento. Atravessar uma fronteira pede um cartão, como hoje.
+- **Não fazer batota:** nunca apagar nem enfraquecer testes, nunca fingir um resultado, nunca dizer "feito" sem verificar. Uma verificação que falha diz-se como falhou.
+- **Honestidade sobre o custo:** a melhor de N gasta N vezes mais. Na app, isto é uma opção visível ("Esforço: Normal / Alto / Máximo"), não uma surpresa.
+- **Os modelos dentro da app** continuam a ser o Sonnet, o Haiku, os mais baratos e os locais. O Opus fica só para ensaios e o Fable nunca entra na app.
+
+---
+
+## 5. Pacotes novos
+
+| ID · nome | Entrega | Verificação |
+|---|---|---|
+| R13.19 `goal-contract` | Antes de começar, o agente escreve o contrato: o que é "feito", como se verifica e o que não se toca. A pessoa vê-o num cartão; em Automático, segue | Menos "feito" falso na academia |
+| R13.20 `strategy-switch` | Detetor de não-convergência (testes a falhar da mesma forma, chamadas sem progresso). Quando dispara: reler o enunciado, isolar o 1.º teste, voltar ao último ponto bom | Execuções que chegam ao limite: −50% |
+| R13.21 `best-of-n-verified` | Esforço Alto/Máximo: 2–4 tentativas em paralelo, cada uma no seu worktree ou contentor; a verificação escolhe; a interface mostra uma só tarefa | Diferença entre "uma tentativa" e "pelo menos uma" reduzida a metade |
+| R13.22 `consultant-model` | Um modelo mais forte é chamado só no plano, num impasse e na revisão final; a pessoa escolhe-o em Definições | +5 pontos com ≤15% dos tokens no consultor |
+| R13.23 `run-lessons` | No fim de cada execução, uma lição curta por tipo de tarefa vai para "Para rever"; aprovada, entra nas competências | Segunda execução de uma tarefa parecida mais curta |
+| R13.24 `harness-gym` | A "academia": 30 tarefas TB + 15 DeepSWE + 15 do dia a dia, sorteadas e fixas, que correm a cada pacote do arnês, com o Pi + Oppi como referência; um gráfico por ronda | Nenhum pacote do arnês entra se a academia piorar |
+
+**Ordem:** R13.24 (medir primeiro) → R13.20 → R13.19 → R13.21 → R13.22 → R13.23. O `harness-uplift-1` em curso já cobre parte da R13.20 e da R13.19 no modo sem janela.
