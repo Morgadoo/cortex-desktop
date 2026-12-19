@@ -3,6 +3,7 @@ import { invoke } from '../core/call';
 import { interfaceLanguage } from '../core/i18n';
 
 export interface SttSettings {
+  device?: 'automatic' | 'gpu' | 'npu' | 'cpu';
   engine: 'provider' | 'builtin' | 'openai' | 'elevenlabs' | 'off';
   baseUrl: string;
   model: string;

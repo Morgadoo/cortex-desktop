@@ -14,6 +14,8 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 
 ## Agora
 
+- ⏳ R7.12 `speech-model-choice` — escolha e comparação local com uma só gravação. Falta confirmar a aceleração e a qualidade do ditado em português europeu no portátil de referência.
+
 **Marco 1 — Sei por que parou e posso continuar.** Um pacote de cada vez. Primeiro, confirmar a causa e o valor após reinício.
 
 | Onde | O que falta |

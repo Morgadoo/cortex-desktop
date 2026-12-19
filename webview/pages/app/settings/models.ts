@@ -408,6 +408,7 @@ export async function extractionCard(): Promise<HTMLElement> {
 }
 
 export interface LocalModel {
+  speechDevice?: string | null;
   id: string;
   name: string;
   kind: 'chat' | 'speech' | 'embedding' | 'reranker' | 'decision';
@@ -488,7 +489,7 @@ export async function localModelsCard(): Promise<HTMLElement> {
       body,
       h('h4', {}, 'Chat'),
       list.filter((m) => m.kind === 'chat').map(row),
-      h('h4', {}, 'Speech-to-text (Whisper)'),
+      h('h4', {}, 'Speech to text'),
       list.filter((m) => m.kind === 'speech').map(row),
       h('h4', {}, 'Embeddings (semantic search)'),
       list.filter((m) => m.kind === 'embedding').map(row),

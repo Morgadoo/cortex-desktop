@@ -8,6 +8,8 @@ import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
 import type { LocalModel } from './models';
 import { call, invoke, reported } from '../core/call';
+import { hasFeature } from '../core/features';
+import { speechChoice } from './speech';
 import type { Cards } from './card';
 
 /** The Whisper models downloaded, to choose one for voice input. */
@@ -87,16 +89,18 @@ async function audioForm() {
         'Engine',
         select(STT_ENGINES, s.stt.engine, (v) => {
           s.stt.engine = v as typeof s.stt.engine;
-          if (v === 'builtin' && !s.stt.model.startsWith('whisper-')) s.stt.model = '';
+          if (v === 'builtin' && !/^(whisper-|parakeet-|qwen3-asr-)/.test(s.stt.model)) s.stt.model = '';
           renderStt();
         })
       ),
       s.stt.engine === 'builtin'
-        ? field(
-            'Model',
-            builtinSpeechSelect(s.stt.model, (v) => (s.stt.model = v)),
-            'Whisper runs on this computer; download models under Providers → Built-in models.'
-          )
+        ? hasFeature('local-models')
+          ? speechChoice(s.stt)
+          : field(
+              'Model',
+              builtinSpeechSelect(s.stt.model, (v) => (s.stt.model = v)),
+              'Whisper runs on this computer; download models under Providers → Built-in models.'
+            )
         : null,
       s.stt.engine === 'provider'
         ? h('p', { class: 'muted small' }, view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Change it in the provider list above.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.')
