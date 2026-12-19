@@ -2,6 +2,23 @@
 
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum TurnLimit {
+    Steps,
+    Cost,
+    Time,
+    Monthly,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct LimitStop {
+    pub limit: TurnLimit,
+    pub at: usize,
+}
+
 /// One step of an assistant turn, as the page draws it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -83,6 +100,9 @@ pub struct ConversationView {
     pub turns: Vec<Turn>,
     /// The branch points along the showing path, each with its switcher position.
     pub versions: Vec<VersionsView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub limit_stop: Option<LimitStop>,
 }
 
 /// One point where a conversation branched: every continuation it had from there, the one

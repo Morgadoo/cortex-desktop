@@ -17,7 +17,6 @@ test('six states, each with a word and a meaning', () => {
     ['Queued', 'Working', 'Needs you', 'To review', 'Completed', 'Interrupted']
   );
   for (const s of WORK_STATES) assert.ok(WORK_MEANING[s].length > 20, s);
-  // "Needs you" means an approval or an answer, nothing else.
   assert.match(WORK_MEANING.needsYou, /approval or your answer/);
 });
 
@@ -28,6 +27,7 @@ test('every code task status has one state', () => {
     [{ kind: 'idle' }, 'done', ran],
     [{ kind: 'running' }, 'working', never],
     [{ kind: 'needsYou', reason: 'approval' }, 'needsYou', ran],
+    [{ kind: 'needsYou', reason: 'limit' }, 'needsYou', ran],
     [{ kind: 'needsYou', reason: 'question' }, 'needsYou', ran],
     [{ kind: 'needsYou', reason: 'failed' }, 'interrupted', ran],
     [{ kind: 'toReview' }, 'toReview', ran],

@@ -185,3 +185,15 @@ test('an existing PR or a checkout without a task needs no Branch suggestion', (
     assert.deepEqual(commitReceipt('123456789abc Count the notes', context), { summary: '123456789abc: Count the notes', suggestBranch: false });
   }
 });
+
+test('a limit wins over changes and the badge explains what to do', () => {
+  for (const limit of ['cost', 'time', 'steps', 'monthly'] as const) {
+    const t = task('a', 'repo', { lastRun: { end: 'changes', limit, changes: null, at: '' } });
+    const activity = activityOf(t, new Map());
+    assert.deepEqual(activity, { kind: 'needsYou', reason: 'limit' });
+    const b = badge(activity, t);
+    assert.equal(b.label, 'Needs you');
+    assert.equal(b.title.includes('Continue'), limit !== 'monthly');
+    assert.ok(b.title.toLowerCase().includes(limit === 'steps' ? 'step' : limit));
+  }
+});

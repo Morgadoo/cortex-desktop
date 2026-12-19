@@ -14,6 +14,7 @@ pub(super) fn on_delegate<'a>(
         match subagents::parse_tasks(&arguments) {
             Ok(tasks) => {
                 let reports = subagents::run_all(
+                    &r.worker_usage,
                     r.host,
                     r.config_dir,
                     &r.request.model,

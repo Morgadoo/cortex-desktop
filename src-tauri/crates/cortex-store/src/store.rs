@@ -196,6 +196,8 @@ pub struct Conversation {
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
+    #[serde(default)]
+    pub limit_stop: Option<LimitStop>,
     /// How Automático chose the model of the reply starting at that index (R5.8).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<(usize, RouteNote)>,
@@ -330,6 +332,7 @@ impl Conversation {
             times: Vec::new(),
             thought: Vec::new(),
             notices: Vec::new(),
+            limit_stop: None,
             routes: Vec::new(),
             loaded_tools: Vec::new(),
             widgets: Vec::new(),

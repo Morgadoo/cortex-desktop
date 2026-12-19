@@ -299,12 +299,21 @@ async fn a_failed_summary_is_tried_once_per_turn() {
 async fn a_delegate_worker_runs_through_the_same_loop() {
     let delegate =
         json!({ "tasks": [{ "title": "Find the release date", "instructions": "Look it up." }] });
+    let mut usage = Usage::new();
+    usage.input_tokens = Some(100_000);
+    usage.cached_input_tokens = Some(50_000);
+    usage.output_tokens = Some(10);
     let (host, model) = host_with(vec![
         // The chat delegates...
         calls(builtins::DELEGATE, delegate),
         // ...the worker calls a tool, then reports...
         calls(builtins::USE_SKILL, json!({ "name": "nope" })),
-        says("The release is planned for March, according to the project's own roadmap page."),
+        vec![
+            MockStreamEvent::text(
+                "The release is planned for March, according to the project's own roadmap page.",
+            ),
+            MockStreamEvent::FinalResponse(mock_final(usage)),
+        ],
         // ...and the chat answers from the report.
         says("It ships in March."),
     ]);
@@ -327,6 +336,11 @@ async fn a_delegate_worker_runs_through_the_same_loop() {
         .events()
         .iter()
         .any(|e| matches!(e, ChatEvent::Subagent { status, .. } if *status == crate::chat::events::RunStatus::Done)));
+    let parent = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(parent.usage.cached_tokens, 50_000);
+    assert_eq!(parent.usage.input_tokens, 100_000);
+    assert_eq!(parent.usage.output_tokens, 10);
+    assert!((parent.usage.charged() - 0.82575).abs() < 1e-8);
     // The worker's conversation is not kept.
     let kept = std::fs::read_dir(store::chat_dir(host.dir.path()).join("conversations"))
         .unwrap()

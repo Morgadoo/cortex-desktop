@@ -54,6 +54,7 @@ export function activityOf(task: CodeTask, statuses: ReadonlyMap<string, TaskAct
   if (task.state === 'orphan') return { kind: 'orphan' };
   if (task.merged) return { kind: 'merged' };
   if (task.lastRun?.end === 'failed') return { kind: 'needsYou', reason: 'failed' };
+  if (task.lastRun?.limit) return { kind: 'needsYou', reason: 'limit' };
   if (task.pr && (task.pr.state === 'open' || task.pr.state === 'draft')) return { kind: 'prOpen', ci: task.pr.ci };
   return task.lastRun?.end === 'changes' ? { kind: 'toReview' } : { kind: 'idle' };
 }
@@ -91,6 +92,20 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
     case 'idle':
       return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : plain(queueLine(null, limit));
     case 'needsYou':
+      if (activity.reason === 'limit') {
+        switch (task.lastRun?.limit) {
+          case 'monthly':
+            return plain("Monthly budget reached. Raise it on the agent's page.");
+          case 'time':
+            return plain('Stopped at its time limit; Continue resumes.');
+          case 'cost':
+            return plain('Stopped at its cost limit; Continue resumes.');
+          case 'steps':
+            return plain('Stopped at its step limit; Continue resumes.');
+          default:
+            return plain('Turn limit reached');
+        }
+      }
       return plain(activity.reason === 'approval' ? 'Waiting for you to approve a step.' : activity.reason === 'question' ? 'Waiting for your answer.' : 'Its last run failed. Open it to see why; a new message goes on.');
     case 'archived':
       return { label: 'Archived task', title: 'Its branch stays in the repository; restore it from the Code home.', tone: 'idle' };
@@ -168,7 +183,8 @@ export function startsWaiting(before: TaskActivity | undefined, after: TaskActiv
 }
 
 /** What the notice says when task `title` starts waiting for `reason`. */
-export function waitingNotice(title: string, reason: 'approval' | 'question' | 'failed'): string {
+export function waitingNotice(title: string, reason: 'approval' | 'question' | 'failed' | 'limit'): string {
+  if (reason === 'limit') return `“${title}” reached a limit.`;
   return reason === 'question' ? `“${title}” needs you: it is waiting for your answer.` : `“${title}” needs you: it is waiting for your approval.`;
 }
 

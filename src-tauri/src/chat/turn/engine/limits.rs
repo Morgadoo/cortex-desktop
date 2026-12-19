@@ -9,10 +9,12 @@
 //! `agent-computer-ux`): the budget was checked only before a turn, so one long run could spend
 //! it many times over.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::{store, ChatError, ChatEvent, Host, TurnSteps};
 use crate::chat::code::TaskSettings;
-use crate::chat::store::Conversation;
+use crate::chat::store::{Conversation, TurnLimit};
 
 /// Model calls in one chat turn before the engine stops a tool loop that does not converge. The
 /// last step withholds the tools, so a long research run still ends in an answer.
@@ -56,25 +58,105 @@ impl TurnBudget {
 
     /// What the model is told on the step that must answer, with the conversation's cost now.
     pub(super) fn last_note(&self, cost_now: f64) -> &'static str {
-        if self.monthly
-            && self
-                .max_cost
-                .is_some_and(|max| cost_now - self.cost_at_start >= max)
-        {
+        if self.which(cost_now) == Some(TurnLimit::Monthly) {
             MONTHLY_NOTE
         } else {
             last_step_note(self.spent(cost_now))
         }
     }
 
-    /// Whether the turn spent its money or its time, with the conversation's cost now.
     pub(super) fn spent(&self, cost_now: f64) -> bool {
-        self.max_cost
-            .is_some_and(|max| cost_now - self.cost_at_start >= max)
-            || self
-                .max_time
-                .is_some_and(|max| self.started.elapsed() >= max)
+        self.which(cost_now).is_some()
     }
+
+    pub(super) fn which(&self, cost_now: f64) -> Option<TurnLimit> {
+        if self
+            .max_cost
+            .is_some_and(|max| cost_now - self.cost_at_start >= max)
+        {
+            Some(if self.monthly {
+                TurnLimit::Monthly
+            } else {
+                TurnLimit::Cost
+            })
+        } else if self
+            .max_time
+            .is_some_and(|max| self.started.elapsed() >= max)
+        {
+            Some(TurnLimit::Time)
+        } else {
+            None
+        }
+    }
+
+    fn notice(
+        &self,
+        dir: &std::path::Path,
+        limit: TurnLimit,
+        steps: usize,
+        estimated: bool,
+    ) -> String {
+        let ui_text = crate::chat::ui_language::shown_text(dir);
+        let mut text = match limit {
+            TurnLimit::Monthly => ui_text("Monthly budget reached. Raise it on the agent's page."),
+            TurnLimit::Cost => {
+                let mut cost = format!("{:.2}", self.max_cost.unwrap_or_default());
+                if matches!(
+                    crate::chat::ui_language::shown_code(dir).as_str(),
+                    "pt" | "es" | "fr" | "de"
+                ) {
+                    cost = cost.replace('.', ",");
+                }
+                ui_text("Cost limit reached (${0}). Continue adds ${0}.").replace("{0}", &cost)
+            }
+            TurnLimit::Time => ui_text("Time limit reached ({0} min). Continue adds {0} min.")
+                .replace(
+                    "{0}",
+                    &(self.max_time.unwrap_or_default().as_secs() / 60).to_string(),
+                ),
+            TurnLimit::Steps => {
+                ui_text("I stopped at this turn's step limit ({0}). Continue starts a new turn.")
+                    .replace("{0}", &steps.to_string())
+            }
+        };
+        if estimated {
+            text.push(' ');
+            text.push_str(&ui_text("(estimate: model with no known price)"));
+        }
+        text
+    }
+}
+
+/// A line in the conversation, saved with it and shown in the window.
+pub(super) fn note(host: &Arc<dyn Host>, id: &str, conversation: &mut Conversation, text: String) {
+    conversation
+        .notices
+        .push((conversation.messages.len(), text.clone()));
+    host.emit(ChatEvent::Notice {
+        conversation_id: id.into(),
+        text,
+    });
+}
+
+pub(super) fn finish(
+    steps: TurnSteps<'_>,
+    max_steps: usize,
+    estimate_at_start: f64,
+) -> Result<Conversation, ChatError> {
+    let mut conversation = steps.conversation;
+    if let Some(limit) = steps.limit {
+        let at = conversation.messages.len().saturating_sub(1);
+        conversation.limit_stop = Some(store::LimitStop { limit, at });
+        let text = steps.budget.notice(
+            &steps.config_dir,
+            limit,
+            max_steps,
+            conversation.usage.estimated_cost > estimate_at_start,
+        );
+        note(steps.host, steps.id, &mut conversation, text);
+        store::save_conversation(&steps.config_dir, &conversation)?;
+    }
+    Ok(conversation)
 }
 
 /// The steps and the budget of a turn of `conversation`: a code task's from its settings, a chat's
@@ -172,6 +254,8 @@ mod tests {
             max_minutes: 0,
         };
         let (_, budget) = for_turn(&task_chat(10.0), settings(limits), None, None);
+        assert_eq!(budget.which(11.0), None);
+        assert_eq!(budget.which(11.5), Some(TurnLimit::Cost));
         assert!(!budget.spent(11.0), "a dollar into this turn");
         assert!(budget.spent(11.5), "a dollar fifty");
         let off = TurnLimits {
@@ -196,6 +280,7 @@ mod tests {
             budget.spent(3.5),
             "half a dollar into the turn, the estimate counted"
         );
+        assert_eq!(budget.which(3.5), Some(TurnLimit::Monthly));
         assert!(budget.last_note(3.5).contains("monthly budget"));
         let limits = TurnLimits {
             max_steps: 200,
@@ -217,6 +302,7 @@ mod tests {
         let mut budget = TurnBudget::none();
         budget.max_time = Some(Duration::from_millis(1));
         std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(budget.which(0.0), Some(TurnLimit::Time));
         assert!(budget.spent(0.0));
         assert!(last_step_note(true).contains("cost or time limit"));
     }

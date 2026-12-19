@@ -23,6 +23,15 @@ export async function modelPricesCard(): Promise<HTMLElement> {
         const model = cloud.find((m) => m.reference === v.reference);
         const input = h('input', { class: 'input small', type: 'number', min: '0', step: '0.01', 'aria-label': 'Input, $ per million tokens', placeholder: 'in', value: v.source === 'own' && v.price ? String(v.price.input) : '' });
         const output = h('input', { class: 'input small', type: 'number', min: '0', step: '0.01', 'aria-label': 'Output, $ per million tokens', placeholder: 'out', value: v.source === 'own' && v.price ? String(v.price.output) : '' });
+        const cache = h('input', {
+          class: 'input small',
+          type: 'number',
+          min: '0',
+          step: 'any',
+          'aria-label': 'Cached input, $ per million tokens (default: 10% of input)',
+          placeholder: '10%',
+          value: v.source === 'own' && v.price?.cacheRead != null ? String(v.price.cacheRead) : '',
+        });
         const save = (price: ModelPrice | null) =>
           void call('chat_set_model_price', { reference: v.reference, price })
             .then(() => {
@@ -39,7 +48,8 @@ export async function modelPricesCard(): Promise<HTMLElement> {
             { class: 'model-price-edit' },
             input,
             output,
-            button({ size: 'sm', label: 'Save', onClick: () => save({ input: Number(input.value) || 0, output: Number(output.value) || 0 }) }),
+            cache,
+            button({ size: 'sm', label: 'Save', onClick: () => save({ input: Number(input.value) || 0, output: Number(output.value) || 0, cacheRead: cache.value ? Number(cache.value) : undefined }) }),
             v.source === 'own' ? button({ size: 'sm', variant: 'subtle', label: 'Clear', onClick: () => save(null) }) : null
           )
         );
