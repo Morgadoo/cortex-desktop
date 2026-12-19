@@ -102,6 +102,7 @@ pub(crate) async fn run_gated(
         FIND_CONTACT => find_contact(config_dir, args).await,
         SEARCH_LIBRARY => search_library(config_dir, args, gate).await,
         UPDATE_PLAN => update_plan(config_dir, args).await,
+        SHOW => show_widget(config_dir, args),
         USE_SKILL => use_skill(config_dir, args, gate).await,
         _ => err(format!("Unknown built-in tool {name}.")),
     }
@@ -141,6 +142,17 @@ async fn web_search(config_dir: &Path, args: &Value) -> Outcome {
         )
         .unwrap_or_default()),
         Err(e) => err(e),
+    }
+}
+
+/// `SHOW`: an answer widget, checked; the model reads one line about it.
+fn show_widget(config_dir: &Path, args: &Value) -> Outcome {
+    if !crate::settings::answer_widgets(config_dir) {
+        return err("Widgets in answers are turned off; answer in text.");
+    }
+    match crate::chat::widgets::show(args) {
+        Ok(summary) => ok(summary),
+        Err(e) => err(e.to_string()),
     }
 }
 

@@ -6,7 +6,11 @@
  * `scripts/test-webview.mjs` bundles each test and runs it with `node --test`.
  */
 declare module 'node:test' {
-  type Body = () => void | Promise<void>;
+  interface MockTimers {
+    enable(options: { apis: ('Date' | 'setInterval')[]; now: number }): void;
+    tick(milliseconds: number): void;
+  }
+  type Body = (context: { mock: { timers: MockTimers }; after(callback: () => void): void }) => void | Promise<void>;
   type Test = (name: string, body: Body) => Promise<void>;
   const test: Test;
   export default test;

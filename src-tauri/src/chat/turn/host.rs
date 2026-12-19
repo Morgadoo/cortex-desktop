@@ -228,6 +228,7 @@ pub(crate) mod testing {
         pub registry: ToolRegistry,
         pub models: Mutex<HashMap<String, DynModel<Completion>>>,
         pub events: Mutex<Vec<ChatEvent>>,
+        pub on_emit: Option<fn(&TestHost, &ChatEvent)>,
         pub approvals: Mutex<Vec<String>>,
         /// The reason shown with each approval, as the card carries it.
         pub reasons: Mutex<Vec<String>>,
@@ -248,6 +249,7 @@ pub(crate) mod testing {
                 registry: ToolRegistry::new(),
                 models: Mutex::new(HashMap::new()),
                 events: Mutex::new(Vec::new()),
+                on_emit: None,
                 approvals: Mutex::new(Vec::new()),
                 reasons: Mutex::new(Vec::new()),
                 cards: Mutex::new(Vec::new()),
@@ -288,6 +290,9 @@ pub(crate) mod testing {
         }
 
         fn emit(&self, event: ChatEvent) {
+            if let Some(check) = self.on_emit {
+                check(self, &event);
+            }
             self.events.lock().unwrap().push(event);
         }
 

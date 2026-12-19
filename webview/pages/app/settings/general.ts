@@ -47,6 +47,23 @@ async function launchAtStartupRow(ctx: CardContext): Promise<Drawn> {
   );
 }
 
+/**
+ * Widgets in answers (change `answer-widgets-core`): on, a chart, a timer or key figures appear
+ * when they help more than text. Off, the assistant answers in text and each message costs a
+ * little less.
+ */
+async function answerWidgetsRow(ctx: CardContext): Promise<Drawn> {
+  const { settings, persist } = await appSettings(ctx);
+  return row(
+    'Widgets in answers',
+    'Charts, timers, clocks and key figures appear in an answer when they help more than text. Off: answers are text only, and each message costs a little less.',
+    switchInput(!settings.answer_widgets_off, (v) => {
+      settings.answer_widgets_off = !v;
+      persist();
+    })
+  );
+}
+
 function notifyRows(): Drawn {
   return [
     row(
@@ -165,6 +182,7 @@ export const generalCards = {
   'notify-when-a-reply-is-ready': notifyRows,
   'launch-at-startup': launchAtStartupRow,
   'suggest-follow-ups': followRows,
+  'answer-widgets': answerWidgetsRow,
   'autocomplete-as-you-type': autocompleteRow,
   'defaults-for-every-chat': chatDefaultsCard,
   'new-chats-are-temporary': temporaryRow,

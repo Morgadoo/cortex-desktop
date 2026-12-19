@@ -255,7 +255,7 @@ export type ChangesMode = "uncommitted" | "branch" | "checkpoint";
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, };
 
 /**
  * Model settings for one conversation; unset ones follow the model's defaults.
@@ -1357,7 +1357,11 @@ export type Part = { "kind": "text", text: string, } | { "kind": "notice", text:
 /**
  * How long the model thought, in milliseconds, when measured.
  */
-ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind": "tool", callId: string, name: string, arguments: Record<string, unknown>, output: string | null, isError: boolean, };
+ms?: number, } | { "kind": "image", mediaType: string, data: string, } | { "kind": "tool", callId: string, name: string, arguments: Record<string, unknown>, output: string | null, isError: boolean, 
+/**
+ * An answer widget's record, for a `show` call that drew one.
+ */
+widget?: WidgetRecord, };
 
 /**
  * A run waiting for the person, as the page and other ways to answer see it.
@@ -2557,6 +2561,30 @@ export type Visibility = "private" | "project" | "organization";
  * Why a task needs the user.
  */
 export type Waiting = "approval" | "question" | "failed";
+
+/**
+ * One answer widget's own record (change `answer-widgets-core`). The model's parameters are in
+ * the `show` call, which the conversation keeps as it was; this holds what the model never
+ * reads. Unknown fields are ignored, so an older build reads a newer record.
+ */
+export type WidgetRecord = { 
+/**
+ * The `show` call this widget came from; each branch has its own calls, so its own widgets.
+ */
+callId: string, 
+/**
+ * The version of the widget kind's parameters when it was shown.
+ */
+v: number, 
+/**
+ * When it was shown: a timer counts from here.
+ */
+at: string, 
+/**
+ * What the person changed since, checked by the widget's kind before it is written (a
+ * paused timer, for one).
+ */
+state?: Record<string, unknown>, };
 
 /**
  * A workflow as the app shows it: with its production version, when one is marked.

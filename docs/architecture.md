@@ -54,7 +54,7 @@ Folders sit in layers. A module may use its own layer and the layers below it, n
 | 0 | `storage/` | Conversations and their index, backups, versions, sync, encryption at rest, the vault and keychain, traces, uploads, imports |
 | 1 | `models/` | Providers and their catalogues, connecting to a model, routing (Automático through the Decisor, `decisor/routing.rs`, whose local tier reads the served chat model, or Laya on a `llama-server` of its own when chosen, `decisor/systemone.rs`, or first, for routing, the centroids of harrier's vectors when chosen, `decisor/vectors.rs`; with the rule that keeps personal data off cloud models in a private or local setup), the artifact gate (`artifact_gate.rs`: an artifact's classification decides which models read it, asked by every path from an artifact to a model), the built-in runtime, coding-agent back ends, the privacy filter |
 | 1 | `grounding/` | Memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, calendars |
-| 1 | `toolkit/` | The code sandbox and workbench, script tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs |
+| 1 | `toolkit/` | The code sandbox and workbench, script tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs, answer widgets (`widgets.rs`) |
 | 1 | `multimedia/` | Images, speech, video, animation, recording |
 | 1 | `ui/` | The interface's translations |
 | 2 | `turn/` | One turn: the engine and its tool handlers, the `Host` seam, tool dispatch and built-ins, sub-agents, hooks, context and prompt |

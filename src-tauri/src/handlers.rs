@@ -398,6 +398,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_version_texts,
         crate::chat::commands::chat_versions,
         crate::chat::commands::chat_video_poster,
+        crate::chat::commands::chat_widget_state,
         crate::chat::commands::chat_withdraw_decision,
         crate::chat::commands::chat_workbench_build,
         crate::chat::commands::chat_workbench_set_enabled,

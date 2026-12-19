@@ -11,6 +11,7 @@
 - The welcome explains who receives your messages. Choose a model on your computer or connect a service. You can skip setup and look around first.
 - Private shows which local model will answer. If none is ready, your message waits. With the default settings, turning Private off leaves the decision to send with you.
 - Today brings together project tasks and work waiting for you. Open a failed routine to see why it stopped, or find a document from a chat in Library → Artifacts.
+- Answers can show a chart, a timer, a clock, a countdown or key figures, drawn by the app from a few values the assistant fills in. Screen readers, Copy and Markdown export read them as text. Settings → Profile → Widgets in answers (advanced) turns them off.
 
 ### Fixed
 

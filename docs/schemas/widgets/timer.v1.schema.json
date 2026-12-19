@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A countdown that runs in the answer, and tells the person when it ends.",
+  "properties": {
+    "label": {
+      "maxLength": 60,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seconds": {
+      "format": "uint32",
+      "maximum": 86400,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seconds"
+  ],
+  "title": "Timer",
+  "type": "object"
+}

@@ -11,6 +11,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - by default, a short streamed reply, REPLY below;
 - `[mock:document]` in the last user message: a `canvas` tool call that writes a document, then,
   once the tool's result comes back, a one-line reply;
+- `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
+  then, once the tool's result comes back, a one-line reply;
 - `[mock:fail]` anywhere in the request: HTTP 400 with an OpenAI-shaped error, which no client
   retries, so a routine's run fails at once;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -34,6 +36,8 @@ DOCUMENT_TITLE = "Packing list"
 DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
 COMMAND_REPLY = "The command ran."
+WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
+WIDGET_REPLY = "February sold the most."
 MODELS = ["test-model"]
 # Between streamed pieces, so a reply is seen arriving rather than all at once.
 PIECE_DELAY = 0.02
@@ -121,6 +125,8 @@ def decide(body, raw):
         # canvas is called whether or not it went out with this request.
         args = {"kind": "document", "title": DOCUMENT_TITLE, "content": DOCUMENT}
         return "tool", ("canvas", args)
+    if "[mock:widget]" in last_user(body):
+        return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
 
 

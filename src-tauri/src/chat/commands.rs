@@ -378,6 +378,17 @@ fn conversation_markdown(conversation: &store::Conversation) -> String {
         for part in turn.parts {
             match part {
                 store::Part::Text { text: t } => text.push_str(&format!("{t}\n\n")),
+                // An answer widget reads as the facts it shows (change `answer-widgets-core`).
+                store::Part::Tool {
+                    name,
+                    arguments,
+                    is_error: false,
+                    ..
+                } if name == crate::chat::tool_names::SHOW => {
+                    if let Some(shown) = crate::chat::widgets::export_text(&arguments) {
+                        text.push_str(&format!("{shown}\n\n"));
+                    }
+                }
                 store::Part::Tool { name, .. } => text.push_str(&format!("_Used {name}_\n\n")),
                 store::Part::Image { .. } => text.push_str("_[image]_\n\n"),
                 store::Part::Reasoning { .. } => {}

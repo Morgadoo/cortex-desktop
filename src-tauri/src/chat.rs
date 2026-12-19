@@ -47,7 +47,7 @@ pub(crate) use toolkit::mcp_views;
 pub use toolkit::{
     canvas, canvas_edits, code, computer, document_export, gallery, machines, office_import,
     openapi, outputs, presentation, project_folder, proposals, sandbox, script_tools, sheets,
-    terminal, webpage, workbench,
+    terminal, webpage, widgets, workbench,
 };
 pub mod multimedia;
 #[cfg(feature = "media-extra")]

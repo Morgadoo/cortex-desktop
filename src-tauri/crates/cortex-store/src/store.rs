@@ -140,6 +140,10 @@ pub struct Conversation {
     /// Tools loaded on demand with `find_tools`, kept for the rest of the conversation.
     #[serde(default)]
     pub loaded_tools: Vec<String>,
+    /// The answer widgets shown in this chat (`show` calls), by call id: when each was shown and
+    /// what the person did to it since. The widget's parameters stay in the tool call itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub widgets: Vec<WidgetRecord>,
     /// Model settings for this conversation only (temperature, reply length, instructions).
     #[serde(default, skip_serializing_if = "ChatParams::is_empty")]
     pub params: ChatParams,
@@ -215,6 +219,26 @@ fn yes() -> bool {
     true
 }
 
+/// One answer widget's own record (change `answer-widgets-core`). The model's parameters are in
+/// the `show` call, which the conversation keeps as it was; this holds what the model never
+/// reads. Unknown fields are ignored, so an older build reads a newer record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct WidgetRecord {
+    /// The `show` call this widget came from; each branch has its own calls, so its own widgets.
+    pub call_id: String,
+    /// The version of the widget kind's parameters when it was shown.
+    pub v: u16,
+    /// When it was shown: a timer counts from here.
+    pub at: DateTime<Utc>,
+    /// What the person changed since, checked by the widget's kind before it is written (a
+    /// paused timer, for one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional, type = "Record<string, unknown>"))]
+    pub state: Option<Value>,
+}
+
 impl Conversation {
     pub fn new(id: String, project_id: Option<String>, model: Option<String>) -> Self {
         let now = Utc::now();
@@ -245,6 +269,7 @@ impl Conversation {
             notices: Vec::new(),
             routes: Vec::new(),
             loaded_tools: Vec::new(),
+            widgets: Vec::new(),
             params: ChatParams::default(),
             ratings: Vec::new(),
             rating_reasons: Vec::new(),
@@ -340,15 +365,62 @@ pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, St
 
 pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Result<(), StoreError> {
     let path = conversation_path(config_dir, &conversation.id)?;
+    let _writer = crate::file_lock::hold(&path);
+    // Turns keep a snapshot across model calls. Only update_widget_state edits existing
+    // records; carry those edits forward without restoring deleted or replaced calls.
+    let mut current = std::borrow::Cow::Borrowed(conversation);
+    if !conversation.widgets.is_empty() {
+        #[derive(Deserialize)]
+        struct Saved {
+            #[serde(default)]
+            widgets: Vec<WidgetRecord>,
+        }
+        if let Some(saved) = read_json::<Saved>(&path) {
+            let states: std::collections::HashMap<_, _> = saved
+                .widgets
+                .into_iter()
+                .filter_map(|w| Some(((w.call_id, w.at), w.state?)))
+                .collect();
+            for (i, w) in conversation.widgets.iter().enumerate() {
+                if let Some(state) = states
+                    .get(&(w.call_id.clone(), w.at))
+                    .filter(|s| w.state.as_ref() != Some(*s))
+                {
+                    current.to_mut().widgets[i].state = Some(state.clone());
+                }
+            }
+        }
+    }
+    write_conversation(config_dir, &path, &current)
+}
+
+/// A state edit must read the latest messages under the same lock as a turn's save.
+pub fn update_widget_state<E: From<StoreError>>(
+    config_dir: &Path,
+    id: &str,
+    edit: impl FnOnce(&mut Conversation) -> Result<(), E>,
+) -> Result<(), E> {
+    let path = conversation_path(config_dir, id)?;
+    let _writer = crate::file_lock::hold(&path);
+    let mut conversation = load_conversation(config_dir, id)?;
+    edit(&mut conversation)?;
+    Ok(write_conversation(config_dir, &path, &conversation)?)
+}
+
+fn write_conversation(
+    config_dir: &Path,
+    path: &Path,
+    conversation: &Conversation,
+) -> Result<(), StoreError> {
     if !conversation.temporary {
-        crate::backup::before_overwrite(config_dir, &path);
+        crate::backup::before_overwrite(config_dir, path);
     }
     if conversation.schema < SCHEMA {
         let mut current = conversation.clone();
         current.schema = SCHEMA;
-        return write_json(&path, &current);
+        return write_json(path, &current);
     }
-    write_json(&path, conversation)
+    write_json(path, conversation)
 }
 
 /// Deletes the temporary conversations a previous session left behind, except those in `keep`:

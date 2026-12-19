@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "Figure": {
+      "additionalProperties": false,
+      "properties": {
+        "delta": {
+          "description": "The change, in percent.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "label": {
+          "maxLength": 60,
+          "minLength": 1,
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 12,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A few key figures, each a number with its unit and change.",
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/$defs/Figure"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "type": "array"
+    },
+    "title": {
+      "maxLength": 120,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "Stat",
+  "type": "object"
+}

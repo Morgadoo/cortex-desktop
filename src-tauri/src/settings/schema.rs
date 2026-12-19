@@ -1,18 +1,7 @@
-//! The settings schema: every section of the settings dialog and every setting its search finds,
-//! declared once, with a section, a level (basic or advanced), a label, a type with its default,
-//! and search keywords. The window's copy (`webview/pages/app/core/generated/settings.ts`) is
-//! written from this by `scripts/generate-types.sh`, which also fails CI when the copy is stale;
-//! the dialog's navigation and search index are built from that copy.
-//!
-//! Levels follow report 04 (§1.5, §3.5): what everyone needs is basic, the rest advanced. The
-//! dialog shows the four basic sections and their basic settings (fifteen, with the "Show advanced
-//! options" switch), and the rest only with that switch on, or when asked for one section or found
-//! by the search. Connections (web search, MCP, calendars, messengers…) are not settings: they
-//! are set up in Ligações (R2.8, `pages/connections.ts`).
-//!
-//! Only tests read this in Rust today (the export and the checks below), hence `#[cfg(test)]` on
-//! the module; the levels are applied in the window, from its generated copy. Whatever first reads
-//! it in the app (`cortex-desktop config`) lifts that.
+//! Settings navigation and search schema. `scripts/generate-types.sh` exports it through a Rust
+//! test to `webview/pages/app/core/generated/settings.ts` and checks freshness in CI. The window
+//! shows basic settings by default and reveals advanced ones on request or through search
+//! (report 04 §1.5, §3.5). Connections belong in Ligações (`pages/connections.ts`, R2.8).
 
 use super::DEFAULT_SEARCH_SHORTCUT;
 
@@ -63,6 +52,16 @@ const SETTINGS: &[SettingDef] = &[
         Advanced,
         "Suggest follow-ups",
         "follow up questions suggestions",
+        Switch { default: true },
+    ),
+    // Change `answer-widgets-core`: a chart, a timer or key figures in an answer, when they help
+    // more than text. On for everyone; turning it off takes the tool out of every request.
+    setting(
+        "answer-widgets",
+        Some(Profile),
+        Advanced,
+        "Widgets in answers",
+        "charts graphs timer clock countdown figures stats cards visual",
         Switch { default: true },
     ),
     setting(
@@ -908,6 +907,9 @@ mod tests {
         );
         assert!(
             matches!(find("send-all-tools").value, Switch { default } if default == account.send_all_tools)
+        );
+        assert!(
+            matches!(find("answer-widgets").value, Switch { default } if default == !account.answer_widgets_off)
         );
         let browser = crate::inapp_browser::Prefs::default();
         assert!(

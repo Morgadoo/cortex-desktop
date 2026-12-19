@@ -35,6 +35,10 @@ pub enum Part {
         arguments: Value,
         output: Option<String>,
         is_error: bool,
+        /// An answer widget's record, for a `show` call that drew one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        widget: Option<WidgetRecord>,
     },
 }
 

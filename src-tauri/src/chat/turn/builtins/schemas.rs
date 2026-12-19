@@ -32,6 +32,11 @@ pub(in crate::chat::turn) fn definitions_from(
 ) -> Vec<ChatTool> {
     let mut out = Vec::new();
     work_tools(&mut out);
+    // Answer widgets go with every request while they are on; off, they cost nothing.
+    if state.answer_widgets() {
+        let (name, description, parameters) = crate::chat::widgets::definition();
+        out.push(tool(name, &description, parameters));
+    }
     source_tools(state, &mut out);
     memory_tools(state, &mut out);
     other_tools(bench, state, &mut out);

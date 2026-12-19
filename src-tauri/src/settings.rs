@@ -57,6 +57,9 @@ pub struct AppSettings {
     /// Every built-in tool goes out with each request (off: the occasional ones load on demand).
     #[serde(default)]
     pub send_all_tools: bool,
+    /// The assistant may not show widgets (charts, timers) in its answers.
+    #[serde(default)]
+    pub answer_widgets_off: bool,
 }
 
 /// Global rather than per-account: the shortcut is registered before any account is known, and
@@ -91,6 +94,10 @@ pub struct AccountSettings {
     /// then sends the core tools only, and the occasional ones load when the model asks.
     #[serde(default)]
     pub send_all_tools: bool,
+    /// Widgets in answers turned off (change `answer-widgets-core`): the `show` tool leaves every
+    /// request, so it costs nothing. On by default: a chart or a timer appears when it helps.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub answer_widgets_off: bool,
 }
 
 impl Default for DeviceSettings {
@@ -113,6 +120,7 @@ impl AppSettings {
             code_folders: account.code_folders,
             always_ask_to_send: account.always_ask_to_send,
             send_all_tools: account.send_all_tools,
+            answer_widgets_off: account.answer_widgets_off,
         }
     }
 
@@ -129,6 +137,7 @@ impl AppSettings {
                 code_folders: self.code_folders.clone(),
                 always_ask_to_send: self.always_ask_to_send,
                 send_all_tools: self.send_all_tools,
+                answer_widgets_off: self.answer_widgets_off,
             },
         )
     }
@@ -145,6 +154,12 @@ pub fn always_ask_to_send(config_dir: &std::path::Path) -> bool {
 /// [`always_ask_to_send`] reads its file. Off when the file is missing or unreadable.
 pub fn send_all_tools(config_dir: &std::path::Path) -> bool {
     local_account(config_dir).is_some_and(|settings| settings.send_all_tools)
+}
+
+/// Whether the assistant may show widgets in its answers, as [`always_ask_to_send`] reads its
+/// file. On when the file is missing or unreadable, as by default.
+pub fn answer_widgets(config_dir: &std::path::Path) -> bool {
+    local_account(config_dir).is_none_or(|settings| !settings.answer_widgets_off)
 }
 
 /// The local account's settings, read from under `config_dir`.
@@ -313,6 +328,7 @@ mod tests {
                 code_folders: vec!["/tmp/code".to_string()],
                 always_ask_to_send: true,
                 send_all_tools: true,
+                answer_widgets_off: true,
             },
         );
 
@@ -329,5 +345,6 @@ mod tests {
         assert_eq!(account.code_folders, vec!["/tmp/code".to_string()]);
         assert!(account.always_ask_to_send);
         assert!(account.send_all_tools);
+        assert!(account.answer_widgets_off);
     }
 }

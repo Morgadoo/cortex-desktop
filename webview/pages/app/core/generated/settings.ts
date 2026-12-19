@@ -8,6 +8,7 @@ export type SettingId =
   | "notify-when-a-reply-is-ready"
   | "launch-at-startup"
   | "suggest-follow-ups"
+  | "answer-widgets"
   | "autocomplete-as-you-type"
   | "i-m-a-programmer"
   | "sync-between-devices"
@@ -202,6 +203,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Suggest follow-ups",
       keywords: "follow up questions suggestions",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "answer-widgets",
+      section: "profile",
+      level: "advanced",
+      label: "Widgets in answers",
+      keywords: "charts graphs timer clock countdown figures stats cards visual",
       value: {
         type: "switch",
         default: true

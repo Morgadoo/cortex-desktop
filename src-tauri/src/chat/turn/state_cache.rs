@@ -183,6 +183,11 @@ impl TurnState<'_> {
         *self.get("send all tools", &[], crate::settings::send_all_tools)
     }
 
+    /// "Widgets in answers" (change `answer-widgets-core`), on unless the person turned it off.
+    pub(crate) fn answer_widgets(&self) -> bool {
+        *self.get("answer widgets", &[], crate::settings::answer_widgets)
+    }
+
     pub(crate) fn tasks(&self) -> Arc<Vec<tasks::Task>> {
         self.get("tasks", &[], tasks::load)
     }

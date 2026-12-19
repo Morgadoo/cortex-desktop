@@ -400,6 +400,7 @@ export type Command =
   | 'chat_version_texts'
   | 'chat_versions'
   | 'chat_video_poster'
+  | 'chat_widget_state'
   | 'chat_withdraw_decision'
   | 'chat_workbench_build'
   | 'chat_workbench_set_enabled'
