@@ -453,6 +453,9 @@ fn turn_scope(
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
 ) -> crate::tools::session_scope::SessionScope {
+    if let Some(parent) = host.parent_scope() {
+        return parent.clone();
+    }
     let task = conversation
         .task_id
         .as_deref()

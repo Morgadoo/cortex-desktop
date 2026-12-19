@@ -383,6 +383,10 @@ pub(super) fn tools_for_turn(
         offered.push(builtins::project_tool());
         offered.push(builtins::decision_tool());
     }
+    // Terminal tools must pass the same agent, composer and worker filters as other tools.
+    if crate::chat::scope::shell_folder(scope).is_some() {
+        offered.extend(terminal::definitions());
+    }
     if let Some(agent) = agent {
         offered.retain(|t| t.name == ASK_USER || agents::allows(agent, &t.name));
     }
@@ -400,9 +404,6 @@ pub(super) fn tools_for_turn(
                 .any(|off| off == &t.name || t.name.starts_with(&format!("{off}__")))
         });
     }
-    if let Some(only) = &request.only_tools {
-        offered.retain(|t| only.contains(&t.name));
-    }
     if request.approval.unattended() {
         // Nobody can answer a question during a scheduled run.
         offered.retain(|t| t.name != ASK_USER);
@@ -415,9 +416,9 @@ pub(super) fn tools_for_turn(
         // A manager, as the user allowed, builds and runs its own organization of agents.
         offered.push(crate::chat::org::definition());
     }
-    if crate::chat::scope::shell_folder(scope).is_some() {
-        // Coding sessions get a terminal for long-running commands.
-        offered.extend(terminal::definitions());
+    // A named worker's own agent tools cannot expand the delegated tool list.
+    if let Some(only) = &request.only_tools {
+        offered.retain(|t| only.contains(&t.name));
     }
     if conversation.temporary {
         // A temporary chat leaves no trace: it does not add to or change knowledge.

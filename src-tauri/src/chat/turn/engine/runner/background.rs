@@ -2,15 +2,12 @@
 //! mode. In a code task it runs in the task's sandbox (change `sandboxed-background`): only the
 //! worktree writable, no home folder, no network, under the same approval as the task's `run`,
 //! so one yes covers the task's next commands. On this computer (outside a task, the advanced
-//! choice, or where bubblewrap cannot run) it goes through the mode's gate as before, and in a
-//! task it asks every time, since it runs outside the sandbox (R1.4).
+//! choice, or where bubblewrap cannot run) it asks every time (R1.4).
 
 use super::*;
 use crate::chat::approval::Why;
-use crate::chat::code::TaskBackground;
-use crate::chat::turn::approval_risk;
-use crate::tools::session_scope::RootOrigin;
-use cortex_kernel::approval::Level;
+use crate::chat::code::{ShellNetwork, TaskBackground};
+use crate::tools::session_scope::Network;
 
 /// What the model is told when the user declines a background command.
 const DECLINED: &str =
@@ -22,7 +19,7 @@ pub(in crate::chat::turn::engine) enum StartGate {
     /// Not started; the model is told why.
     Refuse(String),
     Run,
-    /// Auto mode: the Decisor and the harness look at it, and either can ask.
+    /// Automatic may skip the card only for an offline task process.
     Check,
     Ask,
 }
@@ -80,17 +77,19 @@ impl Runner<'_> {
             tool_name: "start".into(),
             read_only: false,
         };
-        let in_task = self
-            .scope
-            .roots
-            .iter()
-            .any(|r| r.shell && r.origin == RootOrigin::Worktree);
+        let in_task = tools::in_task(self.scope);
+        let settings = crate::chat::code::load_settings(self.config_dir);
+        // A network request must never silently turn into a host launch. Even after
+        // approval, the background sandbox itself remains offline.
+        let network = self.scope.network == Network::Open
+            || settings.shell_network == ShellNetwork::Always
+            || arguments.get("network").is_some_and(|v| v != false);
         // A code task's ports, so its servers do not collide with another task's; never its env
         // files' variables, which are for the processes the user starts.
         let env = store::load_conversation(self.config_dir, self.id)
             .map(|c| crate::chat::code::process_env(self.config_dir, &c))
             .unwrap_or_default();
-        let sandbox = match in_task {
+        let sandbox = match in_task && settings.background != TaskBackground::Computer {
             true => match self.task_sandbox(&command, &env).await {
                 Ok(sandbox) => sandbox,
                 Err(e) => return fail(&e.to_string()),
@@ -102,58 +101,29 @@ impl Runner<'_> {
         // even in Full auto. So does a code task's command on this computer: it has the user's own
         // access (R1.4), so a scheduled run never starts one and a card always says so.
         let risky = tools::risk_here(Some(self.config_dir), &gate, arguments)
-            .or((in_task && !sandboxed).then_some(cortex_kernel::approval::OUTSIDE_SANDBOX));
+            .or((!sandboxed).then_some(cortex_kernel::approval::OUTSIDE_SANDBOX));
         // In the sandbox, a grant of the task's chat answers the card, as for the task's `run`.
-        // So does a command that only reads (change `dogfood-fixes-1`).
-        let granted = sandboxed
-            && risky.is_none()
-            && (cortex_kernel::read_only::reads_only(&command)
-                || [tools::TASK_GRANT, gate.name.as_str()]
-                    .iter()
-                    .any(|tool| crate::chat::grants::allowed(self.config_dir, self.id, tool)));
+        let ordinary = sandboxed && !network && risky.is_none();
+        let granted = ordinary
+            && [tools::TASK_GRANT, gate.name.as_str()]
+                .iter()
+                .any(|tool| crate::chat::grants::allowed(self.config_dir, self.id, tool));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
         let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
         let why = match start_gate(mode, risky, pauses) {
             StartGate::Refuse(text) => return fail(&text),
-            StartGate::Run => None,
-            // Auto: the Decisor can ask; on this computer the harness's check too. In the sandbox
-            // there is no check, as for the task's `run`: the sandbox holds what it would weigh.
-            // Automatic in the sandbox: nothing to check, as for the task's `run` (change
-            // `dogfood-fixes-1`); what is hard to undo already asked above.
-            StartGate::Check if sandboxed => None,
-            StartGate::Check => {
-                let decisor = approval_risk::decisor(Some(self.config_dir), self.reads.is_some());
-                let assessed = approval_risk::assess(
-                    decisor,
-                    Level::Allow,
-                    &gate,
-                    arguments,
-                    ApprovalMode::Auto,
-                )
-                .await;
-                match assessed.decisor {
-                    Some(level) => Some(Why {
-                        decisor: Some(level),
-                        task: sandboxed,
-                        ..Why::default()
-                    }),
-                    None => self
-                        .auto_check(terminal::START, arguments)
-                        .await
-                        .map(|r| Why::note(Some(&r))),
-                }
-            }
+            StartGate::Run | StartGate::Check if ordinary => None,
+            StartGate::Run => return fail(DECLINED),
             StartGate::Ask if granted => None,
-            StartGate::Ask => Some(Why {
+            StartGate::Ask | StartGate::Check => Some(Why {
                 always: risky,
-                task: sandboxed && risky.is_none(),
-                // On this computer a task's command asks every time: nothing could keep a yes.
-                once_only: in_task && !sandboxed,
+                task: ordinary,
+                once_only: !ordinary,
                 ..Why::default()
             }),
         };
         if let Some(why) = why {
-            if !self.allowed(&gate, arguments, &why, sandboxed).await {
+            if !self.allowed(&gate, arguments, &why).await {
                 return fail(DECLINED);
             }
         }
@@ -193,18 +163,12 @@ impl Runner<'_> {
     /// one is kept in the task's chat as the task's `run` keeps it: any yes covers the task's
     /// next sandboxed commands, and "Always allow" is also kept for background commands, listed
     /// and revoked in Settings like every grant (R6.11).
-    async fn allowed(
-        &self,
-        gate: &ChatTool,
-        arguments: &Value,
-        why: &Why,
-        sandboxed: bool,
-    ) -> bool {
+    async fn allowed(&self, gate: &ChatTool, arguments: &Value, why: &Why) -> bool {
         let said = self.host.approve_why(gate, arguments, why).await;
         if said == ApprovalDecision::Deny {
             return false;
         }
-        if sandboxed && why.always.is_none() {
+        if why.task {
             if said == ApprovalDecision::Always {
                 crate::chat::grants::grant(self.config_dir, self.id, &gate.name, None);
             }
@@ -220,10 +184,6 @@ impl Runner<'_> {
         command: &str,
         env: &[(String, String)],
     ) -> Result<Option<tokio::process::Command>, ChatError> {
-        if crate::chat::code::load_settings(self.config_dir).background == TaskBackground::Computer
-        {
-            return Ok(None);
-        }
         #[cfg(test)]
         if crate::chat::sandbox::unsandboxed_for_test()
             .lock()

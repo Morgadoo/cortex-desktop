@@ -71,6 +71,10 @@ pub trait Host: Send + Sync {
     ) -> Option<std::sync::Arc<crate::chat::turn::shared_budget::SharedBudget>> {
         None
     }
+    /// A delegated turn is bounded by the scope already resolved for its parent.
+    fn parent_scope(&self) -> Option<&crate::tools::session_scope::SessionScope> {
+        None
+    }
     /// The folders the user approved for Code chats on this computer; none without the app.
     fn code_folders(&self) -> Vec<PathBuf> {
         self.app()

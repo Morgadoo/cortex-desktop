@@ -153,6 +153,112 @@ fn sandbox_here() -> bool {
     crate::chat::sandbox::bubblewrap().is_some()
 }
 
+#[tokio::test]
+async fn delegated_background_commands_inherit_the_task_scope_and_mode() {
+    if !sandbox_here() {
+        return;
+    }
+    for mode in [ApprovalMode::Auto, ApprovalMode::Ask] {
+        let Some((host, chat, tree, _base)) = task_with("true") else {
+            return;
+        };
+        let command = "wc -lc a.txt; grep -n '^a' a.txt";
+        let model = MockCompletionModel::from_stream_turns(vec![
+            calls(
+                builtins::DELEGATE,
+                json!({"tasks":[{"title":"Count", "instructions":"Inspect a.txt"}]}),
+            ),
+            calls(terminal::START, json!({"command":command})),
+            says("I checked the file in the task and finished the requested inspection."),
+            says("Done."),
+        ]);
+        host.model(MODEL, model.clone().erase());
+        *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+        run(&host, &in_task(&chat, &tree, mode)).await.unwrap();
+        let result = serde_json::to_string(&model.requests()[2].chat_history).unwrap();
+        if mode == ApprovalMode::Auto {
+            assert!(host.approvals.lock().unwrap().is_empty());
+            assert!(result.contains("in the task's sandbox"), "{result}");
+            assert!(result.contains("1:a"), "{result}");
+        } else {
+            assert_eq!(host.approvals.lock().unwrap().len(), 1);
+            assert!(result.contains("declined"), "{result}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_worker_cannot_restore_a_terminal_disabled_by_the_parent() {
+    let Some((host, chat, tree, _base)) = task_with("true") else {
+        return;
+    };
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(
+            builtins::DELEGATE,
+            json!({"tasks":[{"title":"Count", "instructions":"Inspect a.txt"}]}),
+        ),
+        calls(terminal::START, json!({"command":"true"})),
+        says("I could not start a command because the terminal was disabled."),
+        says("Done."),
+    ]);
+    host.model(MODEL, model.clone().erase());
+    let mut request = in_task(&chat, &tree, ApprovalMode::Auto);
+    request.tools_off.push(terminal::START.into());
+    run(&host, &request).await.unwrap();
+    let result = serde_json::to_string(&model.requests()[2].chat_history).unwrap();
+    assert!(result.contains("no tool named terminal_start"), "{result}");
+    assert!(host.approvals.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn automatic_never_uses_a_task_grant_for_network_or_irreversible_commands() {
+    for args in [
+        json!({"command":"true", "network":true}),
+        json!({"command":"git reset --hard"}),
+    ] {
+        let Some((host, chat, tree, _base)) = task_with("true") else {
+            return;
+        };
+        crate::chat::grants::grant(host.dir.path(), &chat, tools::TASK_GRANT, None);
+        host.model(
+            MODEL,
+            MockCompletionModel::from_stream_turns(vec![
+                calls(terminal::START, args),
+                says("Done."),
+            ])
+            .erase(),
+        );
+        *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+        run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+            .await
+            .unwrap();
+        assert_eq!(host.approvals.lock().unwrap().len(), 1);
+        assert!(host.reasons.lock().unwrap()[0].contains(crate::chat::approval::ONCE_ONLY));
+    }
+}
+
+#[tokio::test]
+async fn automatic_asks_outside_a_task() {
+    let host = Arc::new(TestHost::new());
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path().canonicalize().unwrap();
+    *host.code_folders.lock().unwrap() = vec![dir.clone()];
+    host.model(
+        MODEL,
+        MockCompletionModel::from_stream_turns(vec![
+            calls(terminal::START, json!({"command":"true"})),
+            says("Done."),
+        ])
+        .erase(),
+    );
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    run(&host, &in_task("plain-chat", &dir, ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(host.approvals.lock().unwrap().len(), 1);
+    assert!(host.reasons.lock().unwrap()[0].contains(cortex_kernel::approval::OUTSIDE_SANDBOX));
+}
+
 /// In the sandbox, "Do everything" starts a task's background command without a card; it writes
 /// in its worktree, and its writes outside it (another folder, the home folder) fail.
 #[tokio::test]
