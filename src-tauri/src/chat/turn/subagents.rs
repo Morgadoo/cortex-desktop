@@ -200,18 +200,18 @@ fn short(text: &str, max: usize) -> String {
 }
 
 /// One line saying what a worker is doing, from a tool call's name and arguments.
-fn activity_of(name: &str, args: &Value) -> String {
+fn activity_of(name: &str, args: &Value, ui_text: &dyn Fn(&str) -> String) -> String {
     let detail = ["query", "url", "path"]
         .iter()
         .find_map(|k| args.get(*k).and_then(Value::as_str))
         .unwrap_or_default();
     let what = match name {
-        builtins::WEB_SEARCH => "Searching",
-        "browser__navigate" | "browser__fetch" => "Reading",
-        "filesystem__fs_search" => "Searching files",
-        "filesystem__fs_read" => "Reading file",
-        builtins::USE_SKILL => "Loading skill",
-        other => other,
+        builtins::WEB_SEARCH => ui_text("Searching"),
+        "browser__navigate" | "browser__fetch" => ui_text("Reading"),
+        "filesystem__fs_search" => ui_text("Searching files"),
+        "filesystem__fs_read" => ui_text("Reading file"),
+        builtins::USE_SKILL => ui_text("Loading skill"),
+        other => other.to_owned(),
     };
     format!("{what} {}", short(detail, 80)).trim().to_string()
 }
@@ -219,6 +219,7 @@ fn activity_of(name: &str, args: &Value) -> String {
 /// A worker's turn, as the engine runs it: progress goes to the parent chat's sub-agent row, the
 /// tool steps to the transcript, and everything else (data, models, approvals) is the parent's.
 struct WorkerHost {
+    ui_text: Box<dyn Fn(&str) -> String + Send + Sync>,
     parent: Arc<dyn Host>,
     scope: SessionScope,
     state: crate::chat::ChatState,
@@ -259,7 +260,10 @@ impl Host for WorkerHost {
             ChatEvent::ToolStart {
                 name, arguments, ..
             } => {
-                self.progress(RunStatus::Running, activity_of(&name, &arguments));
+                self.progress(
+                    RunStatus::Running,
+                    activity_of(&name, &arguments, &self.ui_text),
+                );
                 self.steps().push(Step {
                     kind: "call".into(),
                     tool: name,
@@ -439,6 +443,7 @@ async fn run_one(
     agent: Option<&crate::chat::agents::Agent>,
 ) -> Report {
     let worker = Arc::new(WorkerHost {
+        ui_text: Box::new(crate::chat::ui_language::shown_text(config_dir)),
         parent: host.clone(),
         scope: worker_scope(scope, agent),
         state: crate::chat::ChatState::default(),
@@ -449,7 +454,8 @@ async fn run_one(
         steps: Mutex::new(Vec::new()),
         shared: shared.clone(),
     });
-    worker.progress(RunStatus::Running, "Starting".into());
+    let ui_text = &worker.ui_text;
+    worker.progress(RunStatus::Running, ui_text("Starting"));
     let id = store::worker_id(conversation_id);
     let leftovers = StopLeftovers {
         terminals: host.terminals(),
@@ -473,9 +479,9 @@ async fn run_one(
     worker.progress(
         report.status,
         if report.status == RunStatus::Done {
-            format!("Done after {} tool steps", report.steps)
+            ui_text("Done")
         } else {
-            short(&report.report, 120)
+            format!("{}: {}", ui_text("Failed"), short(&report.report, 120))
         },
     );
     report
@@ -570,14 +576,15 @@ async fn work(
         }
     }
     let steps = worker.steps().len();
+    let ui_text = &worker.ui_text;
     if unpaid {
         return failed(
-            "Stopped before reporting: the turn's budget ran out.".into(),
+            ui_text("Stopped before reporting: the turn's budget ran out."),
             steps,
         );
     }
     if !is_report(&text) {
-        return failed("The worker did not write a report.".into(), steps);
+        return failed(ui_text("The worker did not write a report."), steps);
     }
     Report {
         title: task.title,
@@ -759,6 +766,20 @@ pub(in crate::chat::turn) fn render(reports: &[Report]) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn worker_activity_translates_only_the_label() {
+        let config = tempfile::tempdir().unwrap();
+        crate::chat::ui_language::remember_shown(config.path(), "pt");
+        let ui_text = crate::chat::ui_language::shown_text(config.path());
+        assert_eq!(ui_text("Starting"), "A iniciar");
+        let label = activity_of(
+            "filesystem__fs_read",
+            &json!({"path": "Starting"}),
+            &ui_text,
+        );
+        assert_eq!(label, "A ler o ficheiro Starting");
+    }
 
     fn report(title: &str, text: &str) -> Report {
         Report {
