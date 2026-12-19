@@ -106,7 +106,11 @@ impl Linked {
 
     pub fn mounts(&self) -> Vec<OsString> {
         let root = self.scratch.path();
-        let mut args = Vec::new();
+        // Git also takes transient locks beside packed-refs. These must stay private.
+        let mut args = vec![
+            OsString::from("--tmpfs"),
+            self.common.clone().into_os_string(),
+        ];
         let mut bind = |flag: &str, from: &Path, to: &Path| {
             args.extend([OsString::from(flag), from.into(), to.into()])
         };

@@ -456,6 +456,7 @@ fn linked_task_commits_only_its_branch() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("packed-refs.lock"));
     view.finish().unwrap();
     assert_eq!(git(&["show", "cortex/check:result"]), "done\n");
     assert_eq!(git(&["rev-parse", "main"]), before);
