@@ -323,6 +323,7 @@ impl Host for WorkerHost {
 /// One worker: a turn of the app's own agent loop, in a temporary conversation of its own, with
 /// the worker's brief as its whole system prompt and only the reading tools it may use. The same
 /// hooks, vault, activity log, privacy filter and backup model apply as in a chat.
+/// The conversation is named after its chat, which owns what it makes ([`store::worker_id`]).
 #[allow(clippy::too_many_arguments)]
 async fn run_one(
     host: &Arc<dyn Host>,
@@ -345,7 +346,7 @@ async fn run_one(
         steps: Mutex::new(Vec::new()),
     });
     worker.progress(RunStatus::Running, "Starting".into());
-    let id = format!("{conversation_id}-worker-{}", uuid::Uuid::new_v4().simple());
+    let id = store::worker_id(conversation_id);
     let finish = |report: Report| {
         let mut steps = worker.steps().clone();
         steps.push(Step {
@@ -770,6 +771,51 @@ mod tests {
         assert_eq!(transcript(dir.path(), "call_abc-1", 0), steps);
         assert!(transcript(dir.path(), "call_abc-1", 1).is_empty());
         assert!(transcript_path(dir.path(), "../x", 0).is_none());
+    }
+
+    /// A `delegate` worker of a chat the window made (its id a uuid) gets to its model and
+    /// reports back; it used to fail at once, with 0 steps, on its own conversation's id.
+    #[tokio::test]
+    async fn a_worker_of_a_uuid_chat_runs_and_reports() {
+        use rig_core::completion::Usage;
+        use rig_core::test_utils::{mock_final, MockCompletionModel, MockStreamEvent};
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let said = "The page lists three prices and the cheapest plan costs nine euros a month.";
+        let model = MockCompletionModel::from_stream_turns(vec![vec![
+            MockStreamEvent::text(said),
+            MockStreamEvent::FinalResponse(mock_final(Usage::default())),
+        ]]);
+        host.model("mock/main", model.erase());
+        let dir = host.dir.path().to_path_buf();
+        let parent = "1f71b68f-115a-4aa2-b11b-229a06748d08";
+        let dyn_host: Arc<dyn Host> = host.clone();
+        let task = Task {
+            title: "Prices".into(),
+            instructions: "Find the prices.".into(),
+            agent: None,
+            tools: Vec::new(),
+        };
+        let reports = run_all(
+            &dyn_host,
+            &dir,
+            "mock/main",
+            &[],
+            parent,
+            "call-1",
+            vec![task],
+            Mode::Parallel,
+            false,
+        )
+        .await;
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].status, RunStatus::Done, "{}", reports[0].report);
+        assert_eq!(reports[0].report, said);
+        // The worker's temporary conversation is gone; its transcript is kept.
+        let saved = std::fs::read_dir(store::chat_dir(&dir).join("conversations"))
+            .map(|d| d.count())
+            .unwrap_or_default();
+        assert_eq!(saved, 0);
+        assert_eq!(transcript(&dir, "call-1", 0).last().unwrap().output, said);
     }
 
     #[test]

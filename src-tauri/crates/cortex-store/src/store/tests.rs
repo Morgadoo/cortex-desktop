@@ -551,3 +551,25 @@ fn chats_from_before_widgets_load_and_records_reach_the_tool_part() {
         new.widgets
     );
 }
+
+#[test]
+fn a_worker_id_is_a_valid_id_that_leads_back_to_its_chat() {
+    // A chat id the window makes (a uuid): the worker's id used to be 76 characters, past the
+    // 64 a conversation file name may have, and every `delegate` worker failed at once.
+    let parent = "1f71b68f-115a-4aa2-b11b-229a06748d08";
+    let id = worker_id(parent);
+    assert!(valid_id(&id), "{id}");
+    assert_ne!(
+        id,
+        worker_id(parent),
+        "each worker gets its own conversation"
+    );
+    assert_eq!(owner_chat(&id), parent);
+    assert_eq!(owner_chat(parent), parent, "a chat is its own owner");
+    assert_eq!(owner_chat("notes-worker-plan"), "notes-worker-plan");
+    // A parent too long for the suffix still gives a worker a valid id, owned by itself.
+    let long = "a".repeat(64);
+    let id = worker_id(&long);
+    assert!(valid_id(&id) && id.starts_with("worker-"), "{id}");
+    assert_eq!(owner_chat(&id), id);
+}

@@ -922,3 +922,22 @@ fn embedded_images_are_shortened_in_the_prompt() {
         "# Plan\n\n![Map](data:…) and ![b](data:…)\n\n[site](https://x.pt)"
     );
 }
+
+#[test]
+fn a_worker_s_artifact_belongs_to_its_parent_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = "1f71b68f-115a-4aa2-b11b-229a06748d08";
+    let worker = crate::chat::store::worker_id(parent);
+    let origin = origin_of(dir.path(), &worker).unwrap();
+    assert_eq!(origin.chat_id.unwrap().as_str(), parent);
+    let made = write(
+        dir.path(),
+        &worker,
+        None,
+        Some("Notes"),
+        "# Notes",
+        "assistant",
+    )
+    .unwrap();
+    assert!(list_for(dir.path(), parent).iter().any(|c| c.id == made.id));
+}
