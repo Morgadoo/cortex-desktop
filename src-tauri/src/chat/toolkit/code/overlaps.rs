@@ -3,10 +3,11 @@
 //! work that will conflict. It never blocks: each task keeps its own worktree and branch, and
 //! the user decides which goes in first.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::Serialize;
+use serde_json::Value;
 
 use super::{git, list_tasks, CodeTask, TaskState};
 
@@ -38,6 +39,79 @@ pub(crate) fn changed_files(dir: &Path, base: &str) -> Option<BTreeSet<String>> 
     Some(files)
 }
 
+/// A catalog is keyed by the string itself. Its locale-dependent sort order need not match
+/// Rust's, but duplicates and changes to the relative order of shared entries are ambiguous.
+fn catalog(values: &[Value]) -> Option<BTreeMap<&str, usize>> {
+    let mut positions = BTreeMap::new();
+    for (index, value) in values.iter().enumerate() {
+        if positions.insert(value.as_str()?, index).is_some() {
+            return None;
+        }
+    }
+    Some(positions)
+}
+
+fn same_order(values: &[Value], positions: &BTreeMap<&str, usize>) -> bool {
+    values
+        .iter()
+        .filter_map(|v| positions.get(v.as_str()?))
+        .is_sorted()
+}
+
+fn compatible_json(base: &Value, a: &Value, b: &Value) -> bool {
+    match (base, a, b) {
+        (Value::Object(base), Value::Object(a), Value::Object(b)) => {
+            // Absence is distinct from JSON null, including when one side deleted a key.
+            base.keys().chain(a.keys()).chain(b.keys()).all(|key| {
+                let (old, left, right) = (base.get(key), a.get(key), b.get(key));
+                left == right || left == old || right == old
+            })
+        }
+        (Value::Array(base), Value::Array(a), Value::Array(b)) => {
+            let (Some(old), Some(left), Some(_)) = (catalog(base), catalog(a), catalog(b)) else {
+                return false;
+            };
+            same_order(a, &old) && same_order(b, &old) && same_order(b, &left)
+        }
+        _ => false,
+    }
+}
+
+fn compatible_edits(a: &CodeTask, b: &CodeTask, path: &str) -> Option<bool> {
+    if !path.ends_with(".json") || path.contains('\u{fffd}') {
+        return None;
+    }
+    // Both text helpers replace invalid UTF-8. Never infer compatibility from a lossy read.
+    let parse = |text: String| {
+        if text.contains('\u{fffd}') {
+            return None;
+        }
+        serde_json::from_str(&text).ok()
+    };
+    let current = |task: &CodeTask| {
+        let file = Path::new(&task.worktree).join(path);
+        if !file.symlink_metadata().ok()?.is_file() {
+            return None;
+        }
+        parse(super::read_file(&task.worktree, path).ok()?)
+    };
+    let (left, right) = (current(a)?, current(b)?);
+    let dir = Path::new(&a.worktree);
+    let base = if a.base_commit == b.base_commit {
+        a.base_commit.clone()
+    } else {
+        git(dir, &["merge-base", &a.base_commit, &b.base_commit])?
+    };
+    // Apply the workspace reader's limit to the Git blob too, before buffering it.
+    let blob = format!("{}:{path}", base.trim());
+    let size = git(dir, &["cat-file", "-s", &blob])?;
+    if size.trim().parse::<u64>().ok()? > super::MAX_FILE_BYTES {
+        return None;
+    }
+    let original = parse(git(dir, &["cat-file", "blob", &blob])?)?;
+    Some(compatible_json(&original, &left, &right))
+}
+
 /// The other active tasks of `task`'s repository that changed a file `task` changed too.
 pub(crate) fn overlaps(config_dir: &Path, task: &CodeTask) -> Vec<TaskOverlap> {
     let Some(mine) = changed_files(Path::new(&task.worktree), &task.base_commit) else {
@@ -51,7 +125,11 @@ pub(crate) fn overlaps(config_dir: &Path, task: &CodeTask) -> Vec<TaskOverlap> {
         .filter(|other| other.id != task.id && other.state == TaskState::Active)
         .filter_map(|other| {
             let theirs = changed_files(Path::new(&other.worktree), &other.base_commit)?;
-            let files: Vec<String> = mine.intersection(&theirs).cloned().collect();
+            let files: Vec<String> = mine
+                .intersection(&theirs)
+                .filter(|path| compatible_edits(task, &other, path) != Some(true))
+                .cloned()
+                .collect();
             (!files.is_empty()).then_some(TaskOverlap {
                 task_id: other.id,
                 title: other.title,
@@ -66,7 +144,52 @@ pub(crate) fn overlaps(config_dir: &Path, task: &CodeTask) -> Vec<TaskOverlap> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::code::tasks::tests::World;
+    use serde_json::json;
     use std::process::Command;
+
+    #[test]
+    fn only_incompatible_or_uncertain_files_reach_the_note() {
+        let w = World::new().unwrap();
+        let write = |dir: &Path, path, text: &str| std::fs::write(dir.join(path), text).unwrap();
+        write(&w.repo, "labels.json", r#"{"old":null}"#);
+        write(&w.repo, "list.json", r#"["a","z"]"#);
+        run(&w.repo, &["add", "."]);
+        run(&w.repo, &["commit", "-qm", "base"]);
+        let repo = w.add();
+        let a = w.task(&repo, "first");
+        let b = w.task(&repo, "second");
+        let (left, right) = (Path::new(&a.worktree), Path::new(&b.worktree));
+        write(left, "labels.json", r#"{"old":null,"a":1}"#);
+        write(left, "list.json", r#"["a","b","z"]"#);
+        run(left, &["commit", "-qam", "first edits"]);
+        write(right, "labels.json", r#"{"old":null,"b":2}"#);
+        write(right, "list.json", r#"["a","c","z"]"#);
+        assert!(overlaps(&w.config, &a).is_empty());
+
+        write(left, "a.txt", "left");
+        write(right, "a.txt", "right");
+        assert_eq!(overlaps(&w.config, &a)[0].files, ["a.txt"]);
+        for text in [r#"{"old":null,"a":2}"#, "{"] {
+            write(right, "labels.json", text);
+            assert_eq!(overlaps(&w.config, &a)[0].files, ["a.txt", "labels.json"]);
+        }
+        std::fs::remove_file(right.join("labels.json")).unwrap();
+        assert_eq!(overlaps(&w.config, &a)[0].files, ["a.txt", "labels.json"]);
+    }
+
+    #[test]
+    fn deletion_conflicts_with_an_edit_and_arrays_must_look_like_catalogs() {
+        let base = json!({"a":null});
+        let edit = json!({"a":1});
+        assert!(!compatible_json(&base, &json!({}), &edit));
+        assert!(compatible_json(&base, &edit, &edit));
+        assert!(compatible_json(&base, &json!({}), &json!({"a":null,"b":2})));
+        let list = json!(["a", "b"]);
+        for bad in [json!(["a", "a"]), json!(["b", "a"]), json!([1]), json!({})] {
+            assert!(!compatible_json(&list, &bad, &list));
+        }
+    }
 
     fn run(dir: &Path, args: &[&str]) {
         let ok = Command::new("git")
