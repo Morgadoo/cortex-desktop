@@ -152,18 +152,25 @@ pub(crate) fn project_context(
     let readable = |class: Option<(String, cortex_artifacts::Classification)>| {
         class.is_none_or(|(title, c)| gate.pass(&title, c, ()).is_some())
     };
-    let notebook = state
+    let mut notebook = state
         .project_notebook(&project.id)
         .filter(|_| readable(notebook_class));
-    let decisions = state
+    let mut decisions = state
         .project_decisions(&project.id)
         .filter(|_| readable(decisions_class));
+    let mut hidden = retracted(state.dir(), &project.id, id, decisions.as_deref());
     let rows = if project.share_mode == store::ShareMode::Cards {
-        let rows = cortex_store::index::project_cards(state.dir(), &project.id, id);
-        retracted(state.dir(), &project.id, id, decisions.as_deref()).cards(rows)
+        cortex_store::index::project_cards(state.dir(), &project.id, id)
     } else {
         Vec::new()
     };
+    hidden.filter_sources(
+        project.share_mode,
+        decisions.as_mut().map(Arc::make_mut),
+        notebook.as_mut().map(Arc::make_mut),
+        &rows,
+    );
+    let rows = hidden.cards(rows);
     crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),

@@ -119,7 +119,7 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
   const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
   const texts: Text[] = [];
   while (walker.nextNode()) texts.push(walker.currentNode as Text);
-  const docRef = /\[(?:Knowledge: ([^\]\n]{1,80})|([^\]\n]{1,80}\.(?:md|txt|pdf|html?|csv|json|ya?ml|docx?|rs|py|ts|js))|chat:([0-9a-f][0-9a-f-]{7,35})#(\d{1,6})|decision:\s?(d[0-9a-f]{7}))\]/g;
+  const docRef = /\[(?:Knowledge: ([^\]\n]{1,80})|((?!notebook:)[^\]\n]{1,80}\.(?:md|txt|pdf|html?|csv|json|ya?ml|docx?|rs|py|ts|js))|chat:([0-9a-f][0-9a-f-]{7,35})#(\d{1,6})|decision:\s?(d[0-9a-f]{7})|notebook:\s?([^\]\n]+))\]/g;
   for (const node of texts) {
     if (node.parentElement?.closest('code, pre, a')) continue;
     const value = node.nodeValue ?? '';
@@ -129,7 +129,8 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
     let last = 0;
     for (const m of value.matchAll(docRef)) {
       frag.append(value.slice(last, m.index));
-      if (m[5]) frag.append(h('span', { class: 'cite cite-doc cite-decision', 'data-decision': m[5], title: 'A decision of this project' }, icon('check', 12), 'Decision'));
+      if (m[6]) frag.append(h('span', { class: 'cite cite-doc cite-notebook', 'data-notebook': m[6].trim(), title: 'Notebook' }, icon('book', 12), m[6]));
+      else if (m[5]) frag.append(h('span', { class: 'cite cite-doc cite-decision', 'data-decision': m[5], title: 'A decision of this project' }, icon('check', 12), 'Decision'));
       else if (m[3]) frag.append(h('span', { class: 'cite cite-doc cite-chat', 'data-chat': m[3], 'data-message': m[4]!, title: 'From a chat in this project' }, icon('chat', 12), 'Chat'));
       else frag.append(m[1] ? h('span', { class: 'cite cite-doc cite-knowledge', title: 'From your knowledge pages' }, icon('book', 12), m[1]) : h('span', { class: 'cite cite-doc', title: 'From your library' }, icon('file', 12), m[2]!));
       last = (m.index ?? 0) + m[0].length;

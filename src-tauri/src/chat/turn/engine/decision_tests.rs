@@ -152,6 +152,12 @@ async fn a_proposal_waits_and_once_accepted_reaches_the_other_chats() {
         .collect();
     assert!(parts.contains(&"project decisions".to_string()));
     assert!(!prompt_of(&host, C).await.contains("Ficamos em Alfama"));
+    let mut a = store::load_conversation(dir, A).unwrap();
+    a.share_with_project = false;
+    store::save_conversation(dir, &a).unwrap();
+    assert!(!prompt_of(&host, B)
+        .await
+        .contains(&format!("[decision: {id}]")));
     // Outside a project the tool refuses.
     let outside = crate::chat::turn::builtins::run(
         dir,
@@ -218,6 +224,8 @@ async fn turning_sharing_off_retracts_what_the_chat_gave() {
     let mut a = store::load_conversation(host.dir.path(), A).unwrap();
     a.share_with_project = false;
     store::save_conversation(host.dir.path(), &a).unwrap();
+    let before_cleanup = prompt_of(&host, C).await;
+    assert!(!before_cleanup.contains("Bairro Alto") && !before_cleanup.contains("900 €"));
     let head = consolidate(&host, "trip", Mode::Retract)
         .await
         .expect("a notebook");

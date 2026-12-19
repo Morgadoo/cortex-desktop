@@ -6,6 +6,7 @@
  */
 import { projectOpensAtNotebook } from './prefs';
 import { navigate, type View } from './state';
+import type { ProjectCitation } from './project-citations';
 
 /** The page's tabs: Tarefas, Caderno, Decisões, Ficheiros, Chats, Memórias. */
 export type ProjectTab = 'tasks' | 'notebook' | 'decisions' | 'files' | 'chats' | 'memories';
@@ -44,8 +45,8 @@ export function projectView(id: string, tab: ProjectTab = defaultTab()): View {
 }
 
 /** Opens a project's page: the one way every module does it. Recorded, so Back walks tabs. */
-export function openProject(id: string, tab?: ProjectTab) {
-  navigate(projectView(id, tab));
+export function openProject(id: string, tab?: ProjectTab, citation?: ProjectCitation) {
+  navigate(citation ? { kind: 'project', id, tab: citation.tab, citation } : projectView(id, tab));
 }
 
 /** The project's chats that are not archived, newest first. */

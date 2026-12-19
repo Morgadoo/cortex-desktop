@@ -1818,6 +1818,7 @@
  "This asks even in the current mode: {0}.": "يُطلب هذا الإذن حتى في الوضع الحالي: {0}.",
  "This chat is already open.": "هذه المحادثة مفتوحة بالفعل.",
  "This chat is no longer available.": "لم تعد هذه المحادثة متاحة.",
+ "This project source is no longer available.": "لم يعد هذا المصدر من المشروع متاحًا.",
  "This computer (no setup)": "هذا الكمبيوتر (بلا إعداد)",
  "This chat has read content from {0}, so the call needs your approval.": "قرأت هذه المحادثة محتوى من {0}، لذلك يحتاج هذا الاستدعاء إلى موافقتك.",
  "This device stops syncing and forgets the passphrase. Nothing is deleted here or in the folder.": "سيتوقف هذا الجهاز عن المزامنة وينسى عبارة المرور. لن يُحذف أي شيء هنا أو في المجلد.",

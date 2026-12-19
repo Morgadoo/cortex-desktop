@@ -575,7 +575,8 @@ where
 
 const NOTEBOOK_HEADER: &str = "\n\nThe project's notebook: what is known about this project so \
      far, kept by Cortex from the project's chats and edited by the user. Build on it and keep \
-     to it; what the user wrote in it overrides the chats' summaries.\n";
+     to it; what the user wrote in it overrides the chats' summaries. Cite a section as \
+     [notebook: heading], copying its heading exactly.\n";
 
 /// The prompt section with `markdown` within `budget` tokens: the preamble and whole sections in
 /// order, a section that does not fit left out and counted. `None` when the notebook is empty or
@@ -647,6 +648,7 @@ pub struct ContextInUse {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotebookText {
     pub markdown: String,
+    pub record: Record,
     pub updated_at: DateTime<Utc>,
 }
 

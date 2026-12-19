@@ -56,6 +56,7 @@ impl Head {
     pub(crate) fn text(&self) -> NotebookText {
         NotebookText {
             markdown: self.markdown.clone(),
+            record: self.record.clone(),
             updated_at: self.envelope.modified_at.at(),
         }
     }

@@ -1818,6 +1818,7 @@
  "This asks even in the current mode: {0}.": "Cela demande une confirmation même dans le mode actuel : {0}.",
  "This chat is already open.": "Cette discussion est déjà ouverte.",
  "This chat is no longer available.": "Cette discussion n’est plus disponible.",
+ "This project source is no longer available.": "Cette source du projet n’est plus disponible.",
  "This computer (no setup)": "Cet ordinateur (aucune configuration)",
  "This chat has read content from {0}, so the call needs your approval.": "Cette discussion a lu du contenu provenant de {0}, donc l’appel nécessite votre approbation.",
  "This device stops syncing and forgets the passphrase. Nothing is deleted here or in the folder.": "Cet appareil arrête la synchronisation et oublie la phrase secrète. Rien n’est supprimé ici ni dans le dossier.",
