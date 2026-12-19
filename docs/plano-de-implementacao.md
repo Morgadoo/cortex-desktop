@@ -586,6 +586,9 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R11.6 `hub-verifiable-deletion` | Apagamento verificável | `cortex-hub` | 10 §5.2, §6.3 | R11.2 | M | Teste: depois de apagar, o conteúdo não se recupera | `[!]` |
 | R11.7 `hub-dcat-export` | Exportação DCAT | `cortex-hub` | 10 §2.6, §6.3 | R11.3 | M | O ficheiro passa num validador DCAT | `[!]` |
 | R11.8 `hub-server-connection` | Ligações → Hub: a app liga-se ao servidor (modo 4 do armazém) | `webview/pages/app/pages/connectors.ts`, módulo `artifacts` | 09 §6.4; 10 §0 | R11.3 | M | Publicar da app para o servidor de teste | `[!]` |
+| R11.9 `hub-shared-agents` | Mercado de agentes e catálogo de competências da organização: partilhar agentes e competências entre utilizadores do servidor, com revisão e versões. Reaproveita o código removido em 14e2cb14 (R8.2) | `cortex-hub`, `webview/pages/app/pages/` | DECISOES A3b (19/12) | R11.3, R8.9b | L | Publicar um agente num servidor de teste e instalá-lo noutra conta | `[!]` |
+| R11.10 `hub-plugin-import` | Importação de plugins para a organização (pacotes revistos pelo administrador); reaproveita o código removido em 14e2cb14 | `cortex-hub` | DECISOES A3b (19/12) | R11.9 | M | Importar um plugin de teste com aprovação do administrador | `[!]` |
+| R11.11 `hub-website-widget` | Widget de chat para sites: um balão de conversa no site da organização, respondido por um agente do servidor; chave própria, origens permitidas, histórico limitado. Reaproveita f9f6d677 | `cortex-hub` | DECISOES A3b (19/12) | R11.3 | M | O widget responde numa página de teste com origem permitida e recusa outra | `[!]` |
 
 
 
