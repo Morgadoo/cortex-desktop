@@ -618,11 +618,12 @@ pub(in crate::chat) fn write_code(
 /// (R4.6: an artifact made in a project's chat belongs to the project, report 09 §9.1) and, when
 /// the chat works in a code task that still exists, the task and its repository (R3.11), so the
 /// gallery, the project and the task can find it. A chat that cannot be read gives the chat
-/// alone: the artifact is still made.
+/// alone: the artifact is still made. A `delegate` worker's artifact is its parent chat's.
 pub(in crate::chat) fn origin_of(
     config_dir: &Path,
     conversation_id: &str,
 ) -> Result<Origin, ChatError> {
+    let conversation_id = crate::chat::store::owner_chat(conversation_id);
     let chat_id = LocalId::try_from(conversation_id)
         .map_err(|_| ChatError::Invalid(format!("invalid conversation id `{conversation_id}`")))?;
     let chat = crate::chat::store::load_conversation(config_dir, conversation_id).ok();
