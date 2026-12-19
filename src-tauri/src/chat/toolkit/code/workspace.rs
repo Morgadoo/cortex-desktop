@@ -291,7 +291,13 @@ pub(super) fn diff_files(path: &Path, range: &[&str]) -> Result<Vec<ChangedFile>
 /// a binary file, git's one line. Skip directories and files too large to show.
 fn new_file_diff(dir: &Path, file: &str) -> Result<String, ChatError> {
     let full = dir.join(file);
-    let meta = std::fs::symlink_metadata(&full).map_err(ChatError::internal)?;
+    // A background command can delete its temporary file between `ls-files` and here: a file
+    // that is gone has nothing to show. Every other failure still fails the review.
+    let meta = match std::fs::symlink_metadata(&full) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(e) => return Err(ChatError::internal(e)),
+    };
     if meta.is_dir() || meta.len() > MAX_FILE_BYTES {
         return Ok(String::new());
     }
@@ -305,6 +311,9 @@ fn new_file_diff(dir: &Path, file: &str) -> Result<String, ChatError> {
     .map_err(ChatError::internal)?;
     if matches!(out.status.code(), Some(0 | 1)) {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else if !full.exists() && full.symlink_metadata().is_err() {
+        // Gone while git read it: as above.
+        Ok(String::new())
     } else {
         Err(ChatError::Invalid(
             String::from_utf8_lossy(&out.stderr).trim().to_string(),
@@ -505,4 +514,17 @@ pub(in crate::chat) fn create_worktree(
         )));
     }
     Ok((folder, branch))
+}
+
+#[cfg(test)]
+mod vanished_tests {
+    use super::new_file_diff;
+
+    /// A background command's temporary file, listed by `ls-files` and deleted before the review
+    /// reads it, shows nothing instead of failing the whole review.
+    #[test]
+    fn a_file_gone_before_review_shows_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(new_file_diff(dir.path(), "gone.tmp").unwrap(), "");
+    }
 }
