@@ -6,9 +6,9 @@ wants the key on /v1/*, and exits with status 3 on POST /crash. With a file name
 its --model, it fails to start as llama.cpp does when the graphics card is full, unless it was
 told to stay off the card (--device none). A chat completion answers with llama-server's
 `timings`, faster on a card (`--device Vulkan0`) than on the processor (`--device none`);
-`--device Broken0` fails to start, as a card whose driver cannot load the model. It writes its
-arguments and
-the LLAMA_* variables it was given to record.jsonl next to its --model (one JSON object per
+`--device Broken0` fails to start, as a card whose driver cannot load the model. Streaming
+requests get a fixed answer instead of probe timings. It writes its arguments and the
+LLAMA_* variables it was given to record.jsonl next to its --model (one JSON object per
 start), so each test reads its own.
 """
 
@@ -73,7 +73,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/chat/completions":
             if not self.authorised():
                 return self.reply(401, {"error": {"message": "Invalid API Key"}})
-            self.rfile.read(int(self.headers.get("content-length", "0")))
+            body = self.rfile.read(int(self.headers.get("content-length", "0")))
+            if json.loads(body or b"{}").get("stream"):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                answer = {"role": "assistant", "content": "local-answer"}
+                for delta, finish in [(answer, None), ({}, "stop")]:
+                    chunk = {
+                        "id": "chatcmpl-test", "object": "chat.completion.chunk",
+                        "created": 1, "model": arg("--alias", "model"),
+                        "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+                    }
+                    self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                return self.wfile.write(b"data: [DONE]\n\n")
             speed = 8.0 if DEVICE == "none" else 40.0
             return self.reply(200, {
                 "choices": [{"message": {"role": "assistant", "content": "ok"}}],
