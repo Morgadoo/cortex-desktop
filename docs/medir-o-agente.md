@@ -60,7 +60,7 @@ O mesmo ciclo de turnos e as mesmas ferramentas de uma tarefa de código na app 
 
 **O medidor** (`meter.py`) faz o papel do proxy da tabela para todos os arneses da mesma forma: conta os tokens de cada tentativa, impõe o mesmo esforço, corta ao chegar ao orçamento, e esconde três diferenças do gateway em relação à OpenAI que partiriam uns arneses e não outros (respostas com partes de "thinking" numa lista, `reasoning_content` em mensagens antigas, campos que o gateway recusa como `store`).
 
-No Linux, o `run` em bubblewrap vê as ferramentas de desenvolvimento e as caches do Cargo só para leitura. O Git usa um índice privado e o ramo `cortex/headless-…`: ao terminar cada comando, o Cortex guarda os objetos novos e atualiza apenas esse ramo, sem executar *hooks* no computador. O ramo fica no repositório quando se apaga o worktree; o diff do relatório inclui os commits desde o início da tarefa. A cópia de dependências locais pode desligar-se em **Avançado** no repositório. Os comandos em segundo plano não publicam commits.
+No Linux, o `run` em bubblewrap vê as ferramentas de desenvolvimento e a cache do registo do Cargo só para leitura. Cada comando em primeiro plano recebe um repositório Git temporário. Faz `git add` e `git commit` no mesmo comando. O Cortex verifica os objetos e o histórico do ramo da tarefa e reconstrói o índice. Se não conseguir preparar o Git, avisa uma vez e executa o comando sem acesso ao histórico. Os comandos em segundo plano não têm acesso ao Git da tarefa. O relatório inclui as alterações desde o início da tarefa. Sem `--keep`, o Cortex apaga o worktree e o ramo `cortex/headless-…`. Podes desligar a cópia de dependências em **Avançado** no repositório.
 
 ## 3. O piloto
 

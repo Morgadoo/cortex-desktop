@@ -59,11 +59,11 @@ from Vibe's changelog and documentation, and with Open WebUI, LibreChat, LobeHub
   Run and Download buttons), image generation, and voice: dictation, read-aloud and a hands-free voice
   conversation with any OpenAI-compatible, ElevenLabs or xAI speech service, or the system voice.
 - On Linux, offline code tasks under bubblewrap can use installed Rust and Node tools, Cargo caches
-  and executables from the local bin directory read-only. The personal home, credentials and network
-  stay hidden. Foreground commands see Git history and a private index and branch; Cortex saves new
-  objects, the index and the task branch after the command, with host hooks disabled. Headless runs
-  leave commits on `cortex/headless-…` even when the temporary worktree is removed. Under Advanced
-  in each repository, turn off copying ignored dependencies if they contain sensitive local data.
+  and local ELF executables read-only. The personal home, credentials and network stay hidden.
+  Foreground commands get a throwaway Git repository. Stage and commit in the same command.
+  Cortex verifies the task branch and reconstructs its index; tags, stashes, other branches and
+  staging alone disappear. Background commands have no task Git. Headless runs remove the branch
+  and worktree unless you use `--keep`. Turn off dependency copies under Advanced per repository.
 
 **Context and control**
 - Skills (`/` or `@`), Workflows, Projects with shared context, Connectors to any MCP server (tools load on

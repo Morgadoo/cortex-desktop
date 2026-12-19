@@ -8,8 +8,8 @@ Support offline tests and commits without mounting personal configuration or cha
 
 ## Decisions
 
-- Share dependency seeding at toolkit layer 1. Prefer clones, permit independent copies for dependencies, keep large target directories clone-only. Respect a local repository preference in both entry points.
-- In cortex-machines, provide a read-only Git view with private writable metadata for the task branch. Publish with a checked ref update so Git lock files never need a writable shared heads directory. Disable host hooks. Keep the original base for headless reports.
+- Share dependency seeding at toolkit layer 1. Copy only project-ignored dependencies, respect private exclusions and skip target. Respect a local repository preference in both entry points.
+- Give each foreground command a private repository and read-only history. Transfer only the recorded branch through a clean Git repository with strict object checks. Verify connectivity and gitlinks before a checked ref update and rebuild the index on the host. Disable hooks, filesystem monitors and submodule inspection. Keep the original base for headless reports; remove the temporary branch with its worktree.
 - On Linux expose only selected installed tools and caches read-only. Keep writable build output in the task and retain network isolation. Branch creation is portable; macOS and Windows retain their existing command backends.
 
 ## Risks / Trade-offs

@@ -5,7 +5,15 @@ Linux Bubblewrap task commands SHALL support Git status, diff and commits on the
 
 #### Scenario: Headless verification
 - **WHEN** a headless task builds a Cargo project and commits a tested change
-- **THEN** its commit remains on a named cortex branch and the checkout is unchanged
+- **THEN** the report includes its commits, the checkout is unchanged and only `--keep` retains the branch and worktree
+
+#### Scenario: Untrusted Git state
+- **WHEN** a command changes Git metadata
+- **THEN** the host verifies objects, connectivity and gitlinks before publishing the task branch and creates its own index
+
+#### Scenario: Unsupported repository layout
+- **WHEN** private Git preparation fails
+- **THEN** the command runs without task Git and the task receives one notice
 
 #### Scenario: Private home
 - **WHEN** a task uses a tool from a supported home installation
@@ -17,6 +25,10 @@ Task creation SHALL seed ignored node_modules and Python environments by default
 #### Scenario: Different filesystems
 - **WHEN** a command edits a copied dependency in a new task
 - **THEN** the source copy stays unchanged
+
+#### Scenario: Private exclusions
+- **WHEN** a dependency contains a file excluded by the repository's private rules or the user's global rules
+- **THEN** the task skips that dependency folder and foreground Git commands respect both sets of exclusions
 
 #### Scenario: Disabled
 - **WHEN** the user disables copying in advanced repository options

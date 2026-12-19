@@ -10,5 +10,6 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Update security notes and R3.20; exercise the headless model flow.
+- [x] 3.0 Isolate Git metadata, validate publication, restrict tool and dependency exposure, and test cleanup and failure paths.
+- [x] 3.1 Update security notes and R3.20; exercise the headless model flow.
 - [x] 3.2 Run the Before you push checks in CONTRIBUTING.md and strict OpenSpec validation.
