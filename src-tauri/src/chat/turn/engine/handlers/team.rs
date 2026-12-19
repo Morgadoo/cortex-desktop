@@ -15,6 +15,7 @@ pub(super) fn on_delegate<'a>(
             Ok(tasks) => {
                 let reports = subagents::run_all(
                     &r.worker_usage,
+                    &r.shared,
                     r.host,
                     r.config_dir,
                     &r.request.model,

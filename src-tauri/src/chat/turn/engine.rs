@@ -398,6 +398,7 @@ async fn traced_turn(
         agent
             .as_ref()
             .and_then(|a| agents::left_this_month(&config_dir, a)),
+        host.shared_budget(),
     );
 
     let estimate_at_start = conversation.usage.estimated_cost;

@@ -14,6 +14,7 @@ pub mod hooks;
 pub mod host;
 pub mod prompt;
 pub(super) mod scope;
+pub(crate) mod shared_budget;
 pub(crate) mod state_cache;
 pub mod subagents;
 pub mod task_slots;

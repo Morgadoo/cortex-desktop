@@ -64,6 +64,13 @@ pub trait Host: Send + Sync {
     fn app(&self) -> Option<&AppHandle> {
         None
     }
+    /// A `delegate` worker's: what its parent turn has left, shared with the other workers of
+    /// its batch (change `shared-turn-budget`).
+    fn shared_budget(
+        &self,
+    ) -> Option<std::sync::Arc<crate::chat::turn::shared_budget::SharedBudget>> {
+        None
+    }
     /// The folders the user approved for Code chats on this computer; none without the app.
     fn code_folders(&self) -> Vec<PathBuf> {
         self.app()

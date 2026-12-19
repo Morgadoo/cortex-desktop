@@ -114,6 +114,8 @@ where
 /// What one tool call needs to run, shared by the calls of a step.
 pub(super) struct Runner<'a> {
     pub(super) worker_usage: std::sync::Mutex<context::UsageTotals>,
+    /// What the turn has left, which the workers it starts share as they spend it.
+    pub(super) shared: Arc<crate::chat::turn::shared_budget::SharedBudget>,
     pub(super) host: &'a Arc<dyn Host>,
     /// The trace this turn records into.
     pub(super) run: &'a str,

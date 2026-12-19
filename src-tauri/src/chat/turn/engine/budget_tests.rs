@@ -28,11 +28,7 @@ fn dear_call() -> Vec<MockStreamEvent> {
 #[tokio::test]
 async fn a_cost_stop_can_resume_with_a_fresh_budget() {
     let host = Arc::new(TestHost::new());
-    let model = MockCompletionModel::from_stream_turns(vec![
-        dear_call(),
-        says("Paused."),
-        says("Finished."),
-    ]);
+    let model = MockCompletionModel::from_stream_turns(vec![dear_call(), says("Finished.")]);
     host.model(MODEL, model.clone().erase());
     let dir = host.dir.path();
     let mut chat = Conversation::new("chat-1".into(), None, Some(MODEL.into()));
@@ -48,7 +44,13 @@ async fn a_cost_stop_can_resume_with_a_fresh_budget() {
     let stop = saved.limit_stop.unwrap();
     assert_eq!(stop.limit, store::TurnLimit::Cost);
     assert_eq!(stop.at, store::view(&saved).turns.last().unwrap().index);
-    assert!(saved.notices.iter().any(|(_, text)| text.contains("$1.00")));
+    assert!(saved
+        .notices
+        .iter()
+        .any(|(_, text)| text.contains("$1.00; spent $1.50")));
+    // The stop is not a paid answer: no call after the money ran out.
+    assert_eq!(model.requests().len(), 1);
+    assert!(store::view(&saved).turns.last().is_some());
     let mut resume = request("", ApprovalMode::Auto);
     resume.resume = true;
     run(&host, &resume).await.unwrap();
@@ -56,14 +58,13 @@ async fn a_cost_stop_can_resume_with_a_fresh_budget() {
         .unwrap()
         .limit_stop
         .is_none());
-    assert!(!model.requests()[2].tools.is_empty());
+    assert!(!model.requests()[1].tools.is_empty());
 }
 
 #[tokio::test]
 async fn a_run_stops_at_the_agents_monthly_budget() {
     let host = Arc::new(TestHost::new());
-    let model =
-        MockCompletionModel::from_stream_turns(vec![dear_call(), dear_call(), says("Stopped.")]);
+    let model = MockCompletionModel::from_stream_turns(vec![dear_call(), dear_call()]);
     host.model(MODEL, model.clone().erase());
     let d = host.dir.path();
     let mut agent = crate::chat::agents::templates().remove(0);
@@ -78,14 +79,13 @@ async fn a_run_stops_at_the_agents_monthly_budget() {
     run(&host, &request("Keep working", ApprovalMode::Auto))
         .await
         .unwrap();
-    let sent = model.requests();
-    assert_eq!(sent.len(), 2, "the step after the cap is the last");
-    assert!(sent[1].tools.is_empty(), "the last step has no tools");
-    assert!(
-        format!("{:?}", sent[1]).contains("monthly budget"),
-        "the last step says why"
-    );
+    assert_eq!(model.requests().len(), 1, "no call starts after the cap");
     let saved = store::load_conversation(d, "chat-1").unwrap();
+    let last = crate::chat::context::message_text(saved.messages.last().unwrap());
+    assert!(
+        last.contains("budget ran out"),
+        "a fixed answer says why: {last}"
+    );
     assert!(saved.usage.cost <= 0.0, "an estimate is never a cost");
     assert!(saved.usage.estimated_cost >= 1.5);
     assert_eq!(
@@ -110,4 +110,174 @@ async fn a_run_stops_at_the_agents_monthly_budget() {
     // The next turn is refused.
     let again = run(&host, &request("More", ApprovalMode::Auto)).await;
     assert!(again.is_err_and(|e| e.contains("monthly budget")));
+}
+
+/// A tool call priced at the estimate's fixed rate: USD 15 a million input tokens.
+fn call_costing(tokens: u64, name: &str, arguments: serde_json::Value) -> Vec<MockStreamEvent> {
+    let mut usage = Usage::new();
+    usage.input_tokens = Some(tokens);
+    usage.output_tokens = Some(0);
+    vec![
+        MockStreamEvent::tool_call("call-1", name, arguments),
+        MockStreamEvent::FinalResponse(mock_final(usage)),
+    ]
+}
+
+/// A code task's chat with a cost cap of `cents`, served `turns`.
+fn task_with_cap(
+    cents: u32,
+    turns: Vec<Vec<MockStreamEvent>>,
+) -> (Arc<TestHost>, MockCompletionModel) {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model(MODEL, model.clone().erase());
+    let dir = host.dir.path();
+    let mut chat = Conversation::new("chat-1".into(), None, Some(MODEL.into()));
+    chat.code_task_id = Some("task".into());
+    store::save_conversation(dir, &chat).unwrap();
+    let mut settings = crate::chat::code::TaskSettings::default();
+    settings.turn_limits.max_cost_cents = cents;
+    crate::chat::code::save_settings(dir, settings).unwrap();
+    (host, model)
+}
+
+fn notices(host: &TestHost) -> Vec<String> {
+    host.events()
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatEvent::Notice { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+/// F10 again, with fixed prices and two workers (change `shared-turn-budget`): the workers draw
+/// on what the parent has left, the parent's total grows live as each of their calls completes,
+/// no call starts once the money is gone (the overshoot is at most the calls in flight, one per
+/// worker), and the stop is not a paid answer.
+#[tokio::test]
+async fn parallel_workers_share_the_parents_budget() {
+    let delegate = json!({ "tasks": [
+        { "title": "Read the parser", "instructions": "Read it." },
+        { "title": "Read the printer", "instructions": "Read it." },
+    ] });
+    // The parent delegates for $0.30 of its $1.00, so the workers share $0.70.
+    let mut turns = vec![call_costing(20_000, builtins::DELEGATE, delegate)];
+    // Every worker call costs $0.30; more are served than a worker may make.
+    for i in 0..20 {
+        turns.push(call_costing(
+            20_000,
+            builtins::WEB_SEARCH,
+            json!({ "query": format!("q{i}") }),
+        ));
+    }
+    let (host, model) = task_with_cap(100, turns);
+    run(&host, &request("Read both", ApprovalMode::Auto))
+        .await
+        .unwrap();
+
+    let sent = model.requests().len();
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    let spent = saved.usage.charged();
+    // One call per worker may be in flight when the sum reaches what was left.
+    assert!(
+        spent > 1.0 && spent <= 1.0 + 2.0 * 0.30 + 1e-9,
+        "spent {spent}"
+    );
+    assert!(sent <= 1 + 4, "{sent} calls: none after the money ran out");
+    assert!(
+        (spent - 0.30 * sent as f64).abs() < 1e-9,
+        "every call counted once"
+    );
+    // Both workers stopped, and so did the parent, with no paid answer.
+    let failed: Vec<usize> = host
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            ChatEvent::Subagent { index, status, .. }
+                if *status == crate::chat::events::RunStatus::Failed =>
+            {
+                Some(*index)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(failed.contains(&0) && failed.contains(&1), "{failed:?}");
+    assert_eq!(
+        saved.limit_stop.map(|s| s.limit),
+        Some(store::TurnLimit::Cost)
+    );
+    let last = crate::chat::context::message_text(saved.messages.last().unwrap());
+    assert!(last.contains("budget ran out"), "{last}");
+    let notice = &saved.notices.last().unwrap().1;
+    let real = format!("spent ${spent:.2}");
+    assert!(
+        notice.contains("$1.00") && notice.contains(&real),
+        "{notice}"
+    );
+    // The parent's total grew as the workers spent, before the batch ended.
+    let live: Vec<f64> = host
+        .events()
+        .iter()
+        .filter_map(|e| match e {
+            ChatEvent::Usage {
+                conversation_id,
+                usage,
+                ..
+            } if conversation_id == "chat-1" => Some(usage.charged()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        live.iter().any(|c| *c > 0.31 && *c < spent - 0.01),
+        "{live:?}"
+    );
+}
+
+/// One notice the first time the turn passes 80% of its cost cap, and no more after it.
+#[tokio::test]
+async fn a_turn_warns_once_at_80_percent() {
+    let plan = || json!({ "steps": [] });
+    let (host, model) = task_with_cap(
+        100,
+        vec![
+            call_costing(30_000, builtins::UPDATE_PLAN, plan()),
+            call_costing(30_000, builtins::UPDATE_PLAN, plan()),
+            call_costing(1_000, builtins::UPDATE_PLAN, plan()),
+            says("Done."),
+        ],
+    );
+    run(&host, &request("Work", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 4);
+    let shown = notices(&host);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].contains("80%") && shown[0].contains("$0.90 of $1.00"));
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(saved.notices.len(), 1);
+    assert!(saved.limit_stop.is_none());
+}
+
+/// A turn well under its cap is as it was: no notice, no stop, the model's own answer.
+#[tokio::test]
+async fn a_turn_under_budget_is_unchanged() {
+    let (host, model) = task_with_cap(
+        100,
+        vec![
+            call_costing(10_000, builtins::UPDATE_PLAN, json!({ "steps": [] })),
+            says("Done."),
+        ],
+    );
+    run(&host, &request("Work", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 2);
+    assert!(notices(&host).is_empty());
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(saved.limit_stop.is_none() && saved.notices.is_empty());
+    assert_eq!(
+        crate::chat::context::message_text(saved.messages.last().unwrap()),
+        "Done."
+    );
 }

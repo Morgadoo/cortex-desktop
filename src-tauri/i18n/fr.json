@@ -4412,5 +4412,8 @@
  "Stopped at its time limit; Continue resumes.": "Limite de temps atteinte. Choisis « Continuer » pour reprendre.",
  "Time limit reached ({0} min). Continue adds {0} min.": "Limite de temps atteinte ({0} min). « Continuer » ajoute {0} min.",
  "Turn limit reached": "Limite du tour atteinte",
- "Waiting for your approval or your answer, or stopped at a limit.": "En attente de ton approbation ou de ta réponse, ou arrêté à une limite."
+ "Waiting for your approval or your answer, or stopped at a limit.": "En attente de ton approbation ou de ta réponse, ou arrêté à une limite.",
+ "This turn has used 80% of its cost limit (${0} of ${1}).": "Ce tour a déjà utilisé 80 % de sa limite de coût ({0} $ sur {1} $).",
+ "Cost limit reached (${0}; spent ${1}). Continue adds ${0}.": "J’ai atteint la limite de coût de ce tour ({0} $ ; dépensé {1} $). « Continuer » ajoute {0} $.",
+ "I stopped here because this turn's budget ran out. What I did so far is kept.": "Je me suis arrêté ici parce que le budget de ce tour est épuisé. Ce que j’ai fait jusqu’ici est conservé."
 }
