@@ -486,7 +486,7 @@ async fn run_one(
         });
     }
     // With the shared budget gone, no call for a report either.
-    let unpaid = unpaid_stop(config_dir, &id);
+    let mut unpaid = unpaid_stop(config_dir, &id);
     let mut text = last_text();
     if !unpaid && !is_report(&text) && !worker.shared.money_gone() {
         // Out of tool calls, some models write one out as text instead of reporting. Ask once
@@ -499,6 +499,8 @@ async fn run_one(
         .await
         .is_ok()
         {
+            // The money may have run out while the retry waited: its fixed stop is no report.
+            unpaid = unpaid_stop(config_dir, &id);
             text = last_text();
         }
     }
