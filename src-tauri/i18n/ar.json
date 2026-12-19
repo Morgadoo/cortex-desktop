@@ -4312,5 +4312,20 @@
  "Unknown price: budgets count it at $15 in, $75 out per million tokens": "سعر غير معروف: تحسبه الميزانيات بـ15$ للإدخال و75$ للإخراج لكل مليون رمز",
  "What budgets count for each cloud model, in dollars per million input and output tokens. A model behind a gateway takes its maker’s price; one nobody prices is counted at a high estimate until you enter its price.": "ما تحسبه الميزانيات لكل نموذج سحابي، بالدولار لكل مليون رمز إدخال وإخراج. النموذج خلف بوابة يأخذ سعر صانعه؛ والنموذج بلا سعر يُحسب بتقدير مرتفع حتى تُدخل سعره.",
  "Your price": "سعرك",
- "Your price: {0} in, {1} out per million tokens": "سعرك: {0} للإدخال و{1} للإخراج لكل مليون رمز"
+ "Your price: {0} in, {1} out per million tokens": "سعرك: {0} للإدخال و{1} للإخراج لكل مليون رمز",
+ "${0} of ${1}": "${0} من ${1}",
+ "{0} run started outside the app is working": "{0, plural, zero {لا تعمل أي عملية تشغيل بدأت خارج التطبيق} one {تعمل عملية تشغيل واحدة بدأت خارج التطبيق} two {تعمل عمليتا تشغيل بدأتا خارج التطبيق} few {تعمل # عمليات تشغيل بدأت خارج التطبيق} many {تعمل # عملية تشغيل بدأت خارج التطبيق} other {تعمل # عملية تشغيل بدأت خارج التطبيق}}",
+ "Another tool": "أداة أخرى",
+ "In the terminal": "في الطرفية",
+ "Interrupted: its process ended before it finished": "متوقفة: انتهت عمليتها قبل أن تكتمل",
+ "No signal for 20 seconds": "لا إشارة منذ 20 ثانية",
+ "Read only": "للقراءة فقط",
+ "Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.": "تظهر عمليات التشغيل التي تبدؤها في طرفية (cortex-desktop -p، cortex-desktop chat) مباشرةً في النشاط، حيث يمكنك متابعتها. عند الإيقاف: تستمر في العمل، لكنها لا تُدرج هنا.",
+ "Show runs started outside the app": "إظهار عمليات التشغيل التي بدأت خارج التطبيق",
+ "Started outside the app. Follow it here; stop it where it runs.": "بدأت خارج التطبيق. تابعها هنا؛ وأوقفها حيث تعمل.",
+ "This run is no longer here": "لم تعد عملية التشغيل هذه هنا",
+ "This run kept no record of its steps.": "لم تحتفظ عملية التشغيل هذه بسجل لخطواتها.",
+ "Waiting for the first words…": "في انتظار الكلمات الأولى…",
+ "Untitled run": "عملية تشغيل بلا عنوان",
+ "{0} runs started outside the app are working": "{0, plural, zero {لا تعمل أي عملية تشغيل بدأت خارج التطبيق} one {تعمل عملية تشغيل واحدة بدأت خارج التطبيق} two {تعمل عمليتا تشغيل بدأتا خارج التطبيق} few {تعمل # عمليات تشغيل بدأت خارج التطبيق} many {تعمل # عملية تشغيل بدأت خارج التطبيق} other {تعمل # عملية تشغيل بدأت خارج التطبيق}}"
 }

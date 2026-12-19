@@ -25,3 +25,19 @@
 .sidebar-nav .icon-btn .nav-badge { position: absolute; top: 0; right: 0; min-width: 14px; padding: 0 4px; line-height: 14px; }
 /* A run that failed says why, in the danger colour (U2-09). */
 .activity-problem { color: var(--danger); }
+
+/* ------------------------------------------------------------------ runs started outside (R6.25) */
+/* How many work, beside the Activity entry: quieter than what needs you. */
+.nav-running { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-strong); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 18px; text-align: center; }
+.activity-note.noSignal, .activity-note.interrupted { color: var(--warning); }
+
+/* A run started outside the window, read-only: its header, then its stream as a chat draws it. */
+.run-header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.run-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.run-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-semibold); }
+.run-status.running { color: var(--accent-strong); }
+.run-status.failed { color: var(--danger); }
+.run-readonly { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: var(--radius-pill); background: var(--bg-hover); color: var(--text-secondary); font-size: var(--fs-xs); white-space: nowrap; }
+.run-empty { padding: 24px 0; }
+/* Nothing to continue or retry from here: the run belongs to the terminal that started it. */
+.run-view .error-actions, .run-view .error-card .hint, .run-view.ended .status-line { display: none; }

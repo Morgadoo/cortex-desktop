@@ -184,6 +184,8 @@ export type Command =
   | 'chat_list_skills'
   | 'chat_list_tasks'
   | 'chat_live_events'
+  | 'chat_live_run_events'
+  | 'chat_live_runs'
   | 'chat_local_models'
   | 'chat_machine_image_build'
   | 'chat_machine_image_status'

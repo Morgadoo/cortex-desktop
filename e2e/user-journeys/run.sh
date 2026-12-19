@@ -8,6 +8,8 @@
 #   everyday    with a service set up: Privado on keeps a message from going out and keeps its
 #               draft; a project's task shows in Hoje; a routine whose run fails says it failed;
 #               a document written in a chat opens from the Biblioteca
+#   live-runs   a `cortex-desktop -p` started beside the open app appears live in Activity next
+#               to a routine of the app, opens read-only, and moves to Ended when it finishes
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
@@ -57,7 +59,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|projects|code-offline|parallel|perf|ci) ;;
+    first-run|everyday|live-runs|projects|code-offline|parallel|perf|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -188,7 +190,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:everyday|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
+        all:*|ci:first-run|ci:everyday|ci:live-runs|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
     esac
     return 1
 }
@@ -209,6 +211,15 @@ if wants everyday; then
     start_driver
     python3 "$here/everyday.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver everyday
+    unset OPENAI_API_KEY
+fi
+if wants live-runs; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    start_driver
+    python3 "$here/live_runs.py" "$OUT" ${CORTEX_E2E_SHOTS:+"$CORTEX_E2E_SHOTS"} | tee -a "$OUT/summary.txt" || status=1
+    stop_driver live-runs
     unset OPENAI_API_KEY
 fi
 if wants checklist; then

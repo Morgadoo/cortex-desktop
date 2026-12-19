@@ -136,6 +136,12 @@ export const programmer = flag('cortex.programmer', false);
 export const approveFromActivity = flag('cortex.approveFromActivity', true);
 
 /**
+ * Whether the window lists runs started outside it (R6.25): `cortex-desktop -p`, the terminal
+ * chat. Off, they are still recorded, only not shown.
+ */
+export const showOutsideRuns = flag('cortex.showOutsideRuns', true);
+
+/**
  * The Hoje start screen's optional sections (Settings → Appearance, advanced): today's runs and
  * events, the active projects and the recent results. All on by default; "Needs you" always shows.
  */

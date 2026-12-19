@@ -97,6 +97,10 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
         "chat/turn/headless_host.rs",
         "the host connects what a turn asks for",
     ),
+    (
+        "chat/automation/live_runs/recorder.rs",
+        "the recording host passes the wrapped host's connection through",
+    ),
     ("chat/turn/subagents.rs", "sub-agent turns"),
     (
         "chat/automation/evals.rs",

@@ -4,9 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityList, needsYouCount, problemText, ROW_STATE, simpleApproval, type ActivityInput } from './activity-model';
+import { activityList, needsYouCount, outsideWorking, problemText, ROW_STATE, simpleApproval, type ActivityInput } from './activity-model';
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, Task, TaskActivity } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, LiveRun, Task, TaskActivity } from '../core/generated/ipc';
 
 const NOW = Date.parse('2026-12-17T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -298,4 +298,101 @@ test('a run that ended before its turn, or under a closed app, reads as failed, 
 test('a scheduled run still going without a chat is the task’s, not a plain chat', () => {
   const groups = activityList(input({ tasks: [task('t1', { lastStatus: 'running', lastConversation: '', lastRun: hoursAgo(1) })] }), NOW);
   assert.equal(groups.working[0]!.source, 'scheduled');
+});
+
+/** A run started outside the window, as the live-run registry lists it (R6.25). */
+function outside(id: string, over: Partial<LiveRun> = {}): LiveRun {
+  const at = new Date(NOW - 60_000).toISOString();
+  return {
+    formatVersion: 1,
+    id,
+    kind: 'headless',
+    origin: 'terminal',
+    tool: 'cortex',
+    title: `Run ${id}`,
+    model: 'openai/test-model',
+    workspace: null,
+    conversationId: `headless-${id}`,
+    state: 'running',
+    step: null,
+    waiting: null,
+    cost: { usd: 0, known: false },
+    tokens: { input: 0, output: 0, cached: 0 },
+    startedAt: at,
+    heartbeatAt: new Date(NOW - 2_000).toISOString(),
+    endedAt: null,
+    pid: 4242,
+    pidStartedAt: null,
+    transcript: { events: 'events.jsonl', conversation: null, external: null },
+    control: false,
+    interrupted: false,
+    ...over,
+  };
+}
+
+test('a run started in the terminal works beside the window’s own runs, and opens read-only', () => {
+  const groups = activityList(
+    input({
+      conversations: [chat('run-1', { agentId: 'm' })],
+      agents: [agent('m')],
+      live: new Map([['run-1', live(NOW - 5 * 60_000)]]),
+      liveRuns: [outside('t1')],
+    }),
+    NOW
+  );
+  assert.deepEqual(
+    groups.working.map((r) => [r.source, r.runId, r.conversationId]),
+    [
+      ['agent', null, 'run-1'],
+      ['terminal', 't1', null],
+    ]
+  );
+  const row = groups.working[1]!;
+  assert.equal(row.title, 'Run t1');
+  assert.equal(row.model, 'openai/test-model');
+  assert.equal(row.place, 'computer');
+  assert.equal(row.action, 'open');
+  assert.equal(row.note, null);
+  assert.equal(row.at, NOW - 60_000);
+  assert.equal(outsideWorking([outside('t1'), outside('t2', { state: 'done' })], NOW), 1);
+});
+
+test('an outside run that ended is in Ended; a stopped, silent or interrupted one says so', () => {
+  const ended = new Date(NOW - 3_600_000).toISOString();
+  const groups = activityList(
+    input({
+      liveRuns: [
+        outside('done', { state: 'done', endedAt: ended }),
+        outside('stopped', { state: 'stopped', endedAt: ended }),
+        outside('gone', { state: 'failed', interrupted: true, endedAt: ended }),
+        outside('quiet', { heartbeatAt: new Date(NOW - 45_000).toISOString() }),
+        outside('nightly', { origin: 'routine', kind: 'routine' }),
+      ],
+    }),
+    NOW
+  );
+  assert.deepEqual(
+    groups.working.map((r) => [r.runId, r.source, r.note]),
+    [
+      ['quiet', 'terminal', 'noSignal'],
+      ['nightly', 'scheduled', null],
+    ]
+  );
+  const done = new Map(groups.done.map((r) => [r.runId, [ROW_STATE[r.kind], r.note, r.at]]));
+  assert.deepEqual(done.get('done'), ['done', null, NOW - 3_600_000]);
+  // Stopped before the end is Interrupted, as for the window's own work.
+  assert.deepEqual(done.get('stopped'), ['interrupted', 'stopped', NOW - 3_600_000]);
+  assert.deepEqual(done.get('gone'), ['interrupted', 'interrupted', NOW - 3_600_000]);
+  assert.deepEqual(
+    groups.working.map((r) => ROW_STATE[r.kind]),
+    ['working', 'working']
+  );
+  // Following is all the window does: nothing here waits for the person.
+  assert.equal(groups.needsYou.length, 0);
+});
+
+test('a confidential run lends no title, and without the list nothing is added', () => {
+  const groups = activityList(input({ liveRuns: [outside('c', { title: '' })] }), NOW);
+  assert.equal(groups.working[0]!.title, null);
+  assert.equal(activityList(input(), NOW).working.length, 0);
 });

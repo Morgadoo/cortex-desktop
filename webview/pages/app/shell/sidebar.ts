@@ -27,6 +27,9 @@ import { openSearch } from './search';
 import { conversationLink, sectionHeading } from './nav';
 import { needsYouNow } from '../pages/activity';
 import { needsYouTitle } from '../core/work-state';
+import { outsideWorking } from '../pages/activity-model';
+import { showOutsideRuns } from '../core/prefs';
+import { plural } from '../core/plural';
 
 // ---------------------------------------------------------------------------------------------
 // Sidebar
@@ -182,7 +185,11 @@ function draw() {
 function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: number): HTMLElement {
   const add = h('button', { class: 'icon-btn tiny', title: 'New agent', on: { click: () => void newAgent() } }, icon('plus', 15));
   const section = h('div', { class: 'sidebar-section' }, sectionHeading('Agents', add));
-  section.append(navItem('checklist', 'Activity', activityActive, () => navigate({ kind: 'page', page: 'activity' }), undefined, needs));
+  const activity = navItem('checklist', 'Activity', activityActive, () => navigate({ kind: 'page', page: 'activity' }), undefined, needs);
+  // Runs started outside the window (R6.25) work there too: a quiet count beside the entry.
+  const outside = showOutsideRuns.get() ? outsideWorking(state.liveRuns, Date.now()) : 0;
+  if (outside && !needs) activity.append(h('span', { class: 'nav-running', title: plural(outside, { one: '{0} run started outside the app is working', other: '{0} runs started outside the app are working' }) }, String(outside)));
+  section.append(activity);
   section.append(navItem('clock', 'Routines', scheduledActive, () => navigate({ kind: 'page', page: 'scheduled' })));
   if (!state.agents.length) section.append(h('p', { class: 'sidebar-empty' }, 'No agents yet'));
   for (const agent of orgOrder(state.agents)) {

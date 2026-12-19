@@ -458,11 +458,14 @@ pub struct UsageLine {
 pub(crate) fn setup(app: &tauri::App) {
     app.manage(ChatState::default());
     if let Ok(dir) = config_dir(app.handle()) {
-        crate::chat::store::purge_temporary(&dir);
+        // A run still going in another process (a `-p`) keeps its conversation.
+        crate::chat::live_runs::purge_temporary(&dir);
+        crate::chat::live_runs::clean(&dir, chrono::Utc::now());
         // Off the startup path: copying state files and pruning old backups can touch many files.
         std::thread::spawn(move || crate::chat::backup::daily(&dir));
     }
     crate::chat::tasks::start(app.handle().clone());
+    crate::chat::live_runs::watch::start(app.handle().clone());
     app.manage(crate::chat::api_server::ApiServer::default());
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {

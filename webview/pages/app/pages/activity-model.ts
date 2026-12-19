@@ -10,7 +10,7 @@
  * arguments. No DOM here, so the rules are unit-tested; `activity.ts` draws them.
  */
 import type { ApprovalRequest } from '../core/api';
-import type { Agent, CodeTask, ConversationSummary, RunProblem, Task, TaskActivity } from '../core/generated/ipc';
+import type { Agent, CodeTask, ConversationSummary, LiveRun, RunProblem, Task, TaskActivity } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
@@ -32,8 +32,14 @@ export const ROW_STATE: Record<RowKind, WorkState> = {
   finished: 'done',
 };
 
-/** What it is: a plain chat (only its approvals are listed), an agent's run, a scheduled run or a code task. */
-export type RowSource = 'chat' | 'agent' | 'scheduled' | 'code';
+/**
+ * What it is: a plain chat (only its approvals are listed), an agent's run, a scheduled run or a
+ * code task; or a run started outside the window (R6.25): in a terminal, or by another tool.
+ */
+export type RowSource = 'chat' | 'agent' | 'scheduled' | 'code' | 'terminal' | 'external';
+
+/** What an outside run's row adds to its state: it went silent, it was stopped, or its process went away. */
+export type RowNote = 'noSignal' | 'stopped' | 'interrupted';
 
 /** Where it runs. */
 export type RowPlace = RunPlace;
@@ -65,6 +71,9 @@ export interface ActivityRow {
   prUrl: string | null;
   /** Why a scheduled run failed, when it did (U2-09). */
   problem: RunProblem | null;
+  /** The live-run registry's run, for a run started outside the window (R6.25). */
+  runId: string | null;
+  note: RowNote | null;
 }
 
 export interface ActivityGroups {
@@ -92,7 +101,12 @@ export interface ActivityInput {
   codeTasks: readonly { task: CodeTask; activity: TaskActivity }[];
   /** "Approve simple steps from the Activity list" (default on). */
   approveInline: boolean;
+  /** Runs started outside the window, from the live-run registry (none when hidden by the setting). */
+  liveRuns?: readonly LiveRun[];
 }
+
+/** An outside run silent for longer says "No signal" (its heartbeat comes every 5 s). */
+export const NO_SIGNAL_MS = 20_000;
 
 /** Why a run failed, as one sentence for its row (U2-09); the run report says the same. */
 export function problemText(problem: RunProblem): string {
@@ -128,9 +142,10 @@ const time = (at: string | null | undefined): number => (at ? Date.parse(at) || 
 export function activityList(input: ActivityInput, now: number, window = DONE_WINDOW_MS): ActivityGroups {
   const ctx = new Context(input);
   const needsYou = ctx.needsYou();
+  const outside = outsideRows(input.liveRuns ?? [], now);
   const toReview = ctx.toReview();
-  const working = ctx.working();
-  const finished = [...ctx.interrupted(), ...ctx.done()].sort((a, b) => b.at - a.at);
+  const working = [...ctx.working(), ...outside.working];
+  const finished = [...ctx.interrupted(), ...ctx.done(), ...outside.done].sort((a, b) => b.at - a.at);
   return {
     needsYou,
     working: working.sort((a, b) => a.at - b.at),
@@ -194,6 +209,8 @@ class Context {
       agentId: agent?.id ?? null,
       prUrl: null,
       problem: null,
+      runId: null,
+      note: null,
       ...over,
     };
   }
@@ -344,4 +361,46 @@ class Context {
 /** How `task`'s run in chat `id` ended, when the task still remembers it. */
 function runEnd(task: Task, id: string) {
   return task.runs?.find((r) => r.conversationId === id);
+}
+
+/** Where an outside run came from, as the row's source. A routine of another process is a scheduled run. */
+const ORIGIN_SOURCE: Record<LiveRun['origin'], RowSource> = { app: 'chat', terminal: 'terminal', routine: 'scheduled', external: 'external' };
+
+/** Outside runs' rows (R6.25): live ones are Working; ended ones are Completed or Interrupted (the registry keeps them a day). */
+export function outsideRows(runs: readonly LiveRun[], now: number): { working: ActivityRow[]; done: ActivityRow[] } {
+  const working: ActivityRow[] = [];
+  const done: ActivityRow[] = [];
+  for (const run of runs) {
+    const ended = run.interrupted || run.state === 'done' || run.state === 'failed' || run.state === 'stopped';
+    const silent = !ended && now - time(run.heartbeatAt) > NO_SIGNAL_MS;
+    const note: RowNote | null = run.interrupted ? 'interrupted' : run.state === 'stopped' ? 'stopped' : silent ? 'noSignal' : null;
+    const row: ActivityRow = {
+      key: `run:${run.id}`,
+      // In the shared vocabulary: one that failed, was stopped or lost its process ended Interrupted.
+      kind: ended ? (run.state === 'done' && !run.interrupted ? 'finished' : 'failed') : 'running',
+      source: ORIGIN_SOURCE[run.origin],
+      title: run.title || null,
+      detail: null,
+      place: run.workspace?.worktree ? 'worktree' : 'computer',
+      model: run.model || null,
+      action: 'open',
+      at: ended ? time(run.endedAt) || time(run.heartbeatAt) : time(run.startedAt),
+      conversationId: null,
+      requestId: null,
+      taskId: null,
+      codeTaskId: null,
+      agentId: null,
+      prUrl: null,
+      problem: null,
+      runId: run.id,
+      note,
+    };
+    (ended ? done : working).push(row);
+  }
+  return { working, done };
+}
+
+/** How many outside runs are working now, for the Activity entry. */
+export function outsideWorking(runs: readonly LiveRun[], now: number): number {
+  return outsideRows(runs, now).working.length;
 }

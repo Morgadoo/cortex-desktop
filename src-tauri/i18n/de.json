@@ -4312,5 +4312,20 @@
  "Unknown price: budgets count it at $15 in, $75 out per million tokens": "Unbekannter Preis: Budgets zählen ihn mit $15 Eingabe und $75 Ausgabe pro Million Tokens",
  "What budgets count for each cloud model, in dollars per million input and output tokens. A model behind a gateway takes its maker’s price; one nobody prices is counted at a high estimate until you enter its price.": "Was Budgets für jedes Cloud-Modell zählen, in Dollar pro Million Eingabe- und Ausgabe-Tokens. Ein Modell hinter einem Gateway bekommt den Preis seines Herstellers; eines ohne Preis wird mit einer hohen Schätzung gezählt, bis du seinen Preis einträgst.",
  "Your price": "Dein Preis",
- "Your price: {0} in, {1} out per million tokens": "Dein Preis: {0} Eingabe, {1} Ausgabe pro Million Tokens"
+ "Your price: {0} in, {1} out per million tokens": "Dein Preis: {0} Eingabe, {1} Ausgabe pro Million Tokens",
+ "${0} of ${1}": "${0} von ${1}",
+ "{0} run started outside the app is working": "{0, plural, one {# außerhalb der App gestartete Ausführung arbeitet} other {# außerhalb der App gestartete Ausführungen arbeiten}}",
+ "Another tool": "Ein anderes Werkzeug",
+ "In the terminal": "Im Terminal",
+ "Interrupted: its process ended before it finished": "Unterbrochen: Ihr Prozess endete, bevor sie fertig war",
+ "No signal for 20 seconds": "Seit 20 Sekunden kein Signal",
+ "Read only": "Nur lesen",
+ "Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.": "Ausführungen, die du in einem Terminal startest (cortex-desktop -p, cortex-desktop chat), erscheinen live unter Aktivität, wo du sie verfolgen kannst. Aus: Sie laufen weiter, werden hier aber nicht aufgeführt.",
+ "Show runs started outside the app": "Außerhalb der App gestartete Ausführungen zeigen",
+ "Started outside the app. Follow it here; stop it where it runs.": "Außerhalb der App gestartet. Hier verfolgen; dort stoppen, wo sie läuft.",
+ "This run is no longer here": "Diese Ausführung ist nicht mehr da",
+ "This run kept no record of its steps.": "Diese Ausführung hat ihre Schritte nicht aufgezeichnet.",
+ "Waiting for the first words…": "Warte auf die ersten Worte …",
+ "Untitled run": "Ausführung ohne Titel",
+ "{0} runs started outside the app are working": "{0, plural, one {# außerhalb der App gestartete Ausführung arbeitet} other {# außerhalb der App gestartete Ausführungen arbeiten}}"
 }

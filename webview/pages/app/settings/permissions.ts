@@ -3,13 +3,13 @@ import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { state } from '../core/state';
+import { changed, state } from '../core/state';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
 import { taskTurnLimitsRow } from './task-limits';
 import { row } from './row';
-import { agentNeedsLocalModel, approveFromActivity, showAdvanced } from '../core/prefs';
+import { agentNeedsLocalModel, approveFromActivity, showAdvanced, showOutsideRuns } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
 import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings } from '../core/generated/ipc';
@@ -518,6 +518,21 @@ function approveFromActivityRow(): HTMLElement {
 }
 
 /**
+ * Whether the Activity list shows runs started outside the app (R6.25). A preference of this
+ * window; the runs are recorded either way.
+ */
+function showOutsideRunsRow(): HTMLElement {
+  return row(
+    'Show runs started outside the app',
+    'Runs you start in a terminal (cortex-desktop -p, cortex-desktop chat) appear live in Activity, where you can follow them. Off: they still run, but are not listed here.',
+    switchInput(showOutsideRuns.get(), (v) => {
+      showOutsideRuns.set(v);
+      changed();
+    })
+  );
+}
+
+/**
  * How many code tasks' turns run at once (R3.3); more wait in a queue and start as others finish.
  * The backend keeps it between 1 and 10 and enforces it.
  */
@@ -662,6 +677,7 @@ export const permissionCards = {
   'agent-workbench': workbenchCard,
   'agent-needs-local-model': agentNeedsRow,
   'approve-from-activity': approveFromActivityRow,
+  'show-outside-runs': showOutsideRunsRow,
   vault: vaultCard,
   'your-tools': scriptToolsCard,
   hooks: hooksCard,

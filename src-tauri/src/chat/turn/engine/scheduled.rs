@@ -119,7 +119,9 @@ async fn run_registered(
     tasks::record(&config_dir, &task.id, &id, tasks::TaskStatus::Running);
     logged(&id, crate::chat::audit::Outcome::Started, None);
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
-    run_turn(app.clone(), request, cancel).await;
+    let host = crate::chat::host::TauriHost::turn(app.clone(), &request);
+    let origin = crate::chat::live_runs::Origin::Routine;
+    crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
     let answered = finished
         .as_ref()
