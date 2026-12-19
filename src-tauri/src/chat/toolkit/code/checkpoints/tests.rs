@@ -252,6 +252,54 @@ fn a_file_goes_back_to_a_point_head_or_away() {
 }
 
 #[test]
+fn hunk_restore_ignores_task_and_global_attributes() {
+    // Give only this test process a fake global config; other tests also run Git.
+    const CHILD: &str = "CORTEX_TEST_HUNK_FILTER";
+    if std::env::var_os(CHILD).is_none() {
+        let home = tempfile::tempdir().unwrap();
+        let global = home.path().join("config");
+        write(home.path(), "attributes", "b.txt filter=probe\n");
+        write(
+            home.path(),
+            "config",
+            "[filter \"probe\"]\n clean = \"touch ran; cat\"\n smudge = \"touch ran; cat\"\n",
+        );
+        assert!(Command::new("git")
+            .arg("config")
+            .arg("--file")
+            .arg(&global)
+            .arg("core.attributesFile")
+            .arg(home.path().join("attributes"))
+            .status()
+            .unwrap()
+            .success());
+        let out = Command::new(std::env::current_exe().unwrap())
+            .arg("hunk_restore_ignores_task_and_global_attributes")
+            .env(CHILD, "1")
+            .env("GIT_CONFIG_GLOBAL", global)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        return;
+    }
+    let w = World::new().unwrap();
+    let dir = &w.tree;
+    write(dir, ".gitattributes", "a.txt filter=probe\n");
+    for (file, original) in [("a.txt", "one"), ("b.txt", "bee")] {
+        write(dir, file, "edited\n");
+        let _ = std::fs::remove_file(dir.join("ran"));
+        let hunk = format!("@@ -1 +1 @@\n-{original}\n+edited\n");
+        revert_hunk(dir, KEY, file, &["HEAD"], &hunk).unwrap();
+        assert_eq!(read(dir, file).unwrap(), format!("{original}\n"));
+        assert!(!dir.join("ran").exists(), "filter ran for {file}");
+    }
+}
+
+#[test]
 fn one_hunk_goes_back_and_a_stale_one_is_refused() {
     let Some(w) = World::new() else {
         return;

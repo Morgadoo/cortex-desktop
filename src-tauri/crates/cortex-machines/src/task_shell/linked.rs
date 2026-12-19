@@ -61,11 +61,20 @@ pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
     let mut cmd = host_git();
     cmd.arg("-C").arg(dir);
     if let Some((verb, rest)) = args.split_first() {
-        // Keep plain, index-free `apply` separate: Git 2.56.1 crashes with
-        // --attr-source on linked worktrees. Its input is the verified diff.
+        // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
+        // Checkpoint patches therefore run only against a private index.
+        cmd.args(["-c", "core.attributesFile=/dev/null"]);
         if matches!(
             *verb,
-            "diff" | "status" | "add" | "commit" | "rm" | "checkout-index" | "read-tree" | "reset"
+            "diff"
+                | "status"
+                | "add"
+                | "commit"
+                | "rm"
+                | "checkout-index"
+                | "read-tree"
+                | "write-tree"
+                | "reset"
         ) {
             // An ordinary repository can still be waiting for its first commit.
             let source = if base == "HEAD"

@@ -496,15 +496,25 @@ fn revert_hunk(
         )
     };
     let patch = hunk_patch(&text, hunk).ok_or_else(stale)?;
+    // Apply to blobs only: plain apply consults worktree attributes and can
+    // invoke a host filter. Only the trusted HEAD controls checkout conversion.
+    let before = capture(dir)?;
+    let index = TempIndex::new(dir)?;
+    let env = index.env();
+    run(dir, &["read-tree", &before], &env)?;
     run_input(
         dir,
-        &["apply", "-R", "--check", "-"],
-        &[],
+        &["apply", "--cached", "-R", "-"],
+        &env,
         Some(patch.as_bytes()),
     )
     .map_err(|_| stale())?;
+    let after = run(dir, &["write-tree"], &env)?;
     let undo = create(dir, key, CheckpointKind::Undo, None, None)?;
-    run_input(dir, &["apply", "-R", "-"], &[], Some(patch.as_bytes()))?;
+    if tree_of(dir, &undo.checkpoint.commit)? != before {
+        return Err(stale());
+    }
+    apply_tree(dir, &before, after.trim())?;
     Ok(undo)
 }
 
