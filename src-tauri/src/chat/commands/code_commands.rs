@@ -50,30 +50,12 @@ pub async fn chat_code_changes(
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
-    let base = match mode.unwrap_or_default() {
-        ChangesMode::Uncommitted | ChangesMode::Checkpoint => None,
-        ChangesMode::Branch => Some(
-            task.as_ref()
-                .ok_or("This conversation has no worktree.")?
-                .base_commit
-                .clone(),
-        ),
-    };
-    let mut changes = tokio::task::spawn_blocking(move || match base {
-        Some(base) => crate::chat::code::branch_changes(&dir, &base),
-        None => crate::chat::code::changes(&dir),
+    let mut changes = tokio::task::spawn_blocking(move || {
+        crate::chat::code::review(&config, &dir, task, mode.unwrap_or_default())
     })
     .await
     .map_err(|e| e.to_string())??;
-    // Another task of the repository that changed the same files: the panel says so.
-    if let Some(task) = task.clone() {
-        changes.overlaps =
-            tokio::task::spawn_blocking(move || crate::chat::code::overlaps(&config, &task))
-                .await
-                .map_err(|e| e.to_string())?;
-    }
     changes.background_running = background_running;
-    changes.task = task;
     Ok(changes)
 }
 

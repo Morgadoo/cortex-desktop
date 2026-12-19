@@ -143,6 +143,29 @@ pub(in crate::chat) fn read_file(dir: &str, path: &str) -> Result<String, ChatEr
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// A live review, including the other tasks that changed the same files.
+pub(crate) fn review(
+    config: &Path,
+    dir: &str,
+    task: Option<CodeTask>,
+    mode: ChangesMode,
+) -> Result<Changes, ChatError> {
+    let mut result = match mode {
+        ChangesMode::Branch => {
+            let task = task
+                .as_ref()
+                .ok_or_else(|| ChatError::Invalid("This conversation has no worktree.".into()))?;
+            branch_changes(dir, &task.base_commit)?
+        }
+        ChangesMode::Uncommitted | ChangesMode::Checkpoint => changes(dir)?,
+    };
+    if let Some(task) = task {
+        result.overlaps = overlaps(config, &task);
+        result.task = Some(task);
+    }
+    Ok(result)
+}
+
 /// The working tree's changes against HEAD, untracked files included.
 pub fn changes(dir: &str) -> Result<Changes, ChatError> {
     let path = Path::new(dir);
@@ -231,7 +254,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
         if diff.len() > DIFF_BYTES {
             break;
         }
-        diff.push_str(&new_file_diff(path, untracked));
+        diff.push_str(&new_file_diff(path, untracked)?);
     }
     let truncated = diff.len() > DIFF_BYTES;
     if truncated {
@@ -265,11 +288,12 @@ pub(super) fn diff_files(path: &Path, range: &[&str]) -> Result<Vec<ChangedFile>
 
 /// `file`, untracked in `dir`, as git shows a new file: `git diff --no-index` against nothing,
 /// which exits 1 when there is a difference. A link shows its target, never what it points to;
-/// a binary file, git's one line. Empty when it cannot be read or is too large to show.
-fn new_file_diff(dir: &Path, file: &str) -> String {
+/// a binary file, git's one line. Skip directories and files too large to show.
+fn new_file_diff(dir: &Path, file: &str) -> Result<String, ChatError> {
     let full = dir.join(file);
-    if std::fs::symlink_metadata(&full).map_or(true, |m| m.is_dir() || m.len() > MAX_FILE_BYTES) {
-        return String::new();
+    let meta = std::fs::symlink_metadata(&full).map_err(ChatError::internal)?;
+    if meta.is_dir() || meta.len() > MAX_FILE_BYTES {
+        return Ok(String::new());
     }
     let out = cortex_machines::task_shell::worktree_git(
         dir,
@@ -277,12 +301,14 @@ fn new_file_diff(dir: &Path, file: &str) -> String {
     )
     .env("GIT_OPTIONAL_LOCKS", "0")
     .env("LC_ALL", "C")
-    .output();
-    match out {
-        Ok(out) if matches!(out.status.code(), Some(0 | 1)) => {
-            String::from_utf8_lossy(&out.stdout).into_owned()
-        }
-        _ => String::new(),
+    .output()
+    .map_err(ChatError::internal)?;
+    if matches!(out.status.code(), Some(0 | 1)) {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(ChatError::Invalid(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ))
     }
 }
 

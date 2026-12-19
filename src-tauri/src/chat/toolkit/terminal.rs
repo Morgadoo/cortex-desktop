@@ -422,7 +422,10 @@ mod tests {
         };
         let writer = start("task");
         let other = start("other");
-        assert_eq!(terminals.running_in(&["task".into()]), [writer.clone()]);
+        assert_eq!(
+            terminals.running_in(&["task".into()]),
+            std::slice::from_ref(&writer)
+        );
         assert!(terminals.lock()[&writer].kill.is_some());
         terminals.stop_for_review(&["task".into()]).await.unwrap();
         assert_eq!(
