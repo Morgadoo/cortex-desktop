@@ -62,6 +62,44 @@ fn ignored(repo: &Path, path: &Path) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// A copied link must not let a later host-side setup command write back into the checkout.
+/// Keep relative links within the copy (including npm's .bin), and system Python interpreters.
+fn safe_contents(root: &Path, dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else { return false };
+        let name = entry.file_name();
+        if matches!(
+            name.to_str(),
+            Some(".env" | ".ssh" | ".gnupg" | ".npmrc" | ".netrc" | "credentials.toml")
+        ) {
+            return false;
+        }
+        let Ok(kind) = entry.file_type() else {
+            return false;
+        };
+        let path = entry.path();
+        if kind.is_symlink() {
+            let Ok(link) = path.read_link() else {
+                return false;
+            };
+            let Ok(real) = path.canonicalize() else {
+                return false;
+            };
+            if !(real.starts_with(root) && link.is_relative()
+                || real.starts_with("/usr/bin") && real.is_file())
+            {
+                return false;
+            }
+        } else if !(kind.is_file() || kind.is_dir() && safe_contents(root, &path)) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Clones `from` to `to` sharing blocks, or fails without leaving a partial copy.
 fn clone_dir(from: &Path, to: &Path) -> Result<(), ChatError> {
     let mut command = if cfg!(target_os = "macos") {
@@ -113,6 +151,7 @@ pub(in crate::chat) fn seed(repo: &Path, worktree: &Path) -> Vec<String> {
         if to.symlink_metadata().is_ok()
             || !to.parent().is_some_and(|p| p.is_dir() && !p.is_symlink())
             || !ignored(repo, &from)
+            || !safe_contents(&from, &from)
         {
             continue;
         }
@@ -170,6 +209,17 @@ mod tests {
             ],
         );
         repo
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn dependency_links_cannot_point_back_to_the_checkout() {
+        let repo = repo();
+        let root = repo.path().join("node_modules");
+        std::os::unix::fs::symlink("dep/index.js", root.join("internal")).unwrap();
+        assert!(safe_contents(&root, &root));
+        std::os::unix::fs::symlink("../app/main.rs", root.join("external")).unwrap();
+        assert!(!safe_contents(&root, &root));
     }
 
     #[test]

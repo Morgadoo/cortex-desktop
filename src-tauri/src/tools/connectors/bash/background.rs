@@ -49,13 +49,10 @@ pub(crate) fn in_task_sandbox(
     let mut vars = task_shell::environment(&worktree);
     vars.extend(env.iter().cloned());
     let mut process = tokio::process::Command::new(bwrap);
+    let mut args = task_shell::bwrap_args(&spec, git.as_deref(), &cache, &task_shell::host_entry);
+    task_shell::add_mounts(&mut args, task_shell::development_tools(&worktree));
     process
-        .args(task_shell::bwrap_args(
-            &spec,
-            git.as_deref(),
-            &cache,
-            &task_shell::host_entry,
-        ))
+        .args(args)
         .current_dir(&worktree)
         .env_clear()
         .envs(vars);

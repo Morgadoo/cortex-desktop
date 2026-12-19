@@ -10,6 +10,11 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+mod linked;
+pub use linked::Linked;
+mod tools;
+pub use tools::development_tools;
+
 /// The image a task's commands run in unless the user names another: Fedora 44, the base of the
 /// workbench and of the agent machines (report 07 §5.1), pinned by its multi-architecture index
 /// digest (`skopeo inspect`, 2026-12-17) so an update upstream never changes it silently.
@@ -354,6 +359,15 @@ pub fn bwrap_args(
     args.push("--".into());
     args.extend(shell.command());
     args
+}
+
+/// Mounts below /tmp must follow the scratch tmpfs and precede the root remount.
+pub fn add_mounts(args: &mut Vec<OsString>, mounts: Vec<OsString>) {
+    let at = args
+        .iter()
+        .position(|a| a == "--remount-ro")
+        .expect("bubblewrap root");
+    args.splice(at..at, mounts);
 }
 
 /// Whether the system folders bubblewrap needs are here.

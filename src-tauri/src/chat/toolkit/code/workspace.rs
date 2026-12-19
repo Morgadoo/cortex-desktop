@@ -353,6 +353,7 @@ pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
     }
     let run = |args: &[&str]| -> Result<String, ChatError> {
         let out = Command::new("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
             .arg("-C")
             .arg(path)
             .args(args)

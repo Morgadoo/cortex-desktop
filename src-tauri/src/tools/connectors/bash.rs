@@ -681,6 +681,11 @@ impl BashConnector {
             None => host_process(&call, &cwd).await,
         };
         let ran = execute(process, call.timeout_ms).await;
+        if let Some(view) = prepared.linked {
+            view.finish().map_err(|e| {
+                ToolError::ExecutionFailed(format!("Could not save task Git changes: {e}"))
+            })?;
+        }
         if let Some(container) = &prepared.container {
             container.finish(ran.is_err()).await;
         }

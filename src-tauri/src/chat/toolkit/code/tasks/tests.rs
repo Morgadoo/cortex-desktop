@@ -118,6 +118,14 @@ fn a_repository_is_added_once_with_what_git_says() {
     assert!(!repo.skip_dependencies);
     set_dependencies(&w.config, &repo.id, false).unwrap();
     assert!(find_repo(&w.config, &repo.id).unwrap().skip_dependencies);
+    std::fs::create_dir(w.repo.join("node_modules")).unwrap();
+    std::fs::write(w.repo.join(".gitignore"), "node_modules/\n").unwrap();
+    let task = w.task(&repo, "no dependencies");
+    assert!(!Path::new(&task.worktree).join("node_modules").exists());
+    assert_eq!(
+        task_repository(&w.config, Path::new(&task.worktree)),
+        Some((w.repo.clone(), task.branch))
+    );
 }
 
 #[test]

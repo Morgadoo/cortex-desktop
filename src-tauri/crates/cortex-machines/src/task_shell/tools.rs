@@ -1,0 +1,207 @@
+//! Read-only development tools for offline task commands. Never inherit the host PATH or home.
+use std::env;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+pub fn development_tools(tree: &Path) -> Vec<OsString> {
+    let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let cargo = env::var_os("CARGO_HOME").map_or_else(|| home.join(".cargo"), PathBuf::from);
+    let rustup = env::var_os("RUSTUP_HOME").map_or_else(|| home.join(".rustup"), PathBuf::from);
+    let path = env::var_os("PATH").unwrap_or_default();
+    mounts(tree, &home, &cargo, &rustup, env::split_paths(&path))
+}
+
+fn safe(path: &Path) -> bool {
+    path.is_absolute()
+        && !path.components().any(|c| {
+            matches!(
+                c.as_os_str().to_str(),
+                Some(".ssh" | ".gnupg" | ".config" | ".env" | "keyrings" | "..")
+            )
+        })
+        && path.canonicalize().is_ok_and(|p| p == path)
+}
+
+fn binaries(dir: &Path, dest: &Path, args: &mut Vec<OsString>) {
+    if !safe(dir) {
+        return;
+    }
+    let Ok(files) = dir.read_dir() else { return };
+    for file in files.flatten() {
+        let name = file.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(src) = file.path().canonicalize() else {
+            continue;
+        };
+        if !src.starts_with(dir) || !src.is_file() || !safe(&src) {
+            continue;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if !src
+                .metadata()
+                .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+            {
+                continue;
+            }
+        }
+        args.extend([
+            "--ro-bind".into(),
+            src.into_os_string(),
+            dest.join(name).into_os_string(),
+        ]);
+    }
+}
+
+fn mounts(
+    tree: &Path,
+    home: &Path,
+    cargo: &Path,
+    rustup: &Path,
+    path: impl Iterator<Item = PathBuf>,
+) -> Vec<OsString> {
+    let mut args = Vec::new();
+    let mut bins = vec![tree.join("node_modules/.bin"), tree.join(".venv/bin")];
+    binaries(&cargo.join("bin"), Path::new("/tools/cargo"), &mut args);
+    bins.push("/tools/cargo".into());
+    for dir in path {
+        if dir == home.join(".local/bin") {
+            binaries(&dir, Path::new("/tools/local"), &mut args);
+            bins.push("/tools/local".into());
+            continue;
+        }
+        // fnm puts a per-shell symlink on PATH; Volta puts a shim there.
+        let dir = if dir == home.join(".volta/bin") {
+            let versions = home.join(".volta/tools/image/node");
+            let Some(bin) = versions
+                .read_dir()
+                .ok()
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|v| v.path().join("bin"))
+                .filter(|p| p.join("node").is_file())
+                .max()
+            else {
+                continue;
+            };
+            bin
+        } else {
+            dir.canonicalize().unwrap_or(dir)
+        };
+        let Some(prefix) = dir.parent() else { continue };
+        let node = [
+            ".nvm/versions/node",
+            ".volta/tools/image/node",
+            ".local/share/fnm/node-versions",
+            ".fnm/node-versions",
+        ];
+        if dir.ends_with("bin")
+            && node.iter().any(|base| prefix.starts_with(home.join(base)))
+            && safe(prefix)
+            && dir.join("node").is_file()
+        {
+            for name in ["bin", "lib/node_modules", "include/node"] {
+                let part = prefix.join(name);
+                if safe(&part) {
+                    args.extend([
+                        "--ro-bind".into(),
+                        part.clone().into_os_string(),
+                        part.into_os_string(),
+                    ]);
+                }
+            }
+            bins.push(dir);
+        }
+    }
+    for (from, to) in [
+        (cargo.join("registry"), "/tmp/cargo/registry"),
+        (cargo.join("git"), "/tmp/cargo/git"),
+        (rustup.join("toolchains"), "/tmp/rustup/toolchains"),
+        (rustup.join("settings.toml"), "/tmp/rustup/settings.toml"),
+    ] {
+        if safe(&from) {
+            args.extend(["--ro-bind".into(), from.into_os_string(), to.into()]);
+        }
+    }
+    bins.extend(env::split_paths(
+        "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    ));
+    if let Ok(value) = env::join_paths(bins) {
+        args.extend(["--setenv".into(), "PATH".into(), value]);
+    }
+    for (key, value) in [
+        ("CARGO_HOME", "/tmp/cargo"),
+        ("RUSTUP_HOME", "/tmp/rustup"),
+        ("CARGO_NET_OFFLINE", "true"),
+        ("CARGO_TARGET_DIR", &tree.join("target").to_string_lossy()),
+    ] {
+        args.extend(["--setenv".into(), key.into(), value.into()]);
+    }
+    args
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use crate::task_shell::{self, Program, TaskShell};
+    use std::{fs, process::Command};
+
+    #[test]
+    fn home_binary_is_read_only_and_credentials_hidden() {
+        if !Command::new("bwrap")
+            .args(["--ro-bind", "/", "/", "--unshare-all", "true"])
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let bin = home.join(".local/bin");
+        let tree = home.join("tree");
+        for dir in [
+            &bin,
+            &tree,
+            &home.join(".ssh"),
+            &home.join(".cargo"),
+            &home.join("cache"),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::copy("/usr/bin/true", bin.join("fake-tool")).unwrap();
+        fs::write(home.join(".cargo/credentials.toml"), "hidden").unwrap();
+        std::os::unix::fs::symlink("/usr/bin/true", bin.join("escape")).unwrap();
+        let line = format!("set -e; fake-tool; test ! -w /tools/local/fake-tool; test ! -e /tools/local/escape; test ! -e /tmp/cargo/credentials.toml; test ! -e '{}/.ssh'", home.display());
+        let spec = TaskShell {
+            worktree: &tree,
+            workdir: &tree,
+            network: false,
+            program: Program::Shell(&line),
+            timeout_secs: 10,
+        };
+        let mut args =
+            task_shell::bwrap_args(&spec, None, &home.join("cache"), &task_shell::host_entry);
+        task_shell::add_mounts(
+            &mut args,
+            mounts(
+                &tree,
+                home,
+                &home.join(".cargo"),
+                &home.join(".rustup"),
+                [bin].into_iter(),
+            ),
+        );
+        assert!(Command::new("bwrap")
+            .env_clear()
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+}

@@ -127,6 +127,7 @@ impl Container {
 
 /// A command ready to run.
 pub(crate) struct Prepared {
+    pub(crate) linked: Option<task_shell::Linked>,
     /// None: run on the host, as before.
     pub(crate) command: Option<tokio::process::Command>,
     pub(crate) isolation: Isolation,
@@ -254,6 +255,7 @@ pub(crate) async fn prepare(
                     told.once(tree, notice, text, &mut notices);
                 }
                 return Ok(Prepared {
+                    linked: None,
                     command: Some(command),
                     isolation: Isolation::Container,
                     notices,
@@ -294,6 +296,7 @@ pub(crate) async fn prepare(
     }
     told.once(tree, Notice::NotIsolated, text, &mut notices);
     Ok(Prepared {
+        linked: None,
         command: None,
         isolation: Isolation::None,
         notices,
@@ -343,10 +346,20 @@ fn bubblewrap(
     let cache = places.shell_dir().join("cache");
     std::fs::create_dir_all(&cache)
         .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
-    let args = task_shell::bwrap_args(spec, git, &cache, &task_shell::host_entry);
+    let mut args = task_shell::bwrap_args(spec, git, &cache, &task_shell::host_entry);
+    task_shell::add_mounts(&mut args, task_shell::development_tools(spec.worktree));
+    let linked = crate::chat::code::task_repository(&places.config_dir, spec.worktree)
+        .filter(|(_, branch)| branch.starts_with("cortex/"))
+        .map(|(repo, branch)| task_shell::Linked::prepare(&repo, spec.worktree, &branch))
+        .transpose()
+        .map_err(|e| ToolError::AccessDenied(e.to_string()))?;
+    if let Some(view) = &linked {
+        task_shell::add_mounts(&mut args, view.mounts());
+    }
     let mut command = tokio::process::Command::new(bwrap);
     command.args(args).env_clear().envs(vars);
     Ok(Prepared {
+        linked,
         command: Some(command),
         isolation: Isolation::Bubblewrap,
         notices,

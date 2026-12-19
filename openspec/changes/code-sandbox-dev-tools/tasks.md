@@ -5,8 +5,8 @@
 
 ## 2. Linux command isolation
 
-- [ ] 2.1 Support linked Git status and commits; test branch boundaries and hooks.
-- [ ] 2.2 Mount selected tools and caches read-only and test hidden secrets and offline Cargo builds.
+- [x] 2.1 Support linked Git status and commits; test branch boundaries and hooks.
+- [x] 2.2 Mount selected tools and caches read-only and test hidden secrets and offline Cargo builds.
 
 ## 3. Verification
 
