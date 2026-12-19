@@ -543,7 +543,7 @@ shareWithProject: boolean,
 /**
  * Whether it read confidential content (R5.10): only models on this computer may read it.
  */
-confidential: boolean, };
+confidential: boolean, runStart?: RunStart, };
 
 /**
  * What a copy did.
@@ -1877,6 +1877,8 @@ export type RouteReason = "simple" | "everyday" | "hard" | "code" | "attachment"
  */
 export type RunEnd = "changes" | "noChanges" | "failed";
 
+export type RunPlace = "computer" | "machine" | "worktree";
+
 /**
  * A task's run options. Absent from an older `tasks.json`, they take their defaults.
  */
@@ -1894,6 +1896,11 @@ keepAwake: boolean, };
  * Why a run did not finish cleanly.
  */
 export type RunProblem = { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
+
+/**
+ * The first turn of an agent chat, independent of later replies and settings.
+ */
+export type RunStart = { model: string, effort: Speed, place: RunPlace, };
 
 /**
  * Where a sub-agent's run stands, as the page and the delegating model see it.
@@ -2079,8 +2086,7 @@ hash?: ContentHash, retrievedAt?: Timestamp,
 sourceId?: Uuid7, };
 
 /**
- * The composer's speed setting: how much the model reasons (Vibe's thinking levels). Ordered
- * from the least reasoning to the most.
+ * Reasoning requested for a turn, ordered from least to most.
  */
 export type Speed = "fast" | "low" | "think" | "deep";
 

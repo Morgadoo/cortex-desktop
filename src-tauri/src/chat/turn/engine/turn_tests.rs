@@ -79,6 +79,39 @@ fn saved(host: &TestHost) -> Conversation {
     store::load_conversation(host.dir.path(), "chat-1").expect("conversation saved")
 }
 
+#[tokio::test]
+async fn agent_run_details_stay_with_the_first_turn() {
+    let (host, _) = host_with(vec![]);
+    let dir = host.dir.path();
+    let mut agent = agents::templates().remove(0);
+    agent.id = "careful".into();
+    agent.machine = None;
+    agents::save(dir, agent).unwrap();
+    let mut chat = Conversation::new("chat-1".into(), None, None);
+    chat.agent_id = Some("careful".into());
+    store::save_conversation(dir, &chat).unwrap();
+    let mut asked = request("First", ApprovalMode::Auto);
+    asked.speed = Speed::Deep;
+    let dyn_host: Arc<dyn Host> = host.clone();
+    prepare_conversation(&dyn_host, &asked, dir).await.unwrap();
+    let start = store::RunStart {
+        model: MODEL.into(),
+        effort: Speed::Deep,
+        place: store::RunPlace::Computer,
+    };
+    assert_eq!(saved(&host).run_start.as_ref(), Some(&start));
+    asked.model = "other/model".into();
+    asked.speed = Speed::Fast;
+    prepare_conversation(&dyn_host, &asked, dir).await.unwrap();
+    let mut chat = saved(&host);
+    assert_eq!(cortex_store::index::summarize(&chat).run_start, Some(start));
+
+    chat.run_start = None;
+    store::save_conversation(dir, &chat).unwrap();
+    prepare_conversation(&dyn_host, &asked, dir).await.unwrap();
+    assert!(saved(&host).run_start.is_none());
+}
+
 fn tool_ends(host: &TestHost) -> Vec<(String, bool)> {
     host.events()
         .into_iter()
@@ -2230,6 +2263,14 @@ async fn an_agent_with_a_machine_is_offered_its_machine_s_screen() {
         run(&host, &request("Hello", ApprovalMode::Ask))
             .await
             .unwrap();
+        assert_eq!(
+            saved(&host).run_start.unwrap().place,
+            if with_machine {
+                store::RunPlace::Machine
+            } else {
+                store::RunPlace::Computer
+            }
+        );
         let sent = &model.requests()[0];
         sent.tools
             .iter()

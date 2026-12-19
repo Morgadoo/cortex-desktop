@@ -1,7 +1,5 @@
 /** The conversation view: its transcript, live turn, usage meter and side panel. */
-import type { ChatEvent, UsageTotals } from '../core/api';
 import { openOutputsPanel } from '../canvas/outputs';
-import { applyEvent, replyPending } from '../core/state';
 import { enableAskAboutSelection } from '../canvas/canvas';
 import { closePanel, setPanelHost } from '../canvas/side-panel';
 import { closePanelOnEsc } from './stop-on-esc';
@@ -28,7 +26,7 @@ import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
 import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
-import { api, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
+import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project, type UsageTotals } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
@@ -36,7 +34,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { popover, toast } from '../ui/overlay';
-import { changed, navigate, state } from '../core/state';
+import { applyEvent, changed, navigate, replyPending, state } from '../core/state';
 import { openProject } from '../core/project-page';
 import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
@@ -90,7 +88,6 @@ export class ChatView {
   /** What the chat uses from its project (the "Using:" line), and what it was asked for. */
   private used: ContextInUse | null = null;
   private usedKey = '';
-
   constructor(private id: string) {
     this.key = `chat:${id}`;
     // Which chat the turns belong to, for opening a citation at a message (turn-actions.ts).
@@ -122,7 +119,6 @@ export class ChatView {
     closePanelOnEsc(this.el, closePanel);
     void this.refresh(true);
   }
-
   /** An agent's chat takes a colour from its avatar (OpenBot's bubble colours). */
   private tintForAgent() {
     const agent = this.conversation?.agentId ? state.agents.find((a) => a.id === this.conversation!.agentId) : undefined;

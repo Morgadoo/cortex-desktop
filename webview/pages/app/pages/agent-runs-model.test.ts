@@ -1,7 +1,8 @@
+/** Historical run details and the results reachable from each row. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, GalleryItem } from '../core/generated/ipc';
-import { agentEffort, runBar, runModel, runOutputs, runPlace } from './agent-runs-model';
+import { runBar, runModel, runOutputs, runPlace } from './agent-runs-model';
 
 const agent = (over: Partial<Agent> = {}) => ({ id: 'a1', model: 'openai/gpt-x', think: false, machine: undefined, ...over }) as Agent;
 
@@ -31,9 +32,12 @@ test('the model is the chat’s, else the task’s, else the agent’s', () => {
   assert.equal(runModel(undefined, undefined, { model: null }), null);
 });
 
-test('the effort is the agent’s own: think, or a direct answer', () => {
-  assert.equal(agentEffort({ think: true }), 'think');
-  assert.equal(agentEffort({ think: false }), 'fast');
+test('changing the agent’s thinking setting cannot change a recorded effort', () => {
+  for (const think of [true, false]) {
+    const current = agent({ think });
+    const chat = { id: 'c1', runStart: { model: 'x/original', effort: 'low', place: 'machine' } } as const;
+    assert.equal(runBar(chat, current.id, []).start?.effort, 'low');
+  }
 });
 
 test('a run’s outputs include its chat’s artifacts without a run, the report first and then the newest', () => {
@@ -77,7 +81,30 @@ test('a run that made nothing has an empty bar of outputs', () => {
 });
 
 test('the bar puts the place, model, effort and outputs of one run together', () => {
-  const bar = runBar({ id: 'c1', model: null, codeTaskId: null }, agent({ think: true }), { model: 'x/task' }, [item('report')]);
-  assert.deepEqual(bar, { place: 'computer', model: 'x/task', effort: 'think', outputs: [{ id: 'report', title: 'report', type: 'document', report: true }] });
-  assert.equal(runBar({ id: 'c1', model: null, codeTaskId: 'k1' }, agent(), undefined, []).place, 'worktree');
+  const start = { place: 'worktree', model: 'x/first', effort: 'deep' } as const;
+  const chat = { id: 'c1', model: 'x/later', runStart: start };
+  const bar = runBar(chat, agent().id, [item('report')]);
+  assert.deepEqual(bar, { start, shown: [{ id: 'report', title: 'report', type: 'document', report: true }], more: [] });
+});
+
+test('older chats still show results without inferring any starting details', () => {
+  const chat = { id: 'c1', model: 'x/latest', codeTaskId: 'task' };
+  const bar = runBar(chat, agent({ think: true }).id, [item('report')]);
+  assert.equal(bar.start, undefined);
+  assert.equal(bar.shown.length, 1);
+});
+
+test('expansion reveals only this row’s remaining results, in order', () => {
+  const items = ['a', 'b', 'c', 'd', 'e'].map((id) => item(id, { artifactType: 'image' }));
+  const chat = { id: 'c1' };
+  assert.deepEqual(runBar(chat, 'a1', items.slice(0, 4)).more, []);
+  const { shown, more } = runBar(chat, 'a1', [...items, item('other', { chatId: 'c2' }), item('report')]);
+  assert.deepEqual(
+    shown.map((o) => o.id),
+    ['report', 'a', 'b', 'c']
+  );
+  assert.deepEqual(
+    more.map((o) => o.id),
+    ['d', 'e']
+  );
 });

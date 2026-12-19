@@ -198,6 +198,8 @@ pub fn branch_copy(
             }
         }
     }
+    // A branch can be handed to another agent; its source's run belongs only to the source.
+    conversation.run_start = None;
     if without_files {
         for message in &mut conversation.messages {
             if let Message::User { content } = message {
