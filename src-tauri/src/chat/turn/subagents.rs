@@ -320,12 +320,25 @@ impl Host for WorkerHost {
     }
 }
 
+fn collect_worker(config_dir: &Path, id: &str, usage: &Mutex<context::UsageTotals>) {
+    if let Ok(child) = store::load_conversation(config_dir, id) {
+        usage
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .add_worker(&child.usage);
+    }
+    // The worker's conversation and its saved long outputs are not kept.
+    let _ = store::delete_conversation(config_dir, id);
+    let _ = std::fs::remove_dir_all(store::chat_dir(config_dir).join("tool-outputs").join(id));
+}
+
 /// One worker: a turn of the app's own agent loop, in a temporary conversation of its own, with
 /// the worker's brief as its whole system prompt and only the reading tools it may use. The same
 /// hooks, vault, activity log, privacy filter and backup model apply as in a chat.
 /// The conversation is named after its chat, which owns what it makes ([`store::worker_id`]).
 #[allow(clippy::too_many_arguments)]
 async fn run_one(
+    usage: &Mutex<context::UsageTotals>,
     host: &Arc<dyn Host>,
     config_dir: &Path,
     reference: &str,
@@ -357,9 +370,7 @@ async fn run_one(
             is_error: report.status != RunStatus::Done,
         });
         save_transcript(config_dir, call_id, index, &steps);
-        // The worker's conversation and its saved long outputs are not kept.
-        let _ = store::delete_conversation(config_dir, &id);
-        let _ = std::fs::remove_dir_all(store::chat_dir(config_dir).join("tool-outputs").join(&id));
+        collect_worker(config_dir, &id, usage);
         worker.progress(
             report.status,
             if report.status == RunStatus::Done {
@@ -480,6 +491,7 @@ async fn run_one(
 /// with that agent's instructions, its model, and only the reading tools it is allowed.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::chat::turn) async fn run_all(
+    usage: &Mutex<context::UsageTotals>,
     host: &Arc<dyn Host>,
     config_dir: &Path,
     model_reference: &str,
@@ -521,6 +533,7 @@ pub(in crate::chat::turn) async fn run_all(
     let run = |i: usize, task: Task, slot: usize| {
         let (_, agent, reference, allowed) = &prepared[slot];
         run_one(
+            usage,
             host,
             config_dir,
             reference,
@@ -795,7 +808,9 @@ mod tests {
             agent: None,
             tools: Vec::new(),
         };
+        let usage = Mutex::new(context::UsageTotals::default());
         let reports = run_all(
+            &usage,
             &dyn_host,
             &dir,
             "mock/main",

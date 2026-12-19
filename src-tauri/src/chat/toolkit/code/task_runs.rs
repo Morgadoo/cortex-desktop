@@ -26,6 +26,7 @@ pub enum Waiting {
     Approval,
     /// Its turn asked a question (`ask_user`).
     Question,
+    Limit,
     /// Its last run ended with an error.
     Failed,
 }
@@ -101,6 +102,9 @@ pub struct LastRun {
     /// tell (the worktree or the base is gone).
     #[serde(default)]
     pub changes: Option<ChangeCount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub limit: Option<crate::chat::store::TurnLimit>,
 }
 
 /// The status of a task none of whose turns is queued or running: where it is in its life
@@ -119,6 +123,11 @@ pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
     if end == Some(RunEnd::Failed) {
         return TaskActivity::NeedsYou {
             reason: Waiting::Failed,
+        };
+    }
+    if task.last_run.is_some_and(|r| r.limit.is_some()) {
+        return TaskActivity::NeedsYou {
+            reason: Waiting::Limit,
         };
     }
     if let Some(pr) = task
@@ -224,7 +233,7 @@ pub struct TaskSettings {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct TurnLimits {
     pub max_steps: u32,
-    /// In US cents, as the catalog prices the model; a model with no price never reaches it.
+    /// In US cents, including estimated spend for unpriced cloud models.
     pub max_cost_cents: u32,
     pub max_minutes: u32,
 }
@@ -525,7 +534,7 @@ impl<T> Runs<T> {
             Signal::Waiting(Waiting::Approval) => run.approvals += 1,
             Signal::Waiting(Waiting::Question) => run.question = true,
             // A failed run is not a live wait; it shows once the turn ends.
-            Signal::Waiting(Waiting::Failed) => {}
+            Signal::Waiting(Waiting::Failed | Waiting::Limit) => {}
             Signal::Resumed => run.approvals = run.approvals.saturating_sub(1),
             Signal::ToolEnded => run.question = false,
             Signal::Failed => run.failed = true,

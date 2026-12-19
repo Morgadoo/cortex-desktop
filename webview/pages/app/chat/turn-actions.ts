@@ -1,5 +1,6 @@
 /** What can be done with a finished turn: the buttons under it, its sources, versions and edits. */
 import { api, type Conversation, type Part, type Turn } from '../core/api';
+import { limitCard, resumeCard } from './resume-card';
 import { conversationPng } from './chatimage';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -396,20 +397,6 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
   return button;
 }
 
-/** A notice with a button that picks the turn up where it stopped (`resume`: nothing added). */
-function resumeCard(conversationId: string, title: string, hint: string, label: string): HTMLElement {
-  const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), label);
-  resume.addEventListener('click', () => {
-    if (!state.model) return void toast('Choose a model first.', 'error');
-    resume.disabled = true;
-    void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(() => {
-      // reported() has shown why; the button can be tried again.
-      resume.disabled = false;
-    });
-  });
-  return h('div', { class: 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resume);
-}
-
 /**
  * What ends a conversation that has no answer yet, when nothing is running: the answer the app
  * closed in the middle of (what it had said, kept), or a message that was never answered (stopped
@@ -446,8 +433,9 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   );
   // A reply that stopped after its tools ran, before answering, can pick up where it left off.
   // (An answer cut off after its tools says so itself, below the transcript: one notice, not two.)
-  const unfinished = isLast && !running && !conversation.interrupted && turn.parts[turn.parts.length - 1]?.kind === 'tool' && !state.live.has(conversation.id);
-  if (unfinished) el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue'));
+  const stopped = isLast && !running && !conversation.interrupted && !state.live.has(conversation.id);
+  if (stopped && conversation.limitStop?.at === turn.index) el.append(limitCard(conversation, conversation.limitStop.limit));
+  else if (stopped && turn.parts[turn.parts.length - 1]?.kind === 'tool') el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue'));
   if (!isLast || !running) {
     const sources = renderSources(sourcesOf(turn.parts));
     if (sources) el.append(sources);

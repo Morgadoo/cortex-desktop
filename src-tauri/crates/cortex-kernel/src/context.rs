@@ -67,6 +67,15 @@ impl UsageTotals {
         self.cost + self.estimated_cost
     }
 
+    /// A worker has a separate context window; only its cumulative usage belongs to the parent.
+    pub fn add_worker(&mut self, worker: &Self) {
+        self.input_tokens += worker.input_tokens;
+        self.output_tokens += worker.output_tokens;
+        self.cached_tokens += worker.cached_tokens;
+        self.cost += worker.cost;
+        self.estimated_cost += worker.estimated_cost;
+    }
+
     pub fn add(&mut self, usage: &rig_core::completion::Usage) {
         self.input_tokens += usage.input_tokens.unwrap_or(0);
         self.output_tokens += usage.output_tokens.unwrap_or(0);
@@ -535,6 +544,25 @@ pub fn message_text(message: &Message) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_worker_charges_the_parent_without_changing_its_context() {
+        let mut parent = UsageTotals {
+            cost: 1.0,
+            context_tokens: 42,
+            ..Default::default()
+        };
+        let worker = UsageTotals {
+            cost: 2.0,
+            estimated_cost: 0.5,
+            context_tokens: 99,
+            ..Default::default()
+        };
+        let before = parent.charged();
+        parent.add_worker(&worker);
+        assert_eq!(parent.charged() - before, worker.charged());
+        assert_eq!(parent.context_tokens, 42);
+    }
+
     #[test]
     fn long_results_show_their_start_and_end() {
         let text: String = (0..30_000)

@@ -176,6 +176,7 @@ pub(super) fn apply_request(
             .times
             .push((conversation.messages.len() - 1, Utc::now()));
     }
+    conversation.limit_stop = None;
     // Why Automático chose the model, kept by the reply about to start (R5.8).
     if let Some(route) = &request.route {
         let at = conversation.messages.len();

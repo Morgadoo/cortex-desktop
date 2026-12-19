@@ -400,7 +400,9 @@ async fn traced_turn(
             .and_then(|a| agents::left_this_month(&config_dir, a)),
     );
 
+    let estimate_at_start = conversation.usage.estimated_cost;
     let mut steps = TurnSteps {
+        limit: None,
         host,
         request,
         cancel,
@@ -437,7 +439,7 @@ async fn traced_turn(
     {
         return Ok(true);
     }
-    let conversation = steps.conversation;
+    let conversation = limits::finish(steps, max_steps, estimate_at_start)?;
     name_unless(named, host, request, conversation);
     Ok(false)
 }

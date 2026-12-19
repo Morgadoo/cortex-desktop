@@ -113,6 +113,7 @@ where
 
 /// What one tool call needs to run, shared by the calls of a step.
 pub(super) struct Runner<'a> {
+    pub(super) worker_usage: std::sync::Mutex<context::UsageTotals>,
     pub(super) host: &'a Arc<dyn Host>,
     /// The trace this turn records into.
     pub(super) run: &'a str,
@@ -133,6 +134,22 @@ pub(super) struct Runner<'a> {
 }
 
 impl Runner<'_> {
+    /// Merge after concurrent calls have finished, before the next budget check.
+    pub(super) fn account_workers(self, parent: &mut context::UsageTotals, window: u64) {
+        let usage = self
+            .worker_usage
+            .into_inner()
+            .unwrap_or_else(|e| e.into_inner());
+        if usage != context::UsageTotals::default() {
+            parent.add_worker(&usage);
+            self.host.emit(ChatEvent::Usage {
+                conversation_id: self.id.into(),
+                usage: parent.clone(),
+                context_window: window,
+            });
+        }
+    }
+
     /// The background commands, in the app's state.
     /// The workbench's state, in the app's state.
     fn bench(&self) -> std::sync::Arc<crate::chat::workbench::Bench> {

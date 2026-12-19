@@ -35,6 +35,12 @@ function input(over: Partial<ActivityInput> = {}): ActivityInput {
 
 const live = (startedAt: number, over: { error?: string | null; question?: unknown } = {}) => ({ startedAt, error: null, question: null, ...over });
 
+test('a stopped code task needs a decision about a limit', () => {
+  const groups = activityList(input({ codeTasks: [{ task: codeTask('k'), activity: { kind: 'needsYou', reason: 'limit' } }] }), NOW);
+  assert.equal(groups.needsYou[0]?.kind, 'limit');
+  assert.equal(groups.needsYou[0]?.action, 'open');
+});
+
 test('a pending approval of an agent run lands in Needs you, with Approve when it is simple', () => {
   const data = input({ approvals: [approval('approval-1', 'run-1')], conversations: [chat('run-1', { agentId: 'a1' })], agents: [agent('a1', { name: 'Ana' })], live: new Map([['run-1', live(NOW - 60_000)]]) });
   const groups = activityList(data, NOW);

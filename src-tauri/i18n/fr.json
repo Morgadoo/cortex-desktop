@@ -4316,7 +4316,6 @@
  "To review: its pull request is open and every check passed.": "À relire : sa pull request est ouverte et toutes les vérifications ont réussi.",
  "To review: its pull request is open and its checks are running.": "À relire : sa pull request est ouverte et ses vérifications sont en cours.",
  "To review: its pull request is open.": "À relire : sa pull request est ouverte.",
- "Waiting for your approval or your answer.": "En attente de ton approbation ou de ta réponse.",
  "What needs you, what is working, what to review and what ended, across your agents, routines and code tasks.": "Ce qui requiert ton attention, ce qui est en cours, ce qui est à relire et ce qui est terminé, pour tes agents, routines et tâches de code.",
  "Working now, and queued to start.": "En cours maintenant, et en file pour commencer.",
  "One active task (not archived)": "{0, plural, one {# tâche active (non archivée)} many {# de tâches actives (non archivées)} other {# tâches actives (non archivées)}}",
@@ -4399,5 +4398,19 @@
  "Drift": "Dérive",
  "Loading animation": "Animation de chargement",
  "What moves while Cortex thinks or works, everywhere it waits.": "Ce qui bouge pendant que Cortex réfléchit ou travaille, à chaque attente.",
- "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity": "animation de chargement indicateur réflexion points dérive orbite synchronie matrice sigma activité spinner"
+ "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity": "animation de chargement indicateur réflexion points dérive orbite synchronie matrice sigma activité spinner",
+ "“{0}” reached a limit.": "« {0} » a atteint une limite.",
+ "(estimate: model with no known price)": "(estimation : modèle sans tarif connu)",
+ "Cached input, $ per million tokens (default: 10% of input)": "Lecture du cache, $ par million de jetons (par défaut : 10 % du tarif d’entrée)",
+ "Cost limit reached (${0}). Continue adds ${0}.": "J’ai atteint la limite de coût de ce tour ({0} $). « Continuer » ajoute {0} $.",
+ "I stopped at this turn's step limit ({0}). Continue starts a new turn.": "J’ai atteint la limite d’étapes de ce tour ({0}). « Continuer » lance un nouveau tour.",
+ "Monthly budget reached. Raise it on the agent's page.": "Budget mensuel atteint. Augmente-le sur la page de l’agent.",
+ "Open agent budget": "Ouvrir le budget de l’agent",
+ "Set a price": "Définir un prix",
+ "Stopped at its cost limit; Continue resumes.": "Limite de coût atteinte. Choisis « Continuer » pour reprendre.",
+ "Stopped at its step limit; Continue resumes.": "Limite d’étapes atteinte. Choisis « Continuer » pour reprendre.",
+ "Stopped at its time limit; Continue resumes.": "Limite de temps atteinte. Choisis « Continuer » pour reprendre.",
+ "Time limit reached ({0} min). Continue adds {0} min.": "Limite de temps atteinte ({0} min). « Continuer » ajoute {0} min.",
+ "Turn limit reached": "Limite du tour atteinte",
+ "Waiting for your approval or your answer, or stopped at a limit.": "En attente de ton approbation ou de ta réponse, ou arrêté à une limite."
 }

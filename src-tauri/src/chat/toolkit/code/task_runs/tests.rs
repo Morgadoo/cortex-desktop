@@ -61,6 +61,7 @@ fn task(state: TaskState, last_run: Option<RunEnd>) -> CodeTask {
         conversations: vec!["c".into()],
         snapshot: None,
         last_run: last_run.map(|end| LastRun {
+            limit: None,
             end,
             at: now,
             changes: None,
@@ -206,6 +207,18 @@ fn a_task_with_two_busy_chats_shows_the_most_urgent() {
     );
     runs.end("c2", 3);
     assert_eq!(runs.live("t"), Some(TaskActivity::Running));
+}
+
+#[test]
+fn a_limit_takes_precedence_over_changes() {
+    let mut t = task(TaskState::Active, Some(RunEnd::Changes));
+    t.last_run.as_mut().unwrap().limit = Some(crate::chat::store::TurnLimit::Cost);
+    assert_eq!(
+        resting(&t),
+        TaskActivity::NeedsYou {
+            reason: Waiting::Limit
+        }
+    );
 }
 
 #[test]

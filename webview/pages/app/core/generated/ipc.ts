@@ -506,7 +506,7 @@ bookmarks: Array<number>, turns: Array<Turn>,
 /**
  * The branch points along the showing path, each with its switcher position.
  */
-versions: Array<VersionsView>, };
+versions: Array<VersionsView>, limitStop?: LimitStop, };
 
 /**
  * A sidebar row.
@@ -942,7 +942,7 @@ export type LastRun = { end: RunEnd, at: string,
  * What the worktree changed since the base when the run ended; `None` when git could not
  * tell (the worktree or the base is gone).
  */
-changes: ChangeCount | null, };
+changes: ChangeCount | null, limit?: TurnLimit, };
 
 /**
  * What an import leaves out, by kind (design D8).
@@ -958,6 +958,8 @@ export type LeftOut = { what: LeftKind, count: number, };
  * An SPDX license expression (`CC-BY-4.0`, `GPL-3.0-or-later OR MIT`).
  */
 export type License = string;
+
+export type LimitStop = { limit: TurnLimit, at: number, };
 
 /**
  * A list as the overview gives it: whose it is, its state, how much is open and its next step.
@@ -1244,7 +1246,7 @@ export type ModelOption = { id: string, name: string, sizeMb: number, };
 /**
  * The price of a model as the person enters it: US dollars per million tokens.
  */
-export type ModelPrice = { input: number, output: number, };
+export type ModelPrice = { input: number, output: number, cacheRead?: number, };
 
 /**
  * A model's price as the settings list it.
@@ -2470,13 +2472,15 @@ index: number, time: string | null, rating: number,
  */
 route?: RouteNote, };
 
+export type TurnLimit = "steps" | "cost" | "time" | "monthly";
+
 /**
  * How far one turn of a code task may go before it must answer: model calls, money and time.
  * Zero turns the cost or the time cap off.
  */
 export type TurnLimits = { maxSteps: number, 
 /**
- * In US cents, as the catalog prices the model; a model with no price never reaches it.
+ * In US cents, including estimated spend for unpriced cloud models.
  */
 maxCostCents: number, maxMinutes: number, };
 
@@ -2566,7 +2570,7 @@ export type Visibility = "private" | "project" | "organization";
 /**
  * Why a task needs the user.
  */
-export type Waiting = "approval" | "question" | "failed";
+export type Waiting = "approval" | "question" | "limit" | "failed";
 
 /**
  * One answer widget's own record (change `answer-widgets-core`). The model's parameters are in

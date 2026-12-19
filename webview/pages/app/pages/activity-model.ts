@@ -2,8 +2,8 @@
  * The Activity list's model (R6.18): what needs the person, what is working, what waits for review
  * and what ended, across agent runs, routine runs and code tasks, built from what the window
  * already holds. Each row carries its state in the shared vocabulary (`core/work-state.ts`), so
- * Activity says what the board and the sidebar say: "Needs you" is only an approval or an
- * answer the person owes; a code task with changes is "To review"; a failed run ended
+ * Activity says what the board and the sidebar say: "Needs you" includes a limit stop,
+ * an approval or a question; a finished task with changes is "To review"; a failed run ended
  * "Interrupted" (change `parallel-work-clarity`).
  * Each item is listed once, in one group, with where it runs, its model and one action. A
  * confidential chat's row carries no title and no question (R5.10); no row carries a call's
@@ -18,13 +18,14 @@ import { runModel, runPlace, type RunPlace } from './agent-runs-model';
 import { codeTaskState, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
-export type RowKind = 'approval' | 'paused' | 'question' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
+export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
 
 /** Each row kind's state in the shared vocabulary. */
 export const ROW_STATE: Record<RowKind, WorkState> = {
   approval: 'needsYou',
   paused: 'needsYou',
   question: 'needsYou',
+  limit: 'needsYou',
   failed: 'interrupted',
   review: 'toReview',
   running: 'working',
@@ -77,7 +78,7 @@ export interface ActivityRow {
 }
 
 export interface ActivityGroups {
-  /** Waiting for an approval or an answer, and nothing else. */
+  /** Waiting for an approval, an answer or a decision after a limit. */
   needsYou: ActivityRow[];
   /** Working, and queued to start. */
   working: ActivityRow[];
@@ -254,7 +255,7 @@ class Context {
     for (const { task, activity } of this.input.codeTasks) {
       if (this.codeListed.has(task.id) || activity.kind !== 'needsYou' || activity.reason === 'failed') continue;
       const chat = task.conversations[0] ?? null;
-      rows.push(this.row(activity.reason === 'question' ? 'question' : 'approval', 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}` }));
+      rows.push(this.row(activity.reason, 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}` }));
       this.mark(chat);
       this.codeListed.add(task.id);
     }

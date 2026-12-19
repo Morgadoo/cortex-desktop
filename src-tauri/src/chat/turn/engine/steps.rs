@@ -1,5 +1,6 @@
 //! The state of a running turn and its steps for the kernel's loop: one model call, then the tools it called.
 
+use super::limits::note;
 use super::*;
 use crate::chat::error::ChatError;
 use cortex_kernel::stuck::Verdict;
@@ -40,7 +41,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) stuck: cortex_kernel::stuck::StuckGuard,
     /// The guard ended the turn.
     pub(super) halted: bool,
-    /// What the turn may spend before it must answer.
+    /// Captured before the summary itself adds cost and time.
+    pub(super) limit: Option<store::TurnLimit>,
     pub(super) budget: super::limits::TurnBudget,
 }
 
@@ -142,6 +144,11 @@ impl TurnSteps<'_> {
             step_system = redactions.redact(&step_system);
         }
         if last_step {
+            self.limit = Some(
+                self_budget
+                    .which(conversation.usage.charged())
+                    .unwrap_or(store::TurnLimit::Steps),
+            );
             step_system.push_str(self_budget.last_note(conversation.usage.charged()));
         }
         // An agent's reminder rides on the newest message the user typed, every request; it is
@@ -174,6 +181,18 @@ impl TurnSteps<'_> {
             reasoning,
         );
         Ok(call)
+    }
+}
+
+/// Tells the page each call of the step has started, before any of them runs.
+fn emit_starts(host: &dyn Host, id: &str, calls: &[ToolCall]) {
+    for call in calls {
+        host.emit(ChatEvent::ToolStart {
+            conversation_id: id.into(),
+            call_id: call.id.to_string(),
+            name: call.function.name.to_string(),
+            arguments: Value::Object(call.function.arguments.clone()),
+        });
     }
 }
 
@@ -349,14 +368,7 @@ impl Steps for TurnSteps<'_> {
         let (host, request, id, run) = (*host, *request, *id, *run);
         let config_dir = config_dir.as_path();
         let calls = std::mem::take(pending);
-        for call in &calls {
-            host.emit(ChatEvent::ToolStart {
-                conversation_id: id.into(),
-                call_id: call.id.to_string(),
-                name: call.function.name.to_string(),
-                arguments: Value::Object(call.function.arguments.clone()),
-            });
-        }
+        emit_starts(host.as_ref(), id, &calls);
 
         // Decided once: an approval given during the step ("Always allow") must not move a call
         // out of the sequential queue after it was kept out of the concurrent batch.
@@ -366,6 +378,7 @@ impl Steps for TurnSteps<'_> {
             .collect();
         let mut outcomes: Vec<Option<tools::Outcome>> = (0..calls.len()).map(|_| None).collect();
         let runner = Runner {
+            worker_usage: Default::default(),
             host,
             run,
             config_dir,
@@ -422,6 +435,7 @@ impl Steps for TurnSteps<'_> {
             outcomes[i] = Some(outcome);
         }
 
+        runner.account_workers(&mut conversation.usage, self.window);
         let mut results = Vec::with_capacity(calls.len());
         let mut confirmations = Vec::new();
         for (call, outcome) in calls.iter().zip(outcomes) {
@@ -553,17 +567,6 @@ fn note_fallback(
         crate::chat::context::brief_error(error)
     );
     note(host, id, conversation, text);
-}
-
-/// A line in the conversation, saved with it and shown in the window.
-fn note(host: &Arc<dyn Host>, id: &str, conversation: &mut store::Conversation, text: String) {
-    conversation
-        .notices
-        .push((conversation.messages.len(), text.clone()));
-    host.emit(ChatEvent::Notice {
-        conversation_id: id.into(),
-        text,
-    });
 }
 
 /// The tool calls in an assistant message; `None` for any other message.

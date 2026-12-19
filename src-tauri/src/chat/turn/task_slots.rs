@@ -158,9 +158,15 @@ async fn finished(app: &AppHandle, conversation: &str) {
         return;
     };
     let task = ended.task.clone();
-    let saved =
-        tauri::async_runtime::spawn_blocking(move || code::record_run(&dir, &task, ended.failed))
-            .await;
+    let conversation = conversation.to_owned();
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        let limit = store::load_conversation(&dir, &conversation)
+            .ok()
+            .and_then(|c| c.limit_stop)
+            .map(|stop| stop.limit);
+        code::record_run(&dir, &task, ended.failed, limit)
+    })
+    .await;
     match saved {
         Ok(Ok(task)) => announce(app, &task),
         Ok(Err(e)) => log::warn!("could not keep how a task's run ended: {e}"),

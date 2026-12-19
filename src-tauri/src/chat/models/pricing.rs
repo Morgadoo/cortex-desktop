@@ -24,6 +24,17 @@ use crate::chat::providers;
 pub struct ModelPrice {
     pub input: f64,
     pub output: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub cache_read: Option<f64>,
+}
+
+impl ModelPrice {
+    fn pricing(self) -> Pricing {
+        Pricing::new(self.input, self.output)
+            .with_cache_read(self.cache_read.unwrap_or(self.input * 0.1))
+            .with_cache_write(self.input)
+    }
 }
 
 /// What a model with no known price is counted at, per million input and output tokens: above
@@ -32,6 +43,7 @@ pub struct ModelPrice {
 pub(crate) const ESTIMATE: ModelPrice = ModelPrice {
     input: 15.0,
     output: 75.0,
+    cache_read: None,
 };
 
 /// Where a model's price comes from.
@@ -67,7 +79,7 @@ pub struct PriceView {
 /// The price `reference` is counted at, and where it comes from.
 fn lookup(own: &BTreeMap<String, ModelPrice>, reference: &str) -> (PriceSource, Option<Pricing>) {
     if let Some(p) = own.get(reference).filter(|p| valid(p)) {
-        return (PriceSource::Own, Some(Pricing::new(p.input, p.output)));
+        return (PriceSource::Own, Some(p.pricing()));
     }
     if crate::chat::profiles::runs_here(reference) || reference.starts_with("local/") {
         return (PriceSource::Here, None);
@@ -84,7 +96,11 @@ fn lookup(own: &BTreeMap<String, ModelPrice>, reference: &str) -> (PriceSource, 
 }
 
 fn valid(p: &ModelPrice) -> bool {
-    p.input.is_finite() && p.output.is_finite() && p.input >= 0.0 && p.output >= 0.0
+    p.input.is_finite()
+        && p.output.is_finite()
+        && p.input >= 0.0
+        && p.output >= 0.0
+        && p.cache_read.is_none_or(|r| (0.0..=10_000.0).contains(&r))
 }
 
 /// Prices `usage` of a call to `reference` when nobody did, and gives the estimate to count apart
@@ -107,9 +123,7 @@ fn settle_with(own: &BTreeMap<String, ModelPrice>, reference: &str, usage: &mut 
             usage.cost = pricing.cost(usage);
             0.0
         }
-        (PriceSource::Unknown, None) => Pricing::new(ESTIMATE.input, ESTIMATE.output)
-            .cost(usage)
-            .map_or(0.0, |c| c.total),
+        (PriceSource::Unknown, None) => ESTIMATE.pricing().cost(usage).map_or(0.0, |c| c.total),
         _ => 0.0,
     }
 }
@@ -127,6 +141,11 @@ pub(crate) fn views(config_dir: &Path, references: &[String]) -> Vec<PriceView> 
                 price: pricing.map(|p| ModelPrice {
                     input: p.input,
                     output: p.output,
+                    cache_read: if source == PriceSource::Own {
+                        own[reference].cache_read
+                    } else {
+                        p.cache_read
+                    },
                 }),
             }
         })
@@ -157,6 +176,33 @@ pub(crate) fn set(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_input_is_discounted_but_still_charged() {
+        let mut cached = usage(1_000_000, 0);
+        cached.cached_input_tokens = Some(1_000_000);
+        let own = ModelPrice {
+            input: 10.0,
+            ..Default::default()
+        };
+        assert_eq!(own.pricing().cost(&cached).unwrap().total, 1.0);
+        assert_eq!(
+            ModelPrice {
+                cache_read: Some(0.5),
+                ..own
+            }
+            .pricing()
+            .cost(&cached)
+            .unwrap()
+            .total,
+            0.5
+        );
+        let guess = settle_with(&BTreeMap::new(), "mock/unlisted", &mut cached);
+        assert!(
+            guess > 0.0
+                && guess < settle_with(&BTreeMap::new(), "mock/unlisted", &mut usage(1_000_000, 0))
+        );
+    }
 
     fn usage(input: u64, output: u64) -> Usage {
         let mut u = Usage::new();
@@ -191,6 +237,7 @@ mod tests {
             ModelPrice {
                 input: 1.0,
                 output: 10.0,
+                cache_read: None,
             },
         )]);
         let mut u = usage(2_000_000, 100_000);

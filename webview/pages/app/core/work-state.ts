@@ -7,7 +7,7 @@
  *
  *   Queued       not started yet: waiting for a free slot, or for its first message
  *   Working      the assistant is on it
- *   Needs you    waiting for an approval or an answer, and nothing else
+ *   Needs you    waiting for approval, an answer or a decision after a limit
  *   To review    finished with changes for the person to look at
  *   Completed    finished, nothing left to look at (merged included)
  *   Interrupted  stopped before the end: it failed, or its folder is gone
@@ -37,7 +37,7 @@ export const WORK_LABEL: Record<WorkState, string> = {
 export const WORK_MEANING: Record<WorkState, string> = {
   queued: 'Not started yet: it waits for a free slot or for its first message.',
   working: 'The assistant is working on it.',
-  needsYou: 'Waiting for your approval or your answer.',
+  needsYou: 'Waiting for your approval or your answer, or stopped at a limit.',
   toReview: 'It finished with changes for you to review.',
   done: 'It finished; nothing is left to review.',
   interrupted: 'It stopped before finishing: it failed, or its folder is gone.',
