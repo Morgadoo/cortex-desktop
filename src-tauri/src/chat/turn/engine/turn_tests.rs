@@ -456,6 +456,150 @@ async fn ask_user_waits_for_the_answer_and_returns_it() {
     assert!(history.contains("Porto"), "{history}");
 }
 
+/// 19/12: a ~9,000-character answer pasted into `ask_user` reached the model cut, its note
+/// pointing at a `read_tool_output` id that was never saved. The person's answer is their own
+/// input, like a message, so every later request carries it whole.
+#[tokio::test]
+async fn a_long_answer_to_ask_user_reaches_the_model_whole() {
+    let mut turns = vec![calls(ASK_USER, json!({ "question": "Paste the notes" }))];
+    // More tool calls after it than the results a request sends in full.
+    for i in 0..context::KEEP_FULL_RESULTS + 2 {
+        turns.push(vec![
+            MockStreamEvent::tool_call(
+                format!("plan-{i}"),
+                builtins::UPDATE_PLAN,
+                json!({ "steps": [format!("Step {i}")] }),
+            ),
+            end(),
+        ]);
+    }
+    turns.push(says("Done."));
+    let (host, model) = host_with(turns);
+    let turn = {
+        let host = host.clone();
+        tokio::spawn(async move { run(&host, &request("Read my notes", ApprovalMode::Ask)).await })
+    };
+    let call_id = loop {
+        let asked = host.events().into_iter().find_map(|e| match e {
+            ChatEvent::Question { call_id, .. } => Some(call_id),
+            _ => None,
+        });
+        if let Some(call_id) = asked {
+            break call_id;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    };
+    let pasted: String = (0..600)
+        .map(|i| format!("Nota {i:03}: texto colado.\n"))
+        .collect::<String>()
+        + "THE END";
+    assert!(pasted.chars().count() > 9_000);
+    assert!(host.state.answer(&call_id, pasted.clone()));
+    assert_eq!(turn.await.unwrap(), Ok(false));
+    let requests = model.requests();
+    assert_eq!(requests.len(), context::KEEP_FULL_RESULTS + 4);
+    let whole = |r: &rig_core::completion::CompletionRequest| {
+        r.chat_history.iter().any(|m| {
+            let Message::User { content } = &**m else {
+                return false;
+            };
+            content.iter().any(|c| match c {
+                rig_core::completion::message::UserContent::ToolResult(r) => r
+                    .content
+                    .iter()
+                    .any(|p| matches!(p, ToolResultContent::Text(t) if t.text == pasted)),
+                _ => false,
+            })
+        })
+    };
+    assert!(whole(&requests[1]), "the request right after the answer");
+    assert!(
+        whole(requests.last().unwrap()),
+        "the last request, many results later"
+    );
+}
+
+/// The call id and offset a result's note sends the model to, if any.
+fn read_back_note(shown: &str) -> Option<(String, usize)> {
+    let at = shown.find("read_tool_output(call_id=\"")? + "read_tool_output(call_id=\"".len();
+    let id: String = shown[at..].chars().take_while(|c| *c != '"').collect();
+    let rest = &shown[at + id.len()..];
+    let offset = rest.split("offset=").nth(1)?;
+    let offset: String = offset.chars().take_while(char::is_ascii_digit).collect();
+    Some((id, offset.parse().ok()?))
+}
+
+/// Whenever a result's note tells the model to use `read_tool_output`, the id it names is saved
+/// and reads back the rest; an `ask_user` answer is never cut at all.
+#[test]
+fn every_read_tool_output_note_names_a_saved_output() {
+    let dyn_host: Arc<dyn Host> = Arc::new(TestHost::new());
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let mut conversation = Conversation::new("chat-1".into(), None, None);
+    let call = |id: &str, name: &str| {
+        ToolCall::from_wire(
+            id,
+            rig_core::completion::message::ToolFunction::new(
+                rig_core::completion::message::ToolName::new(name).unwrap(),
+                json!({}),
+            ),
+        )
+    };
+    let long: String = (0..4_000).map(|i| format!("{i:07}\n")).collect();
+    assert!(long.chars().count() > context::MAX_RESULT_CHARS);
+    let text_of = |content: Vec<ToolResultContent>| match &content[0] {
+        ToolResultContent::Text(t) => t.text.clone(),
+        _ => panic!("text"),
+    };
+
+    // The person's answer: whole, and nothing saved for it.
+    let shown = text_of(result_content(
+        &dyn_host,
+        d,
+        "chat-1",
+        &mut conversation,
+        &call("ask-1", ASK_USER),
+        long.clone(),
+    ));
+    assert_eq!(shown, long);
+    assert!(read_tool_output(d, "chat-1", "ask-1", 0).is_err());
+
+    // A tool's long result and a command's: the note's id and offset read the middle back.
+    for (id, name) in [("call-9", builtins::WEB_SEARCH), ("call-10", "bash__run")] {
+        let shown = text_of(result_content(
+            &dyn_host,
+            d,
+            "chat-1",
+            &mut conversation,
+            &call(id, name),
+            long.clone(),
+        ));
+        assert!(shown.len() < long.len());
+        let (named, offset) = read_back_note(&shown).expect("a note naming read_tool_output");
+        assert_eq!(named, id);
+        let part = read_tool_output(d, "chat-1", &named, offset).unwrap();
+        let expected: String = long.chars().skip(offset).take(20_000).collect();
+        assert!(part.contains(&expected), "{name}");
+    }
+
+    // When the output cannot be saved, the note does not send the model to read it.
+    let shown = text_of(result_content(
+        &dyn_host,
+        d,
+        "..",
+        &mut conversation,
+        &call("call-11", builtins::WEB_SEARCH),
+        long.clone(),
+    ));
+    assert!(shown.len() < long.len());
+    assert!(
+        read_back_note(&shown).is_none(),
+        "{}",
+        &shown[16_000..16_300]
+    );
+}
+
 /// `request_capability` and `retire_tool` ask the user, and apply only what was approved.
 #[tokio::test]
 async fn a_tool_s_access_and_retirement_go_through_the_user() {

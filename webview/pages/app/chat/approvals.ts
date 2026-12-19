@@ -21,9 +21,17 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     changed();
   };
   const skip = () => answer('(The user skipped this question. Choose what fits best yourself, say what you chose, and go on without asking it again.)');
-  const input = h('input', { class: 'question-input', placeholder: 'Type your answer…' });
+  // A text area, not an input: a pasted answer keeps its line breaks (an input drops them).
+  // Enter sends, Shift+Enter starts a new line, as in the composer.
+  const input = h('textarea', { class: 'question-input', placeholder: 'Type your answer…', rows: 1 });
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight}px`;
+  });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && input.value.trim()) answer(input.value.trim());
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (input.value.trim()) answer(input.value.trim());
   });
   const card = h(
     'div',

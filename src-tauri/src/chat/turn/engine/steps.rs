@@ -722,7 +722,7 @@ const COMMAND_TOOLS: &[&str] = &["bash__run", "terminal_read", "run_code", "run_
 
 /// A tool result's content: its text, cut to its start and end when long (the whole kept in a
 /// file), and for computer use, the screenshot taken with it.
-fn result_content(
+pub(super) fn result_content(
     host: &Arc<dyn Host>,
     config_dir: &std::path::Path,
     id: &str,
@@ -731,15 +731,20 @@ fn result_content(
     mut text: String,
 ) -> Vec<ToolResultContent> {
     // A long output is kept whole in a file; the conversation keeps its start and end,
-    // which is what the model reads, with how to read the rest.
-    if text.chars().count() > context::MAX_RESULT_CHARS {
+    // which is what the model reads, with how to read the rest. The person's answer to
+    // `ask_user` is their own input, like a message they type, and stays whole.
+    if text.chars().count() > context::MAX_RESULT_CHARS && call.function.name.as_str() != ASK_USER {
         match save_tool_output(config_dir, id, &call.id.to_string(), &text) {
             // A command's errors and summary are at its end, so its end is the longer part.
             Ok(()) if COMMAND_TOOLS.contains(&call.function.name.as_str()) => {
                 text = context::command_head_and_tail(&text, &call.id.to_string())
             }
             Ok(()) => text = context::head_and_tail(&text, &call.id.to_string()),
-            Err(e) => warn!("could not keep a long tool output: {e}"),
+            // Nothing to read back, so the note must not name read_tool_output.
+            Err(e) => {
+                warn!("could not keep a long tool output: {e}");
+                text = context::head_and_tail_unsaved(&text);
+            }
         }
     }
     let mut content = vec![ToolResultContent::text(text)];
