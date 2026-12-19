@@ -143,6 +143,8 @@ jobs:
 
   rust:
     name: Rust (format, lints, tests)
+    env:
+      CORTEX_REQUIRE_BWRAP: '1'
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: cortex-desktop-ci
@@ -162,7 +164,7 @@ jobs:
           # if a package it needs cannot be found.
           for try in 1 2 3; do sudo apt-get update -o Acquire::Retries=3 && break; sleep 20; done || true
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config cmake libssl-dev \
+            build-essential pkg-config cmake libssl-dev bubblewrap \
             libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev ffmpeg
       - uses: dtolnay/rust-toolchain@stable
