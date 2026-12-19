@@ -7,8 +7,29 @@ pub fn development_tools(tree: &Path) -> Vec<OsString> {
     let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
     };
+    // A home reached through a symlink (`/home` → `/var/home`) would fail `safe` everywhere.
+    let home = home.canonicalize().unwrap_or(home);
     let path = env::var_os("PATH").unwrap_or_default();
-    mounts(tree, &home, env::split_paths(&path))
+    let rust = Rust {
+        cargo: located("CARGO_HOME", &home, ".cargo"),
+        rustup: located("RUSTUP_HOME", &home, ".rustup"),
+    };
+    mounts(tree, &home, &rust, env::split_paths(&path))
+}
+
+/// Where rustup keeps Cargo and the toolchains: `CARGO_HOME` and `RUSTUP_HOME` when set to an
+/// absolute path, as rustup itself reads them, else their places in the home.
+struct Rust {
+    cargo: PathBuf,
+    rustup: PathBuf,
+}
+
+fn located(var: &str, home: &Path, default: &str) -> PathBuf {
+    env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.canonicalize().unwrap_or(p))
+        .unwrap_or_else(|| home.join(default))
 }
 
 fn safe(path: &Path) -> bool {
@@ -58,11 +79,15 @@ fn binaries(dir: &Path, dest: &Path, args: &mut Vec<OsString>) {
     }
 }
 
-fn mounts(tree: &Path, home: &Path, path: impl Iterator<Item = PathBuf>) -> Vec<OsString> {
+fn mounts(
+    tree: &Path,
+    home: &Path,
+    rust: &Rust,
+    path: impl Iterator<Item = PathBuf>,
+) -> Vec<OsString> {
     let mut args = Vec::new();
     let mut bins = vec![tree.join("node_modules/.bin"), tree.join(".venv/bin")];
-    let cargo = home.join(".cargo");
-    let rustup = home.join(".rustup");
+    let (cargo, rustup) = (&rust.cargo, &rust.rustup);
     binaries(&cargo.join("bin"), Path::new("/tools/cargo"), &mut args);
     bins.push("/tools/cargo".into());
     for dir in path {
@@ -196,12 +221,53 @@ mod tests {
         };
         let mut args =
             task_shell::bwrap_args(&spec, None, &home.join("cache"), &task_shell::host_entry);
-        task_shell::add_mounts(&mut args, mounts(&tree, home, [bin].into_iter()));
+        let rust = Rust {
+            cargo: home.join(".cargo"),
+            rustup: home.join(".rustup"),
+        };
+        task_shell::add_mounts(&mut args, mounts(&tree, home, &rust, [bin].into_iter()));
         assert!(Command::new("bwrap")
             .env_clear()
             .args(args)
             .status()
             .unwrap()
             .success());
+    }
+
+    /// rustup installed elsewhere (`CARGO_HOME`, `RUSTUP_HOME`) is found as in the home.
+    #[test]
+    fn cargo_and_toolchains_outside_the_home_are_mounted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let (home, tree) = (root.join("home"), root.join("tree"));
+        let rust = Rust {
+            cargo: root.join("opt/cargo"),
+            rustup: root.join("opt/rustup"),
+        };
+        for dir in [
+            &home,
+            &tree,
+            &rust.cargo.join("bin"),
+            &rust.rustup.join("toolchains"),
+        ] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::copy("/usr/bin/true", rust.cargo.join("bin/cargo")).unwrap();
+        let args: Vec<String> = mounts(&tree, &home, &rust, std::iter::empty())
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let bound = |from: &Path, to: &str| {
+            args.windows(3)
+                .any(|w| w[0] == "--ro-bind" && w[1] == from.to_string_lossy() && w[2] == to)
+        };
+        assert!(
+            bound(&rust.cargo.join("bin/cargo"), "/tools/cargo/cargo"),
+            "{args:?}"
+        );
+        assert!(
+            bound(&rust.rustup.join("toolchains"), "/tmp/rustup/toolchains"),
+            "{args:?}"
+        );
     }
 }
