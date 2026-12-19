@@ -279,7 +279,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "appearance",
       level: "basic",
       label: "Readability",
-      keywords: "text size font zoom scale contrast accessibility",
+      keywords: "text size font zoom scale contrast accessibility transparency opaque",
       value: {
         type: "group"
       }
@@ -309,7 +309,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "appearance",
       level: "advanced",
       label: "Material",
-      keywords: "liquid glass apple translucent blur frosted material solid",
+      keywords: "liquid glass apple translucent blur frosted material solid transparent intensity",
       value: {
         type: "choice",
         options: [

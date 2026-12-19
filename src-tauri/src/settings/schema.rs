@@ -134,7 +134,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Appearance),
         Basic,
         "Readability",
-        "text size font zoom scale contrast accessibility",
+        "text size font zoom scale contrast accessibility transparency opaque",
         Group,
     ),
     setting(
@@ -158,7 +158,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Appearance),
         Advanced,
         "Material",
-        "liquid glass apple translucent blur frosted material solid",
+        "liquid glass apple translucent blur frosted material solid transparent intensity",
         Choice { options: &["glass", "solid"], default: Some("glass") },
     ),
     // How much the interface moves (motion-and-streaming): "auto" follows the system's

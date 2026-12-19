@@ -58,16 +58,17 @@ test('every glass surface whose text is meant for a solid fill gets a text colou
   }
 });
 
-test('where no blur is drawn, every surface glass tints is opaque and unblurred', () => {
-  const off = rules(GLASS).filter(([selector]) => selector.includes('html[data-blur="off"]'));
+test('where no blur is drawn, or less transparency is asked for, every surface glass tints is opaque and unblurred', () => {
+  const off = rules(GLASS).filter(([selector]) => selector.includes('html:is([data-blur="off"], [data-transparency="reduced"])'));
   const unblurred = off.find(([, body]) => /backdrop-filter:\s*none/.test(body));
   assert.ok(unblurred, 'glass.css turns no blur off');
   for (const surface of tinted()) assert.ok(unblurred[0].includes(`.${surface}`), `.${surface} keeps a blur that is not drawn`);
   // The tint itself becomes the solid surface (tokens.css).
   const tokens = strip(readFileSync(join(cwd(), 'webview', 'static', 'styles', 'tokens.css'), 'utf8'));
   // As specific as the light theme's glass block (and after it), or the light theme stays translucent.
-  assert.match(tokens, /html\[data-blur="off"\]\[data-material\]\s*\{[^}]*--glass-tint:\s*var\(--bg-elevated\)[^}]*--glass-tint-input:\s*var\(--bg-input\)/);
-  assert.ok(tokens.indexOf('html[data-blur="off"][data-material]') > tokens.indexOf('html[data-material="glass"][data-theme="light"]'));
+  const opaqueTokens = 'html:is([data-blur="off"], [data-transparency="reduced"])[data-material]';
+  assert.match(tokens, /html:is\(\[data-blur="off"\], \[data-transparency="reduced"\]\)\[data-material\]\s*\{[^}]*--glass-tint:\s*var\(--bg-elevated\)[^}]*--glass-tint-input:\s*var\(--bg-input\)/);
+  assert.ok(tokens.indexOf(opaqueTokens) > tokens.lastIndexOf('html[data-material="glass"][data-theme="light"]'));
   // Menus, dialogs and the palette (a .modal) take the opaque surface in either material.
   const opaque = off.find(([, body]) => /background:\s*var\(--bg-elevated\)/.test(body));
   for (const surface of ['menu', 'flyout', 'modal']) assert.ok(opaque?.[0].includes(`.${surface}`), `.${surface} is not opaque without blur`);
@@ -134,4 +135,37 @@ test('the light is the glass material’s only, and moves nothing without full m
   assert.ok(shown?.[0].includes('[data-motion="off"]') && shown[0].includes('[data-contrast="high"]'), 'the glow shows with animations off or high contrast');
   // Reduced motion, or no compositing: the ring stands still.
   assert.ok(rules(LIGHT).some(([selector, body]) => selector.includes('[data-motion="reduced"]') && selector.includes('[data-blur="off"]') && selector.endsWith('.composer-glow-spin') && /animation:\s*none/.test(body)));
+});
+
+test('glass.css bends nothing with an SVG filter: WebKitGTK drops the whole backdrop-filter, blur and all', () => {
+  const all = `${GLASS}\n${APP}`;
+  assert.ok(!/backdrop-filter:[^;]*url\(/.test(all), 'a backdrop-filter uses an SVG filter');
+});
+
+test('less transparency turns the light off and flattens the edge', () => {
+  const reduced = rules(GLASS).filter(([selector]) => selector.includes('[data-transparency="reduced"]'));
+  assert.ok(reduced.some(([s, body]) => s.includes('.composer-glow') && /display:\s*none/.test(body)));
+  assert.ok(reduced.some(([s, body]) => s.includes('::before') && /content:\s*none/.test(body)));
+  assert.ok(reduced.some(([, body]) => /--glass-edge:/.test(body)));
+  // Every gated light rule names it among the states that turn the light off.
+  for (const [selector] of rules(GLASS).filter(([s]) => s.includes('[data-motion="full"]:not('))) assert.ok(selector.includes('[data-transparency="reduced"]'), selector);
+});
+
+test('no row of items blurs per item: table cells, chips and buttons share a surface or are opaque', () => {
+  const perItem = rules(APP).filter(([selector, body]) => /(^|[\s,>])(th|td)\b|\.chip\b|\.btn\b|\.swatch\b/.test(selector) && /backdrop-filter:\s*(?!none)/.test(body));
+  assert.deepEqual(
+    perItem.map(([s]) => s),
+    []
+  );
+});
+
+test('a popover does not fade itself: it would cut the menu inside it off from the blur behind', () => {
+  const own = rules(APP).filter(([selector, body]) => /^\.popover(\.leaving)?$/.test(selector) && /animation:/.test(body));
+  assert.ok(own.length >= 1);
+  for (const [, body] of own) {
+    const name = body.match(/animation:\s*([\w-]+)/)![1]!;
+    const frames = APP.match(new RegExp(`@keyframes ${name}\\s*\\{([^@]*?\\}\\s*)\\}`));
+    assert.ok(frames, `no keyframes ${name}`);
+    assert.ok(!/opacity/.test(frames[1]!), `${name} fades the popover`);
+  }
 });

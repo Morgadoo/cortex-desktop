@@ -28,6 +28,11 @@ declare global {
       event?: {
         listen?: TauriListen;
       };
+      window?: {
+        getCurrentWindow?: () => {
+          onFocusChanged?: (handler: (event: { payload: boolean }) => void) => Promise<TauriUnlisten>;
+        };
+      };
     };
   }
 }

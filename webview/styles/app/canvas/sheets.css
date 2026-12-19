@@ -5,7 +5,10 @@
 .sheet-grid { overflow: auto; max-height: 460px; border-top: 1px solid var(--border); }
 .sheet { border-collapse: collapse; font-size: var(--fs-sm); min-width: 100%; }
 .sheet th, .sheet td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; white-space: nowrap; }
-.sheet thead th { position: sticky; top: 0; background: var(--bg-hover); color: var(--text-muted); font-weight: var(--fw-semibold); font-size: var(--fs-xs); text-align: center; z-index: 1; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+/* The sticky header row is opaque (the card's surface under the hover tint), not a blur per cell: a
+   sheet of 26 columns drew 26 backdrop layers, each a pass over what scrolls under it (openspec
+   glass-materials, Glassloom's shared surfaces). The 6 % tint over the blurred rows read the same. */
+.sheet thead th { position: sticky; top: 0; background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-elevated); color: var(--text-muted); font-weight: var(--fw-semibold); font-size: var(--fs-xs); text-align: center; z-index: 1; }
 .sheet .row-head, .sheet .corner { background: var(--bg-hover); color: var(--text-muted); font-size: var(--fs-xs); text-align: center; width: 36px; position: sticky; left: 0; }
 .sheet .header-row td { font-weight: var(--fw-bold); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .sheet td.sheet-num { text-align: right; font-variant-numeric: tabular-nums; }

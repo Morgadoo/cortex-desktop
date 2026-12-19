@@ -7,6 +7,8 @@
 import { json, textPref } from '../core/prefs';
 import { callQuiet } from '../core/call';
 import { readableOn } from './contrast';
+import { refreshGlass } from './glass';
+import { glassIntensityPref, glassMaterialPref, reduceTransparencyPref, type GlassMaterial } from './glass-material';
 import type { Motion } from '../ui/motion';
 
 export interface AccentPreset {
@@ -203,6 +205,31 @@ export function applyAppearance() {
   ];
   for (const [name, value] of set) root.style.setProperty(name, value);
   applyReadability(root, dark, surface.borderStrong);
+  refreshGlassNow();
+}
+
+/** The glass's levels and contrast floors for the look now set (theme/glass.ts). */
+function refreshGlassNow() {
+  const backdrop = storedBackdrop();
+  refreshGlass({ material: storedMaterial(), backdrop, backdropCss: BACKDROPS.find((b) => b.id === backdrop)?.css ?? '', veil: backdrop === 'custom' ? backdropVeil() : 0 });
+}
+
+/** Transparente, Normal or Fosco (Settings → Appearance → Material, with Liquid Glass). */
+export function setGlassMaterial(m: GlassMaterial) {
+  glassMaterialPref.set(m);
+  refreshGlassNow();
+}
+
+/** The glass's intensity, 0 to 100; 50 is the material as designed. */
+export function setGlassIntensity(v: number) {
+  glassIntensityPref.set(Math.min(100, Math.max(0, Math.round(v))));
+  refreshGlassNow();
+}
+
+/** Reduce transparency (Settings → Appearance → Readability): glass and the picture's panel turn opaque. */
+export function setReduceTransparency(on: boolean) {
+  reduceTransparencyPref.set(on);
+  refreshGlassNow();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -381,6 +408,7 @@ export function applyBackdrop() {
   main.classList.toggle('has-backdrop', Boolean(layer));
   main.style.setProperty('--backdrop', layer || 'none');
   main.style.setProperty('--backdrop-veil', String(id === 'custom' ? backdropVeil() : 0));
+  refreshGlassNow();
 }
 
 const MATERIAL_KEY = 'cortex.material';

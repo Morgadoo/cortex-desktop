@@ -67,14 +67,20 @@
 .modal-head .modal-close { margin-left: auto; }
 .modal { animation: modal-in var(--dur-slow) var(--ease-out); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(calc(6px * var(--motion-distance))) scale(calc(1 - 0.015 * var(--motion-distance))); } }
-/* A menu grows from the side of the control that opened it (overlay.ts sets data-side). */
+/* A menu grows from the side of the control that opened it (overlay.ts sets data-side). The box
+   moves; its children fade. A fading popover would be the backdrop root of the menu inside it, and
+   WebKitGTK then blurs nothing behind the menu (only the tint showed, openspec glass-materials):
+   the menu's own opacity does not cut it off from what is behind. */
 .popover { animation: pop-in var(--dur) var(--ease-out); transform-origin: top; }
+.popover > * { animation: pop-fade-in var(--dur) var(--ease-out); }
 .popover[data-side="above"] { --pop-dy: 4px; transform-origin: bottom; }
-@keyframes pop-in { from { opacity: 0; transform: translateY(calc(var(--pop-dy, -4px) * var(--motion-distance))) scale(calc(1 - 0.02 * var(--motion-distance))); } }
+@keyframes pop-in { from { transform: translateY(calc(var(--pop-dy, -4px) * var(--motion-distance))) scale(calc(1 - 0.02 * var(--motion-distance))); } }
+@keyframes pop-fade-in { from { opacity: 0; } }
 /* Leaving (ui/motion.ts leave()): faster than the entry, and no longer under the pointer. */
 :is(.popover, .modal-backdrop, .toast).leaving { pointer-events: none; }
 .popover.leaving { animation: pop-out var(--dur-exit) var(--ease) forwards; }
-@keyframes pop-out { to { opacity: 0; transform: scale(calc(1 - 0.02 * var(--motion-distance))); } }
+.popover.leaving > * { animation: fade-out var(--dur-exit) var(--ease) forwards; }
+@keyframes pop-out { to { transform: scale(calc(1 - 0.02 * var(--motion-distance))); } }
 .modal-backdrop.leaving { animation: fade-out var(--dur-exit) var(--ease) forwards; }
 .modal-backdrop.leaving > .modal { animation: modal-out var(--dur-exit) var(--ease) forwards; }
 @keyframes fade-out { to { opacity: 0; } }

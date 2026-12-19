@@ -80,6 +80,8 @@ test('the light runs only with glass, full motion, a drawn blur, normal contrast
   assert.equal(lightAllowed({ material: 'solid', motion: 'full', blur: 'on' }, false), false);
   assert.equal(lightAllowed({ material: 'glass', motion: 'reduced', blur: 'on' }, false), false);
   assert.equal(lightAllowed({ material: 'glass', motion: 'off', blur: 'on' }, false), false);
+  // The setting "Reduce transparency" (openspec glass-materials), as the system's request.
+  assert.equal(lightAllowed({ material: 'glass', motion: 'full', blur: 'on', transparency: 'reduced' }, false), false);
   assert.equal(lightAllowed({ material: 'glass', motion: 'full', blur: 'off' }, false), false);
   assert.equal(lightAllowed({ material: 'glass', motion: 'full', blur: 'on', contrast: 'high' }, false), false);
   assert.equal(lightAllowed({ material: 'glass', motion: 'full', blur: 'on' }, true), false);

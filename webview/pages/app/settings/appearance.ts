@@ -5,7 +5,8 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { state } from '../core/state';
 import { button, card, switchInput } from '../ui/ui';
-import { setMaterial, storedMaterial, type Material } from '../theme/appearance';
+import { setGlassIntensity, setGlassMaterial, setMaterial, setReduceTransparency, storedMaterial, type Material } from '../theme/appearance';
+import { GLASS_MATERIALS, glassMaterialPref, reduceTransparencyPref, storedIntensity } from '../theme/glass-material';
 import {
   ACCENTS,
   BACKDROPS,
@@ -130,6 +131,11 @@ function readabilityCard(): HTMLElement {
       'High contrast',
       'Stronger text, borders and focus rings, and underlined links.',
       switchInput(r.highContrast, (v) => setReadability({ highContrast: v }))
+    ),
+    row(
+      'Reduce transparency',
+      'Menus, dialogs, the message box and the panel over a picture become opaque, without blur or light. Also on when the system asks for it.',
+      switchInput(reduceTransparencyPref.get(), (v) => setReduceTransparency(v))
     )
   );
 }
@@ -176,8 +182,44 @@ function materialCard(ctx: CardContext): HTMLElement {
   return card(
     h('h3', {}, 'Material'),
     h('p', { class: 'muted' }, 'Liquid Glass gives the message box, menus, dialogs and question cards a light glass finish: what is behind them shows through, blurred, under a thin bright rim. Solid keeps them opaque.'),
-    materialRow
+    materialRow,
+    storedMaterial() === 'glass' ? glassOptions(ctx) : null
   );
+}
+
+/**
+ * With Liquid Glass: how much glass (openspec glass-materials). Three materials and an intensity;
+ * text on the glass keeps its contrast whatever is chosen (theme/glass-backdrop.ts raises the tint).
+ */
+function glassOptions(ctx: CardContext): HTMLElement {
+  const current = glassMaterialPref.get();
+  const options = h(
+    'div',
+    { class: 'theme-options glass-materials', role: 'radiogroup', 'aria-label': 'Glass' },
+    GLASS_MATERIALS.map((m) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': String(current === m.id),
+          class: `theme-option${current === m.id ? ' active' : ''}`,
+          title: m.hint,
+          on: {
+            click: () => {
+              setGlassMaterial(m.id);
+              ctx.redraw();
+            },
+          },
+        },
+        h('span', { class: `material-swatch glass glass-${m.id}` }),
+        m.label
+      )
+    )
+  );
+  const intensity = h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(storedIntensity()), 'aria-label': 'Glass intensity' });
+  intensity.addEventListener('input', () => setGlassIntensity(Number(intensity.value)));
+  return h('div', { class: 'glass-options' }, options, row('Glass intensity', 'Higher: clearer glass, a stronger blur and a brighter rim. Lower: closer to solid. Text stays readable either way.', intensity));
 }
 
 function accentCard(ctx: CardContext): HTMLElement {
