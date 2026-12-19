@@ -83,9 +83,11 @@ test('the analyser drives the meter and consuming speech windows preserves the f
     });
   push();
   assert.equal(recording.chunk?.(), null);
+  assert.equal(recording.hasSound?.(), false);
   amplitude = 0.0625;
   push();
   assert.deepEqual(levels, [0, 0.5]);
+  assert.equal(recording.hasSound?.(), true);
   assert.equal(recording.chunk?.()?.size, 32044);
   assert.equal(recording.chunk?.(), null);
   assert.equal((await recording.stop()).size, 64044);

@@ -28,7 +28,7 @@ async function prepareWhisper(el: HTMLElement) {
     .catch(() => null);
   const id = speechModel(
     hw?.ramTotalMb ?? 0,
-    Boolean(hw?.gpus.length),
+    Boolean(hw?.appleSilicon || hw?.gpus.length),
     models.some((m) => m.id === 'whisper-turbo-q5')
   );
   const bar = h('progress', { max: 1 });
@@ -124,6 +124,7 @@ const methods = {
     this.startingDictation = true;
     const chat = this.conversationId;
     let input: ReturnType<typeof meter> | undefined;
+    let openingMicrophone = false;
     try {
       const view = await audioApi.get();
       const { engine, baseUrl } = view.settings.stt;
@@ -134,8 +135,9 @@ const methods = {
       this.localDictation = engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
       if (this.localDictation) await prepareWhisper(this.liveEl);
       if (!this.el.isConnected || chat !== this.conversationId) return this.endLive();
+      openingMicrophone = true;
+      const recording = await startRecording({ onLevel: (level) => input?.onLevel(level) });
       input = meter();
-      const recording = await startRecording({ onLevel: input.onLevel });
       if (!this.el.isConnected || chat !== this.conversationId) {
         recording.cancel();
         input.stop();
@@ -149,7 +151,10 @@ const methods = {
       this.endLive();
       const blocked = blockedSentence(error);
       if (blocked) return showBlocked(blocked);
-      toast(input ? 'Allow microphone access or choose another microphone in Settings → Model.' : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Providers.', 'error');
+      toast(
+        openingMicrophone ? 'Allow microphone access or choose another microphone in Settings → Model.' : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.',
+        'error'
+      );
     } finally {
       this.startingDictation = false;
     }
@@ -167,7 +172,7 @@ const methods = {
     this.renderBar();
     try {
       const audio = await recording.stop();
-      const text = audio.size < 1000 ? '' : await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation });
+      const text = audio.size < 1000 || recording.hasSound?.() === false ? '' : await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation });
       if (!this.el.isConnected || chat !== this.conversationId) return;
       if (!text.trim()) return void toast('No sound detected. Choose a microphone.', 'error');
       const current = this.textarea.value;

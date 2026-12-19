@@ -16,7 +16,7 @@
  "No sound detected. Choose a microphone.": "لم يُكتشف صوت. اختر ميكروفونًا.",
  "System default": "الإعداد الافتراضي للنظام",
  "The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.": "تعطلت خدمة تحويل الكلام إلى نص. تحقق من مفتاحها أو اختر المحرك المدمج في الإعدادات ← النموذج ← تحويل الكلام إلى نص.",
- "Whisper could not start. Check your connection and free space, then retry the download in Settings → Providers.": "تعذّر تشغيل Whisper. تحقق من الاتصال والمساحة المتاحة ثم أعد التنزيل من الإعدادات ← المزوّدون.",
+ "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "تعذّر تشغيل Whisper. تحقق من الاتصال والمساحة المتاحة ثم أعد التنزيل من الإعدادات ← النموذج ← النماذج المدمجة.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "تعذّر على Whisper تحويل التسجيل إلى نص. تحقق من الميكروفون والنموذج الذي نزّلته.",
  "whisper.cpp": "whisper.cpp",
  "The answer was empty.": "كانت الإجابة فارغة.",

@@ -23,6 +23,8 @@ export interface Recording {
   peek?(): { wav: Blob; seconds: number; heard: boolean };
   /** Consume only new speech for provisional captions; stop still returns the whole take. */
   chunk?(): Blob | null;
+  /** Avoid asking Whisper to invent a transcript for a silent take. */
+  hasSound?(): boolean;
 }
 
 const WAV_RATE = 16_000;
@@ -138,6 +140,7 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
   // Whether anyone has spoken yet, for live transcripts.
   const speech = createVad({ sampleRate: context.sampleRate, pauseMs: 1000 });
   let heard = false;
+  let sound = false;
   let start = 0;
   let voiced = false;
   processor.onaudioprocess = (e) => {
@@ -145,7 +148,9 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
     parts.push(samples);
     e.outputBuffer.getChannelData(0).fill(0);
     detect?.(samples);
-    if (speech.push(samples).speaking) heard = voiced = true;
+    const state = speech.push(samples);
+    if (state.speaking) heard = voiced = true;
+    if (state.level > 0.045) sound = true;
     if (listening.onLevel) {
       analyser.getFloatTimeDomainData(frame);
       const rms = Math.sqrt(frame.reduce((sum, v) => sum + v * v, 0) / frame.length);
@@ -175,6 +180,7 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
       return encodeWav(downsample(concat(parts), context.sampleRate, WAV_RATE), WAV_RATE);
     },
     cancel: finish,
+    hasSound: () => sound,
     chunk: () => {
       const blocks = parts.slice(start);
       start = parts.length;

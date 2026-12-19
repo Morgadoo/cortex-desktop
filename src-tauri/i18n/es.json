@@ -16,7 +16,7 @@
  "No sound detected. Choose a microphone.": "No se detecta sonido. Elige un micrófono.",
  "System default": "Predeterminado del sistema",
  "The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.": "Falló el servicio de transcripción. Comprueba su clave o elige Integrado en Configuración → Modelo → Voz a texto.",
- "Whisper could not start. Check your connection and free space, then retry the download in Settings → Providers.": "Whisper no pudo iniciarse. Comprueba la conexión y el espacio libre y vuelve a descargarlo en Configuración → Proveedores.",
+ "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "Whisper no pudo iniciarse. Comprueba la conexión y el espacio libre y vuelve a descargarlo en Configuración → Modelo → Modelos integrados.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "Whisper no pudo transcribir la grabación. Comprueba el micrófono y el modelo descargado.",
  "whisper.cpp": "whisper.cpp",
  "The answer was empty.": "La respuesta estaba vacía.",
