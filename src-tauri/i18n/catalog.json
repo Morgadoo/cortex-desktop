@@ -3916,7 +3916,6 @@
  "The reply could not finish{0}",
  "The reply failed",
  "The run’s report",
- "The same tool call ran five times in a row.",
  "The screen stream ended.",
  "the selection",
  "The server, its stored credentials and its tool settings are deleted. You can add it again later.",

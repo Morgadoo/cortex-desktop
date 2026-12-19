@@ -10,7 +10,9 @@ use super::*;
 use crate::chat::host::testing::TestHost;
 
 #[tokio::test]
-async fn five_successful_calls_warn_and_nudge_without_stopping() {
+async fn five_identical_successful_calls_are_nudged_without_stopping() {
+    // R13.33 replaced R13.32's five-call warning: the guard nudges at the third identical call
+    // and stops only at the sixth, so five successful repeats still end in an answer.
     let host = Arc::new(TestHost::new());
     let mut turns: Vec<_> = (0..5)
         .map(|_| calls(builtins::UPDATE_PLAN, json!({"steps": ["Read"]})))
@@ -23,15 +25,8 @@ async fn five_successful_calls_warn_and_nudge_without_stopping() {
         .unwrap();
     let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
     assert_eq!(model.requests().len(), 6);
-    assert!(format!("{:?}", model.requests()[5].chat_history).contains("same arguments 5 times"));
-    assert_eq!(
-        saved
-            .notices
-            .iter()
-            .filter(|(_, s)| s.contains("five times"))
-            .count(),
-        1
-    );
+    assert!(format!("{:?}", model.requests()[5].chat_history)
+        .contains(cortex_kernel::stuck::NUDGE_MARK.trim_start()));
     assert!(saved.limit_stop.is_none());
 }
 
