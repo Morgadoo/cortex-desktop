@@ -184,6 +184,18 @@ impl TurnSteps<'_> {
     }
 }
 
+/// Tells the page each call of the step has started, before any of them runs.
+fn emit_starts(host: &dyn Host, id: &str, calls: &[ToolCall]) {
+    for call in calls {
+        host.emit(ChatEvent::ToolStart {
+            conversation_id: id.into(),
+            call_id: call.id.to_string(),
+            name: call.function.name.to_string(),
+            arguments: Value::Object(call.function.arguments.clone()),
+        });
+    }
+}
+
 #[async_trait::async_trait]
 impl Steps for TurnSteps<'_> {
     async fn call_model(&mut self, step: usize, last: bool) -> Result<Reply, String> {
@@ -356,14 +368,7 @@ impl Steps for TurnSteps<'_> {
         let (host, request, id, run) = (*host, *request, *id, *run);
         let config_dir = config_dir.as_path();
         let calls = std::mem::take(pending);
-        for call in &calls {
-            host.emit(ChatEvent::ToolStart {
-                conversation_id: id.into(),
-                call_id: call.id.to_string(),
-                name: call.function.name.to_string(),
-                arguments: Value::Object(call.function.arguments.clone()),
-            });
-        }
+        emit_starts(host.as_ref(), id, &calls);
 
         // Decided once: an approval given during the step ("Always allow") must not move a call
         // out of the sequential queue after it was kept out of the concurrent batch.
