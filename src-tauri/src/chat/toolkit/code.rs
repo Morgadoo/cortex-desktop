@@ -192,18 +192,16 @@ pub(crate) fn work_rules(has_run: bool) -> String {
     let mut rules = String::from(
         "\n\nHow to work here:\n\
          - Do what was asked until it is done; do not stop to ask permission for work that is \
-         already part of the request, and do not answer with a list of proposed tasks instead of \
-         doing them.\n\
+         part of the request, nor answer with a list of proposed tasks.\n\
          - Explore first: search file contents for the names you need. Read a file you will \
-         work on whole, once; read by line number only in a file too long for that, and do not \
-         read again what you already have in view.\n\
+         work on whole, once; do not read again what you have in view.\n\
          - Before each tool call, note in a line what you learned and what is next; older \
          results get cut.\n\
          - Edit with exact text copied from what you read (without the line numbers). Put \
-         all the changes to one file in one call, in `edits`. A \
-         successful edit shows the changed lines: no need to read the file again. If an edit \
+         all changes to a file in one call, in `edits`. A successful edit shows the \
+         changed lines. If an edit \
          fails, read the lines it shows and fix old_string; never repeat the same call.\n\
-         - If a step fails twice, stop and think of other causes before the next try.\n\
+         - If a step fails twice, think of other causes before the next try.\n\
          - Keep changes focused; do not edit plans, changelogs or other files you were not asked \
          to change.\n",
     );
@@ -215,7 +213,7 @@ pub(crate) fn work_rules(has_run: bool) -> String {
         );
     }
     rules.push_str(
-        "- End with a short summary: what you changed, what you checked and how, and anything \
+        "- End with a short summary: what you changed, what you checked, and anything \
          left undone. Never say a change was made when its tool call failed.",
     );
     rules
