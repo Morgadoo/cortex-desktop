@@ -44,7 +44,10 @@
 .live-caption.on::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin-left: 3px; vertical-align: -0.2em; border-radius: 1px; background: var(--danger); animation: live-caret var(--dur-loop) steps(1) infinite; }
 .live-caption.settling { color: var(--text-secondary); transition: color var(--dur) var(--ease); }
 .live-caption.settling::after { background: var(--accent); animation-duration: calc(var(--dur-loop) / 2); }
-.live-caption .live-wait { color: var(--text-muted); }
+.live-caption .live-wait { color: var(--text-muted); display: inline-block; max-height: 6em; overflow-y: auto; vertical-align: bottom; }
+.live-caption .pill-btn[hidden] { display: none; }
+.mic-level { display: inline-flex; align-items: center; gap: 3px; height: 24px; vertical-align: middle; }
+.mic-level i { width: 3px; height: 100%; background: var(--accent); border-radius: var(--radius-pill); transform: scaleY(var(--level, 0.1)); }
 .live-caption.on + .composer-input::placeholder { color: transparent; }
 .live-caption .word-in { display: inline-block; animation: word-in var(--dur-slow) var(--ease-out) both; }
 @keyframes word-in { from { opacity: 0; transform: translateY(calc(0.35em * var(--motion-distance))); } }

@@ -1,9 +1,10 @@
 /** Settings cards for voice: speech-to-text and text-to-speech engines, voices, voice conversation, the wake word and dictation. */
 import { clear, h } from '../ui/h';
+import { translate } from '../core/i18n';
 import { toast } from '../ui/overlay';
 import { button, card, switchInput } from '../ui/ui';
 import { audioApi, audioSettings, refreshAudioSettings, speakText, type AudioView } from '../voice/audio';
-import { setVoicePauseMs, voicePauseMs } from '../voice/dictation';
+import { microphoneId, setVoicePauseMs, voicePauseMs } from '../voice/dictation';
 import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
 import type { LocalModel } from './models';
@@ -11,6 +12,22 @@ import { call, invoke, reported } from '../core/call';
 import { hasFeature } from '../core/features';
 import { speechChoice } from './speech';
 import type { Cards } from './card';
+
+function microphoneSelect() {
+  const input = h('select', { class: 'input', 'aria-label': 'Microphone' }, h('option', { value: '' }, 'System default'));
+  input.onchange = () => microphoneId.set(input.value || null);
+  void navigator.mediaDevices
+    ?.enumerateDevices()
+    .then((devices) => {
+      const selected = microphoneId.get();
+      for (const [i, device] of devices.filter((d) => d.kind === 'audioinput' && d.deviceId).entries()) {
+        input.append(h('option', { value: device.deviceId, selected: selected === device.deviceId }, device.label || `${translate('Microphone') ?? 'Microphone'} ${i + 1}`));
+      }
+      if (selected && !input.value) input.append(h('option', { value: selected, selected: true, disabled: true }, 'Microphone unavailable'));
+    })
+    .catch(() => undefined);
+  return input;
+}
 
 /** The Whisper models downloaded, to choose one for voice input. */
 function builtinSpeechSelect(current: string, onChange: (v: string) => void): HTMLSelectElement {
@@ -85,6 +102,7 @@ async function audioForm() {
   const renderStt = () =>
     clear(
       sttBody,
+      field('Microphone', microphoneSelect()),
       field(
         'Engine',
         select(STT_ENGINES, s.stt.engine, (v) => {
@@ -99,7 +117,7 @@ async function audioForm() {
           : field(
               'Model',
               builtinSpeechSelect(s.stt.model, (v) => (s.stt.model = v)),
-              'Whisper runs on this computer; download models under Providers → Built-in models.'
+              'Chat downloads Whisper on first use. Your voice stays on this computer.'
             )
         : null,
       s.stt.engine === 'provider'

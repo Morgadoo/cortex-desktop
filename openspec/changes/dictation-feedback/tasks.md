@@ -4,8 +4,8 @@
 
 ## 2. Composer
 
-- [ ] 2.1 Prepare the model with progress, show input levels, silence help and microphone choice, and test provisional captions.
-- [ ] 2.2 Translate new strings into all five languages.
+- [x] 2.1 Prepare the model with progress, show input levels, silence help and microphone choice, and test provisional captions.
+- [x] 2.2 Translate new strings into all five languages.
 
 ## 3. Verification
 

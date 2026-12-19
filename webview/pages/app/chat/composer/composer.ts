@@ -274,6 +274,9 @@ export class Composer {
     void refreshPrivate();
     // Unsent text stays with its conversation (and the home composer), across restarts.
     if (conversationId !== this.conversationId) {
+      this.recorder?.cancel();
+      this.recorder = null;
+      this.endLive();
       saveDraft(this.conversationId, this.textarea.value);
       this.textarea.value = drafts()[conversationId ?? 'home'] ?? '';
       // Attachments stay with their conversation too (in memory: images can be large).
@@ -601,6 +604,7 @@ export class Composer {
   /** What the send button was last drawn as, to turn its icon in only when that changes. */
   private actionKind: 'send' | 'stop' | 'mic' | null = null;
   startingDictation = false;
+  localDictation = false;
   /** The words so far while dictating with an engine on this computer (see `live.ts`). */
   liveEl: HTMLElement = h('div', { class: 'live-caption', 'aria-live': 'polite' });
   liveText = '';
