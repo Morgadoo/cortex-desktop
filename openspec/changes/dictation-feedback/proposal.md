@@ -4,7 +4,7 @@ R7, report 06 §9.1 and the 19 December microphone report: a provider failure lo
 
 ## What Changes
 
-Prepare local multilingual Whisper on first dictation, show download progress, input levels and provisional words, offer a microphone picker and recover failed cloud recognition locally. The picker belongs beside speech input because a silent device blocks basic use.
+Prepare local multilingual Whisper on first dictation, show download progress, offer a microphone picker and recover failed cloud recognition locally. Show speech at the caret, preserve repetitions and replace the toolbar with a waveform, Stop and Send during capture.
 
 ## Capabilities
 

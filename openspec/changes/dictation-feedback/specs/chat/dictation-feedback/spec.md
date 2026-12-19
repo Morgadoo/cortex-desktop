@@ -23,5 +23,14 @@ The composer SHALL display input levels, a microphone choice after three seconds
 - **THEN** the user can open the input picker from the warning
 
 #### Scenario: Finalising speech
-- **WHEN** the user stops after several provisional captions
-- **THEN** only the final transcript is appended once to the existing draft
+- **WHEN** the user stops after several provisional guesses
+- **THEN** the final transcript replaces them at the original caret without sending or losing surrounding edits
+
+#### Scenario: Repeated speech
+- **WHEN** the speaker repeats a phrase across or within local recognition windows
+- **THEN** the composer preserves every occurrence and replaces corrections by audio window
+
+#### Scenario: Recording controls
+- **WHEN** recording starts
+- **THEN** a scrolling waveform with silence dots (stationary level with reduced motion) fills the toolbar between Add and Stop and Send
+- **AND** Enter or Send waits for final recognition before submitting, while Escape removes only provisional text
