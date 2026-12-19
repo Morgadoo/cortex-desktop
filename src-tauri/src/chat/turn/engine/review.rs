@@ -76,6 +76,13 @@ pub(super) fn base(request: &TurnRequest, conversation: &Conversation) -> Option
 }
 
 impl TurnSteps<'_> {
+    /// Reads the reply just made, which called no tool ([`TurnSteps::judge_reply`]), and where
+    /// that added the check, the changes against the task ([`TurnSteps::review`]).
+    pub(super) async fn judge_and_review(&mut self, last: bool, replied: bool) {
+        self.judge_reply(last, replied);
+        self.review().await;
+    }
+
     /// Once the check was added to the conversation: has the model read the task against the
     /// changes made since the run began, and adds what it lists to the check. Nothing happens
     /// where the folder is not a git repository, nothing changed, or the call fails.

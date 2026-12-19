@@ -404,8 +404,7 @@ impl Steps for TurnSteps<'_> {
                 .push((conversation.messages.len() - 1, Utc::now()));
             let reply = self.answer(last);
             if matches!(reply, Reply::Answered) && !self.halted() {
-                self.judge_reply(last, replied);
-                self.review().await;
+                self.judge_and_review(last, replied).await;
             }
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
