@@ -29,6 +29,8 @@ The strongest combination for a personal app is Claude's project context and Lin
 
 ## Decisions
 
+**What stays separate inside a project.** [Claude's projects guide](https://support.claude.com/en/articles/9517075-what-are-projects) also describes a beta with one conversation per project. Keep the classic multiple-chat pattern: a person can resume the budget discussion while a developer works on the website. The notebook and decisions carry agreed context between those threads under the existing sharing rules. Files supply references, memories retain relevant facts, and a task links back to the decision that prompted it. Opening the project never combines transcripts.
+
 **One switcher, explicit scope.** In Projetos, the project name opens a searchable list (recent first, then alphabetical, plus All projects and New project). Arrows and Enter choose, Escape restores focus. All returns to the project index. Switch to another project at its landing tab; prompt before discarding an unsaved edit. In global Chat, Código and Agentes the same picker filters the current list (All, named, No project). Show scope in the heading, clear in one click, never silently carry a filter into another pillar. Creating from a project preselects it visibly; a global filter alone never assigns work. Back restores scope, scroll and invoking row. Resolve by ID and disambiguate equal names with icon and short ID.
 
 **Project landing page, example in pt-PT:**
@@ -59,6 +61,8 @@ Keep three rows per section with a scoped “Ver tudo”; prioritise the chosen 
 Start with role and request. Under “Mostrar opções avançadas” show model, harness and provider profile. The native Cortex Code engine displays as **Cortex** (F6/R3.16). R3.13 supplies compatible ACP choices: Claude Code through Claude Agent, Codex, Mistral Vibe and OpenCode. Only offer supported model pairs and execution modes; do not assume a code adapter can run a general routine. A task override wins over the chosen role, then the repository default, then Cortex. Resolve and show the effective model and runner before sending; freeze both on the run. `chat/task-agent.ts` already separates task execution from the composer model. R3.15 limits provider access. Missing adapter, incompatible model, private-mode conflict or unenforceable scope blocks submission with a route to settings. Never install or switch providers implicitly.
 
 **Walkthrough.** From a Garden decision choose Create task, then link a code task in Site. Confirm the developer and worktree. While it runs, open the researcher's report from Agentes filtered to Garden. Return via the project badge, inspect Site's diff, request a reviewer on that revision and approve any merge separately. The activity item returns to that task even if another repository has a task with the same title.
+
+**Review across repositories.** The [Codex review pane](https://developers.openai.com/codex/app/review) distinguishes a last-turn view across repositories from staging in one selected repository. In Cortex, show all pending reviews on Overview. Opening one shows `Jardim → Site → Atualizar preços`, branch and revision above the changed files. Choosing API returns to API's task list. Never carry a diff selection, reviewer request or approval across repositories. If the branch advances, mark the old review out of date and require inspection of the new diff before approval.
 
 ## Layers, approvals and risks
 

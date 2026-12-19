@@ -7,7 +7,7 @@
 
 ## 2. Navigation
 
-- [ ] 2.1 Extend the Hoje model and Appearance preference. Verify one initial local read, zero when hidden, no network, composer focus and unchanged first run.
+- [ ] 2.1 Extend the Hoje model and Appearance preference. Verify one initial activity read, zero when hidden, no network, composer focus and unchanged first run. Preserve Tomorrow and the simple-mode visibility of outside runs.
 - [ ] 2.2 Build the responsive calendar and source links with project scope, keyboard navigation and Back. Test stale requests, quiet days, loading and retry.
 
 ## 3. Verify

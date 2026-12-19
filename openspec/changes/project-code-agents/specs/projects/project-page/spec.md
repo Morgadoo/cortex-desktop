@@ -49,3 +49,14 @@ Each project agent SHALL have a role, model and harness, defaulting to Cortex. L
 #### Scenario: Review from project home
 - **WHEN** the developer finishes a code change and the person opens its activity from Overview
 - **THEN** the original task review opens with the correct repository and worktree and no automatic merge
+
+### Requirement: Review stays bound to its source
+The review SHALL identify project, repository, task, branch and revision. A reviewer request or approval SHALL apply only to that task and revision. A merge SHALL require separate confirmation.
+
+#### Scenario: Two tasks with the same title
+- **WHEN** the person switches from reviewing Site to API where a task has the same title
+- **THEN** API's task list opens with no inherited review action or approval
+
+#### Scenario: Updated branch
+- **WHEN** the reviewed branch advances before approval
+- **THEN** the old review is marked out of date and the new diff must be inspected before approval

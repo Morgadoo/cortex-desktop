@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: The plain new chat opens Hoje
-The home screen of a plain new chat (outside projects, agents and Code) SHALL show the greeting, today's date in the interface language, the message box first and focused, and below it the Hoje sections in this order: Needs you, Working (advanced only), Today, Active projects, Recent results, Activity by day. Only daily navigation SHALL show activity totals; there SHALL be no rankings or per-person statistics.
+The home screen of a plain new chat (outside projects, agents and Code) SHALL show the greeting, today's date in the interface language, the message box first and focused, and below it the applicable Hoje sections in this order: Needs you, Working, Today, Active projects, Tomorrow, Recent results, Activity by day. Only daily navigation SHALL show activity totals; there SHALL be no rankings or per-person statistics.
 
 #### Scenario: Opening the app
 - **WHEN** a person with a project, an agent and a pending approval opens the app in simple mode
@@ -14,7 +14,7 @@ The home screen of a plain new chat (outside projects, agents and Code) SHALL sh
 - **THEN** its home screen shows "New chat in" the project and no Hoje sections
 
 ### Requirement: Hoje makes no network call
-Building Hoje SHALL use only window state, today's local planned runs and calendar events and at most one bounded local activity query when enabled. Calendar links SHALL use local copies kept on assistant calendar reads, saving in Ligações or explicit refresh, with their read time. Hoje SHALL NOT fetch links by itself and removal SHALL drop the copy.
+Building Hoje SHALL use only window state, local planned runs for today and tomorrow, today's local calendar events and at most one initial bounded local activity query when enabled. Calendar links SHALL use local copies kept on assistant calendar reads, saving in Ligações or explicit refresh, with their read time. Hoje SHALL NOT fetch links by itself and removal SHALL drop the copy.
 
 #### Scenario: A linked calendar never read
 - **WHEN** a calendar link is set up and has no local copy
@@ -25,11 +25,15 @@ Building Hoje SHALL use only window state, today's local planned runs and calend
 - **THEN** the linked calendars are fetched, their copies replaced, and Hoje shows their events with the new read time
 
 ### Requirement: Simple and advanced mode, and hiding sections
-Every Hoje section except Working SHALL show with advanced options off when applicable. With advanced options on, Working SHALL appear after Needs you. Settings → Appearance → Start screen in advanced mode SHALL independently toggle Today, Active projects, Recent results and Activity by day, all on by default.
+Every Hoje section except Working SHALL show with advanced options off when applicable. Working SHALL appear after Needs you when work is running and either advanced options are on or a run started outside the window is active. Settings → Appearance → Start screen in advanced mode SHALL independently toggle Today, Active projects, Tomorrow, Recent results and Activity by day, all on by default.
 
 #### Scenario: Advanced mode
-- **WHEN** an agent's run is working and advanced options are on
+- **WHEN** the only active run started inside the window and advanced options are on
 - **THEN** Hoje shows Working with that run; with advanced options off it does not
+
+#### Scenario: Outside work stays visible
+- **WHEN** a terminal run is active in simple mode and a task is due tomorrow
+- **THEN** Working shows the run and Tomorrow lists the task before Activity by day with default settings
 
 #### Scenario: Hiding a section
 - **WHEN** the person turns off Activity by day
