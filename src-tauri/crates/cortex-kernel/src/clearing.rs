@@ -5,26 +5,27 @@
 //! benchmark trajectories showed what that costs a weak model: it read a file, lost it eight
 //! calls later, and read it again (75 reads and no edit in one run), and since a message in the
 //! middle of the history changed on every step, the provider's prompt cache was of little use.
-//! Now nothing is cut until the request passes [`budget`]; then the results before a point are
+//! Now nothing is cut until the whole results pass [`budget`] (the model's own words and
+//! thinking are not counted: no cut shortens them); then the results before a point are
 //! cut together, enough to fall to half the budget, and that point is kept with the conversation
 //! ([`clear_point`] only ever moves it forward). Between two cuts the history only grows at its
 //! end, so the cache holds, and the model keeps what it read for many more steps.
 
 use rig_core::completion::message::{Message, ToolResultContent, UserContent};
 
-use crate::context::{cleared, estimate_tokens, head_and_tail, request_messages, Summary};
+use crate::context::{cleared, head_and_tail, Summary};
 
 /// The most recent tool results, which are never cut.
 pub const KEEP_FULL_RESULTS: usize = 8;
-/// The share of the window a request's messages may fill before older results are cut.
+/// The share of the window the whole tool results may fill before the older ones are cut.
 const SHARE: f64 = 0.4;
 /// The most they may fill, however large the window: every step sends them again.
 const MAX_TOKENS: u64 = 64_000;
 /// The least, however small the window.
 const MIN_TOKENS: u64 = 8_000;
 
-/// Tokens a request's messages may reach, for a model with `window` tokens, before older tool
-/// results are cut.
+/// Tokens the tool results still whole may reach in a request, for a model with `window`
+/// tokens, before the older ones are cut.
 pub fn budget(window: u64) -> u64 {
     ((window as f64 * SHARE) as u64).clamp(MIN_TOKENS, MAX_TOKENS)
 }
@@ -38,6 +39,25 @@ pub fn results_in(message: &Message) -> usize {
             .count(),
         _ => 0,
     }
+}
+
+/// Tokens a message's tool results take in a request while they are whole.
+fn held(message: &Message) -> u64 {
+    let Message::User { content } = message else {
+        return 0;
+    };
+    let mut chars = 0usize;
+    for item in content.iter() {
+        let UserContent::ToolResult(result) = item else {
+            continue;
+        };
+        for part in result.content.iter() {
+            if let ToolResultContent::Text(text) = part {
+                chars += head_and_tail(&text.text, &result.call.to_string()).len();
+            }
+        }
+    }
+    chars as u64 / 4
 }
 
 /// Tokens that cutting a message's tool results takes off a request.
@@ -60,10 +80,10 @@ fn saving(message: &Message) -> u64 {
     chars as u64 / 4
 }
 
-/// Where tool results are cut from now on: `cleared_upto` while the request fits [`budget`],
+/// Where tool results are cut from now on: `cleared_upto` while the whole results fit [`budget`],
 /// else far enough forward to bring it down to half the budget, never into the
 /// [`KEEP_FULL_RESULTS`] most recent results. The result is a message index, as
-/// [`request_messages`] takes it; it is never before `cleared_upto` unless the history got
+/// [`crate::context::request_messages`] takes it; it is never before `cleared_upto` unless the history got
 /// shorter (an edit, a regeneration), and then it is the history's end.
 pub fn clear_point(
     messages: &[Message],
@@ -75,7 +95,10 @@ pub fn clear_point(
     let start = summary.map_or(0, |s| s.upto.min(len));
     let point = cleared_upto.min(len);
     let high = budget(window);
-    let mut tokens = estimate_tokens(&request_messages(messages, summary, point));
+    // Only what a cut can take back counts: the results still whole. The model's own words,
+    // its thinking and its calls grow with every step and no cut shortens them, so counting
+    // them made a long run cut a result on every step once they alone passed the budget.
+    let mut tokens: u64 = messages[point.max(start)..].iter().map(held).sum();
     if tokens <= high {
         return point;
     }
@@ -98,6 +121,7 @@ pub fn clear_point(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::context::{estimate_tokens, request_messages};
     use rig_core::completion::message::{AssistantContent, AssistantMessage, CallId, ToolName};
 
     fn result(id: &str, text: &str) -> Message {
@@ -141,6 +165,23 @@ mod tests {
     }
 
     #[test]
+    fn what_the_model_wrote_does_not_make_every_step_cut_a_result() {
+        // A long run: the model's own words alone are past the budget, its results are small.
+        let mut messages = vec![Message::user("go")];
+        for i in 0..40 {
+            messages.push(Message::assistant("y".repeat(12_000)));
+            messages.push(call(&format!("c{i}")));
+            messages.push(result(&format!("c{i}"), &"x".repeat(2_000)));
+        }
+        assert!(estimate_tokens(&request_messages(&messages, None, 0)) > budget(128_000));
+        assert_eq!(
+            clear_point(&messages, None, 0, 128_000),
+            0,
+            "40 results of 2,000 characters fit: nothing is cut, and the cached history holds"
+        );
+    }
+
+    #[test]
     fn nothing_is_cut_while_the_request_fits() {
         // 20 results of 8,000 characters are about 40,000 tokens: under a 128k window's budget.
         let messages = turn(20, 8_000);
@@ -155,7 +196,9 @@ mod tests {
         let point = clear_point(&messages, None, 0, 128_000);
         assert!(point > 0);
         let after = estimate_tokens(&request_messages(&messages, None, point));
-        assert!(after <= budget(128_000) / 2 + 2_000, "{after}");
+        // The whole results fall to half the budget; the heads of the cut ones and the calls
+        // ride on top of that.
+        assert!(after <= budget(128_000) / 2 + 5_000, "{after}");
         assert!(after > budget(128_000) / 4, "no more than needed: {after}");
         assert!(whole(&messages, point) >= KEEP_FULL_RESULTS);
         // The next steps add results at the end and move nothing: the prefix is the same.

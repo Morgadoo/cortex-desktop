@@ -58,6 +58,45 @@ def priced(usage):
     return ((prompt - cached) * p_in + cached * p_cached + out * p_out) / 1e6, prompt, cached, out
 
 
+def size(content):
+    """Characters of a message's content, as text or as a list of parts."""
+    if isinstance(content, str):
+        return len(content)
+    if isinstance(content, list):
+        return sum(len(p.get("text") or "") if isinstance(p, dict) and p.get("type") == "text"
+                   else len(json.dumps(p)) for p in content)
+    return 0
+
+
+def parts(body):
+    """Where a request's input goes, in characters: the system prompt, the tool schemas, tool
+    results, the thinking carried from earlier steps, the model's earlier words, its earlier
+    tool calls, and what the user (or the harness in the user's place) said."""
+    p = {"system": 0, "schemas": 0, "results": 0, "thinking": 0, "said": 0, "calls": 0, "user": 0}
+    p["schemas"] = len(json.dumps(body.get("tools"))) if body.get("tools") else 0
+    for m in body.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        role, content = m.get("role"), m.get("content")
+        if role in ("system", "developer"):
+            p["system"] += size(content)
+        elif role == "tool":
+            p["results"] += size(content)
+        elif role == "assistant":
+            thought = len(m.get("reasoning_content") or m.get("reasoning") or "")
+            if isinstance(content, list):
+                text, inside = split_content(content)
+                p["said"] += len(text)
+                thought += len(inside)
+            else:
+                p["said"] += size(content)
+            p["thinking"] += thought
+            p["calls"] += len(json.dumps(m["tool_calls"])) if m.get("tool_calls") else 0
+        else:
+            p["user"] += size(content)
+    return p
+
+
 def shape(body):
     """What a request looks like, without its content: messages, tools, the system prompt's size."""
     if not isinstance(body, dict):
@@ -65,7 +104,7 @@ def shape(body):
     msgs = body.get("messages") or body.get("input") or []
     system = next((m.get("content") for m in msgs if isinstance(m, dict) and m.get("role") == "system"), "")
     return {"msgs": len(msgs) if isinstance(msgs, list) else 1, "tools": len(body.get("tools") or []),
-            "system_chars": len(system) if isinstance(system, str) else 0}
+            "system_chars": len(system) if isinstance(system, str) else 0, "parts": parts(body)}
 
 
 def record(tag, model, usage, seconds, status, error=None, form=None):
@@ -78,6 +117,7 @@ def record(tag, model, usage, seconds, status, error=None, form=None):
                 "t": time.time(), "tag": tag, "model": model, "status": status,
                 "input": prompt, "cached": cached, "output": out,
                 "cost": round(cost, 8), "spent": round(total, 6), "s": round(seconds, 2),
+                "reasoning": ((usage or {}).get("completion_tokens_details") or {}).get("reasoning_tokens"),
                 **({"error": error[:2000]} if error else {}),
                 **(form or {}),
             }) + "\n")
