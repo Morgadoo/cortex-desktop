@@ -334,6 +334,9 @@ jobs:
       - name: Lints
         working-directory: src-tauri
         run: cargo clippy --workspace -- -D warnings
+      - name: Compile with self-improvement
+        working-directory: src-tauri
+        run: cargo check -p cortex --features self-improvement
 
   live:
     name: Live (Qdrant, Tika, built-in models)

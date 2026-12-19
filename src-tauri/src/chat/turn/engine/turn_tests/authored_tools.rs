@@ -1,3 +1,5 @@
+//! Tool creation, access, independent review and evaluation in complete turns.
+
 use super::*;
 
 /// `request_capability` and `retire_tool` ask the user, and apply only what was approved.

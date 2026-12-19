@@ -1,4 +1,26 @@
+//! Proposal availability, approvals and changes tried against the user's evaluations.
+
 use super::*;
+
+#[tokio::test]
+async fn proposals_require_the_feature_and_a_persistent_chat() {
+    let enabled = cfg!(feature = "self-improvement");
+    assert_eq!(handlers::find("propose_change").is_some(), enabled);
+    for temporary in [false, true] {
+        let (host, model) = host_with(vec![says("Done.")]);
+        let mut turn = request("Check my notes", ApprovalMode::Ask);
+        turn.temporary = temporary;
+        // Explicit selection bypasses deferral but cannot enable a missing tool.
+        turn.only_tools = Some(vec!["propose_change".into(), builtins::WEB_SEARCH.into()]);
+        run(&host, &turn).await.unwrap();
+        let tools = &model.requests()[0].tools;
+        assert!(tools.iter().any(|t| t.name == builtins::WEB_SEARCH));
+        assert_eq!(
+            tools.iter().any(|t| t.name == "propose_change"),
+            enabled && !temporary
+        );
+    }
+}
 
 #[cfg(feature = "self-improvement")]
 /// A separate model reviews: `reviewer` answers every review.

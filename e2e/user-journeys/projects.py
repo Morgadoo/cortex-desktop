@@ -428,6 +428,19 @@ def _():
     return "both facts listed"
 
 
+@step("Memories keeps manual controls and offers automatic learning only in opt-in builds")
+def _():
+    enabled = js("return (window.cortexFeatures || []).includes('self-improvement')")
+    assert wait_for(lambda: "What the assistant made" in library_text(), 10), "missing artifacts"
+    assert "Edit cases…" in library_text(), "missing manual evaluations"
+    labels = ["Review my knowledge weekly", "Agents learn skills from their work", "Run my eval suites daily"]
+    if enabled:
+        assert wait_for(lambda: all(label in library_text() for label in labels), 10), "missing learning switches"
+    for label in [*labels, "Unused ones are retired after a month"]:
+        assert (label in library_text()) == enabled, label
+    return f"self-improvement: {enabled}"
+
+
 @step("the scope chosen is remembered after a reload")
 def _():
     js("const s = document.querySelector('.library-scope select'); s.value = arguments[0]; s.dispatchEvent(new Event('change'));", TRIP)

@@ -1,3 +1,5 @@
+//! Evaluation suites, trial copies and regression cases.
+
 use super::*;
 
 #[test]

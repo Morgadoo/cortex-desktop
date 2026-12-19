@@ -1,3 +1,5 @@
+//! Skills, nightly evaluations and tool availability in complete turns.
+
 use super::*;
 
 /// A saved skill changes every later chat, so it asks in every mode, Auto included.

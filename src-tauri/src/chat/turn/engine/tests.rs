@@ -1,3 +1,5 @@
+//! Turn policy, prompts, message history and titles.
+
 use super::*;
 
 #[test]
