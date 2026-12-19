@@ -62,6 +62,81 @@ pub(super) fn ambiguous(text: &str, at: &[usize]) -> String {
     )
 }
 
+/// One replacement an `fs_edit` call asks for.
+#[derive(Debug)]
+pub(super) struct Edit {
+    pub old: String,
+    pub new: String,
+    pub all: bool,
+}
+
+/// The replacements a call asks for: its `edits`, or the one in `old_string` and `new_string`.
+pub(super) fn wanted(input: &serde_json::Value) -> Result<Vec<Edit>, String> {
+    let one = |v: &serde_json::Value| -> Result<Edit, String> {
+        let text = |name: &str| {
+            v.get(name)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+                .ok_or_else(|| format!("{name} is required"))
+        };
+        Ok(Edit {
+            old: text("old_string")?,
+            new: text("new_string")?,
+            all: v
+                .get("replace_all")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+        })
+    };
+    match input.get("edits").and_then(serde_json::Value::as_array) {
+        Some(edits) if !edits.is_empty() => edits.iter().map(one).collect(),
+        _ => Ok(vec![one(input)?]),
+    }
+}
+
+/// What [`apply_all`] hands back: the new text, how many replacements, and each change's place
+/// in it with its new text.
+pub(super) type Applied = (String, usize, Vec<(usize, String)>);
+
+/// `text` with every edit made, in order, each on the text the one before left; then how many
+/// replacements that was and where each edit's (first) change starts in the result, with its
+/// new text. All or none: one edit that misses or is ambiguous stops the call, and the error
+/// says which.
+pub(super) fn apply_all(text: &str, edits: &[Edit]) -> Result<Applied, String> {
+    let mut updated = text.to_string();
+    let mut replacements = 0;
+    let mut places: Vec<(usize, String)> = Vec::new();
+    for (n, edit) in edits.iter().enumerate() {
+        let which = |told: String| match edits.len() {
+            1 => told,
+            many => format!(
+                "Edit {} of {many}: {told} No edit of this call was applied.",
+                n + 1
+            ),
+        };
+        let found = matches(&updated, &edit.old);
+        if found.is_empty() {
+            return Err(which(miss_hint(&updated, &edit.old, &edit.new)));
+        }
+        if found.len() > 1 && !edit.all {
+            return Err(which(ambiguous(&updated, &found)));
+        }
+        if edit.all {
+            updated = updated.replace(&edit.old, &edit.new);
+            replacements += found.len();
+        } else {
+            updated.replace_range(found[0]..found[0] + edit.old.len(), &edit.new);
+            replacements += 1;
+            // The changes already made after this place moved by what this one added.
+            for (at, _) in places.iter_mut().filter(|(at, _)| *at > found[0]) {
+                *at = (*at + edit.new.len()).saturating_sub(edit.old.len());
+            }
+        }
+        places.push((found[0], edit.new.clone()));
+    }
+    Ok((updated, replacements, places))
+}
+
 /// The lines around a change that starts at byte `at` of the edited `text` and spans the
 /// replacement `new`: what the model checks instead of reading the file again.
 pub(super) fn snippet(text: &str, at: usize, new: &str) -> String {
@@ -152,6 +227,70 @@ mod tests {
     use super::*;
 
     const FILE: &str = "fn a() {\n    one();\n}\n\nfn b() {\n    one();\n}\n";
+
+    fn edit(old: &str, new: &str) -> Edit {
+        Edit {
+            old: old.into(),
+            new: new.into(),
+            all: false,
+        }
+    }
+
+    #[test]
+    fn several_edits_to_a_file_are_made_in_order_and_shown_where_they_ended_up() {
+        let edits = [
+            edit("fn b() {", "fn second() {"),
+            edit("fn a() {", "/// First.\nfn a() {"),
+        ];
+        let (updated, replacements, places) = apply_all(FILE, &edits).unwrap();
+        assert_eq!(replacements, 2);
+        assert!(updated.starts_with("/// First.\nfn a() {") && updated.contains("fn second() {"));
+        // The first edit's place moved down by the line the second added above it.
+        assert!(
+            updated[places[0].0..].starts_with("fn second() {"),
+            "{places:?}"
+        );
+        assert!(snippet(&updated, places[0].0, &places[0].1).contains("     6\tfn second() {"));
+    }
+
+    #[test]
+    fn one_edit_that_misses_stops_them_all_and_says_which() {
+        let edits = [
+            edit("fn b() {", "fn second() {"),
+            edit("fn zzz() {", "fn c() {"),
+        ];
+        let told = apply_all(FILE, &edits).unwrap_err();
+        assert!(
+            told.starts_with("Edit 2 of 2: old_string was not found"),
+            "{told}"
+        );
+        assert!(
+            told.ends_with("No edit of this call was applied."),
+            "{told}"
+        );
+        // A single edit keeps the message it always had.
+        let told = apply_all(FILE, &[edit("one();", "two();")]).unwrap_err();
+        assert!(
+            told.starts_with("old_string is in the file 2 times"),
+            "{told}"
+        );
+    }
+
+    #[test]
+    fn a_call_asks_for_one_edit_or_for_those_in_edits() {
+        let single = serde_json::json!({ "path": "a", "old_string": "x", "new_string": "y" });
+        assert_eq!(wanted(&single).unwrap().len(), 1);
+        let many = serde_json::json!({ "path": "a", "edits": [
+            { "old_string": "x", "new_string": "y" },
+            { "old_string": "p", "new_string": "q", "replace_all": true }
+        ]});
+        let edits = wanted(&many).unwrap();
+        assert!(edits.len() == 2 && edits[1].all && !edits[0].all);
+        assert_eq!(
+            wanted(&serde_json::json!({ "path": "a" })).unwrap_err(),
+            "old_string is required"
+        );
+    }
 
     #[test]
     fn numbering_looks_like_cat_n() {

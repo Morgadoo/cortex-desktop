@@ -682,9 +682,22 @@ impl Connector for FilesystemConnector {
                             "type": "boolean",
                             "default": false,
                             "description": "Replace every occurrence; otherwise old_string must occur exactly once"
+                        },
+                        "edits": {
+                            "type": "array",
+                            "description": "Several changes to this file in one call, instead of old_string and new_string: made in order, all or none",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "old_string": { "type": "string" },
+                                    "new_string": { "type": "string" },
+                                    "replace_all": { "type": "boolean" }
+                                },
+                                "required": ["old_string", "new_string"]
+                            }
                         }
                     },
-                    "required": ["path", "old_string", "new_string"]
+                    "required": ["path"]
                 }),
                 ui: None,
             });

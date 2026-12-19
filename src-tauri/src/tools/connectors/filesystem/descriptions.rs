@@ -83,7 +83,9 @@ pub(super) fn fs_edit_description(roots: &[String]) -> String {
         "Edit a text file by replacing exact text. `old_string` must match the file exactly, \
          spaces and line breaks included, and only once: if it is in several places nothing \
          changes and the error lists their lines (add surrounding lines to make it unique, or set \
-         `replace_all`); if it is nowhere, the error shows the closest lines. On success the \
+         `replace_all`); if it is nowhere, the error shows the closest lines. To change several \
+         places of one file, put them all in `edits` (each with its own old_string and \
+         new_string): one call instead of one for each place. On success the \
          result shows the changed lines numbered, so there is no need to read the file again. {}",
         format_allowed_roots_block(roots)
     )
