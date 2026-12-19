@@ -17,3 +17,9 @@ The desktop app SHALL exclude autonomous improvement unless built with `self-imp
 - **WHEN** the app is built with `self-improvement`
 - **THEN** the knowledge page offers the learning switches and automatic jobs respect their settings
 - **AND** eligible chats offer proposals subject to the existing review and approval rules
+
+#### Scenario: Settings stay open during scheduled work
+
+- **GIVEN** a review or evaluation ran after the knowledge page opened
+- **WHEN** the user changes a learning switch
+- **THEN** the scheduler's latest review and evaluation timestamps are preserved

@@ -15,4 +15,4 @@ R8.5 (report 02 §5.4 f7, decision A4) keeps autonomous improvement out of the d
 
 ## Impact
 
-Chat turns, maintenance, knowledge settings and Rust CI on Linux, macOS and Windows. No new strings or network destinations.
+Chat turns, maintenance, knowledge and reviewer settings, and Rust CI on Linux, macOS and Windows. Translate the reviewer guidance, build error, review title and learning notifications in all five bundled languages. No new network destinations or data migration.
