@@ -22,5 +22,5 @@
 ## 5. Third review (R3.20)
 
 - [x] 5.1 Require fast-forward publication, propagate review errors and preserve literal paths.
-- [ ] 5.2 Keep viewing passive, translate the running command notice and bound shutdown before commit, PR, push and merge.
+- [x] 5.2 Keep viewing passive, translate the running command notice and bound shutdown before commit, PR, push and merge.
 - [ ] 5.3 Require Bubblewrap in Rust CI and isolate hunk restoration from untrusted attributes.

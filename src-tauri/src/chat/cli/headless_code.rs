@@ -514,10 +514,14 @@ async fn turn(
     let dyn_host: Arc<dyn Host> = host.clone();
     let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
     host.state.finish(id);
-    host.state
+    if let Err(message) = host
+        .state
         .part::<crate::chat::terminal::Terminals>()
         .stop_for_review(&[id.to_owned()])
-        .await;
+        .await
+    {
+        return end(report, Ending::Limit, message.into());
+    }
 
     let events = host
         .events

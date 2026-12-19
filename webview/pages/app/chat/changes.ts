@@ -34,6 +34,7 @@ export interface ChangedFile {
 }
 
 export interface Changes {
+  backgroundRunning?: boolean;
   git: boolean;
   branch: string | null;
   files: ChangedFile[];
@@ -278,7 +279,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       prBar.hidden = false;
       pullRequest.hidden = !!changes.task;
       task = changes.task;
-      clear(overlapSlot, overlapNote(changes.overlaps ?? []));
+      clear(overlapSlot, changes.backgroundRunning ? h('p', { class: 'muted diff-note' }, 'Background commands are still running; they stop when you commit.') : null, overlapNote(changes.overlaps ?? []));
       modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
       showPr();
       if (task) void deliverables.reload();

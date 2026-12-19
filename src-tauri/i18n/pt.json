@@ -1,4 +1,6 @@
 {
+ "Background commands are still running; they stop when you commit.": "Ainda há comandos em segundo plano. Param quando fizeres o commit.",
+ "Background commands did not stop in time. Check the terminal and try again.": "Os comandos em segundo plano não pararam a tempo. Verifica o terminal e tenta novamente.",
  "Could not compute the changes: {0}": "Não foi possível calcular as alterações: {0}",
  "Cannot commit a nested Git repository.": "Não podes incluir um repositório Git dentro de outro neste commit.",
  "Cannot commit submodule or .gitattributes changes.": "Não podes incluir alterações a submódulos ou a .gitattributes neste commit.",

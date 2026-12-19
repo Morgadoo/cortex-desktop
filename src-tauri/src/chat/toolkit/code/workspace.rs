@@ -21,6 +21,7 @@ pub struct ChangedFile {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Changes {
+    pub background_running: bool,
     pub git: bool,
     pub branch: Option<String>,
     pub files: Vec<ChangedFile>,
@@ -170,6 +171,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     let path = Path::new(dir);
     if range.is_empty() && git(path, &["rev-parse", "--git-dir"]).is_none() {
         return Ok(Changes {
+            background_running: false,
             git: false,
             branch: None,
             files: Vec::new(),
@@ -240,6 +242,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
         diff.truncate(cut);
     }
     Ok(Changes {
+        background_running: false,
         git: true,
         branch: Some(branch.trim().to_string()),
         files,

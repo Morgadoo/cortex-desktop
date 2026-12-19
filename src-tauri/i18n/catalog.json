@@ -768,6 +768,8 @@
  "Background",
  "Background and palette",
  "background colours palette",
+ "Background commands are still running; they stop when you commit.",
+ "Background commands did not stop in time. Check the terminal and try again.",
  "Background commands in code tasks",
  "Background commands in this folder",
  "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal",

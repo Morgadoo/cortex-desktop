@@ -20,8 +20,10 @@ Linux Bubblewrap task commands SHALL support Git status, diff and commits on the
 - **THEN** publication fails, and host review and staging use trusted attributes without external diff or text conversion
 
 #### Scenario: Background writers and private Git storage
-- **WHEN** a task enters review or commits through the app
-- **THEN** background jobs stop first and nested repositories cannot be staged as gitlinks
+- **WHEN** the app counts or displays changes
+- **THEN** background jobs keep running and the panel notes when they will stop
+- **WHEN** the user commits, opens a PR, pushes or merges
+- **THEN** the app waits for task jobs to stop, aborts on timeout and never stages nested repositories as gitlinks
 - **AND** command-local Git storage is bounded in the app cache and uses the host identity unless the command overrides it
 
 #### Scenario: Private home

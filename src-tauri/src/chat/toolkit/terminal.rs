@@ -281,27 +281,43 @@ impl Terminals {
         }
     }
 
+    pub(crate) fn running_in(&self, chats: &[String]) -> Vec<String> {
+        self.lock()
+            .values()
+            .filter(|r| {
+                r.view.status == CommandStatus::Running && chats.contains(&r.view.conversation_id)
+            })
+            .map(|r| r.view.id.clone())
+            .collect()
+    }
+
     /// Sending the stop request alone leaves the process group writable during
     /// its termination grace period. Wait until the watcher has reaped it.
-    pub(crate) async fn stop_for_review(&self, chats: &[String]) {
-        loop {
-            let running: Vec<_> = self
-                .lock()
-                .values()
-                .filter(|r| {
-                    r.view.status == CommandStatus::Running
-                        && chats.contains(&r.view.conversation_id)
-                })
-                .map(|r| r.view.id.clone())
-                .collect();
-            if running.is_empty() {
-                return;
+    pub(crate) async fn stop_for_review(&self, chats: &[String]) -> Result<(), &'static str> {
+        // stop_group escalates TERM to KILL after 800 ms. Reaping can still stall.
+        self.stop_within(chats, std::time::Duration::from_secs(10))
+            .await
+    }
+
+    async fn stop_within(
+        &self,
+        chats: &[String],
+        limit: std::time::Duration,
+    ) -> Result<(), &'static str> {
+        tokio::time::timeout(limit, async {
+            loop {
+                let running = self.running_in(chats);
+                if running.is_empty() {
+                    return;
+                }
+                for id in running {
+                    let _ = self.stop(&id);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             }
-            for id in running {
-                let _ = self.stop(&id);
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
+        })
+        .await
+        .map_err(|_| "Background commands did not stop in time. Check the terminal and try again.")
     }
 
     /// The commands of a conversation, newest first.
@@ -406,7 +422,9 @@ mod tests {
         };
         let writer = start("task");
         let other = start("other");
-        terminals.stop_for_review(&["task".into()]).await;
+        assert_eq!(terminals.running_in(&["task".into()]), [writer.clone()]);
+        assert!(terminals.lock()[&writer].kill.is_some());
+        terminals.stop_for_review(&["task".into()]).await.unwrap();
         assert_eq!(
             terminals.get(&writer).unwrap().status,
             CommandStatus::Stopped
@@ -415,7 +433,33 @@ mod tests {
             terminals.get(&other).unwrap().status,
             CommandStatus::Running
         );
-        terminals.stop_for_review(&["other".into()]).await;
+        terminals.stop_for_review(&["other".into()]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stalled_watcher_blocks_publication_without_hanging() {
+        let terminals = Terminals::default();
+        terminals.lock().insert(
+            "stalled".into(),
+            Running {
+                view: CommandView {
+                    id: "stalled".into(),
+                    conversation_id: "task".into(),
+                    command: String::new(),
+                    started_at: Utc::now(),
+                    status: CommandStatus::Running,
+                    exit_code: None,
+                    output: String::new(),
+                    private: false,
+                },
+                kill: None,
+                pid: None,
+            },
+        );
+        let result = terminals
+            .stop_within(&["task".into()], std::time::Duration::from_millis(40))
+            .await;
+        assert!(result.unwrap_err().contains("did not stop"));
     }
 
     #[tokio::test(flavor = "multi_thread")]
