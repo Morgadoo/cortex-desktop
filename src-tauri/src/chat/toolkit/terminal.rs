@@ -285,7 +285,8 @@ impl Terminals {
         self.lock()
             .values()
             .filter(|r| {
-                r.view.status == CommandStatus::Running && chats.contains(&r.view.conversation_id)
+                r.view.status == CommandStatus::Running
+                    && chats.iter().any(|c| of_chat(&r.view.conversation_id, c))
             })
             .map(|r| r.view.id.clone())
             .collect()
@@ -325,7 +326,7 @@ impl Terminals {
         let mut out: Vec<CommandView> = self
             .lock()
             .values()
-            .filter(|r| r.view.conversation_id == conversation_id)
+            .filter(|r| of_chat(&r.view.conversation_id, conversation_id))
             .map(|r| r.view.clone())
             .collect();
         out.sort_by_key(|a| std::cmp::Reverse(a.started_at));
@@ -345,7 +346,7 @@ impl Terminals {
         conversation_id: &str,
     ) -> Result<CommandView, ChatError> {
         match self.get(id) {
-            Some(view) if view.conversation_id == conversation_id && view.private => {
+            Some(view) if of_chat(&view.conversation_id, conversation_id) && view.private => {
                 Err(ChatError::Invalid(
                     "The user started that command with this task's local settings, such as \
                      keys, so its output is theirs: you may not read or stop it. Ask the user \
@@ -353,7 +354,7 @@ impl Terminals {
                         .into(),
                 ))
             }
-            Some(view) if view.conversation_id == conversation_id => Ok(view),
+            Some(view) if of_chat(&view.conversation_id, conversation_id) => Ok(view),
             _ => Err(ChatError::Invalid(
                 "There is no background command with that id here.".into(),
             )),
@@ -363,12 +364,20 @@ impl Terminals {
     /// Forgets finished commands of a conversation.
     pub(in crate::chat) fn clear_finished(&self, conversation_id: &str) {
         self.lock().retain(|_, r| {
-            r.view.conversation_id != conversation_id || r.view.status == CommandStatus::Running
+            !of_chat(&r.view.conversation_id, conversation_id)
+                || r.view.status == CommandStatus::Running
         });
     }
 }
 
 /// Ends a command's whole process group: TERM first, then KILL for anything still running.
+/// Whether a command started in conversation `owner` belongs to `chat`: started there, or by one
+/// of its `delegate` workers ([`crate::chat::store::owner_chat`]), so the chat's Terminal panel,
+/// its task's review and its model see and stop what a worker left running.
+fn of_chat(owner: &str, chat: &str) -> bool {
+    owner == chat || crate::chat::store::owner_chat(owner) == chat
+}
+
 async fn stop_group(pid: Option<u32>) {
     #[cfg(unix)]
     if let Some(pid) = pid {
@@ -437,6 +446,38 @@ mod tests {
             CommandStatus::Running
         );
         terminals.stop_for_review(&["other".into()]).await.unwrap();
+    }
+
+    /// A `delegate` worker's command belongs to its chat: the chat's review waits for it and the
+    /// chat may stop it, while the worker never reaches the chat's own commands.
+    #[tokio::test(flavor = "multi_thread")]
+    #[cfg(unix)]
+    async fn a_workers_command_belongs_to_its_chat() {
+        let dir = tempfile::tempdir().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        let worker = crate::chat::store::worker_id("task");
+        let start = |id: &str| {
+            terminals
+                .start(id, dir.path().to_str().unwrap(), "sleep 30", &[], false)
+                .unwrap()
+        };
+        let by_worker = start(&worker);
+        let by_chat = start("task");
+        assert_eq!(terminals.list("task").len(), 2);
+        assert!(terminals.for_model(&by_worker, "task").is_ok());
+        assert!(terminals.for_model(&by_worker, &worker).is_ok());
+        assert!(terminals.for_model(&by_chat, &worker).is_err());
+        let other = crate::chat::store::worker_id("task");
+        assert!(terminals.for_model(&by_worker, &other).is_err());
+        assert_eq!(
+            terminals.running_in(std::slice::from_ref(&worker)),
+            std::slice::from_ref(&by_worker)
+        );
+        terminals.stop_for_review(&["task".into()]).await.unwrap();
+        assert_eq!(
+            terminals.get(&by_worker).unwrap().status,
+            CommandStatus::Stopped
+        );
     }
 
     #[tokio::test]

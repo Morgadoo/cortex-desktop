@@ -13,6 +13,12 @@ use crate::tools::session_scope::Network;
 const DECLINED: &str =
     "The user declined to start this command. Do not retry it; ask what they would like instead.";
 
+/// What a scheduled run is told when a background command would need the network: nobody was
+/// asked, and nobody is there to approve it.
+const NO_NETWORK_UNWATCHED: &str = "This command was not started: it asks for the network, and \
+     nobody is watching this scheduled run to approve that. Start it without the network, or \
+     leave it for the person to start later.";
+
 /// How a background command meets the approval mode.
 #[derive(Debug, PartialEq)]
 pub(in crate::chat::turn::engine) enum StartGate {
@@ -107,13 +113,14 @@ impl Runner<'_> {
         let granted = ordinary
             && [tools::TASK_GRANT, gate.name.as_str()]
                 .iter()
-                .any(|tool| crate::chat::grants::allowed(self.config_dir, self.id, tool));
+                .any(|tool| crate::chat::grants::allowed(self.config_dir, self.grant_chat(), tool));
         let pauses = tools::pauses_for_approval(&**self.host, self.id);
         let mode = agents::mode_for(self.agent, terminal::START, self.request.approval);
         let why = match start_gate(mode, risky, pauses) {
             StartGate::Refuse(text) => return fail(&text),
             StartGate::Run | StartGate::Check if ordinary => None,
-            StartGate::Run => return fail(DECLINED),
+            // Only a network request is left here: the sandboxed and the risky are decided.
+            StartGate::Run => return fail(NO_NETWORK_UNWATCHED),
             StartGate::Ask if granted => None,
             StartGate::Ask | StartGate::Check => Some(Why {
                 always: risky,
@@ -159,6 +166,12 @@ impl Runner<'_> {
         }
     }
 
+    /// The chat whose grants answer this turn's cards: a `delegate` worker's are its parent's,
+    /// since its own temporary conversation is deleted when it reports.
+    fn grant_chat(&self) -> &str {
+        store::owner_chat(self.id)
+    }
+
     /// The card for a background command; false when the user declines. A yes to a sandboxed
     /// one is kept in the task's chat as the task's `run` keeps it: any yes covers the task's
     /// next sandboxed commands, and "Always allow" is also kept for background commands, listed
@@ -170,9 +183,9 @@ impl Runner<'_> {
         }
         if why.task {
             if said == ApprovalDecision::Always {
-                crate::chat::grants::grant(self.config_dir, self.id, &gate.name, None);
+                crate::chat::grants::grant(self.config_dir, self.grant_chat(), &gate.name, None);
             }
-            crate::chat::grants::grant(self.config_dir, self.id, tools::TASK_GRANT, None);
+            crate::chat::grants::grant(self.config_dir, self.grant_chat(), tools::TASK_GRANT, None);
         }
         true
     }

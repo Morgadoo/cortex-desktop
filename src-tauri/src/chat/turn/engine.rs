@@ -783,6 +783,7 @@ mod scheduled;
 mod steps;
 mod titles;
 mod tool_output;
+mod turn_parts;
 mod widget_gate;
 use compaction::*;
 pub use prompt::*;
@@ -795,8 +796,6 @@ pub(in crate::chat) use scheduled::*;
 use steps::*;
 pub(in crate::chat) use titles::*;
 pub use tool_output::*;
-
-mod turn_parts;
 use turn_parts::*;
 
 #[cfg(test)]

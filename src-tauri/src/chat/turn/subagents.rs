@@ -341,6 +341,39 @@ impl Host for WorkerHost {
     fn shared_budget(&self) -> Option<Arc<SharedBudget>> {
         Some(self.shared.clone())
     }
+
+    /// The parent's: what a worker starts is the task's, seen and stopped like the parent's own.
+    fn terminals(&self) -> Arc<crate::chat::terminal::Terminals> {
+        self.parent.terminals()
+    }
+}
+
+/// Stops what worker `id` left running when it is dropped, also half-way through (its parent's
+/// turn was cancelled), so a `delegate` call never leaves a process behind.
+struct StopLeftovers {
+    terminals: Arc<crate::chat::terminal::Terminals>,
+    id: String,
+}
+
+impl StopLeftovers {
+    /// Stops them and waits until they are gone, as a task's review does.
+    async fn stop(&self) {
+        if let Err(e) = self
+            .terminals
+            .stop_for_review(std::slice::from_ref(&self.id))
+            .await
+        {
+            log::warn!("a worker's background command: {e}");
+        }
+    }
+}
+
+impl Drop for StopLeftovers {
+    fn drop(&mut self) {
+        for left in self.terminals.running_in(std::slice::from_ref(&self.id)) {
+            let _ = self.terminals.stop(&left);
+        }
+    }
 }
 
 /// What worker `id` wrote last, when its last message is its own.
@@ -389,6 +422,7 @@ fn worker_scope(parent: &SessionScope, agent: Option<&crate::chat::agents::Agent
 /// the worker's brief as its whole system prompt and only the tools it may use. The same
 /// hooks, vault, activity log, privacy filter and backup model apply as in a chat.
 /// The conversation is named after its chat, which owns what it makes ([`store::worker_id`]).
+/// The background commands it started are stopped before its report is returned.
 #[allow(clippy::too_many_arguments)]
 async fn run_one(
     usage: &Mutex<context::UsageTotals>,
@@ -396,7 +430,7 @@ async fn run_one(
     host: &Arc<dyn Host>,
     config_dir: &Path,
     reference: &str,
-    mut only: Vec<String>,
+    only: Vec<String>,
     approval: ApprovalMode,
     scope: &SessionScope,
     conversation_id: &str,
@@ -418,48 +452,70 @@ async fn run_one(
     });
     worker.progress(RunStatus::Running, "Starting".into());
     let id = store::worker_id(conversation_id);
-    let finish = |report: Report| {
-        let mut steps = worker.steps().clone();
-        steps.push(Step {
-            kind: "text".into(),
-            tool: String::new(),
-            input: String::new(),
-            output: report.report.clone(),
-            is_error: report.status != RunStatus::Done,
-        });
-        save_transcript(config_dir, call_id, index, &steps);
-        collect_worker(config_dir, &id, usage);
-        worker.progress(
-            report.status,
-            if report.status == RunStatus::Done {
-                format!("Done after {} tool steps", report.steps)
-            } else {
-                short(&report.report, 120)
-            },
-        );
-        report
+    let leftovers = StopLeftovers {
+        terminals: host.terminals(),
+        id: id.clone(),
     };
-    let mut c = store::Conversation::new(id.clone(), None, Some(reference.to_string()));
+    let report = work(
+        &worker, &id, config_dir, reference, only, approval, task, agent,
+    )
+    .await;
+    leftovers.stop().await;
+    let mut steps = worker.steps().clone();
+    steps.push(Step {
+        kind: "text".into(),
+        tool: String::new(),
+        input: String::new(),
+        output: report.report.clone(),
+        is_error: report.status != RunStatus::Done,
+    });
+    save_transcript(config_dir, call_id, index, &steps);
+    collect_worker(config_dir, &id, usage);
+    worker.progress(
+        report.status,
+        if report.status == RunStatus::Done {
+            format!("Done after {} tool steps", report.steps)
+        } else {
+            short(&report.report, 120)
+        },
+    );
+    report
+}
+
+/// Worker `id`'s turn and, when it wrote none, one plain request for its report.
+#[allow(clippy::too_many_arguments)]
+async fn work(
+    worker: &Arc<WorkerHost>,
+    id: &str,
+    config_dir: &Path,
+    reference: &str,
+    mut only: Vec<String>,
+    approval: ApprovalMode,
+    task: Task,
+    agent: Option<&crate::chat::agents::Agent>,
+) -> Report {
+    let failed = |report: String, steps: usize| Report {
+        title: task.title.clone(),
+        status: RunStatus::Failed,
+        report,
+        steps,
+    };
+    let mut c = store::Conversation::new(id.to_string(), None, Some(reference.to_string()));
     c.temporary = true;
     c.title = task.title.clone();
     c.agent_id = agent.map(|a| a.id.clone());
     // Keep the task metadata for the prompt and ports. WorkerHost supplies the actual scope.
-    if let Ok(parent) = store::load_conversation(config_dir, conversation_id) {
+    if let Ok(parent) = store::load_conversation(config_dir, &worker.conversation_id) {
         (c.workdir, c.folders, c.code_task_id) =
             (parent.workdir, parent.folders, parent.code_task_id);
     }
     if let Err(e) = store::save_conversation(config_dir, &c) {
-        return finish(Report {
-            title: task.title,
-            status: RunStatus::Failed,
-            report: e.to_string(),
-            steps: 0,
-        });
+        return failed(e.to_string(), 0);
     }
     only.push(crate::chat::engine::READ_TOOL_OUTPUT.into());
     let system = worker_preamble(&task, agent);
     let request = |text: String, only_tools: Vec<String>, max_steps: usize| TurnRequest {
-        conversation_id: id.clone(),
+        conversation_id: id.to_string(),
         text,
         model: reference.to_string(),
         approval,
@@ -473,7 +529,7 @@ async fn run_one(
     let run = |request: TurnRequest| {
         let dyn_worker = dyn_worker.clone();
         let worker = worker.clone();
-        let id = id.clone();
+        let id = id.to_string();
         async move {
             let cancel = worker
                 .state
@@ -485,7 +541,7 @@ async fn run_one(
         }
         .boxed()
     };
-    let last_text = || last_text(config_dir, &id);
+    let last_text = || last_text(config_dir, id);
     if let Err(e) = run(request(
         format!("Begin: {}", task.title),
         only,
@@ -493,16 +549,10 @@ async fn run_one(
     ))
     .await
     {
-        let steps = worker.steps().len();
-        return finish(Report {
-            title: task.title,
-            status: RunStatus::Failed,
-            report: e.to_string(),
-            steps,
-        });
+        return failed(e.to_string(), worker.steps().len());
     }
     // With the shared budget gone, no call for a report either.
-    let mut unpaid = unpaid_stop(config_dir, &id);
+    let mut unpaid = unpaid_stop(config_dir, id);
     let mut text = last_text();
     if !unpaid && !is_report(&text) && !worker.shared.money_gone() {
         // Out of tool calls, some models write one out as text instead of reporting. Ask once
@@ -516,30 +566,26 @@ async fn run_one(
         .is_ok()
         {
             // The money may have run out while the retry waited: its fixed stop is no report.
-            unpaid = unpaid_stop(config_dir, &id);
+            unpaid = unpaid_stop(config_dir, id);
             text = last_text();
         }
     }
     let steps = worker.steps().len();
-    if unpaid || !is_report(&text) {
-        let report = if unpaid {
-            "Stopped before reporting: the turn's budget ran out."
-        } else {
-            "The worker did not write a report."
-        };
-        return finish(Report {
-            title: task.title,
-            status: RunStatus::Failed,
-            report: report.into(),
+    if unpaid {
+        return failed(
+            "Stopped before reporting: the turn's budget ran out.".into(),
             steps,
-        });
+        );
     }
-    finish(Report {
+    if !is_report(&text) {
+        return failed("The worker did not write a report.".into(), steps);
+    }
+    Report {
         title: task.title,
         status: RunStatus::Done,
         report: short(&text, MAX_REPORT_CHARS),
         steps,
-    })
+    }
 }
 
 /// Runs every task at once; reports come back in task order. A task for a named agent runs
