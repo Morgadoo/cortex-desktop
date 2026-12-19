@@ -366,6 +366,34 @@ async fn a_missing_image_is_built_first() {
 }
 
 #[tokio::test]
+async fn cleanup_removes_only_this_installations_old_image() {
+    use sha2::{Digest, Sha256};
+
+    let mut s = Setup::new(Fake {
+        image_exists: false,
+        ..Fake::new()
+    });
+    let id = Sha256::digest(s.dir.path().as_os_str().as_encoded_bytes());
+    let label = format!("cortex.install={id:x}");
+    let old = "localhost/cortex-desktop:111111111111";
+    s.fake.images = vec![
+        (old.into(), Some(label.clone())),
+        (image::image_tag(), Some(label.clone())),
+        (
+            "localhost/cortex-desktop:222222222222".into(),
+            Some("cortex.install=other".into()),
+        ),
+        ("localhost/cortex-desktop:333333333333".into(), None),
+    ];
+
+    s.manager().create("a1", &OFF, &mut |_| {}).await;
+    assert!(s.fake.calls_to("build")[0]
+        .windows(2)
+        .any(|pair| pair == ["--label", &label]));
+    assert_eq!(s.fake.calls_to("rmi"), [["rmi", old]]);
+}
+
+#[tokio::test]
 async fn without_podman() {
     let s = Setup::new(Fake {
         reachable: false,
