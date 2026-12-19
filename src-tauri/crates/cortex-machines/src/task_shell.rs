@@ -10,6 +10,42 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+mod linked;
+pub use linked::{
+    host_git, nested_repositories, private_excludes, worktree_git, worktree_git_at, Linked,
+};
+
+/// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
+pub fn generated_path(path: &str) -> bool {
+    let mut parts = path.split('/').filter(|p| !p.is_empty());
+    let Some(name) = parts.next_back() else {
+        return false;
+    };
+    matches!(name, ".DS_Store" | ".coverage")
+        || name.ends_with(".pyc")
+        || name.ends_with(".pyo")
+        || parts.any(|part| {
+            matches!(
+                part,
+                "__pycache__"
+                    | ".pytest_cache"
+                    | ".mypy_cache"
+                    | ".ruff_cache"
+                    | ".hypothesis"
+                    | ".tox"
+                    | ".nox"
+                    | ".venv"
+                    | "node_modules"
+                    | ".next"
+                    | ".turbo"
+                    | ".parcel-cache"
+                    | ".gradle"
+            )
+        })
+}
+mod tools;
+pub use tools::development_tools;
+
 /// The image a task's commands run in unless the user names another: Fedora 44, the base of the
 /// workbench and of the agent machines (report 07 §5.1), pinned by its multi-architecture index
 /// digest (`skopeo inspect`, 2026-12-17) so an update upstream never changes it silently.
@@ -354,6 +390,15 @@ pub fn bwrap_args(
     args.push("--".into());
     args.extend(shell.command());
     args
+}
+
+/// Mounts below /tmp must follow the scratch tmpfs and precede the root remount.
+pub fn add_mounts(args: &mut Vec<OsString>, mounts: Vec<OsString>) {
+    let at = args
+        .iter()
+        .position(|a| a == "--remount-ro")
+        .expect("bubblewrap root");
+    args.splice(at..at, mounts);
 }
 
 /// Whether the system folders bubblewrap needs are here.

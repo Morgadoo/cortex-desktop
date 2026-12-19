@@ -130,7 +130,7 @@ fn reads_repository_state_and_changes() {
     assert!(text.contains("first"));
     assert!(text.contains("Run `make test`"));
 
-    let c = changes(dir.to_str().unwrap());
+    let c = changes(dir.to_str().unwrap()).unwrap();
     assert!(c.git);
     assert_eq!(c.branch.as_deref(), Some("main"));
     assert_eq!(
@@ -159,11 +159,11 @@ fn reads_repository_state_and_changes() {
     sh(dir, &["config", "user.email", "t@t"]);
     let line = commit(dir.to_str().unwrap(), "Simplify totals").unwrap();
     assert!(line.ends_with("Simplify totals"), "{line}");
-    assert!(changes(dir.to_str().unwrap()).files.is_empty());
+    assert!(changes(dir.to_str().unwrap()).unwrap().files.is_empty());
     assert!(commit(dir.to_str().unwrap(), "  ").is_err());
 
     let plain = tempfile::tempdir().unwrap();
-    assert!(!changes(plain.path().to_str().unwrap()).git);
+    assert!(!changes(plain.path().to_str().unwrap()).unwrap().git);
     assert!(commit(plain.path().to_str().unwrap(), "x").is_err());
     assert!(!prompt(plain.path().to_str().unwrap()).contains("Git:"));
 }
@@ -190,7 +190,7 @@ fn new_deleted_and_renamed_files_are_shown_whole() {
     )
     .unwrap();
 
-    let c = changes(dir.to_str().unwrap());
+    let c = changes(dir.to_str().unwrap()).unwrap();
     let file = |p: &str| c.files.iter().find(|f| f.path == p).unwrap();
     assert_eq!(file("test_calc.py").status, "untracked");
     assert_eq!(file("gone.py").status, "deleted");
@@ -360,13 +360,32 @@ fn pushes_a_new_branch_for_a_pull_request() {
 }
 
 #[test]
+fn unrelated_history_is_a_review_error() {
+    let Some((_base, _, tree, record)) = repository_with_worktree() else {
+        return;
+    };
+    sh(&tree, &["checkout", "--orphan", "unrelated"]);
+    sh(&tree, &["commit", "-qm", "orphan"]);
+    let dir = tree.to_str().unwrap();
+    let err = branch_changes(dir, &record.base_commit).unwrap_err();
+    assert!(String::from(err).contains("no merge base"));
+    std::fs::write(tree.join("a.txt"), "changed").unwrap();
+    assert!(commit_at(dir, "blocked", &record.base_commit, &str::to_owned).is_err());
+}
+
+#[test]
 fn parses_renames() {
     let files = parse(
-        "0\t0\tsrc/{old.rs => new.rs}\n",
-        "R100\tsrc/old.rs\tsrc/new.rs\n",
+        "0\t0\t\0src/old.rs\0src/new.rs\0\x31\t0\tevil.rs => node_modules/a\0-\t-\t}\n{\tx\0",
+        "R100\0src/old.rs\0src/new.rs\0A\0evil.rs => node_modules/a\0M\0}\n{\tx\0",
     );
     assert_eq!(files[0].path, "src/new.rs");
     assert_eq!(files[0].status, "renamed");
+    assert_eq!(files[0].from.as_deref(), Some("src/old.rs"));
+    assert_eq!(files[1].path, "evil.rs => node_modules/a");
+    assert_eq!(files[1].status, "added");
+    assert_eq!(files[1].additions, 1);
+    assert_eq!(files[2].path, "}\n{\tx");
 }
 
 #[test]
@@ -599,15 +618,52 @@ fn a_worktree_chat_records_its_repository_branch_and_base() {
 }
 
 #[test]
+fn task_files_cannot_hide_committed_code() {
+    let (_base, _repo, tree, record) = repository_with_worktree().unwrap();
+    std::fs::create_dir(tree.join("src")).unwrap();
+    commit_file(&tree, "src/app.js", "visible\n", "feature");
+    std::fs::write(tree.join(".gitattributes"), "* -diff\n").unwrap();
+    std::fs::write(tree.join("src/CACHEDIR.TAG"), "cache").unwrap();
+    let review = branch_changes(tree.to_str().unwrap(), &record.base_commit).unwrap();
+    assert!(review.diff.contains("+visible"));
+    assert_eq!(review.files[0].additions, 1);
+    assert!(review.generated.is_empty());
+}
+
+#[test]
+fn nested_repository_cannot_be_committed_as_a_link() {
+    let (_base, repo, tree, record) = repository_with_worktree().unwrap();
+    let child = tree.join("child");
+    std::fs::create_dir(&child).unwrap();
+    sh(&child, &["init", "-q"]);
+    commit_file(&child, "a", "one", "first");
+    sh(&tree, &["config", "user.name", "fixture"]);
+    sh(&tree, &["config", "user.email", "fixture"]);
+    assert!(commit(tree.to_str().unwrap(), "nested").is_err());
+    assert!(out(&tree, &["ls-files", "--stage", "child"]).is_empty());
+    let Removal::Removed {
+        snapshot: Some(snapshot),
+    } = remove_worktree(tree.to_str().unwrap(), &record, true).unwrap()
+    else {
+        panic!("expected a snapshot")
+    };
+    assert!(!tree.exists());
+    assert!(out(&repo, &["ls-tree", &snapshot, "child"]).is_empty());
+}
+
+#[test]
 fn branch_mode_shows_the_committed_work_and_not_the_uncommitted() {
     let Some((_base, _repo, tree, record)) = repository_with_worktree() else {
         return;
     };
     let dir = tree.to_str().unwrap();
-    assert!(branch_changes(dir, &record.base_commit).files.is_empty());
+    assert!(branch_changes(dir, &record.base_commit)
+        .unwrap()
+        .files
+        .is_empty());
     commit_file(&tree, "feature.txt", "one\ntwo\n", "add the feature");
     crate::chat::at_rest::write(tree.join("draft.txt"), "draft").unwrap();
-    let branch = branch_changes(dir, &record.base_commit);
+    let branch = branch_changes(dir, &record.base_commit).unwrap();
     assert!(branch.git);
     let paths: Vec<&str> = branch.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["feature.txt"]);
@@ -617,7 +673,7 @@ fn branch_mode_shows_the_committed_work_and_not_the_uncommitted() {
     );
     assert!(branch.diff.contains("+one"));
     // The uncommitted view shows the reverse.
-    let uncommitted = changes(dir);
+    let uncommitted = changes(dir).unwrap();
     let paths: Vec<&str> = uncommitted.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["draft.txt"]);
 }

@@ -18,6 +18,24 @@ async fn blocking<T: Send + 'static>(
         .map_err(String::from)
 }
 
+pub(super) async fn stop_task_writers(
+    config: &std::path::Path,
+    state: &ChatState,
+    task: &code::CodeTask,
+) -> Result<(), String> {
+    if task.conversations.iter().any(|id| state.is_running(id)) {
+        return Err("Wait for the answer to finish, or stop it, first.".into());
+    }
+    state
+        .part::<Terminals>()
+        .stop_for_review(&task.conversations)
+        .await
+        .map_err(|_| {
+            let ui_text = crate::chat::ui_language::shown_text(config);
+            ui_text("Background commands did not stop in time. Check the terminal and try again.")
+        })
+}
+
 /// What removing a task's worktree needs first, as archiving does: no turn writing there, and
 /// no command of its terminals holding the folder open.
 fn stop_task_work(state: &ChatState, task: &code::CodeTask) -> Result<(), String> {
@@ -57,11 +75,13 @@ pub(crate) async fn chat_task_pr_draft(
 #[tauri::command]
 pub(crate) async fn chat_task_pr_open(
     app: AppHandle,
+    state: State<'_, ChatState>,
     task_id: String,
     title: String,
     body: String,
 ) -> Result<code::Opened, String> {
     let config = config_dir(&app)?;
+    stop_task_writers(&config, &state, &code::load_task(&config, &task_id)?).await?;
     let opened =
         blocking(move || code::open_pr(&config, &task_id, &title, &body, &Forges::default()))
             .await?;
@@ -73,9 +93,11 @@ pub(crate) async fn chat_task_pr_open(
 #[tauri::command]
 pub(crate) async fn chat_task_push(
     app: AppHandle,
+    state: State<'_, ChatState>,
     task_id: String,
 ) -> Result<code::CodeTask, String> {
     let config = config_dir(&app)?;
+    stop_task_writers(&config, &state, &code::load_task(&config, &task_id)?).await?;
     let task = blocking(move || code::push(&config, &task_id)).await?;
     changed(&app, &task);
     Ok(task)
@@ -114,10 +136,12 @@ pub(crate) async fn chat_task_ci_failures(
 #[tauri::command]
 pub(crate) async fn chat_task_merge(
     app: AppHandle,
+    state: State<'_, ChatState>,
     task_id: String,
     method: code::MergeMethod,
 ) -> Result<code::CodeTask, String> {
     let config = config_dir(&app)?;
+    stop_task_writers(&config, &state, &code::load_task(&config, &task_id)?).await?;
     let task =
         blocking(move || code::merge_task(&config, &task_id, method, &Forges::default())).await?;
     changed(&app, &task);

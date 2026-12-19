@@ -1767,7 +1767,7 @@ remote: string | null, addedAt: string,
  * The hash of the `cortex.json` whose commands the user approved for this repository
  * (R3.5); a changed file has another hash and asks again.
  */
-approvedConfig: string | null, };
+approvedConfig: string | null, skipDependencies: boolean, };
 
 /**
  * A repository's `cortex.json`: how to set up, run and test it in a new worktree.

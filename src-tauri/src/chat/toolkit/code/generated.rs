@@ -4,44 +4,23 @@
 
 use std::path::Path;
 
-/// Folders that only tools write, by name, wherever they are.
-const FOLDERS: &[&str] = &[
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    ".hypothesis",
-    ".tox",
-    ".nox",
-    ".venv",
-    "node_modules",
-    ".next",
-    ".turbo",
-    ".parcel-cache",
-    ".gradle",
-];
-
-/// Files that only tools write, by name.
-const FILES: &[&str] = &[".DS_Store", ".coverage"];
-
-/// Endings of compiled files that are never sources.
-const ENDINGS: &[&str] = &[".pyc", ".pyo"];
-
-/// Whether `path`, relative to the worktree `dir`, is a file a tool made. Besides the names
-/// above, any folder that says it is a cache with a `CACHEDIR.TAG` file (Cargo's `target`, among
-/// others) counts, so a source folder that happens to be called `target` still shows.
+/// Only ordinary checkouts retain the local cache-tag convention. In a linked
+/// worktree both the tag and the files it claims to describe are task inputs.
 pub(super) fn is_generated(dir: &Path, path: &str) -> bool {
-    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
-    let Some((name, folders)) = parts.split_last() else {
-        return false;
-    };
-    if FILES.contains(name) || ENDINGS.iter().any(|e| name.ends_with(e)) {
+    if cortex_machines::task_shell::generated_path(path) {
         return true;
     }
+    if !dir.join(".git").is_dir() {
+        return false;
+    }
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let Some((_, folders)) = parts.split_last() else {
+        return false;
+    };
     let mut at = dir.to_path_buf();
     folders.iter().any(|folder| {
         at.push(folder);
-        FOLDERS.contains(folder) || at.join("CACHEDIR.TAG").is_file()
+        at.join("CACHEDIR.TAG").is_file()
     })
 }
 
@@ -102,7 +81,7 @@ mod tests {
         write("target/notes.md", "mine\n");
         write("run.log", "ignored by .gitignore\n");
 
-        let c = changes(dir.to_str().unwrap());
+        let c = changes(dir.to_str().unwrap()).unwrap();
         let mut shown: Vec<&str> = c.files.iter().map(|f| f.path.as_str()).collect();
         shown.sort_unstable();
         assert_eq!(shown, ["calc.py", "target/notes.md", "test_new.py"]);
@@ -126,6 +105,6 @@ mod tests {
         committed.sort_unstable();
         assert_eq!(committed, ["calc.py", "target/notes.md", "test_new.py"]);
         // They are still there, untracked, and still set apart.
-        assert_eq!(changes(dir.to_str().unwrap()).generated.len(), 5);
+        assert_eq!(changes(dir.to_str().unwrap()).unwrap().generated.len(), 5);
     }
 }

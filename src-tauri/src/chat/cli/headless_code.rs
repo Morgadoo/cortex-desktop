@@ -27,7 +27,6 @@
 //! connection, as every chat's request.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -150,10 +149,7 @@ fn stuck_counts(steps: &[Step]) -> (usize, bool) {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
+    let out = cortex_machines::task_shell::worktree_git(dir, args)
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
@@ -172,7 +168,7 @@ struct Setup {
     workdir: PathBuf,
     code_folders: Vec<PathBuf>,
     /// On this computer: the worktree's repository and folder, and the throwaway data folder.
-    worktree: Option<(PathBuf, PathBuf)>,
+    worktree: Option<(PathBuf, PathBuf, String)>,
     scratch: Option<PathBuf>,
 }
 
@@ -228,7 +224,7 @@ fn container_setup(dir: &Path) -> Result<(Setup, ToolRegistry), String> {
 }
 
 /// On this computer: a throwaway data folder with the user's providers (their keys stay in the
-/// keychain), and a detached worktree of the folder's repository, which becomes a code task.
+/// keychain), and a named worktree of the folder's repository, which becomes a code task.
 fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String> {
     let real =
         crate::reporting::early_config_dir().ok_or("the app's config folder could not be found")?;
@@ -247,33 +243,47 @@ fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String>
         crate::chat::at_rest::write(config_dir.join("chat").join("providers.json"), text)
             .map_err(|e| e.to_string())?;
     }
+    let base = git(&repo, &["rev-parse", "HEAD"])?.trim().to_owned();
     git(
         &repo,
         &[
             "worktree",
             "add",
-            "--detach",
+            "-b",
+            &format!("cortex/{id}"),
             &tree.to_string_lossy(),
-            "HEAD",
+            &base,
         ],
     )?;
+    if !crate::chat::code::list_repos(&real)
+        .iter()
+        .any(|r| Path::new(&r.path) == repo && r.skip_dependencies)
+    {
+        crate::chat::code::seed(&repo, &tree);
+    }
     let registry = ToolRegistry::new();
     registry.register(crate::tools::connectors::FilesystemConnector::headless(
         Vec::new(),
         vec![config_dir.clone()],
         false,
     ));
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .map(|p| p.join(crate::settings::APP_ID))
+        .unwrap_or_else(|| real.join("cache"));
     registry.register(crate::tools::connectors::BashConnector::headless(
         false,
         Vec::new(),
         &config_dir,
-        &scratch.join("cache"),
+        &cache,
     ));
     let setup = Setup {
         config_dir,
         workdir: tree.clone(),
         code_folders: vec![repo.clone()],
-        worktree: Some((repo, tree)),
+        worktree: Some((repo, tree, base)),
         scratch: Some(scratch),
     };
     Ok((setup, registry))
@@ -361,13 +371,12 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
         Err(e) => return end(report, Ending::UsageError, e),
     };
     let mut report = turn(args, &setup, registry, &id, report).await;
-    if let Some((repo, tree)) = &setup.worktree {
-        report.diff = worktree_diff(tree);
+    if let Some((repo, tree, base)) = &setup.worktree {
+        report.diff = worktree_diff(tree, base);
         if !args.keep {
-            let _ = git(
-                repo,
-                &["worktree", "remove", "--force", &tree.to_string_lossy()],
-            );
+            if let Err(e) = cleanup(repo, tree, &id) {
+                log::warn!("Headless task cleanup: {e}");
+            }
         }
     }
     if let Some(scratch) = &setup.scratch {
@@ -389,12 +398,41 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
     report
 }
 
+fn cleanup(repo: &Path, tree: &Path, id: &str) -> Result<(), String> {
+    git(
+        repo,
+        &["worktree", "remove", "--force", &tree.to_string_lossy()],
+    )?;
+    git(repo, &["branch", "-D", &format!("cortex/{id}")])?;
+    Ok(())
+}
+
 /// The worktree's changes, staged with new files, as a stat and a cut diff.
-fn worktree_diff(tree: &Path) -> String {
-    let _ = git(tree, &["add", "-A"]);
-    let stat = git(tree, &["diff", "--cached", "--stat"]).unwrap_or_default();
-    let diff = git(tree, &["diff", "--cached"]).unwrap_or_default();
-    crate::support::text::clip(format!("{stat}\n{diff}"), DIFF_CHARS)
+fn worktree_diff(tree: &Path, base: &str) -> String {
+    use cortex_machines::task_shell::{nested_repositories, worktree_git_at};
+    let Ok(nested) = nested_repositories(tree) else {
+        return "Cannot check nested repositories.".into();
+    };
+    let note = if nested.is_empty() {
+        ""
+    } else {
+        "Nested Git repositories excluded from staging.\n"
+    };
+    let mut add = worktree_git_at(tree, &["add", "-A", "--"], base);
+    if !add.args(nested).output().is_ok_and(|o| o.status.success()) {
+        return "Cannot stage task changes for review.".into();
+    }
+    let show = |args: &[&str]| {
+        worktree_git_at(tree, args, base)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_else(|| "Cannot read task diff.".into())
+    };
+    let stat = show(&["diff", "--cached", "--stat", base]);
+    let diff = show(&["diff", "--cached", base]);
+    crate::support::text::clip(format!("{note}{stat}\n{diff}"), DIFF_CHARS)
 }
 
 /// The turn itself, on a host with no window, and what it took.
@@ -476,6 +514,14 @@ async fn turn(
     let dyn_host: Arc<dyn Host> = host.clone();
     let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
     host.state.finish(id);
+    if let Err(message) = host
+        .state
+        .part::<crate::chat::terminal::Terminals>()
+        .stop_for_review(&[id.to_owned()])
+        .await
+    {
+        return end(report, Ending::Limit, message.into());
+    }
 
     let events = host
         .events
@@ -536,6 +582,7 @@ async fn turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     fn step(tool: &str, input: serde_json::Value, output: &str, error: bool) -> Step {
         Step {
@@ -701,13 +748,25 @@ mod tests {
             "the worktree is a code task's, so its commands run in the sandbox"
         );
         std::fs::write(tree.join("b.txt"), "b\n").unwrap();
-        assert!(worktree_diff(&tree).contains("b.txt"));
-        let (repo_dir, tree_dir) = setup.worktree.clone().unwrap();
-        git(
+        let (repo_dir, tree_dir, base) = setup.worktree.clone().unwrap();
+        assert_eq!(
+            git(&tree, &["branch", "--show-current"]).unwrap().trim(),
+            "cortex/test-run"
+        );
+        git(&tree, &["init", "-q", "child"]).unwrap();
+        std::fs::write(tree.join(".gitattributes"), "* -diff\n").unwrap();
+        let diff = worktree_diff(&tree, &base);
+        assert!(diff.contains("b.txt") && diff.contains("+b\n"));
+        assert!(diff.contains("Nested Git repositories excluded"));
+        assert!(git(&tree, &["ls-files", "--stage", "child"])
+            .unwrap()
+            .is_empty());
+        cleanup(&repo_dir, &tree_dir, "test-run").unwrap();
+        assert!(git(
             &repo_dir,
-            &["worktree", "remove", "--force", &tree_dir.to_string_lossy()],
+            &["show-ref", "--verify", "refs/heads/cortex/test-run"]
         )
-        .unwrap();
+        .is_err());
         std::fs::remove_dir_all(setup.scratch.unwrap()).unwrap();
         assert!(!repo.join("b.txt").exists());
     }

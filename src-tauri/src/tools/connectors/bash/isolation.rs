@@ -81,6 +81,7 @@ impl Backends {
 /// One-time sentences, per worktree, remembered by the connector (not process-wide).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Notice {
+    NoGit,
     Pulled,
     NoBuildTools,
     Fallback,
@@ -127,6 +128,7 @@ impl Container {
 
 /// A command ready to run.
 pub(crate) struct Prepared {
+    pub(crate) linked: Option<task_shell::Linked>,
     /// None: run on the host, as before.
     pub(crate) command: Option<tokio::process::Command>,
     pub(crate) isolation: Isolation,
@@ -244,7 +246,7 @@ pub(crate) async fn prepare(
                 ),
                 &mut notices,
             );
-            return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices);
+            return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices, told);
         }
     }
     if let Some(prefix) = &backends.podman {
@@ -254,6 +256,7 @@ pub(crate) async fn prepare(
                     told.once(tree, notice, text, &mut notices);
                 }
                 return Ok(Prepared {
+                    linked: None,
                     command: Some(command),
                     isolation: Isolation::Container,
                     notices,
@@ -283,7 +286,7 @@ pub(crate) async fn prepare(
                 &mut notices,
             );
         }
-        return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices);
+        return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices, told);
     }
     let mut text = String::from(
         "Commands in this task are not isolated: neither Podman nor bubblewrap is available, so \
@@ -294,6 +297,7 @@ pub(crate) async fn prepare(
     }
     told.once(tree, Notice::NotIsolated, text, &mut notices);
     Ok(Prepared {
+        linked: None,
         command: None,
         isolation: Isolation::None,
         notices,
@@ -330,6 +334,28 @@ async fn computer_programs_first(
     .is_some_and(|built| !built)
 }
 
+fn task_git(
+    tree: &Path,
+    cache: &Path,
+    record: Option<(PathBuf, String, String)>,
+    told: &Told,
+    notices: &mut Vec<String>,
+) -> Option<task_shell::Linked> {
+    let (repo, branch, base) = record?;
+    match task_shell::Linked::prepare(&repo, tree, &branch, &base, cache) {
+        Ok(view) => Some(view),
+        Err(_) => {
+            told.once(
+                tree,
+                Notice::NoGit,
+                "Task Git is unavailable. The command runs without access to the repository history.".into(),
+                notices,
+            );
+            None
+        }
+    }
+}
+
 /// The bubblewrap command (design D4 of `task-bash-container`): the system read-only, the
 /// worktree and the cache writable, nothing else, the network off.
 fn bubblewrap(
@@ -338,15 +364,28 @@ fn bubblewrap(
     spec: &TaskShell<'_>,
     git: Option<&Path>,
     vars: Vec<(String, String)>,
-    notices: Vec<String>,
+    mut notices: Vec<String>,
+    told: &Told,
 ) -> Result<Prepared, ToolError> {
     let cache = places.shell_dir().join("cache");
     std::fs::create_dir_all(&cache)
         .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
-    let args = task_shell::bwrap_args(spec, git, &cache, &task_shell::host_entry);
+    let mut args = task_shell::bwrap_args(spec, git, &cache, &task_shell::host_entry);
+    task_shell::add_mounts(&mut args, task_shell::development_tools(spec.worktree));
+    let linked = task_git(
+        spec.worktree,
+        &places.shell_dir(),
+        crate::chat::code::task_repository(&places.config_dir, spec.worktree),
+        told,
+        &mut notices,
+    );
+    if let Some(view) = &linked {
+        task_shell::add_mounts(&mut args, view.mounts());
+    }
     let mut command = tokio::process::Command::new(bwrap);
     command.args(args).env_clear().envs(vars);
     Ok(Prepared {
+        linked,
         command: Some(command),
         isolation: Isolation::Bubblewrap,
         notices,
@@ -526,6 +565,64 @@ mod tests {
         assert!(!envs.iter().any(|k| k.contains("API_KEY")));
         let again = prepare(&places, &backends, &told, &request).await.unwrap();
         assert!(again.notices.is_empty());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn unsupported_git_layout_still_runs_and_warns_once() {
+        use std::process::Command;
+        if !Command::new("bwrap")
+            .args(["--ro-bind", "/", "/", "--unshare-all", "true"])
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            assert_ne!(
+                std::env::var("CORTEX_REQUIRE_BWRAP").as_deref(),
+                Ok("1"),
+                "Bubblewrap required but unavailable"
+            );
+            eprintln!("SKIP: bubblewrap unavailable");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let tree = tmp.path().join("tree");
+        std::fs::create_dir(&tree).unwrap();
+        std::fs::write(tree.join(".git"), "gitdir: ../relative\n").unwrap();
+        let told = Told::default();
+        for count in [1, 0] {
+            let mut notices = Vec::new();
+            assert!(task_git(
+                &tree,
+                tmp.path(),
+                Some((tmp.path().into(), "cortex/test".into(), "0".repeat(40))),
+                &told,
+                &mut notices
+            )
+            .is_none());
+            assert_eq!(notices.len(), count);
+        }
+        let spec = TaskShell {
+            worktree: &tree,
+            workdir: &tree,
+            network: false,
+            program: Program::Shell("if git status; then exit 1; fi; echo ran"),
+            timeout_secs: 5,
+        };
+        let cache = tempfile::tempdir().unwrap();
+        let args = task_shell::bwrap_args(
+            &spec,
+            spec.check().unwrap().as_deref(),
+            cache.path(),
+            &task_shell::host_entry,
+        );
+        let out = Command::new("bwrap")
+            .args(args)
+            .env_clear()
+            .envs(task_shell::environment(&tree))
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        assert_eq!(out.stdout, b"ran\n");
     }
 
     #[tokio::test]

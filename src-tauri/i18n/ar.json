@@ -1,4 +1,10 @@
 {
+ "Background commands are still running; they stop when you commit.": "لا تزال بعض الأوامر تعمل في الخلفية. ستتوقف عند إيداع التغييرات.",
+ "Background commands did not stop in time. Check the terminal and try again.": "لم تتوقف أوامر الخلفية في الوقت المحدد. تحقّق من الطرفية وحاول مجددًا.",
+ "Could not compute the changes: {0}": "تعذّر حساب التغييرات: {0}",
+ "Cannot commit a nested Git repository.": "لا يمكنك تضمين مستودع Git متداخل في هذا الإيداع.",
+ "Cannot commit submodule or .gitattributes changes.": "لا يمكنك تضمين تغييرات على الوحدات الفرعية أو ‎.gitattributes في هذا الإيداع.",
+ "Copy local dependencies into new task worktrees": "نسخ التبعيات المحلية إلى أشجار عمل المهام الجديدة",
  "{0} can become a document, presentation or sheet you edit here, or go with your message as text.": "يمكن أن يصبح {0} مستندًا أو عرضًا تقديميًا أو ورقة تعدّلها هنا، أو يُرسل مع رسالتك كنص.",
  "{0} charts, videos or embedded objects were not imported.": "{0, plural, zero {لم يُترك أي مخطط أو فيديو أو كائن مضمّن.} one {لم يُستورد مخطط أو فيديو أو كائن مضمّن واحد.} two {لم يُستورد عنصران من المخططات أو الفيديوهات أو الكائنات المضمّنة.} few {لم تُستورد # مخططات أو فيديوهات أو كائنات مضمّنة.} many {لم يُستورد # مخططًا أو فيديو أو كائنًا مضمّنًا.} other {لم يُستورد # مخطط أو فيديو أو كائن مضمّن.}}",
  "{0} comments were not imported.": "{0, plural, zero {لم يُترك أي تعليق.} one {لم يُستورد تعليق واحد.} two {لم يُستورد تعليقان.} few {لم تُستورد # تعليقات.} many {لم يُستورد # تعليقًا.} other {لم يُستورد # تعليق.}}",

@@ -554,6 +554,7 @@ async fn host_process(call: &Call, cwd: &Path) -> Command {
 async fn execute(
     mut process: Command,
     timeout_ms: u64,
+    linked: Option<&cortex_machines::task_shell::Linked>,
 ) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), ToolError> {
     // Match Command::output's stdio defaults while retaining the process wrappers.
     process
@@ -575,11 +576,23 @@ async fn execute(
     let mut stderr = Vec::new();
     // Retain the wrapper so timeout and output errors can both stop the process tree.
     let result = timeout(Duration::from_millis(timeout_ms), async {
-        tokio::try_join!(
-            child.wait(),
-            stdout_pipe.read_to_end(&mut stdout),
-            stderr_pipe.read_to_end(&mut stderr),
-        )
+        let output = async {
+            tokio::try_join!(
+                child.wait(),
+                stdout_pipe.read_to_end(&mut stdout),
+                stderr_pipe.read_to_end(&mut stderr),
+            )
+        };
+        let Some(view) = linked else {
+            return output.await;
+        };
+        tokio::pin!(output);
+        loop {
+            tokio::select! {
+                result = &mut output => return result,
+                _ = tokio::time::sleep(Duration::from_millis(100)) => view.check_space()?,
+            }
+        }
     })
     .await;
     let result = match result {
@@ -623,7 +636,7 @@ impl BashConnector {
     async fn run_command(&self, input: Value, roots: &[PathBuf]) -> Result<Value, ToolError> {
         let call = parse_call(&input)?;
         let cwd = self.resolve_workdir(call.workdir.as_deref(), roots)?;
-        let ran = execute(host_process(&call, &cwd).await, call.timeout_ms).await?;
+        let ran = execute(host_process(&call, &cwd).await, call.timeout_ms, None).await?;
         Ok(report(&call, &cwd, ran))
     }
 
@@ -667,7 +680,7 @@ impl BashConnector {
             network: self.task_network(scope),
             timeout_secs: call.timeout_ms.div_ceil(1000),
         };
-        let prepared = isolation::prepare(places, backends, &self.told, &request).await?;
+        let mut prepared = isolation::prepare(places, backends, &self.told, &request).await?;
         let process = match prepared.command {
             Some(command) => command,
             // Approved for the task's sandbox, which is not there now: not on the host unasked.
@@ -680,7 +693,14 @@ impl BashConnector {
             }
             None => host_process(&call, &cwd).await,
         };
-        let ran = execute(process, call.timeout_ms).await;
+        let ran = execute(process, call.timeout_ms, prepared.linked.as_ref()).await;
+        if let Some(view) = prepared.linked.filter(|_| ran.is_ok()) {
+            if let Err(e) = view.finish() {
+                prepared.notices.push(format!(
+                    "Could not save task Git changes: {e}. Check the task branch before retrying."
+                ));
+            }
+        }
         if let Some(container) = &prepared.container {
             container.finish(ran.is_err()).await;
         }
@@ -967,6 +987,12 @@ mod tests {
     #[tokio::test]
     async fn a_task_command_under_bubblewrap_writes_only_its_worktree() {
         let Some(bwrap) = crate::chat::sandbox::bubblewrap() else {
+            assert_ne!(
+                std::env::var("CORTEX_REQUIRE_BWRAP").as_deref(),
+                Ok("1"),
+                "Bubblewrap required but unavailable"
+            );
+            eprintln!("SKIP: bubblewrap unavailable");
             return;
         };
         let base = tempfile::tempdir().unwrap();
@@ -977,10 +1003,12 @@ mod tests {
             podman: None,
             bwrap: Some(bwrap.clone()),
         };
-        let home = std::env::var("HOME").unwrap();
+        // The worktree can be below HOME, so its ancestors exist as empty mount points.
+        let sentinel = tempfile::NamedTempFile::new_in(base.path()).unwrap();
         let command = format!(
             "echo in > inside.txt; echo x > ~/x || echo home-write-fails; \
-             ls {home} >/dev/null 2>&1 || echo home-hidden; echo $HOME; env"
+             test ! -r '{}' && echo home-hidden; echo $HOME; env",
+            sentinel.path().display()
         );
         let out = connector
             .run_task_command_with(

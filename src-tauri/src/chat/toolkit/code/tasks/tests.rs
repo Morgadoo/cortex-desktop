@@ -115,6 +115,17 @@ fn a_repository_is_added_once_with_what_git_says() {
     .unwrap();
     assert_eq!(from_inside, repo);
     assert_eq!(list_repos(&w.config).len(), 1);
+    assert!(!repo.skip_dependencies);
+    set_dependencies(&w.config, &repo.id, false).unwrap();
+    assert!(find_repo(&w.config, &repo.id).unwrap().skip_dependencies);
+    std::fs::create_dir(w.repo.join("node_modules")).unwrap();
+    std::fs::write(w.repo.join(".gitignore"), "node_modules/\n").unwrap();
+    let task = w.task(&repo, "no dependencies");
+    assert!(!Path::new(&task.worktree).join("node_modules").exists());
+    assert_eq!(
+        task_repository(&w.config, Path::new(&task.worktree)),
+        Some((w.repo.clone(), task.branch, task.base_commit))
+    );
 }
 
 #[test]
@@ -186,8 +197,8 @@ fn two_tasks_in_one_repository_have_their_own_branch_and_folder() {
     std::fs::write(Path::new(&login.worktree).join("login.html"), "<form>").unwrap();
     assert!(!Path::new(&footer.worktree).join("login.html").exists());
     assert!(!w.repo.join("login.html").exists());
-    assert!(changes(&footer.worktree).files.is_empty());
-    assert_eq!(changes(&login.worktree).files.len(), 1);
+    assert!(changes(&footer.worktree).unwrap().files.is_empty());
+    assert_eq!(changes(&login.worktree).unwrap().files.len(), 1);
     let listed = list_tasks(&w.config, Some(&repo.id));
     assert_eq!(listed.len(), 2);
     assert_eq!(load_task(&w.config, &login.id).unwrap(), login);

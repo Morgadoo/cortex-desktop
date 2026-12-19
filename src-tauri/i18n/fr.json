@@ -1,4 +1,10 @@
 {
+ "Background commands are still running; they stop when you commit.": "Des commandes sont encore en cours en arrière-plan. Elles s’arrêteront au moment du commit.",
+ "Background commands did not stop in time. Check the terminal and try again.": "Les commandes en arrière-plan ne se sont pas arrêtées à temps. Vérifiez le terminal et réessayez.",
+ "Could not compute the changes: {0}": "Impossible de calculer les modifications : {0}",
+ "Cannot commit a nested Git repository.": "Impossible d’inclure un dépôt Git imbriqué dans ce commit.",
+ "Cannot commit submodule or .gitattributes changes.": "Impossible d’inclure des modifications de sous-modules ou de .gitattributes dans ce commit.",
+ "Copy local dependencies into new task worktrees": "Copier les dépendances locales dans les arbres de travail des nouvelles tâches",
  "{0} can become a document, presentation or sheet you edit here, or go with your message as text.": "{0} peut devenir un document, une présentation ou une feuille que tu modifies ici, ou accompagner ton message sous forme de texte.",
  "{0} charts, videos or embedded objects were not imported.": "{0, plural, one {# graphique, vidéo ou objet incorporé n’a pas été importé.} many {# de graphiques, vidéos ou objets incorporés n’ont pas été importés.} other {# graphiques, vidéos ou objets incorporés n’ont pas été importés.}}",
  "{0} comments were not imported.": "{0, plural, one {# commentaire n’a pas été importé.} many {# de commentaires n’ont pas été importés.} other {# commentaires n’ont pas été importés.}}",

@@ -7,7 +7,6 @@
 //! so whatever archiving releases is released here too.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use chrono::Utc;
 use serde::Serialize;
@@ -135,7 +134,7 @@ fn checkout_of(repo: &Path, branch: &str) -> Option<PathBuf> {
 
 /// The tree of merging `theirs` into `ours`, or `None` when they conflict. Needs git 2.38.
 fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, ChatError> {
-    let out = Command::new("git")
+    let out = cortex_machines::task_shell::host_git()
         .arg("-C")
         .arg(repo)
         .args(["merge-tree", "--write-tree", "--name-only", ours, theirs])
@@ -191,6 +190,7 @@ pub(in crate::chat) fn merge_locally(
     let repo = find_repo(config_dir, &task.repo_id)?;
     let top = Path::new(&repo.path);
     let into = target_branch(&task, &repo);
+    super::task_pr::reviewed_files(Path::new(&task.worktree), &task)?;
     let dirty = run(Path::new(&task.worktree), &["status", "--porcelain"], &[])?;
     if !dirty.trim().is_empty() {
         return Err(ChatError::Invalid(
@@ -282,6 +282,7 @@ pub(in crate::chat) fn merge_task(
         .as_ref()
         .is_some_and(|pr| matches!(pr.state, PrState::Open | PrState::Draft));
     if open {
+        super::task_pr::reviewed_files(Path::new(&task.worktree), &task)?;
         super::merge_pr(config_dir, task_id, method, tools)
     } else {
         merge_locally(config_dir, task_id, method)

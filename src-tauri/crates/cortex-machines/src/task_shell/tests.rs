@@ -374,12 +374,25 @@ fn check_probe(output: &str, tree: &Path, real_home: &Path) {
     );
 }
 
+pub(super) fn unavailable(required: Option<&str>) {
+    assert_ne!(required, Some("1"), "Bubblewrap required but unavailable");
+    eprintln!("SKIP: bubblewrap unavailable");
+}
+
+#[test]
+#[should_panic(expected = "Bubblewrap required")]
+fn required_bubblewrap_cannot_skip() {
+    unavailable(Some("1"));
+}
+
 #[test]
 fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let Some(bwrap) = crate::detect::find_on_path("bwrap") else {
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         return;
     };
     let Some((_keep, tree)) = real_tree() else {
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         return;
     };
     let cache = tempfile::tempdir().unwrap();
@@ -397,6 +410,7 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let text = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() && text.is_empty() {
         // No user namespaces here (some CI runners): the app counts bubblewrap as missing.
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
         eprintln!(
             "bubblewrap cannot run here: {}",
             String::from_utf8_lossy(&out.stderr)
@@ -405,6 +419,119 @@ fn a_real_bubblewrap_run_writes_only_the_worktree() {
     }
     check_probe(&text, &tree, &home);
     assert!(cache.path().join("probe").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linked_task_commits_only_its_branch() {
+    use std::process::Command;
+    if !Command::new("bwrap")
+        .args(["--ro-bind", "/", "/", "--unshare-all", "true"])
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let tree = repo.join("tree");
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(repo)
+            .args(["-c", "user.name=test", "-c", "user.email=test"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["commit", "--allow-empty", "-qm", "base"]);
+    git(&["worktree", "add", "-qb", "cortex/check", "tree"]);
+    use std::os::unix::fs::PermissionsExt;
+    git(&["pack-refs", "--all"]);
+    git(&["config", "user.name", "Host"]);
+    git(&["config", "user.email", "host-default"]);
+    std::fs::write(repo.join(".git/info/exclude"), "private-local\n").unwrap();
+    std::fs::write(repo.join("global-ignore"), "private-global\n").unwrap();
+    git(&[
+        "config",
+        "core.excludesFile",
+        repo.join("global-ignore").to_str().unwrap(),
+    ]);
+    let hook = repo.join(".git/hooks/reference-transaction");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let before = git(&["rev-parse", "main"]);
+    let cache = tempfile::tempdir().unwrap();
+    let spec = shell(&tree, &tree, false, "set -e; git status; touch private-local private-global; echo done > result; git add -A; git diff --cached; git commit -m done; git -c user.email=explicit commit --allow-empty -m override; git branch main; git tag private; git repack -ad; git pack-refs --all; git update-index --assume-unchanged result; echo changed > result");
+    let view = Linked::prepare(repo, &tree, "cortex/check", before.trim(), repo).unwrap();
+    let mut args = bwrap_args(
+        &spec,
+        spec.check().unwrap().as_deref(),
+        cache.path(),
+        &host_entry,
+    );
+    add_mounts(&mut args, view.mounts());
+    let out = Command::new("bwrap")
+        .env_clear()
+        .envs(environment(&tree))
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("packed-refs.lock"));
+    view.finish().unwrap();
+    assert_eq!(git(&["show", "cortex/check:result"]), "done\n");
+    assert_eq!(git(&["rev-parse", "main"]), before);
+    assert_eq!(git(&["ls-tree", "--name-only", "cortex/check"]), "result\n");
+    assert_eq!(
+        git(&["log", "-2", "--format=%an %ae %ce", "cortex/check"]),
+        "Host explicit explicit\nHost host-default host-default\n"
+    );
+    assert!(git(&["-C", "tree", "diff"]).contains("+changed"));
+    assert!(git(&["tag"]).is_empty());
+    git(&["fsck"]);
+    assert!(Linked::prepare(repo, &tree, "cortex/other", before.trim(), repo).is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn offline_cargo_builds_in_the_worktree() {
+    use std::process::Command;
+    if !Command::new("bwrap")
+        .args(["--ro-bind", "/", "/", "--unshare-all", "true"])
+        .status()
+        .is_ok_and(|s| s.success())
+    {
+        unavailable(std::env::var("CORTEX_REQUIRE_BWRAP").ok().as_deref());
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let tree = tmp.path();
+    std::fs::write(
+        tree.join("Cargo.toml"),
+        "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[lib]\npath='lib.rs'\n",
+    )
+    .unwrap();
+    std::fs::write(
+        tree.join("lib.rs"),
+        "#[test] fn works() {assert_eq!(2+2,4);}",
+    )
+    .unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let spec = shell(tree, tree, false, "cargo test --offline");
+    let mut args = bwrap_args(&spec, None, cache.path(), &host_entry);
+    add_mounts(&mut args, development_tools(tree));
+    let out = Command::new("bwrap")
+        .env_clear()
+        .envs(environment(tree))
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(tree.join("target/debug").is_dir());
 }
 
 #[test]

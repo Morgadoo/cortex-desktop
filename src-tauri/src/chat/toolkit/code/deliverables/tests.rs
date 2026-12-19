@@ -300,7 +300,7 @@ fn a_copied_file_is_an_uncommitted_change_of_the_task() {
     );
     let written = Path::new(&task.worktree).join("docs/architecture.mmd");
     assert_eq!(std::fs::read_to_string(&written).unwrap(), DIAGRAM);
-    let listed = changes(&task.worktree);
+    let listed = changes(&task.worktree).unwrap();
     let file = listed
         .files
         .iter()

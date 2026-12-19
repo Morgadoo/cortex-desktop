@@ -20,6 +20,7 @@ pub fn chat_set_code_runs_allowed(app: AppHandle, allowed: bool) -> Result<(), S
 #[tauri::command]
 pub async fn chat_code_changes(
     app: AppHandle,
+    state: State<'_, ChatState>,
     conversation_id: String,
     mode: Option<crate::chat::code::ChangesMode>,
     checkpoint: Option<u32>,
@@ -27,45 +28,34 @@ pub async fn chat_code_changes(
     use crate::chat::code::ChangesMode;
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
+    let task = crate::chat::code::task_of(&config, &conversation);
+    let background_running = task.as_ref().is_some_and(|t| {
+        !state
+            .part::<Terminals>()
+            .running_in(&t.conversations)
+            .is_empty()
+    });
     if mode == Some(ChangesMode::Checkpoint) {
         let n = checkpoint.ok_or("Choose a restore point.")?;
-        let task = crate::chat::code::task_of(&config, &conversation);
         let mut changes = tokio::task::spawn_blocking(move || {
             crate::chat::code::changes_since(&config, &conversation_id, n)
         })
         .await
         .map_err(|e| e.to_string())??;
+        changes.background_running = background_running;
         changes.task = task;
         return Ok(changes);
     }
-    let task = crate::chat::code::task_of(&config, &conversation)
-        .filter(|t| t.state == crate::chat::code::TaskState::Active);
+    let task = task.filter(|t| t.state == crate::chat::code::TaskState::Active);
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
-    let base = match mode.unwrap_or_default() {
-        ChangesMode::Uncommitted | ChangesMode::Checkpoint => None,
-        ChangesMode::Branch => Some(
-            task.as_ref()
-                .ok_or("This conversation has no worktree.")?
-                .base_commit
-                .clone(),
-        ),
-    };
-    let mut changes = tokio::task::spawn_blocking(move || match base {
-        Some(base) => crate::chat::code::branch_changes(&dir, &base),
-        None => crate::chat::code::changes(&dir),
+    let mut changes = tokio::task::spawn_blocking(move || {
+        crate::chat::code::review(&config, &dir, task, mode.unwrap_or_default())
     })
     .await
-    .map_err(|e| e.to_string())?;
-    // Another task of the repository that changed the same files: the panel says so.
-    if let Some(task) = task.clone() {
-        changes.overlaps =
-            tokio::task::spawn_blocking(move || crate::chat::code::overlaps(&config, &task))
-                .await
-                .map_err(|e| e.to_string())?;
-    }
-    changes.task = task;
+    .map_err(|e| e.to_string())??;
+    changes.background_running = background_running;
     Ok(changes)
 }
 
@@ -103,6 +93,15 @@ pub(crate) fn chat_repo_list(app: AppHandle) -> Result<Vec<crate::chat::code::Re
 #[tauri::command]
 pub(crate) fn chat_repo_remove(app: AppHandle, repo_id: String) -> Result<(), String> {
     crate::chat::code::remove_repo(&config_dir(&app)?, &repo_id).map_err(String::from)
+}
+
+#[tauri::command]
+pub(crate) fn chat_repo_dependencies(
+    app: AppHandle,
+    repo_id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    crate::chat::code::set_dependencies(&config_dir(&app)?, &repo_id, enabled).map_err(String::from)
 }
 
 /// Creates a code task: its branch, its worktree in the app's own folder with its environment
@@ -443,17 +442,28 @@ pub fn chat_terminal_clear(state: State<'_, ChatState>, conversation_id: String)
 #[tauri::command]
 pub async fn chat_code_commit(
     app: AppHandle,
+    state: State<'_, ChatState>,
     conversation_id: String,
     message: String,
 ) -> Result<String, String> {
-    let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
+    idle_task(&app, &state, &conversation_id)?;
+    let config = config_dir(&app)?;
+    let conversation = store::load_conversation(&config, &conversation_id)?;
+    let task = crate::chat::code::task_of(&config, &conversation);
+    if let Some(task) = &task {
+        stop_task_writers(&config, &state, task).await?;
+    }
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
-    tokio::task::spawn_blocking(move || crate::chat::code::commit(&dir, &message))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(String::from)
+    tokio::task::spawn_blocking(move || {
+        let ui_text = crate::chat::ui_language::shown_text(&config);
+        let base = task.as_ref().map_or("HEAD", |t| t.base_commit.as_str());
+        crate::chat::code::commit_at(&dir, &message, base, &ui_text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
 }
 
 #[tauri::command]
@@ -473,20 +483,31 @@ pub async fn chat_code_pr_status(
 #[tauri::command]
 pub async fn chat_code_pull_request(
     app: AppHandle,
+    state: State<'_, ChatState>,
     conversation_id: String,
     title: String,
 ) -> Result<crate::chat::code::PullRequest, String> {
-    let conversation = store::load_conversation(&config_dir(&app)?, &conversation_id)?;
+    let config = config_dir(&app)?;
+    let conversation = store::load_conversation(&config, &conversation_id)?;
+    let task = crate::chat::code::task_of(&config, &conversation);
     let dir = conversation
         .workdir
         .ok_or("This conversation has no folder.")?;
     if title.trim().is_empty() {
         return Err("Give the pull request a title.".into());
     }
-    tokio::task::spawn_blocking(move || crate::chat::code::open_pull_request(&dir, &title))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(String::from)
+    if let Some(task) = &task {
+        stop_task_writers(&config, &state, task).await?;
+    }
+    tokio::task::spawn_blocking(move || {
+        if let Some(task) = task {
+            crate::chat::code::branch_changes(&dir, &task.base_commit)?;
+        }
+        crate::chat::code::open_pull_request(&dir, &title)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
 }
 
 /// Opens a workspace file (a video, a document) in the system's app for it. A file kept

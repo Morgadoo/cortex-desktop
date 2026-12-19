@@ -34,6 +34,7 @@ export interface ChangedFile {
 }
 
 export interface Changes {
+  backgroundRunning?: boolean;
   git: boolean;
   branch: string | null;
   files: ChangedFile[];
@@ -263,9 +264,22 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           return;
         }
       }
-      const changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null).catch((e) => ({ git: false, branch: null, files: [], diff: String(e), truncated: false, generated: [], task: null }) as Changes);
+      let changes: Changes;
+      try {
+        changes = await loadChanges(conversationId, mode, mode === 'checkpoint' ? point : null);
+      } catch (e) {
+        rerender = () => {};
+        pullRequest.hidden = true;
+        prBar.hidden = true;
+        clear(overlapSlot);
+        clear(list, points);
+        clear(view, h('p', { class: 'diff-note' }, sentence('Could not compute the changes: {0}', String(e))));
+        return;
+      }
+      prBar.hidden = false;
+      pullRequest.hidden = !!changes.task;
       task = changes.task;
-      clear(overlapSlot, overlapNote(changes.overlaps ?? []));
+      clear(overlapSlot, changes.backgroundRunning ? h('p', { class: 'muted diff-note' }, 'Background commands are still running; they stop when you commit.') : null, overlapNote(changes.overlaps ?? []));
       modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
       showPr();
       if (task) void deliverables.reload();

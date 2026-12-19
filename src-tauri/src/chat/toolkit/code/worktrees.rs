@@ -4,7 +4,6 @@
 //! checkout is never what gets removed.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::Serialize;
 
@@ -45,11 +44,8 @@ pub(super) fn run_input(
 ) -> Result<String, ChatError> {
     use std::io::Write as _;
     use std::process::Stdio;
-    let mut command = Command::new("git");
+    let mut command = cortex_machines::task_shell::worktree_git(dir, args);
     command
-        .arg("-C")
-        .arg(dir)
-        .args(args)
         .env("LC_ALL", "C")
         // Never a refresh of the real index as a side effect: points must leave it as it is.
         .env("GIT_OPTIONAL_LOCKS", "0")
