@@ -128,8 +128,10 @@ export class ChatView {
   }
 
   async refresh(scroll: boolean) {
+    let saved: Conversation | undefined;
     try {
-      this.conversation = await api.conversation(this.id);
+      saved = await api.conversation(this.id);
+      this.conversation = saved;
       // A turn running since before this window opened (or reloaded): what it streamed so far.
       if (this.conversation.running && !state.live.get(this.id)?.seenStart) {
         const events = await invoke<ChatEvent[]>('chat_live_events', { conversationId: this.id }).catch(() => [] as ChatEvent[]);
@@ -176,6 +178,7 @@ export class ChatView {
     this.update();
     if (scroll) this.scrollToBottom(false);
     void this.machineScreen.sync();
+    return saved;
   }
 
   addOptimistic(text: string, images: { mediaType: string; data: string }[] = []) {
@@ -738,7 +741,7 @@ ${body.innerHTML}
   async finished() {
     // The paced text shows its last words first (live-turn.ts `settle`).
     await this.liveView?.settle();
-    await this.refresh(false);
+    return this.refresh(false);
   }
 
   /** Redraws with something new under the last answer, keeping it in view if the bottom was. */

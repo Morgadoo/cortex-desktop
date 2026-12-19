@@ -288,12 +288,12 @@ export function onChatEvent(event: ChatEvent) {
       void callQuiet('chat_set_conversation', { update: { id, unread: true } }).then(() => refreshConversations());
     }
     if (chat && chat.key === `chat:${id}`) {
-      void chat.finished().then(() => {
+      void chat.finished().then((saved) => {
         if (!failed) state.live.delete(id);
         chat.renderTranscript();
         chat.update();
         if (event.type === 'done' && !event.cancelled) chat.readLatestAloud();
-        turnEnded(id, event.type === 'done' && !event.cancelled);
+        turnEnded(id, event.type === 'done' && !event.cancelled, saved);
       });
     } else {
       if (!failed) state.live.delete(id);
