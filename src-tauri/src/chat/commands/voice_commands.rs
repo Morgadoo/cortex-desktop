@@ -132,6 +132,7 @@ pub async fn chat_transcribe(
     audio: String,
     mime: String,
     live: Option<bool>,
+    local_only: Option<bool>,
 ) -> Result<String, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -149,12 +150,13 @@ pub async fn chat_transcribe(
     };
     let dir = config_dir(&app)?;
     let settings = crate::chat::audio::load(&dir).stt;
-    crate::chat::audio::transcribe(
+    crate::chat::audio::dictate(
         &dir,
         bytes,
         &format!("speech.{ext}"),
         &settings,
         live.unwrap_or(false),
+        local_only.unwrap_or(false),
     )
     .await
     .map_err(String::from)

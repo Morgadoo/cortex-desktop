@@ -255,9 +255,19 @@ async fn download_with(
                 && std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0) == sizes[i]
                 && sizes[i] > 0
             {
-                done += sizes[i];
-                progress(done, total);
-                continue;
+                // An interrupted installation may leave a same-size file without a completion marker.
+                let verified = match (e.kind, f.sha256) {
+                    (Kind::Speech, Some(expected)) => {
+                        format!("{:x}", hash_so_far(&target).await?.finalize()) == expected
+                    }
+                    _ => true,
+                };
+                if verified {
+                    done += sizes[i];
+                    progress(done, total);
+                    continue;
+                }
+                std::fs::remove_file(&target).map_err(ChatError::internal)?;
             }
             fetch_verified(
                 &client,
