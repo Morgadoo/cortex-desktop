@@ -113,7 +113,6 @@ start_secrets() {
     echo "The Secret Service did not start; see $OUT/secrets.log" >&2
     exit 1
 }
-start_secrets
 
 # The test model, for the journeys that talk to one without a key.
 start_mock() {
@@ -196,6 +195,8 @@ wants() {
     return 1
 }
 
+# Define stop_driver before any setup failure can trigger the EXIT trap.
+start_secrets
 status=0
 if wants first-run; then
     start_mock
