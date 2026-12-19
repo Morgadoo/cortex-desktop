@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 
 See the [release notes in Portuguese](docs/notas-v1.md).

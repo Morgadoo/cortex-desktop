@@ -74,11 +74,12 @@ def _():
     until(lambda: not invoke(d, "chat_model_profiles")["settings"]["private"], "Privado off")
     waiting = text_of(d, ".private-card")
     assert "has not left this computer" in waiting, waiting
+    assert "Private is on" not in waiting and "Turn off Private" not in waiting, waiting
     assert not model_calls()[before:], "turning Privado off sent the message"
     # Sending is the person's own press, and the message that waited is the one sent.
     sent_to = js("""const b = [...document.querySelectorAll('.private-card button')].find((b) => b.textContent.trim().startsWith('Send'));
                     if (!b) return null; b.click(); return b.textContent.trim();""")
-    assert sent_to, "no Send button on the card"
+    assert sent_to == "Send to OpenAI", sent_to
     reply(d, "Hello from the test model")
     asked = [r["user"] for r in model_calls()[before:]]
     assert any(DRAFT in u for u in asked), f"the waiting message was not the one sent: {asked}"
