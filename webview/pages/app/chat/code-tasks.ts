@@ -129,8 +129,12 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
         clear(create, activity('task'), 'Preparing task…');
         try {
           const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title, agent: runBy?.value || null });
+          // Bind before exposing the home composer: refreshing the lists can take seconds.
+          const chat = task.conversations[0];
+          if (chat) navigate({ kind: 'chat', id: chat });
           close();
-          await openCreatedTask(task, refresh);
+          toast(`Task created on the branch ${task.branch}.`);
+          await refresh();
         } catch {
           // The command already showed the error.
           close();
@@ -149,14 +153,6 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
     false,
     () => !busy
   );
-}
-
-async function openCreatedTask(task: CodeTask, refresh: () => Promise<void>) {
-  toast(`Task created on the branch ${task.branch}.`);
-  await refresh();
-  // The next step is telling it what to do: its chat opens, ready to type in.
-  const chat = task.conversations[0];
-  if (chat) navigate({ kind: 'chat', id: chat });
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {

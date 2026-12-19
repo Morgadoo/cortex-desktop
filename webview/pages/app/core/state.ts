@@ -218,6 +218,11 @@ function show(view: View) {
   changed();
 }
 
+/** Navigation precedes the frame that reattaches the shared composer. */
+export function composerDestination(attached: string | null): string | null {
+  return state.view.kind === 'chat' ? state.view.id : attached;
+}
+
 export function navigate(view: View, record = true) {
   if (record) {
     state.history.push(state.view);

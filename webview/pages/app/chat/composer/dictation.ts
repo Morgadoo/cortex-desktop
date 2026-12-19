@@ -1,5 +1,6 @@
 /** Dictating into the message box: recording, the live caption, and the transcript it adds. */
 import { api } from '../../core/api';
+import { composerDestination } from '../../core/state';
 import { startVoiceConversation } from '../../voice/voice';
 import { clear } from '../../ui/h';
 import { invoke, reportError } from '../../core/call';
@@ -40,7 +41,7 @@ const methods = {
       return void openSettings('model', 'speech-to-text');
     }
     startVoiceConversation({
-      send: (text) => send(text, this.conversationId),
+      send: (text) => send(text, composerDestination(this.conversationId)),
       answer: async (id) => {
         try {
           const c = await api.conversation(id);
