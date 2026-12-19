@@ -9,4 +9,4 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Update R7 and track, validate the change and run CONTRIBUTING.md Before you push checks.
+- [x] 3.1 Update R7 and track, validate the change and run the requested workspace, interface and repository checks.
