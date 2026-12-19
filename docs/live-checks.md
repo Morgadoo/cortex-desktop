@@ -67,10 +67,27 @@ account. Note what you see; if a step fails, Settings → General → Updates an
 
 ## ACP agent
 
-1. Install an ACP agent, e.g. `npm i -g @zed-industries/claude-code-acp`, with `ANTHROPIC_API_KEY` set.
-2. Restart Cortex. The model menu shows "Claude Code (ACP)" under ACP agents.
-3. In Code mode, in a project folder: "List the files here and summarize the README."
-   Expected: its thoughts and tool calls stream in, and its permission requests appear as approval cards.
+Launchers checked against the [public ACP registry](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)
+and the [Codex package](https://www.npmjs.com/package/@agentclientprotocol/codex-acp): Claude Agent `claude-agent-acp`,
+Gemini CLI `gemini --acp`, Codex `codex-acp`, goose `goose acp`, OpenCode `opencode acp`,
+Qwen Code `qwen --acp` (omit the registry's experimental skills flag), Mistral Vibe `vibe-acp`.
+
+1. With OpenCode on PATH, start Cortex with `OPENCODE_DISABLE_FILEWATCHER=1`. In Code, create a task
+   in a disposable repository and choose **OpenCode (ACP)**. Use an agent profile that asks before edits.
+2. Ask: “Use your plan tool to make a two-step plan. Add a heading to notes.md and mark each step done.”
+   If the agent requests authentication, pick its sign-in method and finish in the agent's own flow.
+   With a pre-authenticated profile expect no prompt. For sign-in coverage use a signed-out agent
+   that advertises ACP authentication methods and returns Authentication required.
+3. Check plan statuses and the diff with `notes.md` and the added heading in the task. Compare with
+   Changes. Only agents emitting these ACP updates can exercise both displays.
+4. Choose Always allow on an edit. Restart Cortex and repeat the same action in this task. Expect no
+   second card. Revoke in Privacy and check that the next matching request asks again (agents may
+   also keep their own permissions). Check a separate chat still asks.
+
+In a Cortex task, OpenCode 2.6.4 with a local stand-in model sent its proposed diff in
+`session/request_permission`. The task showed the diff, approval card and final answer.
+That profile advertised one sign-in method but required no authentication and exposed no plan
+tool. A separate task with a stdio stand-in covered the sign-in card and plan display.
 
 ## PR status
 

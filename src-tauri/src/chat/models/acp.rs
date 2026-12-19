@@ -1,6 +1,5 @@
-//! Agents that speak the Agent Client Protocol (ACP, from Zed) as models a chat can use, as
-//! OpenBot offers: Claude Code (`claude-code-acp`), Codex (`codex-acp`), Gemini CLI
-//! (`gemini --experimental-acp`) or any agent the user adds by command. A turn starts the agent,
+//! Agents that speak the Agent Client Protocol (ACP) as models a chat can use.
+//! A turn starts the agent,
 //! loads the session it kept for the chat (`session/load`, when the agent can) or opens a new one
 //! in the chat's folder, and sends the prompt over JSON-RPC on stdio; its message and thoughts
 //! stream back, its tool calls show as notes, its permission requests go to the user, and the
@@ -11,7 +10,7 @@ use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use log::warn;
+use crate::tools::registry::ApprovalDecision;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -33,18 +32,20 @@ pub struct AcpAgent {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
+    /// Only PATH discovery supplies this flag. A custom command can override any known ID.
+    #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    pub detected: bool,
 }
 
 /// Agents found on PATH without setup.
 const KNOWN: &[(&str, &str, &str, &[&str])] = &[
-    ("claude-code", "Claude Code (ACP)", "claude-code-acp", &[]),
+    ("claude-code", "Claude Agent (ACP)", "claude-agent-acp", &[]),
     ("codex", "Codex (ACP)", "codex-acp", &[]),
-    (
-        "gemini",
-        "Gemini CLI (ACP)",
-        "gemini",
-        &["--experimental-acp"],
-    ),
+    ("gemini", "Gemini CLI (ACP)", "gemini", &["--acp"]),
+    ("goose", "goose (ACP)", "goose", &["acp"]),
+    ("opencode", "OpenCode (ACP)", "opencode", &["acp"]),
+    ("qwen", "Qwen Code (ACP)", "qwen", &["--acp"]),
+    ("mistral-vibe", "Mistral Vibe (ACP)", "vibe-acp", &[]),
 ];
 
 fn path(config_dir: &Path) -> PathBuf {
@@ -75,7 +76,7 @@ pub(crate) fn save(config_dir: &Path, agents: &[AcpAgent]) -> Result<(), ChatErr
 fn locate(program: &str) -> Option<PathBuf> {
     let p = Path::new(program);
     if p.is_absolute() {
-        return p.is_file().then(|| p.to_path_buf());
+        return (p.is_file() && super::agent_cli::is_executable(p)).then(|| p.to_path_buf());
     }
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
@@ -86,7 +87,7 @@ fn locate(program: &str) -> Option<PathBuf> {
                 d.join(format!("{program}.cmd")),
             ]
         })
-        .find(|p| p.is_file())
+        .find(|p| p.is_file() && super::agent_cli::is_executable(p))
 }
 
 /// Every ACP agent that can start: the user's, then the known ones installed.
@@ -99,6 +100,7 @@ pub(crate) fn all(config_dir: &Path) -> Vec<AcpAgent> {
                 name: (*name).into(),
                 command: (*program).into(),
                 args: args.iter().map(|s| s.to_string()).collect(),
+                detected: true,
             });
         }
     }
@@ -131,6 +133,7 @@ pub fn find(config_dir: &Path, reference: &str) -> Option<AcpAgent> {
 pub enum Event {
     Text(String),
     Thought(String),
+    Plan(String),
     /// A tool call it started: its title, and its input (`rawInput`) when it sent one, for the
     /// activity log.
     Tool(String, Value),
@@ -148,6 +151,22 @@ pub(in crate::chat::models) fn update_event(update: &Value) -> Option<Event> {
     match update["sessionUpdate"].as_str()? {
         "agent_message_chunk" => content_text(&update["content"]).map(Event::Text),
         "agent_thought_chunk" => content_text(&update["content"]).map(Event::Thought),
+        "plan" => {
+            let steps = update["entries"]
+                .as_array()?
+                .iter()
+                .filter_map(|entry| {
+                    let mark = match entry["status"].as_str() {
+                        Some("completed") => "✓",
+                        Some("in_progress") => "▶",
+                        _ => "○",
+                    };
+                    Some(format!("{mark} {}", entry["content"].as_str()?))
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            (!steps.is_empty()).then(|| Event::Plan(fenced("", &steps)))
+        }
         "tool_call" => Some(Event::Tool(
             update["title"].as_str().unwrap_or("A tool").to_string(),
             update["rawInput"].clone(),
@@ -156,20 +175,51 @@ pub(in crate::chat::models) fn update_event(update: &Value) -> Option<Event> {
     }
 }
 
-/// The option a permission answer picks: the first `allow_once` (or `allow_always`) when
-/// allowed, the first `reject_once` (or `reject_always`) when not.
-pub(in crate::chat::models) fn pick_option(options: &Value, allow: bool) -> Option<String> {
+fn fenced(language: &str, body: &str) -> String {
+    let longest = body
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    let fence = "`".repeat(3.max(longest + 1));
+    format!("\n\n{fence}{language}\n{body}\n{fence}\n\n")
+}
+
+fn diffs(update: &Value) -> impl Iterator<Item = Event> + '_ {
+    update["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            if item["type"] != "diff" {
+                return None;
+            }
+            let path = item["path"].as_str()?;
+            let old = item["oldText"].as_str().unwrap_or_default();
+            let new = item["newText"].as_str()?;
+            let patch = similar::TextDiff::configure()
+                .timeout(std::time::Duration::from_millis(250))
+                .diff_lines(old, new)
+                .unified_diff()
+                .header(path, path)
+                .to_string();
+            (!patch.is_empty()).then(|| Event::Text(fenced("diff", &patch)))
+        })
+}
+
+/// A one-time choice must never select a lasting option.
+fn pick_option(options: &Value, decision: ApprovalDecision) -> Option<String> {
     let opts = options.as_array()?;
-    let kinds: &[&str] = if allow {
-        &["allow_once", "allow_always"]
-    } else {
-        &["reject_once", "reject_always"]
+    let kinds: &[&str] = match decision {
+        ApprovalDecision::Always => &["allow_always", "allow_once"],
+        ApprovalDecision::Once => &["allow_once"],
+        ApprovalDecision::Deny => &["reject_once"],
     };
-    kinds
-        .iter()
-        .find_map(|k| opts.iter().find(|o| o["kind"] == *k))
-        .and_then(|o| o["optionId"].as_str())
-        .map(str::to_string)
+    kinds.iter().find_map(|k| {
+        opts.iter().find(|o| o["kind"] == *k)?["optionId"]
+            .as_str()
+            .map(String::from)
+    })
 }
 
 /// The program that starts `agent`, or why it cannot start.
@@ -208,21 +258,125 @@ const INITIALIZE: u64 = 1;
 const NEW: u64 = 2;
 const PROMPT: u64 = 3;
 const LOAD: u64 = 4;
+const AUTH: u64 = 5;
+
+#[derive(Default)]
+struct Session {
+    id: Option<String>,
+    resume: Resume,
+    methods: Vec<Value>,
+    attempted: bool,
+    pending: Value,
+    reported: Reported,
+}
+
+impl Session {
+    /// Keep the interrupted request intact across authentication, including a load or prompt.
+    async fn reply<A, Fut>(
+        &mut self,
+        spec: &RunSpec<'_>,
+        msg: &Value,
+        sign_in: &A,
+    ) -> Result<Value, ChatError>
+    where
+        A: Fn(Vec<String>) -> Fut,
+        Fut: std::future::Future<Output = Option<usize>>,
+    {
+        let id = msg["id"].as_u64();
+        let result = &msg["result"];
+        let new = json!({"jsonrpc":"2.0","id":NEW,"method":"session/new","params":{"cwd":spec.cwd.to_string_lossy(),"mcpServers":[]}});
+        if let Some(err) = msg.get("error") {
+            if err["code"] == -32000 && !self.attempted && !self.methods.is_empty() {
+                self.attempted = true;
+                let labels = self
+                    .methods
+                    .iter()
+                    .map(|m| {
+                        let name = m["name"].as_str().unwrap_or_default();
+                        match m["description"].as_str() {
+                            Some(d) if !d.is_empty() => format!("{name} — {d}"),
+                            _ => name.to_owned(),
+                        }
+                    })
+                    .collect();
+                let Some(method) = sign_in(labels).await.and_then(|i| self.methods.get(i)) else {
+                    return Ok(Value::Null);
+                };
+                return Ok(
+                    json!({"jsonrpc":"2.0","id":AUTH,"method":"authenticate","params":{"methodId":method["id"]}}),
+                );
+            }
+            if id == Some(LOAD) && err["code"] != -32000 {
+                self.resume = Resume::Failed;
+                self.pending = new;
+                return Ok(self.pending.clone());
+            }
+            return Err(ChatError::Invalid(format!(
+                "The agent refused: {}",
+                err["message"].as_str().unwrap_or("error")
+            )));
+        }
+        self.pending = match id {
+            Some(AUTH) => return Ok(self.pending.clone()),
+            Some(INITIALIZE) => {
+                self.methods = result["authMethods"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|m| {
+                        // Only agent-managed login uses `authenticate`. We offer no terminal.
+                        (m.get("type").is_none() || m["type"] == "agent")
+                            && m["id"].as_str().is_some_and(|s| !s.is_empty())
+                            && m["name"].as_str().is_some_and(|s| !s.is_empty())
+                    })
+                    .cloned()
+                    .collect();
+                match spec.resume {
+                    Some(stored) if result["agentCapabilities"]["loadSession"] == true => {
+                        json!({"jsonrpc":"2.0", "id":LOAD,"method":"session/load","params":{"sessionId":stored,"cwd":spec.cwd.to_string_lossy(),"mcpServers":[]}})
+                    }
+                    Some(_) => {
+                        self.resume = Resume::Unsupported;
+                        new
+                    }
+                    None => new,
+                }
+            }
+            Some(LOAD | NEW) => {
+                let (session, text) = if id == Some(LOAD) {
+                    self.resume = Resume::Resumed;
+                    (spec.resume, &spec.prompt.latest)
+                } else {
+                    (result["sessionId"].as_str(), &spec.prompt.full)
+                };
+                let session = session
+                    .ok_or_else(|| ChatError::Invalid("The agent opened no session.".into()))?;
+                self.id = Some(session.into());
+                json!({"jsonrpc":"2.0","id":PROMPT,"method":"session/prompt","params":{"sessionId":session,"prompt":[{"type":"text","text":text}]}})
+            }
+            _ => unreachable!("only handshake responses reach reply"),
+        };
+        Ok(self.pending.clone())
+    }
+}
 
 /// Runs one prompt with an agent program: initialize, then load the stored session when there is
 /// one and the agent can (else a new session with the whole chat), then prompt; streams events to
 /// `on_event` and asks `permit` about permission requests. The history an agent replays while it
 /// loads a session is not passed on: the chat already shows it.
-pub(in crate::chat) async fn drive<F, P, Fut>(
+pub(in crate::chat) async fn drive<F, P, Fut, A, AuthFut>(
     spec: RunSpec<'_>,
     mut on_event: F,
     permit: P,
+    sign_in: A,
     mut cancel: watch::Receiver<bool>,
 ) -> Result<RunOutcome, ChatError>
 where
     F: FnMut(Event),
     P: Fn(Value) -> Fut,
-    Fut: std::future::Future<Output = bool>,
+    Fut: std::future::Future<Output = ApprovalDecision>,
+    A: Fn(Vec<String>) -> AuthFut,
+    AuthFut: std::future::Future<Output = Option<usize>>,
 {
     let mut child = agent_process::command(spec.program, spec.args, spec.cwd)
         .stdin(Stdio::piped())
@@ -256,21 +410,16 @@ where
                 .await
                 .map_err(|e| ChatError::Invalid(format!("The agent stopped listening: {e}")))
         };
-    let cwd_text = spec.cwd.to_string_lossy().to_string();
-    let new_session = json!({"jsonrpc": "2.0", "id": NEW, "method": "session/new", "params": {"cwd": cwd_text, "mcpServers": []}});
-    let prompt = |session: &str, text: &str| json!({"jsonrpc": "2.0", "id": PROMPT, "method": "session/prompt", "params": {"sessionId": session, "prompt": [{"type": "text", "text": text}]}});
     send(json!({"jsonrpc": "2.0", "id": INITIALIZE, "method": "initialize", "params": {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}}}), &mut stdin).await?;
-    let mut session: Option<String> = None;
-    let mut resume = Resume::New;
-    let mut loading = false;
-    let mut reported = Reported::default();
+    let mut session = Session::default();
+    let mut expected = INITIALIZE;
     let deadline = tokio::time::sleep(std::time::Duration::from_secs(TIMEOUT_SECS));
     tokio::pin!(deadline);
     let stop = loop {
         let line = tokio::select! {
             l = lines.next_line() => l.map_err(ChatError::internal)?,
             () = agent_process::wait_cancel(&mut cancel) => {
-                if let Some(s) = &session {
+                if let Some(s) = &session.id {
                     let _ = send(json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": s}}), &mut stdin).await;
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -291,80 +440,45 @@ where
         };
         // Answers to our requests.
         if msg.get("method").is_none() {
-            let id = msg["id"].as_u64();
-            if let Some(err) = msg.get("error") {
-                // A session that will not load: a new one, with the whole chat.
-                if id == Some(LOAD) {
-                    warn!(
-                        "the agent could not load its session: {}",
-                        err["message"].as_str().unwrap_or("error")
-                    );
-                    loading = false;
-                    resume = Resume::Failed;
-                    send(new_session.clone(), &mut stdin).await?;
-                    continue;
-                }
-                break Err(ChatError::Invalid(format!(
-                    "The agent refused: {}",
-                    err["message"].as_str().unwrap_or("error")
-                )));
+            if msg["id"] != expected {
+                continue;
             }
-            match id {
-                Some(INITIALIZE) => {
-                    let can_load = msg["result"]["agentCapabilities"]["loadSession"] == true;
-                    match spec.resume {
-                        Some(stored) if can_load => {
-                            loading = true;
-                            send(json!({"jsonrpc": "2.0", "id": LOAD, "method": "session/load", "params": {"sessionId": stored, "cwd": cwd_text, "mcpServers": []}}), &mut stdin).await?;
-                        }
-                        Some(_) => {
-                            resume = Resume::Unsupported;
-                            send(new_session.clone(), &mut stdin).await?;
-                        }
-                        None => send(new_session.clone(), &mut stdin).await?,
-                    }
+            if expected == PROMPT && msg.get("error").is_none() {
+                if let Some(n) = msg["result"]["usage"]["totalTokens"].as_u64() {
+                    session.reported.tokens = Some(n);
                 }
-                Some(LOAD) => {
-                    loading = false;
-                    resume = Resume::Resumed;
-                    let s = spec.resume.unwrap_or_default().to_string();
-                    send(prompt(&s, &spec.prompt.latest), &mut stdin).await?;
-                    session = Some(s);
-                }
-                Some(NEW) => {
-                    let s = msg["result"]["sessionId"]
-                        .as_str()
-                        .ok_or_else(|| ChatError::Invalid("The agent opened no session.".into()))?
-                        .to_string();
-                    send(prompt(&s, &spec.prompt.full), &mut stdin).await?;
-                    session = Some(s);
-                }
-                Some(PROMPT) => {
-                    if let Some(n) = msg["result"]["usage"]["totalTokens"].as_u64() {
-                        // The turn's own total wins over the calls added up.
-                        reported.tokens = Some(n);
-                    }
-                    break Ok(msg["result"]["stopReason"]
-                        .as_str()
-                        .unwrap_or("end_turn")
-                        .to_string());
-                }
-                _ => {}
+                break Ok(msg["result"]["stopReason"]
+                    .as_str()
+                    .unwrap_or("end_turn")
+                    .to_owned());
             }
+            let next = session.reply(&spec, &msg, &sign_in).await?;
+            let Some(id) = next["id"].as_u64() else {
+                break Ok("cancelled".into());
+            };
+            expected = id;
+            send(next, &mut stdin).await?;
             continue;
         }
         let method = msg["method"].as_str().unwrap_or_default();
         match (method, msg.get("id")) {
             ("session/update", None) => {
                 let update = &msg["params"]["update"];
-                if loading || add_usage(update, &mut reported) {
+                if expected != PROMPT || add_usage(update, &mut session.reported) {
                     continue;
                 }
                 if let Some(e) = update_event(update) {
                     on_event(e);
                 }
+                if matches!(update["sessionUpdate"].as_str(), Some("tool_call" | "tool_call_update")) {
+                    diffs(update).for_each(&mut on_event);
+                }
             }
             ("session/request_permission", Some(id)) => {
+                // OpenCode supplies its proposed edit here, before the user decides.
+                if expected == PROMPT {
+                    diffs(&msg["params"]["toolCall"]).for_each(&mut on_event);
+                }
                 let allowed = permit(msg["params"].clone()).await;
                 let outcome = match pick_option(&msg["params"]["options"], allowed) {
                     Some(option) => json!({"outcome": "selected", "optionId": option}),
@@ -380,15 +494,73 @@ where
     let _ = child.kill().await;
     stop.map(|stop| RunOutcome {
         stop,
-        session,
-        resume,
-        reported,
+        session: session.id,
+        resume: session.resume,
+        reported: session.reported,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn authentication_is_optional_cancellable_and_bounded() {
+        let prompt = agent_process::Prompt {
+            full: "full".into(),
+            latest: "latest".into(),
+        };
+        let spec = RunSpec {
+            program: Path::new("agent"),
+            args: &[],
+            cwd: Path::new("."),
+            prompt: &prompt,
+            resume: None,
+        };
+        let init = json!({"id":INITIALIZE,"result":{"authMethods":[
+            {"type":"terminal","id":"term","name":"Terminal"},
+            {"id":"browser","name":"Browser","description":"Continue"}
+        ]}});
+        let required =
+            json!({"id":NEW,"error":{"code":-32000,"message":"Authentication required"}});
+        for choice in [None, Some(0)] {
+            let mut session = Session::default();
+            let choose = |labels: Vec<String>| {
+                assert_eq!(labels, ["Browser — Continue"]);
+                std::future::ready(choice)
+            };
+            let new = session.reply(&spec, &init, &choose).await.unwrap();
+            assert_eq!(new["method"], "session/new");
+            let auth = session.reply(&spec, &required, &choose).await.unwrap();
+            if choice.is_none() {
+                assert!(auth.is_null());
+                continue;
+            }
+            assert_eq!(auth["params"], json!({"methodId":"browser"}));
+            let retry = session
+                .reply(&spec, &json!({"id":AUTH,"result":{}}), &choose)
+                .await
+                .unwrap();
+            assert_eq!(retry, new);
+            assert!(session.reply(&spec, &required, &choose).await.is_err());
+        }
+    }
+
+    #[test]
+    fn custom_agent_overrides_discovery_without_becoming_detected() {
+        let dir = tempfile::tempdir().unwrap();
+        let custom: AcpAgent = serde_json::from_value(
+            json!({"id":"opencode", "command":"custom", "name":"Custom", "detected":true}),
+        )
+        .unwrap();
+        save(dir.path(), &[custom]).unwrap();
+        let agents = all(dir.path());
+        let matching: Vec<_> = agents.iter().filter(|a| a.id == "opencode").collect();
+        assert_eq!(matching.len(), 1);
+        assert_eq!(matching[0].command, "custom");
+        assert!(!matching[0].detected);
+        assert!(agents.iter().skip(1).all(|a| a.detected));
+    }
 
     #[test]
     fn updates_and_permissions() {
@@ -415,9 +587,23 @@ mod tests {
             None
         );
         let options = json!([{"optionId": "a1", "kind": "allow_always"}, {"optionId": "a0", "kind": "allow_once"}, {"optionId": "r0", "kind": "reject_once"}]);
-        assert_eq!(pick_option(&options, true).as_deref(), Some("a0"));
-        assert_eq!(pick_option(&options, false).as_deref(), Some("r0"));
-        assert_eq!(pick_option(&json!([]), true), None);
+        assert_eq!(
+            pick_option(&options, ApprovalDecision::Once).as_deref(),
+            Some("a0")
+        );
+        assert_eq!(
+            pick_option(&options, ApprovalDecision::Deny).as_deref(),
+            Some("r0")
+        );
+        assert_eq!(pick_option(&json!([]), ApprovalDecision::Once), None);
+        let always = json!([{"optionId":"a1", "kind":"allow_always"}]);
+        assert_eq!(pick_option(&always, ApprovalDecision::Once), None);
+        assert_eq!(pick_option(&always, ApprovalDecision::Deny), None);
+        let once = json!([{"optionId":"a0", "kind":"allow_once"}]);
+        assert_eq!(
+            pick_option(&once, ApprovalDecision::Always).as_deref(),
+            Some("a0")
+        );
         let dir = tempfile::tempdir().unwrap();
         save(
             dir.path(),
@@ -425,6 +611,7 @@ mod tests {
                 id: "mine".into(),
                 name: "Mine".into(),
                 command: "/opt/mine".into(),
+                detected: false,
                 args: vec![],
             }],
         )
@@ -436,6 +623,7 @@ mod tests {
                 id: "x".into(),
                 name: " ".into(),
                 command: "c".into(),
+                detected: false,
                 args: vec![]
             }]
         )
@@ -495,8 +683,9 @@ for line in sys.stdin:
                         .unwrap_or_default()
                         .to_string(),
                 );
-                async { true }
+                async { ApprovalDecision::Once }
             },
+            |_| async { None },
             rx,
         )
         .await

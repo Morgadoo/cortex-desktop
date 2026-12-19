@@ -128,17 +128,25 @@ pub(in crate::chat) async fn run(
                 prompt: &prompt,
                 resume: stored.as_deref(),
             };
-            let gate_host = host.clone();
+            let auth_cancel = cancel.clone();
+            let mut plan = None;
             acp::drive(
                 spec,
                 |event| {
+                    let mut append = |t: String| {
+                        text.push_str(&t);
+                        ChatEvent::Text {
+                            conversation_id: id.clone(),
+                            text: t,
+                        }
+                    };
                     let event = match event {
-                        acp::Event::Text(t) => {
-                            text.push_str(&t);
-                            ChatEvent::Text {
-                                conversation_id: id.clone(),
-                                text: t,
-                            }
+                        acp::Event::Text(t) => append(t),
+                        acp::Event::Plan(steps) => {
+                            let title = plan.get_or_insert_with(|| {
+                                crate::chat::ui_language::shown_text(config_dir)("Plan")
+                            });
+                            append(format!("\n\n**{title}**{steps}"))
                         }
                         acp::Event::Thought(t) => ChatEvent::Reasoning {
                             conversation_id: id.clone(),
@@ -154,11 +162,8 @@ pub(in crate::chat) async fn run(
                     };
                     host.emit(event);
                 },
-                |params: Value| {
-                    let host = gate_host.clone();
-                    let agent_name = a.name.clone();
-                    async move { permit(&host, &agent_name, &params).await }
-                },
+                |params| permit(host, config_dir, &id, a, params),
+                |methods| sign_in(host, &id, &a.name, methods, auth_cancel.clone()),
                 cancel,
             )
             .await?
@@ -234,8 +239,50 @@ fn record_tool(config_dir: &Path, conversation: &str, agent: &str, title: &str, 
     );
 }
 
+async fn sign_in(
+    host: &Arc<dyn Host>,
+    id: &str,
+    name: &str,
+    options: Vec<String>,
+    mut cancel: watch::Receiver<bool>,
+) -> Option<usize> {
+    let call_id = format!("acp-auth:{}", uuid::Uuid::new_v4());
+    let state = host.chat_state();
+    let answer = state.ask(&call_id);
+    host.emit(ChatEvent::Question {
+        conversation_id: id.into(),
+        call_id: call_id.clone(),
+        question: name.into(),
+        options,
+    });
+    let choice = tokio::select! {
+        result = answer => result.ok().and_then(|s| s.parse().ok()),
+        () = crate::chat::agent_process::wait_cancel(&mut cancel) => None,
+        () = tokio::time::sleep(crate::chat::approval::APPROVAL_WAIT) => None,
+    };
+    state.forget_question(&call_id);
+    // Close the question in every view and clear the task's waiting badge.
+    host.emit(ChatEvent::ToolEnd {
+        conversation_id: id.into(),
+        call_id,
+        output: String::new(),
+        is_error: false,
+        widget: None,
+    });
+    choice
+}
+
 /// Asks the user about an ACP permission request, through the host's gate.
-async fn permit(host: &Arc<dyn Host>, agent_name: &str, params: &Value) -> bool {
+async fn permit(
+    host: &Arc<dyn Host>,
+    dir: &Path,
+    chat: &str,
+    agent: &AcpAgent,
+    params: Value,
+) -> ApprovalDecision {
+    use crate::chat::grants;
+    use sha2::{Digest, Sha256};
+    let agent_name = &agent.name;
     let title = params["toolCall"]["title"]
         .as_str()
         .unwrap_or("an action")
@@ -248,12 +295,34 @@ async fn permit(host: &Arc<dyn Host>, agent_name: &str, params: &Value) -> bool 
         tool_name: title,
         read_only: false,
     };
-    // The card's entry names the external agent.
+    let input = &params["toolCall"];
+    let once_only = input["title"].as_str().is_none_or(|s| s.trim().is_empty())
+        || cortex_kernel::approval::risk(&gate, input).is_some()
+        || cortex_kernel::approval::sends_or_pays(&gate.name).is_some();
+    // Keep launch arguments and raw input out of grant names. A replacement command,
+    // changed input or different target must ask again, even under the same title.
+    let mut action = input.clone();
+    if let Some(obj) = action.as_object_mut() {
+        obj.remove("toolCallId");
+    }
+    let digest = Sha256::digest(serde_json::json!([agent, action]).to_string());
+    let key = format!("acp/{}: {} {digest:x}", agent.id, gate.name);
+    if !once_only && grants::allowed(dir, chat, &key) {
+        return ApprovalDecision::Always;
+    }
     let why = crate::chat::approval::Why {
         agent: Some(agent_name.to_string()),
+        once_only,
         ..Default::default()
     };
-    host.approve_why(&gate, &params["toolCall"], &why).await != ApprovalDecision::Deny
+    let decision = host.approve_why(&gate, input, &why).await;
+    if decision == ApprovalDecision::Always {
+        if once_only {
+            return ApprovalDecision::Once;
+        }
+        grants::grant(dir, chat, &key, Some(agent_name));
+    }
+    decision
 }
 
 /// Keeps the run's session and usage in the task, and says when the session started over.
