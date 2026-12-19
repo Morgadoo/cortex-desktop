@@ -11,6 +11,8 @@
 //! cortex-desktop -p --prompt-file task.md --max-turns 4 --time-limit 120 --output-dir out/
 //! ```
 //!
+//! `--code <dir>` runs a code task instead, with the code tools (see `headless_code`).
+//!
 //! Limits, as Vibe's: `--max-turns` (tool steps), `--max-tokens` (input and output together),
 //! `--max-price` (US dollars, where the provider reports cost) and `--time-limit` (seconds).
 //! `--output-dir` writes `export.json`: the prompt, model, answer, every tool step, usage, cost,
@@ -21,7 +23,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use rig_core::completion::Message;
 use serde::Serialize;
@@ -60,6 +62,15 @@ pub struct Args {
     pub max_price: Option<f64>,
     pub time_limit: Option<u64>,
     pub output_dir: Option<PathBuf>,
+    /// `--code <dir>`: a code task in that folder, with the code tools (change `harness-bench`).
+    pub code: Option<PathBuf>,
+    /// `--unattended-container`: inside a disposable container every card is answered yes.
+    pub unattended_container: bool,
+    /// `--keep`: a code run on this computer keeps its worktree.
+    pub keep: bool,
+    /// `--prices in,cached,out`: US dollars per million tokens, to price a run the provider
+    /// does not.
+    pub prices: Option<[f64; 3]>,
 }
 
 /// How a run ended, with its exit code.
@@ -133,7 +144,8 @@ pub(in crate::chat::cli) fn parse(
                 })
                 .transpose()
         };
-        let mut prompt = match value_of(args, "--prompt-file") {
+        let file = value_of(args, "--prompt-file").or_else(|| value_of(args, "--task-file"));
+        let mut prompt = match file {
             Some(path) => crate::chat::at_rest::read_to_string(&path)
                 .map_err(|e| format!("--prompt-file {path}: {e}"))?,
             None => args
@@ -154,6 +166,12 @@ pub(in crate::chat::cli) fn parse(
             max_price: number("--max-price")?,
             time_limit: number("--time-limit")?.map(|n| n as u64),
             output_dir: value_of(args, "--output-dir").map(PathBuf::from),
+            code: value_of(args, "--code").map(PathBuf::from),
+            unattended_container: args.iter().any(|a| a == "--unattended-container"),
+            keep: args.iter().any(|a| a == "--keep"),
+            prices: value_of(args, "--prices")
+                .map(|v| super::headless_code::parse_prices(&v))
+                .transpose()?,
         })
     })())
 }
@@ -177,6 +195,9 @@ pub(crate) fn maybe_run() -> Option<i32> {
     if parsed.prompt.is_empty() {
         eprintln!("cortex: give a prompt after -p, with --prompt-file, or pipe one in with -p -");
         return Some(1);
+    }
+    if parsed.code.is_some() {
+        return Some(super::headless_code::main(&parsed));
     }
     let export = tauri::async_runtime::block_on(run(&parsed));
     if let Some(dir) = &parsed.output_dir {
@@ -203,7 +224,7 @@ pub(in crate::chat::cli) fn write_export(dir: &Path, export: &Export) -> Result<
 }
 
 /// The tool steps of a turn, from its events.
-fn steps_of(events: &[ChatEvent]) -> Vec<Step> {
+pub(in crate::chat::cli) fn steps_of(events: &[ChatEvent]) -> Vec<Step> {
     let mut steps: Vec<(String, Step)> = Vec::new();
     for event in events {
         match event {
@@ -301,14 +322,10 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
         return end(export, Ending::UsageError, e.to_string());
     }
     let host = Arc::new(HeadlessHost {
-        config_dir: config_dir.clone(),
         conversation: id.clone(),
-        state: crate::chat::ChatState::default(),
-        registry: crate::tools::registry::ToolRegistry::new(),
-        events: Mutex::new(Vec::new()),
         max_tokens: args.max_tokens,
         max_price: args.max_price,
-        stopped: Mutex::new(None),
+        ..HeadlessHost::new(config_dir.clone())
     });
     let request = TurnRequest {
         conversation_id: id.clone(),
@@ -399,14 +416,10 @@ mod tests {
     #[test]
     fn a_limit_cancels_the_running_turn() {
         let host = HeadlessHost {
-            config_dir: PathBuf::new(),
             conversation: "h".into(),
-            state: crate::chat::ChatState::default(),
-            registry: crate::tools::registry::ToolRegistry::new(),
-            events: Mutex::new(Vec::new()),
             max_tokens: Some(100),
             max_price: Some(0.5),
-            stopped: Mutex::new(None),
+            ..HeadlessHost::new(PathBuf::new())
         };
         let mut cancel = host.state.begin("h").unwrap();
         let usage = |tokens: u64, cost: f64| ChatEvent::Usage {

@@ -372,6 +372,17 @@ impl FilesystemConnector {
         Self { core }
     }
 
+    /// A connector for a run with no window (`cortex-desktop -p --code`, change
+    /// `harness-bench`): `allowed_roots` open to every session, writable when `write_enabled`,
+    /// and the run's own data folder (`protected`) refused.
+    pub(crate) fn headless(
+        allowed_roots: Vec<PathBuf>,
+        protected: Vec<PathBuf>,
+        write_enabled: bool,
+    ) -> Self {
+        Self::with_protected(allowed_roots, protected, Vec::new(), write_enabled)
+    }
+
     pub fn from_settings(app_handle: &AppHandle, account: &AccountId) -> Self {
         let (allowed_roots, write_enabled) = load_filesystem_settings(app_handle, account);
         // Code tasks' worktrees are inside the app's local data, but they are the user's work.

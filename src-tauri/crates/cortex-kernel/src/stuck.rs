@@ -85,10 +85,13 @@ fn hash_value(value: &Value, hasher: &mut DefaultHasher) {
     }
 }
 
+/// How the nudge starts, so a report can tell it from the call's own error.
+pub const NUDGE_MARK: &str = "\n\n[Note from the app: you have called `";
+
 /// What the model reads at the third identical failure.
 fn nudge(tool: &str) -> String {
     format!(
-        "\n\n[Note from the app: you have called `{tool}` with the same arguments {NUDGE_AT} times \
+        "{NUDGE_MARK}{tool}` with the same arguments {NUDGE_AT} times \
          in a row and got the same error each time. Repeating it will not work. Read the error \
          above, then correct the arguments (for an edit, read the file again and copy the exact \
          lines) or try a different approach. After {STOP_AT} identical failures the turn stops.]"
