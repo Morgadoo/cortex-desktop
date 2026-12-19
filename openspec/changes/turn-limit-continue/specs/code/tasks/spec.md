@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Turn charges include cached reads and delegated work
-Code turns SHALL default to a USD 5 cap. Personal and estimated prices SHALL charge cached reads at ten percent of input unless explicitly priced. Worker totals SHALL count once towards the parent budget.
+Code turns SHALL keep the USD 2 default cap, with Continue renewing it one turn at a time. Personal and estimated prices SHALL charge cached reads at ten percent of input unless explicitly priced. Worker totals SHALL count once towards the parent budget.
 
 #### Scenario: Worker reaches the cap
 - **WHEN** a worker finishes with enough estimated spend to exhaust the parent's remaining budget

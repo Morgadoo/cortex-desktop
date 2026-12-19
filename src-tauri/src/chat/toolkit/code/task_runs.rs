@@ -242,7 +242,7 @@ impl Default for TurnLimits {
     fn default() -> Self {
         Self {
             max_steps: 200,
-            max_cost_cents: 500,
+            max_cost_cents: 200,
             max_minutes: 30,
         }
     }

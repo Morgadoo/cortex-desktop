@@ -1,10 +1,10 @@
 ## Why
 
-R13.26, part one of R13.4 (Código): the 19 December dogfood run stopped at the turn cap but appeared complete. Cached reads and delegated work were missing from some charges.
+R13.4a, part one of R13.4 (Código): the 19 December dogfood run stopped at the turn cap but appeared complete. Cached reads and delegated work were missing from some charges.
 
 ## What Changes
 
-- Count discounted cache reads and worker usage. Default new code turns to a five dollar cap.
+- Count discounted cache reads and worker usage. The default cap stays USD 2: with correct pricing and one-click Continue, a low cap is the safer default for people paying for an API (plan review, 19/12).
 - Explain forced stops and show Needs you, with Continue or the agent's monthly budget settings.
 
 ## Capabilities
