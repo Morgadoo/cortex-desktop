@@ -21,7 +21,7 @@ import { refreshConversations, regenerate } from './send';
 import { readAloudButton } from './speech';
 import { actionsButton, openAnswerActions } from './answer-actions';
 import { citedChats, openCitation, resolveChat, type CitationTarget } from './chat-citations';
-import { decisionButton, linkDecisionCitations, markDecision } from './decision-actions';
+import { decisionButton, linkProjectCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
 import { scrollBehavior, showCopied } from '../ui/motion';
@@ -422,7 +422,7 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index) }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
   numberLibraryCitations(el, turn.parts);
   linkChatCitations(el, turn.parts);
-  linkDecisionCitations(el, conversation);
+  linkProjectCitations(el, conversation, turn);
   // Opening a link the answer gave says it pointed somewhere useful: a signal in the run trace.
   el.addEventListener(
     'click',

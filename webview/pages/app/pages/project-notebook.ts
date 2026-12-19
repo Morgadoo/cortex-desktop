@@ -9,12 +9,14 @@
 import { api, type NotebookVersion, type NotebookView } from '../core/api';
 import { reported } from '../core/call';
 import { plural } from '../core/plural';
+import { citedSection } from '../core/project-citations';
 import { state } from '../core/state';
 import { documentEditor, type DocumentEditor } from '../canvas/document-editor';
 import { DocumentDraft } from '../canvas/editor/draft';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
+import { scrollBehavior } from '../ui/motion';
 import { toast } from '../ui/overlay';
 import { button, emptyState } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
@@ -51,6 +53,8 @@ function versionLabel(v: NotebookVersion): string {
 
 export function notebookPanel(ctx: PanelContext): ProjectPanel {
   const el = h('div', { class: 'project-notebook' });
+  const page = state.view;
+  let citation = page.kind === 'project' && page.id === ctx.projectId && page.citation?.tab === 'notebook' ? page.citation : null;
   /** `undefined` while it loads; `null` when the project has none. */
   let view: NotebookView | null | undefined;
   let mode: Mode = { kind: 'read' };
@@ -75,6 +79,19 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
       view = null;
     }
     render();
+    if (citation && el.isConnected) {
+      const section = citedSection(view?.markdown ?? '', citation);
+      const expected = markdown(`## ${citation.key}`).querySelector('h2')?.textContent;
+      citation = null;
+      const headings = el.querySelectorAll<HTMLElement>('.notebook-body > h2');
+      const target = section && section.count === headings.length ? headings[section.index] : null;
+      // Markdown can add headings (e.g. Setext) or absorb them into other blocks.
+      const heading = target?.cloneNode(true) as HTMLElement | undefined;
+      heading?.querySelector('.notebook-yours')?.remove();
+      if (!target || !expected || heading?.textContent !== expected) return toast('This project source is no longer available.');
+      target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+      target.classList.add('flash');
+    }
   };
 
   const updateNow = async () => {

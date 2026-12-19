@@ -323,6 +323,83 @@ async fn active_decisions_are_found_and_cited_and_withdrawn_ones_are_not() {
 }
 
 #[tokio::test]
+async fn sharing_filters_saved_sources_before_consolidation() {
+    use crate::chat::project_notebook::{fingerprint, stored as notes, Record, Written};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    setup(path);
+    let mut p = project("p");
+    decide(path, |log| {
+        log.add(
+            "Reserve azulejos",
+            Some(crate::chat::decision_log::Source {
+                chat: A.into(),
+                title: "A".into(),
+                message: Some(1),
+            }),
+            chrono::Utc::now(),
+        )
+        .unwrap();
+    });
+    let record = Record {
+        cortex: vec![
+            Written {
+                heading: "Plan".into(),
+                fingerprint: fingerprint("Buy azulejos"),
+                sources: vec![A.into(), B.into()],
+            },
+            Written {
+                heading: "Budget".into(),
+                fingerprint: fingerprint("Save for azulejos"),
+                sources: vec![B.into()],
+            },
+        ],
+        ..Record::default()
+    };
+    notes::save(
+        &crate::chat::artifacts::ArtifactStore::local(path),
+        &p,
+        "## Plan\nBuy azulejos\n\n## Budget\nSave for azulejos\n\n## Personal\nMuseum",
+        &record,
+        notes::Author::Cortex { model: None },
+        "Updated",
+    )
+    .unwrap();
+    let hits = found(path, &p, "azulejos").await;
+    assert!(hits
+        .iter()
+        .any(|h| matches!(h.origin, Origin::Decision { .. })));
+    assert!(hits.iter().any(|h| h.cite() == "[notebook: Plan]"));
+    let mut b = chat(
+        B,
+        "p",
+        "Budget",
+        &["Cost?", "Buy azulejos [notebook: Plan]"],
+    );
+    let mut budget = card("Budget", "Save for azulejos", 1);
+    crate::chat::chat_cards::trace(&mut budget, &b);
+    b.card = Some(budget);
+    save_conversation(path, &b).unwrap();
+    assert!(found(path, &p, "azulejos")
+        .await
+        .iter()
+        .any(|h| matches!(h.origin, Origin::Message { .. })));
+    p.share_mode = ShareMode::Off;
+    assert!(found(path, &p, "azulejos").await.is_empty());
+    p.share_mode = ShareMode::Cards;
+    let mut a = crate::chat::store::load_conversation(path, A).unwrap();
+    a.share_with_project = false;
+    save_conversation(path, &a).unwrap();
+    assert!(found(path, &p, "azulejos").await.is_empty());
+    assert_eq!(
+        found(path, &p, "Museum").await[0].cite(),
+        "[notebook: Personal]"
+    );
+    notes::delete(&crate::chat::artifacts::ArtifactStore::local(path), &p.id).unwrap();
+    assert!(found(path, &p, "azulejos").await.is_empty());
+}
+
+#[tokio::test]
 async fn what_a_retracted_chat_or_decision_gave_is_not_searched() {
     let dir = tempfile::tempdir().unwrap();
     setup(dir.path());

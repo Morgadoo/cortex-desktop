@@ -152,6 +152,12 @@ async fn a_proposal_waits_and_once_accepted_reaches_the_other_chats() {
         .collect();
     assert!(parts.contains(&"project decisions".to_string()));
     assert!(!prompt_of(&host, C).await.contains("Ficamos em Alfama"));
+    let mut a = store::load_conversation(dir, A).unwrap();
+    a.share_with_project = false;
+    store::save_conversation(dir, &a).unwrap();
+    assert!(!prompt_of(&host, B)
+        .await
+        .contains(&format!("[decision: {id}]")));
     // Outside a project the tool refuses.
     let outside = crate::chat::turn::builtins::run(
         dir,
@@ -205,6 +211,8 @@ async fn turning_sharing_off_retracts_what_the_chat_gave() {
         &[
             "Quanto custa?",
             "O T2 no Bairro Alto [chat:aaaaaaaa#1] custa 900 €.",
+            "E a reserva?",
+            "A reserva é na Rua Nova [notebook: Viagem].",
         ],
     );
     chat(&host, C, "trip", "Novo", &[]);
@@ -214,15 +222,20 @@ async fn turning_sharing_off_retracts_what_the_chat_gave() {
     assert!(head.markdown.contains("## Viagem") && head.markdown.contains("900"));
     let c = prompt_of(&host, C).await;
     assert!(c.contains("Ficamos no Bairro Alto") && c.contains("900 €"));
+    assert!(c.contains("Rua Nova"));
 
     let mut a = store::load_conversation(host.dir.path(), A).unwrap();
     a.share_with_project = false;
     store::save_conversation(host.dir.path(), &a).unwrap();
+    let before_cleanup = prompt_of(&host, C).await;
+    assert!(!before_cleanup.contains("Bairro Alto") && !before_cleanup.contains("900 €"));
+    assert!(!before_cleanup.contains("Rua Nova"));
     let head = consolidate(&host, "trip", Mode::Retract)
         .await
         .expect("a notebook");
     assert!(!head.markdown.contains("## Viagem"), "{}", head.markdown);
     assert!(!head.markdown.contains("900"), "{}", head.markdown);
+    assert!(!head.markdown.contains("Rua Nova"));
     let c = prompt_of(&host, C).await;
     assert!(!c.contains("Bairro Alto") && !c.contains("900 €"), "{c}");
 }

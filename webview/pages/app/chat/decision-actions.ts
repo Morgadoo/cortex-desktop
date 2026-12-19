@@ -7,6 +7,7 @@
 import { api, type Conversation, type Turn } from '../core/api';
 import { reported } from '../core/call';
 import { firstSentence } from '../core/decision-log';
+import { citationFor, hasDecision, verifySection } from '../core/project-citations';
 import { openProject } from '../core/project-page';
 import { state } from '../core/state';
 import { h } from '../ui/h';
@@ -34,18 +35,30 @@ export function decisionButton(conversation: Conversation, turn: Turn): HTMLElem
   return h('button', { class: 'icon-btn small', title: 'Mark as decision', on: { click: () => void markDecision(conversation, turn) } }, icon('check', 16));
 }
 
-/** Makes the answer's decision citations (drawn as pills by the Markdown renderer) open the decision. */
-export function linkDecisionCitations(el: HTMLElement, conversation: Conversation) {
+/** Check the current source before leaving the answer. The destination checks again after loading. */
+export function linkProjectCitations(el: HTMLElement, conversation: Conversation, turn: Turn) {
   const project = conversation.projectId;
-  for (const pill of el.querySelectorAll<HTMLElement>('.cite-decision[data-decision]')) {
-    const id = pill.dataset.decision ?? '';
-    const button = h('button', { class: 'cite cite-doc cite-decision', title: project ? 'Open this decision on the project’s Decisions tab' : 'A decision of a project' }, icon('check', 12), 'Decision');
-    button.addEventListener('click', (e) => {
+  for (const pill of el.querySelectorAll<HTMLElement>('span.cite-decision[data-decision], span.cite-notebook[data-notebook]')) {
+    const key = pill.dataset.notebook ?? pill.dataset.decision ?? '';
+    const tab = pill.dataset.notebook !== undefined ? 'notebook' : 'decisions';
+    const title = tab === 'notebook' ? 'Notebook' : project ? 'Open this decision on the project’s Decisions tab' : 'A decision of a project';
+    const button = h('button', { type: 'button', class: pill.className, title }, ...Array.from(pill.childNodes));
+    button.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!project) return;
-      state.focusDecision = id;
-      openProject(project, 'decisions');
+      const unavailable = () => toast('This project source is no longer available.');
+      if (!project || !state.projects.some((p) => p.id === project)) return unavailable();
+      const citation = citationFor(project, tab, key, turn.parts);
+      if (!citation) return unavailable();
+      const view = state.view;
+      try {
+        const found = tab === 'decisions' ? hasDecision((await api.projectDecisions(project)).decisions, key) : await verifySection(await api.projectNotebook(project), citation, turn.time, (n) => api.projectNotebookVersion(project, n));
+        if (view !== state.view || !button.isConnected) return;
+        if (!found) return unavailable();
+        openProject(project, tab, citation);
+      } catch {
+        if (button.isConnected) unavailable();
+      }
     });
     pill.replaceWith(button);
   }

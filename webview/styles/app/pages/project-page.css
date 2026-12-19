@@ -71,7 +71,7 @@ a.project-source-name:focus-visible, .project-source-button:focus-visible { outl
 .decision-candidates p { margin: 0 0 4px; font-size: var(--fs-sm); }
 .decision-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .decision-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 8px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); }
-.decision-row.flash { animation: turn-flash var(--dur-highlight) var(--ease-out); }
+.decision-row.flash, .notebook-body > h2.flash { animation: turn-flash var(--dur-highlight) var(--ease-out); }
 .decision-icon { flex: none; display: inline-flex; padding-top: 2px; color: var(--success); }
 .decision-superseded .decision-icon, .decision-withdrawn .decision-icon { color: var(--text-muted); }
 .decision-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }

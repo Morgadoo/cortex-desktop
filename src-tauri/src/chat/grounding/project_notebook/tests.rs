@@ -311,6 +311,7 @@ fn notebook_and_cards_share_the_project_budget() {
         })
         .collect();
     let notebook = NotebookText {
+        record: Record::default(),
         markdown: long_notebook(30),
         updated_at: now(),
     };
@@ -347,6 +348,7 @@ fn what_a_chat_uses_matches_its_prompt() {
         row("b", "Voos", &["Voo a 12."], now()),
     ];
     let notebook = NotebookText {
+        record: Record::default(),
         markdown: "## Stay\n\nAlfama.\n".into(),
         updated_at: now(),
     };
@@ -512,6 +514,7 @@ fn decisions_come_first_in_the_project_budget_and_are_counted() {
         })
         .collect();
     let notebook = NotebookText {
+        record: Record::default(),
         markdown: long_notebook(30),
         updated_at: now(),
     };

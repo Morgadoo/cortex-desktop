@@ -227,7 +227,7 @@ pub(super) async fn search_project(config_dir: &Path, args: &Value, gate: &Gate)
         (false, None) => "Cite each result you use by writing its cite tag, as it is, right after the claim it supports.".into(),
     };
     ok(serde_json::to_string_pretty(
-        &json!({ "query": query, "project": project.name, "results": results, "note": note }),
+        &json!({ "query": query, "project": project.name, "projectId": project.id, "results": results, "note": note }),
     )
     .unwrap_or_default())
 }

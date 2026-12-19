@@ -152,18 +152,25 @@ pub(crate) fn project_context(
     let readable = |class: Option<(String, cortex_artifacts::Classification)>| {
         class.is_none_or(|(title, c)| gate.pass(&title, c, ()).is_some())
     };
-    let notebook = state
+    let mut notebook = state
         .project_notebook(&project.id)
         .filter(|_| readable(notebook_class));
-    let decisions = state
+    let mut decisions = state
         .project_decisions(&project.id)
         .filter(|_| readable(decisions_class));
+    let mut hidden = retracted(state.dir(), &project.id, id, decisions.as_deref());
     let rows = if project.share_mode == store::ShareMode::Cards {
-        let rows = cortex_store::index::project_cards(state.dir(), &project.id, id);
-        retracted(state.dir(), &project.id, id, decisions.as_deref()).cards(rows)
+        cortex_store::index::project_cards(state.dir(), &project.id, id)
     } else {
         Vec::new()
     };
+    hidden.filter_sources(
+        project.share_mode,
+        decisions.as_mut().map(Arc::make_mut),
+        notebook.as_mut().map(Arc::make_mut),
+        &rows,
+    );
+    let rows = hidden.cards(rows);
     crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),
@@ -209,9 +216,18 @@ where
         .find(|p| p.id == project_id)
         .ok_or_else(|| ChatError::Invalid("There is no such project.".into()))?;
     let artifacts = ArtifactStore::local(dir);
-    let log = decision_log::stored::load(&artifacts, project_id)?;
-    let retracted = retracted(dir, project_id, "", Some(&log));
+    let mut log = decision_log::stored::load(&artifacts, project_id)?;
+    let mut retracted = retracted(dir, project_id, "", Some(&log));
     let all_rows = cortex_store::index::project_cards(dir, project_id, "");
+    let mut head = stored::load(&artifacts, project_id)?;
+    if !retracted.is_empty() {
+        retracted.filter_sources(
+            project.share_mode,
+            Some(&mut log),
+            head.as_ref().map(stored::Head::text).as_mut(),
+            &all_rows,
+        );
+    }
     // A retraction also rewrites the sections of the chats whose cards lost lines; any other run
     // drops only what came from chats that no longer share.
     let tainted = if mode == Mode::Retract {
@@ -219,7 +235,6 @@ where
     } else {
         Vec::new()
     };
-    let mut head = stored::load(&artifacts, project_id)?;
     let dropped = drop_retracted(
         host,
         &artifacts,

@@ -6,6 +6,7 @@ import { choice, flag, json } from './prefs';
 import type { ConnectionGroup } from './connections';
 import type { LibraryTab } from './library';
 import type { ProjectTab } from './project-page';
+import type { ProjectCitation } from './project-citations';
 import { pillarOf, type Pillar } from './pillars';
 import type { CodeTask, LiveRun, Repo, Task, TaskActivity } from './generated/ipc';
 
@@ -22,7 +23,7 @@ export type View =
   // A repository's task board (`pages/repo-board.ts`).
   | { kind: 'board'; repoId: string }
   // A project's page at one of its tabs (`pages/project-home.ts`, `core/project-page.ts`).
-  | { kind: 'project'; id: string; tab?: ProjectTab }
+  | { kind: 'project'; id: string; tab?: ProjectTab; citation?: ProjectCitation }
   // A run started outside the window, read-only (`chat/run-view.ts`, R6.25).
   | { kind: 'run'; id: string }
   // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` and
@@ -129,8 +130,6 @@ export const state = {
   decisions: new Map<string, number>(),
   /** When each task list last changed (`tasks` events), by project id; '' is the person's own list. */
   tasks: new Map<string, number>(),
-  /** The decision a citation asked the Decisions tab to show, once. */
-  focusDecision: null as string | null,
   /** The latest usage of each conversation, and its model's window. */
   usage: new Map<string, { usage: UsageTotals; window: number }>(),
   sidebarCollapsed: false,

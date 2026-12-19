@@ -70,5 +70,5 @@
 .skill-chip { display: inline-flex; align-items: center; gap: 5px; font-weight: var(--fw-bold); margin-right: 8px; vertical-align: -1px; }
 
 /* A project chat cited by search_project: a pill that opens the message. */
-.markdown button.cite-chat, .markdown button.cite-decision { border: 0; font-family: inherit; cursor: pointer; }
-.markdown button.cite-chat:hover, .markdown button.cite-decision:hover { background: var(--accent-soft); color: var(--text); }
+.markdown button:is(.cite-chat, .cite-decision, .cite-notebook) { border: 0; font-family: inherit; cursor: pointer; }
+.markdown button:is(.cite-chat, .cite-decision, .cite-notebook):hover { background: var(--accent-soft); color: var(--text); }

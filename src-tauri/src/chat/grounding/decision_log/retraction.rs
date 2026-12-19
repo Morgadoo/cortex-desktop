@@ -6,12 +6,12 @@
 
 use std::collections::HashSet;
 
-use crate::chat::store::{CardItem, ChatCard, ConversationSummary};
+use crate::chat::store::{CardItem, ChatCard, ConversationSummary, ShareMode};
 
 use super::{Log, Status};
 
 /// The sources a text cites: `chat:<id or prefix>` for each `[chat:<id>#<n>]` and
-/// `decision:<id>` for each `[decision: <id>]`, each once, in order.
+/// `decision:<id>` or `notebook:<heading>` for project citations, each once, in order.
 pub(crate) fn source_keys(text: &str) -> Vec<String> {
     let mut keys: Vec<String> = Vec::new();
     let mut rest = text;
@@ -31,7 +31,8 @@ pub(crate) fn source_keys(text: &str) -> Vec<String> {
                 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
             .then(|| format!("decision:{id}"))
         } else {
-            None
+            tag.strip_prefix("notebook:")
+                .map(|heading| format!("notebook:{}", heading.trim()))
         };
         if let Some(key) = key.filter(|k| !keys.contains(k)) {
             keys.push(key);
@@ -47,6 +48,8 @@ pub struct Retracted {
     /// Full ids of the project's chats with sharing off.
     pub chats: Vec<String>,
     pub decisions: HashSet<String>,
+    /// Once the background job drops a section, its old citations must stay hidden.
+    visible_sections: Option<HashSet<String>>,
     /// (chat id, message index) of each withdrawn decision's source.
     pub messages: HashSet<(String, usize)>,
     /// The withdrawn decisions' texts, for the notebook's consolidation.
@@ -54,6 +57,71 @@ pub struct Retracted {
 }
 
 impl Retracted {
+    /// Apply sharing to the read copy only. A mixed section can still contain the
+    /// private chat's words until the next consolidation, so omit the whole section.
+    pub(crate) fn filter_sources(
+        &mut self,
+        mode: ShareMode,
+        log: Option<&mut Log>,
+        notebook: Option<&mut crate::chat::project_notebook::NotebookText>,
+        rows: &[(ConversationSummary, ChatCard)],
+    ) {
+        if let Some(log) = log {
+            log.decisions.retain(|d| {
+                if d.source
+                    .as_ref()
+                    .is_some_and(|s| mode == ShareMode::Off || self.chats.contains(&s.chat))
+                {
+                    self.decisions.insert(d.id.clone());
+                    return false;
+                }
+                true
+            });
+        }
+        if self.is_empty() && mode != ShareMode::Off {
+            return;
+        }
+        let Some(note) = notebook else {
+            self.visible_sections = Some(HashSet::new());
+            return;
+        };
+        let mut sources = self.tainted(rows);
+        sources.extend_from_slice(&self.chats);
+        if mode == ShareMode::Off {
+            sources.extend(
+                note.record
+                    .cortex
+                    .iter()
+                    .flat_map(|w| w.sources.iter().cloned()),
+            );
+        }
+        // A card can cite a removed section and itself have contributed to another
+        // section. Follow those links until no additional card loses a line.
+        loop {
+            if let Some((text, _)) =
+                crate::chat::project_notebook::retract(&note.markdown, &note.record, &[], &sources)
+            {
+                note.markdown = text;
+            }
+            self.visible_sections = Some(
+                crate::chat::project_notebook::Notebook::parse(&note.markdown)
+                    .sections
+                    .into_iter()
+                    .map(|s| s.heading)
+                    .collect(),
+            );
+            let before = sources.len();
+            for id in self.tainted(rows) {
+                if !sources.contains(&id) {
+                    sources.push(id);
+                }
+            }
+            if sources.len() == before {
+                return;
+            }
+        }
+    }
+
     /// From the ids of the project's chats whose sharing is off (`index::project_unshared`)
     /// and its decision log.
     pub(crate) fn of(unshared: Vec<String>, log: Option<&Log>) -> Self {
@@ -81,7 +149,7 @@ impl Retracted {
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.chats.is_empty() && self.decisions.is_empty()
+        self.chats.is_empty() && self.decisions.is_empty() && self.visible_sections.is_none()
     }
 
     /// Whether `key` (from [`source_keys`]) names something retracted. A chat is named by its id
@@ -89,6 +157,12 @@ impl Retracted {
     pub(crate) fn names(&self, key: &str) -> bool {
         if let Some(prefix) = key.strip_prefix("chat:") {
             return self.chats.iter().any(|c| c.starts_with(prefix));
+        }
+        if let Some(heading) = key.strip_prefix("notebook:") {
+            return self
+                .visible_sections
+                .as_ref()
+                .is_some_and(|visible| !visible.contains(heading));
         }
         key.strip_prefix("decision:")
             .is_some_and(|id| self.decisions.contains(id))
@@ -159,7 +233,7 @@ mod tests {
     fn tags_name_chats_and_decisions() {
         assert_eq!(
             source_keys("A [chat:AAAAAAAA-1#2], [decision: d1a2b3c4] [chat:aaaaaaaa-1#5] [notebook: x] [chat:12#1] [decision:]"),
-            ["chat:aaaaaaaa-1", "decision:d1a2b3c4"]
+            ["chat:aaaaaaaa-1", "decision:d1a2b3c4", "notebook:x"]
         );
     }
 

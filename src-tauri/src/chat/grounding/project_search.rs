@@ -195,33 +195,35 @@ fn chat_docs(
     docs
 }
 
-/// The notebook's sections, one document each; none when the project has no notebook. The
-/// notebook goes to every chat of the project whatever its sharing, so the search finds it too.
-fn notebook_docs(config_dir: &Path, project: &Project, gate: &Gate) -> Vec<Doc> {
-    use crate::chat::project_notebook::{stored, Notebook};
+/// Only read the notebook into the search when its classification permits it.
+fn notebook_text(
+    config_dir: &Path,
+    project: &Project,
+    gate: &Gate,
+) -> Option<crate::chat::project_notebook::NotebookText> {
+    use crate::chat::project_notebook::stored;
     let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
     let head = match stored::load(&store, &project.id) {
         Ok(Some(head)) => head,
-        Ok(None) => return Vec::new(),
+        Ok(None) => return None,
         Err(e) => {
             log::warn!("could not read the project's notebook for a search: {e}");
-            return Vec::new();
+            return None;
         }
     };
     let envelope = &head.envelope;
-    if gate
-        .pass_artifact(
-            &envelope.id.to_string(),
-            &envelope.title,
-            envelope.classification,
-            (),
-        )
-        .is_none()
-    {
-        return Vec::new();
-    }
-    let date = head.envelope.modified_at.at();
-    Notebook::parse(&head.markdown)
+    gate.pass_artifact(
+        &envelope.id.to_string(),
+        &envelope.title,
+        envelope.classification,
+        (),
+    )?;
+    Some(head.text())
+}
+
+fn notebook_docs(note: crate::chat::project_notebook::NotebookText) -> Vec<Doc> {
+    let date = note.updated_at;
+    crate::chat::project_notebook::Notebook::parse(&note.markdown)
         .sections
         .into_iter()
         .filter(|s| !s.body.trim().is_empty())
@@ -234,7 +236,7 @@ fn notebook_docs(config_dir: &Path, project: &Project, gate: &Gate) -> Vec<Doc> 
 }
 
 /// The project's active decisions, one document each, with the title of the chat they were taken
-/// in. They go to every chat of the project whatever its sharing, as the notebook does.
+/// in, after filtering their sources.
 fn decision_docs(log: &Log) -> Vec<Doc> {
     log.active()
         .into_iter()
@@ -513,12 +515,19 @@ async fn search_via(
     gate: &Gate,
 ) -> (Vec<Found>, Option<String>) {
     let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
-    let log = stored::load(&store, &project.id).unwrap_or_else(|e| {
+    let mut log = stored::load(&store, &project.id).unwrap_or_else(|e| {
         log::warn!("could not read the project's decisions for a search: {e}");
         Log::default()
     });
     let unshared = cortex_store::index::project_unshared(config_dir, &project.id, except);
-    let retracted = Retracted::of(unshared, Some(&log));
+    let mut retracted = Retracted::of(unshared, Some(&log));
+    let mut notebook = notebook_text(config_dir, project, gate);
+    let rows = if notebook.is_some() && !retracted.is_empty() {
+        cortex_store::index::project_cards(config_dir, &project.id, except)
+    } else {
+        Vec::new()
+    };
+    retracted.filter_sources(project.share_mode, Some(&mut log), notebook.as_mut(), &rows);
     let mut docs = chat_docs(config_dir, project, except, &retracted, gate);
     let mut note = None;
     let keyword = keyword_rank(&docs, query);
@@ -562,7 +571,7 @@ async fn search_via(
             });
         }
     }
-    let notes = notebook_docs(config_dir, project, gate);
+    let notes = notebook.map(notebook_docs).unwrap_or_default();
     let first = docs.len();
     let notebook: Vec<usize> = keyword_rank(&notes, query)
         .into_iter()

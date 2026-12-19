@@ -8,11 +8,12 @@
 import { api, type Decision, type DecisionsView } from '../core/api';
 import { reported } from '../core/call';
 import { activeCount, byline, groups, replacement } from '../core/decision-log';
+import { hasDecision } from '../core/project-citations';
 import { state } from '../core/state';
 import { openChatAt } from '../chat/turn-actions';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { confirmDialog, promptText } from '../ui/overlay';
+import { confirmDialog, promptText, toast } from '../ui/overlay';
 import { reviewBox } from '../ui/review-box';
 import { button, emptyState } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
@@ -48,6 +49,8 @@ export async function decisionsCount(ctx: PanelContext): Promise<number> {
 
 export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   const el = h('div', { class: 'project-decisions' });
+  const page = state.view;
+  let citation = page.kind === 'project' && page.id === ctx.projectId && page.citation?.tab === 'decisions' ? page.citation : null;
   let view: DecisionsView | null = null;
   let seen = state.decisions.get(ctx.projectId) ?? 0;
 
@@ -115,7 +118,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   /** Scrolls to a decision and flashes it. */
   const focus = (id: string) => {
     const target = el.querySelector<HTMLElement>(`[data-decision-id="${CSS.escape(id)}"]`);
-    if (!target) return;
+    if (!target) return toast('This project source is no longer available.');
     target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     target.classList.remove('flash');
     void target.offsetWidth;
@@ -191,10 +194,11 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
         : null,
       candidates
     );
-    if (state.focusDecision) {
-      const id = state.focusDecision;
-      state.focusDecision = null;
-      setTimeout(() => focus(id), 50);
+    if (citation && el.isConnected) {
+      const { key } = citation;
+      citation = null;
+      if (hasDecision(all, key)) focus(key);
+      else toast('This project source is no longer available.');
     }
   }
 
@@ -207,7 +211,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
       if (stamp !== seen) {
         seen = stamp;
         void load();
-      } else if (state.focusDecision && view) render();
+      }
     },
   };
 }
