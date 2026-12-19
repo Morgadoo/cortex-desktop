@@ -41,6 +41,8 @@ def seed():
     (home / "conversations").mkdir(parents=True, exist_ok=True)
     project = lambda pid, name: {"id": pid, "name": name, "instructions": "", "tone": "", "icon": "", "libraryId": None, "shareChats": True}
     (home / "projects.json").write_text(json.dumps([project(TRIP, "Lisbon trip"), project(WORK, "Work")]))
+    repo = {"id": "garden", "name": "Garden", "path": str(home / "garden"), "addedAt": "2026-05-01T10:00:00Z"}
+    (home / "repos.json").write_text(json.dumps([repo]))
     for cid, title, pid, updated in CHATS:
         chat = {"schema": 2, "id": cid, "title": title, "projectId": pid, "createdAt": updated, "updatedAt": updated, "messages": []}
         (home / "conversations" / f"{cid}.json").write_text(json.dumps(chat))
@@ -131,6 +133,31 @@ def _():
     project = next(p for p in invoke("chat_list_projects") if p["name"] == "Garden plans")
     state["id"] = project["id"]
     return f"page of {heading()!r}, tabs {tabs()}"
+
+
+@step("a project remembers its Code board and can unlink it")
+def _():
+    def choose(value):
+        js("""const picker = document.querySelector('.project-repository select');
+              picker.value = arguments[0]; picker.dispatchEvent(new Event('change'));""", value)
+
+    def saved():
+        return next(p for p in invoke("chat_list_projects") if p["id"] == state["id"])
+
+    original = saved()
+    assert wait_for(lambda: js("return !!document.querySelector('.project-repository option[value=garden]')"), 10)
+    choose("garden")
+    assert wait_for(lambda: js("return !!document.querySelector('.project-repository button')"), 5)
+    assert saved() == {**original, "repoId": "garden"}
+    click("Open board", ".project-repository")
+    assert wait_for(lambda: js("return document.querySelector('.repo-board-page h1')?.textContent") == "Garden", 10)
+    js("document.querySelector(\".sidebar [data-nav='projects']\").click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.project-row')"), 5)
+    js("[...document.querySelectorAll('.project-row')].find(e => e.textContent.includes('Garden plans')).click()")
+    assert wait_for(lambda: js("return document.querySelector('.project-repository select')?.value") == "garden", 5)
+    choose("")
+    assert wait_for(lambda: js("return !document.querySelector('.project-repository button')"), 5)
+    assert saved() == original
 
 
 @step("the empty Notebook offers to write it or update it; Decisions says it is empty")

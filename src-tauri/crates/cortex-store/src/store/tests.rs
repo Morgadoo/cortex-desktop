@@ -442,6 +442,26 @@ fn a_notice_after_the_last_answer_closes_it() {
 }
 
 #[test]
+fn a_project_can_link_and_unlink_a_board_across_reloads() {
+    let dir = tempfile::tempdir().unwrap();
+    write_json(
+        &projects_path(dir.path()),
+        &serde_json::json!([{"id":"p1","name":"Draft","libraryId":"lib1"}]),
+    )
+    .unwrap();
+    let original = load_projects(dir.path());
+    assert_eq!(original[0].repo_id, None);
+    let mut linked = original.clone();
+    linked[0].repo_id = Some("repo2".into());
+    save_projects(dir.path(), &linked).unwrap();
+    let mut reopened = load_projects(dir.path());
+    assert_eq!(reopened, linked);
+    reopened[0].repo_id = None;
+    save_projects(dir.path(), &reopened).unwrap();
+    assert_eq!(load_projects(dir.path()), original);
+}
+
+#[test]
 fn a_projects_sources_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let added = "2026-12-16T10:00:00Z".parse::<DateTime<Utc>>().unwrap();
@@ -458,6 +478,7 @@ fn a_projects_sources_round_trip() {
         tone: String::new(),
         icon: String::new(),
         library_id: None,
+        repo_id: None,
         share_mode: ShareMode::Cards,
         sources: vec![
             source(ProjectSourceKind::Folder, "/home/ana/act", "Drafts"),

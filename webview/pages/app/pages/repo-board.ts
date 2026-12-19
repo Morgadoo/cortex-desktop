@@ -58,6 +58,8 @@ export class RepoBoardPage {
   constructor(private repoId: string) {
     this.key = `board:${repoId}`;
     this.update();
+    // A project shortcut can open the board before the Code home has loaded its tasks.
+    void loadCodeTasks();
   }
 
   /** What the board shows, to redraw only when it changes. */

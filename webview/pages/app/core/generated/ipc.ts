@@ -1623,6 +1623,10 @@ icon: string,
  */
 libraryId: string | null, 
 /**
+ * Shortcut to a Código board. Never a source of project files.
+ */
+repoId: string | null, 
+/**
  * Whether the project's chats see the cards of its other chats.
  */
 shareMode: ShareMode, 
