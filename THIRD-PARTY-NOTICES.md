@@ -2,6 +2,12 @@
 
 Cortex Desktop includes or downloads the following software, under its own licence.
 
+## Optional speech models
+
+- NVIDIA Corporation, [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to ONNX and quantised to int8 by [csukuangfj](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8). Cortex downloads that conversion unchanged. No endorsement is implied.
+- [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) by the Qwen Team, [int8 conversion](https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25), and [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx): [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- [OpenAI Whisper](https://github.com/openai/whisper/blob/main/LICENSE) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE), including [quantised weights](https://huggingface.co/ggerganov/whisper.cpp): MIT.
+
 ## llama.cpp
 
 `llama-server` and its libraries, from [llama.cpp](https://github.com/ggml-org/llama.cpp), run the built-in chat models. Every package includes them, in a `llama.cpp` folder among the app's resources: the prebuilt release, pinned by tag and SHA-256 in `src-tauri/src/chat/models/local_models/llama-release.json`, or, for Intel Macs, which that release has no build for, `llama-server` built from the pinned commit. A build without them (a development build) downloads the same pinned release the first time a built-in chat model is used. The Windows build also includes LLVM's OpenMP runtime (`libomp.dll`), under the Apache License 2.0 with LLVM Exceptions, whose text is in the `LICENSE-LLVM-OpenMP` file in that folder.

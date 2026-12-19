@@ -167,7 +167,9 @@ fn the_catalog_is_well_formed() {
     for e in CATALOG {
         // A retrieval model on llama-server, and a chat model only llama-server runs, need only
         // their GGUF, which holds the tokenizer.
-        if served_retrieval(e) || e.llama.is_some() || e.kind == Kind::Decision {
+        if native_speech(e) {
+            assert!(e.files.iter().all(|f| f.revision.len() == 40));
+        } else if served_retrieval(e) || e.llama.is_some() || e.kind == Kind::Decision {
             assert_eq!(e.files.len(), 1, "{}", e.id);
         } else {
             assert!(
@@ -181,6 +183,9 @@ fn the_catalog_is_well_formed() {
                 assert!(e.files.iter().any(|f| f.name == "model.gguf"))
             }
             Kind::Embedding if served_retrieval(e) => {}
+            Kind::Speech if native_speech(e) => {
+                assert!(matches!(e.files[0].name, "model.bin" | "encoder.int8.onnx"))
+            }
             Kind::Speech | Kind::Embedding => assert!(
                 e.files.iter().any(|f| f.name == "model.safetensors")
                     && e.files.iter().any(|f| f.name == "config.json")
@@ -188,7 +193,8 @@ fn the_catalog_is_well_formed() {
         }
         // Every weight file is pinned by its SHA-256; a wrong download is refused.
         for f in e.files {
-            let weights = f.name.ends_with(".gguf") || f.name.ends_with(".safetensors");
+            let weights =
+                native_speech(e) || f.name.ends_with(".gguf") || f.name.ends_with(".safetensors");
             assert_eq!(weights, f.sha256.is_some(), "{} {}", e.id, f.name);
             if let Some(sum) = f.sha256 {
                 assert!(
@@ -217,13 +223,36 @@ fn the_catalog_is_well_formed() {
     assert!(!served_retrieval(entry("minilm-l6").unwrap()));
 }
 
+fn native_speech(e: &Entry) -> bool {
+    e.kind == Kind::Speech && (e.id.ends_with("-q5") || e.id.ends_with("-int8"))
+}
+
+#[test]
+fn speech_exports_follow_the_build_feature() {
+    for id in [
+        "whisper-turbo-q5",
+        "whisper-large-v3-q5",
+        "whisper-medium-q5",
+        "whisper-small-q5",
+        "parakeet-v3-int8",
+        "qwen3-asr-int8",
+    ] {
+        assert_eq!(
+            entry(id).is_some_and(native_speech),
+            cfg!(feature = "local-models"),
+            "{id}"
+        );
+    }
+}
+
 #[test]
 fn every_weight_file_is_pinned_with_its_size_and_revision() {
     for e in CATALOG {
         let projector = e.llama.as_ref().and_then(|l| l.projector.as_ref());
         let mut weights_bytes = 0;
         for f in e.files.iter().chain(projector) {
-            let weights = f.name.ends_with(".gguf") || f.name.ends_with(".safetensors");
+            let weights =
+                native_speech(e) || f.name.ends_with(".gguf") || f.name.ends_with(".safetensors");
             assert_eq!(weights, f.bytes > 0, "{} {}: size", e.id, f.name);
             assert_eq!(weights, f.sha256.is_some(), "{} {}: SHA-256", e.id, f.name);
             if weights && f.name != "mmproj.gguf" {
