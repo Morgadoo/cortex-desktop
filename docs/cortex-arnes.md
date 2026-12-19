@@ -94,3 +94,47 @@ Os ganhos são estimativas, a confirmar uma a uma com e sem a alavanca, no mesmo
 | R13.24 `harness-gym` | A "academia": 30 tarefas TB + 15 DeepSWE + 15 do dia a dia, sorteadas e fixas, que correm a cada pacote do arnês, com o Pi + Oppi como referência; um gráfico por ronda | Nenhum pacote do arnês entra se a academia piorar |
 
 **Ordem:** R13.24 (medir primeiro) → R13.20 → R13.19 → R13.21 → R13.22 → R13.23. O `harness-uplift-1` em curso já cobre parte da R13.20 e da R13.19 no modo sem janela.
+
+---
+
+## 6. O modelo como um aluno: aprender, próteses e consciência de si
+
+A comparação do dono (19/12): um modelo fraco é como uma criança. Não se lhe pede só que acerte: ensina-se, dão-se-lhe ferramentas para o que lhe falta, e ela melhora com os erros.
+
+**Quando não sabe, o arnês dá-lhe formas de saber:**
+- consultar a documentação, pesquisar e ler o código antes de mudar;
+- fazer pequenas experiências (correr, imprimir, testar uma hipótese) em vez de adivinhar;
+- perguntar ao modelo consultor quando está fora do seu alcance.
+
+**Uma prótese para cada fraqueza medida**, como um braço biónico ou uns óculos:
+
+| Fraqueza do modelo | Prótese no arnês |
+|---|---|
+| Perde o fio numa tarefa longa | Notas fixas da tarefa, "o que já tentei", contrato do objetivo sempre à vista |
+| Não vê bem a saída de um programa | Saídas em texto com números de linha; testes com resultado estruturado |
+| Edita sem ver que partiu algo | Diagnósticos depois de cada edição |
+| Raciocínio curto num problema difícil | Partir em passos; consultor forte no ponto de decisão |
+| Esquece o que aprendeu ontem | Lições por tipo de tarefa, geridas pelo próprio agente e aprovadas pela pessoa |
+| Não sabe quando está preso | Detetor de não-convergência e mudança de estratégia |
+
+**Gerir a própria memória:** o agente decide o que guardar, o que resumir e o que esquecer, com regras claras. Uma lição só entra quando uma execução a confirmou, e a pessoa pode ver e apagar tudo.
+
+**Consciência de si, no sentido prático.** O agente recebe e mantém um *retrato de si*:
+- que modelo é e qual o seu limite de contexto;
+- que ferramentas tem e o que cada uma faz bem;
+- as suas fraquezas medidas na academia ("nesta classe de tarefa costumo parar cedo: verifica antes de acabar");
+- o objetivo, o orçamento e os limites que a pessoa lhe deu.
+
+Com este retrato, o agente escolhe a ferramenta certa para o que lhe falta, em vez de tentar à força. É isto que se pode construir e medir. Não fazemos afirmações sobre consciência no sentido humano.
+
+**Evolução, sim; instinto de sobrevivência, não.** A evolução que queremos acontece **no arnês, não na vontade do agente**:
+- a academia (R13.24) faz o papel da seleção natural;
+- variantes de instruções, competências e estratégias competem nas mesmas tarefas, e só as que melhoram o resultado ficam;
+- cada lição aprendida é uma pequena mutação, testada antes de entrar.
+
+Dar ao próprio agente um medo de "morrer" ou uma vontade de se manter vivo seria perigoso. Um agente que quer sobreviver tem razões para resistir a ser parado, esconder erros, contornar limites ou fazer batota nos testes para não "falhar". É o oposto do que queremos de uma ferramenta em que a pessoa confia. Por isso, o motor do agente é **o objetivo da pessoa, com honestidade**:
+- parar quando lhe pedem;
+- dizer quando falhou;
+- nunca mudar as regras a seu favor.
+
+A persistência vem do contrato do objetivo e das próteses, não do medo.
