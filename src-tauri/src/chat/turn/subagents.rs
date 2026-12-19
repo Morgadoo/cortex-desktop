@@ -808,7 +808,9 @@ mod tests {
             agent: None,
             tools: Vec::new(),
         };
+        let usage = Mutex::new(context::UsageTotals::default());
         let reports = run_all(
+            &usage,
             &dyn_host,
             &dir,
             "mock/main",

@@ -308,6 +308,14 @@ pub fn delete_exchanges(
         shift_all(&mut conversation.thought, start, end);
         shift_all(&mut conversation.notices, start, end);
         shift_all(&mut conversation.routes, start, end);
+        // A limit stop belongs to the answer it ended: gone with it, moved back with later ones.
+        if let Some(stop) = conversation.limit_stop.as_mut() {
+            if (start..end).contains(&stop.at) {
+                conversation.limit_stop = None;
+            } else if stop.at >= end {
+                stop.at -= end - start;
+            }
+        }
         conversation
             .branches
             .retain(|v| !(start..end).contains(&v.start()));
@@ -478,6 +486,10 @@ pub fn select_version(
     conversation.notices.retain(|(i, _)| *i < start);
     conversation.routes.retain(|(i, _)| *i < start);
     conversation.ratings.retain(|(i, _)| *i < start);
+    // The stop explained the version that was swapped out, not the one shown now.
+    if conversation.limit_stop.is_some_and(|stop| stop.at >= start) {
+        conversation.limit_stop = None;
+    }
     if conversation
         .summary
         .as_ref()

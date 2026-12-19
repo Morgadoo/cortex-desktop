@@ -573,3 +573,34 @@ fn a_worker_id_is_a_valid_id_that_leads_back_to_its_chat() {
     assert!(valid_id(&id) && id.starts_with("worker-"), "{id}");
     assert_eq!(owner_chat(&id), id);
 }
+
+#[test]
+fn a_limit_stop_follows_its_answer_through_edits() {
+    let stop = |at| LimitStop {
+        limit: TurnLimit::Cost,
+        at,
+    };
+    let mut c = Conversation::new("l".into(), None, None);
+    c.messages = vec![
+        Message::user("one"),
+        Message::assistant("1"),
+        Message::user("two"),
+        Message::assistant("2"),
+    ];
+    // Deleting an earlier exchange moves the stop back with its answer.
+    c.limit_stop = Some(stop(3));
+    delete_exchange(&mut c, 0).unwrap();
+    assert_eq!(c.limit_stop, Some(stop(1)));
+    // Deleting the exchange it ended removes it.
+    delete_exchange(&mut c, 0).unwrap();
+    assert_eq!(c.limit_stop, None);
+    // Switching to another version of the answer it ended removes it: the other version never
+    // stopped at a limit, even when its last message has the same index.
+    c.messages = vec![Message::user("Q"), Message::assistant("A1")];
+    keep_branch(&mut c, 0, "answer");
+    c.messages.truncate(1);
+    c.messages.push(Message::assistant("A2"));
+    c.limit_stop = Some(stop(1));
+    select_version(&mut c, 0, 0).unwrap();
+    assert_eq!(c.limit_stop, None);
+}
