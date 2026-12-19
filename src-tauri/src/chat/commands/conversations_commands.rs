@@ -176,17 +176,11 @@ pub fn chat_keep_conversation(app: AppHandle, id: String) -> Result<(), String> 
     store::save_conversation(&dir, &conversation).map_err(String::from)
 }
 
-/// Three short messages the user might send next, from the latest exchange (Open WebUI's
-/// follow-up prompts). Empty when the provider gives nothing usable.
-#[tauri::command]
-pub async fn chat_follow_ups(
-    app: AppHandle,
-    id: String,
-    model: String,
-) -> Result<Vec<String>, String> {
-    let dir = config_dir(&app)?;
-    let conversation = store::load_conversation(&dir, &id)?;
-    let turns = store::turns(&conversation);
+fn follow_up_request_prompt(conversation: &store::Conversation) -> Option<String> {
+    if conversation.limit_stop.is_some() {
+        return None;
+    }
+    let turns = store::turns(conversation);
     let text_of = |t: &store::Turn| {
         t.parts
             .iter()
@@ -200,23 +194,36 @@ pub async fn chat_follow_ups(
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let Some(answer) = turns
+    let answer = turns
         .iter()
         .rev()
         .find(|t| t.role == "assistant")
         .map(text_of)
-        .filter(|t| !t.trim().is_empty())
-    else {
-        return Ok(Vec::new());
-    };
+        .filter(|t| !t.trim().is_empty())?;
     let question = turns
         .iter()
         .rev()
         .find(|t| t.role == "user")
         .map(text_of)
         .unwrap_or_default();
+    Some(follow_up_prompt(&question, &answer))
+}
+
+/// Three short messages the user might send next, from the latest exchange (Open WebUI's
+/// follow-up prompts). Empty when the provider gives nothing usable.
+#[tauri::command]
+pub async fn chat_follow_ups(
+    app: AppHandle,
+    id: String,
+    model: String,
+) -> Result<Vec<String>, String> {
+    let dir = config_dir(&app)?;
+    let conversation = store::load_conversation(&dir, &id)?;
+    let Some(prompt) = follow_up_request_prompt(&conversation) else {
+        return Ok(Vec::new());
+    };
     let request = rig_core::completion::CompletionRequest::new(
-        rig_core::completion::message::Message::user(follow_up_prompt(&question, &answer)),
+        rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(1_000u64);
     // A chat that read confidential content suggests nothing through a model elsewhere (R5.10).
@@ -562,4 +569,18 @@ pub async fn chat_complete_prompt(
         format!(" {out}")
     };
     Ok(joined)
+}
+
+#[test]
+fn a_limit_stop_suppresses_the_follow_up_prompt() {
+    use rig_core::completion::message::Message;
+
+    let mut chat = store::Conversation::new("chat".into(), None, None);
+    chat.messages = vec![Message::user("question"), Message::assistant("answer")];
+    assert!(follow_up_request_prompt(&chat).is_some());
+    chat.limit_stop = Some(store::LimitStop {
+        limit: store::TurnLimit::Monthly,
+        at: 1,
+    });
+    assert_eq!(follow_up_request_prompt(&chat), None);
 }
