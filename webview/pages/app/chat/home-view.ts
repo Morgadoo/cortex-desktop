@@ -26,6 +26,7 @@ import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from '
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
 import { avatarText } from '../ui/avatar-text';
+import { offerConnections } from './connect-banner';
 
 /** Puts a message from Hoje (a suggestion, a reminder's example) in the box, in the interface language, as the button reads. */
 function fill(text: string) {
@@ -36,7 +37,6 @@ function fill(text: string) {
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
 const connectBanner = textPref('connectBannerDismissed');
-import { offerConnections } from './connect-banner';
 
 /**
  * With no model nothing could answer, so the home screen offers set-up in place of the message
@@ -184,7 +184,12 @@ export class HomeView {
     if (banner) {
       const wrap = composer.el.parentElement!;
       const chats = state.conversations.filter((c) => !c.agentId && !c.workdir && !c.taskId);
-      void offerConnections(connectBanner, chats.length, async () => (await api.connectors()).some((m) => m.enabled && m.readiness.state === 'ready'), () => wrap.isConnected).then((show) => {
+      void offerConnections(
+        connectBanner,
+        chats.length,
+        async () => (await api.connectors()).some((m) => m.enabled && m.readiness.state === 'ready'),
+        () => wrap.isConnected
+      ).then((show) => {
         if (show) wrap.prepend(banner);
       });
     }
