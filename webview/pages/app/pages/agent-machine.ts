@@ -22,6 +22,7 @@ import { machineNetwork } from './agent-machine-network';
 import { machinePoints } from './agent-machine-points';
 import { destroyNote } from './agent-machine-points-model';
 import { MACHINE_STATE, machineActions, machineNote, refusalText, stepLine, type MachineAction } from './agent-machine-model';
+import { activity } from '../ui/activity';
 
 const ACTION: Record<MachineAction, { label: string; icon: string; variant: 'primary' | 'secondary' | 'danger' }> = {
   create: { label: 'Create machine', icon: 'monitor', variant: 'primary' },
@@ -59,7 +60,8 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
   const draw = (now: MachineState) => {
     current = now;
     const look = MACHINE_STATE[now.state];
-    clear(badge, h('span', { class: `status-badge tone-${look.tone}` }, look.label));
+    // Building or starting: the machine's own loader, the halo, in its badge.
+    clear(badge, h('span', { class: `status-badge tone-${look.tone}` }, now.state === 'building' || busy ? activity('machine', 12) : null, look.label));
     note.textContent = machineNote(now);
     progress.hidden = now.state !== 'building' || !progress.textContent;
     // The live screen and its control bar end with the machine.

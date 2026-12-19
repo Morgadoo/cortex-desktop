@@ -182,6 +182,8 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_list_skills,
         crate::chat::commands::chat_list_tasks,
         crate::chat::commands::chat_live_events,
+        crate::chat::commands::chat_live_run_events,
+        crate::chat::commands::chat_live_runs,
         crate::chat::commands::chat_local_models,
         crate::chat::commands::chat_machine_image_build,
         crate::chat::commands::chat_machine_image_status,

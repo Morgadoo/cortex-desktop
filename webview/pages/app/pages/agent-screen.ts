@@ -20,6 +20,7 @@ import { call, invoke } from '../core/call';
 import { listen } from '../../../shared/tauri';
 import { SCREEN_NOTE, type ScreenPhase } from './agent-screen-model';
 import { CONTROL_STATE, MARK_MS, controlButtons, countdownLine, markAt } from './machine-control-model';
+import { activity } from '../ui/activity';
 
 /** What the panel uses of noVNC's RFB client. */
 interface Viewer {
@@ -98,7 +99,8 @@ export function agentScreen(id: string, onChange: () => void): ScreenPanel {
 
   const show = (next: ScreenPhase) => {
     phase = next;
-    note.textContent = next === 'live' && control === 'person' ? 'Your keys and clicks reach the machine.' : SCREEN_NOTE[next];
+    const text = next === 'live' && control === 'person' ? 'Your keys and clicks reach the machine.' : SCREEN_NOTE[next];
+    note.replaceChildren(...(next === 'connecting' ? [activity('machine'), ' '] : []), text);
     el.hidden = next === 'closed';
   };
 

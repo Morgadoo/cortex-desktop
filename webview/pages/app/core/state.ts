@@ -7,7 +7,7 @@ import type { ConnectionGroup } from './connections';
 import type { LibraryTab } from './library';
 import type { ProjectTab } from './project-page';
 import { pillarOf, type Pillar } from './pillars';
-import type { CodeTask, Repo, Task, TaskActivity } from './generated/ipc';
+import type { CodeTask, LiveRun, Repo, Task, TaskActivity } from './generated/ipc';
 
 // Knowledge outside a project is one page, the Library, at a tab (`core/library.ts`).
 // `activity`: what needs the person, works and is done (`pages/activity.ts`, R6.18).
@@ -23,6 +23,8 @@ export type View =
   | { kind: 'board'; repoId: string }
   // A project's page at one of its tabs (`pages/project-home.ts`, `core/project-page.ts`).
   | { kind: 'project'; id: string; tab?: ProjectTab }
+  // A run started outside the window, read-only (`chat/run-view.ts`, R6.25).
+  | { kind: 'run'; id: string }
   // `group` is read by Ligações only: the group it opens at (`core/connections.ts`); `tab` and
   // `scope` by the Library only: the tab it opens at and the project it shows (none: everything).
   | { kind: 'page'; page: Page; group?: ConnectionGroup; tab?: LibraryTab; scope?: string };
@@ -139,6 +141,8 @@ export const state = {
   taskLimit: 3,
   /** The scheduled tasks, for the Activity list and its badge (`pages/activity.ts → watchActivity`). */
   scheduledTasks: [] as Task[],
+  /** Runs started outside the window, from the live-run registry (`chat://live-runs`, R6.25). */
+  liveRuns: [] as LiveRun[],
   history: [] as View[],
   future: [] as View[],
 };

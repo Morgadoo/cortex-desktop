@@ -79,6 +79,7 @@ select.input { cursor: pointer; }
 /* About Cortex: the legal notices, then the licence text, scrolled inside the dialog. */
 .about p { margin: 0; }
 .about-small { font-size: var(--fs-sm); }
+.about-version { -webkit-user-select: text; user-select: text; overflow-wrap: anywhere; }
 .about-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .about-actions a { text-decoration: none; }
 .about-licence { margin: 0; max-height: 40vh; overflow: auto; padding: var(--space-3); background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius-md); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap; }

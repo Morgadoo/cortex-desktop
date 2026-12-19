@@ -306,12 +306,21 @@ fn exists_args(tag: &str) -> Vec<OsString> {
     ["image", "exists", tag].map(OsString::from).to_vec()
 }
 
+/// The build context has a fixed location in this installation's data folder. Keep its
+/// path out of the image metadata, including when it contains non-UTF-8 bytes.
+fn install_label(dir: &Path) -> String {
+    let id = Sha256::digest(dir.as_os_str().as_encoded_bytes());
+    format!("cortex.install={id:x}")
+}
+
 /// The arguments after `podman` that build `tag` from the context in `dir`. The base image is
 /// pulled only when it is not here yet.
 pub(crate) fn build_args(tag: &str, dir: &Path) -> Vec<OsString> {
-    let mut args: Vec<OsString> = ["build", "--pull=missing", "--tag", tag, "--file"]
+    let mut args: Vec<OsString> = ["build", "--pull=missing", "--tag", tag, "--label"]
         .map(OsString::from)
         .to_vec();
+    args.push(install_label(dir).into());
+    args.push("--file".into());
     args.push(dir.join("Containerfile").into());
     args.push(dir.into());
     args
@@ -392,15 +401,17 @@ async fn run_build(
     }
 }
 
-/// Removes the tags of this image other than `tag`, left by earlier versions of the recipe:
+/// Removes only this installation's old tags, leaving unlabelled and other installs' images:
 /// about 1.4 GB each. Without `--force`, so one a stopped machine still uses stays until that
 /// machine is recreated on the current tag (see `lifecycle`).
-async fn remove_old_tags(runner: &dyn Runner, tag: &str) {
+async fn remove_old_tags(runner: &dyn Runner, dir: &Path, tag: &str) {
     let list: Vec<OsString> = [
         "image",
         "ls",
         "--filter",
         &format!("reference={REPOSITORY}"),
+        "--filter",
+        &format!("label={}", install_label(dir)),
         "--format",
         "{{.Repository}}:{{.Tag}}",
     ]
@@ -436,7 +447,7 @@ async fn ensure(
         ImageStatus::Missing => {
             let built = run_build(runner, dir, tag, on_event).await;
             if built == ImageStatus::Ready {
-                remove_old_tags(runner, tag).await;
+                remove_old_tags(runner, dir, tag).await;
             }
             built
         }

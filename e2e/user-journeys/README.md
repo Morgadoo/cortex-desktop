@@ -6,13 +6,13 @@ display. They check what a person sees in the native app.
 **In CI.** `run.sh ci` runs the journeys that need no paid model, on every change to the app's
 code (the "User journeys" job of `.github/workflows/ci.yml`); a broken journey fails CI, and the
 run's screenshots and logs are kept as an artifact. `first-run` and `everyday` talk to
-`mock_model.py`, an OpenAI-compatible stand-in on 127.0.0.1 that answers every request the same
-way; `projects` and `code-offline` need no model at all. How to run them locally is in
+`mock_model.py`, an OpenAI-compatible stand-in on this computer also used by `local-day` and
+`parallel`; `projects` and `code-offline` need no model at all. How to run them locally is in
 [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-push).
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci                       # first-run, everyday, projects, code-offline, parallel
+e2e/user-journeys/run.sh ci                       # first-run, everyday, live-runs, local-day, projects, code-offline, parallel
 e2e/user-journeys/run.sh everyday                 # or one of them
 e2e/user-journeys/run.sh perf                     # no model; a measurement, not a check
 CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh all
@@ -20,8 +20,10 @@ CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/r
 
 | Journey | Checks |
 |---|---|
+| `local-day` (test model) | Completes the [v1 walkthrough](../../docs/v1-percurso.md) with `first-run` and `everyday`. A fresh profile points llama.cpp at the mock. Private names the model that answers; all four basic settings sections open without advanced options and Appearance switches to dark and light. |
 | `first-run` (test model) | The welcome opens by itself on a new profile; its first steps use no jargon and choose nothing for the person; "On this computer" says nothing leaves, "A service on the internet" says what is sent and to whom; connecting OpenAI (the test model) checks the key with the service before saving it; the profile step, then the last step with its switches off; the first chat is sent and the test model's reply shown |
 | `everyday` (test model, service set up) | Privado on: the composer says no model here answers, a message is not sent (no request reaches the service) and stays in the chat; "Turn off Private" sends nothing and says the message has not left; "Send to OpenAI" sends that message. A task added on a new project's Tasks tab shows in Hoje, with the project among the active ones. A routine whose instructions the test model refuses (`[mock:fail]`) runs from "Run now" and says "Last run failed"; its chat says why. A chat that asks for a document (`[mock:document]`, which the test model answers with a `canvas` call) leaves it in Library → Artifacts, where it opens with its text |
+| `live-runs` (test model) | A routine runs from "Run now"; with the app open, `cortex-desktop -p` and `cortex-desktop chat` start in other processes on the same data folder (`[mock:slow]`, a reply streamed over about 45 seconds). Both appear in Activity → Working as "In the terminal", beside the routine; the `-p` opens read-only and its reply streams there; both answer in full (the app opening did not drop the `-p`'s conversation) and move to Ended; a new `-p` shows in Hoje's Working, in simple mode too |
 | `checklist` (light and dark) | Send and stream; stop mid-answer; regenerate (or Answer now when stopped before any text); edit a prompt; the `/`, `@`, `#` and `:` menus; Shift+Tab modes; Alt+Enter queue; the Sources panel; the four basic settings sections; the navigation by pillars (Chat, Projects, Agents, and Code only once advanced options are on; Library (one page: Memories, File libraries and Instructions tabs) and Connections at the foot; ↓ between entries and Ctrl+Shift+4); Ctrl+K search; switching the interface language and back with no English left |
 | `multitask` | An answer keeps streaming after you leave its chat, and shows its progress in the sidebar; coming back shows the text so far, still growing; an unsent draft survives switching away; two chats answer at once; a chat that finishes while you are elsewhere is marked unread; after the app is killed mid-answer, the chat shows what had streamed and Continue finishes it |
 | `adapt` | Cortex adapts and grows with its user. What you tell it about yourself in one chat ("I'm vegetarian, I live in Porto") is saved as facts, listed under Library → Memories where you can edit or delete them, and used by a new chat that was never told (a meat-free dinner, a market in Porto). Then, with the three learning switches turned on under Library → Memories: a ready-made agent's repeated procedure (a weekly price check) is kept as a skill, off until reviewed, and the chat says so; the weekly review finds the fact said twice and proposes forgetting one, changing nothing until asked; the daily evals score the starter suite on your model |

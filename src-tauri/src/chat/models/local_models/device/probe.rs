@@ -81,7 +81,7 @@ pub(crate) async fn measure(endpoint: &ServerEndpoint) -> Result<(f64, Option<f6
         .json()
         .await
         .map_err(|e| ChatError::Invalid(format!("The local server's answer was not JSON: {e}")))?;
-    let elapsed = started.elapsed().as_secs_f64();
+    let elapsed = started.elapsed();
     if !status.is_success() {
         let message = body["error"]["message"]
             .as_str()
@@ -90,6 +90,13 @@ pub(crate) async fn measure(endpoint: &ServerEndpoint) -> Result<(f64, Option<f6
             "The local server refused the test ({status}): {message}"
         )));
     }
+    response_speed(&body, elapsed)
+}
+
+fn response_speed(
+    body: &serde_json::Value,
+    elapsed: Duration,
+) -> Result<(f64, Option<f64>), ChatError> {
     let timings = &body["timings"];
     if let Some(speed) = timings["predicted_per_second"]
         .as_f64()
@@ -98,10 +105,10 @@ pub(crate) async fn measure(endpoint: &ServerEndpoint) -> Result<(f64, Option<f6
         return Ok((speed, timings["prompt_per_second"].as_f64()));
     }
     let tokens = body["usage"]["completion_tokens"].as_f64().unwrap_or(0.0);
-    if tokens <= 0.0 || elapsed <= 0.0 {
+    if tokens <= 0.0 || elapsed.is_zero() {
         return Err(ChatError::Invalid("The local model wrote nothing.".into()));
     }
-    Ok((tokens / elapsed, None))
+    Ok((tokens / elapsed.as_secs_f64(), None))
 }
 
 /// What one run of the test found.

@@ -8,7 +8,15 @@ html[data-material="glass"] :is(.menu, .flyout, .modal, .sticky-prompt, .questio
   background: var(--glass-tint) !important;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 var(--glass-rim-top), inset 0 0 0 1px var(--glass-rim), var(--glass-shadow);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+/* The edge of the glass (openspec glass-materials): the specular rim, then a bevel where a real
+   pane would bend the light: a lit band just inside the top, a shaded one along the bottom and a
+   faint glow round the inside. Glassloom bends the backdrop itself at the rim with a displacement
+   map; WebKitGTK 2.54 parses `backdrop-filter: url(#svg-filter)` but then draws no filter at all,
+   not even the blur beside it, so the bend is only suggested. All of it scales with --glass-lit. */
+html[data-material="glass"] {
+  --glass-edge: inset 0 1px 0 var(--glass-rim-top), inset 0 0 0 1px var(--glass-rim), inset 0 2px 1px -1px var(--glass-bevel-hi), inset 0 -2px 2px -1px var(--glass-bevel-lo), inset 0 0 10px 0 var(--glass-bevel-glow);
 }
 /* A toast is drawn as a solid pill whose text takes the page's background colour (or the colour
    for text on the danger fill). On the glass tint that text would be pale on pale, so here it takes
@@ -29,7 +37,8 @@ html[data-material="glass"] .composer-box {
   background: var(--glass-tint-input) !important;
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 var(--glass-rim-top), inset 0 0 0 1px var(--glass-rim), var(--glass-shadow);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+  transition: box-shadow var(--dur-slow) var(--ease);
 }
 html[data-material="glass"] .chat > .chat-header {
   box-shadow: inset 0 -1px 0 var(--glass-rim), 0 1px 0 var(--glass-bar-glint);
@@ -43,9 +52,6 @@ html[data-material="glass"] :is(.btn-primary, .send-btn:not(:disabled)):focus-vi
   box-shadow: var(--focus-ring);
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  html[data-material="glass"] :is(.menu, .flyout, .modal, .composer-box, .sticky-prompt) { background: var(--bg-elevated) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
 
 /* A dialog cannot blur again inside its blurred backdrop (above), so under glass the backdrop
    itself blurs enough that nothing behind the dialog's tint can be read. */
@@ -54,17 +60,18 @@ html[data-material="glass"] .modal-backdrop {
   backdrop-filter: blur(14px);
 }
 
-/* No blur drawn (html[data-blur="off"], appearance.ts): every floating surface is opaque, in
-   either material, so nothing behind a menu, dialog, popover, the palette or the chat header is
+/* No blur drawn (html[data-blur="off"], appearance.ts), or less transparency asked for (the
+   setting "Reduce transparency" or the system, html[data-transparency="reduced"],
+   theme/glass-material.ts): every floating surface is opaque, in either material, so nothing behind a menu, dialog, popover, the palette or the chat header is
    ever read through it (UX audit U3-01). */
-html[data-blur="off"] :is(.menu, .flyout, .popover, .modal, .modal-backdrop, .sticky-prompt, .composer-box, .question-card, .approval-card, .toast, .chat > .chat-header) {
+html:is([data-blur="off"], [data-transparency="reduced"]) :is(.menu, .flyout, .popover, .modal, .modal-backdrop, .sticky-prompt, .composer-box, .question-card, .approval-card, .toast, .chat > .chat-header) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-html[data-blur="off"] :is(.menu, .flyout, .modal, .sticky-prompt) {
+html:is([data-blur="off"], [data-transparency="reduced"]) :is(.menu, .flyout, .modal, .sticky-prompt) {
   background: var(--bg-elevated) !important;
 }
-html[data-blur="off"] .chat > .chat-header {
+html:is([data-blur="off"], [data-transparency="reduced"]) .chat > .chat-header {
   background: var(--bg) !important;
 }
 
@@ -89,7 +96,7 @@ html[data-blur="off"] .chat > .chat-header {
    once with the page; it never animates. Several stops, so 8-bit colour shows no rings. No
    `filter: blur` (measured: without compositing it halved the frame rate near it). A picture
    behind the conversation (Appearance) is its own light. */
-html[data-material="glass"]:not([data-contrast="high"]) .main:not(.has-backdrop) {
+html[data-material="glass"]:not([data-contrast="high"], [data-transparency="reduced"]) .main:not(.has-backdrop) {
   background-image:
     radial-gradient(37.5% 35% at 82.5% 5%, var(--glass-ambient-1), color-mix(in srgb, var(--glass-ambient-1) 60%, transparent) 40%, color-mix(in srgb, var(--glass-ambient-1) 22%, transparent) 70%, transparent),
     radial-gradient(30% 30% at 12% 95%, var(--glass-ambient-2), color-mix(in srgb, var(--glass-ambient-2) 60%, transparent) 40%, color-mix(in srgb, var(--glass-ambient-2) 22%, transparent) 70%, transparent);
@@ -106,7 +113,7 @@ html[data-material="glass"] :is(.composer-box, .modal) {
 html[data-material="glass"] .composer-box {
   isolation: isolate;
 }
-html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) :is(.composer-box, .popover, .modal)::before {
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"], [data-transparency="reduced"]) :is(.composer-box, .popover, .modal)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -114,7 +121,7 @@ html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [dat
   padding: 1.5px;
   border-radius: inherit;
   pointer-events: none;
-  opacity: var(--near, 0);
+  opacity: calc(var(--near, 0) * min(1, var(--glass-lit, 1)));
   background:
     radial-gradient(130px circle at var(--mx, 50%) var(--my, 0%), var(--glass-rim-hot), transparent 70%),
     radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), var(--glass-rim-tint), transparent 70%);
@@ -124,17 +131,17 @@ html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [dat
   transition: opacity var(--dur) var(--ease);
 }
 /* On the box's border, not inside it (the composer clips nothing; a dialog clips to its padding). */
-html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) .composer-box::before {
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"], [data-transparency="reduced"]) .composer-box::before {
   inset: -1px;
 }
 /* A popover is the box round its menu, which carries the radius. */
-html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) .popover::before {
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"], [data-transparency="reduced"]) .popover::before {
   border-radius: var(--radius-lg);
 }
 
 /* 3. Hover light: the hovered row, card or quiet button is lit from the pointer (3 % to 4 %),
    over its usual hover fill. Only that element gets --hx/--hy, so one element repaints a frame. */
-html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"]) .hover-lit:hover {
+html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [data-blur="off"], [data-transparency="reduced"]) .hover-lit:hover {
   background-image: radial-gradient(160px circle at var(--hx) var(--hy), var(--glass-hover-light), transparent 70%);
 }
 
@@ -145,7 +152,7 @@ html[data-material="glass"][data-motion="full"]:not([data-contrast="high"], [dat
 .composer-glow {
   display: none;
 }
-html[data-material="glass"]:not([data-contrast="high"], [data-motion="off"]) .composer-glow {
+html[data-material="glass"]:not([data-contrast="high"], [data-motion="off"], [data-transparency="reduced"]) .composer-glow {
   display: block;
   position: absolute;
   inset: 0;
@@ -219,10 +226,12 @@ html:is([data-motion="reduced"], [data-blur="off"]).ai-working .composer-glow-bl
   50% { opacity: 0.5; }
 }
 
-/* Less transparency asked for: no light at all, as with high contrast (above the gated rules,
-   whatever their specificity). */
-@media (prefers-reduced-transparency: reduce) {
-  html[data-material="glass"] .main:not(.has-backdrop) { background-image: none !important; }
-  html[data-material="glass"] :is(.composer-box, .popover, .modal)::before { content: none !important; }
-  html[data-material="glass"] .composer-glow { display: none !important; }
+/* Less transparency asked for (the setting, or `prefers-reduced-transparency: reduce` where the
+   engine reports it; theme/glass-material.ts sets the attribute for both): no light at all, as
+   with high contrast, and a flat edge (above the gated rules, whatever their specificity). */
+html[data-material="glass"][data-transparency="reduced"] .main:not(.has-backdrop) { background-image: none !important; }
+html[data-material="glass"][data-transparency="reduced"] :is(.composer-box, .popover, .modal)::before { content: none !important; }
+html[data-material="glass"][data-transparency="reduced"] .composer-glow { display: none !important; }
+html[data-material="glass"][data-transparency="reduced"] {
+  --glass-edge: inset 0 0 0 1px var(--border-strong);
 }

@@ -139,6 +139,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
     const allowChanges = h('input', { type: 'checkbox', class: 'switch', checked: base?.allowChanges ?? false });
     const policy = runOptions(base?.policy ?? DEFAULT_POLICY);
     const webhook = h('input', { class: 'input', type: 'url', value: base?.webhook ?? '', placeholder: 'Optional: https://hooks.slack.com/… or any address that takes a JSON POST' });
+    // Keep an existing destination visible even when advanced options have since been hidden.
+    const showWebhook = showAdvanced.get() || !!base?.webhook;
     const error = h('p', { class: 'error-text' });
     const save = async () => {
       const t = time.value || '09:00';
@@ -211,12 +213,14 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       extra,
       h('label', { class: 'field-label' }, 'Run as'),
       agent,
-      h('label', { class: 'field-label', title: 'Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message' }, 'Tell a webhook when it finishes'),
-      webhook,
+      showWebhook
+        ? h('label', { class: 'field-label', title: 'Gets a JSON POST with the routine, its status and the answer when a run finishes; Slack and Discord incoming webhooks show it as a message' }, 'Tell a webhook when it finishes')
+        : null,
+      showWebhook ? webhook : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
       showAdvanced.get() ? policy.el : null,
       error,
-      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, existing ? 'Save' : 'Schedule'))
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, existing ? 'Save' : 'Create'))
     );
   });
 }

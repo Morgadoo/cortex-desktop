@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use cortex_kernel::agent_loop::{Reply, Steps};
 
-use crate::chat::host::{Host, TauriHost};
+use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation, Instructions, Project};
 use crate::chat::tools::{self, ApprovalMode, ChatTool, ASK_USER};
 use crate::chat::turn::state_cache::{TurnState, TurnStateCache};
@@ -57,13 +57,13 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
     }
 }
 
-/// Runs a turn to its end. Always emits `Done` or `Error` last.
+/// Runs a turn to its end, recorded in the live-run registry. Always emits `Done` or `Error` last.
 pub(in crate::chat) async fn run_turn(
     app: AppHandle,
     request: TurnRequest,
     cancel: watch::Receiver<bool>,
 ) {
-    run_turn_on(Arc::new(TauriHost::turn(app, &request)), request, cancel).await
+    crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 
 /// [`run_turn`] on any [`Host`].

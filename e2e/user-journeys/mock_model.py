@@ -16,7 +16,7 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
   command that writes a file (`echo ready > ready.txt`; a read-only one would run without asking), which asks for approval in "Asks before editing", then a one-line reply;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
-  a journey sees a task working while another waits.
+  a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
 It serves the chat-completions route and the Responses route, since which one the client picks
 depends on the model's catalog row, and an embeddings route of zero vectors. `GET /__mock/requests` lists what it was asked (path, model,
@@ -34,11 +34,12 @@ DOCUMENT_TITLE = "Packing list"
 DOCUMENT = "# Packing list\n\n- Passport\n- Tickets\n- Charger\n"
 DOCUMENT_REPLY = "I wrote the packing list as a document."
 COMMAND_REPLY = "The command ran."
-SLOW_REPLY = " ".join(["Working"] + ["slowly"] * 54 + ["done."])
-SLOW_DELAY = 0.8
 MODELS = ["test-model"]
 # Between streamed pieces, so a reply is seen arriving rather than all at once.
 PIECE_DELAY = 0.02
+# 69 words, about forty-five seconds: a task works while another waits, and a run can be watched.
+SLOW_REPLY = " ".join(["Counting slowly so you can watch this run from the app:"] + [f"step {n}." for n in range(1, 31)])
+SLOW_DELAY = 0.65
 
 requests_seen = []
 lock = threading.Lock()

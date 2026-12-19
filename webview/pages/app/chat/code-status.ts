@@ -14,6 +14,7 @@ import type { CiState, CodeTask, CodeTaskStatus, ConversationSummary, Repo, Task
 import { changed, state } from '../core/state';
 import { h } from '../ui/h';
 import { codeTaskState, queueLine, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
+import { activity } from '../ui/activity';
 
 /** What the grouping reads of a conversation. */
 type CodeChat = Pick<ConversationSummary, 'id' | 'archived' | 'projectId' | 'agentId' | 'workdir' | 'codeTaskId'>;
@@ -107,7 +108,8 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
 /** The badge element for a task. */
 export function taskBadge(task: CodeTask): HTMLElement {
   const b = badge(activityOf(task, state.taskStatus), task);
-  return h('span', { class: `task-badge app-text ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.label);
+  // A task at work says so with the same dot pulse as a chat at work in the sidebar.
+  return h('span', { class: `task-badge app-text ${b.tone}`, title: b.title, 'data-task-id': task.id }, b.tone === 'running' ? activity('task', 12) : null, b.label);
 }
 
 /** Loads the repositories, tasks and statuses into the state; the sidebar redraws. */

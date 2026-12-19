@@ -21,6 +21,7 @@ import { call, invoke } from '../../core/call';
 import { showAdvanced } from '../../core/prefs';
 import { type EntryId, moreOf, visible } from '../simple-mode';
 import { plural } from '../../core/plural';
+import { activity } from '../../ui/activity';
 
 const methods = {
   /** Vibe's + menu: upload, then a flyout for each kind of context. */
@@ -40,7 +41,7 @@ const methods = {
         menu.querySelectorAll('.has-sub.active').forEach((el) => el.classList.remove('active'));
         row.classList.add('active');
         flyout.style.top = `${row.offsetTop - 6}px`;
-        clear(flyout, h('div', { class: 'status-line' }, h('span', { class: 'dots' })));
+        clear(flyout, h('div', { class: 'status-line' }, activity('loading')));
         flyout.classList.add('open');
         const content = await fill().catch((e) => [h('div', { class: 'empty-small' }, String(e))]);
         if (row.classList.contains('active')) {

@@ -38,6 +38,11 @@ const PLAIN: &[&str] = &[
 /// says.
 pub const ALWAYS_SEALED: &[&str] = &["chat/artifact-store", "chat/audit"];
 
+/// Under the settings folder, sealed as the switch says when written, but skipped when the
+/// folder is converted: the live-run registry seals each line of its logs on its own
+/// ([`seal_line`]), which a whole-file rewrite would break, and its runs last a day at most.
+const NOT_CONVERTED: &[&str] = &["chat/live-runs"];
+
 /// Where encryption stands for the settings folder.
 struct Keys {
     /// The settings folder, its key, and whether the switch is on (everything covered is
@@ -174,6 +179,37 @@ pub fn seal_for(path: &Path, contents: &[u8]) -> io::Result<Vec<u8>> {
     }
 }
 
+/// One line of an append-only log at `path`, as [`seal_for`] would store it: the JSON itself, or,
+/// sealed, the sealed bytes in base64 (which never starts with `{`). The line has no newline.
+pub fn seal_line(path: &Path, json: &str) -> io::Result<String> {
+    use base64::Engine as _;
+    let bytes = seal_for(path, json.as_bytes())?;
+    if bytes.starts_with(MAGIC) {
+        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+    } else {
+        Ok(json.to_string())
+    }
+}
+
+/// A line written by [`seal_line`], opened: plain JSON as it is, a sealed line with the key.
+pub fn open_line(line: &str) -> io::Result<String> {
+    use base64::Engine as _;
+    let line = line.trim_end_matches(['\r', '\n']);
+    if line.starts_with('{') {
+        return Ok(line.to_string());
+    }
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(line)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    if !data.starts_with(MAGIC) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a log line is neither JSON nor sealed",
+        ));
+    }
+    String::from_utf8(open_bytes(data)?).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
 /// Writes a file, sealing it when encryption is on and it is in the settings folder.
 pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result<()> {
     let path = path.as_ref();
@@ -204,8 +240,11 @@ fn covered(config_dir: &Path, all: bool) -> Vec<PathBuf> {
     walkdir::WalkDir::new(config_dir)
         .into_iter()
         .filter_entry(|e| {
+            let converted = e.path().strip_prefix(config_dir).map_or(true, |rel| {
+                !NOT_CONVERTED.iter().any(|p| rel.starts_with(p))
+            });
             e.depth() == 0
-                || sealed_path(config_dir, e.path(), all)
+                || converted && sealed_path(config_dir, e.path(), all)
                 // With the switch off, the way down to the artifact store.
                 || (!all
                     && e.path().strip_prefix(config_dir).is_ok_and(|rel| {
@@ -445,6 +484,24 @@ mod tests {
             "{s:?}"
         );
 
+        // A live run's log: each line sealed on its own, opened back, and left out of the
+        // folder's conversion (which would seal the whole file).
+        let log = root.join("chat/live-runs/r1/events.jsonl");
+        std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+        let line = seal_line(&log, r#"{"text":"secret step"}"#).unwrap();
+        assert!(!line.starts_with('{') && !line.contains("secret") && !line.contains('\n'));
+        assert_eq!(open_line(&line).unwrap(), r#"{"text":"secret step"}"#);
+        assert_eq!(open_line(r#"{"plain":1}"#).unwrap(), r#"{"plain":1}"#);
+        std::fs::write(&log, format!("{line}\n")).unwrap();
+        assert!(covered(&root, true)
+            .iter()
+            .all(|p| !p.starts_with(log.parent().unwrap())));
+        assert_eq!(
+            seal_line(&export, "{}").unwrap(),
+            "{}",
+            "outside the folder, plain"
+        );
+
         assert_eq!(disable_files(&root).unwrap(), 2);
         assert_eq!(
             std::fs::read_to_string(&conv).unwrap(),
@@ -465,6 +522,10 @@ mod tests {
             io::ErrorKind::PermissionDenied
         );
         write(&export, "still fine").unwrap();
+        assert_eq!(
+            seal_line(&log, "{}").unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
         KEYS.locked.write().unwrap().clear();
     }
 }

@@ -22,6 +22,7 @@ import { thisComputerCard } from '../settings/this-computer';
 import { clear, h } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
 import { icon } from '../ui/icons';
+import { activity } from '../ui/activity';
 
 const PLACE_TEXT: Record<Place, [string, string]> = {
   personal: ['Personal', 'Everyday questions, plans, writing, learning something new.'],
@@ -187,7 +188,7 @@ export function openWelcome(from: Step = 'place') {
         return;
       }
       check.disabled = true;
-      clear(status, h('span', { class: 'dots' }), ' Checking the key…');
+      clear(status, activity('loading'), ' Checking the key…');
       const vendor = select.value;
       const result = await connectService(
         {
@@ -227,7 +228,7 @@ export function openWelcome(from: Step = 'place') {
     // The profiles this computer can run (R5.3's verdicts), not the whole catalogue (U1-03);
     // the full list only with advanced options on.
     void Promise.all([thisComputerCard({ compact: true }), showAdvanced.get() ? localModelsCard() : null]).then(([fit, card]) =>
-      localPanel.append(fit, ...(card ? [card] : []), h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Providers & models.'))
+      localPanel.append(fit, ...(card ? [card] : []), h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Model.'))
     );
     const foot = h('span', { class: 'welcome-main' });
     const show = () => {

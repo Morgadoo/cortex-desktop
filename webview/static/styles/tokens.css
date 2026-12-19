@@ -223,12 +223,12 @@
 html[data-material="glass"] {
   /* Menus, dialogs and the sticky prompt: at least 96% opaque in both themes, so what is behind
      them cannot be read where the webview draws no blur. */
-  --glass-tint: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
-  --glass-tint-input: color-mix(in srgb, var(--bg-input) 70%, transparent);
-  --glass-rim: rgba(255, 255, 255, 0.09);
-  --glass-rim-top: rgba(255, 255, 255, 0.16);
+  --glass-tint: color-mix(in srgb, var(--bg-elevated) var(--glass-alpha-float, 96%), transparent);
+  --glass-tint-input: color-mix(in srgb, var(--bg-input) var(--glass-alpha-input, 70%), transparent);
+  --glass-rim: color-mix(in srgb, #fff min(100%, calc(9% * var(--glass-lit))), transparent);
+  --glass-rim-top: color-mix(in srgb, #fff min(100%, calc(16% * var(--glass-lit))), transparent);
   --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.22);
-  --glass-blur: blur(22px) saturate(1.7);
+  --glass-blur: blur(var(--glass-blur-px, 22px)) saturate(calc(var(--glass-sat, 1.7) * var(--glass-focus-sat, 1)));
   --glass-bar-glint: rgba(255, 255, 255, 0.03);
   --glass-button-glint: rgba(255, 255, 255, 0.35);
   /* Light in the glass (openspec glass-light, glass.css): a still field of the accent and a violet
@@ -248,12 +248,12 @@ html[data-material="glass"] {
   --glass-ring-alpha: 0.7;
 }
 html[data-material="glass"][data-theme="light"] {
-  --glass-tint: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
-  --glass-tint-input: color-mix(in srgb, var(--bg-input) 66%, transparent);
-  --glass-rim: rgba(255, 255, 255, 0.6);
-  --glass-rim-top: rgba(255, 255, 255, 0.95);
+  --glass-tint: color-mix(in srgb, var(--bg-elevated) var(--glass-alpha-float, 96%), transparent);
+  --glass-tint-input: color-mix(in srgb, var(--bg-input) var(--glass-alpha-input, 66%), transparent);
+  --glass-rim: color-mix(in srgb, #fff min(100%, calc(60% * var(--glass-lit))), transparent);
+  --glass-rim-top: color-mix(in srgb, #fff min(100%, calc(95% * var(--glass-lit))), transparent);
   --glass-shadow: 0 8px 28px rgba(40, 30, 80, 0.10);
-  --glass-blur: blur(22px) saturate(1.6);
+  --glass-blur: blur(var(--glass-blur-px, 22px)) saturate(calc(var(--glass-sat, 1.6) * var(--glass-focus-sat, 1)));
   /* On a pale page the light is the accent's, a shade weaker, and the rim is tinted, not white. */
   --glass-ambient-1: color-mix(in srgb, var(--accent) 5%, transparent);
   --glass-ambient-2: rgba(124, 58, 237, 0.03);
@@ -268,11 +268,38 @@ html[data-material="glass"][data-theme="light"] {
   --glass-ring-alpha: 0.6;
 }
 
+/* Materials and intensity (openspec glass-materials, theme/glass-material.ts): the script writes
+   --glass-alpha-float, --glass-alpha-input, --backdrop-panel-alpha, --glass-blur-px, --glass-sat and
+   --glass-light; the defaults here are Normal at intensity 50, the look before. --glass-lit is how
+   much light the rim and the bevel catch: the material's, softer while the window is in the
+   background (as native windows dim theirs). */
+html[data-material="glass"] {
+  --glass-lit: calc(var(--glass-light, 1) * var(--glass-focus, 1));
+  /* The bevel, the refraction a webview can draw (WebKitGTK draws no SVG displacement in a
+     backdrop-filter, glass.css): a lit upper inner edge, a shaded lower one and a faint inner glow. */
+  --glass-bevel-hi: color-mix(in srgb, #fff min(100%, calc(7% * var(--glass-lit))), transparent);
+  --glass-bevel-lo: color-mix(in srgb, #000 min(100%, calc(18% * var(--glass-lit))), transparent);
+  --glass-bevel-glow: color-mix(in srgb, #fff min(100%, calc(4% * var(--glass-lit))), transparent);
+}
+html[data-material="glass"][data-theme="light"] {
+  --glass-bevel-hi: color-mix(in srgb, #fff min(100%, calc(70% * var(--glass-lit))), transparent);
+  --glass-bevel-lo: color-mix(in srgb, #1e1a3c min(100%, calc(7% * var(--glass-lit))), transparent);
+  --glass-bevel-glow: color-mix(in srgb, #fff min(100%, calc(30% * var(--glass-lit))), transparent);
+}
+html[data-material="glass"].window-inactive {
+  --glass-focus: 0.45;
+  --glass-focus-sat: 0.7;
+  --glass-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+}
+html[data-material="glass"][data-theme="light"].window-inactive {
+  --glass-shadow: 0 4px 14px rgba(40, 30, 80, 0.06);
+}
+
 /* Where the engine draws no backdrop blur (html[data-blur="off"], appearance.ts): every surface
    is opaque. Without compositing WebKitGTK also blends a translucent fill badly: text showed through
    a 96%, even a 99%, white panel (UX audit U3-01). Glass keeps its rim and shadow. As specific as
    the light theme's glass block and after it, so it wins in both themes. */
-html[data-blur="off"][data-material] {
+html:is([data-blur="off"], [data-transparency="reduced"])[data-material] {
   --glass-tint: var(--bg-elevated);
   --glass-tint-input: var(--bg-input);
   --glass-blur: none;
@@ -282,10 +309,11 @@ html[data-blur="off"][data-material] {
    colour, so messages read on any picture (as Onyx's chat does). Opaque enough on its own where
    no blur is drawn. */
 :root {
-  --backdrop-panel: color-mix(in srgb, var(--bg) 58%, transparent);
+  /* Raised over a bright or busy picture until muted text keeps 4.5:1 (theme/glass-backdrop.ts). */
+  --backdrop-panel: color-mix(in srgb, var(--bg) var(--backdrop-panel-alpha, 58%), transparent);
   --backdrop-panel-blur: blur(18px) saturate(1.2);
 }
-html[data-blur="off"] {
+html:is([data-blur="off"], [data-transparency="reduced"]) {
   --backdrop-panel: var(--bg);
   --backdrop-panel-blur: none;
 }

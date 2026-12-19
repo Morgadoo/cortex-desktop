@@ -5,12 +5,13 @@ import { clear, h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { modalHeader } from '../ui/ui';
 import { plural } from '../core/plural';
+import { activity } from '../ui/activity';
 
 /** This month's usage by model and by agent (LobeHub's stats). */
 export function openUsageBreakdown() {
   type Line = { name: string; chats: number; tokens: number; cost: number };
   void modal((close) => {
-    const body = h('div', {}, h('div', { class: 'status-line' }, h('span', { class: 'dots' })));
+    const body = h('div', {}, h('div', { class: 'status-line' }, activity('loading')));
     const table = (title: string, lines: Line[]) => {
       const max = Math.max(1, ...lines.map((l) => l.tokens));
       return h(

@@ -1,8 +1,12 @@
 //! The settings schema's vocabulary: what a section and a setting are, their levels and value
-//! types, and the constructors `schema.rs` lists them with. Kept apart from the list itself, which
-//! is one constant slice (the window's copy is generated from it) and so cannot be split.
+//! types, the constructors `schema.rs` lists them with, and the short list of sections. Kept apart
+//! from the list of settings, which is one constant slice (the window's copy is generated from it)
+//! and so cannot be split.
 
 use serde::Serialize;
+use SettingsSection::{
+    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
+};
 
 /// A section of the settings dialog, in the navigation's order: the four basic ones of the
 /// canonical vision, then the advanced ones.
@@ -101,11 +105,7 @@ pub struct SettingsSchema {
 }
 
 /// A basic section: always in the navigation, under no heading.
-pub(super) const fn basic(
-    id: SettingsSection,
-    label: &'static str,
-    icon: &'static str,
-) -> SectionDef {
+const fn basic(id: SettingsSection, label: &'static str, icon: &'static str) -> SectionDef {
     SectionDef {
         id,
         label,
@@ -116,7 +116,7 @@ pub(super) const fn basic(
 }
 
 /// An advanced section: in the navigation only with "Show advanced options" on.
-pub(super) const fn advanced(
+const fn advanced(
     id: SettingsSection,
     label: &'static str,
     icon: &'static str,
@@ -130,6 +130,21 @@ pub(super) const fn advanced(
         level: SettingLevel::Advanced,
     }
 }
+
+/// The dialog's sections, in the navigation's order: the four basic ones, then the advanced ones
+/// under their heading.
+pub(super) const SECTIONS: &[SectionDef] = &[
+    basic(Profile, "Profile", "user"),
+    basic(Appearance, "Appearance", "palette"),
+    basic(Model, "Model", "sparkle"),
+    basic(Privacy, "Privacy & permissions", "shield"),
+    advanced(Tools, "Tools and access", "tool", "Advanced"),
+    advanced(Search, "Search and documents", "search", "Advanced"),
+    advanced(Agents, "Agents and automation", "workflow", "Advanced"),
+    advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
+    advanced(Updates, "Updates", "download", "Advanced"),
+    advanced(Developer, "Developer", "code", "Advanced"),
+];
 
 /// One setting's definition.
 pub(super) const fn setting(

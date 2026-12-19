@@ -1,11 +1,11 @@
 /** Reading answers aloud: the play button, and playing a voice reply as it arrives. */
 import { voiceActive } from '../voice/voice';
-import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { reportError } from '../core/call';
 import { toast } from '../ui/overlay';
 import { audioSettings, speakText, type Playback } from '../voice/audio';
 import { iconButton } from '../ui/ui';
+import { activity } from '../ui/activity';
 
 /** What is being read aloud, so starting another stops it. */
 let speaking: { playback: Playback | null; button: HTMLButtonElement | null } | null = null;
@@ -42,7 +42,7 @@ export function readAloudButton(text: string): HTMLButtonElement {
     if (speaking?.button === button) return stopSpeaking();
     stopSpeaking();
     button.classList.add('active');
-    button.replaceChildren(h('span', { class: 'dots' }));
+    button.replaceChildren(activity('audio'));
     speaking = { playback: null, button };
     try {
       const playback = await speakText(text);

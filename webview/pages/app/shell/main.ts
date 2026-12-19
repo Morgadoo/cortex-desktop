@@ -18,10 +18,13 @@ import { HomeView } from '../chat/home-view';
 import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
 import { ChatView } from '../chat/chat-view';
+import { RunView } from '../chat/run-view';
 import { turnEnded } from '../chat/turn-end';
 import { clear, h } from '../ui/h';
+import { leave } from '../ui/motion';
 import { toast } from '../ui/overlay';
 import { installGlassLight } from '../ui/glass-light';
+import { installGlass } from '../theme/glass';
 import { startUiLanguage } from '../core/i18n';
 import { installPerf, perfCount } from '../core/perf';
 import { startWakeWord, stopWakeWord, wakePrefs } from '../voice/wakeword';
@@ -50,7 +53,7 @@ import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
 import { applyTaskStatus, loadCodeTasks, refreshBadges, startsWaiting, waitingNotice } from '../chat/code-status';
 import { reconcileTasks } from '../chat/task-pr';
-import type { CodeTaskStatus, TaskActivity } from '../core/generated/ipc';
+import type { CodeTaskStatus, ConversationSummary, LiveRun, TaskActivity } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
 import { ActivityPage, watchActivity } from '../pages/activity';
@@ -58,6 +61,7 @@ import { RepoBoardPage } from '../pages/repo-board';
 import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
 import { applyColumnWidth, toggleColumnWidth } from '../chat/column-width';
+import { activity } from '../ui/activity';
 
 interface View {
   readonly el: HTMLElement;
@@ -85,6 +89,7 @@ function viewKey(): string {
   if (v.kind === 'page') return v.page === 'scheduled' ? 'page:scheduled:' : v.page === 'library' ? libraryKey(v.tab, v.scope) : `page:${v.page}`;
   if (v.kind === 'agent') return `agent:${v.id}`;
   if (v.kind === 'board') return `board:${v.repoId}`;
+  if (v.kind === 'run') return `run:${v.id}`;
   // Without the tab: switching tabs updates the page, which keeps its header and an edit in progress.
   if (v.kind === 'project') return `project:${v.id}`;
   return `home:${v.projectId ?? ''}:${v.agentId ?? ''}:${v.code ? 'code' : ''}`;
@@ -96,11 +101,14 @@ function viewKey(): string {
  */
 let sidebarRunning = '';
 function runningChats(): string {
-  return [...state.live]
-    .filter(([, live]) => !live.error)
-    .map(([id]) => id)
-    .sort()
-    .join(',');
+  return (
+    [...state.live]
+      // Outside runs (`run:<id>`) are not chats of the sidebar.
+      .filter(([id, live]) => !live.error && !id.startsWith('run:'))
+      .map(([id]) => id)
+      .sort()
+      .join(',')
+  );
 }
 
 /** A streaming frame: only the live turns of the chats in `ids`, if the view shows them. */
@@ -130,6 +138,8 @@ function renderMain() {
     view = new AgentPage(v.id, (agentId) => navigate({ kind: 'home', agentId }));
   } else if (v.kind === 'board') {
     view = new RepoBoardPage(v.repoId);
+  } else if (v.kind === 'run') {
+    view = new RunView(v.id);
   } else if (v.kind === 'project') {
     view = new ProjectHome(v.id);
   } else {
@@ -250,6 +260,14 @@ function tellWaiting(before: TaskActivity | undefined, status: CodeTaskStatus) {
  */
 export function onChatEvent(event: ChatEvent) {
   const id = event.conversationId;
+  // A run started outside the window (R6.25): drawn as it streams, kept after it ends for its
+  // read-only view, with no notification, unread mark or conversation of its own to reload.
+  if (id.startsWith('run:')) {
+    const had = state.live.has(id);
+    const ended = applyEvent(event);
+    changed(ended ? 'all' : eventTopic(event, !had && state.live.has(id)));
+    return;
+  }
   // A scheduled run starts a conversation the page has not seen yet.
   if (event.type === 'started' && !state.conversations.some((c) => c.id === id)) void refreshConversations();
   const had = state.live.has(id);
@@ -292,12 +310,19 @@ declare global {
   interface Window {
     /** The app version, set by main_window.rs before the page loads. */
     cortexVersion?: string;
+    /** "Cortex v<version>", plus " · dev <commit>" outside release builds; set by main_window.rs. */
+    cortexBuildLabel?: string;
     /** The optional build features (`core/features.ts`), set by `webview.rs → features_script`. */
     cortexFeatures?: string[];
   }
 }
 
 async function start() {
+  // The novo3d mark while the chats, agents and models load; it fades in only if that takes a
+  // moment (the stylesheet), and leaves before the first full draw.
+  const splash = h('div', { class: 'boot-splash', role: 'status', 'aria-label': 'Starting Cortex…' }, activity('waiting', 128));
+  document.body.append(splash);
+  const splashAt = performance.now();
   // The interface language first, so the first frame is already translated.
   await startUiLanguage();
   void refreshAudioSettings();
@@ -335,6 +360,41 @@ async function start() {
         navigate(from, false);
       };
     },
+    background: (ids) => {
+      const at = new Date().toISOString();
+      const fake = ids.map(
+        (id): ConversationSummary => ({
+          id,
+          title: id,
+          archived: false,
+          tags: [],
+          projectId: null,
+          workdir: null,
+          agentId: null,
+          taskId: null,
+          codeTaskId: null,
+          unread: false,
+          pinned: false,
+          createdAt: at,
+          updatedAt: at,
+          tokens: 0,
+          cost: 0,
+          estimatedCost: 0,
+          model: null,
+          preview: '',
+          bookmarks: [],
+          shareWithProject: false,
+          confidential: false,
+        })
+      );
+      state.conversations = [...fake, ...state.conversations];
+      changed();
+      return () => {
+        for (const id of ids) state.live.delete(id);
+        state.conversations = state.conversations.filter((c) => !ids.includes(c.id));
+        changed();
+      };
+    },
   });
 
   void listen<ChatEvent>('chat://event', onChatEvent);
@@ -354,6 +414,7 @@ async function start() {
   watchEscToStop();
   // The glass material's light near the pointer, and the pause of its glow (ui/glass-light.ts).
   installGlassLight();
+  installGlass();
   void listen<ApprovalRequest>('tool:approval_request', (request) => {
     state.approvals.push(request);
     changed();
@@ -443,9 +504,18 @@ async function start() {
   await reloadAgents().catch(() => undefined);
   // The Activity list's scheduled tasks, kept current by their events (R6.18).
   if (!SOLO_CHAT) watchActivity();
+  // Runs started outside the window, from the live-run registry (R6.25).
+  void listen<LiveRun[]>('chat://live-runs', (runs) => {
+    state.liveRuns = runs;
+    changed();
+  });
+  state.liveRuns = await invoke<LiveRun[]>('chat_live_runs').catch(() => state.liveRuns);
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
   await reported(reloadModels()).catch(shown);
+  // Not shown yet (it waits 250 ms to fade in): gone at once rather than flashing to fade out.
+  if (performance.now() - splashAt < 250) splash.remove();
+  else leave(splash);
   if (SOLO_CHAT) {
     state.sidebarCollapsed = true;
     document.body.classList.add('solo-window');

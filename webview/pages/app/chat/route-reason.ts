@@ -53,7 +53,7 @@ export const PRIVATE_CHAT_BODY = 'Private is on and this model is not on this co
  */
 export const NO_LOCAL = 'There is no model on this computer for this profile yet. Download the one Settings → Model offers for this computer, or turn off Private.';
 export const NOT_HERE = 'This profile is not available on this computer: it needs more memory. With Private off, it uses the cloud.';
-export const NO_CLOUD = 'Set up a provider under Settings → Providers & models first.';
+export const NO_CLOUD = 'Set up a service under Settings → Model first.';
 
 /** The card's text when Privado is on and nothing here can answer yet. */
 export const NO_LOCAL_BODY = 'Private is on, and there is no model on this computer yet. Download one to keep this chat here, or turn off Private.';

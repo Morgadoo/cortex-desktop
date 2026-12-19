@@ -83,6 +83,12 @@ Cada processo que corre um turno (o *executor*) escreve, enquanto corre, numa pa
 
 O ponto de entrada é o `Host` (`turn/host.rs`). Todos os executores já passam por ele: `emit` para os eventos, `approve` para os cartões e `chat_state` para parar e dar indicações. Um decorador, o `RecordingHost<H: Host>`, envolve o anfitrião de cada executor. Escreve cada evento no registo e lê o controlo. Assim, nem o motor nem os executores precisam de mudar por dentro.
 
+**API para o modo de código sem janela (feito na R6.24, 18/12).** O ramo `feat/harness-bench` ainda não está fundido, por isso o `headless_code.rs` não regista nada. Quando for fundido, regista-se com quatro linhas, em `chat/automation/live_runs/`:
+- `recording_wanted(&args)` lê `--no-record` e `CORTEX_NO_RECORD`;
+- `Recorder::start(pasta_verdadeira, Start { kind: Kind::Code, origin: Origin::Terminal, workspace: Some(Workspace { repo, branch, worktree, .. }), events: true, .. })` cria a execução (devolve `None` se a pasta estiver trancada);
+- `RecordingHost::new(anfitrião, recorder.clone())` envolve o `HeadlessHost`;
+- `recorder.finish(State::Done | Failed | Stopped, motivo, false)` fecha-a.
+
 | Executor | Anfitrião hoje | No registo |
 |---|---|---|
 | Turno da janela | `TauriHost` | `run.json` sempre; `events.jsonl` só a partir da R13.17 (`attach`), porque a janela já o tem na memória |

@@ -42,6 +42,7 @@ import { KnowledgePage, knowledgeApi, newKnowledgePage } from './knowledge';
 import { createLibrary, LibrariesPage, listLibraries } from './libraries';
 import { editSkill, SkillsPage } from './skills';
 import { editWorkflow, WorkflowsPage, workflowsApi } from './workflows';
+import { skeleton } from '../ui/loader';
 
 /** What a mounted section is: one of the kinds' pages, or the instructions panel. */
 interface Section {
@@ -388,7 +389,7 @@ export class LibraryPage {
 
   /** Search: the matching items of the shown sections in the scope, grouped by section. */
   private results(): HTMLElement {
-    if (!this.loaded) return h('p', { class: 'muted' }, 'Loading…');
+    if (!this.loaded) return skeleton({ lines: 4 });
     const shown = new Set(this.tabs());
     const found = groupBySection(searchLibrary(this.items, this.query).filter((i) => shown.has(i.section)));
     if (!found.length) return emptyState('search', 'No match', this.scope === 'all' ? 'Nothing in the library matches.' : 'Nothing in this project’s part of the library matches.');

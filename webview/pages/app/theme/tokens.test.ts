@@ -231,7 +231,9 @@ for (const theme of ['dark', 'light'] as const) {
     // Both fields of ambient light at their peak, together (they never meet; counted as if they did).
     const page = lay(lightColor(theme, '--glass-ambient-2'), lay(lightColor(theme, '--glass-ambient-1'), opaque('--bg')));
     // The composer's glass over that page: its placeholder.
-    const tint = GLASS_LIGHT[theme].get('--glass-tint-input')!.match(/var\((--[\w-]+)\)\s+([\d.]+)%/)!;
+    // Normal at intensity 50: the opacity is the fallback of --glass-alpha-input (theme/glass-material.ts
+    // holds the other materials to AA with their floors, glass-material.test.ts).
+    const tint = GLASS_LIGHT[theme].get('--glass-tint-input')!.match(/var\((--[\w-]+)\)\s+var\(--glass-alpha-input,\s*([\d.]+)%\)/)!;
     const [ir, ig, ib] = color(t, tint[1]!);
     const composer = lay([ir, ig, ib, Number(tint[2]) / 100], page);
     // The bloom round the composer, where the line under it starts (8 px below: its padding).

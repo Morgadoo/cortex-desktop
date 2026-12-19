@@ -4,6 +4,7 @@ import katex from 'katex';
 import { perfCount } from '../core/perf';
 import { h } from './h';
 import { icon } from './icons';
+import { showCopied } from './motion';
 import { markdownSource, type Formula } from './markdown-source';
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -141,8 +142,7 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
     const copy = h('button', { class: 'code-copy writing-copy', title: 'Copy the text' }, icon('copy', 14), 'Copy');
     copy.addEventListener('click', () => {
       void navigator.clipboard.writeText(body.trim());
-      copy.classList.add('copied');
-      setTimeout(() => copy.classList.remove('copied'), 1200);
+      showCopied(copy, 14);
     });
     slot.replaceWith(h('div', { class: 'writing-block' }, h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', {}, 'Writing'), copy), h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))));
   }
@@ -152,8 +152,7 @@ export function markdown(text: string, options: { breaks?: boolean } = {}): Docu
     const copy = h('button', { class: 'code-copy', title: 'Copy code' }, icon('copy', 14));
     copy.addEventListener('click', () => {
       void navigator.clipboard.writeText(code?.textContent ?? '');
-      copy.replaceChildren(icon('check', 14));
-      setTimeout(() => copy.replaceChildren(icon('copy', 14)), 1200);
+      showCopied(copy, 14);
     });
     // Save the block as a file, named by its language.
     const save = h('button', { class: 'code-copy', title: 'Download as a file' }, icon('download', 14));

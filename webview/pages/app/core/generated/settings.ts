@@ -19,6 +19,7 @@ export type SettingId =
   | "background-and-palette"
   | "material"
   | "animations"
+  | "loading-animation"
   | "home-sections"
   | "providers-and-api-keys"
   | "built-in-models"
@@ -71,6 +72,7 @@ export type SettingId =
   | "agent-workbench"
   | "agent-needs-local-model"
   | "approve-from-activity"
+  | "show-outside-runs"
   | "vault"
   | "quick-ask-shortcut"
   | "keyboard-shortcuts"
@@ -278,7 +280,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "appearance",
       level: "basic",
       label: "Readability",
-      keywords: "text size font zoom scale contrast accessibility",
+      keywords: "text size font zoom scale contrast accessibility transparency opaque",
       value: {
         type: "group"
       }
@@ -308,7 +310,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       section: "appearance",
       level: "advanced",
       label: "Material",
-      keywords: "liquid glass apple translucent blur frosted material solid",
+      keywords: "liquid glass apple translucent blur frosted material solid transparent intensity",
       value: {
         type: "choice",
         options: [
@@ -333,6 +335,24 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "off"
         ],
         default: "auto"
+      }
+    },
+    {
+      id: "loading-animation",
+      section: "appearance",
+      level: "basic",
+      label: "Loading animation",
+      keywords: "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity",
+      value: {
+        type: "choice",
+        options: [
+          "drift",
+          "orbit",
+          "sync",
+          "matrix",
+          "sigma"
+        ],
+        default: "drift"
       }
     },
     {
@@ -905,6 +925,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       label: "Approve simple steps from the Activity list",
       keywords: "activity needs you approve approval inline list agents runs",
+      value: {
+        type: "switch",
+        default: true
+      }
+    },
+    {
+      id: "show-outside-runs",
+      section: "agents",
+      level: "advanced",
+      label: "Show runs started outside the app",
+      keywords: "activity terminal command line headless running live runs outside routines",
       value: {
         type: "switch",
         default: true

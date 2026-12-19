@@ -110,7 +110,7 @@ export const CONNECT_MESSAGE: Record<ConnectFailure, string> = {
   refused: 'The service refused this key. Check that you copied all of it, or create a new one.',
   unreachable: 'Could not reach the service. Check your internet connection and try again.',
   failed: 'The service answered with an error. Try again in a moment, or set it up later in Settings.',
-  unsupported: 'This service’s key cannot be checked here; set it up in Settings → Providers & models.',
+  unsupported: 'This service’s key cannot be checked here; set it up in Settings → Model.',
 };
 
 /** The home screen's first suggestion for each place. */

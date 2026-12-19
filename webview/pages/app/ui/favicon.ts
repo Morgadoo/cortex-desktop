@@ -9,6 +9,7 @@ import { h } from './h';
 import { icon } from './icons';
 import { markdownHooks } from './markdown';
 import { toast } from './overlay';
+import { activity } from './activity';
 
 export interface LinkPreview {
   url: string;
@@ -86,7 +87,7 @@ function showCard(anchor: HTMLAnchorElement) {
     void navigator.clipboard.writeText(url);
     toast('Link copied.');
   });
-  const body = h('div', { class: 'cite-card-body' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' })));
+  const body = h('div', { class: 'cite-card-body' }, h('div', { class: 'status-line' }, activity('loading')));
   card = h(
     'div',
     { class: 'cite-card' },

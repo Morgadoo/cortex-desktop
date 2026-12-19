@@ -413,6 +413,25 @@ pub fn chat_live_events(
     state.replay(&conversation_id)
 }
 
+/// The runs started outside this window (R6.25): the live-run registry's runs of other
+/// processes, live or ended in the last day.
+#[tauri::command]
+pub fn chat_live_runs(app: AppHandle) -> Result<Vec<crate::chat::live_runs::LiveRun>, String> {
+    Ok(crate::chat::live_runs::watch::outside_runs(&config_dir(
+        &app,
+    )?))
+}
+
+/// What an outside run streamed so far, as `run:<id>` events, for a window that opens it
+/// during or after the run.
+#[tauri::command]
+pub fn chat_live_run_events(app: AppHandle, id: String) -> Result<Vec<serde_json::Value>, String> {
+    Ok(crate::chat::live_runs::watch::events_so_far(
+        &config_dir(&app)?,
+        &id,
+    ))
+}
+
 /// Saves a conversation's own model settings.
 #[tauri::command]
 pub fn chat_set_params(

@@ -12,6 +12,7 @@ import { openAbout } from './about';
 import { openUsageBreakdown } from './usage';
 import { monthCost, spendLine } from '../core/spend';
 import { userAvatar } from '../ui/user-avatar';
+import { activity } from '../ui/activity';
 
 /** What changed in this version, as Vibe's /release-notes. */
 const WHATS_NEW: { title: string; items: string[] }[] = [
@@ -85,7 +86,7 @@ export function renderFooter(): HTMLElement {
         },
       },
       h('span', { class: 'muted' }, 'This month'),
-      h('span', { class: 'dots' })
+      activity('loading')
     );
     void api
       .usageMonth()

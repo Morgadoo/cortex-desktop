@@ -16,7 +16,7 @@ sealed:
   "writtenBy": "1.0.0",
   "formats": { "settings": 1, "connections": 1, "conversations": 2, "library": 1, "automation": 1,
                "toolkit": 1, "models": 1, "integrations": 1, "activity": 1, "artifactStore": 1,
-               "machines": 1, "encryption": 1 }
+               "machines": 1, "encryption": 1, "liveRuns": 1 }
 }
 ```
 
@@ -82,6 +82,7 @@ version inside the files themselves, which must equal the manifest's.
 | `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1) |
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
 | `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | — |
+| `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Each line of `events.jsonl` is sealed on its own (`at_rest::seal_line`), so turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
 
 Also in the data folder, and not formats of their own:
 

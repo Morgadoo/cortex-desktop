@@ -194,6 +194,8 @@ commands.allow = [
   "chat_keep_conversation",
   "chat_list_conversations",
   "chat_live_events",
+  "chat_live_run_events",
+  "chat_live_runs",
   "chat_rate_reason",
   "chat_recover_conversation",
   "chat_restore_conversation",

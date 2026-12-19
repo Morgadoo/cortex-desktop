@@ -18,6 +18,7 @@ import { plural } from '../core/plural';
 import { dateLabel } from '../core/clock';
 import { interfaceLanguage } from '../core/i18n';
 import { openActivityLog } from './activity-log';
+import { activity } from '../ui/activity';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
@@ -27,7 +28,7 @@ export function encryptionCard(): HTMLElement {
     const busy = h('p', { class: 'muted small' });
     const sw = switchInput(!!s?.enabled, async (v) => {
       if (!v && !(await confirmDialog('Decrypt your data?', 'Every chat, knowledge page and the rest are written back in the clear on this computer, and the key is removed from the keychain.', 'Decrypt'))) return void render(s);
-      clear(busy, h('span', { class: 'dots' }), v ? ' Encrypting…' : ' Decrypting…');
+      clear(busy, activity('loading'), v ? ' Encrypting…' : ' Decrypting…');
       try {
         const n = await call<number>('chat_set_encryption', { on: v });
         toast(
@@ -85,7 +86,7 @@ interface CodingSession {
  */
 export function importCodingSessions() {
   void modal((close) => {
-    const list = h('div', { class: 'hook-list import-list' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), ' Looking for sessions…'));
+    const list = h('div', { class: 'hook-list import-list' }, h('div', { class: 'status-line' }, activity('loading'), ' Looking for sessions…'));
     const picked = new Set<string>();
     const go = button({
       variant: 'primary',
@@ -432,7 +433,7 @@ function syncCard(): HTMLElement {
       }
     };
     const syncNow = async () => {
-      clear(status, h('span', { class: 'dots' }), ' Syncing…');
+      clear(status, activity('loading'), ' Syncing…');
       try {
         const summary = await call<string>('chat_sync_now');
         toast(summary);

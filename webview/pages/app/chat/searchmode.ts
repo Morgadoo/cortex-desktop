@@ -16,6 +16,7 @@ import { composer } from './composer/current';
 import { flag } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { scrollBehavior } from '../ui/motion';
+import { activity } from '../ui/activity';
 
 interface Card {
   kind: 'library' | 'knowledge' | 'chat' | 'web';
@@ -79,7 +80,7 @@ export function openSearchMode(initial = '') {
     const runAnswer = async () => {
       if (!state.model) return toast('Choose a model first.', 'error');
       answer.hidden = false;
-      clear(answer, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), ' Reading the results…'));
+      clear(answer, h('div', { class: 'status-line' }, activity('loading'), ' Reading the results…'));
       try {
         const text = await invoke<string>('chat_answer_from_results', { model: state.model, query, cards });
         clear(answer, h('div', { class: 'markdown' }, markdown(text)));
@@ -95,7 +96,7 @@ export function openSearchMode(initial = '') {
       answer.hidden = true;
       actions.hidden = true;
       clear(grid);
-      clear(status, h('span', { class: 'dots' }), web ? ' Searching your things and the web…' : ' Searching your things…');
+      clear(status, activity('loading'), web ? ' Searching your things and the web…' : ' Searching your things…');
       try {
         const r = await invoke<{ cards: Card[]; notes: string[] }>('chat_search_everything', { query, web });
         cards = r.cards;

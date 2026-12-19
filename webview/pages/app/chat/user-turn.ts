@@ -2,6 +2,7 @@
 import type { Part, Turn } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { showCopied } from '../ui/motion';
 import { timeLabel } from '../core/clock';
 import { IMAGE_TEMPLATES } from './send';
 import { bookmarkButton, deleteExchangeButton, editButton } from './turn-actions';
@@ -11,7 +12,10 @@ import { plural } from '../core/plural';
 export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLElement | null = null): HTMLElement {
   const text = textOf(turn.parts);
   const copy = h('button', { class: 'icon-btn small', title: 'Copy' }, icon('copy', 15));
-  copy.addEventListener('click', () => void navigator.clipboard.writeText(text));
+  copy.addEventListener('click', () => {
+    void navigator.clipboard.writeText(text);
+    showCopied(copy, 15);
+  });
   // A skill invoked with /name reads as a chip ahead of the message.
   let rest = text;
   const chips: HTMLElement[] = [];

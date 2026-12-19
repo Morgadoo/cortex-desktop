@@ -18,6 +18,10 @@
 //! `--output-dir` writes `export.json`: the prompt, model, answer, every tool step, usage, cost,
 //! time and how the run ended. Exit codes: 0 done, 1 a usage or settings error, 2 the model or
 //! network failed, 3 a limit was reached or the model refused.
+//!
+//! While it runs, the run is in the live-run registry (`chat/live-runs/`), so the app shows it
+//! live; when it ends only a short summary is kept, for a day. `--no-record` (or
+//! `CORTEX_NO_RECORD=1`) leaves no trace there.
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -71,6 +75,8 @@ pub struct Args {
     /// `--prices in,cached,out`: US dollars per million tokens, to price a run the provider
     /// does not.
     pub prices: Option<[f64; 3]>,
+    /// Whether the run is shown in the app while it runs (not with `--no-record`).
+    pub record: bool,
 }
 
 /// How a run ended, with its exit code.
@@ -172,6 +178,7 @@ pub(in crate::chat::cli) fn parse(
             prices: value_of(args, "--prices")
                 .map(|v| super::headless_code::parse_prices(&v))
                 .transpose()?,
+            record: crate::chat::live_runs::recording_wanted(args),
         })
     })())
 }
@@ -351,10 +358,42 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
             host.stop(format!("the time limit of {seconds} s was reached"));
         });
     }
-    let dyn_host: Arc<dyn Host> = host.clone();
+    let recorder = args
+        .record
+        .then(|| {
+            let title = crate::chat::live_runs::title_of(&args.prompt, 120);
+            let kind = crate::chat::live_runs::Kind::Headless;
+            crate::chat::live_runs::terminal_recorder(&config_dir, kind, title, &export.model, &id)
+        })
+        .flatten();
+    let recording = crate::chat::live_runs::RecordingHost::new(host.clone(), recorder.clone());
+    let dyn_host: Arc<dyn Host> = Arc::new(recording);
     let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
     host.state.finish(&id);
+    let export = ended(&config_dir, &id, &host, outcome, export, end);
+    if let Some(r) = recorder {
+        use crate::chat::live_runs::State;
+        let (state, why) = match export.ending {
+            Ending::Done => (State::Done, None),
+            Ending::Limit => (State::Stopped, None),
+            Ending::ModelError | Ending::UsageError => {
+                (State::Failed, Some(export.message.as_str()))
+            }
+        };
+        r.finish(state, why, true);
+    }
+    export
+}
 
+/// The export of a turn that ran: its steps, usage and answer, and how it ended.
+fn ended(
+    config_dir: &Path,
+    id: &str,
+    host: &HeadlessHost,
+    outcome: Result<bool, crate::chat::error::ChatError>,
+    mut export: Export,
+    end: impl Fn(Export, Ending, String) -> Export,
+) -> Export {
     let events = host
         .events
         .lock()
@@ -369,7 +408,7 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
         export.output_tokens = usage.output_tokens;
         export.cost = usage.cost;
     }
-    let answer = crate::chat::store::load_conversation(&config_dir, &id)
+    let answer = crate::chat::store::load_conversation(config_dir, id)
         .ok()
         .and_then(|c| {
             c.messages
@@ -379,7 +418,7 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
         })
         .unwrap_or_default();
     // Nothing is kept: a temporary conversation is deleted outright.
-    let _ = crate::chat::store::delete_conversation(&config_dir, &id);
+    let _ = crate::chat::store::delete_conversation(config_dir, id);
     let stopped = host
         .stopped
         .lock()

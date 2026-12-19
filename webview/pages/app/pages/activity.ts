@@ -8,7 +8,7 @@ import { api } from '../core/api';
 import { call } from '../core/call';
 import type { GalleryItem } from '../core/generated/ipc';
 import { changed, navigate, state } from '../core/state';
-import { approveFromActivity } from '../core/prefs';
+import { approveFromActivity, showOutsideRuns } from '../core/prefs';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { readableName } from '../core/model-list';
@@ -19,8 +19,9 @@ import { activityOf } from '../chat/code-status';
 import { listen } from '../../../shared/tauri';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { activityList, needsYouCount, problemText, ROW_STATE, type ActivityInput, type ActivityRow, type RowKind, type RowPlace, type RowSource } from './activity-model';
+import { activityList, needsYouCount, problemText, ROW_STATE, type ActivityInput, type ActivityRow, type RowKind, type RowNote, type RowPlace, type RowSource } from './activity-model';
 import { WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
+import { activity } from '../ui/activity';
 
 /** What the model reads, from the state. */
 export function activityInput(): ActivityInput {
@@ -32,6 +33,8 @@ export function activityInput(): ActivityInput {
     tasks: state.scheduledTasks,
     codeTasks: state.codeTasks.map((task) => ({ task, activity: activityOf(task, state.taskStatus) })),
     approveInline: approveFromActivity.get(),
+    // Runs started outside the window (R6.25), unless the person hid them.
+    liveRuns: showOutsideRuns.get() ? state.liveRuns : [],
   };
 }
 
@@ -67,6 +70,15 @@ export const SOURCE: Record<RowSource, { label: string; icon: string }> = {
   // A routine's run, on its schedule or from "Run now": both are the routine's.
   scheduled: { label: 'Routine run', icon: 'clock' },
   code: { label: 'Code task', icon: 'code' },
+  terminal: { label: 'In the terminal', icon: 'terminal' },
+  external: { label: 'Another tool', icon: 'plug' },
+};
+
+/** What an outside run's row says beside its state (R6.25). */
+export const NOTE: Record<RowNote, string> = {
+  noSignal: 'No signal for 20 seconds',
+  stopped: 'Stopped',
+  interrupted: 'Interrupted: its process ended before it finished',
 };
 
 /** Where a run runs, in words; the agent's page says it the same way (R6.20). */
@@ -104,7 +116,8 @@ export function modelName(ref: string): string {
 
 /** Opens what a row is about: its chat (where the card or the review is), or the scheduled tasks for a run that had none. */
 export function openRow(row: ActivityRow) {
-  if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
+  if (row.runId) navigate({ kind: 'run', id: row.runId });
+  else if (row.conversationId) navigate({ kind: 'chat', id: row.conversationId });
   else if (row.taskId) navigate({ kind: 'page', page: 'scheduled' });
 }
 
@@ -166,9 +179,10 @@ function rowEl(row: ActivityRow): HTMLElement {
   const source = SOURCE[row.source];
   const confidential = row.title === null && row.conversationId !== null && state.conversations.find((c) => c.id === row.conversationId)?.confidential;
   const title = row.title ?? (confidential ? 'A confidential chat' : 'Untitled chat');
-  const status =
-    row.kind === 'running'
-      ? h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at))
+  const status = row.note
+    ? h('span', { class: `activity-note ${row.note}` }, NOTE[row.note])
+    : row.kind === 'running'
+      ? h('span', { class: 'ld-line' }, activity('task', 12), h('span', { class: 'activity-elapsed', 'data-started': String(row.at) }, elapsed(row.at)))
       : row.kind === 'finished'
         ? h('span', {}, h('span', {}, daysAgo(row.at)), ' ', h('span', {}, timeLabel(row.at)))
         : row.problem

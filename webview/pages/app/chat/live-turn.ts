@@ -8,6 +8,7 @@ import type { Part } from '../core/api';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { toolLabel, wantsLabel } from './tool-labels';
@@ -27,7 +28,7 @@ interface Slot {
 }
 
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending' | 'waiting' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   if (live.pending) {
@@ -43,6 +44,8 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'pending'
   // The open group's title already says it: "Thinking", "Searching the web" (D8). The line shows
   // while nothing is on screen yet, and between steps.
   if (last?.kind === 'text' || last?.kind === 'reasoning' || (last?.kind === 'tool' && last.output === null)) return null;
+  // Nothing came back yet: the signature wait, before the first token.
+  if (!live.parts.length) return { kind: 'waiting', text: 'Thinking…', hint: '' };
   return { kind: 'busy', text: 'Working', hint: '' };
 }
 
@@ -152,36 +155,12 @@ export class LiveTurnView {
 
 function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>): HTMLElement[] {
   if (!status) return [];
-  // The icon, then one phrase: the line's gap only separates the two ("Plan updated…", D8).
+  // The loader, then one phrase: the line's gap only separates the two ("Plan updated…", D8).
   if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), h('span', {}, status.text))];
-  if (status.kind !== 'busy')
-    return [
-      h(
-        'div',
-        { class: 'status-line' },
-        h('span', { class: 'dots' }),
-        h(
-          'span',
-          {},
-          (status.pieces ?? [status.text]).map((p) => h('span', {}, p))
-        )
-      ),
-    ];
-  // The timer ticks on its own (transcript.ts), so the line need not be redrawn each second.
-  return [
-    h(
-      'div',
-      { class: 'status-line' },
-      h('span', { class: 'dots' }),
-      h(
-        'span',
-        {},
-        status.text,
-        status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : null,
-        h('span', { class: 'live-timer', 'data-start': String(live.startedAt) }, ` · ${Math.max(0, Math.round((Date.now() - live.startedAt) / 1000))}s`)
-      )
-    ),
-  ];
+  // The words shimmer while it lasts; after ten seconds the count joins them ("· 12 s"), ticking on
+  // its own (ui/loader.ts), so the line need not be redrawn each second.
+  const words = status.pieces ? status.pieces.map((p) => h('span', {}, p)) : [status.text, status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : ''];
+  return [h('div', { class: 'status-line' }, activityLine(status.kind === 'waiting' ? 'waiting' : 'thinking', words, status.kind === 'pending' ? undefined : live.startedAt))];
 }
 
 function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {

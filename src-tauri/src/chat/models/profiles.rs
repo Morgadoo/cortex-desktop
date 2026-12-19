@@ -435,7 +435,7 @@ pub(crate) async fn local_choice(config_dir: &Path, profile: Profile) -> Option<
 }
 
 pub(crate) const NO_LOCAL: &str = "There is no model on this computer for this profile yet. Download the one Settings → Model offers for this computer, or turn off Private.";
-pub(crate) const NO_CLOUD: &str = "Set up a provider under Settings → Providers & models first.";
+pub(crate) const NO_CLOUD: &str = "Set up a service under Settings → Model first.";
 
 /// The model `profile` stands for now, as a `vendor/model` reference.
 pub async fn resolve(config_dir: &Path, profile: Profile) -> Result<String, ChatError> {

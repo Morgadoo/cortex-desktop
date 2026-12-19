@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Personal version 1
+
+**Coming from the test beta `v0.6.0-beta.3`?** Your chats, projects and settings do not carry over. Cortex sets the old folder aside, offers to open it and starts with an empty profile. Keep a copy of anything you need.
+
+### Added
+
+- The welcome explains who receives your messages. Choose a model on your computer or connect a service. You can skip setup and look around first.
+- Private shows which local model will answer. If none is ready, your message waits. With the default settings, turning Private off leaves the decision to send with you.
+- Today brings together project tasks and work waiting for you. Open a failed routine to see why it stopped, or find a document from a chat in Library → Artifacts.
+
+### Fixed
+
+- Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
+- Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
+
+See the [release notes in Portuguese](docs/notas-v1.md).
+
 ### Changed
 
 - Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.

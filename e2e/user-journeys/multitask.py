@@ -67,7 +67,7 @@ def answer_md():
 def rows():
     return js("""return [...document.querySelectorAll('.conv-link')].map(r => ({
         id: r.dataset.chatId, title: r.querySelector('.conv-title')?.textContent,
-        running: !!r.querySelector('.dots'), unread: !!r.querySelector('.unread-dot'),
+        running: !!r.querySelector('.ld'), unread: !!r.querySelector('.unread-dot'),
         active: r.classList.contains('active')}))""")
 
 
