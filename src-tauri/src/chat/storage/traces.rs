@@ -3,7 +3,39 @@
 
 pub use cortex_traces::*;
 
+use cortex_artifacts::{ArtifactType, Envelope};
+use cortex_store::artifacts::ArtifactStore;
 use std::path::Path;
+
+/// A lookup lives for one query. Skill names are unique; as on save, the oldest wins a race.
+fn manifests(config_dir: &Path) -> impl FnMut(&str, &str) -> Option<Envelope> {
+    let store = ArtifactStore::local(config_dir);
+    let mut skills = None;
+    move |kind, id| match kind {
+        "script_tool" => store.item(&format!("tools/script-{id}")).ok().flatten(),
+        "skill" => skills
+            .get_or_insert_with(|| {
+                let mut by_name = std::collections::HashMap::new();
+                let mut entries = store.list();
+                entries.retain(|e| e.artifact_type == ArtifactType::Skill);
+                entries.sort_by_key(|e| e.created_at.at());
+                for entry in entries {
+                    by_name.entry(entry.title.clone()).or_insert(entry);
+                }
+                by_name
+            })
+            .remove(id),
+        _ => None,
+    }
+}
+
+pub fn artifact(config_dir: &Path, kind: &str, id: &str) -> Option<Artifact> {
+    cortex_traces::artifact(config_dir, kind, id, manifests(config_dir))
+}
+
+pub fn artifacts(config_dir: &Path, kind: Option<&str>) -> Vec<Artifact> {
+    cortex_traces::artifacts(config_dir, kind, manifests(config_dir))
+}
 
 /// One model call, from rig's usage report.
 #[allow(clippy::too_many_arguments)]

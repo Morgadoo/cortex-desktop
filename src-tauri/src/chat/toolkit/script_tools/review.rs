@@ -213,7 +213,6 @@ pub(super) async fn promote_with(
         config_dir,
         "script_tool",
         name,
-        tool.approved_hash.as_deref(),
         None,
         Status::Active.as_str(),
     );
@@ -430,7 +429,6 @@ pub(in crate::chat) fn restore_version(
         config_dir,
         "script_tool",
         &old.name,
-        old.approved_hash.as_deref(),
         None,
         old.status.as_str(),
     );
@@ -524,7 +522,6 @@ pub(in crate::chat) async fn revert(
                 config_dir,
                 "script_tool",
                 name,
-                back.approved_hash.as_deref(),
                 None,
                 back.status.as_str(),
             );

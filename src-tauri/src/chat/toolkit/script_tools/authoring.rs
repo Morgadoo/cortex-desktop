@@ -255,7 +255,6 @@ pub(crate) async fn create(
         config_dir,
         "script_tool",
         &name,
-        Some(&hash(&tool.script)),
         tool.provenance.as_deref(),
         Status::Candidate.as_str(),
     );

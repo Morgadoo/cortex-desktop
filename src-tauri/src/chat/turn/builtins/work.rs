@@ -21,7 +21,6 @@ pub(super) async fn save_skill(config_dir: &Path, args: &Value) -> Outcome {
                 config_dir,
                 "skill",
                 &str_arg("name"),
-                Some(&crate::chat::traces::hash(&str_arg("instructions"))),
                 Some(&provenance),
                 "active",
             );

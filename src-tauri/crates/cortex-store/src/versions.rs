@@ -75,6 +75,18 @@ fn to_value<T: Serialize>(value: &T) -> Result<Value, StoreError> {
     serde_json::to_value(value).map_err(|e| StoreError::Invalid(e.to_string()))
 }
 
+/// Records a first save, before there is a previous value to keep.
+pub fn record<T: Serialize>(
+    config_dir: &Path,
+    kind: &str,
+    id: &str,
+    value: &T,
+) -> Result<(), StoreError> {
+    let item = item(kind, id)?;
+    ArtifactStore::local(config_dir).keep_item(&item, &[encode(&to_value(value)?)?])?;
+    Ok(())
+}
+
 /// Keeps `previous` as a version of the item, when it differs from what is about to be saved,
 /// and `next` as the version after it: the head is always the item as last saved. When
 /// `previous` is already the head it adds nothing; when the item changed outside Cortex since,

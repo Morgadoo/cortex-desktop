@@ -184,3 +184,6 @@ pub(in crate::chat::automation) async fn daily(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod registry_tests;

@@ -416,7 +416,15 @@ pub(crate) fn set_enabled(config_dir: &Path, name: &str, enabled: bool) -> Resul
     SKILLS_FILE
         .save(config_dir, &state)
         .map_err(String::from)
-        .map_err(ChatError::Invalid)
+        .map_err(ChatError::Invalid)?;
+    // Turning on a learned candidate promotes it without editing its content.
+    if enabled
+        && crate::chat::traces::artifact(config_dir, "skill", name)
+            .is_some_and(|row| row.status == "candidate")
+    {
+        crate::chat::traces::register(config_dir, "skill", name, None, "active");
+    }
+    Ok(())
 }
 
 /// Imports a `SKILL.md`, or a folder holding one with its supporting files.

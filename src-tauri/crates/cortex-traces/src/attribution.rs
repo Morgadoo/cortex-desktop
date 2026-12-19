@@ -11,6 +11,8 @@ pub struct Artifact {
     /// `candidate`, `active`, `deprecated` or `archived`.
     pub status: String,
     pub version: i64,
+    #[serde(default)]
+    pub version_id: Option<String>,
     pub hash: Option<String>,
     /// Who made it: `user`, or the conversation the assistant made it in.
     pub provenance: Option<String>,
