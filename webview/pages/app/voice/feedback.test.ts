@@ -27,7 +27,7 @@ test('multilingual weights follow RAM, GPU and compiled engines', () => {
 });
 
 test('speech windows append in order, ignore silence and drop late guesses', async () => {
-  const chunks = [null, new Blob(['Bom']), new Blob(['dia']), new Blob(['tarde'])];
+  const chunks = [null, ...['Bom', 'dia', 'tarde'].map((text, start) => ({ start, wav: new Blob([text]) }))];
   const shown: string[] = [];
   const live = captions(
     () => chunks.shift() ?? null,
@@ -41,6 +41,19 @@ test('speech windows append in order, ignore silence and drop late guesses', asy
   live.stop();
   await pending;
   assert.deepEqual(shown, ['Bom', 'Bom dia']);
+});
+
+test('only overlapping guesses are replaced, even when separate windows sound identical', async () => {
+  const guesses = ['Teste de sol', 'Teste de som, teste de som, teste de som', '1 2 3 4 5 6 7 8 9 10', 'Teste de som', 'Teste de som'];
+  let result = '';
+  let i = 0;
+  const live = captions(
+    () => ({ start: Math.max(0, i - 1), wav: new Blob([guesses[i++]!]) }),
+    (wav) => wav.text(),
+    (text) => (result = text)
+  );
+  for (const _ of guesses) await live.tick();
+  assert.equal(result, 'Teste de som, teste de som, teste de som 1 2 3 4 5 6 7 8 9 10 Teste de som Teste de som');
 });
 
 test('the analyser drives the meter and consuming speech windows preserves the final WAV', async (t) => {
@@ -88,8 +101,15 @@ test('the analyser drives the meter and consuming speech windows preserves the f
   push();
   assert.deepEqual(levels, [0, 0.5]);
   assert.equal(recording.hasSound?.(), true);
-  assert.equal(recording.chunk?.()?.size, 32044);
+  const first = recording.chunk?.();
+  assert.equal(first?.wav.size, 32044);
+  push();
+  const second = recording.chunk?.();
+  assert.equal(second?.start, first?.start);
+  assert.equal(second?.wav.size, 64044);
+  push();
+  assert.notEqual(recording.chunk?.()?.start, first?.start);
   assert.equal(recording.chunk?.(), null);
-  assert.equal((await recording.stop()).size, 64044);
+  assert.equal((await recording.stop()).size, 128044);
   assert.equal(released, true);
 });

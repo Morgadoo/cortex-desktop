@@ -176,9 +176,9 @@ pub(super) const LIVE_MARGIN_FRAMES: usize = 100;
 
 /// Transcribes 16 kHz mono samples with a downloaded Whisper model. `language` is a code like
 /// `en`, or empty to let the model tell. `live` is for a guess while the speaker is still
-/// talking: Whisper reads only the audio there is (and half a second more) instead of a
+/// talking: Whisper reads only the audio there is (and a second more) instead of a
 /// 30-second window padded with silence, which is many times less work for a short recording
-/// and a little less accurate (a repeated phrase is said once, see [`collapse_repeats`]); the
+/// and a little less accurate; the
 /// final transcript reads whole windows.
 pub(in crate::chat) fn transcribe(
     root: &Path,
@@ -273,7 +273,13 @@ pub(in crate::chat) fn transcribe(
         tokens.push(transcribe);
         tokens.push(no_ts);
         let start = tokens.len();
-        for i in 0..max_tokens {
+        // Bound runaway decoding by audio duration: three identical phrases can be real speech.
+        let budget = if live {
+            max_tokens.min(24 + size * 12 / 100)
+        } else {
+            max_tokens
+        };
+        for i in 0..budget {
             let input = Tensor::new(tokens.as_slice(), &Device::Cpu)
                 .and_then(|t| t.unsqueeze(0))
                 .map_err(ChatError::internal)?;
@@ -298,25 +304,15 @@ pub(in crate::chat) fn transcribe(
                 break;
             }
             tokens.push(next);
-            // A small model can loop on a phrase: stop when the last stretch repeats the one before.
-            if is_looping(&tokens[start..]) {
-                break;
-            }
         }
         let piece = s
             .tokenizer
             .decode(&tokens[start..], true)
             .map_err(ChatError::internal)?;
-        let piece = piece.trim();
-        if !piece.is_empty() {
-            if !text.is_empty() {
-                text.push(' ');
-            }
-            text.push_str(piece);
-        }
+        append_speech(&mut text, &piece);
     }
     s.model.reset_kv_cache();
-    Ok(if live { collapse_repeats(&text) } else { text })
+    Ok(text)
 }
 
 /// Loads a downloaded Whisper model, its tokenizer and mel filters.
@@ -385,37 +381,30 @@ fn likeliest_language(
         .map(|(t, _)| *t))
 }
 
-/// Whether the last stretch of tokens repeats the two before it, as a small model looping on a
-/// phrase does.
-fn is_looping(said: &[u32]) -> bool {
-    (4..=24).any(|n| {
-        said.len() >= 3 * n
-            && said[said.len() - n..] == said[said.len() - 2 * n..said.len() - n]
-            && said[said.len() - 2 * n..said.len() - n]
-                == said[said.len() - 3 * n..said.len() - 2 * n]
-    })
+fn append_speech(text: &mut String, piece: &str) {
+    let piece = piece.trim();
+    if !piece.is_empty() {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(piece);
+    }
 }
 
-/// A live guess with a phrase said again and again ("Remind me Remind me Remind me"), which
-/// Whisper writes when it reads a second of audio, said once. The final transcript keeps
-/// everything as heard.
-pub(in crate::chat::models) fn collapse_repeats(text: &str) -> String {
-    let key = |w: &str| {
-        w.trim_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase()
-    };
-    let mut words: Vec<&str> = text.split_whitespace().collect();
-    let mut i = 0;
-    while i < words.len() {
-        let repeat = (1..=8).find(|&n| {
-            i + 2 * n <= words.len() && (0..n).all(|k| key(words[i + k]) == key(words[i + n + k]))
-        });
-        match repeat {
-            Some(n) => {
-                words.drain(i + n..i + 2 * n);
-            }
-            None => i += 1,
-        }
+#[test]
+fn live_speech_keeps_repetitions_within_and_across_windows() {
+    let mut text = String::new();
+    for piece in [
+        " Teste de som, teste de som, teste de som, ",
+        "1, 2, 3, 4, 5, 6, 7, 8, 9, 10",
+        "",
+        "Teste de som",
+        "Teste de som",
+    ] {
+        append_speech(&mut text, piece);
     }
-    words.join(" ")
+    assert_eq!(
+        text,
+        "Teste de som, teste de som, teste de som, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 Teste de som Teste de som"
+    );
 }

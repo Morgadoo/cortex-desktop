@@ -1,21 +1,3 @@
-#[test]
-fn a_live_guess_says_a_repeated_phrase_once() {
-    assert_eq!(
-        collapse_repeats("Remind me Remind me Remind me Remind me"),
-        "Remind me"
-    );
-    assert_eq!(
-        collapse_repeats("Remind me to send, to send the report"),
-        "Remind me to send, the report"
-    );
-    assert_eq!(
-        collapse_repeats("Book a table for four"),
-        "Book a table for four"
-    );
-    assert_eq!(collapse_repeats("Hello. hello"), "Hello.");
-    assert_eq!(collapse_repeats(""), "");
-}
-
 use super::*;
 
 #[test]

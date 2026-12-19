@@ -81,7 +81,7 @@ const methods = {
         this.liveText = text;
       }
     );
-    const timer = live ? setInterval(() => void preview.tick(), 2000) : undefined;
+    const timer = live ? setInterval(() => void preview.tick(), 1000) : undefined;
     this.stopLive = () => {
       input.stop();
       input.el.remove();

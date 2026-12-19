@@ -20,10 +20,12 @@ export function speechModel(ramMb: number, gpu: boolean, native: boolean): strin
   return native ? 'whisper-base-q5' : 'whisper-base';
 }
 
-export function captions(chunk: () => Blob | null, recognize: (audio: Blob) => Promise<string>, show: (text: string) => void) {
+export function captions(chunk: () => { start: number; wav: Blob } | null, recognize: (audio: Blob) => Promise<string>, show: (text: string) => void) {
   let busy = false;
   let stopped = false;
   let words = '';
+  let prefix = '';
+  let lastStart = -1;
   return {
     stop: () => {
       stopped = true;
@@ -34,9 +36,11 @@ export function captions(chunk: () => Blob | null, recognize: (audio: Blob) => P
       if (!audio) return;
       busy = true;
       try {
-        const text = (await recognize(audio)).trim();
+        const text = (await recognize(audio.wav)).trim();
         if (stopped || !text) return;
-        words = `${words} ${text}`.trim();
+        if (audio.start !== lastStart) prefix = words;
+        lastStart = audio.start;
+        words = `${prefix} ${text}`.trim();
         show(words);
       } catch {
         // The final pass still covers this window and reports errors.

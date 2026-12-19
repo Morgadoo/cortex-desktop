@@ -21,8 +21,8 @@ export interface Recording {
    * in it yet (Whisper invents words for silence); absent where the audio can't be read.
    */
   peek?(): { wav: Blob; seconds: number; heard: boolean };
-  /** Consume only new speech for provisional captions; stop still returns the whole take. */
-  chunk?(): Blob | null;
+  /** The current short window grows until sealed; stop still returns the whole take. */
+  chunk?(): { start: number; wav: Blob } | null;
   /** Avoid asking Whisper to invent a transcript for a silent take. */
   hasSound?(): boolean;
 }
@@ -182,11 +182,17 @@ function wavRecorder(stream: MediaStream, release: () => void, listening: Listen
     cancel: finish,
     hasSound: () => sound,
     chunk: () => {
-      const blocks = parts.slice(start);
-      start = parts.length;
-      if (!voiced) return null;
+      if (!voiced) {
+        start = parts.length;
+        return null;
+      }
       voiced = false;
-      return encodeWav(downsample(concat(blocks), context.sampleRate, WAV_RATE), WAV_RATE);
+      const offset = start;
+      const samples = concat(parts.slice(start));
+      // Revisit about one second of context. Without word timestamps we can only
+      // safely replace a whole window, never infer overlap from matching words.
+      if (samples.length >= 1.8 * context.sampleRate) start = parts.length;
+      return { start: offset, wav: encodeWav(downsample(samples, context.sampleRate, WAV_RATE), WAV_RATE) };
     },
     peek: () => {
       const samples = downsample(concat(parts), context.sampleRate, WAV_RATE);
