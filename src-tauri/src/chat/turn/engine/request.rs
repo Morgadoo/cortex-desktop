@@ -161,8 +161,8 @@ pub struct TurnRequest {
     /// [`WITHOUT_TEST_GATE`], [`WITHOUT_REVIEW`].
     #[serde(skip)]
     pub without: Vec<String>,
-    /// The whole time the run has (a headless run's `--time-limit`): the model is told as it
-    /// passes, and the turn ends with an answer shortly before it. See `engine/time.rs`.
+    /// The whole time the run has (a headless run's `--time-limit`): the model is told when
+    /// little of it is left, and the turn ends with an answer shortly before it. See `engine/time.rs`.
     #[serde(skip)]
     pub time_limit: Option<std::time::Duration>,
 }

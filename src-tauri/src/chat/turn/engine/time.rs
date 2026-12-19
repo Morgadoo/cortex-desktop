@@ -20,10 +20,6 @@ fn minutes(time: Duration) -> u64 {
 fn time_note(mark: Mark, left: Duration, limit: Duration) -> String {
     let (left, limit) = (minutes(left), minutes(limit));
     let what = match mark {
-        Mark::Half => {
-            "If the main path does not work yet, take the simplest way that meets the task, \
-             and leave refinements for the time that remains."
-        }
         Mark::Late => {
             "Bring the work now to a state that counts as it is: what the task asks for in \
              place, saved, and committed or left running if the task asks for that. Then \
@@ -81,21 +77,10 @@ mod tests {
     #[test]
     fn each_mark_says_the_time_left_and_what_it_asks() {
         let limit = Duration::from_secs(1800);
-        let half = time_note(Mark::Half, Duration::from_secs(900), limit);
-        assert!(half.contains("About 15 of this run's 30 minutes"), "{half}");
-        assert!(half.contains("simplest way"));
         let late = time_note(Mark::Late, Duration::from_secs(450), limit);
-        assert!(late.contains("About 7 of") && late.contains("counts as it is"));
+        assert!(late.contains("About 7 of this run's 30 minutes"), "{late}");
+        assert!(late.contains("counts as it is"));
         let closing = time_note(Mark::Closing, Duration::from_secs(40), limit);
         assert!(closing.contains("About 1 of") && closing.contains("Finish now"));
-    }
-
-    #[test]
-    fn a_run_with_a_time_limit_is_told_it_from_the_start() {
-        use super::super::prompt::unwatched_rules;
-        use crate::chat::engine::Unwatched;
-        let told = unwatched_rules(Unwatched::Container, Some(Duration::from_secs(1800)));
-        assert!(told.contains("This run has 30 minutes and is stopped when they end"));
-        assert!(!unwatched_rules(Unwatched::Container, None).contains("minutes"));
     }
 }

@@ -68,8 +68,6 @@ pub struct Context<'a> {
     pub query: &'a str,
     /// A headless code run, which nobody watches ([`Unwatched`]).
     pub unwatched: Option<Unwatched>,
-    /// The whole time a run nobody watches has, where it has a limit.
-    pub time_limit: Option<std::time::Duration>,
 }
 
 pub(in crate::chat) fn preamble(context: &Context<'_>, tools: &[ChatTool]) -> String {
@@ -124,11 +122,7 @@ pub(in crate::chat::turn) fn preamble_prompt(
             crate::chat::code::work_rules(has_run),
         );
         if let Some(place) = context.unwatched {
-            p.push(
-                "unwatched run",
-                ESSENTIAL,
-                unwatched_rules(place, context.time_limit),
-            );
+            p.push("unwatched run", ESSENTIAL, unwatched_rules(place));
         }
     }
     p.push("how to use tools", USEFUL, tool_guidance(tools));
@@ -174,7 +168,7 @@ pub(in crate::chat::turn) fn interface_language(code: &str) -> Option<String> {
 /// What a run nobody watches is told (change `harness-uplift-1`). The benchmark runs that
 /// failed with everything "verified" had a field named differently from the request, a part
 /// of it left out as optional, or a server that stopped with the run.
-pub(super) fn unwatched_rules(place: Unwatched, time_limit: Option<std::time::Duration>) -> String {
+fn unwatched_rules(place: Unwatched) -> String {
     let mut rules = String::from(
         "\n\nNobody is watching this run: no one will answer a question or read your messages \
          until it ends, so decide for yourself and work until the task is completely done. What \
@@ -186,14 +180,6 @@ pub(super) fn unwatched_rules(place: Unwatched, time_limit: Option<std::time::Du
             " A server or other process the task wants left running must be started with \
              `terminal_start`: it keeps running after this run ends.",
         );
-    }
-    if let Some(limit) = time_limit {
-        rules.push_str(&format!(
-            " This run has {} minutes and is stopped when they end; what is on disk and running \
-             then is the result. Plan for that: get to something that works early, and give no \
-             single command more time than is left.",
-            (limit.as_secs() / 60).max(1)
-        ));
     }
     rules
 }

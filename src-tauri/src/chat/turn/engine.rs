@@ -683,7 +683,6 @@ fn system_prompt(
                 .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
             query: &latest_prompt,
             unwatched: request.unwatched,
-            time_limit: request.time_limit,
         },
         offered,
     );

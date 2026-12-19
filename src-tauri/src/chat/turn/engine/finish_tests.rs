@@ -331,10 +331,11 @@ async fn a_run_out_of_time_ends_with_its_answer_and_no_further_check() {
 }
 
 #[tokio::test]
-async fn a_run_with_time_to_spare_is_told_its_limit_and_checks_as_before() {
+async fn a_run_with_time_to_spare_hears_nothing_of_its_limit_and_checks_as_before() {
     let (host, model, mut asked) = unwatched(vec![plan(), says(CLAIM), says(SUMMARY)]);
     asked.time_limit = Some(std::time::Duration::from_secs(3600));
     assert_eq!(run(&host, &asked).await, Ok(false));
     assert_eq!(model.requests().len(), 3);
-    assert!(!history(&model, 1).contains("minutes are left"));
+    let requests = format!("{:?}", model.requests());
+    assert!(!requests.contains("minutes are"), "{requests}");
 }

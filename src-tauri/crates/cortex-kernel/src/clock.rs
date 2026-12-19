@@ -8,12 +8,15 @@
 //! the time has passed, each share once, so the turn can tell the model how much is left and
 //! what that asks of it; [`closing`] says when no time is left for anything but the end.
 //!
+//! It speaks late, at three quarters and near the end. A first version also named the limit
+//! in the prompt and at the half: runs told they had ninety minutes for a task that takes
+//! fifteen thought twice as much for the same result. A deadline is said when it matters.
+//!
 //! The wording is the app's (`chat/turn/engine/time.rs`).
 
 use std::time::Duration;
 
 /// The shares of a run's time at which the model is told.
-const HALF: f64 = 0.5;
 const LATE: f64 = 0.75;
 const CLOSING: f64 = 0.88;
 
@@ -24,8 +27,6 @@ pub const WRAP_UP: f64 = 0.94;
 /// How far through its time a run is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mark {
-    /// Half of the time is used.
-    Half,
     /// Three quarters: time to hold a state that counts as it is.
     Late,
     /// Almost all: time to finish.
@@ -38,8 +39,6 @@ fn mark(elapsed: Duration, limit: Duration) -> Option<Mark> {
         Some(Mark::Closing)
     } else if share >= LATE {
         Some(Mark::Late)
-    } else if share >= HALF {
-        Some(Mark::Half)
     } else {
         None
     }
@@ -89,17 +88,19 @@ mod tests {
         let mut clock = Clock::default();
         let limit = minutes(20);
         assert_eq!(clock.due(minutes(3), limit), None);
-        assert_eq!(clock.due(minutes(10), limit), Some(Mark::Half));
-        assert_eq!(clock.due(minutes(12), limit), None, "said already");
+        assert_eq!(
+            clock.due(minutes(12), limit),
+            None,
+            "nothing is said while time is plenty"
+        );
         assert_eq!(clock.due(minutes(15), limit), Some(Mark::Late));
+        assert_eq!(clock.due(minutes(16), limit), None, "said already");
         assert_eq!(clock.due(minutes(18), limit), Some(Mark::Closing));
         assert_eq!(clock.due(minutes(19), limit), None);
     }
 
     #[test]
     fn a_step_that_jumps_two_marks_says_the_later_one() {
-        let mut clock = Clock::default();
-        assert_eq!(clock.due(minutes(16), minutes(20)), Some(Mark::Late));
         let mut clock = Clock::default();
         assert_eq!(clock.due(minutes(19), minutes(20)), Some(Mark::Closing));
         assert_eq!(clock.due(minutes(19), minutes(20)), None);
