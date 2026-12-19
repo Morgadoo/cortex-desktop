@@ -168,14 +168,7 @@ pub(crate) fn keep(config_dir: &Path, agent: &str, skill: &LearnedSkill) -> Resu
         &crate::chat::skills::SkillSource::Learned,
     )?;
     // A candidate until the user turns it on (and, with evals, until it measures up).
-    crate::chat::traces::register(
-        config_dir,
-        "skill",
-        &skill.name,
-        Some(&crate::chat::traces::hash(&body)),
-        Some(agent),
-        "candidate",
-    );
+    crate::chat::traces::register(config_dir, "skill", &skill.name, Some(agent), "candidate");
     crate::chat::skills::set_enabled(config_dir, &skill.name, false)
 }
 

@@ -205,6 +205,7 @@ mod tests {
             id: format!("{kind}-{status}-{idle_days}"),
             status: status.into(),
             version: 1,
+            version_id: None,
             hash: None,
             provenance: provenance.map(str::to_string),
             critical,

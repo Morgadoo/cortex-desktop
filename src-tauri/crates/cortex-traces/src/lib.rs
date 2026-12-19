@@ -52,8 +52,6 @@ CREATE TABLE IF NOT EXISTS artifacts (
     kind TEXT NOT NULL,
     id TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active',
-    version INTEGER NOT NULL DEFAULT 1,
-    hash TEXT,
     provenance TEXT,
     critical INTEGER NOT NULL DEFAULT 0,
     loaded INTEGER NOT NULL DEFAULT 0,
@@ -209,6 +207,14 @@ pub use stats::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn artifact(d: &Path, kind: &str, id: &str) -> Option<Artifact> {
+        super::artifact(d, kind, id, |_, _| None)
+    }
+
+    fn artifacts(d: &Path, kind: Option<&str>) -> Vec<Artifact> {
+        super::artifacts(d, kind, |_, _| None)
+    }
 
     #[test]
     fn the_database_carries_its_version_and_a_newer_one_is_not_used() {
@@ -419,22 +425,41 @@ mod tests {
     }
 
     #[test]
-    fn artifacts_keep_versions_status_and_use() {
+    fn legacy_version_columns_are_neither_read_nor_updated() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        register(
-            d,
-            "skill",
-            "summarize",
-            Some("h1"),
-            Some("chat-9"),
-            "candidate",
-        );
-        register(d, "skill", "summarize", Some("h1"), None, "candidate");
-        assert_eq!(artifact(d, "skill", "summarize").unwrap().version, 1);
-        register(d, "skill", "summarize", Some("h2"), None, "active");
+        with(d, |c| {
+            c.execute_batch(
+                "ALTER TABLE artifacts ADD COLUMN version INTEGER NOT NULL DEFAULT 42;
+             ALTER TABLE artifacts ADD COLUMN hash TEXT DEFAULT 'stale';",
+            )
+        })
+        .unwrap();
+        register(d, "script_tool", "counter", None, "candidate");
+        register(d, "script_tool", "counter", None, "active");
+        let a = artifact(d, "script_tool", "counter").unwrap();
+        assert_eq!((a.version, a.version_id, a.hash), (0, None, None));
+        assert_eq!(artifacts(d, None)[0].hash, None);
+        let stored: (i64, String) = with(d, |c| {
+            c.query_row("SELECT version, hash FROM artifacts", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+        })
+        .unwrap();
+        assert_eq!(stored, (42, "stale".into()));
+    }
+
+    #[test]
+    fn artifacts_keep_status_and_use_without_inventing_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        register(d, "skill", "summarize", Some("chat-9"), "candidate");
+        register(d, "skill", "summarize", None, "candidate");
+        assert_eq!(artifact(d, "skill", "summarize").unwrap().version, 0);
+        register(d, "skill", "summarize", None, "active");
         let a = artifact(d, "skill", "summarize").unwrap();
-        assert_eq!((a.version, a.status.as_str()), (2, "active"));
+        assert_eq!((a.version, a.status.as_str()), (0, "active"));
+        assert_eq!((a.version_id, a.hash), (None, None));
         assert_eq!(a.provenance.as_deref(), Some("chat-9"));
         loaded(d, "skill", &["summarize".into()]);
         used(d, "skill", "summarize");
@@ -448,9 +473,9 @@ mod tests {
         assert_eq!(a.status, "deprecated");
         assert_eq!(artifacts(d, Some("skill")).len(), 1);
         // Made active again (a new approval) starts the idle clock afresh.
-        register(d, "script_tool", "late", None, Some("chat-1"), "candidate");
+        register(d, "script_tool", "late", Some("chat-1"), "candidate");
         assert_eq!(artifact(d, "script_tool", "late").unwrap().last_used, None);
-        register(d, "script_tool", "late", Some("h"), None, "active");
+        register(d, "script_tool", "late", None, "active");
         assert!(artifact(d, "script_tool", "late")
             .unwrap()
             .last_used

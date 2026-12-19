@@ -105,14 +105,7 @@ pub(crate) fn apply(
                     chat: (!conversation.is_empty()).then(|| conversation.to_string()),
                 },
             )?;
-            crate::chat::traces::register(
-                config_dir,
-                "skill",
-                name,
-                Some(&crate::chat::traces::hash(instructions)),
-                Some(&provenance),
-                "active",
-            );
+            crate::chat::traces::register(config_dir, "skill", name, Some(&provenance), "active");
             Ok(format!("Saved the skill `{name}`."))
         }
         Change::Instructions { text } => {

@@ -250,14 +250,11 @@ fn save_resigned(config_dir: &Path, tool: &ScriptTool) -> Result<(), ChatError> 
     tool.signature = sign(config_dir, &tool);
     let tool = &tool;
     std::fs::create_dir_all(dir(config_dir)).map_err(ChatError::internal)?;
+    let id = format!("script-{}", tool.name);
     if let Some(previous) = previous {
-        crate::chat::versions::keep(
-            config_dir,
-            "tools",
-            &format!("script-{}", tool.name),
-            &previous,
-            tool,
-        )?;
+        crate::chat::versions::keep(config_dir, "tools", &id, &previous, tool)?;
+    } else {
+        crate::chat::versions::record(config_dir, "tools", &id, tool)?;
     }
     let text = serde_json::to_string_pretty(tool).map_err(ChatError::internal)?;
     crate::chat::at_rest::write(path, &text).map_err(ChatError::internal)?;
