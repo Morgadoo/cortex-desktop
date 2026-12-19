@@ -281,8 +281,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def early_stream(self, conn_cls, up, path, raw, headers, tag, model, started, form):
         """A streamed call: the harness gets its headers at once and an SSE comment every 10 s
         until the gateway answers, so a slow first token (a queued model) never leaves the
-        connection silent for a proxy or client to drop. The gateway's own failures (5xx, a
-        dropped connection) are tried again here, up to 4 times, before the harness hears of one."""
+        connection silent for a proxy or client to drop. The gateway's own failures (5xx, a rate
+        limit, a dropped connection) are tried again here, up to 8 times, before the harness hears of one."""
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("cache-control", "no-cache")
@@ -304,20 +304,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         beater = threading.Thread(target=beat, daemon=True)
         beater.start()
         resp, error = None, None
-        for attempt in range(4):
+        for attempt in range(8):
             if gone.is_set():
                 break
             try:
                 conn = conn_cls(up.netloc, timeout=900)
                 conn.request("POST", up.path.rstrip("/") + path, body=raw, headers=headers)
                 resp = conn.getresponse()
-                if resp.status < 500:
+                if resp.status < 500 and resp.status != 429:
                     break
                 error = resp.read().decode("utf-8", "replace")
             except Exception as e:  # noqa: BLE001 - tried again, then reported in the stream
                 error = f"upstream: {e}"
             resp = None
-            time.sleep(5 * (attempt + 1))
+            time.sleep(min(60, 5 * (attempt + 1)))
         waiting.set()
         beater.join()
         if gone.is_set():
