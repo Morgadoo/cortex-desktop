@@ -522,5 +522,7 @@ pub fn choose_image(
     })
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod scoped_git_tests;
 #[cfg(test)]
 mod tests;
