@@ -62,6 +62,7 @@ def _():
     d.find_element(By.CSS_SELECTOR, ".welcome input[value=local]").click()
     local = until(lambda: text_of(d, ".welcome-panel"), "the local panel")
     assert "never leaves" in local, local
+    until(lambda: "Settings → Model." in text_of(d, ".welcome-panel"), "the actual settings section for local services")
     d.find_element(By.CSS_SELECTOR, ".welcome input[value=cloud]").click()
     until(lambda: js("return !!document.querySelector('.welcome-panel select')"), "the service list")
     notice = text_of(d, ".welcome-notice")

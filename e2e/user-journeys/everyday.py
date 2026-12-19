@@ -115,9 +115,11 @@ def _():
     until(lambda: text_of(d, ".page-header h1") == "Routines", "the Routines page")
     click_text(d, "New routine", ".page-header")
     title = until(lambda: d.find_element(By.CSS_SELECTOR, ".task-editor input.input"), "the routine editor", 10)
+    assert "webhook" not in text_of(d, ".task-editor").lower()
+    assert not d.find_elements(By.CSS_SELECTOR, ".task-editor input[type=url]"), "technical destination in simple mode"
     title.send_keys(ROUTINE)
     d.find_element(By.CSS_SELECTOR, ".task-editor textarea").send_keys("Summarise what is planned for today. [mock:fail]")
-    click_text(d, "Schedule", ".task-editor")
+    click_text(d, "Create", ".task-editor .dialog-actions")
     until(lambda: not js("return !!document.querySelector('.task-editor')"), "the editor to close", 10)
     until(lambda: ROUTINE in text_of(d, ".task-list"), "the routine in the list", 10)
     js("""const row = [...document.querySelectorAll('.task-row')].find((r) => r.textContent.includes(arguments[0]));
