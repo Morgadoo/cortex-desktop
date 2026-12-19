@@ -409,7 +409,12 @@ impl Recorder {
 
     pub(crate) fn unverified(&self, reason: crate::chat::code::Unverified, summary_only: bool) {
         Inner::lock(&self.inner.run).unverified = Some(reason);
-        self.finish(State::Stopped, None, summary_only);
+        let state = if reason.blocks() {
+            State::Stopped
+        } else {
+            State::Done
+        };
+        self.finish(state, None, summary_only);
     }
 
     /// Ends the run with `state`; `message` says why it failed. `summary_only` drops the events

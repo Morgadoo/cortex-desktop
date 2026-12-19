@@ -213,17 +213,35 @@ fn a_task_with_two_busy_chats_shows_the_most_urgent() {
 #[test]
 fn unverified_changes_need_attention_after_reload() {
     let mut t = task(TaskState::Active, Some(RunEnd::Changes));
-    for reason in [Unverified::TestsFailed, Unverified::NoTest] {
+    for (reason, rest) in [
+        (
+            Unverified::TestsFailed,
+            TaskActivity::NeedsYou {
+                reason: Waiting::Unverified,
+            },
+        ),
+        // No test run: still work to review, with a note.
+        (Unverified::NoTest, TaskActivity::ToReview),
+    ] {
         t.last_run.as_mut().unwrap().unverified = Some(reason);
         let saved: CodeTask = serde_json::from_value(serde_json::to_value(&t).unwrap()).unwrap();
         assert_eq!(saved.last_run.unwrap().unverified, Some(reason));
-        assert_eq!(
-            resting(&saved),
-            TaskActivity::NeedsYou {
-                reason: Waiting::Unverified
-            }
-        );
+        assert_eq!(resting(&saved), rest);
     }
+    // A limit stop wins over a missing check.
+    t.last_run.as_mut().unwrap().limit = Some(crate::chat::store::TurnLimit::Cost);
+    t.last_run.as_mut().unwrap().unverified = Some(Unverified::Announcement);
+    assert_eq!(
+        resting(&t),
+        TaskActivity::NeedsYou {
+            reason: Waiting::Limit
+        }
+    );
+    // A record from before R13.7a has no such field.
+    let mut old = serde_json::to_value(&t).unwrap();
+    old["lastRun"].as_object_mut().unwrap().remove("unverified");
+    let old: CodeTask = serde_json::from_value(old).unwrap();
+    assert_eq!(old.last_run.unwrap().unverified, None);
 }
 
 #[test]

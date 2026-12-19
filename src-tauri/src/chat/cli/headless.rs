@@ -17,7 +17,9 @@
 //! `--max-price` (US dollars, where the provider reports cost) and `--time-limit` (seconds).
 //! `--output-dir` writes `export.json`: the prompt, model, answer, every tool step, usage, cost,
 //! time and how the run ended. Exit codes: 0 done, 1 a usage or settings error, 2 the model or
-//! network failed, 3 a limit was reached, 4 the outcome could not be verified.
+//! network failed, 3 a limit was reached, 4 the answer was empty, only announced what it would
+//! do or wrote a tool call as text, or the last test run failed. Code edits with no test run end
+//! `untested`, with exit code 0.
 //!
 //! While it runs, the run is in the live-run registry (`chat/live-runs/`), so the app shows it
 //! live; when it ends only a short summary is kept, for a day. `--no-record` (or
@@ -84,6 +86,10 @@ pub struct Args {
 #[serde(rename_all = "snake_case")]
 pub enum Ending {
     Done,
+    /// It finished with code edits and no test run: done, but not verified (exit 0).
+    Untested,
+    /// Its answer was empty, an announcement or a tool call written as text, or its last test
+    /// run failed.
     Unverified,
     UsageError,
     ModelError,
@@ -93,11 +99,20 @@ pub enum Ending {
 impl Ending {
     pub(crate) fn code(self) -> i32 {
         match self {
-            Ending::Done => 0,
+            Ending::Done | Ending::Untested => 0,
             Ending::UsageError => 1,
             Ending::ModelError => 2,
             Ending::Limit => 3,
             Ending::Unverified => 4,
+        }
+    }
+
+    /// The ending of a run whose outcome could not be verified for `reason`.
+    pub(crate) fn unverified(reason: crate::chat::code::Unverified) -> Self {
+        if reason.blocks() {
+            Ending::Unverified
+        } else {
+            Ending::Untested
         }
     }
 }
@@ -384,7 +399,7 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
             return export;
         }
         let (state, why) = match export.ending {
-            Ending::Done => (State::Done, None),
+            Ending::Done | Ending::Untested => (State::Done, None),
             Ending::Limit | Ending::Unverified => (State::Stopped, None),
             Ending::ModelError | Ending::UsageError => {
                 (State::Failed, Some(export.message.as_str()))
@@ -447,7 +462,11 @@ fn ended(
         ),
         Ok(Finish::Unverified(reason)) => {
             export.answer = answer;
-            end(export, Ending::Unverified, reason.text(&str::to_owned))
+            end(
+                export,
+                Ending::unverified(reason),
+                reason.text(&str::to_owned),
+            )
         }
         Ok(Finish::Verified) => {
             export.answer = answer;

@@ -40,6 +40,29 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// The paths that differ between the trees `before` and `after` (from [`capture`]) in the
+/// repository at `dir`; `None` when git could not tell.
+pub(in crate::chat) fn changed_paths(dir: &Path, before: &str, after: &str) -> Option<Vec<String>> {
+    let out = git(
+        dir,
+        &[
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            before,
+            after,
+            "--",
+        ],
+    )?;
+    Some(
+        out.split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 /// The system-prompt section for a coding session in `dir`.
 pub(crate) fn prompt(dir: &str) -> String {
     let path = Path::new(dir);

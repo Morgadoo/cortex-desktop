@@ -123,7 +123,11 @@ async fn run_registered(
     let origin = crate::chat::live_runs::Origin::Routine;
     let finish = crate::chat::live_runs::run_window_turn(host, request, cancel, origin).await;
     let finished = store::load_conversation(&config_dir, &id).ok();
-    let answered = matches!(finish, Finish::Verified | Finish::Unverified(_));
+    // A run a limit stopped still answered on its last step.
+    let answered = finished
+        .as_ref()
+        .and_then(|c| c.messages.last())
+        .is_some_and(|m| matches!(m, Message::Assistant(_)));
     let timed_out = runs.end(&task.id) == Ended::TimedOut;
     // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
     let problem = tasks::problem_of(
@@ -168,7 +172,7 @@ async fn run_registered(
     let outcome = if timed_out {
         crate::chat::audit::Outcome::TimedOut
     } else {
-        crate::chat::audit::Outcome::ended(problem.is_none())
+        crate::chat::audit::Outcome::ended(status == tasks::TaskStatus::Ok)
     };
     logged(&id, outcome, report);
     let answer = finished

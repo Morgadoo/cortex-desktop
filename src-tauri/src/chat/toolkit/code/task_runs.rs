@@ -30,6 +30,13 @@ pub enum Unverified {
 }
 
 impl Unverified {
+    /// Whether the task needs the user. A missing test run is a note on work to review, not a
+    /// stop: a repository may have no tests, and tests run by an agent program, a worker or in the
+    /// background leave no exit the app can read.
+    pub(crate) fn blocks(self) -> bool {
+        self != Self::NoTest
+    }
+
     pub(crate) fn text(self, ui_text: &impl Fn(&str) -> String) -> String {
         match self {
             Self::Empty => ui_text("The answer was empty."),
@@ -158,7 +165,10 @@ pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
             reason: Waiting::Limit,
         };
     }
-    if task.last_run.is_some_and(|r| r.unverified.is_some()) {
+    if task
+        .last_run
+        .is_some_and(|r| r.unverified.is_some_and(Unverified::blocks))
+    {
         return TaskActivity::NeedsYou {
             reason: Waiting::Unverified,
         };

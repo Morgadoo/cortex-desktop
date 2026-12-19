@@ -168,9 +168,8 @@ async fn finished(app: &AppHandle, conversation: &str, finish: engine::Finish) {
             engine::Finish::Unverified(reason) => Some(reason),
             _ => None,
         };
-        let failed = ended.failed
-            || (limit.is_none()
-                && matches!(finish, engine::Finish::Stopped | engine::Finish::Cancelled));
+        // The stuck guard ended it; a limit says so itself, and a cancel is the user's own.
+        let failed = ended.failed || (limit.is_none() && finish == engine::Finish::Stopped);
         code::record_run(&dir, &task, failed, limit, unverified)
     })
     .await;

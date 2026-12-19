@@ -97,7 +97,7 @@ pub(crate) async fn run_turn_on(
     let finish = result.as_ref().copied().unwrap_or(Finish::Stopped);
     let outcome = result.map(|end| end == Finish::Cancelled);
     host.chat_state().finish(&id);
-    if finish == Finish::Verified {
+    if matches!(outcome, Ok(false)) {
         let (learner, learned) = (host.clone(), id.clone());
         tauri::async_runtime::spawn(
             async move { learn_from_turn(learner.as_ref(), &learned).await },
@@ -318,7 +318,9 @@ async fn traced_turn(
         return Ok(if cancelled {
             Finish::Cancelled
         } else {
-            evidence.finish(&store::load_conversation(&config_dir, id)?)
+            evidence
+                .answer_only()
+                .finish(&store::load_conversation(&config_dir, id)?)
         });
     }
 
@@ -787,9 +789,9 @@ pub(in crate::chat) use scheduled::*;
 use steps::*;
 pub(in crate::chat) use titles::*;
 pub use tool_output::*;
-pub(super) use verification::classify;
-pub(crate) use verification::{assessed_turn, turn, Finish};
 use turn_parts::*;
+pub(crate) use verification::{assessed_turn, turn, Finish};
+pub(super) use verification::{classify, Edit};
 
 #[cfg(test)]
 mod audit_tests;

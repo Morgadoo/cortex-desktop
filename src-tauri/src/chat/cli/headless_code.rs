@@ -575,9 +575,11 @@ async fn turn(
             Ending::Limit,
             stopped.unwrap_or_else(|| "the run was stopped".into()),
         ),
-        Ok(Finish::Unverified(reason)) => {
-            end(report, Ending::Unverified, reason.text(&str::to_owned))
-        }
+        Ok(Finish::Unverified(reason)) => end(
+            report,
+            Ending::unverified(reason),
+            reason.text(&str::to_owned),
+        ),
         Ok(Finish::Verified) => end(report, Ending::Done, String::new()),
     }
 }

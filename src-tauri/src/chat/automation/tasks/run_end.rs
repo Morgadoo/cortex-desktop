@@ -98,7 +98,11 @@ pub(in crate::chat) fn problem_of(
 /// The status a run with `problem` ends in.
 fn status_of(problem: Option<&RunProblem>) -> TaskStatus {
     match problem {
-        None => TaskStatus::Ok,
+        // A missing test run is said in the report; the run did its work.
+        None
+        | Some(RunProblem::Unverified {
+            reason: crate::chat::code::Unverified::NoTest,
+        }) => TaskStatus::Ok,
         Some(RunProblem::TimedOut) => TaskStatus::TimedOut,
         Some(_) => TaskStatus::Failed,
     }
@@ -262,6 +266,11 @@ mod tests {
             reason: crate::chat::code::Unverified::PseudoCall,
         };
         assert_ne!(status_of(Some(&problem)), TaskStatus::Ok);
+        // A missing test run is a note in the report, not a failed run.
+        let untested = RunProblem::Unverified {
+            reason: crate::chat::code::Unverified::NoTest,
+        };
+        assert_eq!(status_of(Some(&untested)), TaskStatus::Ok);
         assert_eq!(
             report_status(Some(&problem), &str::to_owned),
             "The assistant wrote a tool call as text."

@@ -40,7 +40,10 @@ pub(super) fn finish(
     max_steps: usize,
     estimate_at_start: f64,
 ) -> Result<(Conversation, Finish), ChatError> {
-    let evidence = std::mem::take(&mut steps.evidence);
+    let mut evidence = std::mem::take(&mut steps.evidence);
+    evidence.tools = steps.offered.iter().map(|t| t.name.clone()).collect();
+    // A limit or the stuck guard ended the turn: its own stop (R13.4a) says so, never a missing
+    // check.
     let stopped = steps.halted || steps.limit.is_some();
     let conversation = limits::finish(steps, max_steps, estimate_at_start)?;
     let finish = if stopped {
@@ -59,11 +62,25 @@ pub(crate) enum Finish {
     Cancelled,
 }
 
+/// What a turn changed in its code task's worktree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::chat::turn) enum Edit {
+    /// Nothing, or this is not a code task.
+    None,
+    /// Only documents, settings or other files no test covers.
+    Other,
+    /// Source code, or files git could not name.
+    Code,
+}
+
 #[derive(Default)]
 pub(super) struct Evidence {
     tree: Option<(PathBuf, Option<String>)>,
     configured_test: Option<String>,
     last_test: Option<i64>,
+    /// The tools offered to the model: only a call to one of them, written as text, is a
+    /// pseudo-call.
+    tools: Vec<String>,
 }
 
 impl Evidence {
@@ -80,8 +97,14 @@ impl Evidence {
         Self {
             tree,
             configured_test,
-            last_test: None,
+            ..Self::default()
         }
+    }
+
+    /// An agent program runs its own tools, which the app does not see: only its answer is
+    /// checked.
+    pub(super) fn answer_only(self) -> Self {
+        Self::default()
     }
 
     pub(super) fn observe(&mut self, call: &ToolCall, output: &str) {
@@ -101,10 +124,11 @@ impl Evidence {
         {
             return;
         }
-        if let Ok(result) = serde_json::from_str::<Value>(output) {
-            // A timed-out process may have no exit code; it cannot confirm an earlier pass.
-            self.last_test = result["exit_code"].as_i64();
-        }
+        // A run with no exit code (timed out, refused, failed to start) cannot confirm an
+        // earlier pass, nor is it a failure of the tests.
+        self.last_test = serde_json::from_str::<Value>(output)
+            .ok()
+            .and_then(|result| result["exit_code"].as_i64());
     }
 
     pub(super) fn finish(self, chat: &Conversation) -> Finish {
@@ -114,27 +138,119 @@ impl Evidence {
             .filter(|m| matches!(m, Message::Assistant(_)))
             .map(context::message_text)
             .unwrap_or_default();
-        let changed = self
-            .tree
-            .is_some_and(|(path, before)| before.is_none() || before != code::capture(&path).ok());
-        classify(&answer, changed, self.last_test)
+        let edit = match self.tree {
+            None => Edit::None,
+            Some((path, before)) => edit_of(&path, before),
+        };
+        classify(&answer, &self.tools, edit, self.last_test)
     }
 }
 
+/// What changed in the worktree at `path` since the tree `before`.
+fn edit_of(path: &Path, before: Option<String>) -> Edit {
+    let after = code::capture(path).ok();
+    let (Some(before), Some(after)) = (before, after) else {
+        return Edit::Code;
+    };
+    if before == after {
+        return Edit::None;
+    }
+    match code::changed_paths(path, &before, &after) {
+        Some(paths) if !paths.iter().any(|p| code_file(p)) => Edit::Other,
+        _ => Edit::Code,
+    }
+}
+
+/// Whether `path` is source code that tests could cover; documents, settings, data and images
+/// are not.
+fn code_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let Some((_, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "rs" | "py"
+            | "pyi"
+            | "js"
+            | "jsx"
+            | "mjs"
+            | "cjs"
+            | "ts"
+            | "tsx"
+            | "mts"
+            | "cts"
+            | "go"
+            | "java"
+            | "kt"
+            | "kts"
+            | "scala"
+            | "groovy"
+            | "c"
+            | "h"
+            | "cc"
+            | "cpp"
+            | "cxx"
+            | "hpp"
+            | "hh"
+            | "hxx"
+            | "cs"
+            | "fs"
+            | "vb"
+            | "rb"
+            | "php"
+            | "swift"
+            | "m"
+            | "mm"
+            | "dart"
+            | "lua"
+            | "pl"
+            | "pm"
+            | "r"
+            | "jl"
+            | "ex"
+            | "exs"
+            | "erl"
+            | "hrl"
+            | "hs"
+            | "ml"
+            | "mli"
+            | "clj"
+            | "cljs"
+            | "zig"
+            | "nim"
+            | "vue"
+            | "svelte"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "ps1"
+            | "sql"
+            | "elm"
+            | "cr"
+            | "sol"
+            | "v"
+            | "d"
+    )
+}
+
+/// How a turn ended that no limit stopped: its final `answer`, the tools it was offered, what it
+/// changed and the exit of the last test it ran. Only edits to source code need a passing test;
+/// a read-only answer, or an edit to documents, needs none.
 pub(in crate::chat::turn) fn classify(
     answer: &str,
-    changed: bool,
+    tools: &[String],
+    edit: Edit,
     last_test: Option<i64>,
 ) -> Finish {
     use Unverified::*;
-    let text = answer.trim().to_lowercase();
-    let reason = if text.is_empty() {
+    let reason = if answer.trim().is_empty() {
         Empty
-    } else if pseudo_call(&text) {
+    } else if pseudo_call(answer, tools) {
         PseudoCall
-    } else if announcement(&text) {
+    } else if announcement(answer) {
         Announcement
-    } else if !changed {
+    } else if edit != Edit::Code {
         return Finish::Verified;
     } else {
         match last_test {
@@ -146,105 +262,268 @@ pub(in crate::chat::turn) fn classify(
     Finish::Unverified(reason)
 }
 
-fn announcement(text: &str) -> bool {
+/// Words that open an announcement, with the actions that follow them. Short and specific on
+/// purpose: a closing such as "Let me know if…" or "I'll be here" is an answer, and a false
+/// "Needs you" costs the user more than a missed one.
+const ANNOUNCERS: &[&str] = &[
+    "let me ",
+    "let's ",
+    "i'll ",
+    "i will ",
+    "i am going to ",
+    "i'm going to ",
+    "now i'll ",
+    "first, i'll ",
+    "vou ",
+    "deixa-me ",
+    "deixe-me ",
+    "voy a ",
+    "déjame ",
+    "je vais ",
+    "laisse-moi ",
+    "ich werde ",
+    "lass mich ",
+];
+const ACTIONS: &[&str] = &[
+    "check",
+    "look",
+    "inspect",
+    "read",
+    "open",
+    "run",
+    "search",
+    "find",
+    "start",
+    "examine",
+    "investigate",
+    "explore",
+    "review",
+    "fix",
+    "update",
+    "create",
+    "write",
+    "implement",
+    "try",
+    "verify",
+    "test",
+    "analy",
+    "add",
+    "edit",
+    "modify",
+    "begin",
+    "take a look",
+    "get",
+    "fetch",
+    "see ",
+    "list",
+    "scan",
+    "dig",
+    "proceed",
+    "continue",
+    "go ahead", // en
+    "verific",
+    "ver ",
+    "olhar",
+    "analis",
+    "procur",
+    "correr",
+    "execut",
+    "abrir",
+    "ler ",
+    "começar",
+    "corrigir",
+    "criar",
+    "tentar",
+    "examin",
+    "explorar",
+    "revis",
+    "busc",
+    "leer",
+    "empezar",
+    "comenzar",
+    "arreglar",
+    "crear",
+    "intentar",
+    "vérifi",
+    "regarder",
+    "lancer",
+    "ouvrir",
+    "lire",
+    "cherch",
+    "commencer",
+    "corriger",
+    "créer",
+    "essayer",
+    "prüf",
+    "überprüf",
+    "anseh",
+    "nachseh",
+    "such",
+    "ausführ",
+    "öffn",
+    "les",
+    "schau",
+];
+// Arabic announcements open with the verb itself.
+const ARABIC: &[&str] = &["سأفحص", "سأتحقق", "سأبحث", "سأقرأ", "سأبدأ"];
+
+/// A one-sentence answer that only says what the assistant is about to do.
+fn announcement(answer: &str) -> bool {
+    let text = answer.trim().to_lowercase().replace('’', "'");
     let sentence = text.trim_end_matches(['.', ':', '…', '!']);
-    !sentence.contains(['\n', '!', '?', ':'])
-        && !sentence.contains(". ")
-        && [
-            "let me ",
-            "i'll ",
-            "i’ll ",
-            "i will ",
-            "i am going to ",
-            "vou ",
-            "deixa-me ",
-            "voy a ",
-            "je vais ",
-            "ich werde ",
-            "سأفحص",
-            "سأتحقق",
-        ]
-        .iter()
-        .any(|prefix| sentence.starts_with(prefix))
+    if text.chars().count() > 200
+        || sentence.contains(['\n', '?', ':', '`'])
+        || sentence.contains(". ")
+        || sentence.contains("! ")
+    {
+        return false;
+    }
+    if ARABIC.iter().any(|p| sentence.starts_with(p)) {
+        return true;
+    }
+    let Some(rest) = ANNOUNCERS.iter().find_map(|p| sentence.strip_prefix(p)) else {
+        return false;
+    };
+    if rest.starts_with("know") || rest.starts_with("me know") {
+        return false;
+    }
+    // "I'll check…:" or "…" is an announcement whatever the verb; otherwise the verb says so.
+    text.ends_with([':', '…']) || text.ends_with("...") || {
+        let rest = format!("{rest} ");
+        let rest = rest
+            .trim_start_matches("now ")
+            .trim_start_matches("first ")
+            .trim_start_matches("quickly ")
+            .trim_start_matches("agora ")
+            .trim_start_matches("primeiro ");
+        ACTIONS.iter().any(|a| rest.starts_with(a))
+            || (sentence.starts_with("ich werde ") && ACTIONS.iter().any(|a| sentence.contains(a)))
+    }
 }
 
-fn pseudo_call(text: &str) -> bool {
+/// The marks of a tool call written in a model's own wire format, which no answer starts with.
+const CALL_MARKS: &[&str] = &[
+    "[called tool",
+    "<tool_call",
+    "<function_call",
+    "<function=",
+    "<invoke ",
+    "<invoke>",
+    "<|python_tag|>",
+    "<|tool_call",
+    "[tool_calls]",
+    "to=functions.",
+];
+
+/// An answer that is a tool call written as text: a model's call markup, or (in JSON or as
+/// `name(args)`) a call to one of the `tools` the turn offered. JSON that names no offered tool
+/// is an answer (an extraction, an example).
+fn pseudo_call(answer: &str, tools: &[String]) -> bool {
+    let text = answer.trim();
+    // An announcement then the call, as some models write it.
     let text = text
         .split_once('\n')
-        .filter(|(line, _)| announcement(line.trim()))
+        .filter(|(line, _)| announcement(line))
         .map_or(text, |(_, rest)| rest.trim());
-    let text = text
+    let body = text
         .strip_prefix("```")
         .and_then(|s| s.strip_suffix("```"))
         .map_or(text, |s| {
             s.split_once('\n').map_or(s, |(_, body)| body).trim()
         });
-    if [
-        "[called tool",
-        "<tool_call",
-        "<function_call",
-        "<function=",
-        "<invoke ",
-        "<|python_tag|>",
-        "[tool_calls]",
-        "tool_call:",
-        "to=functions.",
-    ]
-    .iter()
-    .any(|prefix| text.starts_with(prefix))
-    {
+    let lower = body.to_lowercase();
+    if CALL_MARKS.iter().any(|mark| lower.starts_with(mark)) {
         return true;
     }
-    if let Ok(value) = serde_json::from_str::<Value>(text) {
+    let offered = |name: &str| {
+        let name = name.trim().trim_start_matches("functions.");
+        !name.is_empty() && tools.iter().any(|t| t == name)
+    };
+    if let Ok(value) = serde_json::from_str::<Value>(body) {
         let call = value.as_array().and_then(|a| a.first()).unwrap_or(&value);
-        return call.get("tool_calls").is_some()
-            || call.get("tool_call").is_some()
-            || call.get("function_call").is_some()
-            || call.get("tool").is_some()
-            || (call.get("name").is_some()
-                && (call.get("arguments").is_some() || call.get("parameters").is_some()));
+        let call = call
+            .get("tool_calls")
+            .and_then(|c| c.get(0))
+            .or_else(|| call.get("function_call"))
+            .unwrap_or(call);
+        let call = call.get("function").unwrap_or(call);
+        return ["name", "tool", "tool_name"]
+            .iter()
+            .filter_map(|key| call.get(key).and_then(Value::as_str))
+            .any(offered);
     }
-    let Some((name, args)) = text.split_once(['(', '{']) else {
+    let Some((name, args)) = body.split_once(['(', '{']) else {
         return false;
     };
-    let name = name.trim();
-    (name.contains("__")
-        || name.starts_with("functions.")
-        || matches!(
-            name,
-            "read_file" | "write_file" | "edit_file" | "bash" | "run_code" | "shell" | "tool_call"
-        ))
-        && !name.contains(char::is_whitespace)
-        && args.ends_with([')', '}'])
+    !body.contains('\n') && offered(name) && args.ends_with([')', '}'])
 }
 
 // Only a command with an attributable exit status counts. In particular `echo npm test`
-// and `npm test || true` cannot supply a passing result.
+// and `npm test || true` cannot supply a passing result; `cargo test | tail` reports `tail`'s.
 fn test_command(command: &str) -> bool {
+    // Redirections change where output goes, not the exit status.
+    let command = command
+        .replace("2>&1", " ")
+        .replace(">&2", " ")
+        .replace("&>", ">");
     let command = command.trim().rsplit("&&").next().unwrap_or_default();
     if command.contains([';', '|', '\n', '&']) {
         return false;
     }
-    let mut words = command.split_whitespace().skip_while(|w| w.contains('='));
-    let program = words
-        .next()
-        .unwrap_or_default()
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or_default();
-    let args: Vec<_> = words.collect();
+    let mut words: Vec<&str> = command
+        .split_whitespace()
+        .skip_while(|w| w.contains('='))
+        .collect();
+    // Wrappers that pass the program's exit status on.
+    loop {
+        match words.as_slice() {
+            ["env" | "nice" | "time" | "command" | "xvfb-run", ..] => {
+                words.remove(0);
+                while words
+                    .first()
+                    .is_some_and(|w| w.starts_with('-') || w.contains('='))
+                {
+                    words.remove(0);
+                }
+            }
+            ["timeout", ..] => {
+                words.remove(0);
+                while words.first().is_some_and(|w| w.starts_with('-')) {
+                    words.remove(0);
+                }
+                if !words.is_empty() {
+                    words.remove(0);
+                }
+            }
+            ["uv" | "poetry" | "pipenv" | "pdm" | "hatch", "run", ..] | ["bundle", "exec", ..] => {
+                words.drain(..2);
+            }
+            _ => break,
+        }
+    }
+    let Some((program, args)) = words.split_first() else {
+        return false;
+    };
+    let program = program.rsplit(['/', '\\']).next().unwrap_or_default();
+    let script = |a: Option<&&str>| a.is_some_and(|a| *a == "t" || a.starts_with("test"));
     match program {
-        "pytest" | "pytest-3" | "jest" | "vitest" | "ctest" | "phpunit" | "rspec" => true,
+        "pytest" | "pytest-3" | "py.test" | "jest" | "vitest" | "ctest" | "phpunit" | "rspec"
+        | "tox" | "nox" | "mocha" => true,
         "python" | "python3" | "py" => args
             .windows(2)
             .any(|w| matches!(w, ["-m", "pytest" | "unittest"])),
         "node" => args.first() == Some(&"--test"),
-        "npx" => matches!(args.first(), Some(&"jest" | &"vitest" | &"mocha")),
-        "cargo" | "npm" | "pnpm" | "yarn" | "bun" | "go" | "dotnet" | "make" | "mvn" | "gradle"
-        | "gradlew" | "deno" => matches!(
-            args.as_slice(),
-            ["test" | "t", ..] | ["run" | "nextest", "test", ..]
-        ),
+        "npx" | "bunx" | "pnpx" => matches!(args.first(), Some(&"jest" | &"vitest" | &"mocha")),
+        "cargo" => script(args.first()) || matches!(args, ["nextest", "run", ..]),
+        "npm" | "pnpm" | "yarn" | "bun" => {
+            script(args.first()) || (args.first() == Some(&"run") && script(args.get(1)))
+        }
+        "go" | "dotnet" | "make" | "mvn" | "gradle" | "gradlew" | "deno" | "mix" | "swift"
+        | "bazel" | "zig" | "flutter" | "dart" => {
+            script(args.first())
+                || (args.first() == Some(&"run") && script(args.get(1)))
+                || matches!(args, ["build", "test", ..])
+        }
         _ => false,
     }
 }
@@ -254,29 +533,118 @@ mod tests {
     use super::*;
     use Unverified::*;
 
+    fn tools() -> Vec<String> {
+        vec!["bash__run".into(), "read_file".into()]
+    }
+
+    fn answer(text: &str) -> Finish {
+        classify(text, &tools(), Edit::None, None)
+    }
+
     #[test]
     fn final_answer_only() {
         for (text, reason) in [
             (" \n", Empty),
             ("Let me check the file:", Announcement),
+            ("I'll run the tests now.", Announcement),
             ("Vou verificar.", Announcement),
+            ("Voy a revisar el archivo…", Announcement),
+            ("Je vais vérifier le fichier.", Announcement),
+            ("Ich werde die Datei prüfen.", Announcement),
             ("<tool_call>bash</tool_call>", PseudoCall),
             ("read_file(path='src')", PseudoCall),
             (r#"{"name":"bash__run","arguments":{}}"#, PseudoCall),
+            (
+                "```json\n{\"name\": \"bash__run\", \"arguments\": {\"command\": \"ls\"}}\n```",
+                PseudoCall,
+            ),
+            (
+                "Let me list the files:\n<function=bash__run>{\"command\":\"ls\"}</function>",
+                PseudoCall,
+            ),
         ] {
             assert_eq!(
-                classify(text, true, Some(0)),
+                classify(text, &tools(), Edit::Code, Some(0)),
                 Finish::Unverified(reason),
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn ordinary_answers_are_not_flagged() {
         for text in [
             "The entry point is main.",
+            "Done.",
+            "Done",
+            "Yes.",
             "Let me check. It is empty.",
             "Example:\nread_file('src')",
+            "Let me know if you need anything else.",
+            "Let me know if you'd like me to make any changes",
+            "I'll be here if you need more help.",
+            "I'll leave the configuration as it is, since it already works.",
+            "I will.",
+            "Vou deixar assim.",
+            "Je vais bien, merci.",
+            "Fixed the off-by-one in `parse` and added a test; all 42 tests pass.",
+            "Run `cargo test` to check it.",
+            "I'll check: the file is empty.",
+            // An answer in JSON (an extraction, an example) names no offered tool.
+            r#"{"name": "Ada", "arguments": ["x", "y"]}"#,
+            "```json\n{\"tool\": \"eslint\", \"parameters\": {\"fix\": true}}\n```",
+            r#"[{"name": "get_weather", "arguments": {"city": "Lisbon"}}]"#,
+            "print(read(x))",
+            "bash(1) is the manual page section for user commands.",
+            "Aqui está o resumo: tudo correu bem.",
+            "تم إصلاح الخطأ وجميع الاختبارات ناجحة.",
+            "修复了解析错误，所有测试都通过了。",
         ] {
-            assert_eq!(classify(text, false, None), Finish::Verified);
+            assert_eq!(answer(text), Finish::Verified, "{text}");
         }
+    }
+
+    #[test]
+    fn only_code_edits_need_a_passing_test() {
+        assert_eq!(
+            classify("Done", &[], Edit::Code, None),
+            Finish::Unverified(NoTest)
+        );
+        assert_eq!(
+            classify("Done", &[], Edit::Code, Some(1)),
+            Finish::Unverified(TestsFailed)
+        );
+        assert_eq!(classify("Done", &[], Edit::Code, Some(0)), Finish::Verified);
+        // Documents and settings: no test to run, and a failing suite is not theirs.
+        for last in [None, Some(1)] {
+            assert_eq!(classify("Done", &[], Edit::Other, last), Finish::Verified);
+        }
+        assert!(!NoTest.blocks() && TestsFailed.blocks() && Announcement.blocks());
+        for path in ["src/main.rs", "web/app.TSX", "scripts/x.sh", "lib/a.py"] {
+            assert!(code_file(path), "{path}");
+        }
+        for path in [
+            "README.md",
+            "docs/guide.rst",
+            "Cargo.toml",
+            ".github/workflows/ci.yml",
+            "i18n/pt.json",
+            "LICENSE",
+            "assets/logo.svg",
+            "Cargo.lock",
+        ] {
+            assert!(!code_file(path), "{path}");
+        }
+    }
+
+    fn git(path: &Path, args: &[&str]) {
+        assert!(std::process::Command::new("git")
+            .args(args)
+            .current_dir(path)
+            .env("GIT_CEILING_DIRECTORIES", path.parent().unwrap())
+            .status()
+            .unwrap()
+            .success());
     }
 
     #[test]
@@ -284,19 +652,18 @@ mod tests {
         use rig_core::completion::message::{ToolFunction, ToolName};
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path();
-        assert!(std::process::Command::new("git")
-            .args(["init", "-q"])
-            .current_dir(path)
-            .status()
-            .unwrap()
-            .success());
+        git(path, &["init", "-q"]);
         let mut chat = Conversation::new("chat".into(), None, None);
         chat.messages.push(Message::assistant("Done"));
-        let before = code::capture(path).unwrap();
-        let mut evidence = Evidence {
-            tree: Some((path.into(), Some(before))),
+        let start = || Evidence {
+            tree: Some((path.into(), Some(code::capture(path).unwrap()))),
             ..Default::default()
         };
+        // Documents only: no test needed.
+        let mut evidence = start();
+        std::fs::write(path.join("NOTES.md"), "notes").unwrap();
+        assert_eq!(evidence.finish(&chat), Finish::Verified);
+        evidence = start();
         std::fs::write(path.join("new.rs"), "fn main() {}").unwrap();
         let call = |cmd: &str| {
             ToolCall::from_wire(
@@ -308,34 +675,47 @@ mod tests {
             )
         };
         evidence.observe(&call("cargo test"), r#"{"exit_code":0}"#);
-        evidence.observe(&call("cargo test"), r#"{"exit_code":101}"#);
+        evidence.observe(&call("cargo test 2>&1"), r#"{"exit_code":101}"#);
         evidence.observe(&call("git status"), r#"{"exit_code":0}"#);
+        assert_eq!(evidence.last_test, Some(101));
+        // A run that timed out or was refused confirms nothing.
+        evidence.observe(&call("cargo test"), "command timed out after 1000ms");
+        assert_eq!(evidence.last_test, None);
+        evidence.observe(&call("cargo test"), r#"{"exit_code":101}"#);
         assert_eq!(evidence.finish(&chat), Finish::Unverified(TestsFailed));
-        let review = Evidence {
-            tree: Some((path.into(), Some(code::capture(path).unwrap()))),
-            ..Default::default()
-        };
+        let review = start();
         assert_eq!(review.finish(&chat), Finish::Verified);
     }
 
     #[test]
-    fn only_the_last_test_exit_counts_for_edits() {
-        assert_eq!(classify("Done", true, None), Finish::Unverified(NoTest));
-        assert_eq!(
-            classify("Done", true, Some(1)),
-            Finish::Unverified(TestsFailed)
-        );
-        assert_eq!(classify("Done", true, Some(0)), Finish::Verified);
+    fn test_commands_are_recognised_by_their_exit() {
         for cmd in [
             "cargo test --workspace",
+            "cargo test --workspace 2>&1",
+            "cargo nextest run",
             "npm test",
+            "npm run test:unit",
+            "pnpm test",
             "python3 -B -m unittest",
             "cd app && pytest",
+            "timeout 600 cargo test",
+            "RUST_BACKTRACE=1 cargo test -p x",
+            "uv run pytest -q",
+            "go test ./...",
+            "zig build test",
         ] {
-            assert!(test_command(cmd));
+            assert!(test_command(cmd), "{cmd}");
         }
-        for cmd in ["echo npm test", "cat tests.rs", "npm test || true"] {
-            assert!(!test_command(cmd));
+        for cmd in [
+            "echo npm test",
+            "cat tests.rs",
+            "npm test || true",
+            "cargo test | tail -20",
+            "cargo test; echo done",
+            "npm run build",
+            "cargo build",
+        ] {
+            assert!(!test_command(cmd), "{cmd}");
         }
     }
 }
