@@ -33,5 +33,9 @@ test('dragging reorders peers, and only a chat can move to a project', () => {
   project.dispatchEvent(new Event('drop'));
   a.dispatchEvent(start());
   project.dispatchEvent(new Event('drop'));
+  project.dispatchEvent(new Event('drop'));
+  a.dispatchEvent(start());
+  a.dispatchEvent(new Event('dragend'));
+  project.dispatchEvent(new Event('drop'));
   assert.deepEqual(moves, [['a', 'p']]);
 });

@@ -1,7 +1,7 @@
 /** Local sidebar order. Only a drop on a project changes the chat itself. */
 import { json } from '../core/prefs';
 
-export function moved(ids: string[], from: string, to: string, after: boolean): string[] {
+function moved(ids: string[], from: string, to: string, after: boolean): string[] {
   if (from === to || !ids.includes(from) || !ids.includes(to)) return ids;
   const next = ids.filter((id) => id !== from);
   next.splice(next.indexOf(to) + Number(after), 0, from);
@@ -28,6 +28,13 @@ export function sidebarOrder(group: string) {
 export const projectsOrder = sidebarOrder('projects');
 type Source = { id: string; chat?: string; order: ReturnType<typeof sidebarOrder> };
 let source: Source | undefined;
+let sidebar: Element | null = null;
+
+function finish() {
+  source = undefined;
+  sidebar?.classList.remove('drag-chat');
+  sidebar = null;
+}
 
 export function projectTarget(row: HTMLElement, project: string, move: (chat: string, project: string) => void) {
   row.addEventListener('dragover', (e) => {
@@ -40,7 +47,9 @@ export function projectTarget(row: HTMLElement, project: string, move: (chat: st
     if (!source?.chat) return;
     e.preventDefault();
     row.classList.remove('drop-project');
-    move(source.chat, project);
+    const chat = source.chat;
+    finish();
+    move(chat, project);
   });
 }
 
@@ -51,7 +60,8 @@ export function draggable(row: HTMLElement, item: Source, ids: string[], redraw:
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('application/x-cortex-sidebar', item.id);
     source = item;
-    if (item.chat) row.closest('.sidebar')?.classList.add('drag-chat');
+    sidebar = row.closest('.sidebar');
+    if (item.chat) sidebar?.classList.add('drag-chat');
   });
   const clear = () => row.classList.remove('drop-before', 'drop-after');
   const after = (e: DragEvent) => e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
@@ -67,11 +77,9 @@ export function draggable(row: HTMLElement, item: Source, ids: string[], redraw:
     e.preventDefault();
     clear();
     item.order.save(moved(ids, source.id, item.id, after(e)));
+    finish();
     redraw();
   });
-  row.addEventListener('dragend', () => {
-    source = undefined;
-    document.querySelector('.sidebar.drag-chat')?.classList.remove('drag-chat');
-  });
+  row.addEventListener('dragend', finish);
   return row;
 }
