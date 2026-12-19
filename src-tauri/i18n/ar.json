@@ -424,6 +424,8 @@
  "Comments on “{0}”": "التعليقات على “{0}”",
  "Commit all": "إيداع الكل",
  "Commit message": "رسالة الإيداع",
+ "Preparing task…": "جارٍ تحضير المهمة…",
+ "View branch": "عرض الفرع",
  "Committed {0}": "تم الإيداع {0}",
  "Compare": "مقارنة",
  "Compare models": "مقارنة النماذج",

@@ -424,6 +424,8 @@
  "Comments on “{0}”": "Comentarios en «{0}»",
  "Commit all": "Confirmar todo",
  "Commit message": "Mensaje de confirmación",
+ "Preparing task…": "Preparando la tarea…",
+ "View branch": "Ver rama",
  "Committed {0}": "Confirmado {0}",
  "Compare": "Comparar",
  "Compare models": "Comparar modelos",

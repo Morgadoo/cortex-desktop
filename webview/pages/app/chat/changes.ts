@@ -13,6 +13,7 @@ import { call, invoke } from '../core/call';
 import { sentence } from '../core/i18n';
 import type { ChangesMode, CodeTask } from '../core/generated/ipc';
 import { reviewBar, reviewDiff, reviewStore } from './review-diff';
+import { commitReceipt } from './code-status';
 import { archiveTask } from './code-tasks';
 import { taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
@@ -182,6 +183,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     const list = h('div', { class: 'changes-files' });
     const view = h('div', { class: 'changes-diff' }, h('div', { class: 'status-line' }, activity('loading'), 'Reading changes'));
     // Other tasks that changed the same files, said once above the diff.
+    const receipt = h('div', { role: 'status' });
     const overlapSlot = h('div', { class: 'changes-overlap-slot' });
     const title = h('span', { class: 'muted' }, folder);
     const refresh = iconButton({ icon: 'retry', title: 'Refresh' });
@@ -239,7 +241,8 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       },
     });
     deliverables.el.hidden = true;
-    const load = async () => {
+    const load = async (committed?: string) => {
+      clear(receipt);
       // "Restore points": the task's points on the left, the diff since the chosen one on the right.
       let points: HTMLElement | null = null;
       if (mode === 'checkpoint') {
@@ -279,6 +282,11 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       prBar.hidden = false;
       pullRequest.hidden = !!changes.task;
       task = changes.task;
+      if (committed) {
+        const { summary, suggestBranch } = commitReceipt(committed, task);
+        const next = suggestBranch ? h('button', { class: 'btn btn-secondary btn-sm', on: { click: () => setMode('branch') } }, 'View branch') : null;
+        clear(receipt, h('div', { class: 'commit-receipt' }, icon('check', 16), h('span', {}, sentence('Committed {0}', h('bdi', { class: 'no-translate' }, summary))), next));
+      }
       clear(overlapSlot, changes.backgroundRunning ? h('p', { class: 'muted diff-note' }, 'Background commands are still running; they stop when you commit.') : null, overlapNote(changes.overlaps ?? []));
       modeSwitch.hidden = removeBtn.hidden = deliverables.el.hidden = !task;
       showPr();
@@ -364,9 +372,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       commit.addEventListener('click', async () => {
         try {
           const line = await call<string>('chat_code_commit', { conversationId, message: message.value });
-          toast(`Committed ${line}`);
-          message.value = '';
-          void load();
+          void load(line);
         } catch {
           // Already shown.
         }
@@ -490,6 +496,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       // The task's deliverables, then its pull request, on one line under the header.
       h('div', { class: 'changes-bar' }, deliverables.el, prBar),
       bar.el,
+      receipt,
       overlapSlot,
       h('div', { class: 'changes-body' }, list, view)
     );

@@ -194,3 +194,8 @@ export function queueNotice(conversationId: string): HTMLElement | null {
     h('button', { class: 'link-btn', on: { click: () => void api.cancel(conversationId).catch(shown) } }, 'Cancel')
   );
 }
+
+/** Git log --oneline abbreviates the hash itself. Only a task has a Branch tab. */
+export function commitReceipt(line: string, task: Pick<CodeTask, 'pr'> | null) {
+  return { summary: line.replace(/^([0-9a-f]+) /, '$1: '), suggestBranch: task !== null && !task.pr };
+}

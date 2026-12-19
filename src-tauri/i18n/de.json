@@ -424,6 +424,8 @@
  "Comments on “{0}”": "Kommentare zu „{0}“",
  "Commit all": "Alle committen",
  "Commit message": "Commit-Nachricht",
+ "Preparing task…": "Aufgabe wird vorbereitet…",
+ "View branch": "Branch anzeigen",
  "Committed {0}": "Committet {0}",
  "Compare": "Vergleichen",
  "Compare models": "Modelle vergleichen",
