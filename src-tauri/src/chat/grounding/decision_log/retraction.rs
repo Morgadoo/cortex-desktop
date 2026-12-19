@@ -81,31 +81,45 @@ impl Retracted {
         if self.is_empty() && mode != ShareMode::Off {
             return;
         }
-        let mut visible = HashSet::new();
-        if let Some(note) = notebook {
-            let mut sources = self.tainted(rows);
-            sources.extend_from_slice(&self.chats);
-            if mode == ShareMode::Off {
-                sources.extend(
-                    note.record
-                        .cortex
-                        .iter()
-                        .flat_map(|w| w.sources.iter().cloned()),
-                );
-            }
+        let Some(note) = notebook else {
+            self.visible_sections = Some(HashSet::new());
+            return;
+        };
+        let mut sources = self.tainted(rows);
+        sources.extend_from_slice(&self.chats);
+        if mode == ShareMode::Off {
+            sources.extend(
+                note.record
+                    .cortex
+                    .iter()
+                    .flat_map(|w| w.sources.iter().cloned()),
+            );
+        }
+        // A card can cite a removed section and itself have contributed to another
+        // section. Follow those links until no additional card loses a line.
+        loop {
             if let Some((text, _)) =
                 crate::chat::project_notebook::retract(&note.markdown, &note.record, &[], &sources)
             {
                 note.markdown = text;
             }
-            visible.extend(
+            self.visible_sections = Some(
                 crate::chat::project_notebook::Notebook::parse(&note.markdown)
                     .sections
                     .into_iter()
-                    .map(|s| s.heading),
+                    .map(|s| s.heading)
+                    .collect(),
             );
+            let before = sources.len();
+            for id in self.tainted(rows) {
+                if !sources.contains(&id) {
+                    sources.push(id);
+                }
+            }
+            if sources.len() == before {
+                return;
+            }
         }
-        self.visible_sections = Some(visible);
     }
 
     /// From the ids of the project's chats whose sharing is off (`index::project_unshared`)

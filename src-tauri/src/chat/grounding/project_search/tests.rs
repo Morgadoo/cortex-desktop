@@ -342,17 +342,24 @@ async fn sharing_filters_saved_sources_before_consolidation() {
         .unwrap();
     });
     let record = Record {
-        cortex: vec![Written {
-            heading: "Plan".into(),
-            fingerprint: fingerprint("Buy azulejos"),
-            sources: vec![A.into(), B.into()],
-        }],
+        cortex: vec![
+            Written {
+                heading: "Plan".into(),
+                fingerprint: fingerprint("Buy azulejos"),
+                sources: vec![A.into(), B.into()],
+            },
+            Written {
+                heading: "Budget".into(),
+                fingerprint: fingerprint("Save for azulejos"),
+                sources: vec![B.into()],
+            },
+        ],
         ..Record::default()
     };
     notes::save(
         &crate::chat::artifacts::ArtifactStore::local(path),
         &p,
-        "## Plan\nBuy azulejos\n\n## Personal\nMuseum",
+        "## Plan\nBuy azulejos\n\n## Budget\nSave for azulejos\n\n## Personal\nMuseum",
         &record,
         notes::Author::Cortex { model: None },
         "Updated",
@@ -363,12 +370,15 @@ async fn sharing_filters_saved_sources_before_consolidation() {
         .iter()
         .any(|h| matches!(h.origin, Origin::Decision { .. })));
     assert!(hits.iter().any(|h| h.cite() == "[notebook: Plan]"));
-    let b = chat(
+    let mut b = chat(
         B,
         "p",
         "Budget",
         &["Cost?", "Buy azulejos [notebook: Plan]"],
     );
+    let mut budget = card("Budget", "Save for azulejos", 1);
+    crate::chat::chat_cards::trace(&mut budget, &b);
+    b.card = Some(budget);
     save_conversation(path, &b).unwrap();
     assert!(found(path, &p, "azulejos")
         .await
