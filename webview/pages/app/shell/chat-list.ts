@@ -122,7 +122,7 @@ export function renderConversations(): HTMLElement {
           h(
             'button',
             {
-                class: `menu-item${!chatsOrder.manual() && chatSort === k ? ' selected' : ''}`,
+              class: `menu-item${!chatsOrder.manual() && chatSort === k ? ' selected' : ''}`,
               on: {
                 click: () => {
                   close();

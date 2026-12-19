@@ -6,6 +6,7 @@
  */
 import { api, type ProjectState } from '../core/api';
 import { reported } from '../core/call';
+import { iconPicker } from '../ui/project-icon';
 import { refusalText } from '../core/tasks';
 import { projectOpensAtNotebook, showAdvanced } from '../core/prefs';
 import { h } from '../ui/h';
@@ -36,7 +37,8 @@ export async function projectSettings(id: string) {
     );
     const opensAt = h('input', { type: 'checkbox', class: 'switch', checked: projectOpensAtNotebook.get(), 'aria-label': 'Open projects at the notebook' });
     const name = h('input', { class: 'input', value: project.name, 'aria-label': 'Name' });
-    const projIcon = h('input', { class: 'input avatar-input', value: project.icon || '📁', maxlength: 4, 'aria-label': 'Icon' });
+    let selected = project.icon;
+    const projIcon = iconPicker(selected, (next) => (selected = next));
     const tone = h(
       'select',
       { class: 'input', 'aria-label': 'Tone' },
@@ -59,7 +61,7 @@ export async function projectSettings(id: string) {
       state.projects = await api.saveProject({
         ...current,
         name: name.value.trim() || current.name,
-        icon: projIcon.value.trim(),
+        icon: selected,
         tone: tone.value,
         shareMode: share.checked ? 'cards' : 'off',
       });

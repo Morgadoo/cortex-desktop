@@ -9,6 +9,7 @@ import { api } from '../core/api';
 import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
 import { greeting } from '../core/clock';
 import { sentence, translate } from '../core/i18n';
 import { state } from '../core/state';
@@ -87,7 +88,7 @@ export class HomeView {
         )
       : agent
         ? h('h1', { class: 'greeting' }, `What should ${agent.name} do?`)
-        : h('h1', { class: 'greeting' }, project?.icon ? `${project.icon} ` : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
+        : h('h1', { class: 'greeting' }, project?.icon ? projectIcon(project.icon, 26) : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
     // Code sessions can each get their own git worktree (Vibe's worktrees).
     const worktreeToggle =
       code && state.workdir

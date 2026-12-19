@@ -9,6 +9,7 @@ import { byState, OWN_LIST, summaryOf } from '../core/tasks';
 import { plural } from '../core/plural';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
 import { promptText } from '../ui/overlay';
 import { changed, state } from '../core/state';
 import { openProject } from '../core/project-page';
@@ -83,7 +84,7 @@ export class ProjectsPage {
         return h(
           'button',
           { class: `project-row${resting ? ' resting' : ''}`, on: { click: () => openProject(p.id) } },
-          p.icon ? h('span', { class: 'project-icon' }, p.icon) : icon('folder', 18),
+          projectIcon(p.icon, 18),
           h(
             'span',
             { class: 'project-row-main' },

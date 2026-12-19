@@ -4439,5 +4439,7 @@
  "Waiting for your approval or your answer, or stopped at a limit.": "Espera tu aprobación o respuesta, o se detuvo en un límite.",
  "This turn has used 80% of its cost limit (${0} of ${1}).": "Este turno ya ha usado el 80 % de su límite de coste ({0} $ de {1} $).",
  "Cost limit reached (${0}; spent ${1}).": "Me detuve en el límite de coste de este turno ({0} $; gasté {1} $).",
- "I stopped here because this turn's budget ran out. What I did so far is kept.": "Me detuve aquí porque se acabó el presupuesto de este turno. Lo que hice hasta ahora se conserva."
+ "I stopped here because this turn's budget ran out. What I did so far is kept.": "Me detuve aquí porque se acabó el presupuesto de este turno. Lo que hice hasta ahora se conserva.",
+ "Search icons": "Buscar iconos",
+ "Reset icon and colour": "Restablecer icono y color"
 }

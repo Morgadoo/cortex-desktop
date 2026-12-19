@@ -5,7 +5,7 @@
 - [x] 2.1 Implement and test ordering and chat drops across pillars.
 
 ## 3. Project appearance
-- [ ] 3.1 Add the picker and shared rendering, test compatibility and translate new strings in five languages.
+- [x] 3.1 Add the picker and shared rendering, test compatibility and translate new strings in five languages.
 
 ## 4. Código
 - [ ] 4.1 Resolve and test project, remote and folder labels.

@@ -13,6 +13,7 @@ import { changed, navigate, state } from '../core/state';
 import { composer } from '../chat/composer/index';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { iconPicker } from '../ui/project-icon';
 import { badge, button, emptyState, iconButton } from '../ui/ui';
 import { PROJECT_STATES, projectSettings } from './project-settings';
 import { filesCount, filesPanel } from './project-files';
@@ -166,7 +167,16 @@ export class ProjectHome {
     const title = h(
       'div',
       { class: 'project-title' },
-      h('span', { class: 'project-title-icon', 'aria-hidden': 'true' }, project.icon ? project.icon : icon('folder', 22)),
+      iconPicker(project.icon, async (icon) => {
+        const current = state.projects.find((p) => p.id === this.id);
+        if (!current) return;
+        try {
+          state.projects = await reported(api.saveProject({ ...current, icon }));
+        } catch {
+          this.drawnHead = '';
+        }
+        changed();
+      }),
       h('h1', {}, project.name),
       // Said only when it is not the usual: a paused or finished project.
       this.status !== 'active' ? badge(PROJECT_STATES.find((s) => s.id === this.status)!.label) : null,

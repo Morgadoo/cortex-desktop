@@ -4439,5 +4439,7 @@
  "Waiting for your approval or your answer, or stopped at a limit.": "بانتظار موافقتك أو ردك، أو توقفت عند حد.",
  "This turn has used 80% of its cost limit (${0} of ${1}).": "استهلكت هذه الجولة 80٪ من حد تكلفتها ({0} دولار من {1} دولار).",
  "Cost limit reached (${0}; spent ${1}).": "بلغت حد تكلفة هذه الجولة ({0} دولار؛ أنفقت {1} دولار).",
- "I stopped here because this turn's budget ran out. What I did so far is kept.": "توقفت هنا لأن ميزانية هذه الجولة نفدت. ما أنجزته حتى الآن محفوظ."
+ "I stopped here because this turn's budget ran out. What I did so far is kept.": "توقفت هنا لأن ميزانية هذه الجولة نفدت. ما أنجزته حتى الآن محفوظ.",
+ "Search icons": "البحث عن أيقونات",
+ "Reset icon and colour": "إعادة ضبط الأيقونة واللون"
 }
