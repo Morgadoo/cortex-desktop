@@ -3,8 +3,7 @@
 //! has no network to fetch them. In the dogfood the project's checks could not run, and the
 //! model wrote its own build shim instead. These folders are copied from the main checkout as
 //! clones (a reflink on Btrfs and XFS, `clonefile` on APFS): instant, and no disk is used until a
-//! file changes. Linux falls back to independent copies for dependencies. A Rust `target`
-//! can be tens of gigabytes so it stays clone-only.
+//! file changes. Linux falls back to independent copies for dependencies. Rust build output is never walked.
 //!
 //! Only folders git ignores in the main checkout are cloned, and only into a worktree that does
 //! not have them: tracked files are never touched. Their contents come from the user's own
@@ -15,10 +14,10 @@ use std::process::Command;
 
 use crate::chat::error::ChatError;
 
-/// The folders worth cloning: dependencies and build output that a project's checks need.
-const FOLDERS: &[&str] = &["node_modules", "target", ".venv"];
+/// The folders worth cloning: dependencies that a project's checks need.
+const FOLDERS: &[&str] = &["node_modules", ".venv"];
 
-/// Where to look for them: the checkout's top, and one level down (`src-tauri/target`,
+/// Where to look for them: the checkout's top, and one level down (`app/.venv`,
 /// `web/node_modules`).
 fn candidates(repo: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
@@ -38,9 +37,9 @@ fn candidates(repo: &Path) -> Vec<PathBuf> {
             .filter(|p| {
                 p.is_dir()
                     && !p.is_symlink()
-                    && p.file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|n| !n.starts_with('.') && !FOLDERS.contains(&n))
+                    && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                        !n.starts_with('.') && n != "target" && !FOLDERS.contains(&n)
+                    })
             })
             .collect();
         dirs.sort();
@@ -53,7 +52,7 @@ fn candidates(repo: &Path) -> Vec<PathBuf> {
 
 /// Whether git ignores `path` in `repo`, so cloning it cannot shadow a tracked file.
 fn ignored(repo: &Path, path: &Path) -> bool {
-    Command::new("git")
+    cortex_machines::task_shell::host_git()
         .arg("-C")
         .arg(repo)
         .args(["check-ignore", "-q", "--"])
@@ -62,8 +61,31 @@ fn ignored(repo: &Path, path: &Path) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// Use only the personal exclude files here. A project .gitignore on the whole
+/// dependency folder otherwise masks private rules on individual files inside it.
+pub(super) fn private(repo: &Path, path: &Path) -> bool {
+    use cortex_machines::task_shell::{host_git, private_excludes};
+    let Ok(files) = private_excludes(&repo.join(".git")) else {
+        return true;
+    };
+    if files.is_empty() {
+        return false;
+    }
+    let mut cmd = host_git();
+    cmd.arg("-C")
+        .arg(repo)
+        .args(["ls-files", "--ignored", "--others"]);
+    for file in files.into_iter().rev() {
+        cmd.arg("--exclude-from").arg(file);
+    }
+    cmd.arg("--")
+        .arg(path)
+        .output()
+        .map_or(true, |out| !out.status.success() || !out.stdout.is_empty())
+}
+
 /// A copied link must not let a later host-side setup command write back into the checkout.
-/// Keep relative links within the copy (including npm's .bin), and system Python interpreters.
+/// Keep relative links within the repository (including npm's .bin), and system Python interpreters.
 fn safe_contents(root: &Path, dir: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return false;
@@ -73,7 +95,16 @@ fn safe_contents(root: &Path, dir: &Path) -> bool {
         let name = entry.file_name();
         if matches!(
             name.to_str(),
-            Some(".env" | ".ssh" | ".gnupg" | ".npmrc" | ".netrc" | "credentials.toml")
+            Some(
+                ".git"
+                    | ".git-credentials"
+                    | ".env"
+                    | ".ssh"
+                    | ".gnupg"
+                    | ".npmrc"
+                    | ".netrc"
+                    | "credentials.toml"
+            )
         ) {
             return false;
         }
@@ -88,7 +119,21 @@ fn safe_contents(root: &Path, dir: &Path) -> bool {
             let Ok(real) = path.canonicalize() else {
                 return false;
             };
-            if !(real.starts_with(root) && link.is_relative()
+            if !(real.starts_with(root)
+                && link.is_relative()
+                && !real.starts_with(root.join(".git"))
+                && path.parent().unwrap().strip_prefix(root).is_ok_and(|base| {
+                    let mut depth = base.components().count();
+                    for c in link.components() {
+                        match c {
+                            std::path::Component::ParentDir if depth == 0 => return false,
+                            std::path::Component::ParentDir => depth -= 1,
+                            std::path::Component::Normal(_) => depth += 1,
+                            _ => (),
+                        }
+                    }
+                    true
+                })
                 || real.starts_with("/usr/bin") && real.is_file())
             {
                 return false;
@@ -109,14 +154,7 @@ fn clone_dir(from: &Path, to: &Path) -> Result<(), ChatError> {
         c
     } else if cfg!(target_os = "linux") {
         let mut c = Command::new("cp");
-        c.args([
-            "-a",
-            if from.ends_with("target") {
-                "--reflink=always"
-            } else {
-                "--reflink=auto"
-            },
-        ]);
+        c.args(["-a", "--reflink=auto"]);
         c
     } else {
         // Windows: ReFS block cloning is rare on desktops; a full copy is too slow and too big.
@@ -140,7 +178,7 @@ fn clone_dir(from: &Path, to: &Path) -> Result<(), ChatError> {
 }
 
 /// Clones the main checkout's ignored build folders into the new worktree; returns the ones it
-/// gave, relative to the worktree (`src-tauri/target`).
+/// gave, relative to the worktree (`web/node_modules`).
 pub(in crate::chat) fn seed(repo: &Path, worktree: &Path) -> Vec<String> {
     let mut seeded = Vec::new();
     for from in candidates(repo) {
@@ -151,7 +189,8 @@ pub(in crate::chat) fn seed(repo: &Path, worktree: &Path) -> Vec<String> {
         if to.symlink_metadata().is_ok()
             || !to.parent().is_some_and(|p| p.is_dir() && !p.is_symlink())
             || !ignored(repo, &from)
-            || !safe_contents(&from, &from)
+            || private(repo, &from)
+            || !safe_contents(repo, &from)
         {
             continue;
         }
@@ -219,7 +258,22 @@ mod tests {
         std::os::unix::fs::symlink("dep/index.js", root.join("internal")).unwrap();
         assert!(safe_contents(&root, &root));
         std::os::unix::fs::symlink("../app/main.rs", root.join("external")).unwrap();
-        assert!(!safe_contents(&root, &root));
+        assert!(safe_contents(repo.path(), &root));
+        std::os::unix::fs::symlink(repo.path().join("app/main.rs"), root.join("absolute")).unwrap();
+        assert!(!safe_contents(repo.path(), &root));
+    }
+
+    #[test]
+    fn local_exclusions_override_project_dependency_copy() {
+        let repo = repo();
+        let r = repo.path();
+        std::fs::write(r.join(".git/info/exclude"), "node_modules/dep/index.js\n").unwrap();
+        assert!(private(r, &r.join("node_modules")));
+        std::fs::write(r.join(".git/info/exclude"), "").unwrap();
+        let rules = r.join("global-ignore");
+        std::fs::write(&rules, "node_modules/\n").unwrap();
+        git(r, &["config", "core.excludesFile", rules.to_str().unwrap()]);
+        assert!(private(r, &r.join("node_modules")));
     }
 
     #[test]
@@ -231,7 +285,7 @@ mod tests {
             .map(|p| p.strip_prefix(r).unwrap().to_string_lossy().into_owned())
             .collect();
         assert!(names.contains(&"node_modules".to_string()), "{names:?}");
-        assert!(names.contains(&"app/target".to_string()), "{names:?}");
+        assert!(!names.contains(&"app/target".to_string()), "{names:?}");
         assert!(ignored(r, &r.join("node_modules")));
         assert!(ignored(r, &r.join("app/target")));
         assert!(!ignored(r, &r.join("vendor/target")), "tracked");
@@ -257,11 +311,8 @@ mod tests {
             assert!(!tree.join("node_modules").exists());
             return;
         }
-        if tree.join("app/target").exists() {
-            assert_eq!(seeded, ["node_modules", "app/target"]);
-        } else {
-            assert_eq!(seeded, ["node_modules"]);
-        }
+        assert!(!tree.join("app/target").exists());
+        assert_eq!(seeded, ["node_modules"]);
         assert_eq!(
             std::fs::read_to_string(tree.join("node_modules/dep/index.js")).unwrap(),
             "module.exports = 1;"

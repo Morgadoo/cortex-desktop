@@ -7,21 +7,12 @@ pub fn development_tools(tree: &Path) -> Vec<OsString> {
     let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
     };
-    let cargo = env::var_os("CARGO_HOME").map_or_else(|| home.join(".cargo"), PathBuf::from);
-    let rustup = env::var_os("RUSTUP_HOME").map_or_else(|| home.join(".rustup"), PathBuf::from);
     let path = env::var_os("PATH").unwrap_or_default();
-    mounts(tree, &home, &cargo, &rustup, env::split_paths(&path))
+    mounts(tree, &home, env::split_paths(&path))
 }
 
 fn safe(path: &Path) -> bool {
-    path.is_absolute()
-        && !path.components().any(|c| {
-            matches!(
-                c.as_os_str().to_str(),
-                Some(".ssh" | ".gnupg" | ".config" | ".env" | "keyrings" | "..")
-            )
-        })
-        && path.canonicalize().is_ok_and(|p| p == path)
+    path.is_absolute() && path.canonicalize().is_ok_and(|p| p == path)
 }
 
 fn binaries(dir: &Path, dest: &Path, args: &mut Vec<OsString>) {
@@ -50,6 +41,15 @@ fn binaries(dir: &Path, dest: &Path, args: &mut Vec<OsString>) {
                 continue;
             }
         }
+        use std::io::Read;
+        let mut magic = [0; 4];
+        if std::fs::File::open(&src)
+            .and_then(|mut f| f.read_exact(&mut magic))
+            .is_err()
+            || &magic != b"\x7fELF"
+        {
+            continue;
+        }
         args.extend([
             "--ro-bind".into(),
             src.into_os_string(),
@@ -58,15 +58,11 @@ fn binaries(dir: &Path, dest: &Path, args: &mut Vec<OsString>) {
     }
 }
 
-fn mounts(
-    tree: &Path,
-    home: &Path,
-    cargo: &Path,
-    rustup: &Path,
-    path: impl Iterator<Item = PathBuf>,
-) -> Vec<OsString> {
+fn mounts(tree: &Path, home: &Path, path: impl Iterator<Item = PathBuf>) -> Vec<OsString> {
     let mut args = Vec::new();
     let mut bins = vec![tree.join("node_modules/.bin"), tree.join(".venv/bin")];
+    let cargo = home.join(".cargo");
+    let rustup = home.join(".rustup");
     binaries(&cargo.join("bin"), Path::new("/tools/cargo"), &mut args);
     bins.push("/tools/cargo".into());
     for dir in path {
@@ -121,7 +117,6 @@ fn mounts(
     }
     for (from, to) in [
         (cargo.join("registry"), "/tmp/cargo/registry"),
-        (cargo.join("git"), "/tmp/cargo/git"),
         (rustup.join("toolchains"), "/tmp/rustup/toolchains"),
         (rustup.join("settings.toml"), "/tmp/rustup/settings.toml"),
     ] {
@@ -139,6 +134,7 @@ fn mounts(
         ("CARGO_HOME", "/tmp/cargo"),
         ("RUSTUP_HOME", "/tmp/rustup"),
         ("CARGO_NET_OFFLINE", "true"),
+        ("CARGO_BUILD_JOBS", "4"),
         ("CARGO_TARGET_DIR", &tree.join("target").to_string_lossy()),
     ] {
         args.extend(["--setenv".into(), key.into(), value.into()]);
@@ -159,9 +155,10 @@ mod tests {
             .status()
             .is_ok_and(|s| s.success())
         {
+            eprintln!("SKIP: bubblewrap unavailable");
             return;
         }
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
         let home = tmp.path();
         let bin = home.join(".local/bin");
         let tree = home.join("tree");
@@ -175,9 +172,21 @@ mod tests {
             fs::create_dir_all(dir).unwrap();
         }
         fs::copy("/usr/bin/true", bin.join("fake-tool")).unwrap();
-        fs::write(home.join(".cargo/credentials.toml"), "hidden").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::write(bin.join("script"), "#!/bin/sh\ntrue").unwrap();
+        fs::set_permissions(bin.join("script"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::create_dir_all(home.join(".cargo/git/db")).unwrap();
+        for path in [
+            ".ssh/key",
+            ".npmrc",
+            ".git-credentials",
+            ".cargo/credentials.toml",
+            ".cargo/git/db/config",
+        ] {
+            fs::write(home.join(path), "hidden").unwrap();
+        }
         std::os::unix::fs::symlink("/usr/bin/true", bin.join("escape")).unwrap();
-        let line = format!("set -e; fake-tool; test ! -w /tools/local/fake-tool; test ! -e /tools/local/escape; test ! -e /tmp/cargo/credentials.toml; test ! -e '{}/.ssh'", home.display());
+        let line = format!("set -e; fake-tool; test ! -w /tools/local/fake-tool; test ! -e /tools/local/escape; test ! -e /tmp/cargo/credentials.toml; test ! -e /tools/local/script; test ! -r /tmp/cargo/git/db/config; for f in .ssh/key .npmrc .git-credentials .cargo/credentials.toml; do test ! -r '{}/'\"$f\"; done", home.display());
         let spec = TaskShell {
             worktree: &tree,
             workdir: &tree,
@@ -187,16 +196,7 @@ mod tests {
         };
         let mut args =
             task_shell::bwrap_args(&spec, None, &home.join("cache"), &task_shell::host_entry);
-        task_shell::add_mounts(
-            &mut args,
-            mounts(
-                &tree,
-                home,
-                &home.join(".cargo"),
-                &home.join(".rustup"),
-                [bin].into_iter(),
-            ),
-        );
+        task_shell::add_mounts(&mut args, mounts(&tree, home, [bin].into_iter()));
         assert!(Command::new("bwrap")
             .env_clear()
             .args(args)
