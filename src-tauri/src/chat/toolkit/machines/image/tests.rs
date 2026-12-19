@@ -114,13 +114,11 @@ fn the_tag_is_stable_and_follows_the_recipe() {
 
 #[test]
 fn the_build_command_line() {
-    let args: Vec<String> = build_args(
-        "localhost/cortex-desktop:0123456789ab",
-        Path::new("/home/u/.config/cortex/chat/machines/image"),
-    )
-    .into_iter()
-    .map(|a| a.to_string_lossy().into_owned())
-    .collect();
+    let dir = Path::new("profile/chat/machines/image");
+    let args: Vec<String> = build_args("localhost/cortex-desktop:0123456789ab", dir)
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     assert_eq!(
         args,
         [
@@ -128,9 +126,11 @@ fn the_build_command_line() {
             "--pull=missing",
             "--tag",
             "localhost/cortex-desktop:0123456789ab",
+            "--label",
+            &install_label(dir),
             "--file",
-            "/home/u/.config/cortex/chat/machines/image/Containerfile",
-            "/home/u/.config/cortex/chat/machines/image",
+            "profile/chat/machines/image/Containerfile",
+            "profile/chat/machines/image",
         ]
     );
 }
@@ -242,6 +242,8 @@ async fn a_new_build_removes_the_old_tags() {
             "ls",
             "--filter",
             "reference=localhost/cortex-desktop",
+            "--filter",
+            &format!("label={}", install_label(dir.path())),
             "--format",
             "{{.Repository}}:{{.Tag}}"
         ]

@@ -32,6 +32,8 @@ pub(crate) fn mountpoint(name: &str) -> String {
 pub(crate) struct Fake {
     pub(crate) reachable: bool,
     pub(crate) image_exists: bool,
+    /// Repository tags and their optional installation labels.
+    pub(crate) images: Vec<(String, Option<String>)>,
     pub(crate) containers: Mutex<Vec<Container>>,
     pub(crate) volumes: Mutex<Vec<Volume>>,
     /// Free bytes where the volumes are, and whether the filesystem shares blocks.
@@ -50,6 +52,7 @@ impl Fake {
         Fake {
             reachable: true,
             image_exists: true,
+            images: Vec::new(),
             containers: Mutex::new(Vec::new()),
             volumes: Mutex::new(Vec::new()),
             free: Mutex::new(100 << 30),
@@ -308,7 +311,16 @@ impl Runner for Fake {
                     _ => Err(ChatError::Internal("unknown volume command".into())),
                 }
             }
-            "image" => Ok(String::new()),
+            "image" => {
+                let owner = a.iter().find_map(|arg| arg.strip_prefix("label="));
+                Ok(self
+                    .images
+                    .iter()
+                    .filter(|(_, label)| owner.is_none() || label.as_deref() == owner)
+                    .map(|(tag, _)| tag.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"))
+            }
             // Inside a machine (R6.4): only a running one answers; the window's title for the
             // per-app rules, nothing for xdotool's actions.
             "exec" => match find(&mut containers, &a[1]) {
