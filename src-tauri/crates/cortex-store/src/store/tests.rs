@@ -598,7 +598,7 @@ fn a_worker_id_is_a_valid_id_that_leads_back_to_its_chat() {
 #[test]
 fn conversations_before_loop_stops_still_load() {
     let mut old = serde_json::to_value(Conversation::new("old".into(), None, None)).unwrap();
-    old.as_object_mut().unwrap().remove("limit_stop");
+    assert!(old.as_object_mut().unwrap().remove("limitStop").is_some());
     let chat: Conversation = serde_json::from_value(old).unwrap();
     assert_eq!(chat.limit_stop, None);
     let stop: LimitStop = serde_json::from_str(r#"{"limit":"cost","at":2}"#).unwrap();
