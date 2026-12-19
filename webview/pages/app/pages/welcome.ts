@@ -227,7 +227,7 @@ export function openWelcome(from: Step = 'place') {
     // The profiles this computer can run (R5.3's verdicts), not the whole catalogue (U1-03);
     // the full list only with advanced options on.
     void Promise.all([thisComputerCard({ compact: true }), showAdvanced.get() ? localModelsCard() : null]).then(([fit, card]) =>
-      localPanel.append(fit, ...(card ? [card] : []), h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Providers & models.'))
+      localPanel.append(fit, ...(card ? [card] : []), h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Model.'))
     );
     const foot = h('span', { class: 'welcome-main' });
     const show = () => {

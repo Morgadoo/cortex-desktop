@@ -74,11 +74,12 @@ def _():
     until(lambda: not invoke(d, "chat_model_profiles")["settings"]["private"], "Privado off")
     waiting = text_of(d, ".private-card")
     assert "has not left this computer" in waiting, waiting
+    assert "Private is on" not in waiting and "Turn off Private" not in waiting, waiting
     assert not model_calls()[before:], "turning Privado off sent the message"
     # Sending is the person's own press, and the message that waited is the one sent.
     sent_to = js("""const b = [...document.querySelectorAll('.private-card button')].find((b) => b.textContent.trim().startsWith('Send'));
                     if (!b) return null; b.click(); return b.textContent.trim();""")
-    assert sent_to, "no Send button on the card"
+    assert sent_to == "Send to OpenAI", sent_to
     reply(d, "Hello from the test model")
     asked = [r["user"] for r in model_calls()[before:]]
     assert any(DRAFT in u for u in asked), f"the waiting message was not the one sent: {asked}"
@@ -115,9 +116,11 @@ def _():
     until(lambda: text_of(d, ".page-header h1") == "Routines", "the Routines page")
     click_text(d, "New routine", ".page-header")
     title = until(lambda: d.find_element(By.CSS_SELECTOR, ".task-editor input.input"), "the routine editor", 10)
+    assert "webhook" not in text_of(d, ".task-editor").lower()
+    assert not d.find_elements(By.CSS_SELECTOR, ".task-editor input[type=url]"), "technical destination in simple mode"
     title.send_keys(ROUTINE)
     d.find_element(By.CSS_SELECTOR, ".task-editor textarea").send_keys("Summarise what is planned for today. [mock:fail]")
-    click_text(d, "Schedule", ".task-editor")
+    click_text(d, "Create", ".task-editor .dialog-actions")
     until(lambda: not js("return !!document.querySelector('.task-editor')"), "the editor to close", 10)
     until(lambda: ROUTINE in text_of(d, ".task-list"), "the routine in the list", 10)
     js("""const row = [...document.querySelectorAll('.task-row')].find((r) => r.textContent.includes(arguments[0]));

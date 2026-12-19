@@ -6,13 +6,13 @@ display. They check what a person sees in the native app.
 **In CI.** `run.sh ci` runs the journeys that need no paid model, on every change to the app's
 code (the "User journeys" job of `.github/workflows/ci.yml`); a broken journey fails CI, and the
 run's screenshots and logs are kept as an artifact. `first-run` and `everyday` talk to
-`mock_model.py`, an OpenAI-compatible stand-in on 127.0.0.1 that answers every request the same
-way; `projects` and `code-offline` need no model at all. How to run them locally is in
+`mock_model.py`, an OpenAI-compatible stand-in on this computer also used by `local-day` and
+`parallel`; `projects` and `code-offline` need no model at all. How to run them locally is in
 [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-push).
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci                       # first-run, everyday, live-runs, projects, code-offline, parallel
+e2e/user-journeys/run.sh ci                       # first-run, everyday, live-runs, local-day, projects, code-offline, parallel
 e2e/user-journeys/run.sh everyday                 # or one of them
 e2e/user-journeys/run.sh perf                     # no model; a measurement, not a check
 CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh all
@@ -20,6 +20,7 @@ CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/r
 
 | Journey | Checks |
 |---|---|
+| `local-day` (test model) | Completes the [v1 walkthrough](../../docs/v1-percurso.md) with `first-run` and `everyday`. A fresh profile points llama.cpp at the mock. Private names the model that answers; all four basic settings sections open without advanced options and Appearance switches to dark and light. |
 | `first-run` (test model) | The welcome opens by itself on a new profile; its first steps use no jargon and choose nothing for the person; "On this computer" says nothing leaves, "A service on the internet" says what is sent and to whom; connecting OpenAI (the test model) checks the key with the service before saving it; the profile step, then the last step with its switches off; the first chat is sent and the test model's reply shown |
 | `everyday` (test model, service set up) | Privado on: the composer says no model here answers, a message is not sent (no request reaches the service) and stays in the chat; "Turn off Private" sends nothing and says the message has not left; "Send to OpenAI" sends that message. A task added on a new project's Tasks tab shows in Hoje, with the project among the active ones. A routine whose instructions the test model refuses (`[mock:fail]`) runs from "Run now" and says "Last run failed"; its chat says why. A chat that asks for a document (`[mock:document]`, which the test model answers with a `canvas` call) leaves it in Library → Artifacts, where it opens with its text |
 | `live-runs` (test model) | A routine runs from "Run now"; with the app open, `cortex-desktop -p` and `cortex-desktop chat` start in other processes on the same data folder (`[mock:slow]`, a reply streamed over about 45 seconds). Both appear in Activity → Working as "In the terminal", beside the routine; the `-p` opens read-only and its reply streams there; both answer in full (the app opening did not drop the `-p`'s conversation) and move to Ended; a new `-p` shows in Hoje's Working, in simple mode too |

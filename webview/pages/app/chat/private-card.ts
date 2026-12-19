@@ -32,9 +32,12 @@ export function privateCard(conversationId: string, error: string): HTMLElement 
   const cloudModel = () => state.model ?? profileReference('balanced');
   // Where the message would go with Privado off, once the profiles are read.
   let to: string | null = null;
+  let turnedOff = false;
   // Off: the card says so and the person sends; nothing leaves on this click (C10).
   const offNow = () =>
-    void turnOff(() => {
+    void turnOff((provider) => {
+      turnedOff = true;
+      to = destination(cloudModel(), provider, state.models);
       title.textContent = 'Private is off';
       text.textContent = 'The message has not left this computer. Send it when you are ready.';
       const send = h('button', { class: 'btn btn-primary btn-sm', on: { click: () => again(cloudModel()) } }, icon('send', 14), to ? `Send to ${to}` : 'Send');
@@ -79,6 +82,8 @@ export function privateCard(conversationId: string, error: string): HTMLElement 
   clear(actions, turnOffButton());
   void api.modelProfiles().then(
     (view) => {
+      // The initial lookup can finish after the person has already turned Private off.
+      if (turnedOff) return;
       to = destination(cloudModel(), view.provider, state.models);
       draw(Boolean(view.local.find((c) => c.profile === 'balanced')?.reference), recommendedOffer(view.here));
     },
@@ -95,11 +100,11 @@ function useProfile(profile: Profile, again: (model: string) => void) {
   again(state.model);
 }
 
-async function turnOff(then: () => void) {
+async function turnOff(then: (provider: string | null) => void) {
   const view = await reported(api.modelProfiles());
   await reported(api.setModelProfiles({ ...view.settings, private: false }));
   window.dispatchEvent(new Event(PRIVATE_CHANGED));
-  then();
+  then(view.provider);
 }
 
 /**
