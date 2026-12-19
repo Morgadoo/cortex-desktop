@@ -14,6 +14,7 @@ import { siteIcon } from '../ui/favicon';
 import { button, iconButton } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
 import { scrollBehavior } from '../ui/motion';
+import { activity } from '../ui/activity';
 
 /** The Sources panel beside the conversation: each page with its site, title and what it says. */
 /** Asks which library, then saves the page's text there. */
@@ -49,7 +50,7 @@ interface ReaderArticle {
 
 /** A source as an article in the side panel: plain text, nothing of the page runs. */
 function openReader(url: string, fallbackTitle: string, back: () => void) {
-  const body = h('div', { class: 'reader-body' }, h('div', { class: 'status-line' }, h('span', { class: 'dots' }), ' Loading the article…'));
+  const body = h('div', { class: 'reader-body' }, h('div', { class: 'status-line' }, activity('loading'), ' Loading the article…'));
   const close = iconButton({ icon: 'close', title: 'Close', size: 'sm', onClick: closePanel });
   const backBtn = iconButton({ icon: 'back', title: 'Back to the sources', size: 'sm', onClick: back });
   const external = iconButton({ icon: 'globe', title: 'Open in the browser', size: 'sm', onClick: () => window.open(url, '_blank', 'noopener') });

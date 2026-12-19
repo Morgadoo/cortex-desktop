@@ -19,7 +19,7 @@ use super::DEFAULT_SEARCH_SHORTCUT;
 mod types;
 
 pub use types::*;
-use types::{advanced, basic, setting};
+use types::{setting, SECTIONS};
 
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
@@ -31,19 +31,6 @@ pub const SCHEMA: SettingsSchema = SettingsSchema {
     sections: SECTIONS,
     settings: SETTINGS,
 };
-
-const SECTIONS: &[SectionDef] = &[
-    basic(Profile, "Profile", "user"),
-    basic(Appearance, "Appearance", "palette"),
-    basic(Model, "Model", "sparkle"),
-    basic(Privacy, "Privacy & permissions", "shield"),
-    advanced(Tools, "Tools and access", "tool", "Advanced"),
-    advanced(Search, "Search and documents", "search", "Advanced"),
-    advanced(Agents, "Agents and automation", "workflow", "Advanced"),
-    advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
-    advanced(Updates, "Updates", "download", "Advanced"),
-    advanced(Developer, "Developer", "code", "Advanced"),
-];
 
 const SETTINGS: &[SettingDef] = &[
     setting(
@@ -170,6 +157,16 @@ const SETTINGS: &[SettingDef] = &[
         "Animations",
         "animation motion reduce movement transitions fade streaming text accessibility",
         Choice { options: &["auto", "full", "reduced", "off"], default: Some("auto") },
+    ),
+    // The animation that shows while the app thinks or works (activity-loaders D4), everywhere
+    // it waits (ui/activity.ts). Deriva is the owner's choice; the others are there to pick.
+    setting(
+        "loading-animation",
+        Some(Appearance),
+        Basic,
+        "Loading animation",
+        "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity",
+        Choice { options: &["drift", "orbit", "sync", "matrix", "sigma"], default: Some("drift") },
     ),
     setting(
         "home-sections",
@@ -1047,7 +1044,8 @@ mod tests {
     }
 
     /// Report 04 §3.5: Básico holds about fifteen settings. A change to the split is deliberate:
-    /// "recently-deleted" joined it, as the delete dialog sends people there (UX audit U1-05).
+    /// "recently-deleted" joined it, as the delete dialog sends people there (UX audit U1-05);
+    /// "loading-animation" too, as the owner wants it in plain sight (activity-loaders D4).
     #[test]
     fn the_basic_level_holds_about_fifteen_settings() {
         let basic: Vec<_> = SCHEMA
@@ -1066,6 +1064,7 @@ mod tests {
                 "theme",
                 "readability",
                 "accent-colour",
+                "loading-animation",
                 "providers-and-api-keys",
                 "built-in-models",
                 "speech-to-text",

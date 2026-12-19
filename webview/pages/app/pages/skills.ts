@@ -7,6 +7,7 @@ import { state } from '../core/state';
 import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
 import { call, callQuiet, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
+import { activity } from '../ui/activity';
 
 // ---------------------------------------------------------------------------------------------
 // Skills
@@ -430,7 +431,7 @@ export function reviewRecording(status: { seconds: number; steps: number }) {
       label: 'Write the skill',
       onClick: async () => {
         if (!state.model) return void (error.textContent = 'Choose a model that reads images first.');
-        clear(error, h('span', { class: 'dots' }), ` ${state.model} is looking at the steps…`);
+        clear(error, activity('thinking'), ` ${state.model} is looking at the steps…`);
         try {
           const draft = await invoke<{ name: string; description: string; body: string }>('chat_record_draft', { model: state.model, note: note.value });
           close();

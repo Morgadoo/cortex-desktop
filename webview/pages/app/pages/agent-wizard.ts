@@ -25,6 +25,7 @@ import { invoke } from '../core/call';
 import { openConnections } from '../core/connections';
 import type { ContainersStatus } from '../core/generated/ipc';
 import { createMachineWhenShown } from './agent-machine';
+import { activity } from '../ui/activity';
 
 const LABELS: Record<Connection, { name: string; what: string; icon: string }> = {
   email: { name: 'Email', what: 'Read, search and send your mail', icon: 'send' },
@@ -117,7 +118,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
 
     const busy = (on: boolean, label: string) => {
       next.disabled = on;
-      next.replaceChildren(on ? h('span', { class: 'dots' }) : '', label);
+      next.replaceChildren(on ? activity('loading') : '', label);
     };
 
     async function go() {

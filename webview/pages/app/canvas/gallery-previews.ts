@@ -21,6 +21,7 @@ import { imageUrl } from './artifact-panel';
 import { pageTheme, snapshotSvg } from './diagrams';
 import { codeLines, type GalleryItem, gridOf, kindDef, needsSource, pageBody, type PreviewSource, previewKey, previewKind } from './gallery-model';
 import { splitSheets } from './sheet';
+import { waitForImage } from '../ui/loader';
 
 /** Entries kept in each cache; the oldest goes first. */
 const LIMIT = 300;
@@ -193,7 +194,7 @@ export class Previews {
     card.live = kind === 'snapshot';
     switch (kind) {
       case 'image':
-        return clear(frame, h('img', { class: 'gallery-thumb', src: imageUrl(item.id), alt: '', loading: 'lazy' }));
+        return clear(frame, waitForImage(h('img', { class: 'gallery-thumb', src: imageUrl(item.id), alt: '', loading: 'lazy' })));
       case 'page':
         return clear(frame, page(item, text));
       case 'grid':

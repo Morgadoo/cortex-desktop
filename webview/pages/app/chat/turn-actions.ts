@@ -23,7 +23,7 @@ import { citedChats, openCitation, resolveChat, type CitationTarget } from './ch
 import { decisionButton, linkDecisionCitations, markDecision } from './decision-actions';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
-import { scrollBehavior } from '../ui/motion';
+import { scrollBehavior, showCopied } from '../ui/motion';
 
 /** Bookmarked turn indexes of the open conversations, kept in step with the saved ones. */
 export const bookmarked = new Map<string, Set<number>>();
@@ -551,8 +551,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     void rich.catch(() => navigator.clipboard.writeText(text));
     // Copying an answer says it was useful; it goes into the run trace as a signal.
     void callQuiet('chat_signal', { id: conversation.id, index: turn.index, kind: 'copied' });
-    copy.replaceChildren(icon('check', 16));
-    setTimeout(() => copy.replaceChildren(icon('copy', 16)), 1200);
+    showCopied(copy, 16);
   });
   const entries: Record<EntryId<'turn'>, () => HTMLElement | null> = {
     good: () => h('button', { class: `icon-btn small${turn.rating > 0 ? ' active-good' : ''}`, title: 'Good reply', on: { click: rate(1) } }, icon('thumbUp', 16)),

@@ -92,12 +92,6 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .turn-time { font-size: var(--fs-sm); color: var(--text-muted); padding: 0 6px; }
 
 .status-line { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-weight: var(--fw-medium); }
-.dots { width: 16px; height: 16px; position: relative; display: inline-block; flex-shrink: 0; }
-.dots::before, .dots::after { content: ""; position: absolute; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); animation: dots var(--dur-loop) infinite ease-in-out; }
-.dots::before { left: 1px; top: 5px; }
-.dots::after { right: 1px; top: 5px; animation-delay: calc(var(--dur-loop) * 0.3); }
-.dots.small { transform: scale(0.75); }
-@keyframes dots { 0%, 100% { opacity: 0.25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
 
 .activity > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--text-muted); font-weight: var(--fw-semibold); font-size: var(--fs-md); padding: 2px 0; user-select: none; }
 .activity > summary::-webkit-details-marker { display: none; }
@@ -107,8 +101,6 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .timeline { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 8px; padding-left: 18px; border-left: 1px solid var(--border-strong); }
 .step-row { display: flex; align-items: center; gap: 9px; color: var(--text-secondary); font-weight: var(--fw-medium); min-height: 26px; }
 .step-icon { display: inline-flex; margin-left: -27px; background: var(--bg); padding: 2px 0; color: var(--text-muted); }
-.step-icon.spin .icon { animation: spin var(--dur-loop) linear infinite; color: var(--accent-strong); }
-@keyframes spin { to { transform: rotate(360deg); } }
 .step-title { white-space: nowrap; }
 .step-hint { color: var(--text-muted); font-weight: var(--fw-regular); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-family: ui-monospace, "SF Mono", monospace; font-size: var(--fs-sm); }
 .step-time { margin-left: auto; color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }

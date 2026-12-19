@@ -37,7 +37,7 @@ test('every word must match, hits keep the schema order, and nothing finds nothi
   assert.deepEqual(searchSettings('   '), []);
 });
 
-test('Basic: four sections, and sixteen settings with the switch, as the schema declares', () => {
+test('Basic: four sections, and seventeen settings with the switch, as the schema declares', () => {
   assert.deepEqual(
     visibleSections(false).map((s) => s.label),
     ['Profile', 'Appearance', 'Model', 'Privacy & permissions']
@@ -49,8 +49,9 @@ test('Basic: four sections, and sixteen settings with the switch, as the schema 
   // What the dialog shows with the switch off: each basic section's basic settings, plus the
   // switch itself at the foot of the navigation.
   const shown = [...visibleSections(false).flatMap((s) => sectionSettings(s.id, false)), ...SETTINGS.filter((s) => s.section === null)];
-  // Sixteen since Recently deleted became basic (UX audit U1-05).
-  assert.equal(shown.length, 16);
+  // Sixteen since Recently deleted became basic (UX audit U1-05); seventeen with Loading
+  // animation, which the owner wants in plain sight (activity-loaders D4).
+  assert.equal(shown.length, 17);
   assert.ok(
     shown.some((s) => s.id === 'recently-deleted'),
     'Recently deleted shows in simple mode'

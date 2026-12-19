@@ -33,6 +33,8 @@ import {
 import { effectiveLanguage, setStoredLanguage, storedLanguage } from '../core/i18n';
 import { type Theme, setTheme, storedTheme } from '../theme/theme';
 import { row } from './row';
+import { activity, type IndicatorStyle, INDICATOR_STYLES } from '../ui/activity';
+import { loader } from '../ui/loader';
 import type { CardContext, Cards } from './card';
 import { plural } from '../core/plural';
 
@@ -70,7 +72,7 @@ function languageCard(): HTMLElement {
           title: plural(missing, { one: '{0} text, in a few requests to {1}', other: '{0} texts, in a few requests to {1}' }, state.model ?? 'your default model'),
           onClick: async () => {
             if (!state.model) return toast('Choose a model first.', 'error');
-            clear(status, h('span', { class: 'dots' }), ' ', plural(missing, { one: 'Translating {0} text…', other: 'Translating {0} texts…' }));
+            clear(status, activity('loading'), ' ', plural(missing, { one: 'Translating {0} text…', other: 'Translating {0} texts…' }));
             try {
               const after = await invoke<{ known: number; total: number }>('chat_translate_ui', { model: state.model, code: current });
               toast(`${after.known} of ${after.total} translated. Reloading…`);
@@ -150,6 +152,46 @@ function animationsRow(): HTMLElement {
   );
   select.addEventListener('change', () => setReadability({ animations: select.value as Animations }));
   return row('Animations', 'Reduced keeps short fades without movement; off shows everything at once, also the text of an answer.', select);
+}
+
+/** How each animation is named in the Loading animation row. */
+const INDICATOR_NAMES: Record<IndicatorStyle, string> = {
+  drift: 'Drift',
+  orbit: 'Orbit',
+  sync: 'Sync',
+  matrix: 'Matrix',
+  sigma: 'Sigma',
+};
+
+/** Loading animation: each choice shows its own animation, moving, so the choice is made by looking. */
+function indicatorRow(): HTMLElement {
+  const choices = h('div', { class: 'loader-options', role: 'radiogroup', 'aria-label': 'Loading animation' });
+  const draw = () => {
+    const current = readability().indicator;
+    clear(
+      choices,
+      INDICATOR_STYLES.map((style) =>
+        h(
+          'button',
+          {
+            class: `loader-option${style === current ? ' active' : ''}`,
+            role: 'radio',
+            'aria-checked': String(style === current),
+            on: {
+              click: () => {
+                setReadability({ indicator: style });
+                draw();
+              },
+            },
+          },
+          h('span', { class: 'loader-option-preview' }, loader(style, 24)),
+          h('span', {}, INDICATOR_NAMES[style])
+        )
+      )
+    );
+  };
+  draw();
+  return h('div', { class: 'setting-row setting-row-stacked' }, h('div', {}, h('strong', {}, 'Loading animation'), h('small', { class: 'muted' }, 'What moves while Cortex thinks or works, everywhere it waits.')), choices);
 }
 
 function materialCard(ctx: CardContext): HTMLElement {
@@ -417,4 +459,5 @@ export const appearanceCards = {
   'background-and-palette': (ctx) => [backgroundCard(ctx), backdropCard(ctx)],
   material: materialCard,
   animations: animationsRow,
+  'loading-animation': indicatorRow,
 } satisfies Cards;

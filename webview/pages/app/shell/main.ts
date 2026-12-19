@@ -21,6 +21,7 @@ import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
 import { turnEnded } from '../chat/turn-end';
 import { clear, h } from '../ui/h';
+import { leave } from '../ui/motion';
 import { toast } from '../ui/overlay';
 import { installGlassLight } from '../ui/glass-light';
 import { installGlass } from '../theme/glass';
@@ -52,7 +53,7 @@ import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
 import { applyTaskStatus, loadCodeTasks, refreshBadges, startsWaiting, waitingNotice } from '../chat/code-status';
 import { reconcileTasks } from '../chat/task-pr';
-import type { CodeTaskStatus, LiveRun, TaskActivity } from '../core/generated/ipc';
+import type { CodeTaskStatus, ConversationSummary, LiveRun, TaskActivity } from '../core/generated/ipc';
 import { newChat, openPillar, sidebar } from './nav';
 import { ProjectsPage } from '../pages/projects';
 import { ActivityPage, watchActivity } from '../pages/activity';
@@ -60,6 +61,7 @@ import { RepoBoardPage } from '../pages/repo-board';
 import { ProjectHome } from '../pages/project-home';
 import { isPillar } from '../core/pillars';
 import { applyColumnWidth, toggleColumnWidth } from '../chat/column-width';
+import { activity } from '../ui/activity';
 
 interface View {
   readonly el: HTMLElement;
@@ -316,6 +318,11 @@ declare global {
 }
 
 async function start() {
+  // The novo3d mark while the chats, agents and models load; it fades in only if that takes a
+  // moment (the stylesheet), and leaves before the first full draw.
+  const splash = h('div', { class: 'boot-splash', role: 'status', 'aria-label': 'Starting Cortex…' }, activity('waiting', 128));
+  document.body.append(splash);
+  const splashAt = performance.now();
   // The interface language first, so the first frame is already translated.
   await startUiLanguage();
   void refreshAudioSettings();
@@ -351,6 +358,41 @@ async function start() {
       return () => {
         state.live.delete(id);
         navigate(from, false);
+      };
+    },
+    background: (ids) => {
+      const at = new Date().toISOString();
+      const fake = ids.map(
+        (id): ConversationSummary => ({
+          id,
+          title: id,
+          archived: false,
+          tags: [],
+          projectId: null,
+          workdir: null,
+          agentId: null,
+          taskId: null,
+          codeTaskId: null,
+          unread: false,
+          pinned: false,
+          createdAt: at,
+          updatedAt: at,
+          tokens: 0,
+          cost: 0,
+          estimatedCost: 0,
+          model: null,
+          preview: '',
+          bookmarks: [],
+          shareWithProject: false,
+          confidential: false,
+        })
+      );
+      state.conversations = [...fake, ...state.conversations];
+      changed();
+      return () => {
+        for (const id of ids) state.live.delete(id);
+        state.conversations = state.conversations.filter((c) => !ids.includes(c.id));
+        changed();
       };
     },
   });
@@ -471,6 +513,9 @@ async function start() {
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
   await reported(reloadModels()).catch(shown);
+  // Not shown yet (it waits 250 ms to fade in): gone at once rather than flashing to fade out.
+  if (performance.now() - splashAt < 250) splash.remove();
+  else leave(splash);
   if (SOLO_CHAT) {
     state.sidebarCollapsed = true;
     document.body.classList.add('solo-window');

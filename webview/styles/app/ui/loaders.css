@@ -1,0 +1,73 @@
+/* Activity loaders (ui/loader.ts, openspec activity-loaders). A fixed square box each, contained,
+   so a loader never moves the layout around it. All in the text colour (currentColor), so they
+   follow the theme and the accent. The SVG loaders (Órbita, Sincronia, Matriz, Deriva, Sigma) are
+   drawn by the shared clock in ui/loader.ts; the CSS ones below move only by transform and opacity. */
+.ld { --ld-size: 16px; --ld-loop: var(--dur-loop); position: relative; display: inline-block; flex: none; width: var(--ld-size); height: var(--ld-size); vertical-align: middle; contain: layout paint style; }
+.ld > i { display: block; background: currentColor; }
+
+/* The SVG loaders fill their box; the clock in ui/loader.ts draws them. */
+.ld > svg { display: block; overflow: visible; }
+
+/* Signal: four bars rising in turn. Listening, transcribing. */
+.ld-signal { display: inline-flex; align-items: center; justify-content: center; gap: 10%; }
+.ld-signal > i { width: 13%; height: 70%; border-radius: 1px; transform: scaleY(0.35); opacity: 0.6; animation: ld-signal var(--ld-loop) var(--ease) infinite; animation-delay: calc(var(--i) * 120ms); }
+@keyframes ld-signal { 35% { transform: none; opacity: 1; } 70%, 100% { transform: scaleY(0.35); opacity: 0.6; } }
+
+/* The count of a long wait: figures of one width, so the line holds still as it ticks. */
+.ld-count { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.ld-count:empty { display: none; }
+
+/* A loader in a line of words, and the words: "A pensar…" with a light passing over it. */
+.ld-line { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ld-line .ld-count::before { content: "· "; }
+
+/* Skeletons: grey shapes where a list or a gallery is about to be, a sheen crossing them by
+   transform only. They fade in after 300 ms, so a quick load shows nothing at all. */
+.skel-lines { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 0; }
+.skel-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-3); }
+.skel-lines, .skel-cards { animation: skel-appear var(--dur) var(--ease) 300ms both; }
+@keyframes skel-appear { from { opacity: 0; } }
+.skel { position: relative; overflow: hidden; background: var(--bg-hover); border-radius: var(--radius-sm); contain: paint; }
+.skel-line { height: 12px; }
+.skel-line:nth-child(3n + 2) { width: 82%; }
+.skel-line:nth-child(3n) { width: 64%; }
+.skel-card { height: 150px; border-radius: var(--radius-lg); }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bg-elevated) 70%, transparent), transparent); animation: skel-sheen var(--dur-loop-slow) var(--ease) infinite; }
+@keyframes skel-sheen { to { transform: translateX(100%); } }
+/* A picture still loading: its box in grey, breathing on opacity. */
+img.img-wait { background: var(--bg-hover); animation: ld-breathe var(--dur-loop-slow) ease-in-out infinite; }
+
+/* Where loaders sit. In a badge ("Working"), a small loader before the word. */
+.task-badge .ld { margin-inline-end: 4px; vertical-align: -1px; }
+/* A chat at work in the sidebar: in the accent, so it cannot pass for the row's grey "More" dots. */
+.conv-link > .ld { color: var(--accent); margin-inline-end: 4px; }
+.status-badge .ld { margin-inline-end: 5px; vertical-align: -2px; }
+.status-line .ld-line { gap: 10px; }
+.activity > summary .ld { color: var(--text-secondary); }
+
+/* Feedback, kept short and quiet. A copy button's check turns in; Send becoming Stop turns its
+   icon in; a step row brightens under the pointer. Reduced motion keeps the fades, not the turns. */
+.copied .icon { animation: icon-in var(--dur-fast) var(--ease-out) both; }
+.send-btn.morph .icon { animation: icon-in var(--dur) var(--ease-out) both; }
+@keyframes icon-in { from { opacity: 0; transform: scale(calc(1 - 0.25 * var(--motion-distance))) rotate(calc(-30deg * var(--motion-distance))); } }
+.step-row .step-title, .step-row .step-hint, .step-row .step-icon { transition: color var(--dur-fast) var(--ease); }
+.step:hover > .step-row .step-title, .step:hover > .step-row .step-icon { color: var(--text); }
+.step:hover > .step-row .step-hint { color: var(--text-secondary); }
+
+/* Animations reduced: every loader still, in a readable pose (the SVG ones draw their still
+   frame), and the whole loader breathing on opacity alone. Off: still, and nothing breathes; the
+   words beside it carry the state. */
+:root:is([data-motion="reduced"], [data-motion="off"]) :is(.ld > i, img.img-wait) { animation: none; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .skel::after { display: none; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(1) { transform: scaleY(0.4); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(2) { transform: scaleY(0.6); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(3) { transform: scaleY(0.8); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .ld-signal > i:nth-child(4) { transform: none; opacity: 1; }
+:root[data-motion="reduced"] .ld { animation: ld-breathe var(--dur-loop-slow) ease-in-out infinite; }
+@keyframes ld-breathe { 50% { opacity: 0.45; } }
+:root[data-contrast="high"] .skel::after { display: none; }
+
+/* Startup (shell/main.ts): the large Sigma mark, in the accent, on the page colour while the app
+   loads. It fades in after 250 ms, so a quick start shows nothing, and fades out when it is ready. */
+.boot-splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); color: var(--accent); animation: fade var(--dur-slow) var(--ease) 250ms both; }
+.boot-splash.leaving { animation: fade-out var(--dur-exit) var(--ease) both; }

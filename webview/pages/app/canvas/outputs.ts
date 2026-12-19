@@ -19,6 +19,7 @@ import { timeLabel } from '../core/clock';
 import { fileSize } from '../core/format';
 import { navigate, state } from '../core/state';
 import { iconButton, modalHeader } from '../ui/ui';
+import { waitForImage } from '../ui/loader';
 
 export interface Output {
   conversationId: string;
@@ -178,7 +179,7 @@ function card(o: Output, showChat: boolean): HTMLElement {
     'button',
     { class: `output-card kind-${o.kind}`, title: o.id, on: { click: () => void openOutput(o, !showChat) } },
     o.kind === 'image'
-      ? h('img', { class: 'output-thumb', src: fileUrl(o.conversationId, o.id), alt: '', loading: 'lazy' })
+      ? waitForImage(h('img', { class: 'output-thumb', src: fileUrl(o.conversationId, o.id), alt: '', loading: 'lazy' }))
       : o.kind === 'video'
         ? workspaceVideo(fileUrl(o.conversationId, o.id), { class: 'output-thumb', muted: true, preload: 'metadata' }, { conversationId: o.conversationId, path: o.id })
         : h('div', { class: 'output-icon' }, icon(kind?.[2] ?? 'file', 22)),

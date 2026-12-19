@@ -50,6 +50,7 @@ import { plural } from '../../core/plural';
 import { privateBadge, privateKnown, privateView, refreshPrivate, watchPrivate } from './private-badge';
 import { privateAnswer } from './private-answer';
 import { privateModelButton } from './private-model';
+import { activity } from '../../ui/activity';
 
 // ---------------------------------------------------------------------------------------------
 // Composer
@@ -547,6 +548,10 @@ export class Composer {
           : hasText || this.recorder || this.transcribing
             ? h('button', { class: 'send-btn', title: 'Send', disabled: !hasText, on: { click: () => void this.submit() } }, icon('send', 18))
             : h('button', { class: 'send-btn mic', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 18));
+    // Send becoming Stop (and back) turns its icon in, once: a redraw that keeps the kind does not.
+    const kind = action.classList.contains('stop') ? 'stop' : action.classList.contains('mic') ? 'mic' : 'send';
+    if (this.actionKind && this.actionKind !== kind) action.classList.add('morph');
+    this.actionKind = kind;
 
     const mic = h('button', { class: `icon-btn${this.recorder ? ' recording' : ''}`, title: this.recorder ? 'Stop and transcribe' : 'Dictate' }, icon(this.recorder ? 'stop' : 'mic', 17));
     mic.addEventListener('click', () => void this.toggleDictation());
@@ -558,7 +563,7 @@ export class Composer {
       this.recorder = null;
       this.renderBar();
     });
-    const dictation = this.transcribing ? h('span', { class: 'dots' }) : this.recorder ? h('span', { class: 'dictation' }, discard, mic) : null;
+    const dictation = this.transcribing ? activity('audio') : this.recorder ? h('span', { class: 'dictation' }, discard, mic) : null;
     // Hands-free: talk, it answers aloud, and listens again.
     const voice = !running && !hasText && !this.recorder && !this.transcribing ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
     // A taller editor for long prompts (Open WebUI's expand).
@@ -591,6 +596,8 @@ export class Composer {
 
   recorder: Recording | null = null;
   transcribing = false;
+  /** What the send button was last drawn as, to turn its icon in only when that changes. */
+  private actionKind: 'send' | 'stop' | 'mic' | null = null;
   startingDictation = false;
   /** The words so far while dictating with an engine on this computer (see `live.ts`). */
   liveEl: HTMLElement = h('div', { class: 'live-caption', 'aria-live': 'polite' });

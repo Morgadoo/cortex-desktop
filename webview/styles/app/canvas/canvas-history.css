@@ -22,5 +22,5 @@
 .chg-path { display: flex; flex-direction: column; min-width: 0; text-align: left; }
 .chg-path strong, .chg-path small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modal-title .muted { white-space: nowrap; }
-.status-hint { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60ch; } .live-timer { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.status-hint { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60ch; }
 

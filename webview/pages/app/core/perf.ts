@@ -111,6 +111,11 @@ export interface ReplayHost {
   feed(event: ChatEvent): void;
   /** Shows the chat `id`; the function returned drops its live turn and goes back. */
   open(id: string): () => void;
+  /**
+   * Lists chats `ids` in the sidebar as if they existed, for chats that run beside the open one;
+   * the function returned drops them and their live turns.
+   */
+  background(ids: string[]): () => void;
 }
 
 const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
@@ -124,6 +129,11 @@ export interface ReplayOptions {
   tps?: number;
   /** With `tps`: the same rate as a cloud provider sends it, 100 characters every so often. */
   bursty?: boolean;
+  /**
+   * Chats answering at the same time, listed in the sidebar with their running mark, each sent a
+   * piece every frame: the cost of the activity indicators that several parallel tasks show.
+   */
+  parallel?: number;
 }
 
 /** When each piece is sent, ms from the start; null for one piece a frame. */
@@ -140,7 +150,12 @@ async function replay(host: ReplayHost, options: ReplayOptions = {}): Promise<Pe
   const pieces = chunks(perfCorpus(chars), chunk);
   const times = schedule({ ...options, tps: options.tps && options.bursty ? options.tps / 25 : options.tps }, pieces.length);
   const id = `perf-replay-${Date.now()}`;
+  const beside = Array.from({ length: options.parallel ?? 0 }, (_, i) => `${id}-beside-${i}`);
+  // The open chat is listed too: a chat the page does not know makes its start reload the list,
+  // which would drop the others.
+  const dropBeside = beside.length ? host.background([id, ...beside]) : () => {};
   const back = host.open(id);
+  for (const other of beside) host.feed({ type: 'started', conversationId: other });
   // Let the chat view build and its (failed) load of the unknown id settle before measuring.
   for (let i = 0; i < 10; i++) await nextFrame();
   counts.clear();
@@ -168,6 +183,7 @@ async function replay(host: ReplayHost, options: ReplayOptions = {}): Promise<Pe
       let due = times ? 0 : 1;
       while (times && i + due < pieces.length && times[i + due]! <= previous - begin) due++;
       for (const text of pieces.slice(i, i + due)) host.feed({ type: 'text', conversationId: id, text });
+      for (const other of beside) host.feed({ type: 'text', conversationId: other, text: pieces[i % pieces.length]! });
       i += due;
       const now = await nextFrame();
       intervals.push(now - previous);
@@ -178,6 +194,7 @@ async function replay(host: ReplayHost, options: ReplayOptions = {}): Promise<Pe
   } finally {
     watching = false;
     recording = false;
+    dropBeside();
     back();
   }
   const frame = spread(frames);
@@ -195,7 +212,7 @@ async function replay(host: ReplayHost, options: ReplayOptions = {}): Promise<Pe
     intervalMs: rounded(spread(intervals)),
     frameGapMs: rounded(spread(gaps)),
     lagMs: rounded(spread(lags)),
-    pace: options.tps ? `${options.tps} tok/s${options.bursty ? ' in bursts' : ''}` : `${chunk} chars a frame`,
+    pace: `${options.tps ? `${options.tps} tok/s${options.bursty ? ' in bursts' : ''}` : `${chunk} chars a frame`}${beside.length ? `, ${beside.length} chats beside` : ''}`,
     sidebarRenders: count('sidebar'),
     mainRenders: count('main'),
     markdownParses: count('markdown'),

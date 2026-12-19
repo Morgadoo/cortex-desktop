@@ -1,11 +1,9 @@
 /* Animations reduced or off (Settings → Appearance → Animations): the durations come from the
    tokens of each level (tokens.css); here, what loops gets a still state that still reads as
-   "working": the spinner upright, the dots and marks solid, the shimmering phrase in plain text.
+   "working": the marks solid, the shimmering phrase in plain text (the loaders: ui/loaders.css).
    Reduced keeps the slow, opacity-only pulse of the waiting dot; off keeps nothing. */
-:root:is([data-motion="reduced"], [data-motion="off"]) :is(.step-icon.spin .icon, .check-dot, .image-wait, .icon-btn.recording, .voice-orb, .agent-mark) { animation: none; }
+:root:is([data-motion="reduced"], [data-motion="off"]) :is(.check-dot, .image-wait, .icon-btn.recording, .voice-orb, .agent-mark) { animation: none; }
 /* Pseudo-elements cannot go inside :is(). */
-:root:is([data-motion="reduced"], [data-motion="off"]) .dots::before,
-:root:is([data-motion="reduced"], [data-motion="off"]) .dots::after,
 :root:is([data-motion="reduced"], [data-motion="off"]) .live-caption.on::after { animation: none; }
 :root:is([data-motion="reduced"], [data-motion="off"]) .voice-orb { transition: none; }
 :root:is([data-motion="reduced"], [data-motion="off"]) .shimmer { animation: none; background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text-secondary); }

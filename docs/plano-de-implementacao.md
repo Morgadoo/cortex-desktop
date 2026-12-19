@@ -23,11 +23,11 @@
 |---|---|---|---|---|
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` |
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` (a R0.8 fechou no `naming-and-ia`, #161) |
-| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[~]` 7 de 8; falta o teste manual da R1.4 na app |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 9 | `[~]` 7 de 9; falta o teste manual da R1.4 na app; R1.9 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 22 | `[x]` |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 17 | `[~]` 13 de 17; falta o ACP (R3.13–R3.16), fora da versão pessoal 1 |
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[~]` 11 de 12; falta R0.8 (a pílula de aprovação ainda está no Chat) |
-| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 8 | `[x]` |
+| R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 9 | `[~]` 8 de 9; R1.9 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 22 | `[x]` |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 18 | `[~]` 14 de 18; falta o ACP (R3.13–R3.16) |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 9 | `[x]` |
@@ -43,7 +43,7 @@
 | R13 Agentes mais capazes | Medir sempre; o arnês Córtex e a alma dos agentes ([`cortex-arnes.md`](cortex-arnes.md)); arnês, memória, verificação, aprender com as correções, Hoje proativo, local ↔ cloud por passo; depois da v1 ([`roadmap-agentes.md`](roadmap-agentes.md)) | V1, R3.19 | 25 | `[ ]` |
 | X Extensões | Pacotes assinados sobre a caixa de areia WASM: ferramentas, widget, painel, armazenamento, gatilhos; partilha por ficheiro; depois da v1 e dos widgets ([`extensoes.md`](extensoes.md)) | V1, W1, R8.10 | 11 | `[ ]` (X10 `[!]`) |
 
-**Contagem (18/12, depois das decisões F1–F6 e da V1.1):** 111 de 192 linhas feitas (3 da Preparação e 189 pacotes), 1 em curso (R1.4), 9 bloqueadas, 71 por fazer. Saiu a linha repetida da R0.8; entraram R5.16 e V1.1–V1.4; a R3.16 deixou de estar bloqueada.
+**Contagem (18/12, depois das decisões F1–F6 e da V1.1):** 111 de 193 linhas feitas (3 da Preparação e 190 pacotes), 2 em curso (R1.4, R1.9), 9 bloqueadas, 71 por fazer. Saiu a linha repetida da R0.8; entraram R5.16 e V1.1–V1.4; a R3.16 deixou de estar bloqueada.
 
 **A linha de chegada** é a [versão pessoal 1](versao-pessoal-1.md): os pacotes que entram, o que fica de fora e o que bloqueia a publicação. Até lá, os pacotes fora dela esperam.
 
@@ -144,8 +144,9 @@ R3 e R4 não dependem um do outro e podem correr em paralelo com R5. A ordem por
 | R1.6 `artifact-envelope-v1` | **Envelope v1** (`artifact.json`, chaves em inglês) e **lista fechada de tipos**: 15, mais os internos e os 4 do Hub. Esquema JSON publicado e tipos Rust; sem interface | novo módulo `artifacts` em `src-tauri/crates/cortex-store/`, `docs/` | 09 §6.1, §5.2, §15 n.º 1–3; 10 §6.2 R2; B2, B3 | — | M | Testes de ida e volta e de validação contra o esquema; dono revê os nomes dos campos | `[x]` |
 | R1.7 `app-sandbox-offline` | Mermaid e Marp vêm da app; `connect-src 'none'` por defeito nas aplicações | `webview/pages/app/canvas/`, `webview/static/` | 09 §14 R0, §2.4 n.º 5–6 | — | S | Sem rede: diagrama e diapositivos abrem; uma aplicação não consegue fazer `fetch` externo | `[x]` a auditoria de 18/12 viu scripts de três CDN e fontes da Google ainda permitidos; fechado no #158 (`APP_CSP` só com a app, bibliotecas incluídas) |
 | R1.8 `page-read-provenance` | Endereço e data de cada página lida guardados num formato estável | `src-tauri/src/chat/grounding/reader.rs` | 10 §6.2 R1 | — | S | Teste do registo; ler uma página e ver o registo | `[x]` |
+| R1.9 `activity-loaders` | Indicadores de atividade monocromáticos sobre a elipse da novo3d: Deriva por omissão em todas as esperas, mais Órbita, Sincronia, Matriz e Sigma à escolha (definição "Animação de carregamento"); contagem só depois de 10 s; esqueletos; ecrã de arranque; "Copiado" e Enviar ⇄ Parar | `webview/pages/app/ui/loader.ts`, `ui/activity.ts`, `webview/styles/app/ui/loaders.css`, `src-tauri/src/settings/schema.rs` | `ui-motion-report.md` §4, §5, §9 P3 | R1.1 | M | Testes da definição, do mapa estado → indicador e dos quadros parados; galeria em claro, escuro e vidro; `cortexPerf.replay({ parallel: 4 })` sem piorar o p95 | `[~]` |
 
-**Soma:** 3 S + 5 M = 18–31 dias (3,6–6,2 semanas) contra 2 semanas. O núcleo do cânone (R1.1–R1.4) dá 10–17 dias; o resto vem dos relatórios 09 e 10. `R1.6` é obrigatório antes de R2. Em `R1.7`, se as aplicações precisarem de rede, a permissão é a decidir na proposta.
+**Soma:** 3 S + 6 M = 21–36 dias (4,2–7,2 semanas) contra 2 semanas. O núcleo do cânone (R1.1–R1.4) dá 10–17 dias; o resto vem dos relatórios 09 e 10. `R1.6` é obrigatório antes de R2. Em `R1.7`, se as aplicações precisarem de rede, a permissão é a decidir na proposta.
 
 ---
 

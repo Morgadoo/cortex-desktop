@@ -10,6 +10,7 @@ import { readableOn } from './contrast';
 import { refreshGlass } from './glass';
 import { glassIntensityPref, glassMaterialPref, reduceTransparencyPref, type GlassMaterial } from './glass-material';
 import type { Motion } from '../ui/motion';
+import { DEFAULT_STYLE, type IndicatorStyle } from '../ui/activity';
 
 export interface AccentPreset {
   id: string;
@@ -258,10 +259,12 @@ export interface Readability {
   zoom: number;
   highContrast: boolean;
   animations: Animations;
+  /** The loading animation (ui/activity.ts): Deriva unless another is chosen. */
+  indicator: IndicatorStyle;
 }
 
 const READABILITY_KEY = 'cortex.readability';
-const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, animations: 'auto' };
+const DEFAULT_READABILITY: Readability = { textSize: 'default', zoom: 1, highContrast: false, animations: 'auto', indicator: DEFAULT_STYLE };
 
 /** The level the page applies (`:root[data-motion]`, ui/motion.ts): Automático becomes full or reduced. */
 export function resolveMotion(setting: Animations | undefined, systemReduces: boolean): Motion {
@@ -311,6 +314,7 @@ function applyReadability(root: HTMLElement, dark: boolean, borderStrong: string
   root.style.setProperty('--chat-fs', `${TEXT_SIZES.find((t) => t.id === r.textSize)?.px ?? 15}px`);
   root.dataset.motion = resolveMotion(r.animations, matchMedia(REDUCE_QUERY).matches);
   watchSystemMotion();
+  root.dataset.loader = r.indicator;
   root.dataset.contrast = r.highContrast ? 'high' : 'normal';
   if (r.highContrast) {
     // Secondary and muted text close to the main text, and borders that stand out.

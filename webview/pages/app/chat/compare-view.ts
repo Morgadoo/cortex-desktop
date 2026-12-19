@@ -7,6 +7,7 @@ import { LiveTurnView } from './live-turn';
 import { modelName, refreshConversations, setCompareModels } from './send';
 import { renderApprovals, renderQuestion } from './approvals';
 import { renderParts } from './transcript';
+import { activity } from '../ui/activity';
 
 /** One prompt answered by several models side by side; the user keeps the answer they prefer. */
 export class CompareView {
@@ -72,7 +73,7 @@ export class CompareView {
           body = h('div', { class: 'turn turn-assistant' }, ...renderParts(turn.parts, false, `${c.id}:${turn.index}`));
         } else {
           if (!this.saved.has(c.id)) void this.load(c.id);
-          body = h('div', { class: 'status-line' }, h('span', { class: 'dots' }), 'Waiting');
+          body = h('div', { class: 'status-line' }, activity('thinking'), 'Waiting');
         }
         const done = !live && !!turn;
         const keep = h('button', { class: 'btn btn-primary', disabled: !done }, icon('check', 15), 'Keep this answer');

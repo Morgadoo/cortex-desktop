@@ -19,6 +19,7 @@ export type SettingId =
   | "background-and-palette"
   | "material"
   | "animations"
+  | "loading-animation"
   | "home-sections"
   | "providers-and-api-keys"
   | "built-in-models"
@@ -334,6 +335,24 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "off"
         ],
         default: "auto"
+      }
+    },
+    {
+      id: "loading-animation",
+      section: "appearance",
+      level: "basic",
+      label: "Loading animation",
+      keywords: "loading animation loader spinner indicator thinking dots drift orbit sync matrix sigma activity",
+      value: {
+        type: "choice",
+        options: [
+          "drift",
+          "orbit",
+          "sync",
+          "matrix",
+          "sigma"
+        ],
+        default: "drift"
       }
     },
     {

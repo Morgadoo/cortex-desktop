@@ -4,6 +4,7 @@ import { api, type Part } from '../core/api';
 import { renderPageView } from './coderun';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { activity } from '../ui/activity';
 import { markdown } from '../ui/markdown';
 import { state } from '../core/state';
 import { openLibrary } from '../core/library';
@@ -168,7 +169,7 @@ const FAILED_COUNT = { one: '{0} call failed', other: '{0} calls failed' };
 /** One table row per call: the page or file it touched, or the query and its top hits. */
 function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLElement[] {
   const results = resultRows(part);
-  const status = running ? h('span', { class: 'step-icon spin inline' }, icon('spinner', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
+  const status = running ? h('span', { class: 'step-icon inline' }, activity('tool', 14)) : part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
   if (results?.heading) {
     return [
       h('div', { class: 'results-head' }, icon('search', 15), h('span', { class: 'results-query' }, results.heading), h('span', { class: 'muted app-text' }, plural(results.rows.length, RESULTS))),
@@ -224,7 +225,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
     h(
       'div',
       { class: 'step-row' },
-      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : allFailed ? 'close' : label.icon, 16)),
+      h('span', { class: 'step-icon' }, running ? activity('tool') : icon(allFailed ? 'close' : label.icon, 16)),
       h('span', { class: `step-title${allFailed ? ' failed' : ''}` }, ...title),
       failed && !allFailed ? h('span', { class: 'step-badge' }, plural(failed, FAILED_COUNT)) : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
@@ -298,7 +299,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     const report = reports[i];
     const now = progress[i];
     const status = report?.status ?? now?.status ?? (running ? 'running' : 'failed');
-    const statusIcon = status === 'done' ? icon('checkCircle', 16) : status === 'failed' ? icon('close', 16) : h('span', { class: 'step-icon spin inline' }, icon('spinner', 15));
+    const statusIcon = status === 'done' ? icon('checkCircle', 16) : status === 'failed' ? icon('close', 16) : h('span', { class: 'step-icon inline' }, activity('task', 15));
     const row = h('details', { class: `worker worker-${status}` });
     row.append(
       h(
@@ -325,7 +326,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     h(
       'div',
       { class: 'step-row' },
-      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : 'workflow', 16)),
+      h('span', { class: 'step-icon' }, running ? activity('tool') : icon('workflow', 16)),
       h(
         'span',
         { class: 'step-title' },
@@ -391,7 +392,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     h(
       'div',
       { class: 'step-row' },
-      h('span', { class: `step-icon${running ? ' spin' : ''}` }, icon(running ? 'spinner' : label.icon, 16)),
+      h('span', { class: 'step-icon' }, running ? activity('tool') : icon(label.icon, 16)),
       h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
       hint && !resultRows(part)?.heading ? h('span', { class: 'step-hint' }, hint) : null,
       part.isError && !failedForms ? h('span', { class: 'step-badge' }, 'Failed') : null,
@@ -450,7 +451,12 @@ function renderReasoning(text: string, live: boolean, duration: number | undefin
   return h(
     'div',
     { class: 'step' },
-    h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, icon(live ? 'brain' : 'checkCircle', 16)), h('span', { class: 'step-title' }, live ? 'Thinking' : took ? `Thought for ${took}` : 'Thought')),
+    h(
+      'div',
+      { class: 'step-row' },
+      h('span', { class: 'step-icon' }, live ? activity('thinking') : icon('checkCircle', 16)),
+      h('span', { class: `step-title${live ? ' shimmer' : ''}` }, live ? 'Thinking' : took ? `Thought for ${took}` : 'Thought')
+    ),
     h('div', { class: 'step-content' }, raw)
   );
 }
@@ -639,9 +645,11 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     h(
       'summary',
       {},
+      // While it runs, a thought has no step row of its own: the title carries the loader (D3).
+      isTail && members[members.length - 1]?.kind === 'reasoning' ? activity('thinking') : null,
       h(
         'span',
-        { class: 'activity-label' },
+        { class: `activity-label${isTail ? ' shimmer' : ''}` },
         groupSummary(members, isTail).flatMap((phrase, i) => (i ? [' · ', h('span', {}, phrase)] : [h('span', {}, phrase)]))
       ),
       icon('chevron', 14)
@@ -716,11 +724,3 @@ export function textOf(parts: Part[]): string {
     .map((p) => hidePseudoCalls(p.text))
     .join('\n\n');
 }
-
-// The live timers tick between events, so "Working · 12s" keeps counting while a step runs.
-setInterval(() => {
-  document.querySelectorAll<HTMLElement>('.live-timer[data-start]').forEach((el) => {
-    const start = Number(el.dataset.start);
-    if (start) el.textContent = ` · ${Math.max(0, Math.round((Date.now() - start) / 1000))}s`;
-  });
-}, 1000);
