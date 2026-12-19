@@ -3,7 +3,8 @@
 use super::limits::note;
 use super::*;
 use crate::chat::error::ChatError;
-use cortex_kernel::stuck::Verdict;
+mod loops;
+use loops::{guard_call, stopped_stuck};
 
 /// A turn's state across its steps, for the kernel's loop ([`cortex_kernel::agent_loop`]): each
 /// step streams one model call, then runs the tools it called.
@@ -38,16 +39,26 @@ pub(super) struct TurnSteps<'a> {
     pub(super) gpu: Option<crate::chat::local_models::gpu::Hold>,
     /// What this turn's model may read from artifacts (R5.10).
     pub(super) gate: Arc<crate::chat::artifact_gate::Gate>,
-    /// Identical failed calls in a row (change `dogfood-fixes-1`).
+    /// Independent of cost and time policy.
     pub(super) stuck: cortex_kernel::stuck::StuckGuard,
-    /// The guard ended the turn.
-    pub(super) halted: bool,
+    pub(super) continuation: Option<String>,
     /// Captured before the summary itself adds cost and time.
     pub(super) limit: Option<store::TurnLimit>,
     pub(super) budget: super::limits::TurnBudget,
 }
 
 impl TurnSteps<'_> {
+    async fn checkpoint_before_writes(&mut self) {
+        if !self.checkpointed
+            && self.conversation.code_task_id.is_some()
+            && self.request.approval != ApprovalMode::Plan
+            && self.calls.iter().any(|c| edits_files(c, &self.offered))
+        {
+            self.checkpointed = true;
+            restore_point(&self.config_dir, &self.conversation).await;
+        }
+    }
+
     /// Before a model call: the notice at 80% of the cost cap, once, and, with the money gone,
     /// the end of the turn without the call (change `shared-turn-budget`). `true` when it ended.
     fn spend_checked(&mut self, last: bool) -> Result<bool, ChatError> {
@@ -151,6 +162,10 @@ impl TurnSteps<'_> {
         }
         if filter {
             carried = privacy::redact_messages(&carried, redactions);
+        }
+        // App guidance belongs only to the request, never to the user's transcript.
+        if let Some(prompt) = self.continuation.take() {
+            carried.push(Message::user(prompt));
         }
         let Some((prompt, history)) = carried.split_last() else {
             return Err(ChatError::Invalid("empty conversation".into()));
@@ -361,9 +376,10 @@ impl Steps for TurnSteps<'_> {
             conversation
                 .times
                 .push((conversation.messages.len() - 1, Utc::now()));
-            store::save_conversation(config_dir, conversation)?;
-            crate::chat::partials::clear(config_dir, id);
-            return Ok(Reply::Answered);
+            let reply = self.answer(last);
+            store::save_conversation(&self.config_dir, &self.conversation)?;
+            crate::chat::partials::clear(&self.config_dir, self.id);
+            return Ok(reply);
         }
         store::save_conversation(config_dir, conversation)?;
         crate::chat::partials::clear(config_dir, id);
@@ -373,14 +389,7 @@ impl Steps for TurnSteps<'_> {
     }
 
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
-        if !self.checkpointed
-            && self.conversation.code_task_id.is_some()
-            && self.request.approval != ApprovalMode::Plan
-            && self.calls.iter().any(|c| edits_files(c, &self.offered))
-        {
-            self.checkpointed = true;
-            restore_point(&self.config_dir, &self.conversation).await;
-        }
+        self.checkpoint_before_writes().await;
         let TurnSteps {
             host,
             request,
@@ -396,7 +405,6 @@ impl Steps for TurnSteps<'_> {
             scope,
             gate,
             stuck,
-            halted,
             ..
         } = self;
         let (host, request, id, run) = (*host, *request, *id, *run);
@@ -472,6 +480,13 @@ impl Steps for TurnSteps<'_> {
 
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut conversation.usage, self.window);
+        let mut stop = None;
+        let writes = |call: &ToolCall| edits_files(call, offered);
+        let mut changed = calls
+            .iter()
+            .any(writes)
+            .then(|| self.evidence.tree_changed())
+            .flatten();
         let mut results = Vec::with_capacity(calls.len());
         let mut confirmations = Vec::new();
         for (call, outcome) in calls.iter().zip(outcomes) {
@@ -481,16 +496,13 @@ impl Steps for TurnSteps<'_> {
                 outcome.unwrap_or_else(cancelled_outcome),
                 *cancel.borrow(),
             );
-            *halted |= check_loop(stuck, call, &mut outcome);
-            if let Some(text) = stuck.repeated_call(call.function.name.as_str()) {
-                outcome.text.push_str(&text);
-                let ui_text = crate::chat::ui_language::shown_text(config_dir);
-                note(
-                    host,
-                    id,
-                    conversation,
-                    ui_text("The same tool call ran five times in a row."),
-                );
+            self.evidence.observe(call, &outcome.text);
+            if stop.is_none() {
+                let change = changed
+                    .as_mut()
+                    .filter(|_| writes(call))
+                    .map(std::mem::take);
+                stop = guard_call(stuck, config_dir, conversation, call, &mut outcome, change);
             }
             let confirmed = widget.is_some();
             let end = super::widget_gate::tool_end(id, call, &outcome, widget);
@@ -500,15 +512,15 @@ impl Steps for TurnSteps<'_> {
                 host.emit(end);
             }
             track_loaded_tools(conversation, call, &outcome);
-            self.evidence.observe(call, &outcome.text);
             let content = result_content(host, config_dir, id, conversation, call, outcome.text);
             let mut result = call.result(content);
             result.is_error = outcome.is_error;
             results.push(result);
         }
         conversation.messages.push(Message::tool_results(results));
-        if *halted {
-            stopped_stuck(config_dir, conversation);
+        if let Some(signal) = stop {
+            self.limit = Some(store::TurnLimit::Loop);
+            stopped_stuck(config_dir, conversation, signal);
         }
         // A tool may have read confidential content for a model here: the chat keeps it from now.
         if gate.read_confidential() {
@@ -527,27 +539,12 @@ impl Steps for TurnSteps<'_> {
     }
 
     fn halted(&self) -> bool {
-        self.halted
+        self.limit == Some(store::TurnLimit::Loop)
     }
 
     fn over_budget(&self) -> bool {
         self.budget.spent(self.conversation.usage.charged())
     }
-}
-
-fn check_loop(
-    stuck: &mut cortex_kernel::stuck::StuckGuard,
-    call: &ToolCall,
-    outcome: &mut tools::Outcome,
-) -> bool {
-    let error = outcome.is_error.then_some(outcome.text.as_str());
-    let arguments = Value::Object(call.function.arguments.clone());
-    match stuck.record(call.function.name.as_str(), &arguments, error) {
-        Verdict::Fine => {}
-        Verdict::Nudge(text) => outcome.text.push_str(&text),
-        Verdict::Stop => return true,
-    }
-    false
 }
 
 /// How long the model thought, for "Thought for 4s": from its first thinking to its last, or to
@@ -561,19 +558,6 @@ fn thought_millis(
             .as_millis()
             .min(u32::MAX as u128) as u32
     })
-}
-
-/// Ends a turn the stuck guard stopped with an answer that says so, in the person's language, so
-/// the turn never ends on a bare tool result and the next one starts from a clear state.
-fn stopped_stuck(config_dir: &std::path::Path, conversation: &mut Conversation) {
-    let ui_text = crate::chat::ui::ui_language::shown_text(config_dir);
-    // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
-    #[rustfmt::skip]
-    let text = ui_text("I stopped: I repeated the same failing step several times without getting anywhere. Tell me what to do differently, or ask me to try another way.");
-    conversation.messages.push(Message::assistant(text));
-    conversation
-        .times
-        .push((conversation.messages.len() - 1, Utc::now()));
 }
 
 /// Says, in the conversation and to the window, that the turn moved to the backup model.

@@ -1,5 +1,4 @@
-//! A whole turn whose model repeats the same failing call (change `dogfood-fixes-1`): it is told
-//! at the third failure, and the turn ends at the fifth with an answer that says so.
+//! Whole turns against models that repeat actions or only announce them.
 
 use std::sync::Arc;
 
@@ -70,7 +69,7 @@ async fn the_same_failing_call_is_nudged_then_stopped() {
             _ => None,
         })
         .collect();
-    assert_eq!(ends.len(), 5, "stopped at the fifth: {ends:?}");
+    assert_eq!(ends.len(), 6, "stopped at the sixth: {ends:?}");
     let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
     // The model read the nudge with the third result.
     let results: Vec<String> = saved
@@ -95,4 +94,70 @@ async fn the_same_failing_call_is_nudged_then_stopped() {
         serde_json::to_string(last).unwrap().contains("I stopped"),
         "{last:?}"
     );
+}
+
+fn assert_loop(host: &TestHost, why: &str) {
+    let chat = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    let stop = chat.limit_stop.unwrap();
+    assert_eq!(stop.limit, store::TurnLimit::Loop);
+    assert_eq!(stop.at, chat.messages.len() - 1);
+    assert!(context::message_text(&chat.messages[stop.at]).contains(why));
+    assert_eq!(
+        crate::chat::traces::loop_nudges(host.dir.path(), "chat-1"),
+        1
+    );
+}
+
+#[tokio::test]
+async fn successful_reads_are_nudged_then_stopped_with_continue() {
+    let host = Arc::new(TestHost::new());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("notes.txt");
+    std::fs::write(&path, "hello").unwrap();
+    host.registry
+        .register(crate::tools::connectors::FilesystemConnector::new(
+            Vec::new(),
+            false,
+        ));
+    *host.code_folders.lock().unwrap() = vec![dir.path().to_owned()];
+    let turns = (0..8)
+        .map(|_| calls("filesystem__fs_read", json!({"path":path})))
+        .collect::<Vec<_>>();
+    host.model(
+        "mock/main",
+        MockCompletionModel::from_stream_turns(turns).erase(),
+    );
+    let mut req = request("Read notes", ApprovalMode::Auto);
+    req.workdir = Some(dir.path().display().to_string());
+    assert_eq!(run(&host, &req).await, Ok(false));
+    let mut count = 0;
+    for event in host.events() {
+        if let ChatEvent::ToolEnd {
+            output, is_error, ..
+        } = event
+        {
+            count += 1;
+            assert!(!is_error && output.contains("hello"), "{output}");
+            assert_eq!(output.contains("Note from the app"), count == 3);
+        }
+    }
+    assert_eq!(count, 6);
+    assert_loop(&host, "same action 6 times");
+}
+
+#[tokio::test]
+async fn announcements_in_an_unattended_turn_stop_after_four() {
+    let host = Arc::new(TestHost::new());
+    let turns = (0..4)
+        .map(|_| says("Let me check the file:"))
+        .collect::<Vec<_>>();
+    host.model(
+        "mock/main",
+        MockCompletionModel::from_stream_turns(turns).erase(),
+    );
+    assert_eq!(
+        run(&host, &request("Check it", ApprovalMode::Unattended)).await,
+        Ok(false)
+    );
+    assert_loop(&host, "announced work 4 times");
 }

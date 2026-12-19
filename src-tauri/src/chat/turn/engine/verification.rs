@@ -44,7 +44,7 @@ pub(super) fn finish(
     evidence.tools = steps.offered.iter().map(|t| t.name.clone()).collect();
     // A limit or the stuck guard ended the turn: its own stop (R13.4a) says so, never a missing
     // check.
-    let stopped = steps.halted || steps.limit.is_some();
+    let stopped = steps.limit.is_some();
     let conversation = limits::finish(steps, max_steps, estimate_at_start)?;
     let finish = if stopped {
         Finish::Stopped
@@ -76,6 +76,7 @@ pub(in crate::chat::turn) enum Edit {
 #[derive(Default)]
 pub(super) struct Evidence {
     tree: Option<(PathBuf, Option<String>)>,
+    last_tree: Option<String>,
     configured_test: Option<String>,
     last_test: Option<i64>,
     /// The tools offered to the model: only a call to one of them, written as text, is a
@@ -105,6 +106,20 @@ impl Evidence {
     /// checked.
     pub(super) fn answer_only(self) -> Self {
         Self::default()
+    }
+
+    /// Compare a potentially mutating batch with the previous one, keeping the
+    /// original snapshot for final verification.
+    pub(super) fn tree_changed(&mut self) -> Option<bool> {
+        let (path, before) = self.tree.as_ref()?;
+        let now = code::capture(path).ok()?;
+        let changed = self
+            .last_tree
+            .as_ref()
+            .or(before.as_ref())
+            .map(|previous| previous != &now);
+        self.last_tree = Some(now);
+        changed
     }
 
     pub(super) fn observe(&mut self, call: &ToolCall, output: &str) {
@@ -368,7 +383,7 @@ const ACTIONS: &[&str] = &[
 const ARABIC: &[&str] = &["سأفحص", "سأتحقق", "سأبحث", "سأقرأ", "سأبدأ"];
 
 /// A one-sentence answer that only says what the assistant is about to do.
-fn announcement(answer: &str) -> bool {
+pub(super) fn announcement(answer: &str) -> bool {
     let text = answer.trim().to_lowercase().replace('’', "'");
     let sentence = text.trim_end_matches(['.', ':', '…', '!']);
     if text.chars().count() > 200
@@ -664,7 +679,10 @@ mod tests {
         std::fs::write(path.join("NOTES.md"), "notes").unwrap();
         assert_eq!(evidence.finish(&chat), Finish::Verified);
         evidence = start();
+        assert_eq!(evidence.tree_changed(), Some(false));
         std::fs::write(path.join("new.rs"), "fn main() {}").unwrap();
+        assert_eq!(evidence.tree_changed(), Some(true));
+        assert_eq!(evidence.tree_changed(), Some(false));
         let call = |cmd: &str| {
             ToolCall::from_wire(
                 "id",
