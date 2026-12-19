@@ -13,4 +13,4 @@
 ## 3. Verification
 
 - [x] 3.1 Update R7 and track, validate the change and run the requested workspace, interface and repository checks.
-- [ ] 3.2 Refresh R7 and track for inline dictation and run the CONTRIBUTING.md checks requested for the follow-up.
+- [x] 3.2 Refresh R7 and track for inline dictation and run the CONTRIBUTING.md checks requested for the follow-up.
