@@ -1110,6 +1110,7 @@
  "Cortex suggested these from the project’s chats. They count as decided only once you accept them.",
  "Cortex suggested these tasks in a chat. They enter the list only when you accept them.",
  "Cortex suggests as the next step",
+ "Cortex v{0}",
  "Cortex will copy {0} libraries to {1}.",
  "Cortex will copy {0} library to {1}.",
  "Cortex will keep a copy of this project’s artifacts in the folder you choose, as ordinary files: Markdown, Mermaid, CSV, HTML and their exports. You can read them outside Cortex or keep them in git.",
