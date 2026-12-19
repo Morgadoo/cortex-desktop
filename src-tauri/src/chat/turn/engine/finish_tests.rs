@@ -310,3 +310,31 @@ async fn the_changes_are_read_against_the_task_before_the_run_ends() {
     assert_eq!(run(&host, &asked).await, Ok(false));
     assert_eq!(model.requests().len(), 3);
 }
+
+#[tokio::test]
+async fn a_run_out_of_time_ends_with_its_answer_and_no_further_check() {
+    // A limit so short that the first step is already the last one.
+    let (host, model, mut asked) = unwatched(vec![says(CLAIM)]);
+    asked.time_limit = Some(std::time::Duration::from_nanos(1));
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(
+        model.requests().len(),
+        1,
+        "no check, no review, no second step"
+    );
+    let system = format!("{:?}", model.requests()[0]);
+    assert!(
+        system.contains("reached its cost or time limit"),
+        "{system}"
+    );
+    assert_eq!(texts(&host).last().unwrap(), CLAIM);
+}
+
+#[tokio::test]
+async fn a_run_with_time_to_spare_is_told_its_limit_and_checks_as_before() {
+    let (host, model, mut asked) = unwatched(vec![plan(), says(CLAIM), says(SUMMARY)]);
+    asked.time_limit = Some(std::time::Duration::from_secs(3600));
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    assert_eq!(model.requests().len(), 3);
+    assert!(!history(&model, 1).contains("minutes are left"));
+}

@@ -504,6 +504,7 @@ async fn turn(
             Place::Worktree => Unwatched::Worktree,
         }),
         without: args.without.clone(),
+        time_limit: args.time_limit.map(Duration::from_secs),
         ..TurnRequest::default()
     };
     let Some(cancel) = host.state.begin(id) else {

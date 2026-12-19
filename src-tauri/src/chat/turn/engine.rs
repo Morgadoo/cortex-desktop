@@ -397,6 +397,7 @@ async fn traced_turn(
             .and_then(|a| agents::left_this_month(&config_dir, a)),
         host.shared_budget(),
     );
+    let budget = budget.with_run_time(request.time_limit);
 
     let estimate_at_start = conversation.usage.estimated_cost;
     let base = review::base(request, &conversation);
@@ -441,6 +442,7 @@ async fn traced_turn(
         used_tools: false,
         go_on: false,
         tests: Default::default(),
+        clock: Default::default(),
         base,
         note: None,
     };
@@ -681,6 +683,7 @@ fn system_prompt(
                 .map(|p| notebook::project_context(state, p, id, &request.model, gate)),
             query: &latest_prompt,
             unwatched: request.unwatched,
+            time_limit: request.time_limit,
         },
         offered,
     );
@@ -794,6 +797,7 @@ mod routing;
 mod runner;
 mod scheduled;
 mod steps;
+mod time;
 mod titles;
 mod tool_output;
 mod turn_parts;

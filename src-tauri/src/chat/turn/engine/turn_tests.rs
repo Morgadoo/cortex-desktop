@@ -43,6 +43,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         ui_language: None,
         unwatched: None,
         without: Vec::new(),
+        time_limit: None,
     }
 }
 

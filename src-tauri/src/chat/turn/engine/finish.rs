@@ -255,6 +255,10 @@ impl TurnSteps<'_> {
             Some(message) if replied => context::message_text(message),
             _ => String::new(),
         };
+        // Almost out of time: a reply that says something is the answer, with no further check.
+        if self.closing() && !text.trim().is_empty() {
+            return;
+        }
         let given = self.finish.nudges();
         let verdict = self.finish.judge(&text, self.used_tools);
         let texts: &[&str] = match verdict {

@@ -85,7 +85,8 @@ impl TurnSteps<'_> {
             .messages
             .last()
             .is_some_and(|message| context::message_text(message).starts_with(CHECK_START));
-        if !checking {
+        // Past three quarters of the run's time the findings could no longer be acted on.
+        if !checking || self.late() {
             return;
         }
         let Some(base) = self.base.take() else {

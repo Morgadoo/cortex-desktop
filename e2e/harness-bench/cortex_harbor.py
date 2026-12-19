@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import tomllib
 import uuid
 from pathlib import Path
 from typing import Any, override
@@ -55,6 +56,10 @@ class CortexOptions(InstalledAgentOptions):
     prices: str = Field(default="0.15,0.03,0.50", description="USD per 1M in,cached,out.")
     without: str = Field(
         default="", description="Supports left out, to measure one: plain-view,done-check,test-gate,review."
+    )
+    time_limit: str = Field(
+        default="",
+        description="The run's time: seconds, or `task` for the task's own agent time limit.",
     )
 
 
@@ -93,6 +98,29 @@ class CortexDesktop(BaseInstalledAgent):
         # logs_dir is <jobs>/<job>/<trial>/agent on the host.
         return Path(self.logs_dir).parent.name or uuid.uuid4().hex[:12]
 
+    def time_limit(self) -> int | None:
+        """The seconds the run is told it has: the option's number, or with `task` what Harbor
+        will allow this trial (the task's `[agent] timeout_sec` times the trial's multipliers),
+        less a minute for starting and for writing the report."""
+        wanted = self.options.time_limit
+        if not wanted:
+            return None
+        if wanted != "task":
+            return int(wanted)
+        try:
+            trial = json.loads((Path(self.logs_dir).parent / "config.json").read_text())
+            task = tomllib.loads((Path(trial["task"]["path"]) / "task.toml").read_text())
+            seconds = float(task["agent"]["timeout_sec"])
+            agent = trial.get("agent") or {}
+            if agent.get("override_timeout_sec"):
+                seconds = float(agent["override_timeout_sec"])
+            if agent.get("max_timeout_sec"):
+                seconds = min(seconds, float(agent["max_timeout_sec"]))
+            multiplier = trial.get("agent_timeout_multiplier") or trial.get("timeout_multiplier") or 1.0
+            return max(60, int(seconds * float(multiplier)) - 60)
+        except (OSError, KeyError, ValueError, TypeError):
+            return None
+
     @override
     @with_prompt_template
     async def run(
@@ -114,12 +142,14 @@ class CortexDesktop(BaseInstalledAgent):
             }
         )
         logs = self.environment_logs_dir
+        limit = self.time_limit()
         command = (
             f'mkdir -p {logs} && printf "%s" "$CORTEX_TASK" > /tmp/cortex-task.md && '
             f'{REMOTE}/cortex -p --code "$(pwd)" --task-file /tmp/cortex-task.md '
             f"--unattended-container --model {shlex.quote('llamacpp/' + model_id)} "
             f"--max-turns {self.options.max_turns} --prices {shlex.quote(self.options.prices)} "
             + (f"--without {shlex.quote(self.options.without)} " if self.options.without else "")
+            + (f"--time-limit {limit} " if limit else "")
             +
             f"--output-dir {logs} > {logs}/answer.txt 2> {logs}/stderr.txt; "
             "echo exit=$? >> " + f"{logs}/stderr.txt"

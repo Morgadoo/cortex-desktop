@@ -54,6 +54,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) go_on: bool,
     /// What the next request tells the model about its last reply; not saved.
     pub(super) note: Option<String>,
+    /// The marks of the run's time the model was told of.
+    pub(super) clock: cortex_kernel::clock::Clock,
     /// The commit a run nobody watches began at, until its changes are reviewed against the
     /// task ([`super::review`]).
     pub(super) base: Option<String>,
@@ -567,6 +569,7 @@ impl Steps for TurnSteps<'_> {
             host.emit(end);
         }
         self.remind_of_tests();
+        self.remind_of_time();
 
         Ok(*self.cancel.borrow())
     }
