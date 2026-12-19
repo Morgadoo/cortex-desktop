@@ -40,7 +40,7 @@
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 8 | `[!]` |
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` |
 | V1 Versão pessoal 1 | Fechar a primeira versão pública: e2e no CI, migrações, teste de fumo, percurso de uma pessoa | R1.4, R5.12, R6.20, R8.9 | 4 | `[ ]` |
-| R13 Agentes mais capazes | Medir sempre; o arnês Córtex ([`cortex-arnes.md`](cortex-arnes.md)); arnês, memória, verificação, aprender com as correções, Hoje proativo, local ↔ cloud por passo; depois da v1 ([`roadmap-agentes.md`](roadmap-agentes.md)) | V1, R3.19 | 24 | `[ ]` |
+| R13 Agentes mais capazes | Medir sempre; o arnês Córtex e a alma dos agentes ([`cortex-arnes.md`](cortex-arnes.md)); arnês, memória, verificação, aprender com as correções, Hoje proativo, local ↔ cloud por passo; depois da v1 ([`roadmap-agentes.md`](roadmap-agentes.md)) | V1, R3.19 | 25 | `[ ]` |
 | X Extensões | Pacotes assinados sobre a caixa de areia WASM: ferramentas, widget, painel, armazenamento, gatilhos; partilha por ficheiro; depois da v1 e dos widgets ([`extensoes.md`](extensoes.md)) | V1, W1, R8.10 | 11 | `[ ]` (X10 `[!]`) |
 
 **Contagem (18/12, depois das decisões F1–F6 e da V1.1):** 111 de 192 linhas feitas (3 da Preparação e 189 pacotes), 1 em curso (R1.4), 9 bloqueadas, 71 por fazer. Saiu a linha repetida da R0.8; entraram R5.16 e V1.1–V1.4; a R3.16 deixou de estar bloqueada.
@@ -51,7 +51,7 @@
 
 **Execuções partilhadas (18/12):** entraram R6.24 e R6.25 (registo e vista só de leitura das execuções de fora da janela, que podem entrar antes da v1) e R13.13–R13.18 (controlo e agentes externos, depois da v1); desenho em [`execucoes-partilhadas.md`](execucoes-partilhadas.md). O plano passa a 223 linhas.
 
-**O arnês Córtex (19/12):** entraram R13.19–R13.24 (contrato do objetivo, mudança de estratégia, melhor de N com verificação, modelo consultor, lições das execuções e a academia de tarefas); visão e medições em [`cortex-arnes.md`](cortex-arnes.md). O plano passa a 229 linhas.
+**O arnês Córtex (19/12):** entraram R13.19–R13.25 (contrato do objetivo, mudança de estratégia, melhor de N com verificação, modelo consultor, lições das execuções a academia de tarefas e a alma dos agentes); visão e medições em [`cortex-arnes.md`](cortex-arnes.md). O plano passa a 230 linhas.
 **Contagem (18/12):** 110 de 188 linhas feitas (3 da Preparação e 185 pacotes), 1 em curso, 10 bloqueadas, 67 por fazer.
 
 ## Caminho crítico
@@ -590,6 +590,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R13.22 `consultant-model` | Um modelo mais forte só no plano, num impasse e na revisão final; escolhido em Definições | `chat/turn/`, `models/` | cortex-arnes §3 | R13.9 | M | +5 pontos com ≤15% dos tokens no consultor | `[ ]` |
 | R13.23 `run-lessons` | No fim de cada execução, uma lição curta por tipo de tarefa vai para "Para rever"; aprovada, entra nas competências | `chat/automation/`, `skills/` | cortex-arnes §3 | R13.6 | M | Segunda execução de uma tarefa parecida mais curta | `[ ]` |
 | R13.24 `harness-gym` | A academia: 30 TB + 15 DeepSWE + 15 do dia a dia, sorteadas e fixas, a cada pacote do arnês, com o Pi + Oppi como referência e um gráfico por ronda | `e2e/harness-bench/`, `docs/medir-o-agente.md` | cortex-arnes §5 | R13.1 | M | Nenhum pacote do arnês entra se a academia piorar | `[ ]` |
+| R13.25 `agent-soul` | Instruções de um agente em três partes: `alma.md` (voz e valores, escrita pela pessoa; o agente só propõe mudanças), `retrato.md` (gerado pelas medições) e `licoes.md` (aprovadas); os subagentes herdam a alma; a app mostra qual está ativa | `chat/automation/agents.rs`, `turn/engine/prompt.rs` | cortex-arnes §7 | R13.23, R13.24 | M | Um teste da academia em que só se passa fazendo batota não passa com a alma ativa | `[ ]` |
 
 **Soma:** 1 S + 10 M + 1 L = 37–62 dias (7,4–12,4 semanas). **Ordem:** R13.1 → R13.4 → R13.7 → R13.5 → R13.6 → R13.10 → R13.9 → R13.8, com R13.2 e R13.3 logo a seguir à R13.1; depois R13.11 e R13.12. A voz (R7) e as Ligações da R8b seguem a ordem de [`roadmap-agentes.md`](roadmap-agentes.md) §3.8 e §3.11.
 

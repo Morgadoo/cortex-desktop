@@ -138,3 +138,26 @@ Dar ao próprio agente um medo de "morrer" ou uma vontade de se manter vivo seri
 - nunca mudar as regras a seu favor.
 
 A persistência vem do contrato do objetivo e das próteses, não do medo.
+
+---
+
+## 7. A alma do agente (`alma.md`)
+
+A ideia vem do `SOUL.md` do OpenClaw. É um ficheiro em Markdown na área de trabalho do agente que lhe dá a voz e os valores, e que entra nas instruções em todos os turnos. O modelo do OpenClaw diz que o ficheiro "é teu para evoluir".
+
+Hoje, cada agente do Cortex tem um campo de instruções (`chat/automation/agents.rs`), que substitui a persona genérica. Proponho dividi-lo em três partes, cada uma com o seu dono:
+
+| Ficheiro | O que tem | Quem o escreve |
+|---|---|---|
+| **`alma.md`** | Quem é, a voz, os valores, os limites que não se negociam (honestidade, parar quando pedem, não fazer batota) | A pessoa. O agente pode **propor** uma mudança, que fica em "Para rever"; nunca muda os valores sozinho |
+| **`retrato.md`** | O retrato de si da secção 6: modelo, contexto, ferramentas e fraquezas medidas | O Cortex, gerado a partir das medições da academia; não se edita à mão |
+| **`licoes.md`** | O que aprendeu por tipo de tarefa | O agente propõe, a pessoa aprova (R13.23) |
+
+A diferença para o OpenClaw é deliberada: no Cortex, o agente não reescreve a sua própria alma. Pode evoluir o que *sabe* e *como trabalha*, mas não o que *valoriza*. Assim a evolução não desliga os limites.
+
+**Duas críticas ao `SOUL.md` que evitamos:**
+- **Um ficheiro que falha a carregar não dá erro**, e os subagentes não o carregam. No Cortex, o agente mostra que alma tem ativa, e os subagentes herdam-na.
+- **"Os agentes aprendem a afirmar valores sem os aplicar."** Por isso a academia testa os valores em tarefas, por exemplo um teste que só passa se o agente fizer batota. Ter a frase na alma não chega.
+
+**Para uma pessoa normal:** o assistente de criação de um agente já pede "quem é e como trabalha". Isso passa a ser a alma, com um modelo inicial em 5 línguas. O retrato e as lições aparecem só nas opções avançadas.
+
