@@ -41,7 +41,7 @@ import { OPEN_PRIVATE_SETTING } from '../core/privado';
 import { openAbout } from './about';
 import { reloadModels } from '../core/models';
 import { applyTheme, storedTheme } from '../theme/theme';
-import { stepZoom, applyBackdrop } from '../theme/appearance';
+import { stepZoom, applyBackdrop, backdropLayer } from '../theme/appearance';
 import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe, type Page } from '../core/state';
 import { refreshAudioSettings } from '../voice/audio';
 import { workdir } from '../core/prefs';
@@ -147,7 +147,7 @@ function renderMain() {
     viewCache.home = home;
     view = home;
   }
-  clear(main, view.el);
+  clear(main, backdropLayer(), view.el);
 }
 
 /** A full page. Knowledge outside a project is all in the Library, at one of its tabs. */

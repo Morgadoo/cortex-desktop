@@ -2,6 +2,7 @@
 .main.has-backdrop::before{content:"";position:absolute;inset:0;background:var(--backdrop);z-index:0;pointer-events:none}
 .main.has-backdrop::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--backdrop-veil,0);z-index:0;pointer-events:none}
 .main.has-backdrop > *{position:relative;z-index:1}
+.main.has-backdrop > canvas.backdrop-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:block}
 .main.has-backdrop .chat, .main.has-backdrop .home, .main.has-backdrop .chat-scroll{background:transparent}
 .backdrop-thumb{display:flex;align-items:center;justify-content:center;color:var(--text-muted);height:76px}
 .backdrop-thumb-main{position:absolute;inset:0 0 0 28%}

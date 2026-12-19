@@ -12,6 +12,8 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
 import { call, reported } from '../core/call';
+import { state, subscribe } from '../core/state';
+import { voiceOrb, type OrbPhase } from '../theme/orbgl';
 
 export interface VoiceHooks {
   /** Sends what was said; false when it could not be sent. */
@@ -20,7 +22,7 @@ export interface VoiceHooks {
   answer(id: string): Promise<string | null>;
 }
 
-type Phase = 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'paused';
+type Phase = Exclude<OrbPhase, 'acting'>;
 
 let waiting: ((ended: { id: string; ok: boolean }) => void) | null = null;
 
@@ -45,9 +47,14 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   let playback: Playback | null = null;
   let ended = false;
 
-  // A CSS orb in the accent colour that swells with the voice (voice-conversation.css).
   const orb = h('button', { class: 'voice-orb', title: 'Tap to interrupt or pause' });
-  const setLevel = (l: number) => orb.style.setProperty('--level', l.toFixed(2));
+  const visual = voiceOrb(orb);
+  const { setLevel } = visual;
+  const unsubscribe = subscribe(() => {
+    if (phase !== 'thinking' || state.view.kind !== 'chat') return;
+    const live = state.live.get(state.view.id);
+    visual.setPhase(live?.parts.some((part) => part.kind === 'tool' && part.output === null) ? 'acting' : 'thinking');
+  });
   let speakingLoop = 0;
   const status = h('div', { class: 'voice-status' });
   const heard = h('div', { class: 'voice-heard' });
@@ -58,6 +65,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
   const show = (next: Phase, line?: string) => {
     phase = next;
     overlay.dataset.phase = next;
+    visual.setPhase(next);
     status.textContent = {
       listening: 'Listening… pause when you are done',
       transcribing: 'Got it…',
@@ -75,6 +83,8 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     playback?.stop();
     waiting = null;
     cancelAnimationFrame(speakingLoop);
+    unsubscribe();
+    visual.destroy();
     overlay.remove();
     document.removeEventListener('keydown', onKey, true);
   };

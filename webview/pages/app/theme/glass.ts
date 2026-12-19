@@ -87,6 +87,11 @@ function pictureGrid(image: HTMLImageElement, width: number, height: number): Gr
 function backdropGrid(width: number, height: number, bg: Rgba): Grid | null {
   const id = input.backdrop;
   if (id === 'none') return null;
+  // The clouds move. Bound the worst case under every surface without GPU readback.
+  if (id === 'nebula') {
+    const light = document.documentElement.dataset.theme === 'light';
+    return { cols: 1, rows: 1, cell: Math.max(width, height), cells: [light ? [0, 0, 0, 1] : [1, 1, 1, 1]] };
+  }
   if (id !== 'custom') return presetGrid(input.backdropCss, width, height, bg);
   const data = BACKDROP_IMAGE.get();
   if (!data) return null;
