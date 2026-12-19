@@ -284,7 +284,11 @@ fn a_timers_state_is_checked_before_it_is_kept() {
         json!({ "status": "paused", "leftMs": 42_000 }),
     )
     .unwrap();
+    // The model finishes from the snapshot it took before the pause.
+    c.messages.push(Message::assistant("Tea is brewing."));
+    store::save_conversation(dir.path(), &c).unwrap();
     let saved = store::load_conversation(dir.path(), "t").unwrap();
+    assert_eq!(saved.messages.len(), c.messages.len());
     assert_eq!(
         saved.widgets[0].state,
         Some(json!({ "status": "paused", "leftMs": 42_000 }))
@@ -312,4 +316,27 @@ fn a_timers_state_is_checked_before_it_is_kept() {
         json!({ "status": "paused", "leftMs": 1 })
     )
     .is_err());
+}
+
+#[test]
+fn a_chart_cannot_accept_a_timer_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = store::Conversation::new("chart".into(), None, None);
+    c.messages.push(Message::Assistant(AssistantMessage::new(vec![AssistantContent::tool_call(
+        "call_t", ToolName::new(SHOW).unwrap(), json!({"kind":"chart","params":{"type":"bar","labels":["A"],"series":[{"values":[1]}]}}),
+    )])));
+    record(&mut c, "call_t");
+    store::save_conversation(dir.path(), &c).unwrap();
+    assert!(set_state(
+        dir.path(),
+        "chart",
+        "call_t",
+        json!({"status":"paused","leftMs":42})
+    )
+    .is_err());
+    assert!(store::load_conversation(dir.path(), "chart")
+        .unwrap()
+        .widgets[0]
+        .state
+        .is_none());
 }

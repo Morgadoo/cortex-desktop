@@ -194,7 +194,10 @@ async fn a_waiting_tool_called_by_name_still_runs() {
 async fn widgets_cost_a_lean_request_under_250_tokens_and_nothing_when_off() {
     let (on, on_model) = host_with(vec![says("Olá!")]);
     run(&on, &request("Olá", ApprovalMode::Ask)).await.unwrap();
-    let (off, off_model) = host_with(vec![says("Olá!")]);
+    let (off, off_model) = host_with(vec![
+        calls(builtins::SHOW, json!({"kind":"timer","seconds":60})),
+        says("Olá!"),
+    ]);
     let dir = off
         .dir
         .path()
@@ -203,6 +206,14 @@ async fn widgets_cost_a_lean_request_under_250_tokens_and_nothing_when_off() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("settings.json"), r#"{"answer_widgets_off": true}"#).unwrap();
     run(&off, &request("Olá", ApprovalMode::Ask)).await.unwrap();
+    assert!(off.events().iter().any(|e| matches!(
+        e,
+        ChatEvent::ToolEnd {
+            is_error: true,
+            widget: None,
+            ..
+        }
+    )));
     let (with, without) = (&on_model.requests()[0], &off_model.requests()[0]);
     assert!(names(with).iter().any(|n| n == builtins::SHOW));
     assert!(!names(without).iter().any(|n| n == builtins::SHOW));
@@ -222,4 +233,49 @@ async fn widgets_cost_a_lean_request_under_250_tokens_and_nothing_when_off() {
         "show adds {} tokens",
         whole_on - whole_off
     );
+}
+
+#[tokio::test]
+async fn only_three_timer_results_confirm_the_saved_start_before_the_answer() {
+    use rig_core::test_utils::MockStreamEvent;
+    let mut batch = Vec::new();
+    for id in ["one", "two", "three", "four"] {
+        batch.push(MockStreamEvent::tool_call(
+            id,
+            builtins::SHOW,
+            json!({"kind":"timer","seconds":60}),
+        ));
+    }
+    batch.push(super::turn_tests::end());
+    let (host, _) = host_with(vec![batch, says("Done.")]);
+    run(&host, &request("Four timers", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(saved.widgets.len(), 3);
+    let mut ends = 0;
+    for e in host.events() {
+        match e {
+            ChatEvent::ToolEnd {
+                call_id,
+                widget,
+                is_error,
+                ..
+            } => {
+                ends += 1;
+                assert_eq!(is_error, call_id == "four");
+                assert_eq!(
+                    widget.map(|w| w.at),
+                    saved
+                        .widgets
+                        .iter()
+                        .find(|w| w.call_id == call_id)
+                        .map(|w| w.at)
+                );
+            }
+            ChatEvent::Text { .. } => assert_eq!(ends, 4),
+            _ => {}
+        }
+    }
+    assert_eq!(ends, 4);
 }

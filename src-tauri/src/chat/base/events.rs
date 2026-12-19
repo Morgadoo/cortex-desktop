@@ -63,6 +63,9 @@ pub enum ChatEvent {
         call_id: String,
         output: String,
         is_error: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        widget: Option<crate::chat::store::WidgetRecord>,
     },
     /// The model asked the user something; answer with `chat_answer`.
     #[serde(rename_all = "camelCase")]

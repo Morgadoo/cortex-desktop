@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { byClass, byTag, type FakeElement, installFakeDom } from '../../../../testing/fake-dom';
 import type { Part } from '../../core/api';
+import { applyEvent, state } from '../../core/state';
+import { renderWidget } from './index';
 import { barLayout, niceAxis, pieLayout, renderChart, shownLabels } from './chart';
 import { errorFrame, frame } from './frame';
 import { altText, clockFace, countdownTarget, type Chart, leftText, lengthText, readWidget, showStandsAlone, type Widget, widgetText } from './spec';
@@ -22,6 +24,73 @@ const read = (args: unknown): Widget => {
 };
 const sales = { kind: 'chart', params: { type: 'bar', title: 'Vendas', labels: ['jan', 'fev', 'mar'], series: [{ name: '2026', values: [10, 14, 9] }], unit: '€' } };
 const tool = (args: unknown, extra: Partial<Extract<Part, { kind: 'tool' }>> = {}): Part => ({ kind: 'tool', callId: 'c1', name: 'show', arguments: args as Record<string, unknown>, output: 'Shown.', isError: false, ...extra });
+
+test('only confirmed timers ring, independently across chats, before the answer finishes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
+  const rings: string[] = [];
+  const edits: unknown[] = [];
+  const invoke = async (command: string, args: { title: string }) => {
+    if (command === 'chat_notify') rings.push(args.title);
+    if (command === 'chat_widget_state') edits.push(args);
+  };
+  Object.assign(globalThis, { window: { __TAURI_INTERNALS__: { invoke } } });
+  const start = (conversationId: string, callId: string) => {
+    applyEvent({ type: 'toolStart', conversationId, callId, name: 'show', arguments: { kind: 'timer', seconds: 3, label: conversationId + callId } });
+    const parts = state.live.get(conversationId)!.parts;
+    const part = parts[parts.length - 1]!;
+    assert.ok(part.kind === 'tool');
+    const pending = renderWidget(part, conversationId);
+    assert.match(pending.textContent!, /Preparing/);
+    assert.equal(byTag(pending, 'button').length, 0);
+    assert.equal(widgetText(part), null);
+    return (isError = false) => {
+      const widget = { callId, at: new Date(Date.now() - 1000).toISOString(), v: 1 };
+      applyEvent({ type: 'toolEnd', conversationId, callId, isError, output: isError ? 'Refused' : 'Shown.', ...(isError ? {} : { widget }) });
+      return renderWidget(part, conversationId);
+    };
+  };
+  const batch = ['1', '2', '3', '4'].map((id) => start('a', id));
+  start('cancelled', '1');
+  applyEvent({ type: 'done', conversationId: 'cancelled', cancelled: true });
+  const cancelled = state.live.get('cancelled')!.parts[0]!;
+  assert.ok(cancelled.kind === 'tool' && cancelled.isError);
+  assert.equal(byTag(renderWidget(cancelled, 'cancelled'), 'button').length, 0);
+  start('disabled', '1')(true);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(rings, []);
+  const accepted = batch.slice(0, 3).map((end) => end());
+  batch[3]!(true);
+  for (const el of accepted) assert.ok(byTag(el, 'button').some((b) => b.textContent === 'Pause'));
+  const other = start('b', '1')();
+  const failed = start('failed', '1');
+  failed();
+  failed(true);
+  assert.ok(other.classList.contains('w-enter'));
+  byTag(accepted[0], 'button')
+    .find((b) => b.textContent === 'Pause')!
+    .fire('click');
+  assert.deepEqual(edits, [{ id: 'a', callId: '1', state: { status: 'paused', leftMs: 2000 } }]);
+  t.mock.timers.tick(2000);
+  assert.deepEqual(rings, ['a2', 'a3', 'b1']);
+  t.mock.timers.tick(5000);
+  assert.equal(rings.length, 3);
+  const body = document.createElement('div');
+  Object.assign(document, { body, querySelector: () => null });
+  Object.assign(window, {
+    setTimeout: () => 0,
+    __TAURI_INTERNALS__: {
+      invoke: async () => {
+        throw new Error('write failed');
+      },
+    },
+  });
+  byTag(accepted[0], 'button')
+    .find((b) => b.textContent === 'Resume')!
+    .fire('click');
+  await Promise.resolve();
+  assert.match(body.textContent!, /timer change could not be saved/);
+  t.mock.timers.tick(3000);
+});
 
 test('a show call is read as the backend reads it, and a bad one says why', () => {
   assert.equal(read(sales).kind, 'chart');

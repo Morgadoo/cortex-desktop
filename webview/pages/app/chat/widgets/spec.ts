@@ -295,12 +295,12 @@ export function showStandsAlone(parts: Part[], index: number): boolean {
   const part = parts[index]!;
   if (part.kind !== 'tool' || part.name !== SHOW) return false;
   if (!part.isError) return true;
-  return !parts.slice(index + 1).some((p) => p.kind === 'tool' && p.name === SHOW && !p.isError);
+  return !parts.slice(index + 1).some((p) => p.kind === 'tool' && p.name === SHOW && p.output !== null && !p.isError);
 }
 
 /** The widget as text in English (the caller translates it), for Copy; null for a refused call. */
 export function widgetText(part: ToolPart, word?: (english: string) => string | null): string | null {
-  if (part.isError) return null;
+  if (part.output === null || part.isError) return null;
   const read = readWidget(part.arguments);
   return read.ok ? altText(read.widget, undefined, word?.(KIND_NAME[read.widget.kind]) ?? undefined) : null;
 }

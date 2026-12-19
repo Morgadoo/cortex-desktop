@@ -77,6 +77,8 @@ export class LiveTurnView {
     const parts = live.parts;
     const stepKey = (i: number) => {
       const p = parts[i]!;
+      // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
+      if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
       const extra = p.kind === 'tool' && p.name === 'delegate' ? JSON.stringify(state.subagents.get(p.callId) ?? []) : '';
       return partKey(p, seconds(durations[i] ?? (p.kind === 'reasoning' ? p.ms : undefined)), extra);
     };

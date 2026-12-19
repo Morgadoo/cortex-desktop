@@ -422,11 +422,13 @@ impl Steps for TurnSteps<'_> {
         }
 
         let mut results = Vec::with_capacity(calls.len());
+        let mut confirmations = Vec::new();
         for (call, outcome) in calls.iter().zip(outcomes) {
-            let mut outcome = super::widget_gate::shown_widget(
+            let (mut outcome, widget) = super::widget_gate::shown_widget(
                 conversation,
                 call,
                 outcome.unwrap_or_else(cancelled_outcome),
+                *cancel.borrow(),
             );
             // The same failing call again and again: the model is told at the third, and the
             // turn ends at the fifth.
@@ -437,12 +439,13 @@ impl Steps for TurnSteps<'_> {
                 Verdict::Nudge(text) => outcome.text.push_str(&text),
                 Verdict::Stop => *halted = true,
             }
-            host.emit(ChatEvent::ToolEnd {
-                conversation_id: id.into(),
-                call_id: call.id.to_string(),
-                output: outcome.text.clone(),
-                is_error: outcome.is_error,
-            });
+            let confirmed = widget.is_some();
+            let end = super::widget_gate::tool_end(id, call, &outcome, widget);
+            if confirmed {
+                confirmations.push(end);
+            } else {
+                host.emit(end);
+            }
             track_loaded_tools(conversation, call, &outcome);
             let content = result_content(host, config_dir, id, conversation, call, outcome.text);
             let mut result = call.result(content);
@@ -459,7 +462,9 @@ impl Steps for TurnSteps<'_> {
         }
         conversation.updated_at = Utc::now();
         store::save_conversation(config_dir, conversation)?;
-
+        for end in confirmations {
+            host.emit(end);
+        }
         Ok(*cancel.borrow())
     }
 

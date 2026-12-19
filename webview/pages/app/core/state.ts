@@ -69,6 +69,12 @@ function begin(turn: LiveTurn, part: Part) {
 
 /** Closes the last part when the turn ends. */
 export function endSteps(turn: LiveTurn) {
+  for (const part of turn.parts) {
+    if (part.kind === 'tool' && part.name === 'show' && part.output === null) {
+      part.isError = true;
+      part.output = 'Stopped';
+    }
+  }
   const last = turn.parts.length - 1;
   if (last >= 0 && turn.ends[last] === undefined) turn.ends[last] = Date.now();
 }
@@ -305,6 +311,7 @@ export function applyEvent(event: ChatEvent): boolean {
         turn.ends[index] = Date.now();
         part.output = event.output;
         part.isError = event.isError;
+        if (event.widget) part.widget = event.widget;
       }
       if (turn.question?.callId === event.callId) turn.question = null;
       return false;

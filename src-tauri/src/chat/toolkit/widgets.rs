@@ -569,15 +569,21 @@ pub(crate) fn answer_is_full(conversation: &Conversation) -> bool {
 }
 
 /// Keeps the record of a `show` call that drew a widget.
-pub(crate) fn record(conversation: &mut Conversation, call_id: &str) {
-    if !conversation.widgets.iter().any(|w| w.call_id == call_id) {
-        conversation.widgets.push(WidgetRecord {
-            call_id: call_id.to_string(),
-            v: VERSION,
-            at: Utc::now(),
-            state: None,
+pub(crate) fn record<'a>(conversation: &'a mut Conversation, call_id: &str) -> &'a WidgetRecord {
+    let index = conversation
+        .widgets
+        .iter()
+        .position(|w| w.call_id == call_id)
+        .unwrap_or_else(|| {
+            conversation.widgets.push(WidgetRecord {
+                call_id: call_id.to_string(),
+                v: VERSION,
+                at: Utc::now(),
+                state: None,
+            });
+            conversation.widgets.len() - 1
         });
-    }
+    &conversation.widgets[index]
 }
 
 /// Writes what the person did to a timer (paused it, added a minute), checked first.
@@ -589,17 +595,36 @@ pub(crate) fn set_state(
 ) -> Checked {
     let state: TimerState =
         serde_json::from_value(state).map_err(|e| invalid(format!("Not a timer's state: {e}")))?;
-    let mut conversation = crate::chat::store::load_conversation(config_dir, conversation_id)?;
-    let record = conversation
-        .widgets
-        .iter_mut()
-        .find(|w| w.call_id == call_id)
-        .ok_or_else(|| invalid("That widget is not in this chat."))?;
-    record.state = Some(serde_json::to_value(state).map_err(ChatError::internal)?);
-    Ok(crate::chat::store::save_conversation(
-        config_dir,
-        &conversation,
-    )?)
+    crate::chat::store::update_widget_state(config_dir, conversation_id, |conversation| {
+        use rig_core::completion::message::{AssistantContent, Message};
+        let timer = conversation.messages.iter().rev().find_map(|message| {
+            let Message::Assistant(a) = message else {
+                return None;
+            };
+            a.content.iter().find_map(|item| {
+                let AssistantContent::ToolCall(call) = item else {
+                    return None;
+                };
+                (call.id.to_string() == call_id).then(|| {
+                    call.function.name.as_str() == SHOW
+                        && matches!(
+                            parse(&Value::Object(call.function.arguments.clone())),
+                            Ok(Widget::Timer(_))
+                        )
+                })
+            })
+        });
+        if timer != Some(true) {
+            return Err(invalid("That call is not a timer."));
+        }
+        let record = conversation
+            .widgets
+            .iter_mut()
+            .find(|w| w.call_id == call_id)
+            .ok_or_else(|| invalid("That widget is not in this chat."))?;
+        record.state = Some(serde_json::to_value(state).map_err(ChatError::internal)?);
+        Ok(())
+    })
 }
 
 /// The JSON Schema of each built kind's parameters, as `docs/schemas/widgets/` publishes them.

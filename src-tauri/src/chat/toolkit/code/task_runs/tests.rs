@@ -20,6 +20,7 @@ fn question(id: &str) -> ChatEvent {
 
 fn tool_end(id: &str) -> ChatEvent {
     ChatEvent::ToolEnd {
+        widget: None,
         conversation_id: id.into(),
         call_id: "q".into(),
         output: "A".into(),

@@ -365,15 +365,62 @@ pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, St
 
 pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Result<(), StoreError> {
     let path = conversation_path(config_dir, &conversation.id)?;
+    let _writer = crate::file_lock::hold(&path);
+    // Turns keep a snapshot across model calls. Only update_widget_state edits existing
+    // records; carry those edits forward without restoring deleted or replaced calls.
+    let mut current = std::borrow::Cow::Borrowed(conversation);
+    if !conversation.widgets.is_empty() {
+        #[derive(Deserialize)]
+        struct Saved {
+            #[serde(default)]
+            widgets: Vec<WidgetRecord>,
+        }
+        if let Some(saved) = settings_file::read_json::<Saved>(&path, Storage::Sealed)? {
+            let states: std::collections::HashMap<_, _> = saved
+                .widgets
+                .into_iter()
+                .filter_map(|w| Some(((w.call_id, w.at), w.state?)))
+                .collect();
+            for (i, w) in conversation.widgets.iter().enumerate() {
+                if let Some(state) = states
+                    .get(&(w.call_id.clone(), w.at))
+                    .filter(|s| w.state.as_ref() != Some(*s))
+                {
+                    current.to_mut().widgets[i].state = Some(state.clone());
+                }
+            }
+        }
+    }
+    write_conversation(config_dir, &path, &current)
+}
+
+/// A state edit must read the latest messages under the same lock as a turn's save.
+pub fn update_widget_state<E: From<StoreError>>(
+    config_dir: &Path,
+    id: &str,
+    edit: impl FnOnce(&mut Conversation) -> Result<(), E>,
+) -> Result<(), E> {
+    let path = conversation_path(config_dir, id)?;
+    let _writer = crate::file_lock::hold(&path);
+    let mut conversation = load_conversation(config_dir, id)?;
+    edit(&mut conversation)?;
+    Ok(write_conversation(config_dir, &path, &conversation)?)
+}
+
+fn write_conversation(
+    config_dir: &Path,
+    path: &Path,
+    conversation: &Conversation,
+) -> Result<(), StoreError> {
     if !conversation.temporary {
-        crate::backup::before_overwrite(config_dir, &path);
+        crate::backup::before_overwrite(config_dir, path);
     }
     if conversation.schema < SCHEMA {
         let mut current = conversation.clone();
         current.schema = SCHEMA;
-        return write_json(&path, &current);
+        return write_json(path, &current);
     }
-    write_json(&path, conversation)
+    write_json(path, conversation)
 }
 
 /// Deletes the temporary conversations a previous session left behind, except those in `keep`:

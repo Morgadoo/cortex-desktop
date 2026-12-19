@@ -991,6 +991,7 @@ mod tests {
     #[test]
     fn events_serialize_for_the_page() {
         let event = ChatEvent::ToolEnd {
+            widget: None,
             conversation_id: "c".into(),
             call_id: "1".into(),
             output: "ok".into(),

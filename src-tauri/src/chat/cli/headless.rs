@@ -490,6 +490,7 @@ mod tests {
                 arguments: serde_json::json!({"query": "rust"}),
             },
             ChatEvent::ToolEnd {
+                widget: None,
                 conversation_id: "h".into(),
                 call_id: "1".into(),
                 output: "results".into(),

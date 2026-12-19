@@ -47,6 +47,14 @@ The `show` call and its result SHALL stay in the conversation as any tool call, 
 ### Requirement: A timer's changes are checked and kept
 The person's changes to a timer SHALL be checked as a timer's state (running until a time, or paused with what is left) before they are kept with its record, and SHALL come back when the chat opens again.
 
+#### Scenario: Pause during a reply
+- **WHEN** a person pauses a timer while the reply continues and reopens the chat after it finishes
+- **THEN** the timer SHALL show the paused time remaining and a timer with the same call id in another chat SHALL be unaffected
+
+#### Scenario: A state edit fails
+- **WHEN** a state edit targets a non-timer or cannot be saved
+- **THEN** the app SHALL refuse the edit and tell the person it could not be saved
+
 #### Scenario: A timer paused and the chat opened again
 - **WHEN** the person pauses a timer with 4 minutes left and opens the chat again later
 - **THEN** the timer shows 4:00, paused
@@ -82,6 +90,11 @@ Copying an answer SHALL put each widget's text alternative, in the interface's l
 
 ### Requirement: A timer runs, changes and tells when it ends
 A timer SHALL count down from when it was shown, offer Pause or Resume, "+1 min" and Restart, keep the person's changes with the chat, announce the end once to screen readers, and show a system notification when it ends while the app runs, whichever chat is open. A timer already over when its chat opens SHALL show when it ended and not notify again.
+
+#### Scenario: Waiting for confirmation
+- **WHEN** the model requests a timer
+- **THEN** the window SHALL show only a preparation step until a successful result supplies the saved start time, and SHALL enable controls immediately on confirmation, even while the answer continues
+- **AND** pending, refused and cancelled calls SHALL have no alarm
 
 #### Scenario: Five minutes for tea
 - **WHEN** the person asks for a 5-minute timer and waits

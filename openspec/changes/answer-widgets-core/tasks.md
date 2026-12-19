@@ -26,3 +26,8 @@
 - [x] 4.2 In the real app on a private display, with claude-haiku-5-5 through the gateway: "mostra um gráfico das vendas: jan 10, fev 14, mar 9" and "põe um temporizador de 5 minutos"; screenshots in light, dark and glass
 - [x] 4.3 Plan rows W1 and W2; changelog
 - [x] 4.4 CONTRIBUTING "Before you push", `check-network`, `measure-plan --check`, `LC_ALL=C generate-types --check`, `generate-commands --check`, `openspec validate answer-widgets-core --strict`
+
+## 5. Review fixes
+
+- [x] 5.1 Confirm widgets after the batch save; test pending, cancelled and refused calls and live controls.
+- [x] 5.2 Isolate timers by chat, validate the kind and preserve pauses across turn saves; test reload and independent alarms.
