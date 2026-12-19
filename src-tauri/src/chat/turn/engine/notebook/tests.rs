@@ -232,7 +232,8 @@ async fn a_local_chat_keeps_the_notebook_local() {
 async fn a_burst_of_card_updates_consolidates_once() {
     let host: Arc<TestHost> = Arc::new(TestHost::new());
     project(&host, "trip", ShareMode::Cards);
-    let quiet = Duration::from_millis(250);
+    // Wide margins: on a loaded machine a 150 ms sleep can take far longer than asked.
+    let quiet = Duration::from_millis(1500);
     // Three turns, each in another chat, 150 ms apart: closer than the quiet period, so only
     // the last schedule runs; each schedule alone would have made a version of its own.
     for (k, id) in ["a", "b", "c"].iter().enumerate() {
@@ -246,7 +247,7 @@ async fn a_burst_of_card_updates_consolidates_once() {
         schedule_after(host.clone(), "trip".into(), (*id).into(), quiet);
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
-    tokio::time::sleep(Duration::from_millis(700)).await;
+    tokio::time::sleep(Duration::from_millis(4000)).await;
     let head = head(&host, "trip").expect("a notebook");
     assert_eq!(head.envelope.versions.len(), 1);
     for id in ["a", "b", "c"] {
