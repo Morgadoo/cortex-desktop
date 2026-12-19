@@ -362,6 +362,11 @@ pub(in crate::chat::turn) async fn execute_with(
     frame_always: bool,
     target: &Target,
 ) -> Outcome {
+    if matches!(target, Target::Machine { .. })
+        && matches!(tool.connector_id.as_deref(), Some("browser" | "filesystem"))
+    {
+        return Outcome::err(crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
+    }
     let fresh = with_fresh_effects(host, tool);
     let tool: &ChatTool = &fresh;
     let Some(connector_id) = tool.connector_id.as_deref() else {

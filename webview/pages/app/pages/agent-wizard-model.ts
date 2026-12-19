@@ -15,6 +15,8 @@ export type Step = 1 | 2 | 3;
 /** The connections in the order the wizard lists them. */
 export const CONNECTIONS: readonly Connection[] = ['email', 'calendar', 'web', 'files'];
 
+export const MACHINE_BOUNDARY = 'Web and Files are unavailable because they run on your computer. The agent can use its own browser and files through its screen.';
+
 /** The tools an agent is given for each connection it needs. */
 export const CONNECTION_TOOLS: Record<Connection, readonly string[]> = {
   email: ['email'],
@@ -164,9 +166,13 @@ export class AgentWizard {
     return this.ticked.has(connection) || this.needs.some((n) => n.connection === connection);
   }
 
+  available(c: Connection): boolean {
+    return !this.machine || (c !== 'web' && c !== 'files');
+  }
+
   /** Ticked connections that are not set up yet. */
   missing(): Connection[] {
-    return CONNECTIONS.filter((c) => this.ticked.has(c) && !this.ready[c]);
+    return CONNECTIONS.filter((c) => this.available(c) && this.ticked.has(c) && !this.ready[c]);
   }
 
   /** "Connect": the connection's set-up, then back on this same step with its state refreshed. */
@@ -194,7 +200,10 @@ export class AgentWizard {
     const agent = base ? { ...base } : fromText(this.text.trim(), this.deps.now());
     agent.id = this.deps.newId();
     agent.createdAt = this.deps.now();
-    const tools = [...new Set([...agent.tools, ...[...this.ticked].flatMap((c) => CONNECTION_TOOLS[c])])];
+    // Machine creation is asynchronous and can fail. Don't grant desktop access in the meantime.
+    const tools = [...new Set([...agent.tools, ...[...this.ticked].flatMap((c) => CONNECTION_TOOLS[c])])].filter(
+      (name) => !this.machine || !/^(?:web_search|browser_view|browser_act|read_document|(?:browser|filesystem)(?:__.*)?)$/.test(name)
+    );
     agent.tools = tools.length ? tools : [...DEFAULT_TOOLS];
     if (this.model) agent.model = this.model;
     return agent;

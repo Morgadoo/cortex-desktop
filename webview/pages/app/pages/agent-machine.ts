@@ -19,6 +19,7 @@ import { reloadAgents } from './agent-list';
 import { agentScreen } from './agent-screen';
 import { opensByItself, screenOffered } from './agent-screen-model';
 import { machineNetwork } from './agent-machine-network';
+import { MACHINE_BOUNDARY } from './agent-wizard-model';
 import { machinePoints } from './agent-machine-points';
 import { destroyNote } from './agent-machine-points-model';
 import { MACHINE_STATE, machineActions, machineNote, refusalText, stepLine, type MachineAction } from './agent-machine-model';
@@ -44,13 +45,28 @@ export function createMachineWhenShown(id: string): void {
 export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLElement {
   const badge = h('span', {});
   const note = h('p', { class: 'muted agent-machine-note' });
+  const boundary = h('p', { class: 'hint', hidden: true }, MACHINE_BOUNDARY);
   const progress = h('p', { class: 'muted agent-machine-step', hidden: true });
   const actions = h('div', { class: 'agent-machine-actions' });
   const options = h('div', { class: 'agent-machine-options' });
   const screen = agentScreen(id, () => draw(current));
   const network = machineNetwork(id);
   const points = machinePoints(id, (now) => draw(now));
-  const el = h('section', { class: 'agent-machine' }, h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge), note, progress, actions, screen.bar, screen.el, network.el, points.el, options, rows);
+  const el = h(
+    'section',
+    { class: 'agent-machine' },
+    h('div', { class: 'agent-machine-head' }, h('div', { class: 'section-title' }, 'Machine'), badge),
+    note,
+    boundary,
+    progress,
+    actions,
+    screen.bar,
+    screen.el,
+    network.el,
+    points.el,
+    options,
+    rows
+  );
   let busy = false;
   let screenOpenedBefore = false;
 
@@ -63,6 +79,7 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
     // Building or starting: the machine's own loader, the halo, in its badge.
     clear(badge, h('span', { class: `status-badge tone-${look.tone}` }, now.state === 'building' || busy ? activity('machine', 12) : null, look.label));
     note.textContent = machineNote(now);
+    boundary.hidden = !agent()?.machine;
     progress.hidden = now.state !== 'building' || !progress.textContent;
     // The live screen and its control bar end with the machine.
     screen.bar.hidden = !screenOffered(now);

@@ -69,6 +69,32 @@ fn an_agent_with_a_machine_targets_it() {
 }
 
 #[tokio::test]
+async fn prior_approval_cannot_route_a_machine_call_to_a_desktop_connector() {
+    let host = TestHost::new();
+    for connector in ["filesystem", "browser"] {
+        let mut alias = computer();
+        alias.connector_id = Some(connector.into());
+        for mode in MODES {
+            let out = execute(
+                &host,
+                &alias,
+                json!({}),
+                mode,
+                true,
+                "chat",
+                &SessionScope::global(),
+                None,
+                &machine(),
+            )
+            .await;
+            assert!(out.is_error);
+            assert_eq!(out.text, crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
+        }
+    }
+    assert!(host.approvals.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn a_click_inside_the_machine_runs_there_without_a_card() {
     let click = json!({ "action": "click", "x": 10, "y": 20, "intent": "click the name field" });
     for mode in MODES {
