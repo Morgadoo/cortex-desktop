@@ -66,8 +66,9 @@ def main() -> int:
     if problems:
         print("\n".join(problems))
         return 1
+    # The plan cites proposal, lifecycle and nightly evaluation tests from the opt-in build.
     run = subprocess.run(
-        ["cargo", "test", "--workspace", "--features", "cortex/test-utils", "--", *sorted(wanted)],
+        ["cargo", "test", "--workspace", "--features", "cortex/test-utils,cortex/self-improvement", "--", *sorted(wanted)],
         cwd=CRATE,
         capture_output=True,
         text=True,
