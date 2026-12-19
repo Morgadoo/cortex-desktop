@@ -9,8 +9,7 @@ import { escapeHtml } from '../core/format';
 import { loadChanges, openChanges, openFiles, openDebug } from './changes';
 import { openTerminal } from './terminal';
 import { environmentItems, loadEnvironment } from './task-environment';
-import type { Classification, TaskEnvironmentView } from '../core/generated/ipc';
-import { staysHere } from '../canvas/classification';
+import type { TaskEnvironmentView } from '../core/generated/ipc';
 import { call, invoke, shown } from '../core/call';
 import { followUpRow } from './turn-end';
 import { conversationMenu } from './conversation-menu';
@@ -48,19 +47,7 @@ import { codeHeader, crumbLabels } from './code-header';
 import { columnWidthButton } from './column-width';
 import { scrollBehavior } from '../ui/motion';
 import { ChatMachineScreen } from './machine-screen';
-
-/**
- * "Ask about this": the selection as a quote, unless it comes from a confidential or restricted
- * artifact (R5.10), whose words must not go into the message: then the artifact's reference.
- */
-async function askAbout(quote: string, artifactId: string | null) {
-  if (artifactId) {
-    const canvas = await invoke<{ title: string; classification?: Classification }>('chat_get_canvas', { id: artifactId }).catch(() => null);
-    // Unknown: the safe side, the reference (the backend reads it as the classification allows).
-    if (!canvas || staysHere(canvas.classification)) return composer.askAboutArtifact(artifactId, canvas?.title ?? '');
-  }
-  composer.setQuote(quote);
-}
+import { askAbout } from './ask-about';
 
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
@@ -68,7 +55,11 @@ export class ChatView {
   private conversation: Conversation | null = null;
   private header = h('header', { class: 'chat-header' });
   /** The agent's computer, live beside the steps, for an agent with one (`agent-computer-ux`). */
-  private machineScreen = new ChatMachineScreen(this.id, () => this.el.offsetParent !== null, () => this.conversation?.agentId);
+  private machineScreen = new ChatMachineScreen(
+    this.id,
+    () => this.el.offsetParent !== null,
+    () => this.conversation?.agentId
+  );
   private scroller = h('div', { class: 'chat-scroll' });
   private transcript = h('div', { class: 'transcript' });
   private liveSlot = h('div', {});
