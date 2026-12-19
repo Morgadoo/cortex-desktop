@@ -8,7 +8,7 @@
 - [x] 3.1 Add the picker and shared rendering, test compatibility and translate new strings in five languages.
 
 ## 4. Código
-- [ ] 4.1 Resolve and test project, remote and folder labels.
+- [x] 4.1 Resolve and test project, remote and folder labels.
 
 ## 5. Verification
 - [ ] 5.1 Update plan and track, validate OpenSpec and run CONTRIBUTING “Before you push” checks without launching the app.

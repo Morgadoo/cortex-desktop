@@ -8,6 +8,8 @@
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
+import { repoLabel } from '../core/repo-label';
 import { button, iconButton } from '../ui/ui';
 import { activity } from '../ui/activity';
 import { confirmDialog, modal, toast } from '../ui/overlay';
@@ -155,6 +157,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
+  const label = repoLabel(repo, state.projects);
   const dependencies = h('input', { type: 'checkbox', checked: !repo.skipDependencies });
   dependencies.addEventListener('change', async () => {
     dependencies.disabled = true;
@@ -176,7 +179,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       );
       return;
     }
-    const ok = await confirmDialog(`Remove ${repo.name} from Cortex?`, 'Its folder, branches and commits stay as they are; only the list of its tasks is forgotten.', 'Remove');
+    const ok = await confirmDialog(`Remove ${label.name} from Cortex?`, 'Its folder, branches and commits stay as they are; only the list of its tasks is forgotten.', 'Remove');
     if (!ok) return;
     await call('chat_repo_remove', { repoId: repo.id }).catch(shown);
     await refresh();
@@ -187,8 +190,8 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
     h(
       'div',
       { class: 'code-repo-head' },
-      icon('folder', 16),
-      h('strong', { class: 'no-translate' }, repo.name),
+      projectIcon(label.icon, 16),
+      h('strong', { class: 'no-translate' }, label.name),
       h('span', { class: 'muted code-repo-path no-translate', title: repo.path }, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path),
       h('span', { class: 'grow' }),
       button({ size: 'sm', variant: 'subtle', icon: 'columns', label: 'Board', title: 'The tasks in columns: queued, working, needs you, to review, completed', onClick: () => navigate({ kind: 'board', repoId: repo.id }) }),
@@ -289,7 +292,8 @@ export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLB
 async function addRepository(dir: string, refresh: () => Promise<void>) {
   try {
     const repo = await call<Repo>('chat_repo_add', { path: dir });
-    toast(`Added ${repo.name}.`);
+    const label = repoLabel(repo, state.projects);
+    toast(`Added ${label.name}.`);
     await refresh();
   } catch {
     // Already shown.

@@ -13,6 +13,8 @@ import { plural } from '../core/plural';
 import { navigate, state } from '../core/state';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
+import { repoLabel } from '../core/repo-label';
 import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
 import { activityOf, badge, loadCodeTasks, taskBadge } from '../chat/code-status';
 import { WORK_LABEL, WORK_MEANING } from '../core/work-state';
@@ -62,7 +64,7 @@ export class RepoBoardPage {
   private signature(): string {
     const repo = state.repos.find((r) => r.id === this.repoId);
     const tasks = state.codeTasks.filter((t) => t.repoId === this.repoId);
-    return JSON.stringify([repo, this.showArchived, tasks.map((t) => [t, state.taskStatus.get(t.id) ?? null, state.taskSeen.get(t.id) ?? 0])]);
+    return JSON.stringify([repo, repo && repoLabel(repo, state.projects), this.showArchived, tasks.map((t) => [t, state.taskStatus.get(t.id) ?? null, state.taskSeen.get(t.id) ?? 0])]);
   }
 
   update() {
@@ -99,9 +101,12 @@ export class RepoBoardPage {
     const all = shown.flatMap((c) => columns[c]);
     if (!all.some((t) => t.id === this.current)) this.current = all[0]?.id ?? null;
     this.cards = shown.map((c) => columns[c].map((task) => this.card(task)));
+    const label = repoLabel(repo, state.projects);
+    const header = pageHeader(label.name, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path, toggle, button({ variant: 'primary', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, reload) }));
+    header.querySelector('h1')?.prepend(projectIcon(label.icon, 22), ' ');
     clear(
       this.el,
-      pageHeader(repo.name, repo.defaultBranch ? `${repo.path} · ${repo.defaultBranch}` : repo.path, toggle, button({ variant: 'primary', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, reload) })),
+      header,
       h(
         'div',
         { class: 'repo-board' },

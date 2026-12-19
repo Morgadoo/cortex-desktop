@@ -10,6 +10,7 @@ import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
+import { repoLabel } from '../core/repo-label';
 import { greeting } from '../core/clock';
 import { sentence, translate } from '../core/i18n';
 import { state } from '../core/state';
@@ -80,11 +81,16 @@ export class HomeView {
     const project = state.projects.find((p) => p.id === this.projectId);
     const agent = state.agents.find((a) => a.id === this.agentId);
     const code = this.code && !agent;
+    const repo = code && state.repos.find((r) => r.path === state.workdir);
+    const label = repo ? repoLabel(repo, state.projects) : null;
     const title = code
       ? h(
           'h1',
           { class: 'greeting' },
-          sentence('Ready to work in {0}?', h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, icon('folder', 26), state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
+          sentence(
+            'Ready to work in {0}?',
+            h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, projectIcon(label?.icon ?? '', 26), label?.name ?? (state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
+          )
         )
       : agent
         ? h('h1', { class: 'greeting' }, `What should ${agent.name} do?`)

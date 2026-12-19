@@ -14,6 +14,8 @@ import { json } from '../core/prefs';
 import { changed, navigate, state } from '../core/state';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
+import { repoLabel } from '../core/repo-label';
 import { archivedChatsLink } from './chat-list';
 import { conversationLink, sectionHeading } from './nav';
 import { activity } from '../ui/activity';
@@ -57,6 +59,7 @@ function taskRow(task: CodeTask): HTMLElement[] {
 
 function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
   const { repo, active, archived } = group;
+  const label = repoLabel(repo, state.projects);
   const count = active.length;
   const boardOpen = state.view.kind === 'board' && state.view.repoId === repo.id;
   const fold = h(
@@ -68,7 +71,8 @@ function repoGroup(group: RepoGroup, folded: boolean): HTMLElement[] {
       on: { click: () => toggleFolded(repo.id) },
     },
     h('span', { class: `code-repo-chevron${folded ? ' folded' : ''}` }, icon('chevron', 14)),
-    h('span', { class: 'conv-title no-translate' }, repo.name),
+    projectIcon(label.icon, 15),
+    h('span', { class: 'conv-title no-translate' }, label.name),
     h('span', { class: 'code-repo-count app-text', title: activeTasksTitle(count) }, String(count))
   );
   // Beside the header, not in it: a button cannot hold another, and the header's text is the user's.
