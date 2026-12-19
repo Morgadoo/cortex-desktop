@@ -32,6 +32,7 @@ import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
 import { markdown } from '../ui/markdown';
 import { popover, toast } from '../ui/overlay';
 import { applyEvent, changed, navigate, replyPending, state } from '../core/state';
@@ -361,7 +362,7 @@ export class ChatView {
         'div',
         { class: 'crumbs' },
         temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
-        project ? h('button', { class: 'crumb', on: { click: () => openProject(project.id) } }, icon('folder', 15), project.name) : null,
+        project ? h('button', { class: 'crumb', on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), project.name) : null,
         project ? h('span', { class: 'crumb-sep' }, '/') : null,
         titleBtn
       ),

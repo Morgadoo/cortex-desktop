@@ -22,7 +22,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
 import { toast } from '../ui/overlay';
-import { avatarText } from '../ui/avatar-text';
+import { projectIcon } from '../ui/project-icon';
 import { activityInput, actionButton, loadScheduled, NOTE, openRow, SOURCE, STATUS } from './activity';
 import { problemText, type ActivityRow } from './activity-model';
 import { newAgent } from './agents';
@@ -200,7 +200,7 @@ function projectLine(item: ProjectItem): HTMLElement {
   return h(
     'div',
     { class: 'today-row project', role: 'button', tabindex: 0, 'data-today': `project:${p.id}`, on: { click: go, keydown: (e: KeyboardEvent) => e.key === 'Enter' && go() } },
-    h('span', { class: 'today-icon' }, p.icon ? avatarText(p.icon, p.name) : icon('folder', 16)),
+    h('span', { class: 'today-icon' }, projectIcon(p.icon, 16)),
     h('div', { class: 'today-text' }, h('strong', { class: 'no-translate' }, p.name), detail),
     resume
   );

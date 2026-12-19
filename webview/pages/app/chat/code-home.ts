@@ -6,6 +6,8 @@
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
+import { repoLabel } from '../core/repo-label';
 import { button } from '../ui/ui';
 import { popover } from '../ui/overlay';
 import { state } from '../core/state';
@@ -32,7 +34,10 @@ export function codeHome(quick: HTMLElement[]): HTMLElement {
         'div',
         { class: 'menu' },
         h('div', { class: 'menu-heading' }, 'Which repository?'),
-        repos.map((repo) => h('button', { class: 'menu-item', title: repo.path, on: { click: () => choose(repo) } }, icon('folder', 15), h('span', { class: 'no-translate' }, repo.name)))
+        repos.map((repo) => {
+          const label = repoLabel(repo, state.projects);
+          return h('button', { class: 'menu-item', title: repo.path, on: { click: () => choose(repo) } }, projectIcon(label.icon, 15), h('span', { class: 'no-translate' }, label.name));
+        })
       ),
       'below',
       { focus: true }

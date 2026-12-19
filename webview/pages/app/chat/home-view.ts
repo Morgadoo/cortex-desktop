@@ -9,6 +9,8 @@ import { api } from '../core/api';
 import { agentPanel } from '../pages/agentpanel';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { projectIcon } from '../ui/project-icon';
+import { repoLabel } from '../core/repo-label';
 import { greeting } from '../core/clock';
 import { sentence, translate } from '../core/i18n';
 import { state } from '../core/state';
@@ -26,6 +28,7 @@ import { temporaryNext, setTemporaryNext, setWorktreeNext, worktreeNext } from '
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
 import { avatarText } from '../ui/avatar-text';
+import { offerConnections } from './connect-banner';
 
 /** Puts a message from Hoje (a suggestion, a reminder's example) in the box, in the interface language, as the button reads. */
 function fill(text: string) {
@@ -36,7 +39,6 @@ function fill(text: string) {
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
 const connectBanner = textPref('connectBannerDismissed');
-let bannerDismissed = connectBanner.get() === '1';
 
 /**
  * With no model nothing could answer, so the home screen offers set-up in place of the message
@@ -79,15 +81,20 @@ export class HomeView {
     const project = state.projects.find((p) => p.id === this.projectId);
     const agent = state.agents.find((a) => a.id === this.agentId);
     const code = this.code && !agent;
+    const repo = code && state.repos.find((r) => r.path === state.workdir);
+    const label = repo ? repoLabel(repo, state.projects) : null;
     const title = code
       ? h(
           'h1',
           { class: 'greeting' },
-          sentence('Ready to work in {0}?', h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, icon('folder', 26), state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
+          sentence(
+            'Ready to work in {0}?',
+            h('button', { class: 'folder-pick', on: { click: () => void pickWorkdir() } }, projectIcon(label?.icon ?? '', 26), label?.name ?? (state.workdir ? (state.workdir.split(/[\\/]/).pop() ?? state.workdir) : 'Choose a folder'))
+          )
         )
       : agent
         ? h('h1', { class: 'greeting' }, `What should ${agent.name} do?`)
-        : h('h1', { class: 'greeting' }, project?.icon ? `${project.icon} ` : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
+        : h('h1', { class: 'greeting' }, project?.icon ? projectIcon(project.icon, 26) : null, project ? `New chat in ${project.name}` : greeting(state.instructions.name));
     // Code sessions can each get their own git worktree (Vibe's worktrees).
     const worktreeToggle =
       code && state.workdir
@@ -105,12 +112,11 @@ export class HomeView {
     composer.attach(null, code ? 'What do you want to build?' : 'Type / for quick access');
     const dismiss = h('button', { class: 'icon-btn small', title: 'Dismiss' }, icon('close', 16));
     dismiss.addEventListener('click', () => {
-      bannerDismissed = true;
       connectBanner.set('1');
-      this.build();
+      banner?.remove();
     });
     const banner =
-      !code && !agent && !bannerDismissed
+      !code && !agent && !project && !noModels && connectBanner.get() !== '1'
         ? h(
             'div',
             { class: 'composer-banner connect' },
@@ -176,12 +182,24 @@ export class HomeView {
         agent ? h('span', { class: 'agent-avatar large' }, avatarText(agent.avatar, agent.name)) : h('div', { class: 'brand-mark' }),
         title,
         hoje ? h('p', { class: 'home-date' }, dateLine()) : null,
-        noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, banner, composer.el),
+        noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, composer.el),
         noModels ? null : worktreeToggle,
         noModels ? null : suggestions,
         agent ? agentPanel(agent.id) : null
       )
     );
+    if (banner) {
+      const wrap = composer.el.parentElement!;
+      const chats = state.conversations.filter((c) => !c.agentId && !c.workdir && !c.taskId);
+      void offerConnections(
+        connectBanner,
+        chats.length,
+        async () => (await api.connectors()).some((m) => m.enabled && m.readiness.state === 'ready'),
+        () => wrap.isConnected
+      ).then((show) => {
+        if (show) wrap.prepend(banner);
+      });
+    }
     setTimeout(() => composer.focus());
   }
 

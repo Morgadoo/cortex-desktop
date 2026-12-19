@@ -11,6 +11,11 @@ import { button, emptyState, iconButton, modalHeader } from '../ui/ui';
 import { choice, json } from '../core/prefs';
 import { conversationLink, sectionHeading } from './nav';
 import { UNDO_MS } from '../core/undo';
+import { draggable, sidebarOrder } from './sidebar-drag';
+import { projectTargets } from './projects';
+
+const chatsOrder = sidebarOrder('chats');
+const pinnedOrder = sidebarOrder('pinned');
 
 type ChatSort = 'recent' | 'created' | 'title' | 'unread';
 const CHAT_SORTS: Record<ChatSort, string> = { recent: 'Recent activity', created: 'Newest first', title: 'A–Z', unread: 'Unread first' };
@@ -24,6 +29,7 @@ function checkMark(on: boolean): SVGElement {
 }
 
 function setChatSort(sort: ChatSort) {
+  chatsOrder.save([]);
   chatSort = sort;
   chatSortPref.set(sort);
   changed();
@@ -81,22 +87,29 @@ export function renderConversations(): HTMLElement {
   const section = h('div', { class: 'sidebar-section' });
   const all = state.conversations.filter((c) => !c.archived && !c.projectId && !c.agentId && !c.workdir);
   const pinned = all.filter((c) => c.pinned);
-  const loose = sortChats(filterChats(all.filter((c) => !c.pinned)));
+  const ordered = chatsOrder.sort(sortChats(all.filter((c) => !c.pinned)));
+  const ids = ordered.map((c) => c.id);
+  const loose = filterChats(ordered);
+  if (state.projects.length) section.append(projectTargets());
   // Pinned agents (in the Chat pillar) start a new chat with the agent.
   const agents = pinnedAgents()
     .map((id) => state.agents.find((a) => a.id === id))
     .filter((a): a is NonNullable<typeof a> => !!a);
   if (pinned.length || agents.length) {
     section.append(sectionHeading('Pinned'));
-    for (const a of agents) {
+    const rows: { id: string; chat?: string; row: HTMLElement }[] = agents.map((a) => {
       const active = state.view.kind === 'home' && state.view.agentId === a.id;
-      section.append(
-        h('div', { class: `conv-link project${active ? ' active' : ''}`, title: `New chat with ${a.name}`, on: { click: () => navigate({ kind: 'home', agentId: a.id }) } }, avatar(a), h('span', { class: 'conv-title' }, a.name))
-      );
-    }
-    for (const c of pinned) section.append(conversationLink(c.id, c.title, true));
+      return {
+        id: `agent:${a.id}`,
+        row: h('div', { class: `conv-link project${active ? ' active' : ''}`, title: `New chat with ${a.name}`, on: { click: () => navigate({ kind: 'home', agentId: a.id }) } }, avatar(a), h('span', { class: 'conv-title' }, a.name)),
+      };
+    });
+    for (const c of pinned) rows.push({ id: c.id, chat: c.id, row: conversationLink(c.id, c.title, true) });
+    const pins = pinnedOrder.sort(rows);
+    const pinIds = pins.map((p) => p.id);
+    for (const p of pins) section.append(draggable(p.row, { id: p.id, chat: p.chat, order: pinnedOrder }, pinIds, changed));
   }
-  const sortBtn = h('button', { class: `icon-btn tiny${filtering() ? ' active' : ''}`, title: `Sort: ${CHAT_SORTS[chatSort]}${filtering() ? ' · filtered' : ''}` }, icon('list', 14));
+  const sortBtn = h('button', { class: `icon-btn tiny${filtering() ? ' active' : ''}`, title: chatsOrder.manual() ? 'Sort chats' : `Sort: ${CHAT_SORTS[chatSort]}${filtering() ? ' · filtered' : ''}` }, icon('list', 14));
   sortBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const close = popover(
@@ -109,7 +122,7 @@ export function renderConversations(): HTMLElement {
           h(
             'button',
             {
-              class: `menu-item${chatSort === k ? ' selected' : ''}`,
+              class: `menu-item${!chatsOrder.manual() && chatSort === k ? ' selected' : ''}`,
               on: {
                 click: () => {
                   close();
@@ -117,7 +130,7 @@ export function renderConversations(): HTMLElement {
                 },
               },
             },
-            checkMark(chatSort === k),
+            checkMark(!chatsOrder.manual() && chatSort === k),
             h('span', {}, CHAT_SORTS[k])
           )
         ),
@@ -225,14 +238,14 @@ export function renderConversations(): HTMLElement {
   // By recent activity, chats sit under date headings, as in ChatGPT, LibreChat and Open WebUI.
   let group = '';
   for (const c of shown) {
-    if (chatSort === 'recent' || chatSort === 'created') {
+    if (!chatsOrder.manual() && (chatSort === 'recent' || chatSort === 'created')) {
       const g = dateGroup(chatSort === 'recent' ? c.updatedAt : c.createdAt);
       if (g !== group) {
         group = g;
         section.append(h('div', { class: 'sidebar-date' }, g));
       }
     }
-    section.append(conversationLink(c.id, c.title, c.pinned));
+    section.append(draggable(conversationLink(c.id, c.title, c.pinned), { id: c.id, chat: c.id, order: chatsOrder }, ids, changed));
   }
   if (loose.length > shown.length || (sidebarExpanded && loose.length > SIDEBAR_LIMIT)) {
     section.append(

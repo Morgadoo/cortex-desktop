@@ -11,6 +11,7 @@ import { CONNECTOR_ICONS } from '../tool-labels';
 import { connectorsOff, newChatFolders, refreshConversations, toolsOff, TOOL_GROUPS, setKnownConnectors } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
+import { projectIcon } from '../../ui/project-icon';
 import { navigate, state } from '../../core/state';
 import { openLibrary } from '../../core/library';
 import { openConnections } from '../../core/connections';
@@ -58,11 +59,11 @@ const methods = {
       row.addEventListener('click', (e) => void show(e.detail === 0));
       return row;
     };
-    const entry = (ic: string, label: string, hint: string | null, onClick: () => void, selected = false) =>
+    const entry = (ic: string | HTMLElement, label: string, hint: string | null, onClick: () => void, selected = false) =>
       h(
         'button',
         { class: `menu-item${selected ? ' selected' : ''}`, on: { click: done(onClick) } },
-        icon(ic, 16),
+        typeof ic === 'string' ? icon(ic, 16) : ic,
         h('span', { class: 'grow ellipsis' }, label),
         hint ? h('small', { class: 'muted' }, hint) : null,
         selected ? icon('check', 14) : null
@@ -184,7 +185,7 @@ const methods = {
       };
       return [
         heading(this.conversationId ? 'Move this chat to' : 'Start this chat in'),
-        ...(state.projects.length ? state.projects.map((pr) => entry('folder', `${pr.icon ? `${pr.icon} ` : ''}${pr.name}`, null, pick(pr.id), current === pr.id)) : [empty('No projects yet.')]),
+        ...(state.projects.length ? state.projects.map((pr) => entry(projectIcon(pr.icon, 16), pr.name, null, pick(pr.id), current === pr.id)) : [empty('No projects yet.')]),
         current ? entry('close', 'No project', null, pick(null)) : null,
       ];
     };

@@ -36,6 +36,12 @@
 .icon-btn.active-bad { color: var(--danger); }
 
 .sidebar-scroll { flex: 1; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+.project-targets { display: none; position: absolute; inset-inline-start: 100%; top: 0; width: 250px; max-height: 100%; overflow: auto; background: var(--bg-sidebar); z-index: 20; }
+.sidebar.drag-chat { position: relative; }
+.drag-chat .project-targets { display: block; }
+.conv-link.drop-project { background: var(--accent-soft); outline: 1px solid var(--accent); }
+.drop-before { box-shadow: inset 0 2px var(--accent); }
+.drop-after { box-shadow: inset 0 -2px var(--accent); }
 .sidebar-scroll > .sidebar-section:first-child { margin-top: 4px; }
 .nav { display: flex; flex-direction: column; gap: 1px; }
 .nav-link, .conv-link {
