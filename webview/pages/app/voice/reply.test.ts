@@ -26,7 +26,8 @@ test('a chunk boundary cannot turn a number inside a paragraph into a list marke
 });
 
 test('lists and fenced or indented code across arbitrary chunk boundaries', () => {
-  const source = '1. **Primeiro**\n2. Segundo!\n```rs\nsecret. Hide!\n```\n    hidden. Here.\n>     hidden. Here.\n> ~~~\n> hidden.\n> ~~~\n- ```js\n  hidden. Again.\n  ```\nFim.\n```\nnever. Spoken.';
+  const source =
+    '1. **Primeiro**\n2. Segundo!\n```rs\nsecret. Hide!\n```\n    hidden. Here.\n>     hidden. Here.\n> ~~~\n> hidden.\n> ~~~\n- ```js\n  hidden. Again.\n  ```\n1. > ~~~js\n   > hidden. Again.\n   > ~~~\nFim.\n```\nnever. Spoken.';
   for (let size = 1; size <= source.length; size++) {
     const lines: string[] = [];
     const push = speakable((text) => lines.push(text));

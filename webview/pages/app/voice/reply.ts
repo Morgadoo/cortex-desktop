@@ -3,7 +3,8 @@ import type { Playback } from './audio';
 import type { ChatEvent } from '../core/api';
 
 const abbreviation = /(?:^|\s)(?:sr|sra|srta|dr|dra|prof|profa|eng|ex|p|pág|art|av|etc|mr|mrs|ms|e\.g|i\.e)\.$/iu;
-const prefix = /^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?/;
+// Lists and quotes can nest in either order around a fenced block.
+const prefix = /^\s*(?:>\s*|(?:[-*+]|\d+[.)])\s+)*(?:#{1,6}\s+)?/;
 const codeFence = /^(?:`{3,}|~{3,})/;
 
 /** A period needs lookahead: the next chunk may start with the rest of a decimal. */
