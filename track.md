@@ -177,6 +177,8 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 | 2026-12-18 | R1.4 testada na app com duas tarefas de código (**R1 completa**): isolamento de pastas, sandbox, "Permitir sempre" só na tarefa e definições globais intactas; falha corrigida (`terminal_start` de uma tarefa corria fora da sandbox sem perguntar em "Faz tudo"); testes de integração sem modelo; resto na nova R3.18 | este PR |
 | 2026-12-19 | Análise da organização por projeto e do Hoje. Três propostas para manter os chats à vista, reunir código e agentes no projeto e retomar trabalho por dia. Falta implementar e testar na aplicação. | R2.28, R4.11 e R6.31 (`ux-organisation-design`) |
 | 2026-12-19 | A proposta distingue a pesquisa sem código da escolha de um repositório. Se este mudar de projeto antes do envio, o pedido fica em rascunho no projeto de origem. | R4.11 |
+| 2026-12-19 | R3.29: envio imediato na tarefa em fila, estados dos subagentes traduzidos, validação OpenSpec sem rede e resultados da compilação fora de «Alterações» | `dogfood-fixes-1219` |
+| 2026-12-19 | R3.30: envio imediato na tarefa em fila, estados dos subagentes traduzidos, validação OpenSpec sem rede e resultados da compilação fora de «Alterações» | `dogfood-fixes-1219` |
 
 ## Bloqueado ou à espera
 

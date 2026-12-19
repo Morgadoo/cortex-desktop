@@ -167,6 +167,7 @@ pub fn check_image(image: &str) -> Result<(), String> {
 pub fn environment(worktree: &Path) -> Vec<(String, String)> {
     let mine = format!("{CACHE}/tasks/{}", task_key(worktree));
     let tools = [
+        ("CARGO_TARGET_DIR", format!("{mine}/target")),
         ("PYTHONDONTWRITEBYTECODE", "1".to_string()),
         ("PYTEST_ADDOPTS", format!("-o cache_dir={mine}/pytest")),
         ("MYPY_CACHE_DIR", format!("{mine}/mypy")),

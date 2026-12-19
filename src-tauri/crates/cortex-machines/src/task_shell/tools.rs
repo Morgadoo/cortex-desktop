@@ -160,7 +160,6 @@ fn mounts(
         ("RUSTUP_HOME", "/tmp/rustup"),
         ("CARGO_NET_OFFLINE", "true"),
         ("CARGO_BUILD_JOBS", "4"),
-        ("CARGO_TARGET_DIR", &tree.join("target").to_string_lossy()),
     ] {
         args.extend(["--setenv".into(), key.into(), value.into()]);
     }

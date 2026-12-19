@@ -307,17 +307,18 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
       h(
         'summary',
         {},
-        h('span', { class: 'worker-status' }, statusIcon),
+        h('span', { class: 'worker-status app-text', title: status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Running' }, statusIcon),
         h('span', { class: 'worker-title' }, task.title ?? `Task ${i + 1}`),
-        h('span', { class: 'worker-activity muted' }, report ? `${report.steps} tool steps` : (now?.activity ?? (running ? 'Waiting' : '')))
+        h('span', { class: `worker-activity muted${report || !now ? ' app-text' : ''}` }, report ? plural(report.steps, { one: '{0} tool step', other: '{0} tool steps' }) : (now?.activity ?? (running ? 'Waiting' : '')))
       )
     );
-    const body = h('div', { class: 'worker-body' }, h('div', { class: 'step-label' }, 'Task'), h('p', { class: 'muted' }, task.instructions ?? ''));
+    const body = h('div', { class: 'worker-body' }, h('div', { class: 'step-label app-text' }, 'Task'), h('p', { class: 'muted' }, task.instructions ?? ''));
     if (report) {
       const md = h('div', { class: 'markdown small' });
       md.append(markdown(report.report));
       const steps = button({ variant: 'link', size: 'sm', icon: 'chevronRight', label: 'View every step', onClick: () => void showWorkerSteps(part.callId, i, task.title ?? `Task ${i + 1}`) });
-      body.append(h('div', { class: 'step-label' }, 'Report'), md, steps);
+      steps.classList.add('app-text');
+      body.append(h('div', { class: 'step-label app-text' }, 'Report'), md, steps);
     }
     row.append(body);
     return row;

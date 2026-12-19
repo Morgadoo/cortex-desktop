@@ -299,6 +299,10 @@ fn test_tools_write_their_caches_outside_the_worktree() {
     let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     assert_eq!(get("PYTHONDONTWRITEBYTECODE"), Some("1"));
     assert_eq!(
+        get("CARGO_TARGET_DIR"),
+        Some("/cache/tasks/calc-2ce5-fix_it/target")
+    );
+    assert_eq!(
         get("PYTEST_ADDOPTS"),
         Some("-o cache_dir=/cache/tasks/calc-2ce5-fix_it/pytest")
     );
@@ -498,7 +502,7 @@ fn linked_task_commits_only_its_branch() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn offline_cargo_builds_in_the_worktree() {
+fn offline_cargo_builds_in_the_task_cache() {
     use std::process::Command;
     if !Command::new("bwrap")
         .args(["--ro-bind", "/", "/", "--unshare-all", "true"])
@@ -531,7 +535,13 @@ fn offline_cargo_builds_in_the_worktree() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    assert!(tree.join("target/debug").is_dir());
+    assert!(!tree.join("target").exists());
+    assert!(cache
+        .path()
+        .join("tasks")
+        .join(task_key(tree))
+        .join("target/debug")
+        .is_dir());
 }
 
 #[test]

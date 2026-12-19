@@ -225,7 +225,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
         super::generated::split(path, new_files.split_terminator('\0'));
     let mut files = Vec::new();
     for file in parsed {
-        if (untracked || range.len() == 2)
+        if range.len() == 2
             && file.status == "added"
             && super::generated::is_generated(path, &file.path)
         {
@@ -400,7 +400,7 @@ pub(crate) fn commit_at(
     if base != "HEAD" {
         branch_changes(dir, base)?;
     }
-    changes(dir)?;
+    let review = changes(dir)?;
     let run = |args: &[&str]| -> Result<String, ChatError> {
         let out = cortex_machines::task_shell::worktree_git_at(path, args, base)
             .env("LC_ALL", "C")
@@ -421,7 +421,20 @@ pub(crate) fn commit_at(
         let note = ui_text("Cannot commit a nested Git repository.");
         return Err(ChatError::Invalid(note));
     }
-    run(&["add", "-A"])?;
+    // Keep untracked output out of the index without unstaging deliberate additions.
+    run(&["add", "-u"])?;
+    let new_files: Vec<_> = review
+        .files
+        .iter()
+        .filter(|f| f.status == "untracked")
+        .map(|f| f.path.as_str())
+        .collect();
+    for chunk in new_files.chunks(200) {
+        let paths: Vec<_> = chunk.iter().map(|p| format!(":(literal){p}")).collect();
+        let mut args = vec!["add", "--"];
+        args.extend(paths.iter().map(String::as_str));
+        run(&args)?;
+    }
     let raw = run(&[
         "diff",
         "--cached",
@@ -438,24 +451,6 @@ pub(crate) fn commit_at(
             let note = ui_text("Cannot commit submodule or .gitattributes changes.");
             return Err(ChatError::Invalid(note));
         }
-    }
-    // What tools made stays out of the commit, as it stayed out of the review.
-    let new = run(&[
-        "diff",
-        "--cached",
-        "--no-renames",
-        "--name-only",
-        "--diff-filter=A",
-        "-z",
-    ])?;
-    let made: Vec<&str> = new
-        .split('\0')
-        .filter(|p| !p.is_empty() && super::generated::is_generated(path, p))
-        .collect();
-    for chunk in made.chunks(200) {
-        let mut args = vec!["rm", "--cached", "-q", "--ignore-unmatch", "--"];
-        args.extend(chunk);
-        run(&args)?;
     }
     run(&["commit", "-q", "-m", message])?;
     Ok(run(&["log", "-1", "--oneline", "--no-decorate"])?

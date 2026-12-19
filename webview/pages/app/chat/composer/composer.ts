@@ -6,7 +6,7 @@ import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
 import { clear } from '../../ui/h';
 import { popover, toast } from '../../ui/overlay';
-import { changed, currentModel, modeOf, setMode } from '../../core/state';
+import { changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
 import { openSettings } from '../../settings/index';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
@@ -319,7 +319,8 @@ export class Composer {
   }
 
   async submit(queue = false) {
-    if (this.running()) {
+    const destination = composerDestination(this.conversationId);
+    if (destination === this.conversationId && this.running()) {
       // Steer: what the user types while a task runs joins it at its next step. Queued
       // messages wait instead, and go one by one once the task ends.
       const text = this.textarea.value.trim();
@@ -364,7 +365,7 @@ export class Composer {
     }
     // `{{current_date}}` fills in; other `{{blanks}}` ask for a value first.
     const filled = await fillVariables(text);
-    if (filled === null) return;
+    if (filled === null || destination !== composerDestination(this.conversationId)) return;
     text = filled;
     // Large files go to the Uploads library to be searched (Settings → Privacy & permissions → Uploaded files).
     const searched: string[] = [];
@@ -386,6 +387,7 @@ export class Composer {
     }
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
     if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.map((n) => `"${n}"`).join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
+    if (destination !== composerDestination(this.conversationId)) return;
     const images = this.attachments.flatMap((a) => (a.image ? [a.image] : []));
     // Sent text is no longer a draft (sending from home moves to the new chat right away).
     this.clearSuggestion();
@@ -394,8 +396,8 @@ export class Composer {
     const unsentFiles = this.attachments;
     this.textarea.value = '';
     this.attachments = [];
-    saveDraft(this.conversationId, '');
-    const ok = await send(text.trim(), this.conversationId, images);
+    saveDraft(destination, '');
+    const ok = await send(text.trim(), destination, images);
     if (!ok && !this.textarea.value) {
       this.textarea.value = unsent;
       this.attachments = unsentFiles;

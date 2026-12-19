@@ -33,7 +33,7 @@ pub(crate) fn changed_files(dir: &Path, base: &str) -> Option<BTreeSet<String>> 
     files.extend(
         untracked
             .split('\0')
-            .filter(|f| !f.is_empty())
+            .filter(|f| !f.is_empty() && !super::generated::untracked_output(dir, f))
             .map(str::to_string),
     );
     Some(files)

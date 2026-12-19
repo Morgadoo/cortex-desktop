@@ -618,6 +618,41 @@ fn a_worktree_chat_records_its_repository_branch_and_base() {
 }
 
 #[test]
+fn task_build_output_keeps_tracked_edits_visible() {
+    let (_base, repo, tree, _) = repository_with_worktree().unwrap();
+    let dir = tree.to_str().unwrap();
+    std::fs::create_dir(tree.join("dist")).unwrap();
+    commit_file(&tree, "dist/kept", "before\n", "version distribution");
+    let base = out(&tree, &["rev-parse", "HEAD"]);
+    std::fs::write(repo.join(".git/info/exclude"), "*.local\n").unwrap();
+    for path in [
+        "target/debug/app",
+        "web/node_modules/pkg/x",
+        "dist/new",
+        "build.local",
+    ] {
+        let file = tree.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "output").unwrap();
+    }
+    assert!(!task_runs::has_work(&tree, &base));
+    assert_eq!(task_runs::change_count(&tree, &base).unwrap().files, 0);
+    assert!(overlaps::changed_files(&tree, &base).unwrap().is_empty());
+    std::fs::write(tree.join("dist/kept"), "after\n").unwrap();
+    let review = changes(dir).unwrap();
+    assert_eq!(review.files.len(), 1);
+    assert_eq!(review.files[0].path, "dist/kept");
+    assert!(!review.diff.contains("output"));
+    sh(&tree, &["config", "user.name", "fixture"]);
+    sh(&tree, &["config", "user.email", "fixture"]);
+    commit(dir, "update distribution").unwrap();
+    assert_eq!(
+        out(&tree, &["diff", "--name-only", &base, "HEAD"]),
+        "dist/kept"
+    );
+}
+
+#[test]
 fn task_files_cannot_hide_committed_code() {
     let (_base, _repo, tree, record) = repository_with_worktree().unwrap();
     std::fs::create_dir(tree.join("src")).unwrap();
