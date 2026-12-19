@@ -154,17 +154,45 @@ pub fn command_head_and_tail(text: &str, call_id: &str) -> String {
 }
 
 fn cut_middle(text: &str, call_id: &str, head_chars: usize, tail_chars: usize) -> String {
+    cut_with(text, head_chars, tail_chars, |hidden, total| {
+        format!(
+            "{hidden} characters not shown of {total}. The whole output is saved; read any part with \
+             read_tool_output(call_id=\"{call_id}\", offset={head_chars})"
+        )
+    })
+}
+
+/// A long tool result whose whole was not saved, cut to its start and end. Its note does not
+/// point at `read_tool_output`, which would find nothing.
+pub fn head_and_tail_unsaved(text: &str) -> String {
+    cut_with(text, RESULT_HEAD, RESULT_TAIL, |hidden, total| {
+        format!(
+            "{hidden} characters not shown of {total}. This output was not kept whole; run the \
+             tool again, asking for less, if you need the rest"
+        )
+    })
+}
+
+fn cut_with(
+    text: &str,
+    head_chars: usize,
+    tail_chars: usize,
+    note: impl FnOnce(usize, usize) -> String,
+) -> String {
     let total = text.chars().count();
     if total <= MAX_RESULT_CHARS || total <= head_chars + tail_chars {
         return text.to_string();
     }
     let head: String = text.chars().take(head_chars).collect();
     let tail: String = text.chars().skip(total - tail_chars).collect();
-    format!(
-        "{head}\n[… {} characters not shown of {total}. The whole output is saved; read any part with \
-         read_tool_output(call_id=\"{call_id}\", offset={head_chars}) …]\n{tail}",
-        total - head_chars - tail_chars
-    )
+    let note = note(total - head_chars - tail_chars, total);
+    format!("{head}\n[… {note} …]\n{tail}")
+}
+
+/// Whether a tool result is the person's own answer to `ask_user`: their input, like a message
+/// they type, so a request carries it whole however old or long it is.
+fn is_answer(result: &rig_core::completion::message::ToolResult) -> bool {
+    result.name.as_str() == crate::tool::ASK_USER
 }
 
 /// The messages a request carries: from the summary on, with older tool results cleared.
@@ -180,15 +208,21 @@ pub fn request_messages(messages: &[Message], summary: Option<&Summary>) -> Vec<
             let UserContent::ToolResult(result) = item else {
                 continue;
             };
+            if is_answer(result) {
+                continue;
+            }
             seen += 1;
             let old = seen > KEEP_FULL_RESULTS;
             for part in result.content.iter_mut() {
                 if let ToolResultContent::Text(text) = part {
                     let total = text.text.chars().count();
+                    // A long result was cut when it was stored, after its whole was saved for
+                    // `read_tool_output`; one still this long was not saved, so its note must
+                    // not send the model there.
                     text.text = if old {
                         clip(&text.text, CLEARED_HEAD, &format!("older result cleared, {total} characters in all; run the tool again if you need it"))
                     } else {
-                        head_and_tail(&text.text, &result.call.to_string())
+                        head_and_tail_unsaved(&text.text)
                     };
                 }
             }
@@ -398,7 +432,7 @@ pub fn breakdown(
                 Message::User { content } => Some(
                     content
                         .iter()
-                        .filter(|c| matches!(c, UserContent::ToolResult(_)))
+                        .filter(|c| matches!(c, UserContent::ToolResult(r) if !is_answer(r)))
                         .count(),
                 ),
                 _ => None,
@@ -715,7 +749,53 @@ mod tests {
         let recent = result_text(&out[out.len() - 3]);
         assert_eq!(recent.len(), 2000);
         let big = result_text(&out[out.len() - 1]);
-        assert!(big.contains("read_tool_output(call_id=\"big\"") && big.len() < MAX_RESULT_CHARS);
+        // Stored this long, it was never saved: the note must not point at read_tool_output.
+        assert!(big.contains("not kept whole") && big.len() < MAX_RESULT_CHARS);
+        assert!(!big.contains("read_tool_output"));
+    }
+
+    fn answer(id: &str, text: &str) -> Message {
+        Message::tool_result(
+            CallId::from_wire(id),
+            ToolName::new(crate::tool::ASK_USER).unwrap(),
+            text,
+        )
+    }
+
+    fn ask(id: &str) -> Message {
+        Message::Assistant(AssistantMessage::new(vec![AssistantContent::tool_call(
+            id,
+            ToolName::new(crate::tool::ASK_USER).unwrap(),
+            serde_json::json!({ "question": "Paste the text" }),
+        )]))
+    }
+
+    #[test]
+    fn a_long_answer_to_ask_user_reaches_the_model_whole() {
+        // 19/12: a ~9,000-character pasted answer reached the model cut, with a note that sent
+        // it to read_tool_output, which found nothing.
+        let pasted: String = (0..900).map(|i| format!("line {i:04}\n")).collect();
+        assert!(pasted.chars().count() >= 9_000);
+        let huge = "z".repeat(MAX_RESULT_CHARS * 2);
+        let mut messages = vec![Message::user("go"), ask("q1"), answer("q1", &pasted)];
+        // Many tool calls after it: the answer is older than the results sent in full.
+        for i in 0..KEEP_FULL_RESULTS + 4 {
+            messages.push(call(&format!("c{i}")));
+            messages.push(result(&format!("c{i}"), &"x".repeat(2000)));
+        }
+        messages.push(ask("q2"));
+        messages.push(answer("q2", &huge));
+        let out = request_messages(&messages, None);
+        assert_eq!(result_text(&out[2]), pasted);
+        assert_eq!(result_text(&out[out.len() - 1]), huge);
+        // The answers do not push other results out of the ones sent in full.
+        assert_eq!(result_text(&out[out.len() - 3]).len(), 2000);
+        assert_eq!(
+            result_text(&out[out.len() - 3 - 2 * (KEEP_FULL_RESULTS - 1)]).len(),
+            2000
+        );
+        assert!(result_text(&out[out.len() - 3 - 2 * KEEP_FULL_RESULTS])
+            .contains("older result cleared"));
     }
 
     #[test]
