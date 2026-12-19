@@ -42,6 +42,14 @@ Each repository and agent SHALL belong to at most one project. Code and Agents S
 ### Requirement: Project agents carry execution choices
 Each project agent SHALL have a role, model and harness, defaulting to Cortex. Launch SHALL identify the project, agent, target and effective execution choices and require explicit submission. An unavailable or forbidden combination SHALL block launch without substitution. Runs SHALL retain their original attribution across later edits.
 
+#### Scenario: Selecting a repository
+- **WHEN** a person delegates a code task from Garden with both Site and API linked and no repository chosen
+- **THEN** the person must select one of the two before starting work, while a web research request requires neither
+
+#### Scenario: Ownership changes before submission
+- **WHEN** Site moves to another project while a Garden developer request is being drafted
+- **THEN** submission is blocked, the draft stays in Garden and the other project receives no instructions or attachments
+
 #### Scenario: Missing adapter
 - **WHEN** a reviewer requires an unavailable ACP adapter
 - **THEN** the draft remains editable with an explanation and no agent starts

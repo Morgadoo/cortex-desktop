@@ -8,6 +8,7 @@
 
 ## 2. Delegation and review
 
+- [ ] 2.0 Scope the repository picker to the project and recheck ownership at submission. Test zero, one and several repositories, research without code and a repository reassigned while drafting.
 - [ ] 2.1 Add editable role examples, model and harness resolution using R3.13/R3.15/R3.16. Test precedence, private mode, unavailable adapters and governed tool access before enabling external runs.
 - [ ] 2.2 Persist run attribution and connect task, worktree, approval, stop and review routes. Verify changing a role cannot retarget active work. Test equal task titles across repositories, a stale revision and separate merge confirmation.
 
