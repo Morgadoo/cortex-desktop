@@ -11,4 +11,4 @@
 ## 3. Verification
 
 - [ ] 3.1 Update security notes and R3.20; exercise the headless model flow.
-- [ ] 3.2 Run the Before you push checks in CONTRIBUTING.md and strict OpenSpec validation.
+- [x] 3.2 Run the Before you push checks in CONTRIBUTING.md and strict OpenSpec validation.

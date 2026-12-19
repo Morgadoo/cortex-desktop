@@ -60,6 +60,8 @@ O mesmo ciclo de turnos e as mesmas ferramentas de uma tarefa de código na app 
 
 **O medidor** (`meter.py`) faz o papel do proxy da tabela para todos os arneses da mesma forma: conta os tokens de cada tentativa, impõe o mesmo esforço, corta ao chegar ao orçamento, e esconde três diferenças do gateway em relação à OpenAI que partiriam uns arneses e não outros (respostas com partes de "thinking" numa lista, `reasoning_content` em mensagens antigas, campos que o gateway recusa como `store`).
 
+No Linux, o `run` em bubblewrap vê as ferramentas de desenvolvimento e as caches do Cargo só para leitura. O Git usa um índice privado e o ramo `cortex/headless-…`: ao terminar cada comando, o Cortex guarda os objetos novos e atualiza apenas esse ramo, sem executar *hooks* no computador. O ramo fica no repositório quando se apaga o worktree; o diff do relatório inclui os commits desde o início da tarefa. A cópia de dependências locais pode desligar-se em **Avançado** no repositório. Os comandos em segundo plano não publicam commits.
+
 ## 3. O piloto
 
 **Condições.** Modelo `zai-glm-5-3-flash` do gateway (o mesmo modelo da tabela, mas por outro fornecedor), esforço `high` imposto pelo medidor, contentores podman neste computador, os mesmos limites de tempo das tarefas. Cortex e Oppi (Pi 1.2.0 + plugin, a versão do topo da tabela) com o mesmo modelo, as mesmas tarefas e o mesmo medidor. Custos aos preços da tabela.
