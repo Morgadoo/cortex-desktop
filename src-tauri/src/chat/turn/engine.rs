@@ -775,6 +775,7 @@ mod scheduled;
 mod steps;
 mod titles;
 mod tool_output;
+mod widget_gate;
 use compaction::*;
 pub use prompt::*;
 use reflection::*;
