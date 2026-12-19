@@ -11,6 +11,13 @@ name: CI
 # documentation, plans or specs runs nothing on `cortex-desktop-ci`; one that only touches the
 # window's code skips the Rust build; the live tests run on master and on pull requests that touch
 # the code they exercise. A skipped job reports as skipped, which GitHub counts as passing.
+#
+# The Linux jobs run on the self-hosted pool `cortex-desktop-ci` unless the repository variable
+# CI_RUNNER names another runner: when the pool is down, `gh variable set CI_RUNNER --body
+# ubuntu-24.04` moves them to GitHub's hosted runners, and `gh variable delete CI_RUNNER` moves
+# them back. The jobs install what they need themselves; the few steps only a hosted runner needs
+# check `runner.environment`, and the hosted runs keep their own Rust caches (`-hosted` keys), so
+# neither kind of runner restores a build made on the other.
 
 on:
   push:
@@ -119,7 +126,7 @@ jobs:
     name: Webview (types, format, lints, build, translations, tests)
     needs: changes
     if: needs.changes.outputs.webview == 'true'
-    runs-on: cortex-desktop-ci
+    runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -147,7 +154,7 @@ jobs:
       CORTEX_REQUIRE_BWRAP: '1'
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    runs-on: cortex-desktop-ci
+    runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -167,13 +174,21 @@ jobs:
             build-essential pkg-config cmake libssl-dev bubblewrap \
             libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev ffmpeg
+      # Ubuntu 24.04 lets AppArmor refuse unprivileged user namespaces, which bubblewrap needs: on
+      # a hosted runner the sandbox tests would otherwise find bubblewrap and see it fail.
+      - name: Bubblewrap and user namespaces (hosted runner)
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --unshare-user true && echo 'bubblewrap works'
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: cortex
+          shared-key: cortex${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -228,7 +243,7 @@ jobs:
     name: User journeys (Linux, test model)
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
-    runs-on: cortex-desktop-ci
+    runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
     timeout-minutes: 45
     env:
       OUT: ${{ github.workspace }}/e2e/user-journeys/out
@@ -254,13 +269,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: cortex-e2e
+          shared-key: cortex-e2e${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
       - name: tauri-driver
         uses: actions/cache@v4
         id: driver
         with:
           path: ~/.cargo/bin/tauri-driver
-          key: tauri-driver-2.2.0-${{ runner.os }}
+          key: tauri-driver-2.2.0-${{ runner.os }}${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
       - if: steps.driver.outputs.cache-hit != 'true'
         run: cargo install tauri-driver --version 2.2.0 --locked
       - name: Selenium
@@ -321,7 +336,7 @@ jobs:
     name: Live (Qdrant, Tika, built-in models)
     needs: [changes, rust]
     if: needs.changes.outputs.live == 'true'
-    runs-on: cortex-desktop-ci
+    runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
     timeout-minutes: 60
     services:
       qdrant:
@@ -343,6 +358,13 @@ jobs:
           echo "CORTEX_FETCH_MODELS=$HOME/cortex-test-models" >> "$GITHUB_ENV"
           echo "CORTEX_TEST_WAV=$HOME/jfk.wav" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+      # The build with `local-models`, the restored cache and the models outgrow a hosted runner's
+      # free disk, as in the Rust job.
+      - name: Free disk space (hosted runner)
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: System libraries
         run: |
           # A third-party mirror (for example a PPA) that is briefly down should not fail the run: retry,
@@ -357,7 +379,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: cortex
+          shared-key: cortex${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
           save-if: false
       - uses: actions/setup-node@v4
         with:
