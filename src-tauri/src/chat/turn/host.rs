@@ -71,6 +71,16 @@ pub trait Host: Send + Sync {
     ) -> Option<std::sync::Arc<crate::chat::turn::shared_budget::SharedBudget>> {
         None
     }
+    /// A delegated turn is bounded by the scope already resolved for its parent.
+    fn parent_scope(&self) -> Option<&crate::tools::session_scope::SessionScope> {
+        None
+    }
+    /// The background commands (`terminal_start`) of the turn's task: one registry for the app,
+    /// shared by a `delegate` worker with its parent, so the Terminal panel, the parent and the
+    /// task's review all see and stop what a worker started.
+    fn terminals(&self) -> std::sync::Arc<crate::chat::terminal::Terminals> {
+        self.chat_state().part::<crate::chat::terminal::Terminals>()
+    }
     /// The folders the user approved for Code chats on this computer; none without the app.
     fn code_folders(&self) -> Vec<PathBuf> {
         self.app()

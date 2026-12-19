@@ -453,6 +453,9 @@ fn turn_scope(
     conversation: &Conversation,
     agent: Option<&agents::Agent>,
 ) -> crate::tools::session_scope::SessionScope {
+    if let Some(parent) = host.parent_scope() {
+        return parent.clone();
+    }
     let task = conversation
         .task_id
         .as_deref()
@@ -780,6 +783,7 @@ mod scheduled;
 mod steps;
 mod titles;
 mod tool_output;
+mod turn_parts;
 mod widget_gate;
 use compaction::*;
 pub use prompt::*;
@@ -792,8 +796,6 @@ pub(in crate::chat) use scheduled::*;
 use steps::*;
 pub(in crate::chat) use titles::*;
 pub use tool_output::*;
-
-mod turn_parts;
 use turn_parts::*;
 
 #[cfg(test)]

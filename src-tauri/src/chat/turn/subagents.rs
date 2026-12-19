@@ -1,10 +1,10 @@
 //! Sub-agents: independent workers the main assistant hands parts of a task to.
 //!
 //! The orchestrator-worker pattern, for context isolation and parallelism. Each worker starts
-//! from a clean context holding only its task, uses read-only tools in a short loop of its own,
+//! from a clean context holding only its task, uses a subset of its parent's tools,
 //! and returns a condensed report, so the main conversation receives a few hundred words per
 //! task instead of every page a worker read. Workers run concurrently, can't ask the user
-//! anything, can't change anything, and can't delegate further.
+//! anything and can't delegate further.
 
 use crate::chat::error::ChatError;
 use crate::chat::events::RunStatus;
@@ -24,6 +24,7 @@ use crate::chat::host::Host;
 use crate::chat::tools::{ApprovalMode, ChatTool};
 use crate::chat::turn::shared_budget::SharedBudget;
 use crate::chat::{builtins, context, store};
+use crate::tools::session_scope::SessionScope;
 
 /// Tool calls a worker may make before it must report.
 pub const MAX_WORKER_STEPS: usize = 8;
@@ -220,6 +221,7 @@ fn activity_of(name: &str, args: &Value) -> String {
 /// tool steps to the transcript, and everything else (data, models, approvals) is the parent's.
 struct WorkerHost {
     parent: Arc<dyn Host>,
+    scope: SessionScope,
     state: crate::chat::ChatState,
     conversation_id: String,
     call_id: String,
@@ -298,6 +300,10 @@ impl Host for WorkerHost {
         &self.state
     }
 
+    fn parent_scope(&self) -> Option<&SessionScope> {
+        Some(&self.scope)
+    }
+
     fn registry(&self) -> &crate::tools::registry::ToolRegistry {
         self.parent.registry()
     }
@@ -335,6 +341,39 @@ impl Host for WorkerHost {
     fn shared_budget(&self) -> Option<Arc<SharedBudget>> {
         Some(self.shared.clone())
     }
+
+    /// The parent's: what a worker starts is the task's, seen and stopped like the parent's own.
+    fn terminals(&self) -> Arc<crate::chat::terminal::Terminals> {
+        self.parent.terminals()
+    }
+}
+
+/// Stops what worker `id` left running when it is dropped, also half-way through (its parent's
+/// turn was cancelled), so a `delegate` call never leaves a process behind.
+struct StopLeftovers {
+    terminals: Arc<crate::chat::terminal::Terminals>,
+    id: String,
+}
+
+impl StopLeftovers {
+    /// Stops them and waits until they are gone, as a task's review does.
+    async fn stop(&self) {
+        if let Err(e) = self
+            .terminals
+            .stop_for_review(std::slice::from_ref(&self.id))
+            .await
+        {
+            log::warn!("a worker's background command: {e}");
+        }
+    }
+}
+
+impl Drop for StopLeftovers {
+    fn drop(&mut self) {
+        for left in self.terminals.running_in(std::slice::from_ref(&self.id)) {
+            let _ = self.terminals.stop(&left);
+        }
+    }
 }
 
 /// What worker `id` wrote last, when its last message is its own.
@@ -370,10 +409,20 @@ fn collect_worker(config_dir: &Path, id: &str, usage: &Mutex<context::UsageTotal
     let _ = std::fs::remove_dir_all(store::chat_dir(config_dir).join("tool-outputs").join(id));
 }
 
+/// A named worker can restrict its parent's network, never open it.
+fn worker_scope(parent: &SessionScope, agent: Option<&crate::chat::agents::Agent>) -> SessionScope {
+    let mut scope = parent.clone();
+    if agent.is_some_and(|a| !a.code_network) {
+        scope.network = crate::tools::session_scope::Network::Off;
+    }
+    scope
+}
+
 /// One worker: a turn of the app's own agent loop, in a temporary conversation of its own, with
-/// the worker's brief as its whole system prompt and only the reading tools it may use. The same
+/// the worker's brief as its whole system prompt and only the tools it may use. The same
 /// hooks, vault, activity log, privacy filter and backup model apply as in a chat.
 /// The conversation is named after its chat, which owns what it makes ([`store::worker_id`]).
+/// The background commands it started are stopped before its report is returned.
 #[allow(clippy::too_many_arguments)]
 async fn run_one(
     usage: &Mutex<context::UsageTotals>,
@@ -381,7 +430,9 @@ async fn run_one(
     host: &Arc<dyn Host>,
     config_dir: &Path,
     reference: &str,
-    tools: &[ChatTool],
+    only: Vec<String>,
+    approval: ApprovalMode,
+    scope: &SessionScope,
     conversation_id: &str,
     call_id: &str,
     index: usize,
@@ -390,6 +441,7 @@ async fn run_one(
 ) -> Report {
     let worker = Arc::new(WorkerHost {
         parent: host.clone(),
+        scope: worker_scope(scope, agent),
         state: crate::chat::ChatState::default(),
         conversation_id: conversation_id.into(),
         call_id: call_id.into(),
@@ -400,53 +452,73 @@ async fn run_one(
     });
     worker.progress(RunStatus::Running, "Starting".into());
     let id = store::worker_id(conversation_id);
-    let finish = |report: Report| {
-        let mut steps = worker.steps().clone();
-        steps.push(Step {
-            kind: "text".into(),
-            tool: String::new(),
-            input: String::new(),
-            output: report.report.clone(),
-            is_error: report.status != RunStatus::Done,
-        });
-        save_transcript(config_dir, call_id, index, &steps);
-        collect_worker(config_dir, &id, usage);
-        worker.progress(
-            report.status,
-            if report.status == RunStatus::Done {
-                format!("Done after {} tool steps", report.steps)
-            } else {
-                short(&report.report, 120)
-            },
-        );
-        report
+    let leftovers = StopLeftovers {
+        terminals: host.terminals(),
+        id: id.clone(),
     };
-    let mut c = store::Conversation::new(id.clone(), None, Some(reference.to_string()));
+    let report = work(
+        &worker, &id, config_dir, reference, only, approval, task, agent,
+    )
+    .await;
+    leftovers.stop().await;
+    let mut steps = worker.steps().clone();
+    steps.push(Step {
+        kind: "text".into(),
+        tool: String::new(),
+        input: String::new(),
+        output: report.report.clone(),
+        is_error: report.status != RunStatus::Done,
+    });
+    save_transcript(config_dir, call_id, index, &steps);
+    collect_worker(config_dir, &id, usage);
+    worker.progress(
+        report.status,
+        if report.status == RunStatus::Done {
+            format!("Done after {} tool steps", report.steps)
+        } else {
+            short(&report.report, 120)
+        },
+    );
+    report
+}
+
+/// Worker `id`'s turn and, when it wrote none, one plain request for its report.
+#[allow(clippy::too_many_arguments)]
+async fn work(
+    worker: &Arc<WorkerHost>,
+    id: &str,
+    config_dir: &Path,
+    reference: &str,
+    mut only: Vec<String>,
+    approval: ApprovalMode,
+    task: Task,
+    agent: Option<&crate::chat::agents::Agent>,
+) -> Report {
+    let failed = |report: String, steps: usize| Report {
+        title: task.title.clone(),
+        status: RunStatus::Failed,
+        report,
+        steps,
+    };
+    let mut c = store::Conversation::new(id.to_string(), None, Some(reference.to_string()));
     c.temporary = true;
     c.title = task.title.clone();
     c.agent_id = agent.map(|a| a.id.clone());
-    // A worker works on its parent chat's folders, and no others: its scope is worked out from
-    // them as the parent's is, with its code task's rules (the files its tools are kept from).
-    if let Ok(parent) = store::load_conversation(config_dir, conversation_id) {
+    // Keep the task metadata for the prompt and ports. WorkerHost supplies the actual scope.
+    if let Ok(parent) = store::load_conversation(config_dir, &worker.conversation_id) {
         (c.workdir, c.folders, c.code_task_id) =
             (parent.workdir, parent.folders, parent.code_task_id);
     }
     if let Err(e) = store::save_conversation(config_dir, &c) {
-        return finish(Report {
-            title: task.title,
-            status: RunStatus::Failed,
-            report: e.to_string(),
-            steps: 0,
-        });
+        return failed(e.to_string(), 0);
     }
-    let mut only: Vec<String> = tools.iter().map(|t| t.name.clone()).collect();
     only.push(crate::chat::engine::READ_TOOL_OUTPUT.into());
     let system = worker_preamble(&task, agent);
     let request = |text: String, only_tools: Vec<String>, max_steps: usize| TurnRequest {
-        conversation_id: id.clone(),
+        conversation_id: id.to_string(),
         text,
         model: reference.to_string(),
-        approval: ApprovalMode::Ask,
+        approval,
         temporary: true,
         max_steps: Some(max_steps),
         only_tools: Some(only_tools),
@@ -457,7 +529,7 @@ async fn run_one(
     let run = |request: TurnRequest| {
         let dyn_worker = dyn_worker.clone();
         let worker = worker.clone();
-        let id = id.clone();
+        let id = id.to_string();
         async move {
             let cancel = worker
                 .state
@@ -469,7 +541,7 @@ async fn run_one(
         }
         .boxed()
     };
-    let last_text = || last_text(config_dir, &id);
+    let last_text = || last_text(config_dir, id);
     if let Err(e) = run(request(
         format!("Begin: {}", task.title),
         only,
@@ -477,16 +549,10 @@ async fn run_one(
     ))
     .await
     {
-        let steps = worker.steps().len();
-        return finish(Report {
-            title: task.title,
-            status: RunStatus::Failed,
-            report: e.to_string(),
-            steps,
-        });
+        return failed(e.to_string(), worker.steps().len());
     }
     // With the shared budget gone, no call for a report either.
-    let mut unpaid = unpaid_stop(config_dir, &id);
+    let mut unpaid = unpaid_stop(config_dir, id);
     let mut text = last_text();
     if !unpaid && !is_report(&text) && !worker.shared.money_gone() {
         // Out of tool calls, some models write one out as text instead of reporting. Ask once
@@ -500,34 +566,30 @@ async fn run_one(
         .is_ok()
         {
             // The money may have run out while the retry waited: its fixed stop is no report.
-            unpaid = unpaid_stop(config_dir, &id);
+            unpaid = unpaid_stop(config_dir, id);
             text = last_text();
         }
     }
     let steps = worker.steps().len();
-    if unpaid || !is_report(&text) {
-        let report = if unpaid {
-            "Stopped before reporting: the turn's budget ran out."
-        } else {
-            "The worker did not write a report."
-        };
-        return finish(Report {
-            title: task.title,
-            status: RunStatus::Failed,
-            report: report.into(),
+    if unpaid {
+        return failed(
+            "Stopped before reporting: the turn's budget ran out.".into(),
             steps,
-        });
+        );
     }
-    finish(Report {
+    if !is_report(&text) {
+        return failed("The worker did not write a report.".into(), steps);
+    }
+    Report {
         title: task.title,
         status: RunStatus::Done,
         report: short(&text, MAX_REPORT_CHARS),
         steps,
-    })
+    }
 }
 
 /// Runs every task at once; reports come back in task order. A task for a named agent runs
-/// with that agent's instructions, its model, and only the reading tools it is allowed.
+/// with that agent's instructions, its model, and only the tools it is allowed.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::chat::turn) async fn run_all(
     usage: &Mutex<context::UsageTotals>,
@@ -536,13 +598,28 @@ pub(in crate::chat::turn) async fn run_all(
     config_dir: &Path,
     model_reference: &str,
     offered: &[ChatTool],
+    approval: ApprovalMode,
+    scope: &SessionScope,
+    parent_agent: Option<&crate::chat::agents::Agent>,
     conversation_id: &str,
     call_id: &str,
     tasks: Vec<Task>,
     mode: Mode,
     stay_here: bool,
 ) -> Vec<Report> {
-    let tools = worker_tools(offered);
+    let mut tools = worker_tools(offered);
+    // Terminal tools used to bypass only_tools. Keep them available only in a code
+    // task, subject to both agents' policies and the delegate call's tool list.
+    if crate::chat::tools::in_task(scope) {
+        use crate::chat::terminal::{READ, START, STOP};
+        tools.extend(
+            offered
+                .iter()
+                .filter(|t| matches!(t.name.as_str(), START | READ | STOP))
+                .cloned(),
+        );
+    }
+    tools.retain(|t| !parent_agent.is_some_and(|a| crate::chat::agents::asks_first(a, &t.name)));
     let team = crate::chat::agents::load(config_dir);
     let mut prepared = Vec::new();
     for mut task in tasks {
@@ -578,7 +655,9 @@ pub(in crate::chat::turn) async fn run_all(
             host,
             config_dir,
             reference,
-            allowed,
+            allowed.iter().map(|t| t.name.clone()).collect(),
+            approval,
+            scope,
             conversation_id,
             call_id,
             i,
@@ -780,6 +859,28 @@ mod tests {
     }
 
     #[test]
+    fn a_named_worker_cannot_open_its_parents_network_or_restore_hidden_files() {
+        use crate::tools::session_scope::Network;
+        let parent = SessionScope {
+            network: Network::Off,
+            global_roots: false,
+            hidden: vec!["private".into()],
+            ..Default::default()
+        };
+        let online = crate::chat::agents::Agent {
+            code_network: true,
+            ..Default::default()
+        };
+        assert_eq!(worker_scope(&parent, Some(&online)), parent);
+        assert_eq!(worker_scope(&parent, None), parent);
+        let open = SessionScope {
+            network: Network::Open,
+            ..parent.clone()
+        };
+        assert_eq!(worker_scope(&open, Some(&Default::default())), parent);
+    }
+
+    #[test]
     fn workers_only_get_reading_tools() {
         let tool = |name: &str| ChatTool {
             name: name.into(),
@@ -857,6 +958,9 @@ mod tests {
             &dir,
             "mock/main",
             &[],
+            ApprovalMode::Auto,
+            &SessionScope::default(),
+            None,
             parent,
             "call-1",
             vec![task],

@@ -152,7 +152,6 @@ impl Runner<'_> {
         }
     }
 
-    /// The background commands, in the app's state.
     /// The workbench's state, in the app's state.
     fn bench(&self) -> std::sync::Arc<crate::chat::workbench::Bench> {
         self.host
@@ -160,8 +159,9 @@ impl Runner<'_> {
             .part::<crate::chat::workbench::Bench>()
     }
 
+    /// The background commands, in the app's state (a worker's parent's, [`Host::terminals`]).
     pub(super) fn terminals(&self) -> std::sync::Arc<terminal::Terminals> {
-        self.host.chat_state().part::<terminal::Terminals>()
+        self.host.terminals()
     }
 
     /// Runs a call between the user's `before_tool` and `after_tool` hooks.
