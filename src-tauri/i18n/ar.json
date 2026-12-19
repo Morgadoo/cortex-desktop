@@ -1,4 +1,5 @@
 {
+ "Could not compute the changes: {0}": "تعذّر حساب التغييرات: {0}",
  "Cannot commit a nested Git repository.": "لا يمكنك تضمين مستودع Git متداخل في هذا الإيداع.",
  "Cannot commit submodule or .gitattributes changes.": "لا يمكنك تضمين تغييرات على الوحدات الفرعية أو ‎.gitattributes في هذا الإيداع.",
  "Copy local dependencies into new task worktrees": "نسخ التبعيات المحلية إلى أشجار عمل المهام الجديدة",

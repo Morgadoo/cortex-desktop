@@ -243,7 +243,10 @@ fn ignored_files_are_copied_out_of_the_models_reach() {
         );
     }
     assert!(!store.join("logs").join("app.log").exists(), "not included");
-    assert!(crate::chat::code::changes(&task.worktree).files.is_empty());
+    assert!(crate::chat::code::changes(&task.worktree)
+        .unwrap()
+        .files
+        .is_empty());
     // Archiving removes the copies and frees the ports; restoring brings both back.
     archive_task(&w.config, &task.id, false).unwrap();
     let archived = load_task(&w.config, &task.id).unwrap();

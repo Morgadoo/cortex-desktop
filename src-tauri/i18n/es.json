@@ -1,4 +1,5 @@
 {
+ "Could not compute the changes: {0}": "No se pudieron calcular los cambios: {0}",
  "Cannot commit a nested Git repository.": "No puedes incluir un repositorio Git anidado en este commit.",
  "Cannot commit submodule or .gitattributes changes.": "No puedes incluir cambios de submódulos o de .gitattributes en este commit.",
  "Copy local dependencies into new task worktrees": "Copiar las dependencias locales a los árboles de trabajo de las nuevas tareas",

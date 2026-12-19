@@ -18,3 +18,9 @@
 
 - [x] 4.1 Protect review and staging from task attributes, generated paths, ignore overrides, gitlinks and nested repositories. Exercise host drivers and identity precedence.
 - [x] 4.2 Bound private Git storage, stop background writers before review and commit, and make Bubblewrap coverage enforceable.
+
+## 5. Third review (R3.20)
+
+- [x] 5.1 Require fast-forward publication, propagate review errors and preserve literal paths.
+- [ ] 5.2 Keep viewing passive, translate the running command notice and bound shutdown before commit, PR, push and merge.
+- [ ] 5.3 Require Bubblewrap in Rust CI and isolate hunk restoration from untrusted attributes.

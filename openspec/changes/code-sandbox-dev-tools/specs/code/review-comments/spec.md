@@ -14,3 +14,8 @@ Alterações SHALL separate new bytecode, tool caches and installed packages beh
 #### Scenario: Task tries to hide a source file
 - **WHEN** a task leaves `* -diff` in `.gitattributes` and a cache tag beside a committed source file
 - **THEN** the branch review shows the file, its changed lines and their counts
+
+#### Scenario: Literal paths and review failures
+- **WHEN** a path contains tabs, newlines or the text ` => `
+- **THEN** the panel and PR draft use the literal Git path
+- **AND** if Git cannot compute the review, the panel explains the failure and offers no commit or PR action

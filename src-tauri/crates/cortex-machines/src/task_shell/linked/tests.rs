@@ -65,6 +65,36 @@ fn local(view: &Linked, args: &[&str]) -> String {
 }
 
 #[test]
+fn publication_rejects_orphans_and_rewinds() {
+    let t = Task::new();
+    let first = t.view();
+    let base = first.old.clone();
+    local(&first, &["commit", "--allow-empty", "-qm", "second"]);
+    first.finish().unwrap();
+    let head = run(&mut worktree_git(&t.tree, &["rev-parse", "HEAD"])).unwrap();
+    for rewind in [false, true] {
+        let view = t.view_at(&base);
+        let target = if rewind {
+            base.clone()
+        } else {
+            let tree = local(&view, &["write-tree"]);
+            local(&view, &["commit-tree", &tree, "-m", "orphan"])
+        };
+        local(&view, &["update-ref", "HEAD", &target]);
+        assert!(view
+            .finish()
+            .unwrap_err()
+            .to_string()
+            .contains("fast-forward"));
+        assert_eq!(
+            run(&mut worktree_git(&t.tree, &["rev-parse", "HEAD"])).unwrap(),
+            head
+        );
+        t.check();
+    }
+}
+
+#[test]
 fn host_defaults_allow_command_overrides_without_namespaces() {
     let t = Task::new();
     run(&mut worktree_git(

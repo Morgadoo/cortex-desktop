@@ -324,6 +324,15 @@ impl Linked {
             .arg(format!("{}:{temporary}", self.reference)))?;
         git(
             &self.common,
+            &["merge-base", "--is-ancestor", &self.old, new],
+        )
+        .map_err(|_| {
+            Error::other(
+                "Task branch update refused: expected a fast-forward from the previous commit.",
+            )
+        })?;
+        git(
+            &self.common,
             &[
                 "rev-list",
                 "--objects",

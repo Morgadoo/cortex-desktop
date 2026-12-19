@@ -81,7 +81,7 @@ mod tests {
         write("target/notes.md", "mine\n");
         write("run.log", "ignored by .gitignore\n");
 
-        let c = changes(dir.to_str().unwrap());
+        let c = changes(dir.to_str().unwrap()).unwrap();
         let mut shown: Vec<&str> = c.files.iter().map(|f| f.path.as_str()).collect();
         shown.sort_unstable();
         assert_eq!(shown, ["calc.py", "target/notes.md", "test_new.py"]);
@@ -105,6 +105,6 @@ mod tests {
         committed.sort_unstable();
         assert_eq!(committed, ["calc.py", "target/notes.md", "test_new.py"]);
         // They are still there, untracked, and still set apart.
-        assert_eq!(changes(dir.to_str().unwrap()).generated.len(), 5);
+        assert_eq!(changes(dir.to_str().unwrap()).unwrap().generated.len(), 5);
     }
 }

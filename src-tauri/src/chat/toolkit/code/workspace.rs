@@ -143,7 +143,7 @@ pub(in crate::chat) fn read_file(dir: &str, path: &str) -> Result<String, ChatEr
 }
 
 /// The working tree's changes against HEAD, untracked files included.
-pub fn changes(dir: &str) -> Changes {
+pub fn changes(dir: &str) -> Result<Changes, ChatError> {
     let path = Path::new(dir);
     // A repository without commits has no HEAD to compare with; diff the index instead.
     let head = git(path, &["rev-parse", "--verify", "-q", "HEAD"]).is_some();
@@ -153,23 +153,23 @@ pub fn changes(dir: &str) -> Changes {
 /// What the branch committed since `base`: the diff of `<base>...HEAD`, which starts from where
 /// the branch and `base` meet, so a branch moved onto a newer base still shows only its own work.
 /// Uncommitted changes are not part of it; [`changes`] shows those.
-pub(crate) fn branch_changes(dir: &str, base: &str) -> Changes {
+pub(crate) fn branch_changes(dir: &str, base: &str) -> Result<Changes, ChatError> {
     let range = format!("{base}...HEAD");
     diff_against(dir, &[&range], false)
 }
 
 /// What changed from the tree-ish `from` to the tree-ish `to`: the diff between two captured
 /// states, which hold untracked files too (see [`super::checkpoints`]).
-pub(super) fn diff_trees(dir: &str, from: &str, to: &str) -> Changes {
+pub(super) fn diff_trees(dir: &str, from: &str, to: &str) -> Result<Changes, ChatError> {
     diff_against(dir, &[from, to], false)
 }
 
 /// The files and unified diff of `git diff <range…>` in `dir` (the index when `range` is empty),
 /// with the untracked files when asked.
-fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
+fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, ChatError> {
     let path = Path::new(dir);
-    let Some(branch) = git(path, &["rev-parse", "--abbrev-ref", "HEAD"]) else {
-        return Changes {
+    if range.is_empty() && git(path, &["rev-parse", "--git-dir"]).is_none() {
+        return Ok(Changes {
             git: false,
             branch: None,
             files: Vec::new(),
@@ -178,34 +178,26 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
             generated: Vec::new(),
             task: None,
             overlaps: Vec::new(),
-        };
+        });
+    }
+    let branch = if range.is_empty() {
+        worktrees::run(path, &["symbolic-ref", "--short", "HEAD"], &[])?
+    } else {
+        worktrees::run(path, &["rev-parse", "--abbrev-ref", "HEAD"], &[])?
     };
-    let with_range = |args: &[&str]| -> Vec<String> {
-        args.iter()
-            .copied()
-            .chain(range.iter().copied())
-            .map(str::to_string)
-            .collect()
-    };
-    let run = |args: Vec<String>| {
-        git(path, &args.iter().map(String::as_str).collect::<Vec<_>>()).unwrap_or_default()
-    };
-
-    let numstat = run(with_range(&["diff", "--numstat", "-M"]));
-    let names = run(with_range(&["diff", "--name-status", "-M"]));
-    let parsed = parse(&numstat, &names);
+    let parsed = diff_files(path, range)?;
     let new_files = if untracked {
-        run(vec![
-            "ls-files".into(),
-            "--others".into(),
-            "--exclude-standard".into(),
-        ])
+        worktrees::run(
+            path,
+            &["ls-files", "-z", "--others", "--exclude-standard"],
+            &[],
+        )?
     } else {
         String::new()
     };
     // What tools made stays out of the review; a restore point's diff has it as added.
     let (new_files, mut generated) =
-        super::generated::split(path, new_files.lines().filter(|l| !l.is_empty()));
+        super::generated::split(path, new_files.split_terminator('\0'));
     let mut files = Vec::new();
     for file in parsed {
         if (untracked || range.len() == 2)
@@ -229,7 +221,9 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
             from: None,
         });
     }
-    let mut diff = run(with_range(&["diff", "-M", "--no-color", "--no-ext-diff"]));
+    let mut args = vec!["diff", "-M", "--no-color", "--no-ext-diff"];
+    args.extend_from_slice(range);
+    let mut diff = worktrees::run(path, &args, &[])?;
     // A new file is shown whole, as a diff of additions only (U2-13).
     for &untracked in &new_files {
         if diff.len() > DIFF_BYTES {
@@ -245,7 +239,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
         }
         diff.truncate(cut);
     }
-    Changes {
+    Ok(Changes {
         git: true,
         branch: Some(branch.trim().to_string()),
         files,
@@ -254,7 +248,16 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Changes {
         generated,
         task: None,
         overlaps: Vec::new(),
-    }
+    })
+}
+
+pub(super) fn diff_files(path: &Path, range: &[&str]) -> Result<Vec<ChangedFile>, ChatError> {
+    let run = |format| {
+        let mut args = vec!["diff", format, "-z", "-M"];
+        args.extend_from_slice(range);
+        worktrees::run(path, &args, &[])
+    };
+    Ok(parse(&run("--numstat")?, &run("--name-status")?))
 }
 
 /// `file`, untracked in `dir`, as git shows a new file: `git diff --no-index` against nothing,
@@ -356,6 +359,10 @@ pub(crate) fn commit_at(
             "This folder is not a git repository.".into(),
         ));
     }
+    if base != "HEAD" {
+        branch_changes(dir, base)?;
+    }
+    changes(dir)?;
     let run = |args: &[&str]| -> Result<String, ChatError> {
         let out = cortex_machines::task_shell::worktree_git_at(path, args, base)
             .env("LC_ALL", "C")

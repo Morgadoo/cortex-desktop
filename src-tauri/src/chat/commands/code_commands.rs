@@ -61,7 +61,7 @@ pub async fn chat_code_changes(
         None => crate::chat::code::changes(&dir),
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())??;
     // Another task of the repository that changed the same files: the panel says so.
     if let Some(task) = task.clone() {
         changes.overlaps =

@@ -288,19 +288,24 @@ pub(crate) fn pr_body(
     body
 }
 
-/// The task's commits since its base, oldest first, and the files they change.
-fn work_of(dir: &Path, task: &CodeTask) -> (Vec<(String, String)>, Vec<super::ChangedFile>) {
+/// The task's commits since its base, oldest first.
+fn commits_of(dir: &Path, task: &CodeTask) -> Result<Vec<(String, String)>, ChatError> {
     let range = format!("{}..refs/heads/{}", task.base_commit, task.branch);
-    let commits = run(dir, &["log", "--reverse", "--format=%h%x09%s", &range], &[])
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| l.split_once('\t'))
-        .map(|(h, s)| (h.to_string(), s.to_string()))
-        .collect();
-    let diff = format!("{}...refs/heads/{}", task.base_commit, task.branch);
-    let numstat = run(dir, &["diff", "--numstat", "-M", &diff], &[]).unwrap_or_default();
-    let names = run(dir, &["diff", "--name-status", "-M", &diff], &[]).unwrap_or_default();
-    (commits, super::parse(&numstat, &names))
+    Ok(
+        run(dir, &["log", "--reverse", "--format=%h%x09%s", &range], &[])?
+            .lines()
+            .filter_map(|l| l.split_once('\t'))
+            .map(|(h, s)| (h.to_string(), s.to_string()))
+            .collect(),
+    )
+}
+
+pub(super) fn reviewed_files(
+    dir: &Path,
+    task: &CodeTask,
+) -> Result<Vec<super::ChangedFile>, ChatError> {
+    let range = format!("{}...refs/heads/{}", task.base_commit, task.branch);
+    super::workspace::diff_files(dir, &[&range])
 }
 
 /// The active task, with its repository; refused for any other.
@@ -326,9 +331,9 @@ pub(in crate::chat) fn draft(
     let dir = folder(&task, &repo);
     let base = target_branch(&task, &repo);
     let remote = origin(&dir);
-    let (commits, files) = work_of(&dir, &task);
-    let uncommitted = run(&dir, &["status", "--porcelain"], &[])
-        .unwrap_or_default()
+    let commits = commits_of(&dir, &task)?;
+    let files = reviewed_files(&dir, &task)?;
+    let uncommitted = run(&dir, &["status", "--porcelain"], &[])?
         .lines()
         .filter(|l| !l.trim().is_empty())
         .count() as u32;
@@ -517,6 +522,7 @@ pub(in crate::chat) fn open_pr(
         ChatError::Invalid("This repository has no remote; merge the task locally instead.".into())
     })?;
     let base = target_branch(&task, &repo);
+    reviewed_files(&dir, &task)?;
     let pushed = push_branch(&dir, &task.branch)?;
     let mut errors = Vec::new();
     for forge in candidates(&remote) {
@@ -552,6 +558,7 @@ pub(in crate::chat) fn push(config_dir: &Path, task_id: &str) -> Result<CodeTask
     if origin(&dir).is_none() {
         return Err(ChatError::Invalid("This repository has no remote.".into()));
     }
+    reviewed_files(&dir, &task)?;
     push_branch(&dir, &task.branch)?;
     Ok(task)
 }

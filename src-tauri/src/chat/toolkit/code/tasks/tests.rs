@@ -197,8 +197,8 @@ fn two_tasks_in_one_repository_have_their_own_branch_and_folder() {
     std::fs::write(Path::new(&login.worktree).join("login.html"), "<form>").unwrap();
     assert!(!Path::new(&footer.worktree).join("login.html").exists());
     assert!(!w.repo.join("login.html").exists());
-    assert!(changes(&footer.worktree).files.is_empty());
-    assert_eq!(changes(&login.worktree).files.len(), 1);
+    assert!(changes(&footer.worktree).unwrap().files.is_empty());
+    assert_eq!(changes(&login.worktree).unwrap().files.len(), 1);
     let listed = list_tasks(&w.config, Some(&repo.id));
     assert_eq!(listed.len(), 2);
     assert_eq!(load_task(&w.config, &login.id).unwrap(), login);

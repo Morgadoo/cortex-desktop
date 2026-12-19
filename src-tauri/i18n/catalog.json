@@ -1135,6 +1135,7 @@
  "cost unknown",
  "Cost unknown",
  "Cost: {0}",
+ "Could not compute the changes: {0}",
  "Could not connect to {0}: {1}",
  "Could not create the image",
  "Could not create the video",

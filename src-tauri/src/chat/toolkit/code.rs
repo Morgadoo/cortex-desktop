@@ -184,52 +184,45 @@ fn read_instructions(root: &Path, name: &str) -> Option<String> {
 }
 
 fn parse(numstat: &str, names: &str) -> Vec<ChangedFile> {
-    // `R100\told\tnew` for a rename, `M\tpath` for the rest.
-    let statuses: Vec<(String, &str, Option<String>)> = names
-        .lines()
-        .filter_map(|line| {
-            let mut parts = line.split('\t');
-            let code = parts.next()?;
-            let first = parts.next()?;
-            let path = parts.next_back().unwrap_or(first);
-            let status = match code.chars().next()? {
-                'A' => "added",
-                'D' => "deleted",
-                'R' => "renamed",
-                _ => "modified",
-            };
-            let from = (status == "renamed").then(|| first.to_string());
-            Some((path.to_string(), status, from))
+    // With -z a rename has an empty third field followed by two literal paths.
+    let mut stats = numstat.split_terminator('\0');
+    let mut counts = std::collections::HashMap::new();
+    while let Some(record) = stats.next() {
+        let mut fields = record.splitn(3, '\t');
+        let mut number = || fields.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+        let lines = (number(), number());
+        let Some(mut path) = fields.next() else { break };
+        if path.is_empty() {
+            let Some(new) = stats.nth(1) else { break };
+            path = new;
+        }
+        counts.insert(path, lines);
+    }
+    let mut names = names.split_terminator('\0');
+    std::iter::from_fn(|| {
+        let code = names.next()?.chars().next()?;
+        let from = if matches!(code, 'R' | 'C') {
+            Some(names.next()?.to_owned())
+        } else {
+            None
+        };
+        let path = names.next()?;
+        let status = match code {
+            'A' | 'C' => "added",
+            'D' => "deleted",
+            'R' => "renamed",
+            _ => "modified",
+        };
+        let (additions, deletions) = counts.get(path).copied().unwrap_or_default();
+        Some(ChangedFile {
+            path: path.into(),
+            status: status.into(),
+            additions,
+            deletions,
+            from,
         })
-        .collect();
-    numstat
-        .lines()
-        .filter_map(|line| {
-            let mut parts = line.splitn(3, '\t');
-            let additions = parts.next()?.parse().unwrap_or(0);
-            let deletions = parts.next()?.parse().unwrap_or(0);
-            let raw = parts.next()?;
-            // A rename reads `old => new` or `dir/{old => new}/file`.
-            let path = if let (Some(open), Some(close)) = (raw.find('{'), raw.find('}')) {
-                let inner = &raw[open + 1..close];
-                let new = inner.split(" => ").last().unwrap_or(inner);
-                format!("{}{}{}", &raw[..open], new, &raw[close + 1..]).replace("//", "/")
-            } else {
-                raw.split(" => ").last().unwrap_or(raw).to_string()
-            };
-            let (status, from) = statuses
-                .iter()
-                .find(|(p, ..)| *p == path)
-                .map_or(("modified", None), |(_, s, from)| (*s, from.clone()));
-            Some(ChangedFile {
-                path,
-                status: status.to_string(),
-                additions,
-                deletions,
-                from,
-            })
-        })
-        .collect()
+    })
+    .collect()
 }
 
 mod agent_runs;

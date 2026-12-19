@@ -9,7 +9,7 @@ Linux Bubblewrap task commands SHALL support Git status, diff and commits on the
 
 #### Scenario: Untrusted Git state
 - **WHEN** a command changes Git metadata
-- **THEN** the host verifies objects, connectivity and gitlinks before publishing the task branch and creates its own index
+- **THEN** the host verifies objects, connectivity, fast-forward ancestry and gitlinks before publishing the task branch and creates its own index
 
 #### Scenario: Unsupported repository layout
 - **WHEN** private Git preparation fails

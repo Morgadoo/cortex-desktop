@@ -627,11 +627,7 @@ pub(in crate::chat) fn changes_since(
     let (task, dir) = task_folder(config_dir, conversation_id)?;
     let point = find(&dir, &task.id, n)?;
     let now = capture(&dir)?;
-    Ok(super::workspace::diff_trees(
-        &task.worktree,
-        &point.commit,
-        &now,
-    ))
+    super::workspace::diff_trees(&task.worktree, &point.commit, &now)
 }
 
 #[cfg(test)]
