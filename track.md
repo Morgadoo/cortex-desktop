@@ -184,6 +184,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 | 2026-12-19 | R8.1b: regressam o orbe de vidro na conversa por voz e o «Fundo animado» opcional em Aparência. Mantêm-se os restantes cortes de A3. | `restore-visual-shaders` |
 | 2026-12-19 | R2.28: sugestão de Ligações uma só vez, arrasto na barra lateral, ícone e cor do projeto e nomes dos repositórios em Código | `owner-ux-fixes-1219` |
 | 2026-12-19 | R2.29: sugestão de Ligações uma só vez, arrasto na barra lateral, ícone e cor do projeto e nomes dos repositórios em Código | `owner-ux-fixes-1219` |
+| 2026-12-19 | R7.1: leitura frase a frase, aviso ao usar ferramentas, pausa de 700 ms e escolha de outro microfone se não houver sinal | `voice-sentence-streaming` |
 
 ## Bloqueado ou à espera
 

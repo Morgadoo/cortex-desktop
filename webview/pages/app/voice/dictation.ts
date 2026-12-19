@@ -33,11 +33,12 @@ export interface Listening {
 }
 
 /** How long a pause ends a turn in a voice conversation (Settings → Model), in milliseconds. */
-const pauseMs = number('cortex.voicePauseMs', 1300);
+const defaultPause = 700;
+const pauseMs = number('cortex.voicePauseMs', defaultPause);
 
 export function voicePauseMs(): number {
   const v = pauseMs.get();
-  return v >= 500 && v <= 5000 ? v : 1300;
+  return v >= 500 && v <= 5000 ? v : defaultPause;
 }
 
 export function setVoicePauseMs(ms: number) {
@@ -63,12 +64,13 @@ function pauseDetector(listening: Listening, sampleRate: number): (samples: Floa
  * (WebKitGTK with PulseAudio) refuse those constraints with an OverconstrainedError; then any
  * audio input will do, as recordings are mixed to mono anyway.
  */
-async function openStream(): Promise<MediaStream> {
+async function openStream(device?: string): Promise<MediaStream> {
+  const input = device ? { deviceId: { exact: device } } : {};
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    return await navigator.mediaDevices.getUserMedia({ audio: { ...input, channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   } catch (e) {
     if ((e as { name?: string })?.name !== 'OverconstrainedError') throw e;
-    return navigator.mediaDevices.getUserMedia({ audio: true });
+    return navigator.mediaDevices.getUserMedia({ audio: device ? input : true });
   }
 }
 
@@ -216,6 +218,7 @@ export function encodeWav(samples: Float32Array, rate: number): Blob {
  * continuous stream avoids both. Between takes the samples are dropped.
  */
 export interface Microphone {
+  label: string;
   /** Starts a new take, with level and pause callbacks. */
   listen(listening: Listening): void;
   /** Ends the take and returns it as WAV; the microphone stays open. */
@@ -225,8 +228,8 @@ export interface Microphone {
   close(): void;
 }
 
-export async function openMicrophone(): Promise<Microphone> {
-  const stream = await openStream();
+export async function openMicrophone(device?: string): Promise<Microphone> {
+  const stream = await openStream(device);
   const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const context = new Context();
   const source = context.createMediaStreamSource(stream);
@@ -246,6 +249,7 @@ export async function openMicrophone(): Promise<Microphone> {
   processor.connect(mute);
   mute.connect(context.destination);
   return {
+    label: stream.getAudioTracks()[0]?.label ?? '',
     listen(listening) {
       parts = [];
       detect = pauseDetector(listening, context.sampleRate);

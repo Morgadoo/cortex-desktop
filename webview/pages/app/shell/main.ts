@@ -44,6 +44,7 @@ import { applyTheme, storedTheme } from '../theme/theme';
 import { stepZoom, applyBackdrop, backdropLayer } from '../theme/appearance';
 import { applyEvent, changed, eventTopic, finishNotificationsOn, finishSoundOn, navigate, playChime, state, subscribe, type Page } from '../core/state';
 import { refreshAudioSettings } from '../voice/audio';
+import { voiceEvent } from '../voice/voice';
 import { workdir } from '../core/prefs';
 import { shouldShowWelcome, welcomeDone, welcomeResume } from '../core/welcome';
 import { openWelcome } from '../pages/welcome';
@@ -259,6 +260,7 @@ function tellWaiting(before: TaskActivity | undefined, status: CodeTaskStatus) {
  * measurement (core/perf.ts) replays a synthetic answer through this same path.
  */
 export function onChatEvent(event: ChatEvent) {
+  voiceEvent(event);
   const id = event.conversationId;
   // A run started outside the window (R6.25): drawn as it streams, kept after it ends for its
   // read-only view, with no notification, unread mark or conversation of its own to reload.

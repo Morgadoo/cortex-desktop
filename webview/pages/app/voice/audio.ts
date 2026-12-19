@@ -74,6 +74,7 @@ function meter(audio: HTMLAudioElement): (() => number) | undefined {
     void ctx.resume();
     audio.addEventListener('ended', () => void ctx.close());
     audio.addEventListener('pause', () => void ctx.close());
+    audio.addEventListener('error', () => void ctx.close());
     return () => {
       analyser.getByteTimeDomainData(data);
       let sum = 0;
@@ -110,11 +111,12 @@ export function shortError(e: unknown): string {
 let fallbackNoticeShown = false;
 
 /** Speaks `text` with the chosen engine; when that service fails, with the system voice. */
-export async function speakText(text: string): Promise<Playback> {
+export async function speakText(text: string, signal?: AbortSignal, started?: () => void): Promise<Playback> {
   let out: SpeechOut;
   try {
     out = await invoke<SpeechOut>('chat_speak', { text, uiLanguage: interfaceLanguage() });
   } catch (e) {
+    signal?.throwIfAborted();
     if (!('speechSynthesis' in window)) throw new Error(`Reading aloud failed: ${shortError(e)}. Settings → Audio chooses another voice.`);
     // Keep talking: the system voice stands in, and the reason is shown once.
     if (!fallbackNoticeShown) {
@@ -124,18 +126,28 @@ export async function speakText(text: string): Promise<Playback> {
     }
     out = { kind: 'browser', text, rate: audioSettings?.tts.speed ?? 1, voice: '' };
   }
+  signal?.throwIfAborted();
   if (out.kind === 'audio') {
     const audio = new Audio(`data:${out.mime};base64,${out.data}`);
     const level = meter(audio);
     const done = new Promise<void>((resolve) => {
       audio.addEventListener('ended', () => resolve());
       audio.addEventListener('pause', () => resolve());
+      audio.addEventListener('error', () => resolve());
     });
-    await audio.play();
+    const pause = () => audio.pause();
+    signal?.addEventListener('abort', pause);
+    try {
+      await audio.play();
+      started?.();
+    } finally {
+      signal?.removeEventListener('abort', pause);
+    }
     return { stop: () => audio.pause(), done, level };
   }
   if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another engine in Settings → Audio.');
   const utterance = new SpeechSynthesisUtterance(out.text);
+  if (started) utterance.onstart = started;
   utterance.rate = out.rate || 1;
   const voice = speechSynthesis.getVoices().find((v) => v.name === out.voice);
   if (voice) utterance.voice = voice;

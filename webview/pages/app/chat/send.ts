@@ -33,14 +33,14 @@ export async function regenerate(conversationId: string) {
 /** Folders added from the composer before a new chat's first message: that chat's only. */
 export const newChatFolders: string[] = [];
 
-export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = []) {
+export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void) {
   const model = state.model;
   if (!model) {
     toast('Add a provider and choose a model first.', 'error');
     void openSettings('model', 'providers-and-api-keys');
     return false;
   }
-  if (!conversationId && compareModels.length > 1) return sendComparison(text, images);
+  if (!conversationId && compareModels.length > 1) return sendComparison(text, images, onSending);
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
   const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
@@ -69,6 +69,7 @@ export async function send(text: string, conversationId: string | null, images: 
     viewCache.chat?.addOptimistic(text, images);
   }
   try {
+    onSending?.(id);
     await reported(
       api.send({
         conversationId: id,
@@ -182,14 +183,16 @@ export function setCompareModels(models: string[]) {
 }
 
 /** Sends one prompt to every compared model, each in a temporary conversation of its own. */
-async function sendComparison(text: string, images: { mediaType: string; data: string }[]) {
+async function sendComparison(text: string, images: { mediaType: string; data: string }[], onSending?: (id: string) => void) {
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const columns = compareModels.map((model) => ({ id: newId(), model }));
   navigate({ kind: 'compare', prompt: text, columns });
+  // Keep the comparison on screen, but read just the first column aloud.
+  onSending?.(columns[0]!.id);
   const results = await Promise.allSettled(columns.map((c) => api.send({ conversationId: c.id, text, model: c.model, speed: state.speed, approval: approvalNow(null), projectId, temporary: true, images })));
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) toast(String(failed.reason), 'error');
-  return results.some((r) => r.status === 'fulfilled');
+  return onSending ? results[0]?.status === 'fulfilled' : results.some((r) => r.status === 'fulfilled');
 }
 
 export function modelName(reference: string): string {

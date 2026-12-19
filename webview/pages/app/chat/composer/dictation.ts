@@ -41,7 +41,7 @@ const methods = {
       return void openSettings('model', 'speech-to-text');
     }
     startVoiceConversation({
-      send: (text) => send(text, composerDestination(this.conversationId)),
+      send: (text, bind) => send(text, composerDestination(this.conversationId), [], bind),
       answer: async (id) => {
         try {
           const c = await api.conversation(id);
