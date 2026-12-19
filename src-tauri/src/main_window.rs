@@ -7,16 +7,28 @@ use crate::{tray, updater, webview};
 
 pub const LABEL: &str = "cortex-window";
 
+fn build_label(version: &str, revision: Option<&str>) -> String {
+    let mut label = format!("Cortex v{version}");
+    if let Some(revision) = revision {
+        label.push_str(" · dev ");
+        label.push_str(revision);
+    }
+    label
+}
+
 pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
+    let version = app.package_info().version.to_string();
+    let label = build_label(&version, option_env!("CORTEX_DEV_REVISION"));
     let builder = tauri::WebviewWindowBuilder::new(app, LABEL, webview::app_page_url())
-        .title("Cortex")
+        .title(&label)
         .inner_size(1280.0, 840.0)
         .min_inner_size(720.0, 520.0)
         .prevent_overflow()
         .center()
         .initialization_script(format!(
-            "window.cortexVersion = {}; {}",
-            serde_json::to_string(&app.package_info().version.to_string())?,
+            "window.cortexVersion = {}; window.cortexBuildLabel = {}; {}",
+            serde_json::to_string(&version)?,
+            serde_json::to_string(&label)?,
             webview::features_script(),
         ));
     let window = builder
@@ -49,6 +61,24 @@ pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
     });
 
     Ok(window)
+}
+
+#[test]
+fn release_and_gitless_builds_show_only_the_version() {
+    assert_eq!(build_label("1.0.0", None), "Cortex v1.0.0");
+    assert_eq!(build_label("0.6.0-beta.3", None), "Cortex v0.6.0-beta.3");
+}
+
+#[test]
+fn development_builds_identify_the_checkout() {
+    assert_eq!(
+        build_label("1.0.0", Some("abc1234")),
+        "Cortex v1.0.0 · dev abc1234"
+    );
+    assert_eq!(
+        build_label("1.0.0", Some("abc1234*")),
+        "Cortex v1.0.0 · dev abc1234*"
+    );
 }
 
 /// WebKitGTK denies getUserMedia unless the permission-request signal is answered, and wry never
