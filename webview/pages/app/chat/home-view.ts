@@ -36,7 +36,7 @@ function fill(text: string) {
 /** Connectors the banner above the composer suggests, shown in turn. */
 const BANNER_APPS = ['M', 'S', 'G', 'N'];
 const connectBanner = textPref('connectBannerDismissed');
-let bannerDismissed = connectBanner.get() === '1';
+import { offerConnections } from './connect-banner';
 
 /**
  * With no model nothing could answer, so the home screen offers set-up in place of the message
@@ -105,12 +105,11 @@ export class HomeView {
     composer.attach(null, code ? 'What do you want to build?' : 'Type / for quick access');
     const dismiss = h('button', { class: 'icon-btn small', title: 'Dismiss' }, icon('close', 16));
     dismiss.addEventListener('click', () => {
-      bannerDismissed = true;
       connectBanner.set('1');
-      this.build();
+      banner?.remove();
     });
     const banner =
-      !code && !agent && !bannerDismissed
+      !code && !agent && !project && !noModels && connectBanner.get() !== '1'
         ? h(
             'div',
             { class: 'composer-banner connect' },
@@ -176,12 +175,19 @@ export class HomeView {
         agent ? h('span', { class: 'agent-avatar large' }, avatarText(agent.avatar, agent.name)) : h('div', { class: 'brand-mark' }),
         title,
         hoje ? h('p', { class: 'home-date' }, dateLine()) : null,
-        noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, banner, composer.el),
+        noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, composer.el),
         noModels ? null : worktreeToggle,
         noModels ? null : suggestions,
         agent ? agentPanel(agent.id) : null
       )
     );
+    if (banner) {
+      const wrap = composer.el.parentElement!;
+      const chats = state.conversations.filter((c) => !c.agentId && !c.workdir && !c.taskId);
+      void offerConnections(connectBanner, chats.length, async () => (await api.connectors()).some((m) => m.enabled && m.readiness.state === 'ready'), () => wrap.isConnected).then((show) => {
+        if (show) wrap.prepend(banner);
+      });
+    }
     setTimeout(() => composer.focus());
   }
 

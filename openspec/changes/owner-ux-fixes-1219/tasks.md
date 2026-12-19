@@ -1,5 +1,5 @@
 ## 1. Home
-- [ ] 1.1 Limit the connector prompt and test eligibility and persistence.
+- [x] 1.1 Limit the connector prompt and test eligibility and persistence.
 
 ## 2. Sidebar
 - [ ] 2.1 Implement and test ordering and chat drops across pillars.
