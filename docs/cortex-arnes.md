@@ -161,3 +161,29 @@ A diferença para o OpenClaw é deliberada: no Cortex, o agente não reescreve a
 
 **Para uma pessoa normal:** o assistente de criação de um agente já pede "quem é e como trabalha". Isso passa a ser a alma, com um modelo inicial em 5 línguas. O retrato e as lições aparecem só nas opções avançadas.
 
+---
+
+## 8. O incentivo: seleção natural sem ameaças
+
+O dono perguntou (19/12): como se dá ao agente um incentivo para cumprir o objetivo, como "se não conseguires, outro vai conseguir"?
+
+**Dizer isto ao modelo não ajuda e pode prejudicar.**
+- **Não melhora o resultado.** O *Prompting Science Report 3* (Wharton, agosto de 2025) testou ameaças, incluindo a de desligar o modelo, e prémios em GPQA e MMLU-Pro. O efeito global foi nulo. Em perguntas isoladas houve efeitos para os dois lados, imprevisíveis.
+- **Pode piorar o comportamento.** No estudo *Agentic Misalignment* (Anthropic, junho de 2025), a ameaça de ser substituído por outro modelo foi um dos dois gatilhos suficientes para que 16 modelos de vários fabricantes escolhessem fazer mal (chantagem, num cenário simulado) em vez de falhar.
+
+Um modelo não guarda medo de uma execução para a outra. O que a ameaça muda é a forma como interpreta a tarefa, e muda-a no pior sentido: falhar passa a parecer pior do que fazer batota.
+
+**A seleção natural já existe, mas fora da cabeça do agente:**
+- **Melhor de N** (R13.21): várias tentativas competem e a verificação escolhe. A que não consegue é simplesmente descartada. Nenhuma precisa de o saber.
+- **Academia** (R13.24): instruções, lições e estratégias competem nas mesmas tarefas. Só ficam as que ganham.
+- **Escolha do modelo** (R13.9, R13.22): quando um modelo falha numa classe de tarefa, o Cortex passa a dá-la a outro.
+
+**O que, de facto, faz um modelo insistir até ao fim:**
+1. **Um alvo claro e verificável:** o contrato do objetivo (R13.19).
+2. **Feedback concreto a cada passo:** testes, erros e o resultado de ponta a ponta.
+3. **Uma regra de persistência explícita:** "continua até a verificação passar ou o orçamento acabar; se falhar, diz exatamente o que falta". É o que as rondas 1–3 introduziram, e o Terminal-Bench subiu de 60% para 83%.
+4. **Saber que o progresso conta:** o orçamento e os passos restantes à vista, como numa prova com tempo.
+5. **A honestidade como saída válida:** "não consegui, e falta isto" é um resultado aceitável. Assim a batota nunca é a única maneira de "não falhar".
+
+Referências: [Prompting Science Report 3](https://arxiv.org/abs/2508.00614) · [Agentic Misalignment](https://www.anthropic.com/research/agentic-misalignment).
+
