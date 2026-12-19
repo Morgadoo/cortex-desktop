@@ -110,6 +110,20 @@ pub async fn chat_audio_voices(
     Ok(crate::chat::audio::known_voices(&engine))
 }
 
+/// Only installed models see this phrase, even if the form has unsaved changes.
+#[tauri::command]
+pub async fn chat_compare_speech(
+    app: AppHandle,
+    audio: String,
+    language: String,
+) -> Result<Vec<crate::chat::local_models::Comparison>, String> {
+    let ui = crate::chat::ui_language::shown_code(&config_dir(&app)?);
+    let language = crate::chat::local_models::speech_language(&language, &ui);
+    crate::chat::local_models::compare_speech(audio, language)
+        .await
+        .map_err(String::from)
+}
+
 /// Transcribes speech recorded in the composer (base64 audio). `live` marks a guess made while
 /// the speaker is still talking (see `live.ts` in the page).
 #[tauri::command]

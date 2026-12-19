@@ -217,6 +217,16 @@ pub(in crate::chat) fn transcribe(
         token(w::NO_TIMESTAMPS_TOKEN).map_err(ChatError::Invalid)?,
         token(w::EOT_TOKEN).map_err(ChatError::Invalid)?,
     );
+    let mut prefix = Vec::new();
+    if language == "pt" {
+        prefix.push(token("<|startofprev|>").map_err(ChatError::Invalid)?);
+        let hint = s
+            .tokenizer
+            .encode(PORTUGUESE_HINT, false)
+            .map_err(ChatError::internal)?;
+        prefix.extend_from_slice(hint.get_ids());
+    }
+    prefix.push(sot);
     let n_mels = s.model.config.num_mel_bins;
     let mel = w::audio::pcm_to_mel(&s.model.config, samples, &s.filters);
     let mel = Tensor::from_vec(mel.clone(), (1, n_mels, mel.len() / n_mels), &Device::Cpu)
@@ -258,7 +268,7 @@ pub(in crate::chat) fn transcribe(
             l if !l.is_empty() => s.tokenizer.token_to_id(&format!("<|{l}|>")),
             _ => likeliest_language(s, &features, sot)?,
         };
-        let mut tokens = vec![sot];
+        let mut tokens = prefix.clone();
         tokens.extend(lang);
         tokens.push(transcribe);
         tokens.push(no_ts);

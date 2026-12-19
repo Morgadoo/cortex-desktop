@@ -146,6 +146,10 @@ cortex-tools = { workspace = true }
 cortex-traces = { workspace = true }
 # TypeScript declarations of the types the window sees (scripts/generate-types.sh).
 ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
+whisper-rs = { version = "0.16", optional = true, features = ["raw-api"] }
+sherpa-onnx = { version = "2.0.4", optional = true }
+# Query the runtime already linked by sherpa, never a second copy.
+ort-sys = { version = "=2.0.0-rc.12", optional = true, features = ["disable-linking"] }
 
 [features]
 test-utils = []
@@ -154,7 +158,10 @@ test-utils = []
 media-extra = []
 # Candle's chat engine (the fallback where `llama-server` cannot be had) and the MiniLM embedder:
 # off by default, as the canon keeps candle only for Whisper (report 02 §4.3, R8.7).
-local-models = []
+local-models = ["dep:whisper-rs", "dep:sherpa-onnx"]
+stt-vulkan = ["local-models", "whisper-rs/vulkan"]
+stt-cuda = ["local-models", "dep:ort-sys"]
+stt-openvino = ["local-models", "dep:ort-sys"]
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
 typescript = ["dep:ts-rs", "cortex-artifacts/typescript", "cortex-kernel/typescript", "cortex-machines/typescript", "cortex-store/typescript"]
 

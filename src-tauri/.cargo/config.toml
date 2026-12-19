@@ -1,0 +1,4 @@
+[env]
+# whisper-rs-sys ships bindings for its bundled whisper.cpp. Use them on builders
+# without libclang, including the CPU-only development toolbox.
+WHISPER_DONT_GENERATE_BINDINGS = "1"

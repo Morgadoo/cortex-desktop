@@ -34,6 +34,7 @@ const ELEVENLABS: &str = "https://api.elevenlabs.io";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SttSettings {
+    pub device: crate::chat::local_models::SpeechDevice,
     /// `provider`, `builtin`, `openai`, `elevenlabs` or `off`.
     pub engine: String,
     /// For `openai`: the server's base URL, ending in `/v1`.
@@ -51,6 +52,7 @@ impl Default for SttSettings {
     fn default() -> Self {
         Self {
             engine: "provider".into(),
+            device: Default::default(),
             base_url: String::new(),
             model: String::new(),
             language: String::new(),
@@ -470,7 +472,7 @@ pub(in crate::chat) async fn transcribe(
             "Voice input is off in Settings → Audio.".into(),
         )),
         "provider" => crate::chat::media::transcribe(config_dir, audio, file_name).await,
-        "builtin" => builtin(audio, &settings.model, &settings.language, live).await,
+        "builtin" => builtin(config_dir, audio, settings, live).await,
         "openai" => {
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid(
@@ -549,32 +551,26 @@ pub(in crate::chat) async fn transcribe(
 
 const NO_WHISPER: &str = "Download a Whisper model first (Settings → Providers → Built-in models).";
 
-/// The built-in Whisper: the model `chosen` when it is downloaded, else the first one that is.
+/// Dictation and voice use the same local selection and never fall through to a provider.
 async fn builtin(
+    config_dir: &Path,
     audio: Vec<u8>,
-    chosen: &str,
-    language: &str,
+    settings: &SttSettings,
     live: bool,
 ) -> Result<String, ChatError> {
-    let root = crate::chat::local_models::root()?;
-    let speech = |id: &str| {
-        crate::chat::local_models::entry(id)
-            .is_some_and(|e| e.kind == crate::chat::local_models::Kind::Speech)
-            && crate::chat::local_models::installed(&root, id)
-    };
-    let id = Some(chosen.to_string())
-        .filter(|m| speech(m))
-        .or_else(|| {
-            crate::chat::local_models::list(&root)
-                .into_iter()
-                .find(|m| m.installed && m.kind == crate::chat::local_models::Kind::Speech)
-                .map(|m| m.id)
-        })
+    use crate::chat::local_models as models;
+    let root = models::root()?;
+    let id = models::choose_speech(&root, &settings.model)
+        .await
         .ok_or_else(|| ChatError::Invalid(NO_WHISPER.into()))?;
-    let language = language.to_string();
+    let language = models::speech_language(
+        &settings.language,
+        &crate::chat::ui_language::shown_code(config_dir),
+    );
+    let device = settings.device;
     tokio::task::spawn_blocking(move || {
         let samples = crate::chat::local_models::audio_samples(&audio)?;
-        crate::chat::local_models::transcribe(&root, &id, &samples, &language, live)
+        models::dictate(&root, id, &samples, &language, live, device)
     })
     .await
     .map_err(ChatError::internal)?
@@ -620,12 +616,24 @@ pub(in crate::chat) async fn elevenlabs_voices(
 mod tests {
     use super::*;
 
+    #[test]
+    fn speech_preferences_survive_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = AudioSettings::default();
+        settings.stt.engine = "builtin".into();
+        settings.stt.device = crate::chat::local_models::SpeechDevice::Npu;
+        settings.stt.model = "parakeet-v3-int8".into();
+        save(dir.path(), &normalize(settings.clone())).unwrap();
+        assert_eq!(load(dir.path()).stt, settings.stt);
+    }
+
     /// Privado: cloud speech is refused before a key is read or a byte sent, both ways; the
     /// built-in Whisper and a server on this computer are not the gate's to refuse.
     #[tokio::test]
     async fn privado_keeps_speech_on_this_computer() {
         let dir = crate::chat::egress::private_folder(true);
         let stt = SttSettings {
+            device: Default::default(),
             engine: "elevenlabs".into(),
             base_url: String::new(),
             model: String::new(),

@@ -83,6 +83,7 @@ export type Command =
   | 'chat_code_revert_file'
   | 'chat_code_revert_hunk'
   | 'chat_code_runs_allowed'
+  | 'chat_compare_speech'
   | 'chat_complete_prompt'
   | 'chat_computer_settings'
   | 'chat_containers_set_preference'

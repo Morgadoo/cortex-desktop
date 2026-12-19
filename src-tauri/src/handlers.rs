@@ -81,6 +81,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_code_revert_file,
         crate::chat::commands::chat_code_revert_hunk,
         crate::chat::commands::chat_code_runs_allowed,
+        crate::chat::commands::chat_compare_speech,
         crate::chat::commands::chat_complete_prompt,
         crate::chat::commands::chat_computer_settings,
         crate::chat::commands::chat_containers_set_preference,

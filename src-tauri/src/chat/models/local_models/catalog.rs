@@ -9,6 +9,9 @@
 
 use super::Kind;
 
+#[cfg(feature = "local-models")]
+mod speech_models;
+
 /// A model that can be downloaded: its files on Hugging Face (`repo`, path) saved as names here.
 pub struct Entry {
     pub id: &'static str,
@@ -539,6 +542,18 @@ pub const CATALOG: &[Entry] = &[
         ],
         llama: None,
     },
+    #[cfg(feature = "local-models")]
+    speech_models::TURBO,
+    #[cfg(feature = "local-models")]
+    speech_models::LARGE,
+    #[cfg(feature = "local-models")]
+    speech_models::MEDIUM,
+    #[cfg(feature = "local-models")]
+    speech_models::SMALL,
+    #[cfg(feature = "local-models")]
+    speech_models::PARAKEET,
+    #[cfg(feature = "local-models")]
+    speech_models::QWEN,
     Entry {
         id: "whisper-tiny",
         name: "Whisper tiny",
