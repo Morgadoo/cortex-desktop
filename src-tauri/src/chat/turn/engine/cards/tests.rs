@@ -22,6 +22,7 @@ fn project(host: &TestHost, id: &str, share_mode: store::ShareMode) {
         tone: String::new(),
         icon: String::new(),
         library_id: None,
+        repo_id: None,
         share_mode,
         sources: Vec::new(),
     });

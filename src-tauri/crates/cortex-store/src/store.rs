@@ -582,6 +582,9 @@ pub struct Project {
     /// The library holding the project's files.
     #[serde(default)]
     pub library_id: Option<String>,
+    /// Shortcut to a Código board. Never a source of project files.
+    #[serde(default)]
+    pub repo_id: Option<String>,
     /// Whether the project's chats see the cards of its other chats.
     #[serde(default)]
     pub share_mode: ShareMode,

@@ -49,6 +49,7 @@ fn projects_and_instructions_edited_in_the_app() {
                 tone: String::new(),
                 icon: String::new(),
                 library_id: None,
+                repo_id: None,
                 share_mode: store::ShareMode::Off,
                 sources: Vec::new(),
             };

@@ -3,6 +3,8 @@
 /* The page scrolls as a whole: its parts keep their height instead of shrinking to fit. */
 .project-page > * { flex-shrink: 0; }
 .project-head { display: flex; flex-direction: column; gap: 14px; }
+.project-repository, .project-repository label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.project-repository select.input { width: auto; max-width: 100%; }
 .project-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .project-title h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-3xl); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .project-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--bg-active); color: var(--text-secondary); font-size: var(--fs-xl); }

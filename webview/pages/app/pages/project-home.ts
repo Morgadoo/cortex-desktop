@@ -6,7 +6,8 @@
  * `project-page`).
  */
 import { api, type Project, type ProjectState } from '../core/api';
-import { reported } from '../core/call';
+import { call, reported, shown } from '../core/call';
+import type { Repo } from '../core/generated/ipc';
 import { defaultTab, nextTab, openProject, PROJECT_TABS, type ProjectTab } from '../core/project-page';
 import { openLibrary } from '../core/library';
 import { changed, navigate, state } from '../core/state';
@@ -16,6 +17,7 @@ import { icon } from '../ui/icons';
 import { iconPicker } from '../ui/project-icon';
 import { badge, button, emptyState, iconButton } from '../ui/ui';
 import { PROJECT_STATES, projectSettings } from './project-settings';
+import { projectRepository } from './project-repository';
 import { filesCount, filesPanel } from './project-files';
 import { notebookPanel } from './project-notebook';
 import { decisionsCount, decisionsPanel } from './project-decisions';
@@ -76,6 +78,11 @@ export class ProjectHome {
     this.el.append(this.head, this.tabRow, this.panelEl);
     this.update();
     void this.loadCounts();
+    // Code may not have been opened yet. Only the board needs the tasks.
+    void call<Repo[]>('chat_repo_list').then((repos) => {
+      state.repos = repos;
+      changed();
+    }, shown);
   }
 
   private project(): Project | undefined {
@@ -161,7 +168,8 @@ export class ProjectHome {
   // Header: name, actions, instructions
 
   private renderHead(project: Project) {
-    const key = JSON.stringify([project.name, project.icon, project.instructions, this.draft !== null, this.status]);
+    const repos = state.repos.map(({ id, name }) => ({ id, name }));
+    const key = JSON.stringify([project.name, project.icon, project.instructions, this.draft !== null, this.status, project.repoId, repos]);
     if (key === this.drawnHead) return;
     this.drawnHead = key;
     const title = h(
@@ -189,7 +197,13 @@ export class ProjectHome {
         button({ variant: 'primary', icon: 'plus', label: 'New chat', onClick: () => this.newChat() })
       )
     );
-    clear(this.head, title, this.instructions(project));
+    const repository = projectRepository(project.repoId, repos, async (repoId) => {
+      const current = this.project();
+      if (!current) return;
+      state.projects = await reported(api.saveProject({ ...current, repoId }));
+      changed();
+    });
+    clear(this.head, title, repository, this.instructions(project));
   }
 
   private instructions(project: Project): HTMLElement {
