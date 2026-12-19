@@ -24,6 +24,16 @@ pub(super) fn is_generated(dir: &Path, path: &str) -> bool {
     })
 }
 
+/// A task is a linked checkout. Only classify paths from Git's untracked list here:
+/// a project can deliberately version its distribution or other build products.
+pub(super) fn untracked_output(dir: &Path, path: &str) -> bool {
+    is_generated(dir, path)
+        || (dir.join(".git").is_file()
+            && path.rsplit_once('/').is_some_and(|(parents, _)| {
+                parents.split('/').any(|p| matches!(p, "target" | "dist"))
+            }))
+}
+
 /// `paths` split into those to review and those a tool made.
 pub(super) fn split<'a>(
     dir: &Path,
@@ -32,7 +42,7 @@ pub(super) fn split<'a>(
     let mut shown = Vec::new();
     let mut generated = Vec::new();
     for path in paths {
-        if is_generated(dir, path) {
+        if untracked_output(dir, path) {
             generated.push(path.to_string());
         } else {
             shown.push(path);

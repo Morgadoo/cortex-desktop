@@ -189,7 +189,13 @@ pub(crate) fn resting(task: &CodeTask) -> TaskActivity {
 /// Whether the worktree at `dir` has anything to review: uncommitted changes (untracked files
 /// included) or commits since `base`.
 pub(crate) fn has_work(dir: &Path, base: &str) -> bool {
-    let dirty = git(dir, &["status", "--porcelain"]).is_some_and(|s| !s.trim().is_empty());
+    let dirty = git(dir, &["status", "--porcelain", "-z", "-uall"]).is_some_and(|status| {
+        status.split_terminator('\0').any(|entry| {
+            entry
+                .strip_prefix("?? ")
+                .is_none_or(|path| !super::generated::untracked_output(dir, path))
+        })
+    });
     dirty
         || git(dir, &["rev-list", "--count", &format!("{base}..HEAD")])
             .and_then(|n| n.trim().parse::<u64>().ok())
@@ -222,6 +228,9 @@ pub(crate) fn change_count(dir: &Path, base: &str) -> Option<ChangeCount> {
     }
     let untracked = git(dir, &["ls-files", "-z", "--others", "--exclude-standard"])?;
     for name in untracked.split('\0').filter(|n| !n.is_empty()) {
+        if super::generated::untracked_output(dir, name) {
+            continue;
+        }
         count.files += 1;
         count.additions += text_lines(&dir.join(name));
     }
