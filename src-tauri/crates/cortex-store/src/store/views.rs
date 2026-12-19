@@ -10,6 +10,7 @@ pub enum TurnLimit {
     Cost,
     Time,
     Monthly,
+    Loop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

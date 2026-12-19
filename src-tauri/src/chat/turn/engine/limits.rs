@@ -207,6 +207,7 @@ impl TurnBudget {
     ) -> String {
         let ui_text = crate::chat::ui_language::shown_text(dir);
         let mut text = match limit {
+            TurnLimit::Loop => return ui_text("Continue picks up from the work already done."),
             TurnLimit::Monthly => ui_text("Monthly budget reached. Raise it on the agent's page."),
             TurnLimit::Cost => {
                 let max = self.max_cost.unwrap_or_default();
