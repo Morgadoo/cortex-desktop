@@ -188,6 +188,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 | 2026-12-20 | R2.28: os chats continuam visíveis em Chat depois de associados a um projeto. Filtros, grupos pessoais, confirmação da partilha e opção de anular implementados. Os dois novos testes passaram em Linux; ambas as vistas e temas verificados. Falta testar o arrasto nativo, macOS e Windows. Passaram os testes Rust e da interface. Percursos de CI: 36 passos passaram e 10 falharam, sem serviço de segredos disponível. | `chat-organisation` |
 | 2026-12-19 | R7.12 O ditado mostra o som e as palavras no Chat. Escolha do microfone, transferência do Whisper conforme o computador e transcrição local se o fornecedor falhar. | `dictation-feedback` |
 | 2026-12-19 | R7.12 O ditado escreve no cursor, mantém as repetições e mostra a forma de onda na barra do Chat. Parar mantém o texto, Enter envia e Esc cancela o ditado. Escolha do microfone, transferência do Whisper conforme o computador e transcrição local se o fornecedor falhar. | `dictation-feedback` |
+| 2026-12-19 | R7.14 O ditado escreve no cursor, mantém as repetições e mostra a forma de onda na barra do Chat. Parar mantém o texto, Enter envia e Esc cancela o ditado. Escolha do microfone, transferência do Whisper conforme o computador e transcrição local se o fornecedor falhar. | `dictation-feedback` |
 
 ## Bloqueado ou à espera
 
