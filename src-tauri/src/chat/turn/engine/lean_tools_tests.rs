@@ -247,7 +247,18 @@ async fn only_three_timer_results_confirm_the_saved_start_before_the_answer() {
         ));
     }
     batch.push(super::turn_tests::end());
-    let (host, _) = host_with(vec![batch, says("Done.")]);
+    let (mut host, _) = host_with(vec![batch, says("Done.")]);
+    Arc::get_mut(&mut host).unwrap().on_emit = Some(|host, event| {
+        if let ChatEvent::ToolEnd {
+            conversation_id,
+            widget: Some(record),
+            ..
+        } = event
+        {
+            let saved = store::load_conversation(host.dir.path(), conversation_id).unwrap();
+            assert!(saved.widgets.contains(record), "confirmation preceded save");
+        }
+    });
     run(&host, &request("Four timers", ApprovalMode::Ask))
         .await
         .unwrap();
@@ -278,4 +289,34 @@ async fn only_three_timer_results_confirm_the_saved_start_before_the_answer() {
         }
     }
     assert_eq!(ends, 4);
+}
+
+#[tokio::test]
+async fn a_timer_reusing_a_removed_call_id_starts_fresh() {
+    let timer = || calls(builtins::SHOW, json!({"kind":"timer","seconds":60}));
+    let (host, _) = host_with(vec![timer(), says("Done."), timer(), says("Again.")]);
+    // Keep the background title request from consuming the second scripted turn.
+    let mut chat = store::Conversation::new("chat-1".into(), None, None);
+    chat.title = "Timers".into();
+    store::save_conversation(host.dir.path(), &chat).unwrap();
+    run(&host, &request("New timer", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let old = store::load_conversation(host.dir.path(), "chat-1")
+        .unwrap()
+        .widgets[0]
+        .at;
+    crate::chat::widgets::set_state(
+        host.dir.path(),
+        "chat-1",
+        "call-1",
+        json!({"status":"paused","leftMs":1000}),
+    )
+    .unwrap();
+    run(&host, &request("", ApprovalMode::Ask)).await.unwrap();
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(saved.widgets.len(), 1);
+    assert_eq!(saved.widgets[0].call_id, "call-1");
+    assert_ne!(saved.widgets[0].at, old);
+    assert_eq!(saved.widgets[0].state, None);
 }

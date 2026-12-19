@@ -31,3 +31,5 @@
 
 - [x] 5.1 Confirm widgets after the batch save; test pending, cancelled and refused calls and live controls.
 - [x] 5.2 Isolate timers by chat, validate the kind and preserve pauses across turn saves; test reload and independent alarms.
+- [x] 5.3 Recover unreadable chats on save, discard orphaned records before new calls and move timer writes off the main thread. Test recovery, reused ids and the saved record at event emission.
+- [x] 5.4 Release detached widgets' entry and edit state, keep background alarms and restore test globals and live chats after the timer test.

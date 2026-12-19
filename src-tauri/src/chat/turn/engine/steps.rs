@@ -293,6 +293,7 @@ impl Steps for TurnSteps<'_> {
             .as_ref()
             .and_then(calls_in)
             .unwrap_or_else(|| response.tool_calls().cloned().collect());
+        super::widget_gate::prepare_calls(conversation, &calls);
         if let Some(message) = message {
             conversation.messages.push(message);
             if let Some(ms) = thought_ms {

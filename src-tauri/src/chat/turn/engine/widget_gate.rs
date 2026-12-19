@@ -2,6 +2,39 @@
 
 use super::*;
 
+/// Before the new assistant message is appended we can still tell whether a matching
+/// record belongs to a removed call. Leave unrelated saved versions alone.
+pub(super) fn prepare_calls(conversation: &mut store::Conversation, calls: &[ToolCall]) {
+    use rig_core::completion::message::AssistantContent;
+    if conversation.widgets.is_empty() {
+        return;
+    }
+    let mut reused: std::collections::HashSet<_> = calls
+        .iter()
+        .filter(|call| call.function.name.as_str() == builtins::SHOW)
+        .map(|call| call.id.to_string())
+        .collect();
+    if reused.is_empty() {
+        return;
+    }
+    for message in &conversation.messages {
+        let Message::Assistant(a) = message else {
+            continue;
+        };
+        for item in a.content.iter() {
+            let AssistantContent::ToolCall(call) = item else {
+                continue;
+            };
+            if call.function.name.as_str() == builtins::SHOW {
+                reused.remove(&call.id.to_string());
+            }
+        }
+    }
+    conversation
+        .widgets
+        .retain(|w| !reused.contains(&w.call_id));
+}
+
 /// A widget can accept edits as soon as the page gets this event. The batch saves it first.
 pub(super) fn tool_end(
     id: &str,
