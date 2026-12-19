@@ -4412,5 +4412,8 @@
  "Stopped at its time limit; Continue resumes.": "توقفت عند حد الوقت. اختر «متابعة» للاستئناف.",
  "Time limit reached ({0} min). Continue adds {0} min.": "بلغت حد الوقت ({0} دقيقة). تضيف «متابعة» {0} دقيقة.",
  "Turn limit reached": "تم بلوغ حد الجولة",
- "Waiting for your approval or your answer, or stopped at a limit.": "بانتظار موافقتك أو ردك، أو توقفت عند حد."
+ "Waiting for your approval or your answer, or stopped at a limit.": "بانتظار موافقتك أو ردك، أو توقفت عند حد.",
+ "This turn has used 80% of its cost limit (${0} of ${1}).": "استهلكت هذه الجولة 80٪ من حد تكلفتها ({0} دولار من {1} دولار).",
+ "Cost limit reached (${0}; spent ${1}). Continue adds ${0}.": "بلغت حد تكلفة هذه الجولة ({0} دولار؛ أنفقت {1} دولار). تضيف «متابعة» {0} دولار.",
+ "I stopped here because this turn's budget ran out. What I did so far is kept.": "توقفت هنا لأن ميزانية هذه الجولة نفدت. ما أنجزته حتى الآن محفوظ."
 }

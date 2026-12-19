@@ -47,6 +47,23 @@ pub(super) struct TurnSteps<'a> {
 }
 
 impl TurnSteps<'_> {
+    /// Before a model call: the notice at 80% of the cost cap, once, and, with the money gone,
+    /// the end of the turn without the call (change `shared-turn-budget`). `true` when it ended.
+    fn spend_checked(&mut self, last: bool) -> Result<bool, ChatError> {
+        let cost_now = self.conversation.usage.charged();
+        if let Some(text) = self.budget.warning(&self.config_dir, cost_now) {
+            note(self.host, self.id, &mut self.conversation, text);
+        }
+        if !(last && self.budget.out_of_money(cost_now)) {
+            return Ok(false);
+        }
+        self.limit = self.budget.which(cost_now);
+        super::limits::stopped_unpaid(&self.config_dir, &mut self.conversation);
+        self.conversation.updated_at = Utc::now();
+        store::save_conversation(&self.config_dir, &self.conversation)?;
+        Ok(true)
+    }
+
     /// The built-in model moved to the processor for lack of card memory: said once.
     fn note_device(&mut self) {
         if let Some(text) = self.gpu.as_mut().and_then(|g| g.notice.take()) {
@@ -200,6 +217,9 @@ fn emit_starts(host: &dyn Host, id: &str, calls: &[ToolCall]) {
 impl Steps for TurnSteps<'_> {
     async fn call_model(&mut self, step: usize, last: bool) -> Result<Reply, String> {
         self.note_device();
+        if self.spend_checked(last)? {
+            return Ok(Reply::Answered);
+        }
         let call = self.prepare_request(last).await?;
         let TurnSteps {
             host,
@@ -379,6 +399,7 @@ impl Steps for TurnSteps<'_> {
         let mut outcomes: Vec<Option<tools::Outcome>> = (0..calls.len()).map(|_| None).collect();
         let runner = Runner {
             worker_usage: Default::default(),
+            shared: Arc::new(self.budget.for_workers(&conversation.usage, self.window)),
             host,
             run,
             config_dir,

@@ -22,6 +22,7 @@ use serde_json::Value;
 use crate::chat::engine::{ChatEvent, TurnRequest};
 use crate::chat::host::Host;
 use crate::chat::tools::{ApprovalMode, ChatTool};
+use crate::chat::turn::shared_budget::SharedBudget;
 use crate::chat::{builtins, context, store};
 
 /// Tool calls a worker may make before it must report.
@@ -225,6 +226,8 @@ struct WorkerHost {
     index: usize,
     title: String,
     steps: Mutex<Vec<Step>>,
+    /// What the parent turn has left, shared with the batch's other workers.
+    shared: Arc<SharedBudget>,
 }
 
 impl WorkerHost {
@@ -264,6 +267,16 @@ impl Host for WorkerHost {
                     is_error: false,
                 });
             }
+            // Each call's cost joins the parent's total as it completes, and the window shows it.
+            ChatEvent::Usage {
+                conversation_id,
+                usage,
+                ..
+            } => self.parent.emit(ChatEvent::Usage {
+                usage: self.shared.record(&conversation_id, &usage),
+                conversation_id: self.conversation_id.clone(),
+                context_window: self.shared.window,
+            }),
             ChatEvent::ToolEnd {
                 output, is_error, ..
             } => {
@@ -318,6 +331,31 @@ impl Host for WorkerHost {
     fn app(&self) -> Option<&tauri::AppHandle> {
         self.parent.app()
     }
+
+    fn shared_budget(&self) -> Option<Arc<SharedBudget>> {
+        Some(self.shared.clone())
+    }
+}
+
+/// What worker `id` wrote last, when its last message is its own.
+fn last_text(config_dir: &Path, id: &str) -> String {
+    store::load_conversation(config_dir, id)
+        .ok()
+        .and_then(|c| {
+            c.messages
+                .last()
+                .filter(|m| matches!(m, Message::Assistant(_)))
+                .map(context::message_text)
+        })
+        .unwrap_or_default()
+}
+
+/// Whether worker `id`'s turn ended because the money was gone, with no paid answer.
+fn unpaid_stop(config_dir: &Path, id: &str) -> bool {
+    store::load_conversation(config_dir, id)
+        .ok()
+        .and_then(|c| c.limit_stop)
+        .is_some_and(|s| matches!(s.limit, store::TurnLimit::Cost | store::TurnLimit::Monthly))
 }
 
 fn collect_worker(config_dir: &Path, id: &str, usage: &Mutex<context::UsageTotals>) {
@@ -339,6 +377,7 @@ fn collect_worker(config_dir: &Path, id: &str, usage: &Mutex<context::UsageTotal
 #[allow(clippy::too_many_arguments)]
 async fn run_one(
     usage: &Mutex<context::UsageTotals>,
+    shared: &Arc<SharedBudget>,
     host: &Arc<dyn Host>,
     config_dir: &Path,
     reference: &str,
@@ -357,6 +396,7 @@ async fn run_one(
         index,
         title: task.title.clone(),
         steps: Mutex::new(Vec::new()),
+        shared: shared.clone(),
     });
     worker.progress(RunStatus::Running, "Starting".into());
     let id = store::worker_id(conversation_id);
@@ -429,17 +469,7 @@ async fn run_one(
         }
         .boxed()
     };
-    let last_text = || {
-        store::load_conversation(config_dir, &id)
-            .ok()
-            .and_then(|c| {
-                c.messages
-                    .last()
-                    .filter(|m| matches!(m, Message::Assistant(_)))
-                    .map(context::message_text)
-            })
-            .unwrap_or_default()
-    };
+    let last_text = || last_text(config_dir, &id);
     if let Err(e) = run(request(
         format!("Begin: {}", task.title),
         only,
@@ -455,8 +485,10 @@ async fn run_one(
             steps,
         });
     }
+    // With the shared budget gone, no call for a report either.
+    let mut unpaid = unpaid_stop(config_dir, &id);
     let mut text = last_text();
-    if !is_report(&text) {
+    if !unpaid && !is_report(&text) && !worker.shared.money_gone() {
         // Out of tool calls, some models write one out as text instead of reporting. Ask once
         // more, plainly, for the report, with no tools to reach for.
         if run(request(
@@ -467,15 +499,22 @@ async fn run_one(
         .await
         .is_ok()
         {
+            // The money may have run out while the retry waited: its fixed stop is no report.
+            unpaid = unpaid_stop(config_dir, &id);
             text = last_text();
         }
     }
     let steps = worker.steps().len();
-    if !is_report(&text) {
+    if unpaid || !is_report(&text) {
+        let report = if unpaid {
+            "Stopped before reporting: the turn's budget ran out."
+        } else {
+            "The worker did not write a report."
+        };
         return finish(Report {
             title: task.title,
             status: RunStatus::Failed,
-            report: "The worker did not write a report.".into(),
+            report: report.into(),
             steps,
         });
     }
@@ -492,6 +531,7 @@ async fn run_one(
 #[allow(clippy::too_many_arguments)]
 pub(in crate::chat::turn) async fn run_all(
     usage: &Mutex<context::UsageTotals>,
+    shared: &Arc<SharedBudget>,
     host: &Arc<dyn Host>,
     config_dir: &Path,
     model_reference: &str,
@@ -534,6 +574,7 @@ pub(in crate::chat::turn) async fn run_all(
         let (_, agent, reference, allowed) = &prepared[slot];
         run_one(
             usage,
+            shared,
             host,
             config_dir,
             reference,
@@ -811,6 +852,7 @@ mod tests {
         let usage = Mutex::new(context::UsageTotals::default());
         let reports = run_all(
             &usage,
+            &Arc::new(SharedBudget::unlimited()),
             &dyn_host,
             &dir,
             "mock/main",
