@@ -24,6 +24,7 @@ def send(m): sys.stdout.write(json.dumps(m) + "\n"); sys.stdout.flush()
 def upd(s, u): send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": s, "update": u}})
 note({"start": True, "argv": sys.argv, "cwd": os.getcwd(), "env": dict(os.environ)})
 sid, loaded, pending = None, False, None
+authenticated = False
 def answer(pid, text):
     if mode != "silent":
         upd(sid, {"sessionUpdate": "usage_update", "used": 900, "size": 200000, "cost": {"amount": 0.25 if loaded else 0.10, "currency": "USD"}})
@@ -34,13 +35,20 @@ for line in sys.stdin:
     m = json.loads(line)
     meth = m.get("method")
     if meth == "initialize":
-        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": mode in ("load", "refuse", "silent")}}})
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": mode in ("load", "refuse", "silent", "auth")}, "authMethods": [{"id":"a", "name":"First"}, {"id":"b", "name":"Browser"}]}})
+    elif meth == "authenticate":
+        note({"auth": m["params"]})
+        authenticated = m["params"]["methodId"] == "b"
+        send({"jsonrpc":"2.0", "id":m["id"], "result":{}})
     elif meth == "session/new":
         sid = "s-" + uuid.uuid4().hex[:8]
         note({"new": m["params"], "session": sid})
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": sid}})
     elif meth == "session/load":
         note({"load": m["params"]})
+        if mode == "auth" and not authenticated:
+            send({"jsonrpc":"2.0", "id":m["id"], "error":{"code":-32000,"message":"Authentication required"}})
+            continue
         if mode == "refuse":
             send({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32002, "message": "Session not found"}})
             continue
@@ -51,9 +59,15 @@ for line in sys.stdin:
     elif meth == "session/prompt":
         text = m["params"]["prompt"][0]["text"]
         note({"prompt": text, "session": m["params"]["sessionId"]})
+        if authenticated:
+            upd(sid, {"sessionUpdate":"plan", "entries":[{"status":"in_progress", "content":"Edit notes"}]})
+            upd(sid, {"sessionUpdate":"tool_call", "toolCallId":"edit", "title":"Edit", "content":[{"type":"diff", "path":"new.md", "newText":"created\n"}]})
+            upd(sid, {"sessionUpdate":"tool_call_update", "toolCallId":"edit", "content":[{"type":"diff", "path":"notes.md", "oldText":"before\n", "newText":"after\n"}]})
+            upd(sid, {"sessionUpdate":"plan", "entries":[{"status":"completed", "content":"Edit notes"}]})
         if "please write" in text:
             pending = (m["id"], text)
-            send({"jsonrpc": "2.0", "id": 99, "method": "session/request_permission", "params": {"sessionId": sid, "toolCall": {"toolCallId": "t1", "title": "Write notes.md"}, "options": [{"optionId": "yes", "kind": "allow_once"}, {"optionId": "no", "kind": "reject_once"}]}})
+            call = {"toolCallId": uuid.uuid4().hex, "title": "Write notes.md", "content":[{"type":"diff", "path":"notes.md", "oldText":None, "newText":"proposed\n"}]}
+            send({"jsonrpc": "2.0", "id": 99, "method": "session/request_permission", "params": {"sessionId": sid, "toolCall": call, "options": [{"optionId": "yes", "kind": "allow_once"}, {"optionId": "no", "kind": "reject_once"}, {"optionId":"keep", "kind":"allow_always"}]}})
         else:
             answer(m["id"], text)
     elif m.get("id") == 99 and pending:
@@ -117,6 +131,7 @@ impl World {
             &[AcpAgent {
                 id: "fake".into(),
                 name: "Fake agent".into(),
+                detected: false,
                 command: python.to_string_lossy().into_owned(),
                 args: vec![
                     script.to_string_lossy().into_owned(),
@@ -326,6 +341,111 @@ async fn an_agent_permission_request_waits_on_the_user() {
         .find(|c| c.get("permission").is_some())
         .unwrap();
     assert_eq!(answer["permission"]["optionId"], "no");
+    assert!(w.host.streamed_text().contains("+proposed"));
+}
+
+#[tokio::test]
+async fn sign_in_retries_load_and_streams_plans_and_diffs() {
+    let Some(w) = World::new("auth") else { return };
+    w.send("Hello").await.unwrap();
+    let choose = async {
+        loop {
+            for event in w.host.events() {
+                if let ChatEvent::Question {
+                    call_id, options, ..
+                } = event
+                {
+                    assert!(call_id.starts_with("acp-auth:"));
+                    assert_eq!(options, ["First", "Browser"]);
+                    assert!(w.host.state.answer(&call_id, "1".into()));
+                    return;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        let (sent, ()) = tokio::join!(w.send("Edit"), choose);
+        sent.unwrap();
+    })
+    .await
+    .unwrap();
+    let calls = w.calls();
+    let loads: Vec<_> = calls.iter().filter_map(|m| m.get("load")).collect();
+    assert_eq!(loads.len(), 2);
+    assert_eq!(loads[0], loads[1]);
+    assert!(calls.iter().any(|m| m["auth"]["methodId"] == "b"));
+    let text = w.host.streamed_text();
+    for part in [
+        "▶ Edit notes",
+        "✓ Edit notes",
+        "```diff",
+        "new.md",
+        "+created",
+        "notes.md",
+        "-before",
+        "+after",
+        "Answer to: Edit",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+}
+
+#[tokio::test]
+async fn grants_do_not_cross_agents_chats_or_inputs() {
+    use crate::tools::registry::ApprovalDecision::{Always, Deny};
+    let test = Arc::new(TestHost::new());
+    let host: Arc<dyn Host> = test.clone();
+    let dir = test.dir.path();
+    let mut agent = AcpAgent {
+        id: "one".into(),
+        name: "Demo".into(),
+        command: "demo".into(),
+        args: vec![],
+        detected: false,
+    };
+    let action =
+        |path: &str| serde_json::json!({"toolCall":{"title":"Edit", "rawInput":{"path":path}}});
+    *test.answer.lock().unwrap() = Always;
+    assert_eq!(
+        super::permit(&host, dir, "chat", &agent, action("a")).await,
+        Always
+    );
+    *test.answer.lock().unwrap() = Deny;
+    assert_eq!(
+        super::permit(&host, dir, "chat", &agent, action("b")).await,
+        Deny
+    );
+    assert_eq!(
+        super::permit(&host, dir, "other", &agent, action("a")).await,
+        Deny
+    );
+    agent.id = "two".into();
+    assert_eq!(
+        super::permit(&host, dir, "chat", &agent, action("a")).await,
+        Deny
+    );
+}
+
+#[tokio::test]
+async fn always_survives_new_process_until_revoked() {
+    use crate::chat::grants;
+    use crate::tools::registry::ApprovalDecision;
+    let Some(w) = World::new("load") else { return };
+    *w.host.answer.lock().unwrap() = ApprovalDecision::Always;
+    w.send("please write").await.unwrap();
+    *w.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    w.send("please write").await.unwrap();
+    assert_eq!(w.host.approvals.lock().unwrap().len(), 1);
+    let dir = w.host.dir.path();
+    grants::revoke(dir, &grants::list(dir)[0].id).unwrap();
+    w.send("please write").await.unwrap();
+    let calls = w.calls();
+    let choices: Vec<_> = calls
+        .iter()
+        .filter_map(|m| m["permission"]["optionId"].as_str())
+        .collect();
+    assert_eq!(choices, ["keep", "keep", "no"]);
 }
 
 #[tokio::test]

@@ -1137,7 +1137,7 @@
  "Nobody yet. Only paired members are answered.": "Todavía nadie. Solo se responde a los miembros vinculados.",
  "Nobody yet. Only paired users are answered.": "Nadie todavía. Solo se responde a los usuarios emparejados.",
  "None": "Ninguno",
- "None found. Install claude-code-acp, codex-acp or the Gemini CLI, or add an agent below.": "No se ha encontrado ninguno. Instala claude-code-acp, codex-acp o Gemini CLI, o añade un agente abajo.",
+ "None found. Install claude-agent-acp, codex-acp or the Gemini CLI, or add an agent below.": "No se ha encontrado ninguno. Instala claude-agent-acp, codex-acp o Gemini CLI, o añade un agente abajo.",
  "None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.": "Ninguno de tus proveedores ofrece voz a texto (OpenAI o Groq). Elige otro motor.",
  "None of your providers offers text-to-speech (OpenAI or xAI). Choose another engine.": "Ninguno de tus proveedores ofrece texto a voz (OpenAI o xAI). Elige otro motor.",
  "None yet.": "Todavía ninguno.",

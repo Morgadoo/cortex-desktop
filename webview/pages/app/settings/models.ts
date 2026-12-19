@@ -305,10 +305,10 @@ interface MediaModels {
 
 /** ACP agents (Agent Client Protocol): coding agents that answer as models, with their own tools. Drawn on the Code home (`chat/code-home.ts`); Settings links there. */
 export async function acpCard(): Promise<HTMLElement> {
-  type Acp = { id: string; name: string; command: string; args: string[] };
+  type Acp = { id: string; name: string; command: string; args: string[]; detected?: boolean };
   let all = await invoke<Acp[]>('chat_acp_agents', { agents: null }).catch(() => [] as Acp[]);
   const list = h('div', { class: 'hook-list' });
-  const own = () => all.filter((a) => !['claude-code', 'codex', 'gemini'].includes(a.id) || a.command.includes('/'));
+  const own = () => all.filter((a) => !a.detected);
   const save = async (next: Acp[]) => {
     try {
       all = await call<Acp[]>('chat_acp_agents', { agents: next });
@@ -332,7 +332,7 @@ export async function acpCard(): Promise<HTMLElement> {
                 : h('small', { class: 'muted' }, 'found on this computer')
             )
           )
-        : h('p', { class: 'muted small' }, 'None found. Install claude-code-acp, codex-acp or the Gemini CLI, or add an agent below.')
+        : h('p', { class: 'muted small' }, 'None found. Install claude-agent-acp, codex-acp or the Gemini CLI, or add an agent below.')
     );
   render();
   const name = h('input', { class: 'input', placeholder: 'Name, e.g. Goose' });

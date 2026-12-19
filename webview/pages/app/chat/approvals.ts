@@ -21,6 +21,16 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     changed();
   };
   const skip = () => answer('(The user skipped this question. Choose what fits best yourself, say what you chose, and go on without asking it again.)');
+  // Only the agent handles credentials. This card sends a method index or cancels.
+  if (q.callId.startsWith('acp-auth:')) {
+    return h(
+      'div',
+      { class: 'question-card' },
+      h('div', { class: 'question-head' }, h('strong', {}, 'Sign in', ` · ${q.question}`)),
+      ...q.options.map((option, i) => h('button', { class: 'question-option', on: { click: () => answer(String(i)) } }, option)),
+      h('button', { class: 'btn btn-ghost btn-sm', on: { click: () => answer('cancel') } }, 'Cancel')
+    );
+  }
   // A text area, not an input: a pasted answer keeps its line breaks (an input drops them).
   // Enter sends, Shift+Enter starts a new line, as in the composer.
   const input = h('textarea', { class: 'question-input', placeholder: 'Type your answer…', rows: 1 });

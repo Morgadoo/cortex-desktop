@@ -2464,7 +2464,7 @@
  "Nobody yet. Only paired users are answered.",
  "None",
  "None detected",
- "None found. Install claude-code-acp, codex-acp or the Gemini CLI, or add an agent below.",
+ "None found. Install claude-agent-acp, codex-acp or the Gemini CLI, or add an agent below.",
  "None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.",
  "None of your providers offers text-to-speech (OpenAI or xAI). Choose another engine.",
  "None yet.",
