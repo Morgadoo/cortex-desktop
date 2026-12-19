@@ -109,6 +109,11 @@ pub(in crate::chat) fn remember_shown(config_dir: &Path, code: &str) {
     }
 }
 
+/// The code of the language the window was last shown in (`pt`, `en`…); empty before it was.
+pub(crate) fn shown_code(config_dir: &Path) -> String {
+    SHOWN.load(config_dir).code
+}
+
 /// Interface text in the language the window was last shown in: `ui_text("Result")` gives its
 /// translation, or the English when there is none. Its literals are catalog strings
 /// (`scripts/ui-strings.mjs` collects the literal of every `ui_text` call in the backend).

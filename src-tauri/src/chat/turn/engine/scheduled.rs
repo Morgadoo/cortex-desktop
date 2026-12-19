@@ -136,6 +136,13 @@ async fn run_registered(
         timed_out,
     );
     let status = tasks::record_end(&config_dir, &task.id, &id, problem.clone());
+    // The sites its machine skipped because nobody could approve them (change
+    // `agent-computer-ux`): listed in the report, and asked about once, below.
+    let skipped = app
+        .state::<ChatState>()
+        .part::<crate::chat::machines::Machines>()
+        .net
+        .take_skipped(&id);
     let report = match (agent.as_ref(), finished.as_ref()) {
         (Some(agent), Some(chat)) => crate::chat::run_results::record(
             &config_dir,
@@ -150,6 +157,7 @@ async fn run_registered(
                 finished: answered,
                 problem: problem.as_ref(),
                 confidential: chat.confidential,
+                skipped_sites: &skipped,
             },
         ),
         _ => None,
@@ -168,17 +176,32 @@ async fn run_registered(
     tasks::notify_webhook(&task, &id, status, &answer).await;
     // In the interface's language: nobody may have the window open.
     let ui_text = crate::chat::ui_language::shown_text(&config_dir);
-    notify(
-        &app,
-        &task.title,
-        &if timed_out {
-            ui_text("Your routine stopped: nobody approved its step in time.")
-        } else if problem.is_none() {
-            ui_text("Your routine finished.")
-        } else {
-            ui_text("Your routine could not finish.")
-        },
-    );
+    let ended = if timed_out {
+        ui_text("Your routine stopped: nobody approved its step in time.")
+    } else if problem.is_none() {
+        ui_text("Your routine finished.")
+    } else {
+        ui_text("Your routine could not finish.")
+    };
+    notify(&app, &task.title, &with_skipped(ended, &skipped, &ui_text));
+}
+
+/// The end's notification, with the one question about the sites the run skipped.
+fn with_skipped(ended: String, skipped: &[String], ui_text: &impl Fn(&str) -> String) -> String {
+    match skipped.len() {
+        0 => ended,
+        1 => format!(
+            "{ended} {}",
+            ui_text("It skipped a site it may not open: {0}. Allow it on the agent's page.")
+                .replace("{0}", &skipped[0])
+        ),
+        n => format!(
+            "{ended} {}",
+            ui_text("It skipped {0} sites it may not open: {1}. Allow them on the agent's page.")
+                .replace("{0}", &n.to_string())
+                .replace("{1}", &skipped.join(", "))
+        ),
+    }
 }
 
 /// The turn a run sends: the task's prompt in chat `id`, on `model`, unattended unless the task
@@ -310,6 +333,26 @@ fn log_run<'a>(
 
 #[cfg(test)]
 mod tests {
+    /// Change `agent-computer-ux`: the end's notification asks once about the skipped sites.
+    #[test]
+    fn the_end_asks_once_about_skipped_sites() {
+        let ui_text = |t: &str| t.to_string();
+        let done = || "Your routine finished.".to_string();
+        assert_eq!(super::with_skipped(done(), &[], &ui_text), done());
+        let one = super::with_skipped(done(), &["a.example".into()], &ui_text);
+        assert!(
+            one.ends_with(
+                "It skipped a site it may not open: a.example. Allow it on the agent's page."
+            ),
+            "{one}"
+        );
+        let two = super::with_skipped(done(), &["a.example".into(), "b.example".into()], &ui_text);
+        assert!(
+            two.contains("It skipped 2 sites it may not open: a.example, b.example."),
+            "{two}"
+        );
+    }
+
     use super::*;
     use crate::chat::audit::{Kind, Outcome};
 

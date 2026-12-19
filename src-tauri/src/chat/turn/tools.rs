@@ -212,6 +212,7 @@ async fn execute_external(
     approved: bool,
     context: CallContext<'_>,
     target: &Target,
+    mode: ApprovalMode,
 ) -> Outcome {
     let connector_id = tool.connector_id.as_deref().unwrap_or_default();
     let conversation_id = context.conversation.unwrap_or_default();
@@ -227,7 +228,8 @@ async fn execute_external(
                         crate::chat::computer::run(&screens, conversation_id, &input).await
                     }
                     Target::Machine { agent } => {
-                        let done = on_machine(host, agent, conversation_id, &input).await;
+                        let nobody = mode.unattended();
+                        let done = on_machine(host, agent, conversation_id, &input, nobody).await;
                         // Every action inside the machine is in the activity log (R6.11).
                         if let Some(dir) = config_dir.as_deref() {
                             let shown = crate::chat::agents::find(dir, agent).map(|a| a.name);
@@ -457,7 +459,7 @@ pub(in crate::chat::turn) async fn execute_with(
     };
     let input = task_commands::isolated_only(task, host.registry(), tool, scope, input);
     if is_external(connector_id) {
-        return execute_external(host, tool, input, approved, context, target).await;
+        return execute_external(host, tool, input, approved, context, target, mode).await;
     }
     match host
         .registry()

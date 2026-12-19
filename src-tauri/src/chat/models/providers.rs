@@ -177,6 +177,10 @@ pub struct ProvidersFile {
     /// Which model each profile (Rápido, Equilibrado, Inteligente) uses, and the Privado switch.
     #[serde(default)]
     pub profiles: crate::chat::profiles::ProfileSettings,
+    /// Prices the person entered, by model reference, for models the catalog does not price
+    /// (a gateway's, a reseller's): what budgets count (`pricing`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_prices: BTreeMap<String, crate::chat::pricing::ModelPrice>,
 }
 
 pub(in crate::chat::models) fn file_path(config_dir: &Path) -> PathBuf {
@@ -345,7 +349,7 @@ const MAKERS: &[&str] = &[
 /// through a gateway's address), so such a model takes the entry of the same id at its maker:
 /// whether it reasons, its tools, its context window and its name. Requests still go through
 /// `vendor`.
-fn catalog_spec(reference: &str) -> Option<&'static ModelSpec> {
+pub(in crate::chat) fn catalog_spec(reference: &str) -> Option<&'static ModelSpec> {
     let catalog = Catalog::builtin();
     if let Ok(found) = catalog.resolve(reference) {
         return Some(found.spec);

@@ -32,18 +32,31 @@ export const STATE_LABEL: Record<AgentState['kind'], string> = {
   ready: 'Ready',
 };
 
-/** What it spent this month, for the page's figure: unknown when a model's price is. */
+/**
+ * What it spent this month, for the page's figure: an estimate marked "≈" when a model nobody
+ * prices was counted at the high price budgets use (change `agent-computer-ux`), unknown when a
+ * model's price is and no estimate was kept.
+ */
 export function spentValue(spend: AgentSpend | undefined): string {
   const cost = spend?.cost ?? 0;
+  const estimate = spend?.estimatedCost ?? 0;
+  if (estimate > 0) return `≈ $${(cost + estimate).toFixed(2)}`;
   const unknown = (spend?.unpricedTokens ?? 0) > 0;
   if (unknown && cost <= 0) return 'Cost unknown';
   // Some chats priced, some not: what is known, as a floor.
   return cost > 0 ? `${unknown ? '≥ ' : ''}$${cost.toFixed(2)}` : '$0';
 }
 
+/** The line under the spend when part of it is an estimate; empty otherwise. */
+export function spendNote(spend: AgentSpend | undefined): string {
+  return (spend?.estimatedCost ?? 0) > 0 ? 'Estimate: a model it used has no known price, so its budget counts it at a high price. Set the price under Settings → Models → Model prices.' : '';
+}
+
 /** The card's short spend line; empty when there is nothing to say. */
 export function spendLabel(spend: AgentSpend | undefined, agent: Agent): string {
   if (!spend) return '';
-  if (spend.cost <= 0) return spend.unpricedTokens > 0 ? 'Cost unknown' : '';
-  return agent.monthlyBudget ? `$${spend.cost.toFixed(2)} of $${agent.monthlyBudget.toFixed(0)}` : `$${spend.cost.toFixed(2)} this month`;
+  const total = spend.cost + (spend.estimatedCost ?? 0);
+  if (total <= 0) return spend.unpricedTokens > 0 ? 'Cost unknown' : '';
+  const shown = `${spend.estimatedCost > 0 ? '≈ ' : ''}$${total.toFixed(2)}`;
+  return agent.monthlyBudget ? `${shown} of $${agent.monthlyBudget.toFixed(0)}` : `${shown} this month`;
 }

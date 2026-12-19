@@ -194,7 +194,16 @@ pub(crate) fn network_view(
         domains: config.domains,
         blocked: seen.blocked,
         allowed_once: seen.once,
+        wait_for_sites: config.wait_for_sites,
     })
+}
+
+/// Whether the agent's runs with nobody there wait on the card for a blocked site (change
+/// `agent-computer-ux`), instead of skipping it for the report.
+pub(crate) fn set_wait_for_sites(config_dir: &Path, id: &str, on: bool) -> Result<(), ChatError> {
+    let mut config = machine_of(config_dir, id)?;
+    config.wait_for_sites = on;
+    set_machine(config_dir, id, Some(config))
 }
 
 /// Adds a domain to the agent's list, removes it, or allows it until the machine stops. What the

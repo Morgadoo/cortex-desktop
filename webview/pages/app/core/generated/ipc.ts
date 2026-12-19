@@ -171,7 +171,12 @@ export type AgentSpend = { runs: number, tokens: number, cost: number,
  * Tokens of chats on a model elsewhere whose price is not known, so `cost` leaves them out:
  * the page then says the cost is unknown rather than "$0" (U2-17).
  */
-unpricedTokens: number, };
+unpricedTokens: number, 
+/**
+ * What those calls would cost at the conservative price the budget counts them at
+ * (`pricing::ESTIMATE`, change `agent-computer-ux`).
+ */
+estimatedCost: number, };
 
 /**
  * What the task's external agents reported, added up.
@@ -515,6 +520,10 @@ codeTaskId: string | null, unread: boolean, pinned: boolean, createdAt: string, 
  * Tokens used (in and out) and their cost, for budgets and the agent pages.
  */
 tokens: number, cost: number, 
+/**
+ * The conservative estimate for calls to a model nobody prices (`UsageTotals`).
+ */
+estimatedCost: number, 
 /**
  * The model the conversation last used, for usage by model.
  */
@@ -988,7 +997,12 @@ domains: Array<string>,
  * When the app makes restore points of the machine's disk by itself, and how many it
  * keeps (R6.13).
  */
-restore: RestoreSettings, };
+restore: RestoreSettings, 
+/**
+ * In a run with nobody to answer whose schedule pauses for approval, wait on the card when
+ * a site is blocked instead of skipping it (change `agent-computer-ux`; advanced, off).
+ */
+waitForSites?: boolean, };
 
 /**
  * What a build reports while it runs, as the event `chat://machine-image`.
@@ -1015,7 +1029,12 @@ blocked: Array<string>,
 /**
  * Allowed until the machine stops.
  */
-allowedOnce: Array<string>, };
+allowedOnce: Array<string>, 
+/**
+ * Whether a run with nobody there waits on the card for a blocked site
+ * ([`MachineConfig::wait_for_sites`]).
+ */
+waitForSites: boolean, };
 
 /**
  * How an agent's machine reaches the network. Whatever the mode, the machine itself has no
@@ -1147,6 +1166,20 @@ export type ModelId = string;
  * A model the advanced setting offers for a profile.
  */
 export type ModelOption = { id: string, name: string, sizeMb: number, };
+
+/**
+ * The price of a model as the person enters it: US dollars per million tokens.
+ */
+export type ModelPrice = { input: number, output: number, };
+
+/**
+ * A model's price as the settings list it.
+ */
+export type ModelPriceView = { reference: string, source: PriceSource, 
+/**
+ * Per million tokens; `None` for a model here or one nobody prices.
+ */
+price: ModelPrice | null, };
 
 /**
  * A model the composer can pick.
@@ -1363,6 +1396,11 @@ text: string | null,
  * showing; `false` for every other type.
  */
 snapshot: boolean, };
+
+/**
+ * Where a model's price comes from.
+ */
+export type PriceSource = "own" | "catalog" | "here" | "unknown";
 
 /**
  * One of the three model profiles.
@@ -2363,9 +2401,14 @@ maxCostCents: number, maxMinutes: number, };
  */
 export type UsageTotals = { inputTokens: number, outputTokens: number, 
 /**
- * In US dollars, when the catalog prices the model.
+ * In US dollars, when the provider, the catalog or the person prices the model.
  */
 cost: number, 
+/**
+ * In US dollars, what calls to a model nobody prices would cost at a deliberately high
+ * price, so a budget still holds (change `agent-computer-ux`); never part of `cost`.
+ */
+estimatedCost: number, 
 /**
  * What the latest request carried, which the next one sends again.
  */

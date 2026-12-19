@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, AgentNeeds, Task } from '../core/api';
-import { AgentWizard, type Connection, DEFAULT_TOOLS, fromText, scheduleTask, type WizardDeps } from './agent-wizard-model';
+import { AgentWizard, type Connection, DEFAULT_TOOLS, fromText, scheduleTask, suggestName, type WizardDeps } from './agent-wizard-model';
 
 /** Whether the promise rejects (this `assert` typing has no `rejects`). */
 async function fails(p: Promise<unknown>): Promise<boolean> {
@@ -135,7 +135,8 @@ test('without a draft the agent is made from the text, with only what it needs, 
   await wizard.next();
   await wizard.next();
   const agent = await wizard.create();
-  assert.equal(agent.name, 'Um agente que');
+  // D9 of `agent-computer-ux`: a trailing "que" is dropped from the suggested name.
+  assert.equal(agent.name, 'Um agente');
   assert.equal(agent.instructions, UX_47);
   // U2-02: an empty list would be every tool, terminal and email included.
   assert.deepEqual(agent.tools, ['email']);
@@ -189,4 +190,34 @@ test('a template is used as it is, with its connections added and no draft', asy
   assert.equal(drafted, 0);
   assert.equal(agent.name, 'Preparação de reuniões');
   assert.deepEqual(agent.tools, ['calendar_events', 'canvas', 'find_contact']);
+});
+
+test('a description gives a short clean name (agent-computer-ux)', () => {
+  assert.equal(suggestName('Navegador web: usa o Chromium da sua própria máquina para abrir sites'), 'Navegador web');
+  assert.equal(suggestName('Resumo das notícias, todas as manhãs'), 'Resumo das notícias');
+  assert.equal(suggestName('Lê os emails de manhã e resume'), 'Lê os emails');
+  assert.equal(suggestName('organiser of the downloads - weekly'), 'Organiser');
+  assert.equal(suggestName('Prepara as reuniões.'), 'Prepara as reuniões');
+  assert.equal(fromText('Navegador web: usa o Chromium', '').name, 'Navegador web');
+});
+
+test('the agent gets its own computer only with Podman ready, made once it is saved', async () => {
+  const made: string[] = [];
+  const { wizard, savedAgents } = harness();
+  const deps = (wizard as unknown as { deps: WizardDeps }).deps;
+  deps.podman = async () => false;
+  deps.createMachine = (id) => made.push(id);
+  wizard.setText(UX_47);
+  await wizard.next();
+  wizard.toggleMachine();
+  assert.equal(wizard.machine, false, 'not offered without Podman');
+  wizard.back();
+  deps.podman = async () => true;
+  await wizard.next();
+  wizard.toggleMachine();
+  assert.equal(wizard.machine, true);
+  await wizard.next();
+  const agent = await wizard.create();
+  assert.deepEqual(made, [agent.id]);
+  assert.equal(savedAgents.length, 1);
 });

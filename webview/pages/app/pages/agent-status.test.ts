@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent, AgentSpend, Task } from '../core/api';
-import { agentState, spendLabel, spentValue } from './agent-status';
+import { agentState, spendLabel, spendNote, spentValue } from './agent-status';
 
 const agent = { id: 'brief', name: 'Resumo da manhã', monthlyBudget: null } as Agent;
 const task = (over: Partial<Task>): Task => ({ id: 't', agentId: 'brief', enabled: true, nextRun: null, ...over }) as Task;
@@ -23,7 +23,7 @@ test('an agent with scheduled tasks is scheduled, with its next run, never "Idle
 });
 
 test('a paid model with no known price is "cost unknown", never "$0"', () => {
-  const spend = (cost: number, unpricedTokens: number): AgentSpend => ({ runs: 3, tokens: 134_000, cost, unpricedTokens });
+  const spend = (cost: number, unpricedTokens: number): AgentSpend => ({ runs: 3, tokens: 134_000, cost, unpricedTokens, estimatedCost: 0 });
   assert.equal(spentValue(spend(0, 134_000)), 'Cost unknown');
   assert.equal(spentValue(spend(1.5, 10_000)), '≥ $1.50');
   assert.equal(spentValue(spend(1.5, 0)), '$1.50');
@@ -31,4 +31,12 @@ test('a paid model with no known price is "cost unknown", never "$0"', () => {
   assert.equal(spentValue(spend(0, 0)), '$0');
   assert.equal(spendLabel(spend(0, 134_000), agent), 'Cost unknown');
   assert.equal(spendLabel(spend(0, 0), agent), '');
+});
+
+test('a model nobody prices shows its estimate, marked, with a note (agent-computer-ux)', () => {
+  const spend: AgentSpend = { runs: 1, tokens: 100_000, cost: 0.5, unpricedTokens: 100_000, estimatedCost: 1.5 };
+  assert.equal(spentValue(spend), '≈ $2.00');
+  assert.equal(spendLabel(spend, { ...agent, monthlyBudget: 3 }), '≈ $2.00 of $3');
+  assert.match(spendNote(spend), /no known price/);
+  assert.equal(spendNote({ ...spend, estimatedCost: 0 }), '');
 });

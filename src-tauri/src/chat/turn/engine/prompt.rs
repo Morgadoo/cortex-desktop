@@ -147,6 +147,19 @@ pub(in crate::chat::turn) fn preamble_prompt(
     p
 }
 
+/// What an agent with a machine is told about the interface's language (change
+/// `agent-computer-ux`): between screen actions it read English tool results and screenshots, and
+/// narrated in English to a person whose interface is in Portuguese. "The user's language" was
+/// not enough there; naming the language is. `None` for a code Cortex has no name for.
+pub(in crate::chat::turn) fn interface_language(code: &str) -> Option<String> {
+    let language = super::titles::title_language(code)?;
+    Some(format!(
+        "\n\nThe app's interface is in {language}. Write everything the user reads in {language}, \
+         the short notes between your actions included, unless the user writes to you in another \
+         language. Tool inputs such as `intent` stay in English."
+    ))
+}
+
 /// Who the assistant is: the agent's persona and material when one answers, the base persona,
 /// the time, the user's name and the tone.
 fn identity(context: &Context<'_>, instructions: &Instructions) -> String {

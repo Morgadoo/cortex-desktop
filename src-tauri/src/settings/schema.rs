@@ -281,6 +281,16 @@ const SETTINGS: &[SettingDef] = &[
         "fallback failover failure credit down",
         Group,
     ),
+    // Change `agent-computer-ux`: a price for a model the catalog does not price (a gateway's),
+    // so budgets count real money. Saved with `chat_set_model_price`.
+    setting(
+        "model-prices",
+        Some(Model),
+        Advanced,
+        "Model prices",
+        "price cost budget gateway dollars per million tokens unknown estimate",
+        Group,
+    ),
     setting(
         "images-and-voice",
         Some(Model),

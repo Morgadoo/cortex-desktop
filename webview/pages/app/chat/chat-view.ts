@@ -47,6 +47,7 @@ import { visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
 import { columnWidthButton } from './column-width';
 import { scrollBehavior } from '../ui/motion';
+import { ChatMachineScreen } from './machine-screen';
 
 /**
  * "Ask about this": the selection as a quote, unless it comes from a confidential or restricted
@@ -66,6 +67,8 @@ export class ChatView {
   readonly key: string;
   private conversation: Conversation | null = null;
   private header = h('header', { class: 'chat-header' });
+  /** The agent's computer, live beside the steps, for an agent with one (`agent-computer-ux`). */
+  private machineScreen = new ChatMachineScreen(this.id, () => this.el.offsetParent !== null, () => this.conversation?.agentId);
   private scroller = h('div', { class: 'chat-scroll' });
   private transcript = h('div', { class: 'transcript' });
   private liveSlot = h('div', {});
@@ -168,7 +171,7 @@ export class ChatView {
         pinned: false,
         turns: [],
         running: true,
-        usage: { inputTokens: 0, outputTokens: 0, cost: 0, contextTokens: 0, cachedTokens: 0 },
+        usage: { inputTokens: 0, outputTokens: 0, cost: 0, estimatedCost: 0, contextTokens: 0, cachedTokens: 0 },
         compactedBefore: null,
         agentId: null,
         archived: false,
@@ -185,6 +188,7 @@ export class ChatView {
     this.renderTranscript();
     this.update();
     if (scroll) this.scrollToBottom(false);
+    void this.machineScreen.sync();
   }
 
   addOptimistic(text: string, images: { mediaType: string; data: string }[] = []) {
@@ -376,6 +380,7 @@ export class ChatView {
         { class: 'header-actions' },
         // What the chat uses from its project, in both modes (R4's "O topo do chat diz o que está a usar").
         project ? this.usingButton(project, `${summary?.updatedAt ?? ''}:${c?.turns.length ?? 0}`) : null,
+        this.machineScreen.button(),
         columnWidthButton(), // Normal or full width, in both modes.
         // Simple mode keeps the title and Share (`simple-mode.ts`); a Code chat's header is `renderCodeHeader`.
         visible('header', showAdvanced.get()).flatMap((id) => {
@@ -601,6 +606,7 @@ export class ChatView {
     if (this.conversation && (replyPending(this.id) !== this.drawnPending || showAdvanced.get() !== this.drawnAdvanced)) this.renderTranscript();
     this.renderHeader();
     const live = this.patchLive();
+    if (live) void this.machineScreen.sync(); // A turn that starts the machine shows its screen.
     // Only this chat's approvals; another chat that waits gets a pointer, never its card.
     const approval = renderApprovals(this.id);
     const question = live?.question ? renderQuestion(this.id, live.question) : null;
@@ -772,16 +778,21 @@ function usageMeter(id: string, live: { usage: UsageTotals; window: number } | u
   if (!usage || !(usage.inputTokens || usage.outputTokens)) return null;
   const pct = live?.window ? Math.min(100, Math.round((usage.contextTokens / live.window) * 100)) : null;
   const money = (n: number) => `$${n.toFixed(n < 0.01 ? 4 : 2)}`;
+  // A model nobody prices is counted at a high estimate (change `agent-computer-ux`): shown as such.
+  const estimate = usage.estimatedCost ?? 0;
+  const charged = usage.cost + estimate;
+  const shown = charged > 0 ? `${estimate > 0 ? '≈ ' : ''}${money(charged)}` : '';
   const lines = [
     pct !== null && live ? `Context: ${usage.contextTokens.toLocaleString()} of ${live.window.toLocaleString()} tokens (${pct}%)` : '',
     `Used: ${usage.inputTokens.toLocaleString()} in, ${usage.outputTokens.toLocaleString()} out`,
     usage.cost > 0 ? `Cost: ${money(usage.cost)}` : '',
+    estimate > 0 ? `Estimate for a model with no known price: ${money(estimate)}` : '',
   ].filter(Boolean);
   const total = Math.round((usage.inputTokens + usage.outputTokens) / 1000);
   return h(
     'button',
     { class: 'usage-meter', title: `${lines.join('. ')}. Click to see what fills the context.`, on: { click: () => void showContext(id) } },
     pct !== null ? h('span', { class: 'ring', style: { '--pct': String(pct) } }) : null,
-    h('span', {}, `${total}k tokens${usage.cost > 0 ? ` · ${money(usage.cost)}` : ''}`)
+    h('span', {}, `${total}k tokens${shown ? ` · ${shown}` : ''}`)
   );
 }

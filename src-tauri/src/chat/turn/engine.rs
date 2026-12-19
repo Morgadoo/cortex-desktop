@@ -399,6 +399,9 @@ async fn traced_turn(
         &conversation,
         || crate::chat::code::load_settings(&config_dir),
         request.max_steps,
+        agent
+            .as_ref()
+            .and_then(|a| agents::left_this_month(&config_dir, a)),
     );
 
     let mut steps = TurnSteps {
@@ -691,6 +694,20 @@ fn system_prompt(
         &pages,
         &recalled,
     );
+    // An agent on its machine narrates between actions: in the interface's language.
+    if agent.as_ref().is_some_and(|a| a.machine.is_some()) {
+        let code = request
+            .ui_language
+            .clone()
+            .unwrap_or_else(|| crate::chat::ui_language::shown_code(config_dir));
+        if let Some(section) = prompt::interface_language(&code) {
+            prompt.push(
+                "interface language",
+                crate::chat::prompt::ESSENTIAL,
+                section,
+            );
+        }
+    }
     if let Some(brief) = &request.system {
         prompt.replace_all("brief", brief.clone());
     }
@@ -777,11 +794,15 @@ mod audit_tests;
 #[cfg(test)]
 mod background_tests;
 #[cfg(test)]
+mod budget_tests;
+#[cfg(test)]
 mod cache_tests;
 #[cfg(test)]
 mod classification_tests;
 #[cfg(test)]
 mod decision_tests;
+#[cfg(test)]
+mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
 #[cfg(test)]

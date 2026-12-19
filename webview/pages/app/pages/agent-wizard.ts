@@ -3,6 +3,9 @@
  * "Connect" for each connection not set up, which opens that connection's own set-up on top and
  * comes back here), and when it runs. Nothing is saved before "Create agent"; "Advanced" opens
  * the full form instead. The rules are in `agent-wizard-model.ts`; this file draws them.
+ *
+ * Step 2 also offers "This agent has its own computer" when Podman is ready, or a hint to connect
+ * Podman (change `agent-computer-ux`); Web and Files say where they run.
  */
 import { modelOptionLabel } from '../core/model-list';
 import { api, newId, type Agent } from '../core/api';
@@ -18,6 +21,10 @@ import { openSettings } from '../settings/index';
 import { avatar, reloadAgents } from './agent-list';
 import { localTemplate } from './agent-templates';
 import { AgentWizard, CONNECTIONS, type Connection, type When, type WizardPreset } from './agent-wizard-model';
+import { invoke } from '../core/call';
+import { openConnections } from '../core/connections';
+import type { ContainersStatus } from '../core/generated/ipc';
+import { createMachineWhenShown } from './agent-machine';
 
 const LABELS: Record<Connection, { name: string; what: string; icon: string }> = {
   email: { name: 'Email', what: 'Read, search and send your mail', icon: 'send' },
@@ -27,6 +34,18 @@ const LABELS: Record<Connection, { name: string; what: string; icon: string }> =
 };
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** Where Web and Files run: on this computer, or in the agent's own computer when it has one. */
+const WHERE: Record<'web' | 'files', { here: string; machine: string }> = {
+  web: { here: 'Search the web and read pages, from this computer', machine: 'Search and read pages from this computer; sites it uses like a person open in its own computer' },
+  files: { here: 'Read and organise files in folders you allow, on this computer', machine: 'Folders you allow on this computer; its own computer keeps its files apart' },
+};
+
+/** Whether Podman is ready for an agent's own computer. */
+async function podmanReady(): Promise<boolean> {
+  const status = await invoke<ContainersStatus>('chat_containers_status');
+  return status.state === 'ready';
+}
 
 /** Which connections are set up now: Email's account, a calendar, a granted folder; the web needs nothing. */
 async function readiness(): Promise<Record<Connection, boolean>> {
@@ -63,6 +82,8 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
       changed();
     },
     saveTask: (task) => api.saveTask(task),
+    podman: podmanReady,
+    createMachine: createMachineWhenShown,
     newId,
     now: () => new Date().toISOString(),
   });
@@ -176,8 +197,47 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
         { class: `wizard-connection${ticked ? ' on' : ''}`, 'data-connection': c },
         box,
         h('span', { class: 'wizard-connection-icon' }, icon(label.icon, 18)),
-        h('div', { class: 'grow' }, h('strong', {}, label.name), h('small', { class: 'muted' }, suggested ? 'Suggested from your description' : label.what)),
+        h('div', { class: 'grow' }, h('strong', {}, label.name), h('small', { class: 'muted' }, suggested ? 'Suggested from your description' : c === 'web' || c === 'files' ? WHERE[c][wizard.machine ? 'machine' : 'here'] : label.what)),
         ready ? h('span', { class: 'status-badge ok' }, icon('check', 12), 'Ready') : connect
+      );
+    };
+
+    /** "This agent has its own computer": a tickable card with Podman ready, else how to get it. */
+    const machineCard = () => {
+      if (!wizard.podmanReady) {
+        return h(
+          'p',
+          { class: 'hint wizard-machine-hint' },
+          icon('monitor', 14),
+          h('span', {}, 'An agent can have its own computer, with a browser it uses like a person. It needs Podman.'),
+          button({
+            size: 'sm',
+            variant: 'subtle',
+            icon: 'plug',
+            label: 'Connect Podman',
+            onClick: () => {
+              close();
+              openConnections('apps');
+            },
+          })
+        );
+      }
+      const box = h('input', { type: 'checkbox', checked: wizard.machine, 'aria-label': 'This agent has its own computer' });
+      box.addEventListener('change', () => {
+        wizard.toggleMachine();
+        draw();
+      });
+      return h(
+        'label',
+        { class: `wizard-connection wizard-machine${wizard.machine ? ' on' : ''}` },
+        box,
+        h('span', { class: 'wizard-connection-icon' }, icon('monitor', 18)),
+        h(
+          'div',
+          { class: 'grow' },
+          h('strong', {}, 'This agent has its own computer'),
+          h('small', { class: 'muted' }, 'A private computer in a container on this PC, with its own browser and files. You watch its screen and can take over. Nothing of yours is in it.')
+        )
       );
     };
 
@@ -185,6 +245,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset) => void, templa
       const offered = CONNECTIONS.filter((c) => wizard.offered(c));
       const others = CONNECTIONS.filter((c) => !wizard.offered(c));
       return [
+        machineCard(),
         h('p', { class: 'muted' }, 'Ticked connections are given to the agent. Connect what is not set up yet, then come back here.'),
         offered.length ? h('div', { class: 'wizard-connections' }, offered.map(connectionCard)) : h('p', { class: 'muted' }, 'Your description needs no connection.'),
         others.length

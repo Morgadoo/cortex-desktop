@@ -118,6 +118,11 @@ export function openSidePanel(id: string, content: HTMLElement, title = 'Panel')
   showPanel();
 }
 
+/** Closes tab `id` if it is open; the panel closes with the last one. */
+export function closeSidePanelTab(id: string) {
+  closeTab(id);
+}
+
 /** Closes the tab in front; the panel closes with the last one. */
 export function closePanel() {
   if (panelId) closeTab(panelId);

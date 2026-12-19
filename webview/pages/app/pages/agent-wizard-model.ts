@@ -3,6 +3,9 @@
  * does, what it needs to reach, when it runs), the connections to offer, the schedule, and the
  * agent and task it saves. Nothing is saved before `create` on step 3. Everything that talks to
  * the app is passed in, so the flow is unit-tested.
+ *
+ * Step 2 also offers the agent its own computer when Podman is ready (change
+ * `agent-computer-ux`); choosing it has the machine made once the agent is saved.
  */
 import type { Agent, AgentNeeds, Frequency, Task } from '../core/api';
 
@@ -43,6 +46,10 @@ export interface WizardDeps {
   connect(connection: Connection): Promise<void>;
   saveAgent(agent: Agent): Promise<unknown>;
   saveTask(task: Omit<Task, 'schedule' | 'needsYou'>): Promise<unknown>;
+  /** Whether Podman is ready for a machine of its own; asked when step 2 opens. */
+  podman?(): Promise<boolean>;
+  /** Makes the saved agent's machine (the agent page builds it, showing each step). */
+  createMachine?(id: string): void;
   newId(): string;
   now(): string;
   draftWaitMs?: number;
@@ -91,6 +98,9 @@ export class AgentWizard {
   when: When = null;
   /** The model chosen on step 3; `null` keeps the default. */
   model: string | null = null;
+  /** Whether the agent gets its own computer, and whether that can be offered (Podman ready). */
+  machine = false;
+  podmanReady = false;
   saved = false;
   private draft: Promise<Agent | null> | null = null;
   private draftText = '';
@@ -127,6 +137,8 @@ export class AgentWizard {
         this.draft = this.deps.draft(text).catch(() => null);
       }
       this.ready = await this.deps.ready();
+      this.podmanReady = (await this.deps.podman?.().catch(() => false)) ?? false;
+      if (!this.podmanReady) this.machine = false;
       this.step = 2;
     } else if (this.step === 2) {
       this.step = 3;
@@ -135,6 +147,11 @@ export class AgentWizard {
 
   back() {
     if (this.step > 1) this.step = (this.step - 1) as Step;
+  }
+
+  /** Gives the agent its own computer, or takes it back; only offered with Podman ready. */
+  toggleMachine() {
+    this.machine = this.podmanReady && !this.machine;
   }
 
   toggle(connection: Connection) {
@@ -195,21 +212,102 @@ export class AgentWizard {
     await this.deps.saveAgent(agent);
     if (this.when) await this.deps.saveTask(scheduleTask(agent, this.when, this.text.trim(), this.deps.newId(), this.deps.now()));
     this.saved = true;
+    if (this.machine && this.podmanReady) this.deps.createMachine?.(agent.id);
     return agent;
   }
 }
 
+/** Words a short name does not end on, in the interface's languages: articles, prepositions. */
+const TRAILING = new Set([
+  'a',
+  'an',
+  'the',
+  'of',
+  'for',
+  'to',
+  'and',
+  'or',
+  'in',
+  'on',
+  'at',
+  'with',
+  'by',
+  'de',
+  'do',
+  'da',
+  'dos',
+  'das',
+  'e',
+  'o',
+  'os',
+  'as',
+  'um',
+  'uma',
+  'para',
+  'por',
+  'com',
+  'em',
+  'no',
+  'na',
+  'nos',
+  'nas',
+  'que',
+  'del',
+  'la',
+  'el',
+  'los',
+  'las',
+  'y',
+  'en',
+  'con',
+  'le',
+  'les',
+  'du',
+  'des',
+  'et',
+  'au',
+  'aux',
+  'pour',
+  'par',
+  'un',
+  'une',
+  'der',
+  'die',
+  'das',
+  'den',
+  'dem',
+  'und',
+  'für',
+  'mit',
+  'von',
+  'zu',
+  'im',
+  'am',
+  'ein',
+  'eine',
+]);
+
+/**
+ * A short name from a description (change `agent-computer-ux`): the words before the first
+ * colon, comma, semicolon, full stop or dash, at most three, without a trailing article or
+ * preposition, capitalised. "Navegador web: usa o Chromium…" is "Navegador web", not
+ * "Navegador web: usa".
+ */
+export function suggestName(text: string): string {
+  const head = text.trim().split(/\s*[:;,.!?—–]\s*|\s+-\s+/)[0] ?? '';
+  const words = head.split(/\s+/).filter(Boolean).slice(0, 3);
+  while (words.length > 1 && TRAILING.has(words[words.length - 1]!.toLowerCase())) words.pop();
+  const name = words.join(' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** An agent from the description alone, when no model drafted one. */
 export function fromText(text: string, now: string): Agent {
-  const words = text.split(/\s+/).filter(Boolean);
-  const name = words
-    .slice(0, 3)
-    .join(' ')
-    .replace(/[.,;:!?]+$/, '');
+  const name = suggestName(text);
   const firstSentence = text.split(/(?<=[.!?])\s/)[0] ?? text;
   return {
     id: '',
-    name: name.charAt(0).toUpperCase() + name.slice(1),
+    name,
     avatar: '🤖',
     description: firstSentence.length > 140 ? `${firstSentence.slice(0, 139)}…` : firstSentence,
     instructions: text,

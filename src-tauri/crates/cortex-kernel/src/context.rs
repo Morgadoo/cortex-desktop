@@ -47,8 +47,11 @@ pub struct UsageTotals {
     pub input_tokens: u64,
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub output_tokens: u64,
-    /// In US dollars, when the catalog prices the model.
+    /// In US dollars, when the provider, the catalog or the person prices the model.
     pub cost: f64,
+    /// In US dollars, what calls to a model nobody prices would cost at a deliberately high
+    /// price, so a budget still holds (change `agent-computer-ux`); never part of `cost`.
+    pub estimated_cost: f64,
     /// What the latest request carried, which the next one sends again.
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub context_tokens: u64,
@@ -59,6 +62,11 @@ pub struct UsageTotals {
 }
 
 impl UsageTotals {
+    /// What a budget counts: the known cost and the estimate.
+    pub fn charged(&self) -> f64 {
+        self.cost + self.estimated_cost
+    }
+
     pub fn add(&mut self, usage: &rig_core::completion::Usage) {
         self.input_tokens += usage.input_tokens.unwrap_or(0);
         self.output_tokens += usage.output_tokens.unwrap_or(0);

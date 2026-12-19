@@ -155,6 +155,26 @@ pub fn chat_set_backup_model(app: AppHandle, reference: Option<String>) -> Resul
     crate::chat::providers::save(&dir, &file).map_err(String::from)
 }
 
+/// How each of `references` is priced: the person's own price, the catalog's, free here, or
+/// unknown (change `agent-computer-ux`).
+#[tauri::command]
+pub fn chat_model_prices(
+    app: AppHandle,
+    references: Vec<String>,
+) -> Result<Vec<crate::chat::pricing::PriceView>, String> {
+    Ok(crate::chat::pricing::views(&config_dir(&app)?, &references))
+}
+
+/// Saves the person's price for a model, or removes it with `None`.
+#[tauri::command]
+pub fn chat_set_model_price(
+    app: AppHandle,
+    reference: String,
+    price: Option<crate::chat::pricing::ModelPrice>,
+) -> Result<(), String> {
+    crate::chat::pricing::set(&config_dir(&app)?, &reference, price).map_err(String::from)
+}
+
 /// The model that reviews what the assistant writes for itself.
 #[tauri::command]
 pub fn chat_review_model(app: AppHandle) -> Result<Option<String>, String> {

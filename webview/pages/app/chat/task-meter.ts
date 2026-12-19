@@ -16,7 +16,8 @@ export function meterParts(model: string | null, usage: UsageTotals | undefined)
   const profile = profileOf(model);
   const name = profile ? PROFILE_LABEL[profile] : view ? readableName(view) : model ? (model.split('/').pop() ?? model) : null;
   const tokens = usage ? Math.round((usage.inputTokens + usage.outputTokens) / 1000) : 0;
-  const cost = usage && usage.cost > 0 ? `$${usage.cost.toFixed(usage.cost < 0.01 ? 4 : 2)}` : null;
+  const charged = usage ? usage.cost + (usage.estimatedCost ?? 0) : 0;
+  const cost = usage && charged > 0 ? `${usage.estimatedCost > 0 ? '≈ ' : ''}$${charged.toFixed(charged < 0.01 ? 4 : 2)}` : null;
   return { name, profile: Boolean(profile), tokens, cost };
 }
 

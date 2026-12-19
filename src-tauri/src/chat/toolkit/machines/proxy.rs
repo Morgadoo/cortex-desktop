@@ -190,6 +190,16 @@ pub(crate) struct Net {
     live: Mutex<HashMap<String, Arc<Live>>>,
     events: broadcast::Sender<NetBlocked>,
     forwarding: AtomicBool,
+    /// Domains a run with nobody to answer skipped (change `agent-computer-ux`): by the run's
+    /// chat, for its report, and by agent, for its page until they are approved. Kept apart from
+    /// [`Live`], which ends when the machine stops.
+    skipped: Mutex<Skipped>,
+}
+
+#[derive(Default)]
+struct Skipped {
+    by_chat: HashMap<String, Vec<String>>,
+    by_agent: HashMap<String, Vec<String>>,
 }
 
 impl Default for Net {
@@ -198,6 +208,7 @@ impl Default for Net {
             live: Mutex::new(HashMap::new()),
             events: broadcast::channel(64).0,
             forwarding: AtomicBool::new(false),
+            skipped: Mutex::new(Skipped::default()),
         }
     }
 }
@@ -268,6 +279,9 @@ impl Net {
     /// `entry` went on the list: what it approves no longer shows as blocked or waits to be
     /// asked about.
     pub(crate) fn forget_blocked(&self, agent: &str, entry: &str) {
+        if let Some(list) = self.skipped().by_agent.get_mut(agent) {
+            list.retain(|h| !cortex_machines::allowlist::matches(entry, h));
+        }
         if let Some(live) = self.get(agent) {
             let mut state = live.state();
             let approved = |h: &String| cortex_machines::allowlist::matches(entry, h);
@@ -288,17 +302,46 @@ impl Net {
         taken
     }
 
-    pub(crate) fn seen(&self, agent: &str) -> Seen {
-        let Some(live) = self.get(agent) else {
-            return Seen::default();
+    fn skipped(&self) -> MutexGuard<'_, Skipped> {
+        self.skipped.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Notes that `agent`'s run in chat `conversation` skipped `host`, once.
+    pub(crate) fn skip(&self, agent: &str, conversation: &str, host: &str) {
+        let add = |list: &mut Vec<String>| {
+            if !list.iter().any(|h| h == host) {
+                list.push(host.to_string());
+            }
         };
-        let state = live.state();
-        let mut once: Vec<String> = state.once.iter().cloned().collect();
-        once.sort();
-        Seen {
-            blocked: state.recent.iter().cloned().collect(),
-            once,
+        let mut skipped = self.skipped();
+        add(skipped.by_chat.entry(conversation.to_string()).or_default());
+        add(skipped.by_agent.entry(agent.to_string()).or_default());
+    }
+
+    /// The domains the run in chat `conversation` skipped, in order, forgotten once taken.
+    pub(crate) fn take_skipped(&self, conversation: &str) -> Vec<String> {
+        self.skipped()
+            .by_chat
+            .remove(conversation)
+            .unwrap_or_default()
+    }
+
+    /// What the page shows: the domains refused while the machine runs, then those a run with
+    /// nobody there skipped, which stay listed after the machine stops until they are approved.
+    pub(crate) fn seen(&self, agent: &str) -> Seen {
+        let mut seen = Seen::default();
+        if let Some(live) = self.get(agent) {
+            let state = live.state();
+            seen.once = state.once.iter().cloned().collect();
+            seen.once.sort();
+            seen.blocked = state.recent.iter().cloned().collect();
         }
+        for host in self.skipped().by_agent.get(agent).into_iter().flatten() {
+            if !seen.blocked.contains(host) && !seen.once.contains(host) {
+                seen.blocked.push(host.clone());
+            }
+        }
+        seen
     }
 
     /// Sends each blocked domain to `emit`, from the first call on (later calls do nothing).

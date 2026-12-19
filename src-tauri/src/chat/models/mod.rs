@@ -12,6 +12,7 @@ pub mod egress;
 pub mod image_reader;
 pub mod key_check;
 pub mod local_models;
+pub mod pricing;
 pub mod privacy;
 pub mod profiles;
 pub mod providers;
