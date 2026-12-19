@@ -72,6 +72,10 @@ fn before_any_window() -> data_folder::Startup {
         // Trial copies of the data that a crash or a quit left behind.
         crate::chat::evals::sweep_trials(&config_dir);
     }
+    // Command-line modes can run built-in models without ever reaching window setup.
+    if let Some(dir) = crate::reporting::early_local_data_dir() {
+        chat::local_models::init(&dir);
+    }
     let modes: [fn() -> Option<i32>; 5] = [
         // `-p "question"`: answer on standard output and exit, without a window.
         crate::chat::headless::maybe_run,
@@ -149,9 +153,6 @@ fn setup(app: &mut App, startup: &data_folder::Startup) -> Result<(), Box<dyn st
     app.manage(updater::UpdateState::default());
     app.manage(crate::dictation::Dictation::default());
     app.manage(chat::recorder::Recorder::default());
-    if let Ok(dir) = app.path().app_local_data_dir() {
-        chat::local_models::init(&dir);
-    }
     // First line of every launch: the log appends across sessions, and a bug report is only
     // useful with the version and platform it came from.
     info!(

@@ -38,6 +38,11 @@ pub struct DiagnosticsPrefs {
     pub update_channel: crate::updater::UpdateChannel,
 }
 
+/// Match Tauri's `app_local_data_dir`, distinct from config on Linux and Windows.
+pub(crate) fn early_local_data_dir() -> Option<std::path::PathBuf> {
+    dirs::data_local_dir().map(|dir| dir.join(crate::settings::APP_ID))
+}
+
 /// The app's config folder, found before Tauri runs (as Tauri finds it for this identifier).
 pub fn early_config_dir() -> Option<std::path::PathBuf> {
     use crate::settings::APP_ID as ID;
