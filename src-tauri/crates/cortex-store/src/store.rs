@@ -375,7 +375,7 @@ pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Resu
             #[serde(default)]
             widgets: Vec<WidgetRecord>,
         }
-        if let Some(saved) = settings_file::read_json::<Saved>(&path, Storage::Sealed)? {
+        if let Some(saved) = read_json::<Saved>(&path) {
             let states: std::collections::HashMap<_, _> = saved
                 .widgets
                 .into_iter()

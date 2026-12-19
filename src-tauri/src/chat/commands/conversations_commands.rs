@@ -279,13 +279,17 @@ pub fn chat_bookmark(app: AppHandle, id: String, index: usize, on: bool) -> Resu
 /// What the person did to an answer's timer (paused it, added a minute), so it comes back as
 /// they left it.
 #[tauri::command]
-pub fn chat_widget_state(
+pub async fn chat_widget_state(
     app: AppHandle,
     id: String,
     call_id: String,
     state: serde_json::Value,
 ) -> Result<(), String> {
-    crate::chat::widgets::set_state(&config_dir(&app)?, &id, &call_id, state).map_err(String::from)
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::widgets::set_state(&dir, &id, &call_id, state))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
 }
 
 /// Why a reply was rated down, kept with the conversation.

@@ -473,6 +473,29 @@ fn a_projects_sources_round_trip() {
     assert!(json.contains(r#""sources":[]"#));
 }
 
+#[test]
+fn saving_a_chat_with_widgets_repairs_a_truncated_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Conversation::new("w".into(), None, None);
+    c.messages.push(tool_call_message("call_w", "show"));
+    c.widgets.push(WidgetRecord {
+        call_id: "call_w".into(),
+        at: Utc::now(),
+        v: 1,
+        state: None,
+    });
+    save_conversation(dir.path(), &c).unwrap();
+    std::fs::write(
+        conversation_path(dir.path(), &c.id).unwrap(),
+        r#"{"widgets":["#,
+    )
+    .unwrap();
+    save_conversation(dir.path(), &c).unwrap();
+    let healed = load_conversation(dir.path(), &c.id).unwrap();
+    assert_eq!(healed.widgets, c.widgets);
+    assert_eq!(healed.messages.len(), 1);
+}
+
 /// Answer widgets (change `answer-widgets-core`): a chat saved before them loads as it was, and
 /// a widget's record reaches the page on its `show` call, without a new conversation format.
 #[test]
