@@ -5,133 +5,171 @@
 <h1 align="center">Cortex Desktop</h1>
 
 <p align="center">
-  An open-source desktop AI workspace, in the spirit of Mistral Vibe: chat, research, code and agents,<br>
-  with any model provider. Built in Rust on <a href="https://rig.rs">rig</a> and <a href="https://tauri.app">Tauri</a>.<br>
-  macOS · Windows · Linux · GPL-3.0
+  One free, local-first app to chat with AI, organise your work in projects,<br>
+  hand tasks to agents and, if you code, run coding tasks side by side.<br>
+  Works with a model on your own computer or any provider you choose.<br>
+  Linux · GPL-3.0
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="The home screen: the pillar sidebar, the message box and four suggestions" width="860">
+  <img src="docs/screenshots/home.png" alt="The Today screen in the light and dark themes: the message box, what needs you, what is working, and today's tasks" width="860">
 </p>
 
 ---
 
-Cortex Desktop reimplements Mistral Vibe's Work and Code experience as a native, local-first app. Every model call
-happens in Rust through rig, so it works with OpenAI, Anthropic, Gemini, Mistral, xAI, DeepSeek, OpenRouter,
-Groq, Together, Perplexity, Cohere, Moonshot, Z.ai, local Ollama or llama.cpp, or any OpenAI-compatible
-gateway. Conversations, knowledge and settings stay on your computer; API keys live in the OS keychain.
+Cortex is a desktop app for everyday work with AI. Ask a question, plan a trip, write a letter, keep a
+project's tasks and notes together, or let an agent do a job every morning while you do something else.
+It runs a model on your own computer, or talks to the provider you set up: OpenAI, Anthropic, Google
+Gemini, Mistral, xAI, DeepSeek, OpenRouter, Groq, Together, Perplexity, Cohere, Moonshot, Z.ai, Ollama, LM
+Studio, llama.cpp or any OpenAI-compatible service.
+
+It is simple by default. A new person sees a few clear choices; everything else waits behind
+**Show advanced options**.
 
 **Values.** Cortex is free software (GPL-3.0) and local-first: your data lives in one folder on your
 computer, in documented formats, and needs no account or server of ours. It has no telemetry. It talks only to
 the model providers and services you set up, and to the update server unless you turn update checks off.
 
-[docs/feature-parity.md](docs/feature-parity.md) compares it with Mistral Vibe screen by screen, item by item
-from Vibe's changelog and documentation, and with Open WebUI, LibreChat, LobeHub, Onyx, Osaurus and OpenBot.
-
-## What it does
-
-**Work, Code and Agents**
-- **Work**: chat, research and documents, with Fast or Think, a Claude-style mode menu (Auto, Accept edits,
-  Plan, Ask; Shift+Tab), steering while a task runs (Enter) or queueing for after (Alt+Enter), Stop,
-  suggested follow-ups, `/` commands, prompt `{{variables}}`, per-chat model settings, and LaTeX.
-- **Code**: sessions bound to a folder. The model knows the branch, uncommitted files and `AGENTS.md`; Files,
-  Changes (unified or split diff), Terminal (background commands) and Debug panels; commit and open a pull
-  request.
-- **Agents**: a workforce of agents drafted from one sentence, each with instructions, model and backup model,
-  a notebook it keeps itself, tool policies (allowed, ask first, blocked), scheduled tasks, a monthly budget,
-  and hand-offs between agents.
-
-**Grounded answers**
-- Web search with site favicons, hover cards (image, title, description) and a Sources panel.
-- Libraries: keyword (BM25) retrieval, plus semantic search with any OpenAI-compatible embedding model
-  (Ollama, LM Studio, OpenAI, Mistral), fused by rank; folders mirrored and kept in sync; photos and scans
-  read by your model (OCR); cited with numbered footnotes.
-- Web search keyless by default, or through SearXNG, Brave Search or Tavily.
-- The assistant searches and reads your earlier chats; any chat can be attached to another as context.
-- Knowledge: facts and pages the model saves and recalls when relevant; you can edit both.
-- Deep research with parallel sub-agents, whose every step you can open.
-
-**Work products**
-- Canvases with versions, a Changes view and restore; mini apps that run sandboxed in a side panel with
-  tabs; spreadsheets with several sheets (Excel in and out); Mermaid diagrams and Marp slides; a Preview /
-  Code switch on all of them.
-- Code interpreter (`run_code`: Python, JavaScript, Bash in a bubblewrap sandbox; code blocks in answers have
-  Run and Download buttons), image generation, and voice: dictation, read-aloud and a hands-free voice
-  conversation with any OpenAI-compatible, ElevenLabs or xAI speech service, or the system voice.
-- On Linux, offline code tasks under bubblewrap can use installed Rust and Node tools, Cargo caches
-  and local ELF executables read-only. The personal home, credentials and network stay hidden.
-  Foreground commands get a throwaway Git repository. Stage and commit in the same command.
-  Cortex verifies the task branch and reconstructs its index; tags, stashes, other branches and
-  staging alone disappear. Background commands have no task Git. Headless runs remove the branch
-  and worktree unless you use `--keep`. Turn off dependency copies under Advanced per repository.
-
-**Context and control**
-- Skills (`/` or `@`), Workflows, Projects with shared context, Connectors to any MCP server (tools load on
-  demand past 30), OpenAPI tool servers (each operation a tool), Instructions.
-- Scheduled tasks on a timer or when new files arrive in a folder, with a calendar of planned and past runs.
-- Computer use (off by default): the assistant sees the screen and clicks and types, each action under the
-  approval mode.
-- A local OpenAI-compatible API (off by default, this computer only, key required) so scripts and other apps
-  can use the models set up here.
-- Approvals that explain why they ask; hard-to-undo commands always ask; unattended runs cannot change
-  anything unless allowed; an optional personal-data filter before cloud models.
-- Context engineering: old tool results are cleared, long chats are summarized at 60% of the window, and a
-  context view shows what fills it.
-
-**Built to be used for years**
-- Search everything ever said (Ctrl+K, which is also a command palette), pinned chats, archive, tags, branches.
-- Daily backups, a 30-day trash, damage detection with restore, and an index that keeps a long history fast.
-- Import from ChatGPT and Claude; export everything, a chat as Markdown or JSON, or as a single web page.
-- Agents export and import as one file with their notebook and skills.
-- Drafts stay with their chat across restarts; long pastes become attachments; messages can be deleted.
-
 <p align="center">
-  <img src="docs/screenshots/sources-panel.png" alt="Sources panel" width="420">
-  <img src="docs/screenshots/agent-page.png" alt="An agent with its budget and notebook" width="420">
+  <img src="docs/screenshots/demo.gif" alt="Typing a question on the Today screen; the answer, a table of dinners, streams in" width="760">
 </p>
 
+## What you can do
+
+**Chat.** Ask anything and get a clear answer, with tables, lists and formulas. Each chat gets a short
+title and a few suggested follow-ups, and you can search every chat later with Ctrl+K. You can stop an
+answer, edit your question, or add a message while it is still working.
+
+**Today.** The home screen shows what needs you, what is working, the tasks due today and your active
+projects, below the message box.
+
+**Private.** Turn on Private and nothing leaves your computer: a model on this computer answers, and the
+message box names it. If no local model is ready, your message waits. Turning Private off never sends it
+for you.
+
+**Projects.** A project keeps the chats, tasks, notebook, decisions, files and instructions of one piece
+of work together. Tasks can have a due date and a reminder, and one of them is the next step. What one
+chat decides, the other chats of the project know.
+
+<p align="center">
+  <img src="docs/screenshots/chat.png" alt="A chat inside the Lisbon trip project: a three-day plan as a table, with tips" width="860">
+</p>
+
+**Documents and other work.** When you ask for a document, a presentation, a sheet, a diagram or a small
+app, it opens in a panel beside the chat. You can edit it, go back to an earlier version and export it
+(Word, PDF, Markdown). Everything you made is in **Library → Artifacts**.
+
+<p align="center">
+  <img src="docs/screenshots/document.png" alt="A packing list written by the assistant, open in the side panel" width="860">
+</p>
+
+**Agents and routines.** Describe an agent in one sentence and Cortex sets it up in three steps: what it
+does, what it needs, and when it runs. A routine runs on a schedule, and its result arrives as a chat. If
+a run fails, it says so and why. An agent can also have its own computer: a desktop in a container on this
+PC, whose screen you can watch and take over. **Activity** lists what needs you, what is working and what
+ended, including runs started from the terminal.
+
+<p align="center">
+  <img src="docs/screenshots/agent-wizard.png" alt="The New agent dialog: describe the agent in one sentence, or start from a ready-made one" width="560">
+</p>
+
+**You stay in charge.** Anything that changes your files, runs a command or acts on its own asks first,
+in plain words, and says what it can and cannot reach. Hard-to-undo actions always ask. You can allow a
+tool once, always, or not at all.
+
+<p align="center">
+  <img src="docs/screenshots/approval.png" alt="A card asking to run a command, explaining that it runs in the task's sandbox with no network" width="620">
+</p>
+
+### For programmers: Code
+
+Turn on **I'm a programmer** in Settings → Profile (or show advanced options) and Code appears in the
+sidebar. Add a repository and start several tasks at once. Each works in its own git worktree and branch,
+so tasks never touch each other or your checkout, and their commands run in a sandbox. The board shows
+each task as queued, working, needing you, to review or completed. From the task you review the diff,
+commit, open a pull request, merge and clean up; restore points let you go back.
+
+On Linux the sandbox is bubblewrap with no network. Inside it a task can build and test with your
+installed Rust and Node tools and its copied dependencies, and commit to its own branch; your home,
+credentials and other branches stay out of reach, and Cortex checks every commit before taking it.
+
+<p align="center">
+  <img src="docs/screenshots/code-board.png" alt="The board of a repository: one task working, one waiting for an approval, one to review" width="860">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/code-changes.png" alt="The Changes view of a task: the files changed and a unified diff, with Commit all and Open PR" width="760">
+</p>
+
+### And more
+
+- **Models by profile:** Fast, Balanced or Smart, or Automatic, which picks one for each message and says
+  why. Built-in models download and run on this computer with the bundled `llama-server`.
+- **Grounded answers:** web search (keyless, or SearXNG, Brave or Tavily) with a Sources panel; file
+  libraries searched by keyword and by meaning, cited with footnotes; photos and scans read by your model.
+- **Memory:** facts and pages the assistant saves and recalls. You can see, edit and delete them in
+  **Library → Memories**.
+- **Connections:** email, calendars, files, RSS feeds, Home Assistant, Gitea, Forgejo, any MCP server and
+  OpenAPI tool servers. Their tools load only when needed.
+- **Voice:** dictation, read-aloud and a hands-free conversation, with a local or online speech service.
+- **Code interpreter:** Python, JavaScript and Bash in a sandbox, with Run buttons on code in answers.
+- **Built to last:** daily backups, a 30-day trash, import from ChatGPT and Claude, and export of
+  everything. From version 1, a stored format changes only with a tested migration
+  ([docs/data-formats.md](docs/data-formats.md)).
+- **For other programs:** a command line (below) and an optional local OpenAI-compatible API (off by
+  default, this computer only, key required).
+- **Comfortable to use:** light, dark or system theme, text size, zoom, high contrast and reduced
+  transparency. The interface is in English, Portuguese, Spanish, French, German and Arabic.
+
+[docs/feature-parity.md](docs/feature-parity.md) compares Cortex with Mistral Vibe, its first design
+reference, screen by screen, and with Open WebUI, LibreChat, LobeHub, Onyx, Osaurus and OpenBot.
+
 ## Keyboard shortcuts
+
+Every shortcut can be changed in **Settings → Shortcuts and keyboard**.
 
 | Keys | Action |
 |---|---|
 | Ctrl+K | Command palette and search |
+| Ctrl+Shift+F | Search everything (libraries, memories, chats, web) |
 | Ctrl+N | New chat |
 | Ctrl+1 … 9 | Open the chats in the sidebar |
-| Ctrl+Shift+1 / 2 / 3 | Work / Code / Agents |
-| Ctrl+B | Toggle the sidebar |
+| Ctrl+Shift+1 / 2 / 3 / 4 | Chat / Projects / Code / Agents |
+| Ctrl+B | Show or hide the sidebar |
 | Ctrl+, | Settings |
-| Shift+Tab | Next mode (Auto, Accept edits, Plan, Ask) |
-| Up / Down, Ctrl+R | Earlier prompts, search earlier prompts |
+| Shift+Tab | Next approval mode, in the message box |
+| Ctrl+R | Search earlier prompts, in the message box |
 | Ctrl+O | Fold or unfold all activity |
 | Enter / Alt+Enter while a task runs | Steer it now / queue the message for after |
-| `/` | Commands (/new, /temporary, /model, /voice, /fork, /context, /settings, /export) and skills |
+| `/` | Commands and skills |
+
+## Command line
+
+The same program answers in a terminal, with no window. Runs started this way show live in the app's
+**Activity**.
+
+```bash
+cortex-desktop -p "What is on my calendar tomorrow?"      # answer on standard output, then exit
+echo "Summarise: …" | cortex-desktop -p - --model openai/gpt-5-mini
+cortex-desktop chat                                       # a chat in the terminal
+cortex-desktop -p --code ~/src/app --task-file fix.md     # one code task, in a temporary worktree
+cortex-desktop config check                               # can every settings file be read?
+```
+
+A headless run uses only the tools that read, and saves nothing. `--max-turns`, `--max-tokens`,
+`--max-price` and `--time-limit` limit it; `--output-dir` writes a report.
 
 ## Providers and keys
 
-Add providers in **Settings → Providers & models**: keys go to the OS keychain, or come from the provider's usual
-environment variable (`OPENAI_API_KEY`, `XAI_API_KEY`, …). A base URL points a provider at a proxy or compatible
-gateway. Speech-to-text and text-to-speech engines are set separately in **Settings → Audio**.
+Set up a model in **Settings → Model**: download one to run on this computer, or add a provider. Keys go to
+the system keyring, or come from the provider's usual environment variable (`OPENAI_API_KEY`,
+`XAI_API_KEY`, …). A base URL points a provider at a proxy or a compatible gateway.
 
-## How it is built
+## Install
 
-```
-webview/pages/app/   TypeScript UI (no framework), in folders: core, ui, shell, chat, canvas, pages, settings
-        ↕  Tauri IPC (generated command list, per-file permissions) and chat://event streams
-src-tauri/src/chat/  Rust chat engine on rig, in layers: storage → models, grounding, toolkit → turn, automation → commands
-src-tauri/crates/    the AI core that needs no window: agent loop, retrieval, traces, WASM sandbox
-```
-
-[docs/architecture.md](docs/architecture.md) maps every folder, the layering rule, where each data file
-lives, and the steps for adding a command, a tool, a connector or a setting.
-[CONTRIBUTING.md](CONTRIBUTING.md) has the checks to run and the conventions reviews hold to.
-
-## Platforms
-
-| Platform | Package |
-|---|---|
-| macOS | Universal (Apple silicon and Intel) `.dmg` |
-| Windows | `.msi` and `-setup.exe` installer |
-| Linux | `.deb` and `.rpm` (Ubuntu 24.04+, Fedora 40+), AppImage, and a Flatpak for any distribution |
+Cortex 1 is for **Linux**: a `.deb` and an `.rpm` (Ubuntu 24.04+, Fedora 40+), an AppImage, and a Flatpak
+for any distribution. Every package includes `llama-server`, so Private works without a network right after
+installing. Windows and macOS builds are not signed yet; they will come later.
 
 ## Developing
 
@@ -140,10 +178,9 @@ lives, and the steps for adding a command, a tool, a connector or a setting.
 | Tool | Version |
 |---|---|
 | [Node.js](https://nodejs.org/) | 22 |
-| [Rust](https://rustup.rs/) | stable (2021 edition) |
+| [Rust](https://rustup.rs/) | stable |
 
-You also need the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your platform (WebKitGTK
-on Linux, WebView2 on Windows).
+You also need the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for Linux (WebKitGTK).
 
 Optionally, enable the pre-push hook (type check and unit tests):
 
@@ -158,8 +195,8 @@ npm install
 npm run dev
 ```
 
-Cortex needs no account. On first start, add a provider in **Settings → Providers & models**, or download a
-built-in model in **Settings → Providers → Built-in models** to run one on this computer.
+Cortex needs no account. On first start, a short welcome helps you choose a model on this computer or a
+service. You can skip it and look around first.
 
 ### Dev loop
 
@@ -167,75 +204,61 @@ built-in model in **Settings → Providers → Built-in models** to run one on t
 - TypeScript changes do not: there is no frontend dev server, and esbuild runs once at startup. After editing a
   `.ts` file, rebuild the bundles with `npm run build:webview` and reload the window.
 
+## How it is built
+
+```
+webview/pages/app/   TypeScript UI (no framework), in folders: core, ui, shell, chat, canvas, pages, settings
+        ↕  Tauri IPC (generated command list, per-file permissions) and chat://event streams
+src-tauri/src/chat/  Rust chat engine on rig, in layers: storage → models, grounding, toolkit → turn, automation → commands
+src-tauri/crates/    the AI core that needs no window: agent loop, retrieval, artifacts, traces, sandbox
+```
+
+Every model call happens in Rust through [rig](https://rig.rs), inside a [Tauri](https://tauri.app) app.
+[docs/architecture.md](docs/architecture.md) maps every folder, the layering rule, where each data file
+lives, and the steps for adding a command, a tool, a connector or a setting.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the checks to run and the conventions reviews hold to.
+
 ## Testing
 
 ```bash
 npm run typecheck && npm run lint && npm test                           # TypeScript
 cargo test --manifest-path src-tauri/Cargo.toml --features test-utils   # Rust unit and integration tests
+e2e/user-journeys/run.sh ci                                             # the real app, driven like a user
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) lists every check CI runs.
+The user journeys run the app on a virtual display against a local test model, with no network and no
+keys ([e2e/user-journeys/README.md](e2e/user-journeys/README.md)). [CONTRIBUTING.md](CONTRIBUTING.md) lists
+every check CI runs.
 
 ## Building
 
-On macOS, build an ad-hoc signed app with:
-
 ```bash
-APPLE_SIGNING_IDENTITY="-" npm run build
+npm run build
 ```
 
-On Linux and Windows, `npm run build` is enough. For a Flatpak, build the `.deb` and run
-`scripts/build-flatpak.sh` on it (docs/releasing.md).
-
-Bundles land in `src-tauri/target/<target>/release/bundle/`. The executable is named `cortex-desktop`
-(`cortex-desktop.exe` on Windows); the app's displayed name is `Cortex`.
+Bundles land in `src-tauri/target/release/bundle/`. For a Flatpak, build the `.deb` and run
+`scripts/build-flatpak.sh` on it ([docs/releasing.md](docs/releasing.md)). The executable is named
+`cortex-desktop`; the app's displayed name is `Cortex`.
 
 ## Config and data storage
 
-| Platform | Config directory |
-|---|---|
-| macOS | `~/Library/Application Support/io.github.morgadoo.cortex-desktop/` |
-| Windows | `%APPDATA%\io.github.morgadoo.cortex-desktop\` |
-| Linux | `~/.config/io.github.morgadoo.cortex-desktop/` |
+Everything lives in `~/.config/io.github.morgadoo.cortex-desktop/`. Each chat is one JSON file under
+`chat/conversations/`; artifacts, projects, agents, backups (30 days) and the trash sit beside them.
+`data-format.json` records the version of each stored format, and
+[docs/data-formats.md](docs/data-formats.md) describes every file.
 
-```
-settings.json                            shortcut, launch at startup, settings hotkey
-accounts/<UserID>/settings.json          filesystem roots, write flag, shell flag
-accounts/<UserID>/mcp_servers.json       MCP server definitions
-accounts/<UserID>/connector_state.json   enable flags, per-tool approval policies
-accounts/<UserID>/mcp_tools/             cached tool lists per MCP server id
-```
-
-The native app keeps its data under `chat/` in the same folder:
-
-```
-chat/conversations/        one JSON file per conversation (rig's message history, with a format version)
-chat/index/                the search index: sidebar rows and searchable text, rebuilt if deleted
-chat/backups/<date>/       each conversation as it was before its first change of the day; 30 days
-chat/trash/                deleted conversations, restorable for 30 days
-chat/artifact-store/       artifacts (canvases and mini apps): one folder each, versions as blobs
-chat/sandbox/              code-run workspaces
-chat/agents/<id>/          each agent's notebook
-chat/favicons/, previews/  cached site icons and link previews
-chat/*.json                projects, knowledge, agents, tasks, providers, audio and other settings
-```
-
-Secrets (provider keys, OAuth tokens, API keys, MCP server credentials) are stored in the OS keychain under the
-service `io.github.morgadoo.cortex-desktop`.
+Secrets (provider keys, OAuth tokens, API keys, MCP server credentials) are stored in the system keyring
+under the service `io.github.morgadoo.cortex-desktop`.
 
 ### Resetting MCP setup
 
-To wipe **all** MCP setup for one Cortex account, quit Cortex first, then:
+To wipe **all** MCP setup for one Cortex account:
 
-1. In **Settings → Connectors**, use **Reset** on each catalog MCP server (or **Remove** on custom ones).
+1. In **Connections**, use **Remove** on each MCP server, then quit Cortex.
 2. Delete or empty `accounts/<UserID>/mcp_servers.json`.
 3. Optionally, delete `accounts/<UserID>/mcp_tools/` and trim `connector_state.json` for a clean slate.
-4. In your keychain (Keychain Access on macOS), search for `io.github.morgadoo.cortex-desktop` and delete entries whose
-   account starts with `connector:<UserID>:mcp-`.
-
-The community Zendesk MCP server also stores its **own** OAuth token on disk, outside Cortex's keychain. After
-removing the connector, clear those files if you need a full re-login; see
-[fruggr/zendesk-mcp-server `OAUTH_TOKEN_FILE`](https://github.com/fruggr/zendesk-mcp-server/blob/main/docs/configuration.md#oauth_token_file).
+4. In your keyring (for example GNOME Passwords), search for `io.github.morgadoo.cortex-desktop` and delete
+   the entries whose account starts with `connector:<UserID>:mcp-`.
 
 ### Uninstalling
 
@@ -253,6 +276,6 @@ Tagging a version runs the release workflow, which builds, signs and publishes e
 ## License
 
 Cortex is licensed under the [GNU General Public License v3.0](LICENSE). It is not affiliated with Mistral AI or
-Proton AG; Mistral Vibe is the design reference, and the project began as a fork of Proton's Lumo Desktop.
+Proton AG; Mistral Vibe was the first design reference, and the project began as a fork of Proton's Lumo Desktop.
 [NOTICE](NOTICE) says what Cortex takes from [Lumo Desktop](https://github.com/ProtonLumo/lumo-desktop), when the
 changes began and where the source is; the app shows the same notices under About Cortex.
