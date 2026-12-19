@@ -278,8 +278,18 @@ pub struct TaskSettings {
     pub turn_limits: TurnLimits,
 }
 
-/// How far one turn of a code task may go before it must answer: model calls, money and time.
-/// Zero turns the cost or the time cap off.
+/// How interactive turns handle their limits. Unattended runs always stop.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum OnLimit {
+    #[default]
+    Warn,
+    Stop,
+}
+
+/// Thresholds for model calls, money and time.
+/// Zero disables a threshold; the safety ceiling of 1,000 steps still applies.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
@@ -288,6 +298,7 @@ pub struct TurnLimits {
     /// In US cents, including estimated spend for unpriced cloud models.
     pub max_cost_cents: u32,
     pub max_minutes: u32,
+    pub on_limit: OnLimit,
 }
 
 impl Default for TurnLimits {
@@ -295,7 +306,8 @@ impl Default for TurnLimits {
         Self {
             max_steps: 200,
             max_cost_cents: 200,
-            max_minutes: 30,
+            max_minutes: 0,
+            on_limit: OnLimit::Warn,
         }
     }
 }
@@ -304,8 +316,11 @@ impl Default for TurnLimits {
 pub const TURN_STEPS_RANGE: (u32, u32) = (10, 1_000);
 
 impl TurnLimits {
-    /// The limits brought into their ranges: at least ten steps, at most a thousand.
+    /// An enabled step limit ranges from ten to a thousand.
     fn checked(self) -> Self {
+        if self.max_steps == 0 {
+            return self;
+        }
         Self {
             max_steps: self.max_steps.clamp(TURN_STEPS_RANGE.0, TURN_STEPS_RANGE.1),
             ..self

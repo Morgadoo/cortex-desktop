@@ -14,7 +14,7 @@ class ElementStub extends EventTarget {
   }
 }
 
-test('Continue resumes the same conversation; monthly stops only offer budget and price links', () => {
+test('Continue resumes the same conversation; monthly stops only offer the agent budget', () => {
   const buttons: ElementStub[] = [];
   const createElement = (tag: string) => {
     const el = new ElementStub();
@@ -34,7 +34,7 @@ test('Continue resumes the same conversation; monthly stops only offer budget an
     limitCard(chat, 'cost');
     assert.deepEqual(
       buttons.map((b) => b.children[b.children.length - 1]),
-      ['Continue', 'Set a price']
+      ['Continue', 'Change limits']
     );
     buttons[0]?.dispatchEvent(new Event('click'));
     assert.equal(requests[0]?.resume, true);
@@ -43,7 +43,7 @@ test('Continue resumes the same conversation; monthly stops only offer budget an
     limitCard(chat, 'monthly');
     assert.deepEqual(
       buttons.map((b) => b.children[b.children.length - 1]),
-      ['Open agent budget', 'Set a price']
+      ['Open agent budget']
     );
   } finally {
     Reflect.deleteProperty(globalThis, 'document');

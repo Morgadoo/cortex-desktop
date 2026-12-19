@@ -67,6 +67,10 @@ impl SharedBudget {
         total
     }
 
+    pub(crate) fn used(&self) -> bool {
+        !self.workers().is_empty()
+    }
+
     /// What the workers have spent so far, in US dollars, estimates included.
     pub(crate) fn spent(&self) -> f64 {
         self.workers().values().map(UsageTotals::charged).sum()

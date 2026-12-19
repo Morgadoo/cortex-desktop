@@ -55,6 +55,11 @@ impl TurnSteps<'_> {
         if let Some(text) = self.budget.warning(&self.config_dir, cost_now) {
             note(self.host, self.id, &mut self.conversation, text);
         }
+        if !last {
+            for text in self.budget.warnings(&self.config_dir, cost_now, None) {
+                note(self.host, self.id, &mut self.conversation, text);
+            }
+        }
         if !(last && self.budget.out_of_money(cost_now)) {
             return Ok(false);
         }
@@ -317,6 +322,14 @@ impl Steps for TurnSteps<'_> {
         };
         conversation.usage.add(&response.usage);
         conversation.usage.estimated_cost += estimate;
+        if !last {
+            for text in
+                self.budget
+                    .warnings(config_dir, conversation.usage.charged(), Some(step + 1))
+            {
+                note(host, id, conversation, text);
+            }
+        }
         host.emit(ChatEvent::Usage {
             conversation_id: id.into(),
             usage: conversation.usage.clone(),
@@ -457,6 +470,7 @@ impl Steps for TurnSteps<'_> {
             outcomes[i] = Some(outcome);
         }
 
+        self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut conversation.usage, self.window);
         let mut results = Vec::with_capacity(calls.len());
         let mut confirmations = Vec::new();
@@ -467,14 +481,16 @@ impl Steps for TurnSteps<'_> {
                 outcome.unwrap_or_else(cancelled_outcome),
                 *cancel.borrow(),
             );
-            // The same failing call again and again: the model is told at the third, and the
-            // turn ends at the fifth.
-            let error = outcome.is_error.then_some(outcome.text.as_str());
-            let arguments = Value::Object(call.function.arguments.clone());
-            match stuck.record(call.function.name.as_str(), &arguments, error) {
-                Verdict::Fine => {}
-                Verdict::Nudge(text) => outcome.text.push_str(&text),
-                Verdict::Stop => *halted = true,
+            *halted |= check_loop(stuck, call, &mut outcome);
+            if let Some(text) = stuck.repeated_call(call.function.name.as_str()) {
+                outcome.text.push_str(&text);
+                let ui_text = crate::chat::ui_language::shown_text(config_dir);
+                note(
+                    host,
+                    id,
+                    conversation,
+                    ui_text("The same tool call ran five times in a row."),
+                );
             }
             let confirmed = widget.is_some();
             let end = super::widget_gate::tool_end(id, call, &outcome, widget);
@@ -517,6 +533,21 @@ impl Steps for TurnSteps<'_> {
     fn over_budget(&self) -> bool {
         self.budget.spent(self.conversation.usage.charged())
     }
+}
+
+fn check_loop(
+    stuck: &mut cortex_kernel::stuck::StuckGuard,
+    call: &ToolCall,
+    outcome: &mut tools::Outcome,
+) -> bool {
+    let error = outcome.is_error.then_some(outcome.text.as_str());
+    let arguments = Value::Object(call.function.arguments.clone());
+    match stuck.record(call.function.name.as_str(), &arguments, error) {
+        Verdict::Fine => {}
+        Verdict::Nudge(text) => outcome.text.push_str(&text),
+        Verdict::Stop => return true,
+    }
+    false
 }
 
 /// How long the model thought, for "Thought for 4s": from its first thinking to its last, or to

@@ -29,17 +29,36 @@ pub enum Verdict {
     Stop,
 }
 
-/// Counts identical failed calls in a row, over a turn.
+/// Tracks consecutive identical calls and, separately, identical failures in a turn.
 #[derive(Debug, Default)]
 pub struct StuckGuard {
+    last_call: Option<u64>,
+    calls: usize,
     last: Option<u64>,
     repeats: usize,
 }
 
 impl StuckGuard {
+    /// Independent of the outcome: even successful reads can form a loop.
+    pub fn repeated_call(&self, tool: &str) -> Option<String> {
+        (self.calls == STOP_AT).then(|| {
+            format!(
+                "{NUDGE_MARK}{tool}` with the same arguments {STOP_AT} times in a row. \
+                     Check whether it is making progress and try a different approach.]"
+            )
+        })
+    }
+
     /// Records one call: its tool, its arguments, and the error it got (`None` when it worked).
     /// A call that worked, or a different call or error, starts the count again.
     pub fn record(&mut self, tool: &str, arguments: &Value, error: Option<&str>) -> Verdict {
+        let call = fingerprint(tool, arguments, "");
+        if self.last_call == Some(call) {
+            self.calls += 1;
+        } else {
+            self.last_call = Some(call);
+            self.calls = 1;
+        }
         let Some(error) = error else {
             self.last = None;
             self.repeats = 0;
@@ -71,8 +90,10 @@ fn fingerprint(tool: &str, arguments: &Value, error: &str) -> u64 {
 }
 
 fn hash_value(value: &Value, hasher: &mut DefaultHasher) {
+    std::mem::discriminant(value).hash(hasher);
     match value {
         Value::Object(map) => {
+            map.len().hash(hasher);
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort();
             for key in keys {
@@ -80,7 +101,10 @@ fn hash_value(value: &Value, hasher: &mut DefaultHasher) {
                 hash_value(&map[key], hasher);
             }
         }
-        Value::Array(items) => items.iter().for_each(|item| hash_value(item, hasher)),
+        Value::Array(items) => {
+            items.len().hash(hasher);
+            items.iter().for_each(|item| hash_value(item, hasher));
+        }
         other => other.to_string().hash(hasher),
     }
 }
@@ -102,6 +126,18 @@ fn nudge(tool: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn consecutive_calls_ignore_outcomes_but_reset_on_changed_arguments() {
+        let mut guard = StuckGuard::default();
+        for i in 0..4 {
+            guard.record("read", &json!({"page": 1}), (i % 2 == 0).then_some("busy"));
+        }
+        for i in 1..=6 {
+            guard.record("read", &json!({"page": 2}), (i % 2 == 0).then_some("busy"));
+            assert_eq!(guard.repeated_call("read").is_some(), i == 5);
+        }
+    }
 
     #[test]
     fn the_third_identical_failure_nudges_and_the_fifth_stops() {

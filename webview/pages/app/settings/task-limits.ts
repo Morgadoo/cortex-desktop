@@ -1,7 +1,6 @@
 /**
  * How far one turn of a code task may go (change `dogfood-fixes-1`): model steps, cost and time.
- * A code task reads a whole repository before it writes, so its turns get far more steps than a
- * chat's 24; the cost and the time caps stop a long run before it gets dear. Zero turns a cap off.
+ * The policy also applies to interactive chats, which have their own step interval.
  */
 import { h } from '../ui/h';
 import { toast } from '../ui/overlay';
@@ -27,10 +26,14 @@ export async function taskTurnLimitsRow(): Promise<HTMLElement> {
     if (now) toast('Saved.');
   };
   const limits = saved.turnLimits;
+  const policy = h('select', { class: 'input small' }, h('option', { value: 'warn' }, 'Warn and continue'), h('option', { value: 'stop' }, 'Stop and ask'));
+  policy.value = limits.onLimit;
+  policy.addEventListener('change', () => void save({ onLimit: policy.value === 'stop' ? 'stop' : 'warn' }));
   const field = (label: string, input: HTMLElement) => h('label', { class: 'row-inline' }, h('span', { class: 'muted' }, label), input);
   const controls = h(
     'div',
     { class: 'row-inline' },
+    field('When a limit is reached:', policy),
     field(
       'Steps',
       limitInput('Steps', limits.maxSteps, '10', 1, (n) => void save({ maxSteps: n }))
@@ -44,9 +47,5 @@ export async function taskTurnLimitsRow(): Promise<HTMLElement> {
       limitInput('Minutes', limits.maxMinutes, '5', 1, (n) => void save({ maxMinutes: n }))
     )
   );
-  return row(
-    'Limits of a code task’s turn',
-    'When a turn reaches one of them, the assistant stops and says what is left; ask it to continue. A chat outside a task stops after 24 steps. Zero turns the cost or the time limit off.',
-    controls
-  );
+  return row('Limits of a code task’s turn', 'Zero disables a limit. Tasks always stop by 1,000 steps. With warnings, they stop sooner if they reach five times the step limit. Chats use the same choice every 24 steps.', controls);
 }

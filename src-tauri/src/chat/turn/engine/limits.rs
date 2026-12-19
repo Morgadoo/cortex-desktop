@@ -1,9 +1,5 @@
-//! How far one turn may go (change `dogfood-fixes-1`): its model calls, and in a code task what
-//! it may spend in money and time. A code task reads a whole repository before it writes, so 24
-//! calls ended two whole Opus turns in the dogfood with nothing written; it gets 200 (OpenHands
-//! allows 500, mini-swe-agent counts money and time instead), and a cost and a time cap stop a
-//! long run before it gets dear. A chat keeps its short cap. The stuck guard
-//! ([`cortex_kernel::stuck`]) is what makes the higher number safe.
+//! Interactive turns warn at configured thresholds. A hard step ceiling and the kernel stuck
+//! guard bound the loop; unattended turns and explicit step overrides retain hard limits.
 //!
 //! An agent's turn also stops at what is left of its monthly budget (change
 //! `agent-computer-ux`): the budget was checked only before a turn, so one long run could spend
@@ -18,13 +14,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::{store, ChatError, ChatEvent, Host, Message, TurnSteps, Utc};
-use crate::chat::code::TaskSettings;
+use crate::chat::code::{OnLimit, TaskSettings, TURN_STEPS_RANGE};
 use crate::chat::context::UsageTotals;
 use crate::chat::store::{Conversation, TurnLimit};
 use crate::chat::turn::shared_budget::SharedBudget;
 
-/// Model calls in one chat turn before the engine stops a tool loop that does not converge. The
-/// last step withholds the tools, so a long research run still ends in an answer.
+/// A chat's warning interval, or its hard limit in Stop mode.
 pub(super) const CHAT_STEPS: usize = 24;
 
 /// What a turn may spend before its next step must answer.
@@ -35,8 +30,11 @@ pub(super) struct TurnBudget {
     cost_at_start: f64,
     max_cost: Option<f64>,
     max_time: Option<Duration>,
-    /// Whether `max_cost` is what is left of the agent's monthly budget.
-    monthly: bool,
+    month_left: Option<f64>,
+    /// Present only while this turn's own thresholds are advisory.
+    warn_steps: Option<usize>,
+    cost_multiple: u64,
+    time_multiple: u64,
     /// A worker's: what its parent turn had left, shared with the other workers of its batch.
     shared: Option<Arc<SharedBudget>>,
     /// The turn passed 80% of its cost cap, and has said so.
@@ -51,23 +49,27 @@ impl TurnBudget {
             cost_at_start: 0.0,
             max_cost: None,
             max_time: None,
-            monthly: false,
+            month_left: None,
+            warn_steps: None,
+            cost_multiple: 0,
+            time_multiple: 0,
             shared: None,
             warned: false,
         }
     }
 
-    /// A worker's budget: what its parent had left, shared with the batch, in place of a cap of
-    /// its own. The month of the worker's own agent still applies.
-    fn sharing(mut self, shared: Option<Arc<SharedBudget>>) -> Self {
-        if shared.is_some() {
-            if !self.monthly {
-                self.max_cost = None;
-            }
-            self.max_time = None;
-            self.shared = shared;
+    fn money_cap(&self) -> Option<f64> {
+        match (self.max_cost, self.month_left) {
+            (Some(task), Some(month)) => Some(task.min(month)),
+            (task, month) => task.or(month),
         }
-        self
+    }
+
+    /// A batch that spent the shared allowance stops its parent too (R13.4c).
+    pub(super) fn check_batch(&mut self, batch: &SharedBudget) {
+        if batch.used() && (batch.money_gone() || batch.time_gone()) {
+            self.warn_steps = None;
+        }
     }
 
     /// What the workers this turn starts now share: what it has left, with `usage` its usage
@@ -75,7 +77,7 @@ impl TurnBudget {
     pub(super) fn for_workers(&self, usage: &UsageTotals, window: u64) -> SharedBudget {
         let spent = usage.charged() - self.cost_at_start;
         SharedBudget::new(
-            self.max_cost.map(|max| max - spent),
+            self.money_cap().map(|max| max - spent),
             self.max_time.map(|max| self.started + max),
             usage.clone(),
             window,
@@ -93,7 +95,9 @@ impl TurnBudget {
     /// The notice the first time the turn passes 80% of its cost cap, below the cap itself
     /// (past it, the limit's own notice says so).
     pub(super) fn warning(&mut self, dir: &std::path::Path, cost_now: f64) -> Option<String> {
-        let max = self.max_cost.filter(|max| *max > 0.0 && !self.monthly)?;
+        let max = self
+            .max_cost
+            .filter(|max| *max > 0.0 && self.month_left.is_none_or(|left| left > *max))?;
         let spent = cost_now - self.cost_at_start;
         if self.warned || spent < max * 0.8 {
             return None;
@@ -107,16 +111,55 @@ impl TurnBudget {
         })
     }
 
-    /// Caps the money at `left`, what remains of the agent's monthly budget, when that is less.
-    fn within_month(mut self, left: Option<f64>) -> Self {
-        if let Some(left) = left {
-            let left = left.max(0.0);
-            if self.max_cost.is_none_or(|max| left <= max) {
-                self.max_cost = Some(left);
-                self.monthly = true;
+    /// Check elapsed time before calls as well as after them: tools can take minutes.
+    pub(super) fn warnings(
+        &mut self,
+        dir: &std::path::Path,
+        cost: f64,
+        steps: Option<usize>,
+    ) -> Vec<String> {
+        let mut notices = Vec::new();
+        let Some(interval) = self.warn_steps else {
+            return notices;
+        };
+        if self.spent(cost) {
+            return notices;
+        }
+        if let Some(max) = self.max_cost {
+            let spent = cost - self.cost_at_start;
+            let multiple = (spent / max) as u64;
+            if multiple > self.cost_multiple {
+                let ui_text = crate::chat::ui_language::shown_text(dir);
+                #[rustfmt::skip]
+                let text = ui_text("Reached ${0} (spent ${1}). Still working. Press Esc to stop.");
+                let real = money(dir, spent);
+                for n in self.cost_multiple + 1..=multiple {
+                    notices.push(
+                        text.replace("{0}", &money(dir, max * n as f64))
+                            .replace("{1}", &real),
+                    );
+                }
+                self.cost_multiple = multiple;
             }
         }
-        self
+        if let Some(max) = self.max_time {
+            let multiple = self.started.elapsed().as_secs() / max.as_secs();
+            if multiple > self.time_multiple {
+                let ui_text = crate::chat::ui_language::shown_text(dir);
+                #[rustfmt::skip]
+                let text = ui_text("Reached {0} minutes. Still working. Press Esc to stop.");
+                for n in self.time_multiple + 1..=multiple {
+                    notices.push(text.replace("{0}", &(n * max.as_secs() / 60).to_string()));
+                }
+                self.time_multiple = multiple;
+            }
+        }
+        if let Some(n) = steps.filter(|n| n.is_multiple_of(interval)) {
+            let ui_text = crate::chat::ui_language::shown_text(dir);
+            let text = ui_text("Reached {0} steps. Still working. Press Esc to stop.");
+            notices.push(text.replace("{0}", &n.to_string()));
+        }
+        notices
     }
 
     /// What the model is told on the step that must answer, with the conversation's cost now.
@@ -131,19 +174,20 @@ impl TurnBudget {
 
     pub(super) fn which(&self, cost_now: f64) -> Option<TurnLimit> {
         let shared = self.shared.as_deref();
-        if self
-            .max_cost
-            .is_some_and(|max| cost_now - self.cost_at_start >= max)
+        let spent = cost_now - self.cost_at_start;
+        let hard = self.warn_steps.is_none();
+        if self.month_left.is_some_and(|left| {
+            spent >= left && (!hard || self.max_cost.is_none_or(|max| left <= max))
+        }) {
+            Some(TurnLimit::Monthly)
+        } else if hard && self.max_cost.is_some_and(|max| spent >= max)
             || shared.is_some_and(SharedBudget::money_gone)
         {
-            Some(if self.monthly {
-                TurnLimit::Monthly
-            } else {
-                TurnLimit::Cost
-            })
-        } else if self
-            .max_time
-            .is_some_and(|max| self.started.elapsed() >= max)
+            Some(TurnLimit::Cost)
+        } else if hard
+            && self
+                .max_time
+                .is_some_and(|max| self.started.elapsed() >= max)
             || shared.is_some_and(SharedBudget::time_gone)
         {
             Some(TurnLimit::Time)
@@ -168,18 +212,17 @@ impl TurnBudget {
                 let max = self.max_cost.unwrap_or_default();
                 let (cost, real) = (money(dir, max), money(dir, spent));
                 if spent > max && real != cost {
-                    ui_text("Cost limit reached (${0}; spent ${1}). Continue adds ${0}.")
+                    ui_text("Cost limit reached (${0}; spent ${1}).")
                         .replace("{0}", &cost)
                         .replace("{1}", &real)
                 } else {
-                    ui_text("Cost limit reached (${0}). Continue adds ${0}.").replace("{0}", &cost)
+                    ui_text("Cost limit reached (${0}).").replace("{0}", &cost)
                 }
             }
-            TurnLimit::Time => ui_text("Time limit reached ({0} min). Continue adds {0} min.")
-                .replace(
-                    "{0}",
-                    &(self.max_time.unwrap_or_default().as_secs() / 60).to_string(),
-                ),
+            TurnLimit::Time => ui_text("Time limit reached ({0} min).").replace(
+                "{0}",
+                &(self.max_time.unwrap_or_default().as_secs() / 60).to_string(),
+            ),
             TurnLimit::Steps => {
                 ui_text("I stopped at this turn's step limit ({0}). Continue starts a new turn.")
                     .replace("{0}", &steps.to_string())
@@ -252,11 +295,17 @@ pub(super) fn finish(
     Ok(conversation)
 }
 
+pub(super) fn settings_for(dir: &std::path::Path, approval: super::ApprovalMode) -> TaskSettings {
+    let mut settings = crate::chat::code::load_settings(dir);
+    if approval.unattended() {
+        settings.turn_limits.on_limit = OnLimit::Stop;
+    }
+    settings
+}
+
 /// The steps and the budget of a turn of `conversation`: a code task's from its settings, a chat's
 /// [`CHAT_STEPS`] with no money or time cap; `requested` (a sub-agent's, a headless run's) wins.
-/// `month_left` is what remains of the answering agent's monthly budget, when it has one: the
-/// turn's money cap is the smaller of it and the task's. A worker's turn passes its parent's
-/// `shared` budget, which takes the place of the task's caps ([`TurnBudget::sharing`]).
+/// Monthly and shared budgets always bind, even when the task itself only warns.
 pub(super) fn for_turn(
     conversation: &Conversation,
     settings: impl FnOnce() -> TaskSettings,
@@ -264,30 +313,36 @@ pub(super) fn for_turn(
     month_left: Option<f64>,
     shared: Option<Arc<SharedBudget>>,
 ) -> (usize, TurnBudget) {
-    if conversation.code_task_id.is_none() {
-        let budget = TurnBudget {
-            cost_at_start: conversation.usage.charged(),
-            ..TurnBudget::none()
-        };
-        return (
-            requested.unwrap_or(CHAT_STEPS).max(1),
-            budget.within_month(month_left).sharing(shared),
-        );
-    }
     let limits = settings().turn_limits;
+    let task = conversation.code_task_id.is_some() && shared.is_none();
+    let configured = if task {
+        limits.max_steps as usize
+    } else {
+        CHAT_STEPS
+    };
+    let steps = match requested.unwrap_or(configured) {
+        0 => TURN_STEPS_RANGE.1 as usize,
+        n => n,
+    };
+    let warn = limits.on_limit == OnLimit::Warn && requested.is_none() && shared.is_none();
     let budget = TurnBudget {
-        started: Instant::now(),
         cost_at_start: conversation.usage.charged(),
         // Zero turns a cap off.
-        max_cost: (limits.max_cost_cents > 0).then(|| f64::from(limits.max_cost_cents) / 100.0),
-        max_time: (limits.max_minutes > 0)
+        max_cost: (task && limits.max_cost_cents > 0)
+            .then(|| f64::from(limits.max_cost_cents) / 100.0),
+        max_time: (task && limits.max_minutes > 0)
             .then(|| Duration::from_secs(u64::from(limits.max_minutes) * 60)),
-        monthly: false,
-        shared: None,
-        warned: false,
+        month_left: month_left.map(|left| left.max(0.0)),
+        shared,
+        warn_steps: warn.then_some(steps),
+        ..TurnBudget::none()
     };
-    let steps = requested.unwrap_or(limits.max_steps as usize).max(1);
-    (steps, budget.within_month(month_left).sharing(shared))
+    let ceiling = if warn {
+        steps.saturating_mul(5).min(TURN_STEPS_RANGE.1 as usize)
+    } else {
+        steps
+    };
+    (ceiling, budget)
 }
 
 /// What the model is told on the step that must answer, and why.
@@ -306,7 +361,7 @@ fn last_step_note(over_budget: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::code::TurnLimits;
+    use crate::chat::code::{OnLimit, TurnLimits};
 
     fn task_chat(cost: f64) -> Conversation {
         let mut c = Conversation::new("c".into(), None, None);
@@ -323,13 +378,26 @@ mod tests {
     }
 
     #[test]
-    fn a_chat_keeps_the_short_cap_and_a_task_gets_its_settings() {
+    fn a_chat_keeps_the_short_interval_and_a_task_gets_its_settings() {
         let chat = Conversation::new("c".into(), None, None);
         let (steps, budget) = for_turn(&chat, TaskSettings::default, None, None, None);
-        assert_eq!(steps, CHAT_STEPS);
+        assert_eq!(steps, CHAT_STEPS * 5);
+        assert_eq!(budget.warn_steps, Some(CHAT_STEPS));
         assert!(!budget.spent(1_000.0), "a chat has no money cap");
+        let stop = TurnLimits {
+            on_limit: OnLimit::Stop,
+            ..TurnLimits::default()
+        };
+        assert_eq!(
+            for_turn(&chat, settings(stop), None, None, None).0,
+            CHAT_STEPS
+        );
+        assert_eq!(
+            for_turn(&task_chat(0.0), settings(stop), None, None, None).0,
+            200
+        );
         let (steps, _) = for_turn(&task_chat(0.0), TaskSettings::default, None, None, None);
-        assert_eq!(steps, 200);
+        assert_eq!(steps, 1_000);
         // A caller's own number wins.
         assert_eq!(
             for_turn(&task_chat(0.0), TaskSettings::default, Some(9), None, None).0,
@@ -338,8 +406,60 @@ mod tests {
     }
 
     #[test]
+    fn zero_steps_keeps_only_the_safety_ceiling() {
+        let dir = tempfile::tempdir().unwrap();
+        let (steps, _) = for_turn(&task_chat(0.0), TaskSettings::default, Some(0), None, None);
+        assert_eq!(steps, 1000);
+        for policy in [OnLimit::Warn, OnLimit::Stop] {
+            let mut saved = TaskSettings::default();
+            saved.turn_limits.max_steps = 0;
+            saved.turn_limits.on_limit = policy;
+            crate::chat::code::save_settings(dir.path(), saved).unwrap();
+            let current = crate::chat::code::load_settings(dir.path());
+            assert_eq!(current.turn_limits.max_steps, 0);
+            let (steps, mut budget) = for_turn(&task_chat(0.0), || current, None, None, None);
+            assert_eq!(steps, 1000);
+            assert!(budget.warnings(dir.path(), 0.0, Some(10)).is_empty());
+        }
+    }
+
+    #[test]
+    fn old_settings_keep_their_timer_and_default_to_warn() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("chat")).unwrap();
+        std::fs::write(
+            dir.path().join("chat/code-tasks.json"),
+            r#"{"maxRunning":1,"turnLimits":{"maxSteps":300,"maxCostCents":150,"maxMinutes":30}}"#,
+        )
+        .unwrap();
+        let old = crate::chat::code::load_settings(dir.path()).turn_limits;
+        assert_eq!(old.on_limit, OnLimit::Warn);
+        assert_eq!(old.max_minutes, 30);
+        assert_eq!(TurnLimits::default().max_minutes, 0);
+        let (steps, mut budget) = for_turn(&task_chat(0.0), settings(old), None, Some(5.0), None);
+        assert_eq!(steps, 1000);
+        budget.started -= Duration::from_secs(1801);
+        assert_eq!(budget.which(1.6), None);
+        assert_eq!(budget.warnings(dir.path(), 1.6, Some(300)).len(), 3);
+        assert!(budget.warnings(dir.path(), 1.6, None).is_empty());
+        assert_eq!(budget.which(5.0), Some(TurnLimit::Monthly));
+    }
+
+    #[test]
+    fn a_single_charge_can_cross_several_thresholds() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, mut budget) = for_turn(&task_chat(4.0), TaskSettings::default, None, None, None);
+        let notices = budget.warnings(dir.path(), 10.1, None);
+        assert_eq!(notices.len(), 3);
+        assert!(notices[0].contains("$2.00 (spent $6.10)"));
+        assert!(notices[2].contains("$6.00 (spent $6.10)"));
+        assert!(budget.warnings(dir.path(), 10.2, None).is_empty());
+    }
+
+    #[test]
     fn the_cost_cap_counts_from_the_turn_start() {
         let limits = TurnLimits {
+            on_limit: OnLimit::Stop,
             max_steps: 200,
             max_cost_cents: 150,
             max_minutes: 0,
@@ -377,6 +497,7 @@ mod tests {
             "no call starts, not even a summary"
         );
         let limits = TurnLimits {
+            on_limit: OnLimit::Stop,
             max_steps: 200,
             max_cost_cents: 100,
             max_minutes: 0,
@@ -396,6 +517,7 @@ mod tests {
     #[test]
     fn workers_share_what_the_parent_has_left() {
         let limits = TurnLimits {
+            on_limit: OnLimit::Warn,
             max_steps: 200,
             max_cost_cents: 100,
             max_minutes: 0,
@@ -431,6 +553,7 @@ mod tests {
     fn a_warning_at_80_percent_and_the_real_spend() {
         let dir = tempfile::tempdir().unwrap();
         let limits = TurnLimits {
+            on_limit: OnLimit::Stop,
             max_steps: 200,
             max_cost_cents: 30,
             max_minutes: 0,
@@ -450,12 +573,9 @@ mod tests {
             "past the cap the stop says it"
         );
         let at = budget.notice(dir.path(), TurnLimit::Cost, 200, false, 0.30);
-        assert_eq!(at, "Cost limit reached ($0.30). Continue adds $0.30.");
+        assert_eq!(at, "Cost limit reached ($0.30).");
         let over = budget.notice(dir.path(), TurnLimit::Cost, 200, false, 0.41);
-        assert_eq!(
-            over,
-            "Cost limit reached ($0.30; spent $0.41). Continue adds $0.30."
-        );
+        assert_eq!(over, "Cost limit reached ($0.30; spent $0.41).");
     }
 
     #[test]

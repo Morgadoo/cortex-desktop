@@ -26,9 +26,75 @@ fn dear_call() -> Vec<MockStreamEvent> {
 }
 
 #[tokio::test]
+async fn interactive_cost_notices_continue_until_the_answer() {
+    let (host, model) = task_with_cap(140, vec![dear_call(), dear_call(), says("Finished.")]);
+    run(&host, &request("Work", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(saved.limit_stop.is_none());
+    assert_eq!(model.requests().len(), 3);
+    assert_eq!(
+        crate::chat::context::message_text(saved.messages.last().unwrap()),
+        "Finished."
+    );
+    let shown = notices(&host);
+    assert_eq!(shown.len(), 2);
+    assert!(shown[0].contains("$1.40 (spent $1.50)") && shown[0].contains("Esc"));
+    assert!(shown[1].contains("$2.80 (spent $3.00)"));
+    assert_eq!(saved.notices.len(), 2);
+}
+
+#[tokio::test]
+async fn routines_keep_the_hard_stop() {
+    for mode in [ApprovalMode::Unattended, ApprovalMode::Autonomous] {
+        let (host, model) = task_with_cap(100, vec![dear_call(), says("unreachable")]);
+        run(&host, &request("Work", mode)).await.unwrap();
+        let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+        assert_eq!(saved.limit_stop.unwrap().limit, store::TurnLimit::Cost);
+        assert_eq!(model.requests().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn warnings_keep_tools_until_the_fifth_interval() {
+    let mut turns: Vec<_> = (0..49)
+        .map(|i| {
+            call_costing(
+                10,
+                builtins::UPDATE_PLAN,
+                json!({"steps": [format!("Step {i}")]}),
+            )
+        })
+        .collect();
+    turns.push(says("Summary."));
+    let (host, model) = task_with_cap(0, turns);
+    let dir = host.dir.path();
+    let mut settings = crate::chat::code::load_settings(dir);
+    settings.turn_limits.max_steps = 10;
+    crate::chat::code::save_settings(dir, settings).unwrap();
+    run(&host, &request("Work", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let saved = store::load_conversation(dir, "chat-1").unwrap();
+    assert_eq!(saved.limit_stop.unwrap().limit, store::TurnLimit::Steps);
+    assert_eq!(model.requests().len(), 50);
+    assert!(!model.requests()[9].tools.is_empty());
+    assert!(model.requests()[49].tools.is_empty());
+    assert_eq!(
+        notices(&host)
+            .iter()
+            .filter(|s| s.contains("steps. Still working"))
+            .count(),
+        4
+    );
+}
+
+#[tokio::test]
 async fn a_cost_stop_can_resume_with_a_fresh_budget() {
     let host = Arc::new(TestHost::new());
-    let model = MockCompletionModel::from_stream_turns(vec![dear_call(), says("Finished.")]);
+    let model =
+        MockCompletionModel::from_stream_turns(vec![dear_call(), dear_call(), says("Finished.")]);
     host.model(MODEL, model.clone().erase());
     let dir = host.dir.path();
     let mut chat = Conversation::new("chat-1".into(), None, Some(MODEL.into()));
@@ -36,6 +102,7 @@ async fn a_cost_stop_can_resume_with_a_fresh_budget() {
     store::save_conversation(dir, &chat).unwrap();
     let mut settings = crate::chat::code::TaskSettings::default();
     settings.turn_limits.max_cost_cents = 100;
+    settings.turn_limits.on_limit = crate::chat::code::OnLimit::Stop;
     crate::chat::code::save_settings(dir, settings).unwrap();
     run(&host, &request("Keep working", ApprovalMode::Auto))
         .await
@@ -51,9 +118,14 @@ async fn a_cost_stop_can_resume_with_a_fresh_budget() {
     // The stop is not a paid answer: no call after the money ran out.
     assert_eq!(model.requests().len(), 1);
     assert!(store::view(&saved).turns.last().is_some());
+    // F28: Continue reads the current settings, even when the previous cap is now off.
+    let mut current = crate::chat::code::load_settings(dir);
+    current.turn_limits.max_cost_cents = 0;
+    crate::chat::code::save_settings(dir, current).unwrap();
     let mut resume = request("", ApprovalMode::Auto);
     resume.resume = true;
     run(&host, &resume).await.unwrap();
+    assert_eq!(model.requests().len(), 3);
     assert!(store::load_conversation(dir, "chat-1")
         .unwrap()
         .limit_stop
@@ -149,6 +221,27 @@ fn notices(host: &TestHost) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+#[tokio::test]
+async fn a_batch_with_no_money_left_also_stops_the_parent() {
+    let delegate = json!({ "tasks": [
+        { "title": "Read the parser", "instructions": "Read it." },
+        { "title": "Read the printer", "instructions": "Read it." },
+    ] });
+    let (host, model) = task_with_cap(
+        20,
+        vec![
+            call_costing(20_000, builtins::DELEGATE, delegate),
+            says("unreachable"),
+        ],
+    );
+    run(&host, &request("Read both", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 1);
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(saved.limit_stop.unwrap().limit, store::TurnLimit::Cost);
 }
 
 /// F10 again, with fixed prices and two workers (change `shared-turn-budget`): the workers draw
