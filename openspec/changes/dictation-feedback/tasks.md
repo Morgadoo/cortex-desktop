@@ -7,8 +7,8 @@
 - [x] 2.1 Prepare the model with progress, show input levels, silence help and microphone choice, and test provisional captions.
 - [x] 2.2 Translate new strings into all five languages.
 
-- [ ] 2.3 Preserve repeated phrases and test bounded one-second local previews.
-- [ ] 2.4 Test inline replacement and cancellation, add waveform and explicit recording controls, and translate labels.
+- [x] 2.3 Preserve repeated phrases and test bounded one-second local previews.
+- [x] 2.4 Test inline replacement and cancellation, add waveform and explicit recording controls, and translate labels.
 
 ## 3. Verification
 

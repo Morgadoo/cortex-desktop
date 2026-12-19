@@ -605,7 +605,6 @@
  "Disabled": "Desativado",
  "Discard": "Descartar",
  "Discard all": "Descartar tudo",
- "Discard the recording": "Descartar a gravação",
  "Disconnect": "Desligar",
  "Disconnect {0}?": "Desligar {0}?",
  "Discord": "Discord",
@@ -959,7 +958,6 @@
  "Listen for the wake word": "Escutar a palavra de ativação",
  "Listen while the shortcut is held and insert when you let go. A quick tap still starts and stops as usual.": "Ouve enquanto o atalho estiver premido e insere quando o soltares. Um toque rápido continua a iniciar e parar como habitualmente.",
  "Listening for “{0}”.": "A escutar “{0}”.",
- "Listening…": "A ouvir…",
  "Listening… pause when you are done": "A ouvir… para quando tiveres terminado",
  "Listing files": "A listar ficheiros",
  "Load this version": "Carregar esta versão",
@@ -1592,7 +1590,6 @@
  "Semantic search": "Pesquisa semântica",
  "Send": "Enviar",
  "Send a message": "Enviar uma mensagem",
- "Send after dictation": "Enviar após o ditado",
  "Send guidance to the running task": "Enviar orientação para a tarefa em execução",
  "Send it to the running task now": "Enviar agora para a tarefa em execução",
  "Send me a summary of the most important AI industry news from the past week: model releases, funding, regulation and notable research. Five bullets with dates and sources.": "Envia-me um resumo das notícias mais importantes do setor da IA da última semana: lançamentos de modelos, financiamento, regulamentação e investigação relevante. Cinco pontos com datas e fontes.",
@@ -1601,7 +1598,6 @@
  "Send now": "Enviar agora",
  "Send queued messages again as each turn ends": "Enviar novamente as mensagens em fila no fim de cada turno",
  "Send the first queued message now": "Enviar já a primeira mensagem da fila",
- "Send the message as soon as the transcript arrives.": "Enviar a mensagem assim que a transcrição chegar.",
  "Send this to the app in Slack:": "Envia isto para a aplicação no Slack:",
  "Send this to the bot in Discord:": "Envia isto ao bot no Discord:",
  "Send this to your bot from your phone:": "Envia isto ao teu bot a partir do telemóvel:",
@@ -1695,7 +1691,6 @@
  "Steps": "Passos",
  "Sticker": "Autocolante",
  "Stop": "Parar",
- "Stop and transcribe": "Parar e transcrever",
  "Stop mirroring (its documents leave the library)": "Parar a espelhagem (os respetivos documentos saem da biblioteca)",
  "Stop sharing": "Parar partilha",
  "Stop test": "Parar teste",
@@ -4561,5 +4556,7 @@
  "Undo cannot retract knowledge already used.": "Anular não retira o conhecimento já usado.",
  "Undone.": "Alteração anulada.",
  "Ungrouped": "Sem grupo",
- "Wait for the reply to finish.": "Espera que a resposta termine."
+ "Wait for the reply to finish.": "Espera que a resposta termine.",
+ "Stop and keep text (Esc to cancel)": "Parar e manter o texto (Esc para cancelar)",
+ "Stop and send (Enter)": "Parar e enviar (Enter)"
 }

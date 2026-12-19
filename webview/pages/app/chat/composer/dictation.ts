@@ -1,4 +1,4 @@
-/** Dictating into the message box: recording, the live caption, and the transcript it adds. */
+/** Dictating into the message box: recording, provisional words and final recognition. */
 import { api } from '../../core/api';
 import { composerDestination } from '../../core/state';
 import { startVoiceConversation } from '../../voice/voice';
@@ -13,11 +13,12 @@ import { toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
 import { startRecording, type Recording } from '../../voice/dictation';
 import { blobToBase64 } from '../../core/format';
-import { liveCapable, renderLive } from '../../voice/live';
+import { liveCapable } from '../../voice/live';
 import { audioApi, audioSettings } from '../../voice/audio';
 import { textOf } from '../transcript';
 import { send } from '../send';
 import { h } from '../../ui/h';
+import { dictatedText } from './dictated-text';
 import { Composer } from './composer';
 
 async function prepareWhisper(el: HTMLElement) {
@@ -33,7 +34,6 @@ async function prepareWhisper(el: HTMLElement) {
   );
   const bar = h('progress', { max: 1 });
   clear(el, h('label', {}, 'Downloading Whisper…', bar));
-  el.className = 'live-caption on';
   const unsubscribe = await listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
     if (p.id === id && p.total) bar.value = p.done / p.total;
   });
@@ -45,46 +45,55 @@ async function prepareWhisper(el: HTMLElement) {
 }
 
 function meter() {
-  const bars = Array.from({ length: 24 }, () => h('i'));
+  const el = h('span', { class: 'mic-level', 'aria-hidden': 'true' });
+  const resize = new ResizeObserver(([entry]) => {
+    if (!entry) return;
+    const count = Math.floor(entry.contentRect.width / 7);
+    while (el.childElementCount > count) el.firstElementChild?.remove();
+    while (el.childElementCount < count) el.prepend(h('i'));
+  });
+  resize.observe(el);
   const hint = h('button', { hidden: true, class: 'pill-btn', on: { click: () => void openSettings('model', 'speech-to-text') } }, 'No sound detected. Choose a microphone.');
   const silence = silenceHint((visible) => {
     hint.hidden = !visible;
   });
-  const levels = bars.map(() => 0);
   return {
-    el: h('div', {}, h('span', { class: 'mic-level', 'aria-hidden': 'true' }, bars), hint),
-    stop: silence.stop,
+    el,
+    hint,
+    stop() {
+      resize.disconnect();
+      silence.stop();
+    },
     onLevel(level: number) {
       silence.level(level);
-      levels.shift();
-      levels.push(level);
-      bars.forEach((bar, i) => {
-        bar.style.setProperty('--level', String(Math.max(0.1, Math.sqrt(levels[i]!))));
-      });
+      el.style.setProperty('--level', String(level));
+      const oldest = el.firstElementChild;
+      if (!(oldest instanceof HTMLElement)) return;
+      oldest.style.height = `${level <= 0.045 ? 2 : Math.max(3, 22 * Math.sqrt(level))}px`;
+      el.append(oldest);
     },
   };
 }
 
 const methods = {
   startLive(this: Composer, recording: Recording, input: ReturnType<typeof meter>, live: boolean) {
-    this.liveText = '';
-    const caption = h('span', { class: 'live-wait' }, 'Listening…');
-    clear(this.liveEl, input.el, caption);
-    this.liveEl.className = 'live-caption on';
+    this.waveform = input.el;
+    clear(this.liveEl, input.hint);
+    this.focus();
     const localOnly = this.localDictation;
     const preview = captions(
       recording.chunk ?? (() => null),
       async (wav) => invoke<string>('chat_transcribe', { audio: await blobToBase64(wav), mime: wav.type, live: true, localOnly }),
       (text) => {
-        renderLive(caption, this.liveText, text);
-        caption.scrollTop = caption.scrollHeight;
-        this.liveText = text;
+        this.dictated?.replace(text);
+        this.autosize();
       }
     );
     const timer = live ? setInterval(() => void preview.tick(), 1000) : undefined;
     this.stopLive = () => {
       input.stop();
-      input.el.remove();
+      this.waveform = null;
+      clear(this.liveEl);
       clearInterval(timer);
       preview.stop();
     };
@@ -93,9 +102,17 @@ const methods = {
   endLive(this: Composer) {
     this.stopLive?.();
     this.stopLive = null;
-    this.liveText = '';
-    this.liveEl.className = 'live-caption';
+    this.dictated?.replace('');
+    this.dictated = null;
+    this.autosize();
     clear(this.liveEl);
+  },
+
+  cancelDictation(this: Composer) {
+    this.recorder?.cancel();
+    this.recorder = null;
+    this.endLive();
+    this.renderBar();
   },
 
   /** Starts a hands-free voice conversation in this chat. */
@@ -122,23 +139,27 @@ const methods = {
     if (this.recorder) return void this.finishDictation();
     if (this.startingDictation || this.transcribing) return;
     this.startingDictation = true;
+    this.focus();
+    const draft = dictatedText(this.textarea);
+    this.dictated = draft;
     const chat = this.conversationId;
     let input: ReturnType<typeof meter> | undefined;
     let openingMicrophone = false;
     try {
       const view = await audioApi.get();
       const { engine, baseUrl } = view.settings.stt;
+      if (this.dictated !== draft) return;
       if (engine === 'off') {
         toast('Voice input is off. Choose a speech-to-text engine in Settings → Model.', 'error');
         return void openSettings('model', 'speech-to-text');
       }
       this.localDictation = engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
       if (this.localDictation) await prepareWhisper(this.liveEl);
-      if (!this.el.isConnected || chat !== this.conversationId) return this.endLive();
+      if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return this.endLive();
       openingMicrophone = true;
       const recording = await startRecording({ onLevel: (level) => input?.onLevel(level) });
       input = meter();
-      if (!this.el.isConnected || chat !== this.conversationId) {
+      if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) {
         recording.cancel();
         input.stop();
         return this.endLive();
@@ -148,6 +169,8 @@ const methods = {
       this.renderBar();
     } catch (error) {
       input?.stop();
+      this.recorder?.cancel();
+      this.recorder = null;
       this.endLive();
       const blocked = blockedSentence(error);
       if (blocked) return showBlocked(blocked);
@@ -157,38 +180,43 @@ const methods = {
       );
     } finally {
       this.startingDictation = false;
+      if (!this.recorder && this.dictated === draft) this.endLive();
     }
   },
 
-  async finishDictation(this: Composer) {
+  async finishDictation(this: Composer, sendAfter = false) {
     const recording = this.recorder;
-    if (!recording) return;
+    const draft = this.dictated;
+    if (!recording || !draft) return;
     this.recorder = null;
     const chat = this.conversationId;
     this.transcribing = true;
     this.stopLive?.();
     this.stopLive = null;
-    this.liveEl.classList.add('settling');
+    this.focus();
     this.renderBar();
     try {
       const audio = await recording.stop();
       const text = audio.size < 1000 || recording.hasSound?.() === false ? '' : await invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly: this.localDictation });
-      if (!this.el.isConnected || chat !== this.conversationId) return;
+      if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return;
       if (!text.trim()) return void toast('No sound detected. Choose a microphone.', 'error');
-      const current = this.textarea.value;
-      this.setText(current ? `${current.trimEnd()} ${text}` : text);
+      draft.replace(text);
+      this.dictated = null;
       this.focus();
-      // Open WebUI's "instant auto-send": dictation goes straight out.
-      if (audioSettings?.stt.autoSend && text.trim()) void this.submit();
     } catch (error) {
+      if (this.dictated !== draft) return;
       const blocked = blockedSentence(error);
       if (blocked) return showBlocked(blocked);
-      toast(this.localDictation ? 'Whisper could not transcribe the recording. Check the microphone and the downloaded model.' : 'The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.', 'error');
+      return void toast(
+        this.localDictation ? 'Whisper could not transcribe the recording. Check the microphone and the downloaded model.' : 'The speech service failed. Check its key or select Built-in in Settings → Model → Speech to text.',
+        'error'
+      );
     } finally {
       this.endLive();
       this.transcribing = false;
       this.renderBar();
     }
+    if (sendAfter) await this.submit();
   },
 };
 

@@ -605,7 +605,6 @@
  "Disabled": "معطّل",
  "Discard": "تجاهل",
  "Discard all": "تجاهل الكل",
- "Discard the recording": "تجاهل التسجيل",
  "Disconnect": "قطع الاتصال",
  "Disconnect {0}?": "قطع اتصال {0}؟",
  "Discord": "Discord",
@@ -959,7 +958,6 @@
  "Listen for the wake word": "استمع لكلمة التنبيه",
  "Listen while the shortcut is held and insert when you let go. A quick tap still starts and stops as usual.": "يستمع ما دام الاختصار مضغوطًا ويُدرج النص عند تحريره. والنقرة السريعة لا تزال تبدأ وتوقف كالمعتاد.",
  "Listening for “{0}”.": "يستمع إلى “{0}”.",
- "Listening…": "جارٍ الاستماع…",
  "Listening… pause when you are done": "يستمع… توقف مؤقتًا عند الانتهاء",
  "Listing files": "جارٍ عرض الملفات",
  "Load this version": "تحميل هذه النسخة",
@@ -1592,7 +1590,6 @@
  "Semantic search": "البحث الدلالي",
  "Send": "إرسال",
  "Send a message": "أرسل رسالة",
- "Send after dictation": "إرسال بعد الإملاء",
  "Send guidance to the running task": "أرسل توجيهاً إلى المهمة الجارية",
  "Send it to the running task now": "أرسله إلى المهمة الجارية الآن",
  "Send me a summary of the most important AI industry news from the past week: model releases, funding, regulation and notable research. Five bullets with dates and sources.": "أرسل لي ملخصاً لأهم أخبار صناعة الذكاء الاصطناعي في الأسبوع الماضي: إصدارات النماذج، والتمويل، والتنظيم، والأبحاث البارزة. خمس نقاط مع التواريخ والمصادر.",
@@ -1601,7 +1598,6 @@
  "Send now": "أرسل الآن",
  "Send queued messages again as each turn ends": "أعد إرسال الرسائل المنتظرة عند انتهاء كل دور",
  "Send the first queued message now": "أرسل الرسالة الأولى في الانتظار الآن",
- "Send the message as soon as the transcript arrives.": "أرسل الرسالة فور وصول النص المكتوب.",
  "Send this to the app in Slack:": "أرسل هذا إلى التطبيق في Slack:",
  "Send this to the bot in Discord:": "أرسل هذا إلى الروبوت في Discord:",
  "Send this to your bot from your phone:": "أرسل هذا إلى البوت من هاتفك:",
@@ -1695,7 +1691,6 @@
  "Steps": "الخطوات",
  "Sticker": "ملصق لاصق",
  "Stop": "إيقاف",
- "Stop and transcribe": "إيقاف وتفريغ النص",
  "Stop mirroring (its documents leave the library)": "إيقاف المزامنة (ستغادر مستنداته المكتبة)",
  "Stop sharing": "إيقاف المشاركة",
  "Stop test": "إيقاف الاختبار",
@@ -4561,5 +4556,7 @@
  "Undo cannot retract knowledge already used.": "لا يمكن للتراجع سحب المعرفة التي استُخدمت بالفعل.",
  "Undone.": "تم التراجع.",
  "Ungrouped": "بلا مجموعة",
- "Wait for the reply to finish.": "انتظر حتى تكتمل الإجابة."
+ "Wait for the reply to finish.": "انتظر حتى تكتمل الإجابة.",
+ "Stop and keep text (Esc to cancel)": "إيقاف والاحتفاظ بالنص (Esc للإلغاء)",
+ "Stop and send (Enter)": "إيقاف وإرسال (Enter)"
 }

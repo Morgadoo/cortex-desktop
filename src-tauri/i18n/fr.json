@@ -605,7 +605,6 @@
  "Disabled": "Désactivé",
  "Discard": "Abandonner",
  "Discard all": "Tout abandonner",
- "Discard the recording": "Abandonner l’enregistrement",
  "Disconnect": "Déconnecter",
  "Disconnect {0}?": "Déconnecter {0} ?",
  "Discord": "Discord",
@@ -959,7 +958,6 @@
  "Listen for the wake word": "Écouter le mot de réveil",
  "Listen while the shortcut is held and insert when you let go. A quick tap still starts and stops as usual.": "Écoute tant que le raccourci est maintenu et insère quand vous le relâchez. Un appui bref démarre et arrête toujours comme d’habitude.",
  "Listening for “{0}”.": "Écoute de « {0} ».",
- "Listening…": "À l’écoute…",
  "Listening… pause when you are done": "Écoute… mettre en pause une fois terminé",
  "Listing files": "Affichage des fichiers",
  "Load this version": "Charger cette version",
@@ -1592,7 +1590,6 @@
  "Semantic search": "Recherche sémantique",
  "Send": "Envoyer",
  "Send a message": "Envoyer un message",
- "Send after dictation": "Envoyer après la dictée",
  "Send guidance to the running task": "Envoyer des instructions à la tâche en cours",
  "Send it to the running task now": "Envoyer maintenant à la tâche en cours",
  "Send me a summary of the most important AI industry news from the past week: model releases, funding, regulation and notable research. Five bullets with dates and sources.": "Envoie-moi un résumé des actualités les plus importantes de l'industrie de l'IA de la semaine passée : sorties de modèles, financements, réglementation et recherches notables. Cinq puces avec dates et sources.",
@@ -1601,7 +1598,6 @@
  "Send now": "Envoyer maintenant",
  "Send queued messages again as each turn ends": "Renvoyer les messages en file d'attente à la fin de chaque tour",
  "Send the first queued message now": "Envoyer maintenant le premier message en file d'attente",
- "Send the message as soon as the transcript arrives.": "Envoyer le message dès que la transcription arrive.",
  "Send this to the app in Slack:": "Envoyez ceci à l'application dans Slack :",
  "Send this to the bot in Discord:": "Envoyez ceci au bot sur Discord :",
  "Send this to your bot from your phone:": "Envoyez ceci à votre bot depuis votre téléphone :",
@@ -1695,7 +1691,6 @@
  "Steps": "Étapes",
  "Sticker": "Autocollant",
  "Stop": "Arrêter",
- "Stop and transcribe": "Arrêter et transcrire",
  "Stop mirroring (its documents leave the library)": "Arrêter la synchronisation (ses documents quittent la bibliothèque)",
  "Stop sharing": "Arrêter le partage",
  "Stop test": "Arrêter le test",
@@ -4561,5 +4556,7 @@
  "Undo cannot retract knowledge already used.": "L’annulation ne retire pas les connaissances déjà utilisées.",
  "Undone.": "Modification annulée.",
  "Ungrouped": "Sans groupe",
- "Wait for the reply to finish.": "Attendez la fin de la réponse."
+ "Wait for the reply to finish.": "Attendez la fin de la réponse.",
+ "Stop and keep text (Esc to cancel)": "Arrêter et garder le texte (Échap pour annuler)",
+ "Stop and send (Enter)": "Arrêter et envoyer (Entrée)"
 }

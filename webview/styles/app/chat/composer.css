@@ -38,21 +38,18 @@
   padding: 2px 0 10px;
 }
 .composer-input::placeholder { color: var(--text-muted); }
-/* Live dictation: the words so far, each new one fading up into place. */
-.live-caption { display: none; font-size: var(--fs-lg); line-height: var(--lh-normal); color: var(--text); padding: 2px 0 8px; overflow-wrap: anywhere; }
-.live-caption.on { display: block; animation: caption-open var(--dur) var(--ease) both; }
-.live-caption.on::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin-left: 3px; vertical-align: -0.2em; border-radius: 1px; background: var(--danger); animation: live-caret var(--dur-loop) steps(1) infinite; }
-.live-caption.settling { color: var(--text-secondary); transition: color var(--dur) var(--ease); }
-.live-caption.settling::after { background: var(--accent); animation-duration: calc(var(--dur-loop) / 2); }
-.live-caption .live-wait { color: var(--text-muted); display: inline-block; max-height: 6em; overflow-y: auto; vertical-align: bottom; }
-.live-caption .pill-btn[hidden] { display: none; }
-.mic-level { display: inline-flex; align-items: center; gap: 3px; height: 24px; vertical-align: middle; }
-.mic-level i { width: 3px; height: 100%; background: var(--accent); border-radius: var(--radius-pill); transform: scaleY(var(--level, 0.1)); }
-.live-caption.on + .composer-input::placeholder { color: transparent; }
-.live-caption .word-in { display: inline-block; animation: word-in var(--dur-slow) var(--ease-out) both; }
-@keyframes word-in { from { opacity: 0; transform: translateY(calc(0.35em * var(--motion-distance))); } }
-@keyframes live-caret { 50% { opacity: 0; } }
-@keyframes caption-open { from { opacity: 0; transform: translateY(calc(4px * var(--motion-distance))); } }
+.dictation-status .pill-btn[hidden] { display: none; }
+.composer-bar:has(.mic-level) { flex-wrap: nowrap; }
+.mic-level { display: flex; flex: 1 1 0; min-width: 0; height: 24px; align-items: center; justify-content: space-around; direction: ltr; color: var(--text-secondary); }
+.mic-level i { width: 2px; height: 2px; background: currentColor; border-radius: var(--radius-pill); }
+.send-btn.dictate-stop { background: var(--bg-active); color: var(--text); }
+.send-btn.dictate-send { background: var(--accent); color: var(--accent-contrast); }
+:root:is([data-motion="reduced"], [data-motion="off"]) .mic-level i { display: none; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .mic-level::before { content: ''; width: 100%; height: 4px; background: currentColor; transform-origin: left; transform: scaleX(var(--level, 0)); }
+@media (prefers-reduced-motion: reduce) {
+  .mic-level i { display: none; }
+  .mic-level::before { content: ''; width: 100%; height: 4px; background: currentColor; transform-origin: left; transform: scaleX(var(--level, 0)); }
+}
 .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bar-left, .bar-right { display: flex; align-items: center; gap: 4px; }
 .pill-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--text-secondary); font-size: var(--fs-md); font-weight: var(--fw-medium); }

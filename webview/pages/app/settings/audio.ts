@@ -151,14 +151,6 @@ async function audioForm() {
             'Language',
             text(s.stt.language, 'Detect automatically, or a code like en, pt', (v) => (s.stt.language = v))
           )
-        : null,
-      s.stt.engine !== 'off'
-        ? h(
-            'div',
-            { class: 'setting-row' },
-            h('div', {}, h('strong', {}, 'Send after dictation'), h('small', { class: 'muted' }, 'Send the message as soon as the transcript arrives.')),
-            switchInput(s.stt.autoSend, (v) => (s.stt.autoSend = v))
-          )
         : null
     );
   const voiceList = h('datalist', { id: 'tts-voices' });

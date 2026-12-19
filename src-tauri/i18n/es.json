@@ -605,7 +605,6 @@
  "Disabled": "Desactivado",
  "Discard": "Descartar",
  "Discard all": "Descartar todo",
- "Discard the recording": "Descartar la grabación",
  "Disconnect": "Desconectar",
  "Disconnect {0}?": "¿Desconectar {0}?",
  "Discord": "Discord",
@@ -959,7 +958,6 @@
  "Listen for the wake word": "Escuchar la palabra de activación",
  "Listen while the shortcut is held and insert when you let go. A quick tap still starts and stops as usual.": "Escucha mientras se mantiene pulsado el atajo e inserta al soltarlo. Un toque rápido sigue iniciando y deteniendo como siempre.",
  "Listening for “{0}”.": "Escuchando «{0}».",
- "Listening…": "Escuchando…",
  "Listening… pause when you are done": "Escuchando… pausa cuando termines",
  "Listing files": "Listando archivos",
  "Load this version": "Cargar esta versión",
@@ -1592,7 +1590,6 @@
  "Semantic search": "Búsqueda semántica",
  "Send": "Enviar",
  "Send a message": "Enviar un mensaje",
- "Send after dictation": "Enviar tras dictar",
  "Send guidance to the running task": "Enviar indicaciones a la tarea en curso",
  "Send it to the running task now": "Enviárselo a la tarea en curso ahora",
  "Send me a summary of the most important AI industry news from the past week: model releases, funding, regulation and notable research. Five bullets with dates and sources.": "Envíame un resumen de las noticias más importantes del sector de la IA de la última semana: lanzamientos de modelos, financiación, regulación e investigaciones destacadas. Cinco viñetas con fechas y fuentes.",
@@ -1601,7 +1598,6 @@
  "Send now": "Enviar ahora",
  "Send queued messages again as each turn ends": "Volver a enviar los mensajes en cola al terminar cada turno",
  "Send the first queued message now": "Enviar ahora el primer mensaje en cola",
- "Send the message as soon as the transcript arrives.": "Envía el mensaje en cuanto llegue la transcripción.",
  "Send this to the app in Slack:": "Envía esto a la aplicación en Slack:",
  "Send this to the bot in Discord:": "Envía esto al bot en Discord:",
  "Send this to your bot from your phone:": "Envía esto a tu bot desde tu móvil:",
@@ -1695,7 +1691,6 @@
  "Steps": "Pasos",
  "Sticker": "Pegatina",
  "Stop": "Detener",
- "Stop and transcribe": "Detener y transcribir",
  "Stop mirroring (its documents leave the library)": "Dejar de replicar (sus documentos salen de la biblioteca)",
  "Stop sharing": "Dejar de compartir",
  "Stop test": "Detener prueba",
@@ -4561,5 +4556,7 @@
  "Undo cannot retract knowledge already used.": "Deshacer no retira los conocimientos ya utilizados.",
  "Undone.": "Cambio deshecho.",
  "Ungrouped": "Sin grupo",
- "Wait for the reply to finish.": "Espera a que termine la respuesta."
+ "Wait for the reply to finish.": "Espera a que termine la respuesta.",
+ "Stop and keep text (Esc to cancel)": "Detener y conservar el texto (Esc para cancelar)",
+ "Stop and send (Enter)": "Detener y enviar (Enter)"
 }
