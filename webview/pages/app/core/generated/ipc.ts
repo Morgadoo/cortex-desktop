@@ -1313,6 +1313,11 @@ yours: Array<string>, updatedAt: string, };
 export type OnApproval = "pause" | "refuse";
 
 /**
+ * How interactive turns handle their limits. Unattended runs always stop.
+ */
+export type OnLimit = "warn" | "stop";
+
+/**
  * What opening a PR did.
  */
 export type Opened = { 
@@ -2475,14 +2480,14 @@ route?: RouteNote, };
 export type TurnLimit = "steps" | "cost" | "time" | "monthly";
 
 /**
- * How far one turn of a code task may go before it must answer: model calls, money and time.
- * Zero turns the cost or the time cap off.
+ * Thresholds for model calls, money and time.
+ * Zero disables a threshold; the safety ceiling of 1,000 steps still applies.
  */
 export type TurnLimits = { maxSteps: number, 
 /**
  * In US cents, including estimated spend for unpriced cloud models.
  */
-maxCostCents: number, maxMinutes: number, };
+maxCostCents: number, maxMinutes: number, onLimit: OnLimit, };
 
 /**
  * Evidence missing from a turn that ended normally.

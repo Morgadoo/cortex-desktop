@@ -22,14 +22,14 @@ export function resumeCard(conversationId: string, title: string, hint: string, 
   return h('div', { class: 'error-card' }, icon('wait', 16), h('div', { class: 'grow' }, h('strong', {}, title), h('div', { class: 'hint' }, hint)), resume);
 }
 
-export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 'usage'>, limit: TurnLimit): HTMLElement {
+export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId'>, limit: TurnLimit): HTMLElement {
   const agent = conversation.agentId;
   const card =
     limit === 'monthly'
       ? h('div', { class: 'error-card' }, h('button', { class: 'btn btn-link', on: { click: () => navigate(agent ? { kind: 'agent', id: agent } : { kind: 'page', page: 'agents' }) } }, 'Open agent budget'))
-      : resumeCard(conversation.id, 'Turn limit reached', 'Continue picks up from the work already done.', 'Continue');
-  if (conversation.usage.estimatedCost > 0) {
-    card.append(h('button', { class: 'btn btn-link small', on: { click: () => void openSettings('model', 'model-prices') } }, 'Set a price'));
+      : resumeCard(conversation.id, 'Turn limit reached', 'Continue resumes the work with the current limits.', 'Continue');
+  if (limit !== 'monthly') {
+    card.append(h('button', { class: 'btn btn-link small', on: { click: () => void openSettings('tools', 'task-turn-limits') } }, 'Change limits'));
   }
   return card;
 }

@@ -11,6 +11,32 @@ use super::*;
 use crate::chat::host::testing::TestHost;
 
 #[tokio::test]
+async fn five_successful_calls_warn_and_nudge_without_stopping() {
+    let host = Arc::new(TestHost::new());
+    let mut turns: Vec<_> = (0..5)
+        .map(|_| calls(builtins::UPDATE_PLAN, json!({"steps": ["Read"]})))
+        .collect();
+    turns.push(says("Finished."));
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Work", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert_eq!(model.requests().len(), 6);
+    assert!(format!("{:?}", model.requests()[5].chat_history).contains("same arguments 5 times"));
+    assert_eq!(
+        saved
+            .notices
+            .iter()
+            .filter(|(_, s)| s.contains("five times"))
+            .count(),
+        1
+    );
+    assert!(saved.limit_stop.is_none());
+}
+
+#[tokio::test]
 async fn the_same_failing_call_is_nudged_then_stopped() {
     let host = Arc::new(TestHost::new());
     let doc = canvas::write(

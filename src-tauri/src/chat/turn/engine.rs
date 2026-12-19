@@ -384,7 +384,7 @@ async fn traced_turn(
             .is_some_and(|(vendor, _)| privacy::is_cloud(vendor));
     let (max_steps, budget) = limits::for_turn(
         &conversation,
-        || crate::chat::code::load_settings(&config_dir),
+        || limits::settings_for(&config_dir, request.approval),
         request.max_steps,
         agent
             .as_ref()

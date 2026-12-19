@@ -457,6 +457,9 @@ async fn run_one(
     let ui_text = &worker.ui_text;
     worker.progress(RunStatus::Running, ui_text("Starting"));
     let id = store::worker_id(conversation_id);
+    // Even a worker refused its first call has drawn on the shared budget. Its parent
+    // must observe the hard stop when the batch starts with no money left.
+    shared.record(&id, &context::UsageTotals::default());
     let leftovers = StopLeftovers {
         terminals: host.terminals(),
         id: id.clone(),
