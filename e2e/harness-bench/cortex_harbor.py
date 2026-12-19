@@ -53,6 +53,9 @@ class CortexOptions(InstalledAgentOptions):
     bundle: str = Field(default=str(DEFAULT_BUNDLE), description="Folder bundle.sh made.")
     max_turns: int = Field(default=200, description="Model calls before the answer.")
     prices: str = Field(default="0.15,0.03,0.50", description="USD per 1M in,cached,out.")
+    without: str = Field(
+        default="", description="Supports left out, to measure one: plain-view,done-check,test-gate,review."
+    )
 
 
 class CortexDesktop(BaseInstalledAgent):
@@ -116,6 +119,8 @@ class CortexDesktop(BaseInstalledAgent):
             f'{REMOTE}/cortex -p --code "$(pwd)" --task-file /tmp/cortex-task.md '
             f"--unattended-container --model {shlex.quote('llamacpp/' + model_id)} "
             f"--max-turns {self.options.max_turns} --prices {shlex.quote(self.options.prices)} "
+            + (f"--without {shlex.quote(self.options.without)} " if self.options.without else "")
+            +
             f"--output-dir {logs} > {logs}/answer.txt 2> {logs}/stderr.txt; "
             "echo exit=$? >> " + f"{logs}/stderr.txt"
         )

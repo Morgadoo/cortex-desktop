@@ -16,9 +16,19 @@ real gateway and:
   `reasoning_content`, and `reasoning_content`/`reasoning` on earlier assistant messages, which
   the gateway refuses, are dropped before sending, as are request fields it refuses (`store`...).
 
+Two settings decide what model the harnesses are measured on (found in `harness-uplift-1`):
+- `--effort default` removes every effort field. On the gateway measured, any effort value
+  (`low`, `high`, `max`) cut the model's thinking to a few dozen tokens a call, and no field
+  left it unbounded (10,000+ tokens on the same prompt): `--effort high` measures a model that
+  barely thinks, whatever the harness asked for;
+- `--keep-reasoning` sends the earlier reasoning back as a thinking part, the one form the
+  gateway takes, so the model sees what it thought on earlier steps.
+`--debug` also writes `<log>.sent`: what each harness itself sent (effort, max tokens, how many
+earlier messages carried reasoning), without content.
+
 Standard library only. Usage:
   METER_TOKEN=$(openssl rand -hex 16) UPSTREAM=$OPENAI_BASE_URL UPSTREAM_KEY=$OPENAI_API_KEY \
-    meter.py --port 18787 --log runs/meter.jsonl --effort high --budget 15 \
+    meter.py --port 18787 --log runs/meter.jsonl --effort default --keep-reasoning --budget 15 \
     --prices 0.15,0.03,0.50
 """
 
@@ -117,17 +127,42 @@ REFUSED_FIELDS = ("store", "prompt_cache_key", "safety_identifier", "metadata")
 
 
 def fix_request(body):
+    # What the harness itself sent, before anything is changed: its effort and how many of
+    # its earlier assistant messages carry their reasoning.
+    if ARGS.debug:
+        ms = [m for m in body.get("messages", []) if isinstance(m, dict) and m.get("role") == "assistant"]
+        carried = sum(1 for m in ms if m.get("reasoning_content") or m.get("reasoning") or m.get("thinking_blocks")
+                      or (isinstance(m.get("content"), list)
+                          and any(isinstance(p, dict) and p.get("type") == "thinking" for p in m["content"])))
+        with open(ARGS.log + ".sent", "a") as f:
+            f.write(json.dumps({"tools": len(body.get("tools") or []), "assistant": len(ms), "with_reasoning": carried,
+                                "effort": body.get("reasoning_effort"), "reasoning": body.get("reasoning"),
+                                "thinking": body.get("thinking"), "max_tokens": body.get("max_tokens") or body.get("max_completion_tokens")}) + "\n")
     for name in REFUSED_FIELDS:
         body.pop(name, None)
     for m in body.get("messages", []):
         if m.get("role") == "assistant":
-            m.pop("reasoning_content", None)
+            thought = m.pop("reasoning_content", None) or m.pop("reasoning", None)
             m.pop("reasoning", None)
             m.pop("thinking_blocks", None)
+            # The gateway refuses `reasoning_content` but takes its own form back: a list
+            # content with a thinking part. Kept (--keep-reasoning), the model sees what it
+            # thought on earlier steps, as with the leaderboard's provider.
+            if ARGS.keep_reasoning and isinstance(thought, str) and thought.strip():
+                text = m.get("content")
+                if isinstance(text, str) or text is None:
+                    parts = [{"type": "thinking", "thinking": [{"type": "text", "text": thought}]}]
+                    if text:
+                        parts.append({"type": "text", "text": text})
+                    m["content"] = parts
             # An assistant turn with tool calls and an empty list content is refused too.
             if isinstance(m.get("content"), list) and not m["content"]:
                 m["content"] = ""
-    if ARGS.effort:
+    if ARGS.effort == "default":
+        # The gateway's own default: no effort field at all (any value cuts its thinking).
+        for name in ("reasoning_effort", "reasoning", "thinking"):
+            body.pop(name, None)
+    elif ARGS.effort:
         body["reasoning_effort"] = ARGS.effort
         body.pop("reasoning", None)
         body.pop("thinking", None)
@@ -354,6 +389,7 @@ def main():
     ap.add_argument("--bind", default="0.0.0.0")
     ap.add_argument("--log", required=True)
     ap.add_argument("--effort", default="")
+    ap.add_argument("--keep-reasoning", action="store_true")
     ap.add_argument("--debug", action="store_true", help="keep refused request bodies")
     ap.add_argument("--budget", type=float, default=15.0)
     ap.add_argument("--prices", default="0.15,0.03,0.50")
