@@ -180,6 +180,7 @@ O que se faz agora e o que impede avançar. O histórico fica abaixo.
 | 2026-12-19 | R3.29: envio imediato na tarefa em fila, estados dos subagentes traduzidos, validação OpenSpec sem rede e resultados da compilação fora de «Alterações» | `dogfood-fixes-1219` |
 | 2026-12-19 | R3.30: envio imediato na tarefa em fila, estados dos subagentes traduzidos, validação OpenSpec sem rede e resultados da compilação fora de «Alterações» | `dogfood-fixes-1219` |
 | 2026-12-19 | R8.1b: regressam o orbe de vidro na conversa por voz e o «Fundo animado» opcional em Aparência. Mantêm-se os restantes cortes de A3. | `restore-visual-shaders` |
+| 2026-12-19 | R2.28: sugestão de Ligações uma só vez, arrasto na barra lateral, ícone e cor do projeto e nomes dos repositórios em Código | `owner-ux-fixes-1219` |
 
 ## Bloqueado ou à espera
 
