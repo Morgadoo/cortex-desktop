@@ -2,7 +2,7 @@
 import { ACCENTS, BACKGROUNDS } from '../theme/appearance';
 import { translate } from '../core/i18n';
 import { h } from './h';
-import { icon, isIconName } from './icons';
+import { icon, isIconName, type IconName } from './icons';
 import { REGULAR } from './icon-glyphs';
 import { popover } from './overlay';
 
@@ -27,9 +27,111 @@ export function projectIcon(value: string, size: number) {
   return h('span', { class: 'project-mark', style: tint(colour), 'aria-hidden': 'true' }, emoji || icon(name, size));
 }
 
-function label(name: string) {
-  const words = name.replace(/([A-Z])/g, ' $1');
-  const key = words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+/** Literal labels let the catalogue check every glyph, including new ones. */
+const keyLabel = 'Key icon';
+const labels: Record<IconName, string> = {
+  apps: 'Apps',
+  archive: 'Archive',
+  arrowDown: 'Arrow down',
+  back: 'Back',
+  bell: 'Bell',
+  bolt: 'Bolt',
+  book: 'Book',
+  bookmark: 'Bookmark',
+  brain: 'Brain',
+  branch: 'Branch',
+  calendar: 'Calendar',
+  chart: 'Chart',
+  chat: 'Chat',
+  chatDashed: 'Chat dashed',
+  check: 'Check',
+  checkCircle: 'Check circle',
+  checklist: 'Checklist',
+  chevron: 'Chevron',
+  chevronLeft: 'Chevron left',
+  chevronRight: 'Chevron right',
+  chevronUp: 'Chevron up',
+  clock: 'Clock',
+  close: 'Close',
+  code: 'Code',
+  columnAdd: 'Column add',
+  columnDelete: 'Column delete',
+  columns: 'Columns',
+  context: 'Context',
+  copy: 'Copy',
+  dot: 'Dot',
+  download: 'Download',
+  edit: 'Edit',
+  expand: 'Expand',
+  eye: 'Eye',
+  file: 'File',
+  files: 'Files',
+  folder: 'Folder',
+  forward: 'Forward',
+  globe: 'Globe',
+  grid: 'Grid',
+  hand: 'Hand',
+  image: 'Image',
+  info: 'Info',
+  key: keyLabel,
+  library: 'Library',
+  link: 'Link',
+  list: 'List',
+  listOrdered: 'List ordered',
+  menu: 'Menu',
+  mic: 'Mic',
+  monitor: 'Monitor',
+  moon: 'Moon',
+  more: 'More',
+  outputs: 'Outputs',
+  palette: 'Palette',
+  pause: 'Pause',
+  pencil: 'Pencil',
+  pin: 'Pin',
+  play: 'Play',
+  plug: 'Plug',
+  plus: 'Plus',
+  quote: 'Quote',
+  react: 'React',
+  redo: 'Redo',
+  reset: 'Reset',
+  retry: 'Retry',
+  rowAdd: 'Row add',
+  rowDelete: 'Row delete',
+  rule: 'Rule',
+  search: 'Search',
+  send: 'Send',
+  settings: 'Settings',
+  share: 'Share',
+  shield: 'Shield',
+  sidebar: 'Sidebar',
+  skill: 'Skill',
+  sparkle: 'Sparkle',
+  speaker: 'Speaker',
+  spinner: 'Spinner',
+  star: 'Star',
+  stop: 'Stop',
+  sun: 'Sun icon',
+  table: 'Table',
+  tag: 'Tag',
+  terminal: 'Terminal',
+  thumbDown: 'Thumb down',
+  thumbUp: 'Thumb up',
+  timer: 'Timer',
+  tool: 'Tool',
+  trash: 'Trash',
+  trend: 'Trend',
+  undo: 'Undo',
+  upload: 'Upload',
+  user: 'User',
+  video: 'Video',
+  wait: 'Wait',
+  wave: 'Wave',
+  workflow: 'Workflow',
+};
+
+function label(name: IconName) {
+  const key = labels[name];
   return translate(key) ?? key;
 }
 

@@ -7,6 +7,7 @@ import { newChatFolders, openCompareDialog, refreshConversations } from '../send
 import { invoke, reported } from '../../core/call';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
+import { projectIcon } from '../../ui/project-icon';
 import { state } from '../../core/state';
 import { pickModel } from '../../core/models';
 import { composer } from './current';
@@ -51,7 +52,7 @@ export async function moveToProject(conversationId: string | null) {
       close();
       resolveDone();
     };
-    anchorProjects.forEach((p) => choices.append(h('button', { class: 'menu-item', on: { click: pick(p.id) } }, icon('folder', 17), p.name)));
+    anchorProjects.forEach((p) => choices.append(h('button', { class: 'menu-item', on: { click: pick(p.id) } }, projectIcon(p.icon, 17), p.name)));
     choices.append(h('button', { class: 'menu-item', on: { click: pick(null) } }, icon('close', 17), 'No project'));
     return h('div', { class: 'dialog-small' }, h('h2', {}, 'Move to project'), choices);
   });
