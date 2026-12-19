@@ -311,3 +311,24 @@ fn whisper(
         result
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn qwen_accepts_language_names_and_can_autodetect() {
+        assert_eq!(qwen_language("pt"), Some("Portuguese"));
+        assert_eq!(qwen_language(""), None);
+    }
+
+    #[cfg(any(feature = "stt-cuda", feature = "stt-openvino"))]
+    #[test]
+    fn probe_the_linked_runtime_without_weights() {
+        // A CPU-only build of ONNX Runtime must also accept the capability query.
+        #[cfg(feature = "stt-cuda")]
+        let _ = provider_ready(SpeechDevice::Gpu);
+        #[cfg(feature = "stt-openvino")]
+        let _ = provider_ready(SpeechDevice::Npu);
+    }
+}
