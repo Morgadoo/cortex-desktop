@@ -24,7 +24,7 @@ type ToolPart = Extract<Part, { kind: 'tool' }>;
 /** Timer changes made this session, newer than the chat the page last loaded. */
 const changedState = new Map<string, TimerState>();
 /** Widgets already drawn, so the saved answer that replaces the live one does not enter again. */
-const entered = new Set<string>();
+const entered = new Map<string, HTMLElement>();
 /** Running timers, so their end is announced from any page. */
 const alarms = new Map<string, { endsAt: number; label: string }>();
 
@@ -51,7 +51,7 @@ function setAlarm(key: string, label: string, seconds: number, shownAt: number, 
   } else alarms.delete(key);
 }
 
-function body(w: Widget, part: ToolPart, conversationId: string, key: string): Node[] {
+function body(w: Widget, part: ToolPart, conversationId: string, key: string, alarmKey: string): Node[] {
   switch (w.kind) {
     case 'chart':
       return renderChart(w);
@@ -66,13 +66,13 @@ function body(w: Widget, part: ToolPart, conversationId: string, key: string): N
       const state = changedState.get(key) ?? (part.widget?.state as TimerState | undefined);
       const label = w.label ?? 'Timer';
       // A timer already over when the chat opens does not ring again.
-      if (!alarms.has(key)) setAlarm(key, label, w.seconds, shownAt, state);
+      setAlarm(alarmKey, label, w.seconds, shownAt, state);
       return renderTimer(w, {
         shownAt,
         state,
         save: (next) => {
           changedState.set(key, next);
-          setAlarm(key, label, w.seconds, shownAt, next);
+          setAlarm(alarmKey, label, w.seconds, shownAt, next);
           void reported(invoke('chat_widget_state', { id: conversationId, callId: part.callId, state: next }), () => 'The timer change could not be saved.').catch(shown);
         },
       });
@@ -82,8 +82,9 @@ function body(w: Widget, part: ToolPart, conversationId: string, key: string): N
 
 /** A `show` call as its widget, or as a readable error when it cannot be drawn. */
 export function renderWidget(part: ToolPart, conversationId: string): HTMLElement {
-  const key = `${conversationId.length}-${conversationId}-${part.callId}`;
-  if (part.output === null || part.isError) alarms.delete(key);
+  const alarmKey = `${conversationId.length}-${conversationId}-${part.callId}`;
+  const key = `${alarmKey}-${part.widget?.at ?? ''}`;
+  if (part.output === null || part.isError) alarms.delete(alarmKey);
   if (part.output === null) return h('div', { class: 'step-row muted small', role: 'status' }, h('span', { class: 'step-icon spin' }, icon('spinner', 14)), 'Preparing widget…');
   if (part.isError) return errorFrame(String((part.arguments as { kind?: unknown }).kind ?? ''), part.output, key, part.output === 'Stopped');
   const read = readWidget(part.arguments);
@@ -97,12 +98,18 @@ export function renderWidget(part: ToolPart, conversationId: string): HTMLElemen
     title: own ?? defaultTitle(w),
     titleIsModel: own !== undefined,
     alt: altText(w, undefined, translate(KIND_NAME[w.kind]) ?? undefined),
-    body: body(w, part, conversationId, key),
+    body: body(w, part, conversationId, key, alarmKey),
     key,
   });
-  if (!entered.has(key)) {
-    entered.add(key);
-    el.classList.add('w-enter');
-  }
+  if (!entered.has(key)) el.classList.add('w-enter');
+  entered.set(key, el);
+  tick(() => {
+    // A redraw can replace the live frame with a saved one before the next tick.
+    if (entered.get(key) !== el) return false;
+    if (el.isConnected) return true;
+    entered.delete(key);
+    changedState.delete(key);
+    return false;
+  });
   return el;
 }

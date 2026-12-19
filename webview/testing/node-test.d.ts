@@ -10,7 +10,7 @@ declare module 'node:test' {
     enable(options: { apis: ('Date' | 'setInterval')[]; now: number }): void;
     tick(milliseconds: number): void;
   }
-  type Body = (context: { mock: { timers: MockTimers } }) => void | Promise<void>;
+  type Body = (context: { mock: { timers: MockTimers }; after(callback: () => void): void }) => void | Promise<void>;
   type Test = (name: string, body: Body) => Promise<void>;
   const test: Test;
   export default test;

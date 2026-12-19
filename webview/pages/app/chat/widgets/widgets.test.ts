@@ -26,6 +26,18 @@ const sales = { kind: 'chart', params: { type: 'bar', title: 'Vendas', labels: [
 const tool = (args: unknown, extra: Partial<Extract<Part, { kind: 'tool' }>> = {}): Part => ({ kind: 'tool', callId: 'c1', name: 'show', arguments: args as Record<string, unknown>, output: 'Shown.', isError: false, ...extra });
 
 test('only confirmed timers ring, independently across chats, before the answer finishes', async (t) => {
+  for (const [target, key] of [
+    [globalThis, 'window'],
+    [document, 'body'],
+    [document, 'querySelector'],
+  ] as const) {
+    const original = Object.getOwnPropertyDescriptor(target, key);
+    t.after(() => {
+      if (original) Object.defineProperty(target, key, original);
+      else Reflect.deleteProperty(target, key);
+    });
+  }
+  t.after(() => state.live.clear());
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 100_000 });
   const rings: string[] = [];
   const edits: unknown[] = [];
@@ -70,10 +82,19 @@ test('only confirmed timers ring, independently across chats, before the answer 
     .find((b) => b.textContent === 'Pause')!
     .fire('click');
   assert.deepEqual(edits, [{ id: 'a', callId: '1', state: { status: 'paused', leftMs: 2000 } }]);
+  const first = state.live.get('a')!.parts[0]!;
+  assert.ok(first.kind === 'tool');
+  const redraw = renderWidget(first, 'a');
+  assert.ok(!redraw.classList.contains('w-enter'));
+  assert.ok(byTag(redraw, 'button').some((b) => b.textContent === 'Resume'));
   t.mock.timers.tick(2000);
   assert.deepEqual(rings, ['a2', 'a3', 'b1']);
   t.mock.timers.tick(5000);
   assert.equal(rings.length, 3);
+  // The fake frames are detached. Reopening should read the record again.
+  const reopened = renderWidget(first, 'a');
+  assert.ok(reopened.classList.contains('w-enter'));
+  assert.ok(!byTag(reopened, 'button').some((b) => b.textContent === 'Resume'));
   const body = document.createElement('div');
   Object.assign(document, { body, querySelector: () => null });
   Object.assign(window, {
