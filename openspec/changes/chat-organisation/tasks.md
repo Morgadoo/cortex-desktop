@@ -2,7 +2,7 @@
 
 ## 1. Find a chat again
 
-- [ ] 1.1 Share the project selector across sidebar and full Chats. Show badges in both layouts and scope pinned rows before pagination. Test search, status counts, archive and agent exclusions.
+- [x] 1.1 Share the project selector across sidebar and full Chats. Show badges in both layouts and scope pinned rows before pagination. Test search, status counts, archive and agent exclusions.
 - [ ] 1.2 Unify assignment actions, explain sharing, refresh by ID and implement undo. Test opt-outs, failed saves, stale undo and Back from a filtered result.
 
 ## 2. Personal groups

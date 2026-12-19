@@ -14,6 +14,9 @@ import { UNDO_MS } from '../core/undo';
 import { draggable, sidebarOrder } from './sidebar-drag';
 import { projectTargets } from './projects';
 
+import { sidebarChat, type Scope } from '../core/chat-organisation';
+import { projectPicker } from '../ui/chat-project';
+let project: Scope;
 const chatsOrder = sidebarOrder('chats');
 const pinnedOrder = sidebarOrder('pinned');
 
@@ -80,17 +83,25 @@ const SIDEBAR_LIMIT = 30;
 let sidebarExpanded = false;
 
 /**
- * The Chat pillar's chats (outside projects, agents and Code), with the pinned ones first. The
+ * The Chat pillar's chats (outside agents and Code), with the pinned ones first. The
  * Code pillar has its own list (`code-list.ts`).
  */
 export function renderConversations(): HTMLElement {
   const section = h('div', { class: 'sidebar-section' });
-  const all = state.conversations.filter((c) => !c.archived && !c.projectId && !c.agentId && !c.workdir);
+  const all = state.conversations.filter((c) => sidebarChat(c, project));
   const pinned = all.filter((c) => c.pinned);
   const ordered = chatsOrder.sort(sortChats(all.filter((c) => !c.pinned)));
   const ids = ordered.map((c) => c.id);
   const loose = filterChats(ordered);
-  if (state.projects.length) section.append(projectTargets());
+  if (state.projects.length || project !== undefined)
+    section.append(
+      projectPicker(project, (value) => {
+        project = value;
+        sidebarExpanded = false;
+        changed();
+      }),
+      projectTargets()
+    );
   // Pinned agents (in the Chat pillar) start a new chat with the agent.
   const agents = pinnedAgents()
     .map((id) => state.agents.find((a) => a.id === id))

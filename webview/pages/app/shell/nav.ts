@@ -9,6 +9,8 @@ import { programmer, showAdvanced } from '../core/prefs';
 import { isWaiting } from '../chat/approval-scope';
 import { activity } from '../ui/activity';
 
+import { projectBadge } from '../ui/chat-project';
+
 export const sidebar = h('aside', { class: 'sidebar' });
 
 export function newChat() {
@@ -63,13 +65,15 @@ export function conversationLink(id: string, title: string, pinned: boolean, nes
   });
   const running = state.live.has(id) && !state.live.get(id)?.error;
   // Hovering shows the title and how the conversation left off.
-  const preview = state.conversations.find((c) => c.id === id)?.preview;
+  const chat = state.conversations.find((c) => c.id === id);
+  const preview = chat?.confidential ? null : chat?.preview;
   return h(
     'div',
     { class: `conv-link${active ? ' active' : ''}${nested ? ' nested' : ''}`, 'data-chat-id': id, on: { click: () => navigate({ kind: 'chat', id }) }, title: preview ? `${title}\n\n${preview}` : title },
     pinned ? icon('pin', 13) : null,
     h('span', { class: 'conv-title' }, title),
-    state.conversations.find((c) => c.id === id)?.unread ? h('span', { class: 'unread-dot' }) : null,
+    nested ? null : projectBadge(chat?.projectId),
+    chat?.unread ? h('span', { class: 'unread-dot' }) : null,
     running ? activity('task') : null,
     // An approval waits in this chat; its card is drawn there only (`approval-scope.ts`).
     isWaiting(state.approvals, id) ? h('span', { class: 'task-badge app-text needs', title: 'Waiting for you to approve a step.' }, 'Needs you') : null,

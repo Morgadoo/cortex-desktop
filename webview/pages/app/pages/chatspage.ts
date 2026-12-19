@@ -10,8 +10,9 @@ import { navigate, state, changed } from '../core/state';
 import { pageHeader } from '../ui/ui';
 import { choice, textPref } from '../core/prefs';
 
-type Status = 'all' | 'unread' | 'pinned' | 'runs' | 'archived';
-type Layout = 'list' | 'cards';
+import { inStatus, matches, type Status, type Layout, type Scope } from '../core/chat-organisation';
+import { projectBadge, projectPicker } from '../ui/chat-project';
+
 const STATUSES: [Status, string][] = [
   ['all', 'All'],
   ['unread', 'Unread'],
@@ -28,16 +29,6 @@ function keep(key: string, value: string) {
   textPref(key).set(value);
 }
 
-/** The chats a status tab shows. Pure, for the check script. */
-export function inStatus(c: Pick<ConversationSummary, 'archived' | 'unread' | 'pinned' | 'taskId'>, status: Status): boolean {
-  if (status === 'archived') return c.archived;
-  if (c.archived) return false;
-  if (status === 'unread') return c.unread;
-  if (status === 'pinned') return c.pinned;
-  if (status === 'runs') return Boolean(c.taskId);
-  return true;
-}
-
 export class ChatsPage {
   readonly el = h('div', { class: 'page chats-page' });
   readonly key = 'page:chats';
@@ -47,13 +38,16 @@ export class ChatsPage {
     STATUSES.map(([s]) => s)
   );
   private layout: Layout = stored('cortex.chatsLayout', 'list', ['list', 'cards'] as const);
+  private project: Scope;
   private query = '';
+  private search = h('input', { class: 'input', placeholder: 'Search chat titles and tags' });
+  private scope = h('div', {});
   private tabs = h('div', { class: 'tabs' });
   private views = h('div', { class: 'view-switch' });
   private body = h('div', {});
 
   constructor() {
-    const search = h('input', { class: 'input', placeholder: 'Search chat titles and tags' });
+    const search = this.search;
     search.addEventListener('input', () => {
       this.query = search.value.trim().toLowerCase();
       this.update();
@@ -61,14 +55,21 @@ export class ChatsPage {
     this.el.append(
       pageHeader('Chats', 'Every chat, by status. Archived chats stay searchable here.'),
       h('div', { class: 'tasks-bar' }, this.tabs, this.views),
-      h('div', { class: 'toolbar' }, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
+      h('div', { class: 'toolbar' }, this.scope, h('div', { class: 'search-wrap' }, icon('search', 16), search)),
       this.body
     );
     this.update();
   }
 
   update() {
-    const all = state.conversations;
+    clear(
+      this.scope,
+      projectPicker(this.project, (value) => {
+        this.project = value;
+        this.update();
+      })
+    );
+    const all = state.conversations.filter((c) => matches(c, this.project, this.query, undefined, {}));
     clear(
       this.tabs,
       STATUSES.map(([s, label]) => {
@@ -116,13 +117,35 @@ export class ChatsPage {
         )
       )
     );
-    const shown = all
-      .filter((c) => inStatus(c, this.status))
-      .filter((c) => !this.query || c.title.toLowerCase().includes(this.query) || c.tags.some((t) => t.toLowerCase().includes(this.query)))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    if (!shown.length) return void clear(this.body, h('p', { class: 'muted empty-line' }, this.query ? 'No chats match.' : 'Nothing here.'));
+    const shown = all.filter((c) => inStatus(c, this.status)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (!shown.length)
+      return void clear(
+        this.body,
+        h(
+          'p',
+          { class: 'muted empty-line' },
+          'No chats match.',
+          h(
+            'button',
+            {
+              class: 'link-btn',
+              on: {
+                click: () => {
+                  this.project = undefined;
+                  this.search.value = this.query = '';
+                  this.status = 'all';
+                  keep('cortex.chatsTab', 'all');
+                  this.update();
+                  this.search.focus();
+                },
+              },
+            },
+            'Clear filters'
+          )
+        )
+      );
     const agentOf = (c: ConversationSummary) => state.agents.find((a) => a.id === c.agentId);
-    const where = (c: ConversationSummary) => agentOf(c)?.name ?? state.projects.find((p) => p.id === c.projectId)?.name ?? (c.workdir ? c.workdir.split(/[\\/]/).pop() : '') ?? '';
+    const where = (c: ConversationSummary) => agentOf(c)?.name ?? (c.workdir ? c.workdir.split(/[\\/]/).pop() : '') ?? '';
     const archiveBtn = (c: ConversationSummary) =>
       h(
         'button',
@@ -148,10 +171,11 @@ export class ChatsPage {
           { class: 'chat-cards' },
           shown.map((c) =>
             h(
-              'button',
+              'div',
               { class: 'chat-card', on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
-              h('div', { class: 'chat-card-head' }, c.unread ? h('span', { class: 'unread-dot' }) : null, c.pinned ? icon('pin', 13) : null, h('strong', { class: 'grow' }, c.title || 'Untitled'), archiveBtn(c)),
-              h('p', { class: 'chat-card-preview' }, c.preview || ''),
+              h('div', { class: 'chat-card-head' }, c.unread ? h('span', { class: 'unread-dot' }) : null, c.pinned ? icon('pin', 13) : null, h('button', { class: 'grow run-title' }, c.title || 'Untitled'), archiveBtn(c)),
+              projectBadge(c.projectId),
+              h('p', { class: 'chat-card-preview' }, c.confidential ? '' : c.preview || ''),
               h(
                 'div',
                 { class: 'chat-card-foot muted' },
@@ -173,10 +197,11 @@ export class ChatsPage {
         { class: 'run-list' },
         shown.map((c) =>
           h(
-            'button',
+            'div',
             { class: 'run-row', on: { click: () => navigate({ kind: 'chat', id: c.id }) } },
             c.unread ? h('span', { class: 'unread-dot' }) : icon(c.taskId ? 'clock' : c.pinned ? 'pin' : 'chat', 15),
-            h('span', { class: 'run-title' }, c.title || 'Untitled'),
+            h('button', { class: 'run-title grow' }, c.title || 'Untitled'),
+            projectBadge(c.projectId),
             where(c) ? h('span', { class: 'muted' }, where(c)) : null,
             h('span', { class: 'muted' }, timeLabel(c.updatedAt)),
             archiveBtn(c)
