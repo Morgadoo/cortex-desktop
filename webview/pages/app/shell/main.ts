@@ -249,7 +249,7 @@ function tellWaiting(before: TaskActivity | undefined, status: CodeTaskStatus) {
   const task = state.codeTasks.find((t) => t.id === status.taskId);
   if (!task) return;
   const onScreen = state.view.kind === 'chat' && task.conversations.includes(state.view.id);
-  const text = waitingNotice(task.title, status.activity.reason);
+  const text = waitingNotice(task.title, status.activity.reason, task.lastRun?.unverified);
   if (!onScreen) toast(text);
   if (!document.hasFocus() && finishNotificationsOn()) void callQuiet('chat_notify', { title: task.title, body: text });
 }

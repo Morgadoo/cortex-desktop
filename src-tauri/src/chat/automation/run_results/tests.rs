@@ -180,6 +180,20 @@ fn a_rerun_adds_a_version_and_another_task_its_own_report() {
 }
 
 #[test]
+fn a_routine_report_explains_the_missing_test() {
+    let (agent, task) = (agent(false), task("t1"));
+    let messages = [Message::assistant("Done.")];
+    let mut run = run_with(&agent, &task, &messages, RunTrigger::Schedule);
+    let problem = crate::chat::tasks::RunProblem::Unverified {
+        reason: crate::chat::code::Unverified::NoTest,
+    };
+    run.problem = Some(&problem);
+    let text = report(&run, &str::to_owned);
+    assert!(text.contains("- **Status:** No test was run."));
+    assert!(!text.contains("**Status:** Finished"));
+}
+
+#[test]
 fn the_report_keeps_little() {
     let dir = tempfile::tempdir().unwrap();
     let agent = agent(false);

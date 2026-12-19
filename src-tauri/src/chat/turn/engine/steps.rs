@@ -8,6 +8,7 @@ use cortex_kernel::stuck::Verdict;
 /// A turn's state across its steps, for the kernel's loop ([`cortex_kernel::agent_loop`]): each
 /// step streams one model call, then runs the tools it called.
 pub(super) struct TurnSteps<'a> {
+    pub(super) evidence: super::verification::Evidence,
     pub(super) host: &'a Arc<dyn Host>,
     pub(super) request: &'a TurnRequest,
     pub(super) cancel: watch::Receiver<bool>,
@@ -483,6 +484,7 @@ impl Steps for TurnSteps<'_> {
                 host.emit(end);
             }
             track_loaded_tools(conversation, call, &outcome);
+            self.evidence.observe(call, &outcome.text);
             let content = result_content(host, config_dir, id, conversation, call, outcome.text);
             let mut result = call.result(content);
             result.is_error = outcome.is_error;

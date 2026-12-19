@@ -15,10 +15,18 @@
  * No DOM here, so the mapping is unit-tested. The English words are the string catalog's keys;
  * the page shows them translated.
  */
-import type { CodeTask, TaskActivity } from './generated/ipc';
+import type { CodeTask, TaskActivity, Unverified } from './generated/ipc';
 import { plural } from './plural';
 
 export type WorkState = 'queued' | 'working' | 'needsYou' | 'toReview' | 'done' | 'interrupted';
+
+export const UNVERIFIED: Record<Unverified, string> = {
+  empty: 'The answer was empty.',
+  announcement: 'The assistant only announced what it would do.',
+  pseudoCall: 'The assistant wrote a tool call as text.',
+  testsFailed: 'The tests failed.',
+  noTest: 'No test was run.',
+};
 
 /** In the order work moves through them: the board's columns, left to right. */
 export const WORK_STATES: readonly WorkState[] = ['queued', 'working', 'needsYou', 'toReview', 'done', 'interrupted'];

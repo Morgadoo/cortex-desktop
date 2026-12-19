@@ -17,7 +17,7 @@
 //! `--max-price` (US dollars, where the provider reports cost) and `--time-limit` (seconds).
 //! `--output-dir` writes `export.json`: the prompt, model, answer, every tool step, usage, cost,
 //! time and how the run ended. Exit codes: 0 done, 1 a usage or settings error, 2 the model or
-//! network failed, 3 a limit was reached or the model refused.
+//! network failed, 3 a limit was reached, 4 the outcome could not be verified.
 //!
 //! While it runs, the run is in the live-run registry (`chat/live-runs/`), so the app shows it
 //! live; when it ends only a short summary is kept, for a day. `--no-record` (or
@@ -33,7 +33,7 @@ use rig_core::completion::Message;
 use serde::Serialize;
 
 use crate::chat::builtins;
-use crate::chat::engine::{ChatEvent, TurnRequest};
+use crate::chat::engine::{ChatEvent, Finish, TurnRequest};
 use crate::chat::headless_host::HeadlessHost;
 use crate::chat::host::Host;
 use crate::chat::tools::ApprovalMode;
@@ -84,6 +84,7 @@ pub struct Args {
 #[serde(rename_all = "snake_case")]
 pub enum Ending {
     Done,
+    Unverified,
     UsageError,
     ModelError,
     Limit,
@@ -96,6 +97,7 @@ impl Ending {
             Ending::UsageError => 1,
             Ending::ModelError => 2,
             Ending::Limit => 3,
+            Ending::Unverified => 4,
         }
     }
 }
@@ -368,14 +370,22 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Export {
         .flatten();
     let recording = crate::chat::live_runs::RecordingHost::new(host.clone(), recorder.clone());
     let dyn_host: Arc<dyn Host> = Arc::new(recording);
-    let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
+    let outcome = crate::chat::engine::assessed_turn(&dyn_host, &request, cancel).await;
     host.state.finish(&id);
+    let missing = match &outcome {
+        Ok(Finish::Unverified(reason)) => Some(*reason),
+        _ => None,
+    };
     let export = ended(&config_dir, &id, &host, outcome, export, end);
     if let Some(r) = recorder {
         use crate::chat::live_runs::State;
+        if let Some(reason) = missing {
+            r.unverified(reason, true);
+            return export;
+        }
         let (state, why) = match export.ending {
             Ending::Done => (State::Done, None),
-            Ending::Limit => (State::Stopped, None),
+            Ending::Limit | Ending::Unverified => (State::Stopped, None),
             Ending::ModelError | Ending::UsageError => {
                 (State::Failed, Some(export.message.as_str()))
             }
@@ -390,7 +400,7 @@ fn ended(
     config_dir: &Path,
     id: &str,
     host: &HeadlessHost,
-    outcome: Result<bool, crate::chat::error::ChatError>,
+    outcome: Result<Finish, crate::chat::error::ChatError>,
     mut export: Export,
     end: impl Fn(Export, Ending, String) -> Export,
 ) -> Export {
@@ -430,17 +440,16 @@ fn ended(
             Ending::ModelError,
             crate::chat::context::short_error(&e.to_string()),
         ),
-        Ok(true) => end(
+        Ok(Finish::Cancelled | Finish::Stopped) => end(
             export,
             Ending::Limit,
             stopped.unwrap_or_else(|| "the run was stopped".into()),
         ),
-        Ok(false) if answer.trim().is_empty() => end(
-            export,
-            Ending::Limit,
-            "the model gave no answer (it may have refused)".into(),
-        ),
-        Ok(false) => {
+        Ok(Finish::Unverified(reason)) => {
+            export.answer = answer;
+            end(export, Ending::Unverified, reason.text(&str::to_owned))
+        }
+        Ok(Finish::Verified) => {
             export.answer = answer;
             end(export, Ending::Done, String::new())
         }

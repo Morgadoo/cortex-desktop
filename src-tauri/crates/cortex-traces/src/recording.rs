@@ -17,7 +17,7 @@ pub fn start_run(
     });
 }
 
-/// `outcome` is `done`, `cancelled` or `error`.
+/// `outcome` is `done`, `unverified`, `stopped`, `cancelled` or `error`.
 pub fn end_run(config_dir: &Path, run: &str, outcome: &str) {
     with(config_dir, |c| {
         c.execute(

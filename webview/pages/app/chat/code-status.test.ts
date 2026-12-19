@@ -84,6 +84,8 @@ test('Code chats with no known task are listed under no repository', () => {
 test('a status comes from the backend, else from the task record', () => {
   const statuses = new Map<string, TaskActivity>();
   assert.deepEqual(activityOf(task('a', 'r'), statuses), { kind: 'idle' });
+  const edited = task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null, unverified: 'noTest' } });
+  assert.deepEqual(badge(activityOf(edited, statuses), edited), { label: 'Needs you', title: 'No test was run.', tone: 'needs' });
   assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'changes', at: '', changes: null } }), statuses), { kind: 'toReview' });
   assert.deepEqual(activityOf(task('a', 'r', { lastRun: { end: 'failed', at: '', changes: null } }), statuses), { kind: 'needsYou', reason: 'failed' });
   assert.deepEqual(activityOf(task('a', 'r', { state: 'archived', lastRun: { end: 'changes', at: '', changes: null } }), statuses), { kind: 'archived' });

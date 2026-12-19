@@ -35,7 +35,7 @@ use rig_core::completion::Message;
 use serde::Serialize;
 
 use super::headless::{steps_of, Args, Ending, Step};
-use crate::chat::engine::{ChatEvent, TurnRequest};
+use crate::chat::engine::{ChatEvent, Finish, TurnRequest};
 use crate::chat::headless_host::HeadlessHost;
 use crate::chat::host::Host;
 use crate::chat::tools::ApprovalMode;
@@ -512,7 +512,7 @@ async fn turn(
         });
     }
     let dyn_host: Arc<dyn Host> = host.clone();
-    let outcome = crate::chat::engine::turn(&dyn_host, &request, cancel).await;
+    let outcome = crate::chat::engine::assessed_turn(&dyn_host, &request, cancel).await;
     host.state.finish(id);
     if let Err(message) = host
         .state
@@ -570,12 +570,15 @@ async fn turn(
             Ending::ModelError,
             crate::chat::context::short_error(&e.to_string()),
         ),
-        Ok(true) => end(
+        Ok(Finish::Cancelled | Finish::Stopped) => end(
             report,
             Ending::Limit,
             stopped.unwrap_or_else(|| "the run was stopped".into()),
         ),
-        Ok(false) => end(report, Ending::Done, String::new()),
+        Ok(Finish::Unverified(reason)) => {
+            end(report, Ending::Unverified, reason.text(&str::to_owned))
+        }
+        Ok(Finish::Verified) => end(report, Ending::Done, String::new()),
     }
 }
 

@@ -28,6 +28,9 @@ const KEPT: usize = 20;
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum RunProblem {
+    Unverified {
+        reason: crate::chat::code::Unverified,
+    },
     /// It ended without an answer: the model failed, or the turn was stopped.
     NoAnswer,
     /// It paused for approval and nobody answered within its wait.
@@ -193,6 +196,7 @@ pub(in crate::chat) fn report_status(
     match problem {
         None => ui_text("Finished"),
         Some(RunProblem::NoAnswer) => ui_text("Failed: it ended without an answer."),
+        Some(RunProblem::Unverified { reason }) => reason.text(ui_text),
         Some(RunProblem::TimedOut) => ui_text("Failed: nobody approved its step in time."),
         Some(RunProblem::NoModel) => ui_text("Failed: there was no model to run it on."),
         Some(RunProblem::NotStarted) => {
@@ -250,6 +254,18 @@ mod tests {
         .concat();
         assert_eq!(problem_of(&messages, true, false), None);
         assert_eq!(status_of(None), TaskStatus::Ok);
+    }
+
+    #[test]
+    fn routine_history_and_report_explain_unverified_answers() {
+        let problem = RunProblem::Unverified {
+            reason: crate::chat::code::Unverified::PseudoCall,
+        };
+        assert_ne!(status_of(Some(&problem)), TaskStatus::Ok);
+        assert_eq!(
+            report_status(Some(&problem), &str::to_owned),
+            "The assistant wrote a tool call as text."
+        );
     }
 
     #[test]

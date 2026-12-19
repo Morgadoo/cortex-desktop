@@ -15,10 +15,10 @@ import { plural } from '../core/plural';
 import { approvalTitle } from '../chat/approval-title';
 import { APP_SCOPE } from '../chat/approval-scope';
 import { runModel, runPlace, type RunPlace } from './agent-runs-model';
-import { codeTaskState, type WorkState } from '../core/work-state';
+import { codeTaskState, UNVERIFIED, type WorkState } from '../core/work-state';
 
 /** What a row stands for. */
-export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
+export type RowKind = 'approval' | 'paused' | 'question' | 'limit' | 'unverified' | 'failed' | 'review' | 'running' | 'queued' | 'finished';
 
 /** Each row kind's state in the shared vocabulary. */
 export const ROW_STATE: Record<RowKind, WorkState> = {
@@ -26,6 +26,7 @@ export const ROW_STATE: Record<RowKind, WorkState> = {
   paused: 'needsYou',
   question: 'needsYou',
   limit: 'needsYou',
+  unverified: 'needsYou',
   failed: 'interrupted',
   review: 'toReview',
   running: 'working',
@@ -112,6 +113,8 @@ export const NO_SIGNAL_MS = 20_000;
 /** Why a run failed, as one sentence for its row (U2-09); the run report says the same. */
 export function problemText(problem: RunProblem): string {
   switch (problem.kind) {
+    case 'unverified':
+      return UNVERIFIED[problem.reason];
     case 'noAnswer':
       return 'Failed: it ended without an answer.';
     case 'timedOut':
@@ -255,7 +258,8 @@ class Context {
     for (const { task, activity } of this.input.codeTasks) {
       if (this.codeListed.has(task.id) || activity.kind !== 'needsYou' || activity.reason === 'failed') continue;
       const chat = task.conversations[0] ?? null;
-      rows.push(this.row(activity.reason, 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}` }));
+      const reason = activity.reason === 'unverified' && task.lastRun?.unverified;
+      rows.push(this.row(activity.reason, 'open', 0, chat, { codeTaskId: task.id, key: `code:${task.id}`, problem: reason ? { kind: 'unverified', reason } : null }));
       this.mark(chat);
       this.codeListed.add(task.id);
     }
@@ -392,7 +396,7 @@ export function outsideRows(runs: readonly LiveRun[], now: number): { working: A
       codeTaskId: null,
       agentId: null,
       prUrl: null,
-      problem: null,
+      problem: run.unverified ? { kind: 'unverified', reason: run.unverified } : null,
       runId: run.id,
       note,
     };

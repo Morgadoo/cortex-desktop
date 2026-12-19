@@ -942,7 +942,7 @@ export type LastRun = { end: RunEnd, at: string,
  * What the worktree changed since the base when the run ended; `None` when git could not
  * tell (the worktree or the base is gone).
  */
-changes: ChangeCount | null, limit?: TurnLimit, };
+changes: ChangeCount | null, limit?: TurnLimit, unverified?: Unverified, };
 
 /**
  * What an import leaves out, by kind (design D8).
@@ -997,7 +997,7 @@ control: boolean,
 /**
  * Its process went away before it ended; the app wrote the end for it.
  */
-interrupted: boolean, };
+interrupted: boolean, unverified?: Unverified, };
 
 /**
  * What the run cost; `known: false` is "Cost unknown", never $0 (R6.23).
@@ -1897,7 +1897,7 @@ keepAwake: boolean, };
 /**
  * Why a run did not finish cleanly.
  */
-export type RunProblem = { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
+export type RunProblem = { "kind": "unverified", reason: Unverified, } | { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
 
 /**
  * The first turn of an agent chat, independent of later replies and settings.
@@ -2485,6 +2485,11 @@ export type TurnLimits = { maxSteps: number,
 maxCostCents: number, maxMinutes: number, };
 
 /**
+ * Evidence missing from a turn that ended normally.
+ */
+export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest";
+
+/**
  * Tokens spent in a conversation, as providers reported them.
  */
 export type UsageTotals = { inputTokens: number, outputTokens: number, 
@@ -2570,7 +2575,7 @@ export type Visibility = "private" | "project" | "organization";
 /**
  * Why a task needs the user.
  */
-export type Waiting = "approval" | "question" | "limit" | "failed";
+export type Waiting = "approval" | "question" | "unverified" | "limit" | "failed";
 
 /**
  * One answer widget's own record (change `answer-widgets-core`). The model's parameters are in

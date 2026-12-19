@@ -1,4 +1,9 @@
 {
+ "The answer was empty.": "كانت الإجابة فارغة.",
+ "The assistant only announced what it would do.": "اكتفى المساعد بالإعلان عما سيفعله.",
+ "The assistant wrote a tool call as text.": "كتب المساعد استدعاء الأداة كنص بدلاً من تنفيذه.",
+ "The tests failed.": "فشلت الاختبارات.",
+ "No test was run.": "لم يُجرَ أي اختبار.",
  "Background commands are still running; they stop when you commit.": "لا تزال بعض الأوامر تعمل في الخلفية. ستتوقف عند إيداع التغييرات.",
  "Background commands did not stop in time. Check the terminal and try again.": "لم تتوقف أوامر الخلفية في الوقت المحدد. تحقّق من الطرفية وحاول مجددًا.",
  "Could not compute the changes: {0}": "تعذّر حساب التغييرات: {0}",

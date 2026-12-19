@@ -189,10 +189,8 @@ fn worker_preamble(task: &Task, agent: Option<&crate::chat::agents::Agent>) -> S
 /// Whether a worker's last message is a report, not nothing or a tool call written as text.
 fn is_report(text: &str) -> bool {
     let text = text.trim();
-    !text.is_empty()
-        && !text.starts_with("[called tool")
-        && !text.starts_with("<tool_call")
-        && text.split_whitespace().count() >= 8
+    text.split_whitespace().count() >= 8
+        && crate::chat::engine::classify(text, false, None) == crate::chat::engine::Finish::Verified
 }
 
 fn short(text: &str, max: usize) -> String {

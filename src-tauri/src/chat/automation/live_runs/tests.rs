@@ -64,6 +64,7 @@ fn planted(dir: &Path, id: &str, change: impl FnOnce(&mut LiveRun)) -> std::path
         transcript: Transcript::default(),
         control: false,
         interrupted: false,
+        unverified: None,
     };
     change(&mut run);
     write_run(&folder, &run).unwrap();
@@ -127,6 +128,19 @@ fn a_run_writes_its_record_and_its_events_with_text_joined() {
             run.step.map(|s| (s.n, s.label)),
             Some((1, "web_search".into()))
         );
+    });
+}
+
+#[test]
+fn a_run_keeps_the_reason_after_restart() {
+    tauri::async_runtime::block_on(async {
+        let dir = tempfile::tempdir().unwrap();
+        let rec = start(dir.path(), "chat");
+        let reason = crate::chat::code::Unverified::Announcement;
+        rec.unverified(reason, false);
+        let run = read_run(rec.dir()).unwrap();
+        assert_eq!(run.unverified, Some(reason));
+        assert_eq!(run.state, State::Stopped);
     });
 }
 
