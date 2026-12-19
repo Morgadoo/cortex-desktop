@@ -1,3 +1,4 @@
+/** Tools and models offered by each optional build. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { builtinModelOffered, hasFeature, toolOffered } from './features';

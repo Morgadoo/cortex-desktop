@@ -1,5 +1,6 @@
 /** Settings cards for models: each provider's key and models, the model profiles, and the backup, review and Auto models. */
 import { modelOptionLabel } from '../core/model-list';
+import { hasFeature } from '../core/features';
 import type { Model, Provider } from '../core/api';
 import type { ProfileChoice, ProfileModels, ProfileSettings, ThisComputer } from '../core/generated/ipc';
 import { PROFILE_LABEL, PROFILE_PROMISE, PROFILES } from '../core/profiles';
@@ -66,7 +67,13 @@ export async function reviewModelCard(): Promise<HTMLElement> {
   );
   return card(
     h('h3', {}, 'Reviewer model'),
-    h('p', { class: 'muted' }, "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer."),
+    h(
+      'p',
+      { class: 'muted' },
+      hasFeature('self-improvement')
+        ? "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer."
+        : "Before you approve a tool or skill the assistant wrote, you can read the review on the card. Choose a different model from the chat's for a more independent review."
+    ),
     select
   );
 }

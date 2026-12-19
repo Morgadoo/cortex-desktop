@@ -852,6 +852,7 @@
  "Before the agent started",
  "Before the assistant changes something through a connection (sends, writes, deletes), it asks you. Act on its own: it asks only for what is hard to undo, such as sending or paying. Reading never asks. Code has its own modes.",
  "Before turn {0}",
+ "Before you approve a tool or skill the assistant wrote, you can read the review on the card. Choose a different model from the chat's for a more independent review.",
  "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer.",
  "Bell",
  "Best Whisper accuracy, slowest on CPU.",

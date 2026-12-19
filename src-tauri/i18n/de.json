@@ -46,6 +46,7 @@
  "Start Cortex and the service at login": "Cortex und den Dienst bei der Anmeldung starten",
  "Unload after idle minutes (0 keeps the model loaded)": "Nach so vielen Minuten Inaktivität entladen (0 lässt das Modell geladen)",
  "Use from other apps: set TOKEN and send a mono 16 kHz WAV file.": "Für andere Apps: Lege TOKEN fest und sende eine Mono-WAV-Datei mit 16 kHz.",
+ "Before you approve a tool or skill the assistant wrote, you can read the review on the card. Choose a different model from the chat's for a more independent review.": "Bevor Sie ein vom Assistenten erstelltes Werkzeug oder eine Fähigkeit genehmigen, können Sie die Bewertung auf der Karte lesen. Wählen Sie für eine unabhängigere Bewertung ein anderes Modell als das des Chats.",
  "This build does not include self-improvement.": "Diese Version enthält keine Selbstverbesserung.",
  "Weekly knowledge review": "Wöchentliche Wissensprüfung",
  "An eval score dropped": "Ein Bewertungsergebnis ist gesunken",

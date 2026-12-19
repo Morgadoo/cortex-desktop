@@ -46,6 +46,7 @@
  "Start Cortex and the service at login": "تشغيل Cortex والخدمة عند تسجيل الدخول",
  "Unload after idle minutes (0 keeps the model loaded)": "إفراغ النموذج بعد عدد دقائق الخمول (0 يبقي النموذج محمّلًا)",
  "Use from other apps: set TOKEN and send a mono 16 kHz WAV file.": "للاستخدام من تطبيقات أخرى، اضبط TOKEN وأرسل ملف WAV أحادي القناة بتردد 16 كيلوهرتز.",
+ "Before you approve a tool or skill the assistant wrote, you can read the review on the card. Choose a different model from the chat's for a more independent review.": "قبل الموافقة على أداة أو مهارة أنشأها المساعد، يمكنك قراءة التقييم على البطاقة. للحصول على تقييم أكثر استقلالية، اختر نموذجًا غير المستخدم في المحادثة.",
  "This build does not include self-improvement.": "لا يتضمن هذا الإصدار ميزة التحسين الذاتي.",
  "Weekly knowledge review": "المراجعة الأسبوعية للمعرفة",
  "An eval score dropped": "انخفضت نتيجة أحد التقييمات",
