@@ -30,6 +30,14 @@ Linux Bubblewrap task commands SHALL support Git status, diff and commits on the
 - **WHEN** a task uses a tool from a supported home installation
 - **THEN** the binary is read-only and credentials and unrelated directories remain hidden
 
+#### Scenario: Restoring one hunk
+- **WHEN** a task supplies attributes selecting a configured filter
+- **THEN** restoring a hunk applies the patch to a temporary index, leaves the real index unchanged and ignores the task's and user's attribute files
+
+#### Scenario: Linux CI
+- **WHEN** the Rust CI job cannot run Bubblewrap with user namespaces
+- **THEN** the required sandbox tests fail instead of skipping silently
+
 ### Requirement: Independent dependency copies
 Task creation SHALL seed ignored node_modules and Python environments by default on Linux, using independent copies when clones are unavailable, unless disabled for the repository.
 
