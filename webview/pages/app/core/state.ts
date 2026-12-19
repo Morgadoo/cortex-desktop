@@ -223,6 +223,14 @@ export function composerDestination(attached: string | null): string | null {
   return state.view.kind === 'chat' ? state.view.id : attached;
 }
 
+/** Creation returns the task before either the task list or conversation summaries refresh. */
+export function openCreatedTask(task: CodeTask) {
+  const id = task.conversations[0];
+  if (!id) return;
+  if (!state.codeTasks.some((t) => t.id === task.id)) state.codeTasks.unshift(task);
+  navigate({ kind: 'chat', id });
+}
+
 export function navigate(view: View, record = true) {
   if (record) {
     state.history.push(state.view);
@@ -427,7 +435,8 @@ export const chatApproval = choice<'ask' | 'auto'>('cortex.chatApproval', ['ask'
  * setting's.
  */
 export function approvalNow(conversationId: string | null): ApprovalMode {
-  const inCode = conversationId ? Boolean(state.conversations.find((c) => c.id === conversationId)?.workdir) : pillarOf(state.view, state.conversations) === 'code';
+  const summary = conversationId && state.conversations.find((c) => c.id === conversationId);
+  const inCode = conversationId ? (summary ? Boolean(summary.workdir) : state.codeTasks.some((task) => task.conversations.includes(conversationId))) : pillarOf(state.view, state.conversations) === 'code';
   if (!inCode) return chatApproval.get();
   return conversationId ? modeOf(conversationId) : state.approval;
 }

@@ -14,7 +14,7 @@ import { confirmDialog, modal, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
-import { changed, navigate, state } from '../core/state';
+import { changed, navigate, openCreatedTask, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { setCodeTasks, taskBadge } from './code-status';
 import { cleanupTask } from './task-pr';
@@ -130,8 +130,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
         try {
           const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, title, agent: runBy?.value || null });
           // Bind before exposing the home composer: refreshing the lists can take seconds.
-          const chat = task.conversations[0];
-          if (chat) navigate({ kind: 'chat', id: chat });
+          openCreatedTask(task);
           close();
           toast(`Task created on the branch ${task.branch}.`);
           await refresh();

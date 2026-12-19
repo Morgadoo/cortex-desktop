@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { activityOf, applyTaskStatus, badge, commitReceipt, groupCodeList, startsWaiting, waitingNotice } from './code-status';
 import type { CodeTask, Repo, TaskActivity, TaskPr } from '../core/generated/ipc';
-import { composerDestination, navigate, state } from '../core/state';
+import { approvalNow, composerDestination, modeOf, navigate, openCreatedTask, state } from '../core/state';
 
 // `changed()` redraws on the next frame; there is no frame here.
 (globalThis as { requestAnimationFrame?: (f: () => void) => number }).requestAnimationFrame = () => 0;
@@ -43,10 +43,12 @@ test('a queued task receives the first send before the composer and summaries ca
   const created = task('queued', 'r1');
   state.taskStatus.set(created.id, { kind: 'queued', position: 1 });
   assert.equal(composerDestination(null), null);
-  navigate({ kind: 'chat', id: created.conversations[0]! });
+  openCreatedTask(created);
   assert.equal(composerDestination(null), 'chat-queued');
   assert.equal(composerDestination('previous'), 'chat-queued');
+  assert.equal(approvalNow(composerDestination(null)), modeOf('chat-queued'));
   navigate({ kind: 'home' });
+  state.codeTasks = [];
   state.taskStatus.delete(created.id);
 });
 
