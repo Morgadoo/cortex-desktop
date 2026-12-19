@@ -77,6 +77,7 @@ pub fn summarize(c: &Conversation) -> ConversationSummary {
         project_id: c.project_id.clone(),
         workdir: c.workdir.clone(),
         agent_id: c.agent_id.clone(),
+        run_start: c.run_start.clone(),
         task_id: c.task_id.clone(),
         code_task_id: c.code_task_id.clone(),
         unread: c.unread,

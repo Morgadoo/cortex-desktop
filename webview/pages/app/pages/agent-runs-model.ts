@@ -1,15 +1,10 @@
 /**
  * The bar of each run on an agent's page (R6.20, after Raycast Agents): where it ran, with which
- * model and effort, and beside it what it made. The place and model rules are the Activity's
- * (R6.18), which uses them from here. A run's outputs are the artifacts its chat made for that
- * agent (R6.8: `run_results.rs` records the run's chat in each artifact's origin), the report
- * first. The effort is not kept per run, so the bar shows the agent's own (`think`), as the
- * backend runs it (`routing.rs`). No DOM here, so the rules are unit-tested; `agent-runs.ts` draws them.
+ * model and effort, and beside it what it made. Only Activity uses the live fallback rules below.
+ * A historical row uses the first turn's snapshot, never the chat's latest model or today's agent.
  */
-import type { Agent, ArtifactType, ConversationSummary, GalleryItem, Speed } from '../core/generated/ipc';
-
-/** Where a run runs: this computer, the agent's machine, or a code task's worktree. */
-export type RunPlace = 'computer' | 'machine' | 'worktree';
+import type { Agent, ArtifactType, ConversationSummary, GalleryItem, RunPlace } from '../core/generated/ipc';
+export type { RunPlace } from '../core/generated/ipc';
 
 /** Where a run runs: a code task's worktree first, then the agent's machine, else this computer. */
 export function runPlace(inCodeTask: boolean, agent: Pick<Agent, 'machine'> | undefined): RunPlace {
@@ -21,11 +16,6 @@ export function runModel(chat: { model: string | null } | undefined, task: { mod
   return chat?.model ?? task?.model ?? agent?.model ?? null;
 }
 
-/** The effort an agent runs with: thinking when it is set to think, else a direct answer. */
-export function agentEffort(agent: Pick<Agent, 'think'>): Speed {
-  return agent.think ? 'think' : 'fast';
-}
-
 /** One thing a run made, as its bar lists it. */
 export interface RunOutput {
   id: string;
@@ -35,15 +25,8 @@ export interface RunOutput {
   report: boolean;
 }
 
-export interface RunBar {
-  place: RunPlace;
-  model: string | null;
-  effort: Speed;
-  outputs: RunOutput[];
-}
-
-/** At most this many outputs beside a run; the rest are in Artifacts. */
-export const MAX_OUTPUTS = 4;
+/** Keep the initial row compact. Expansion never needs another gallery query. */
+const MAX_OUTPUTS = 4;
 
 /**
  * What one chat of an agent made for it: artifacts attributed to that agent, or left without run
@@ -58,11 +41,11 @@ export function runOutputs(chatId: string, agentId: string, items: readonly Gall
 }
 
 /** The bar of one of the agent's chats. */
-export function runBar(chat: Pick<ConversationSummary, 'id' | 'model' | 'codeTaskId'>, agent: Pick<Agent, 'id' | 'model' | 'think' | 'machine'>, task: { model?: string | null } | undefined, items: readonly GalleryItem[]): RunBar {
+export function runBar(chat: Pick<ConversationSummary, 'id' | 'runStart'>, agentId: string, items: readonly GalleryItem[]) {
+  const outputs = runOutputs(chat.id, agentId, items);
   return {
-    place: runPlace(chat.codeTaskId != null, agent),
-    model: runModel(chat, task, agent),
-    effort: agentEffort(agent),
-    outputs: runOutputs(chat.id, agent.id, items),
+    start: chat.runStart,
+    shown: outputs.slice(0, MAX_OUTPUTS),
+    more: outputs.slice(MAX_OUTPUTS),
   };
 }

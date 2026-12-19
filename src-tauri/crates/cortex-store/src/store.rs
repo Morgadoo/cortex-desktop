@@ -58,6 +58,36 @@ pub fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     })
 }
 
+/// Reasoning requested for a turn, ordered from least to most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum Speed {
+    #[default]
+    Fast,
+    Low,
+    Think,
+    Deep,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum RunPlace {
+    Computer,
+    Machine,
+    Worktree,
+}
+
+/// The first turn of an agent chat, independent of later replies and settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct RunStart {
+    pub model: String,
+    pub effort: Speed,
+    pub place: RunPlace,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Conversation {
@@ -85,6 +115,8 @@ pub struct Conversation {
     /// The agent the conversation runs as.
     #[serde(default)]
     pub agent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_start: Option<RunStart>,
     /// The scheduled task that started it.
     #[serde(default)]
     pub task_id: Option<String>,
@@ -253,6 +285,7 @@ impl Conversation {
             folders: Vec::new(),
             code_task_id: None,
             agent_id: None,
+            run_start: None,
             task_id: None,
             unread: false,
             temporary: false,
@@ -488,6 +521,9 @@ pub struct ConversationSummary {
     /// Whether it read confidential content (R5.10): only models on this computer may read it.
     #[serde(default)]
     pub confidential: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub run_start: Option<RunStart>,
 }
 
 /// The sidebar rows, from the index (see [`super::index`]), so a long history stays fast.

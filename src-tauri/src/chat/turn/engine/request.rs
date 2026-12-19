@@ -52,32 +52,14 @@ pub(in crate::chat) fn user_message(
     Ok(Message::User { content })
 }
 
-/// The composer's speed setting: how much the model reasons (Vibe's thinking levels). Ordered
-/// from the least reasoning to the most.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub enum Speed {
-    /// No extended reasoning.
-    #[default]
-    Fast,
-    /// A little reasoning.
-    Low,
-    /// Reasoning for complex tasks.
-    Think,
-    /// The most the model offers short of its maximum.
-    Deep,
-}
+pub use store::Speed;
 
-impl Speed {
-    /// The reasoning effort asked of the model, if any.
-    pub(crate) fn effort(self) -> Option<Effort> {
-        match self {
-            Speed::Fast => None,
-            Speed::Low => Some(Effort::Low),
-            Speed::Think => Some(Effort::High),
-            Speed::Deep => Some(Effort::XHigh),
-        }
+pub(super) fn effort(speed: Speed) -> Option<Effort> {
+    match speed {
+        Speed::Fast => None,
+        Speed::Low => Some(Effort::Low),
+        Speed::Think => Some(Effort::High),
+        Speed::Deep => Some(Effort::XHigh),
     }
 }
 

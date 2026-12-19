@@ -114,8 +114,14 @@ fn branches_keep_what_was_asked_for() {
     ];
     c.ratings = vec![(1, 1), (3, -1)];
     c.bookmarks = vec![(3, "2".into())];
+    c.run_start = Some(RunStart {
+        model: "first".into(),
+        effort: Speed::Think,
+        place: RunPlace::Machine,
+    });
     let mut upto = c.clone();
     branch_copy(&mut upto, Some(1), false).unwrap();
+    assert!(upto.run_start.is_none());
     assert_eq!(upto.messages.len(), 2);
     assert_eq!(
         (upto.ratings.clone(), upto.bookmarks.len()),

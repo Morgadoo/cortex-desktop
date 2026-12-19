@@ -11,7 +11,7 @@ use rig_core::completion::CompletionRequest;
 use rig_core::operation::Completion;
 use rig_core::streaming::{Item, PartKind, StreamEvent};
 use rig_core::DynModel;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
@@ -314,7 +314,7 @@ async fn traced_turn(
 ) -> Result<bool, ChatError> {
     let config_dir = host.config_dir()?;
     let id = request.conversation_id.as_str();
-    let (mut conversation, named) = prepare_conversation(host, request, &config_dir).await?;
+    let (mut conversation, named, agent) = prepare_conversation(host, request, &config_dir).await?;
     let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
 
@@ -335,10 +335,6 @@ async fn traced_turn(
 
     let model = host.connect_model(&request.model).await?;
     let registry = host.registry();
-    let agent = conversation
-        .agent_id
-        .as_deref()
-        .and_then(|a| agents::find(&config_dir, a));
     if let Some(agent) = &agent {
         agents::check_budget(&config_dir, agent)?;
     }
@@ -474,12 +470,12 @@ fn turn_scope(
 /// The conversation with the user's message in it, saved before the answer starts: what the
 /// user's message hooks made of the message, the partial answer a restart left (kept when continuing),
 /// and, for a new chat, its first message standing in as the title. Also whether it already had a
-/// title of its own.
+/// title of its own and the agent whose settings apply to this turn.
 async fn prepare_conversation(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
     config_dir: &std::path::Path,
-) -> Result<(Conversation, bool), ChatError> {
+) -> Result<(Conversation, bool, Option<agents::Agent>), ChatError> {
     let config_dir = config_dir.to_path_buf();
     let id = request.conversation_id.as_str();
     let mut conversation = open_conversation(&config_dir, request);
@@ -510,6 +506,11 @@ async fn prepare_conversation(
                 .push((conversation.messages.len() - 1, Utc::now()));
         }
     }
+    let agent = conversation
+        .agent_id
+        .as_deref()
+        .and_then(|a| agents::find(&config_dir, a));
+    record_run_start(&mut conversation, request, agent.as_ref());
     apply_request(&mut conversation, request, &text)?;
     // A new chat is told apart in the sidebar while its first answer runs: its first message
     // stands in as the title until the model's title replaces it when the answer ends.
@@ -529,7 +530,7 @@ async fn prepare_conversation(
         });
     }
     store::save_conversation(&config_dir, &conversation)?;
-    Ok((conversation, named))
+    Ok((conversation, named, agent))
 }
 
 /// The conversation the request continues, or a new one set up as the request describes.

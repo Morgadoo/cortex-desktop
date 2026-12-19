@@ -3,6 +3,27 @@
 use super::*;
 use crate::chat::error::ChatError;
 
+/// Scheduled tasks can already have an empty chat. Never backfill an older chat on reply.
+pub(super) fn record_run_start(
+    conversation: &mut Conversation,
+    request: &TurnRequest,
+    agent: Option<&agents::Agent>,
+) {
+    if conversation.messages.is_empty() && conversation.run_start.is_none() {
+        conversation.run_start = agent.map(|a| store::RunStart {
+            model: request.model.clone(),
+            effort: request.speed,
+            place: if conversation.code_task_id.is_some() {
+                store::RunPlace::Worktree
+            } else if a.machine.is_some() {
+                store::RunPlace::Machine
+            } else {
+                store::RunPlace::Computer
+            },
+        });
+    }
+}
+
 /// Titles a new conversation in the background, once its first answer is in.
 pub(super) fn name_unless(
     named: bool,
@@ -198,7 +219,7 @@ pub(super) fn completion_request(
     if let Some(p) = params.top_p {
         call = call.top_p(p);
     }
-    if let Some(effort) = request.speed.effort().filter(|_| reasoning) {
+    if let Some(effort) = effort(request.speed).filter(|_| reasoning) {
         call = call.reasoning(effort);
     }
     call
