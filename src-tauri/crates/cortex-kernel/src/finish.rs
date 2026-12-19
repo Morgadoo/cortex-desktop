@@ -8,7 +8,8 @@
 //!
 //! [`FinishGuard`] reads each such reply once the turn has used a tool:
 //! - an empty reply, or one that ends announcing a step, gets a note and another step, a few
-//!   times a turn, for every turn;
+//!   times in a row, for every turn; a model that goes back to work after a note has the count
+//!   start again ([`FinishGuard::worked`]);
 //! - where nobody reads the answer until the run is over ([`FinishGuard::verifying`]), the first
 //!   reply that claims the work is done gets one check: the request again, and what to confirm
 //!   against it before the run ends.
@@ -17,11 +18,14 @@
 
 use rig_core::completion::message::{Message, ToolResultContent, UserContent};
 
-/// Notes for empty or announcing replies before the guard lets a turn end anyway.
+/// Notes in a row for empty or announcing replies before the guard lets a turn end anyway.
 pub const MAX_NUDGES: usize = 3;
 /// The same in a run nobody watches: there is no one to say "go on", and a run that ends on
 /// an empty reply has lost all its work.
 pub const UNWATCHED_NUDGES: usize = 6;
+/// Notes in a whole turn, whatever came between them: a model that answers every note with one
+/// call and another announcement must not go on for ever.
+pub const TURN_NUDGES: usize = 40;
 /// A reply shorter than this, in one paragraph, is not a final summary ([`Verdict::Unclear`]).
 const BRIEF_CHARS: usize = 200;
 
@@ -46,7 +50,10 @@ pub enum Verdict {
 #[derive(Debug, Default)]
 pub struct FinishGuard {
     verify: bool,
+    /// Notes given this turn.
     nudges: usize,
+    /// Notes given since the model last called a tool.
+    in_a_row: usize,
     checked: bool,
 }
 
@@ -80,8 +87,9 @@ impl FinishGuard {
             false => MAX_NUDGES,
         };
         if let Some(verdict) = unfinished {
-            if self.nudges < most {
+            if self.in_a_row < most && self.nudges < TURN_NUDGES {
                 self.nudges += 1;
+                self.in_a_row += 1;
                 return verdict;
             }
             return Verdict::Accept;
@@ -95,6 +103,13 @@ impl FinishGuard {
 }
 
 impl FinishGuard {
+    /// The model called a tool: it took the last note, and the count of notes in a row starts
+    /// again. A benchmark run ended on "Let me re-read the source:" after 64 tool calls,
+    /// because six such lines, each followed by more work, had used up the turn's notes.
+    pub fn worked(&mut self) {
+        self.in_a_row = 0;
+    }
+
     /// Notes given so far this turn, so each can be worded differently: a model sent the same
     /// request twice tends to make the same reply twice.
     pub fn nudges(&self) -> usize {
@@ -260,5 +275,22 @@ mod tests {
             assert_eq!(guard.judge("", true), Verdict::Empty);
         }
         assert_eq!(guard.judge("", true), Verdict::Accept);
+    }
+
+    #[test]
+    fn a_model_that_goes_back_to_work_gets_its_notes_again() {
+        let mut guard = FinishGuard::verifying();
+        for _ in 0..UNWATCHED_NUDGES * 2 {
+            assert_eq!(
+                guard.judge("Let me re-read the source:", true),
+                Verdict::Announced
+            );
+            guard.worked();
+        }
+        // In a row, with no work between, the notes still run out.
+        for _ in 0..UNWATCHED_NUDGES {
+            assert_eq!(guard.judge("Now the test:", true), Verdict::Announced);
+        }
+        assert_eq!(guard.judge("Now the test:", true), Verdict::Accept);
     }
 }

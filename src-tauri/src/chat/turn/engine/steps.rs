@@ -568,6 +568,7 @@ impl Steps for TurnSteps<'_> {
         for end in confirmations {
             host.emit(end);
         }
+        self.finish.worked();
         self.remind_of_tests();
         self.remind_of_time();
 
