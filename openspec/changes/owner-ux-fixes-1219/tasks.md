@@ -11,4 +11,4 @@
 - [x] 4.1 Resolve and test project, remote and folder labels.
 
 ## 5. Verification
-- [ ] 5.1 Update plan and track, validate OpenSpec and run CONTRIBUTING “Before you push” checks without launching the app.
+- [x] 5.1 Update plan and track, validate OpenSpec and run CONTRIBUTING “Before you push” checks without launching the app.
