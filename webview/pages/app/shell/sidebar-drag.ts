@@ -1,5 +1,6 @@
 /** Local sidebar order. Only a drop on a project changes the chat itself. */
 import { json } from '../core/prefs';
+import { BOTTOM_ENTRIES, PILLARS } from '../core/pillars';
 
 function moved(ids: string[], from: string, to: string, after: boolean): string[] {
   if (from === to || !ids.includes(from) || !ids.includes(to)) return ids;
@@ -26,6 +27,43 @@ export function sidebarOrder(group: string) {
 }
 
 export const projectsOrder = sidebarOrder('projects');
+
+export function navigationOrder() {
+  const pillars = sidebarOrder('pillars');
+  const bottom = sidebarOrder('bottom');
+
+  function group<T extends string>(order: ReturnType<typeof sidebarOrder>, defaults: readonly T[]) {
+    return (visible: readonly T[], button: (id: T) => HTMLElement, redraw: () => void) => {
+      // Keep hidden Code in the saved sequence, but skip it for keyboard moves.
+      const ids = order.sort(defaults.map((id) => ({ id }))).map(({ id }) => id);
+      const shown = ids.filter((id) => visible.includes(id));
+      return shown.map((id, index) => {
+        const row = draggable(button(id), { id, order }, ids, redraw);
+        row.addEventListener('keydown', (e) => {
+          if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const down = e.key === 'ArrowDown';
+          const target = shown[index + (down ? 1 : -1)];
+          if (!target) return;
+          order.save(moved(ids, id, target, down));
+          redraw();
+        });
+        return row;
+      });
+    };
+  }
+
+  return {
+    pillars: group(pillars, PILLARS),
+    bottom: group(bottom, BOTTOM_ENTRIES),
+    reset() {
+      pillars.save([]);
+      bottom.save([]);
+    },
+  };
+}
+
 type Source = { id: string; chat?: string; order: ReturnType<typeof sidebarOrder> };
 let source: Source | undefined;
 let sidebar: Element | null = null;

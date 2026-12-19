@@ -1,7 +1,8 @@
 /** Exercise the sidebar's actual event handlers without a desktop window. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { draggable, projectTarget, sidebarOrder } from './sidebar-drag';
+import { BOTTOM_ENTRIES, PILLARS } from '../core/pillars';
+import { draggable, navigationOrder, projectTarget, sidebarOrder } from './sidebar-drag';
 
 function row() {
   return Object.assign(new EventTarget(), {
@@ -38,4 +39,53 @@ test('dragging reorders peers, and only a chat can move to a project', () => {
   a.dispatchEvent(new Event('dragend'));
   project.dispatchEvent(new Event('drop'));
   assert.deepEqual(moves, [['a', 'p']]);
+});
+
+test('navigation moves stay in their group, survive reload and reset independently of projects', (t) => {
+  const saved = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const before = g.localStorage;
+  t.after(() => {
+    g.localStorage = before;
+  });
+  g.localStorage = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) };
+  sidebarOrder('projects').save(['p']);
+  let order = navigationOrder();
+  let draws = 0;
+  const redraw = () => {
+    draws++;
+  };
+  const button = (id: string) => Object.assign(row(), { id });
+  const top = () => order.pillars(PILLARS, button, redraw);
+  const bottom = () => order.bottom(BOTTOM_ENTRIES, button, redraw);
+  const ids = (rows: HTMLElement[]) => rows.map((r) => r.id);
+  const key = (row: HTMLElement, key: string, altKey = true) => row.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, altKey }));
+  const at = (rows: HTMLElement[], index: number) => {
+    const item = rows[index];
+    assert.ok(item);
+    return item;
+  };
+  const chat = at(top(), 0);
+  const projects = at(top(), 1);
+  projects.dispatchEvent(Object.assign(new Event('dragstart'), { dataTransfer: { setData() {} } }));
+  at(bottom(), 0).dispatchEvent(new Event('drop'));
+  assert.equal(draws, 0);
+  chat.dispatchEvent(Object.assign(new Event('drop'), { clientY: 1 }));
+  assert.deepEqual(ids(top()), ['projects', 'chat', 'code', 'agents']);
+  assert.equal(key(at(top(), 0), 'ArrowUp'), false);
+  assert.equal(key(at(bottom(), 2), 'ArrowUp', false), true);
+  assert.equal(draws, 1);
+  key(at(bottom(), 2), 'ArrowUp');
+  assert.equal(draws, 2);
+  order = navigationOrder();
+  assert.deepEqual(ids(bottom()), ['library', 'settings', 'connections']);
+  assert.deepEqual(ids(top()), ['projects', 'chat', 'code', 'agents']);
+  key(at(order.pillars(['chat', 'projects', 'agents'], button, redraw), 1), 'ArrowDown');
+  assert.deepEqual(ids(top()), ['projects', 'code', 'agents', 'chat']);
+  order.reset();
+  assert.deepEqual(ids(top()), PILLARS);
+  order = navigationOrder();
+  assert.deepEqual(ids(top()), PILLARS);
+  assert.deepEqual(ids(bottom()), BOTTOM_ENTRIES);
+  assert.equal(sidebarOrder('projects').manual(), true);
 });

@@ -15,7 +15,7 @@ None.
 ### Modified Capabilities
 
 - `shell/today-home`: connector suggestion frequency.
-- `shell/navigation`: drag order and project drops.
+- `shell/navigation`: drag order and project drops, plus independent ordering of the pillar and footer buttons by drag or keyboard, with a context menu reset.
 - `projects/project-page`: project icon choices.
 - `code/pillar`: repository labels.
 

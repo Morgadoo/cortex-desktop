@@ -1,5 +1,5 @@
 /**
- * The sidebar: the fixed navigation by pillars (Chat, Projects, Code, Agents), the list of the
+ * The sidebar: the navigation by pillars (Chat, Projects, Code, Agents), the list of the
  * pillar in use, the hubs (Library, Connections) and Settings at its foot, and the app menu.
  * What it shows under which conditions is decided in `core/pillars.ts`.
  */
@@ -30,6 +30,21 @@ import { needsYouTitle } from '../core/work-state';
 import { outsideWorking } from '../pages/activity-model';
 import { showOutsideRuns } from '../core/prefs';
 import { plural } from '../core/plural';
+import { navigationOrder } from './sidebar-drag';
+
+const order = navigationOrder();
+
+function navigationMenu(e: MouseEvent) {
+  e.preventDefault();
+  const anchor = (e.target as Element).closest<HTMLElement>('[data-nav]') ?? (e.currentTarget as HTMLElement);
+  const reset = () => {
+    close();
+    anchor.focus();
+    order.reset();
+    renderSidebar();
+  };
+  const close = popover(anchor, h('div', { class: 'menu' }, h('button', { class: 'menu-item', on: { click: reset } }, 'Reset order')));
+}
 
 // ---------------------------------------------------------------------------------------------
 // Sidebar
@@ -156,25 +171,25 @@ function draw() {
   const outside = isLibraryPage(v) || isPage('connections');
   const pillarActive = (p: Pillar) => !outside && state.pillar === p;
   const bottomActive: Record<BottomEntry, boolean> = { library: isLibraryPage(v), connections: isPage('connections'), settings: false };
-  const nav = h('nav', { class: 'nav sidebar-nav', 'aria-label': 'Main navigation', on: { keydown: navKeys } });
-  const hubs = h('nav', { class: 'nav sidebar-hubs', 'aria-label': 'Places', on: { keydown: navKeys } });
+  const on = { keydown: navKeys, contextmenu: navigationMenu };
+  const nav = h('nav', { class: 'nav sidebar-nav', 'aria-label': 'Main navigation', on });
+  const hubs = h('nav', { class: 'nav sidebar-hubs', 'aria-label': 'Places', on });
 
+  const entry = (ic: string, label: string, active: boolean, run: () => void, key: string) =>
+    state.sidebarCollapsed
+      ? h(
+          'button',
+          { class: `icon-btn${active ? ' active' : ''}`, title: label, 'aria-label': label, 'aria-current': active ? 'page' : undefined, 'data-nav': key, on: { click: run } },
+          icon(ic, 18),
+          key === 'agents' ? needsYouBadge(needs) : null
+        )
+      : navItem(ic, label, active, run, key, key === 'agents' ? needs : 0);
+  nav.append(entry('plus', 'New Chat', false, newChat, 'new'), ...order.pillars(entries.pillars, (p) => entry(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p), renderSidebar));
+  hubs.append(...order.bottom(entries.bottom, (b) => entry(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b), renderSidebar));
   if (state.sidebarCollapsed) {
-    const iconEntry = (ic: string, label: string, active: boolean, run: () => void, key: string) =>
-      h(
-        'button',
-        { class: `icon-btn${active ? ' active' : ''}`, title: label, 'aria-label': label, 'aria-current': active ? 'page' : undefined, 'data-nav': key, on: { click: run } },
-        icon(ic, 18),
-        key === 'agents' ? needsYouBadge(needs) : null
-      );
-    nav.append(iconEntry('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => iconEntry(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p)));
-    hubs.append(...entries.bottom.map((b) => iconEntry(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b)));
     clear(sidebar, top, nav, h('span', { class: 'spacer' }), hubs);
     return;
   }
-
-  nav.append(navItem('plus', 'New Chat', false, newChat, 'new'), ...entries.pillars.map((p) => navItem(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p, p === 'agents' ? needs : 0)));
-  hubs.append(...entries.bottom.map((b) => navItem(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b)));
 
   const list = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderCodeList() : state.pillar === 'agents' ? renderAgents(isPage('scheduled'), isPage('activity'), needs) : renderConversations();
   const scroll = h('div', { class: 'sidebar-scroll' }, list);
