@@ -6,10 +6,9 @@ use super::*;
 use std::sync::{Arc, Mutex};
 
 /// A fake OpenAI-compatible server on 127.0.0.1 that answers every completion with `body`
-/// (after `delay`) and records the requests.
+/// and records the requests.
 async fn fake_server(
     body: serde_json::Value,
-    delay: Duration,
 ) -> (String, Arc<Mutex<Vec<(Option<String>, serde_json::Value)>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = seen.clone();
@@ -26,7 +25,6 @@ async fn fake_server(
                         .and_then(|v| v.to_str().ok())
                         .map(str::to_string);
                     log.lock().unwrap().push((auth, request));
-                    tokio::time::sleep(delay).await;
                     axum::Json(body)
                 }
             },
@@ -48,14 +46,11 @@ fn endpoint(base_url: &str) -> ServerEndpoint {
 
 #[tokio::test]
 async fn speed_comes_from_llama_servers_timings() {
-    let (url, seen) = fake_server(
-        serde_json::json!({
-            "choices": [{ "message": { "content": "ok" } }],
-            "usage": { "completion_tokens": 64 },
-            "timings": { "predicted_per_second": 38.5, "prompt_per_second": 412.0 },
-        }),
-        Duration::ZERO,
-    )
+    let (url, seen) = fake_server(serde_json::json!({
+        "choices": [{ "message": { "content": "ok" } }],
+        "usage": { "completion_tokens": 64 },
+        "timings": { "predicted_per_second": 38.5, "prompt_per_second": 412.0 },
+    }))
     .await;
     let (speed, prompt) = measure(&endpoint(&url)).await.unwrap();
     assert_eq!((speed, prompt), (38.5, Some(412.0)));
@@ -70,20 +65,15 @@ async fn speed_comes_from_llama_servers_timings() {
     assert!((1_800..3_000).contains(&prompt.len()), "{}", prompt.len());
 }
 
-#[tokio::test]
-async fn without_timings_speed_is_tokens_over_time() {
-    let (url, _) = fake_server(
-        serde_json::json!({ "choices": [], "usage": { "completion_tokens": 64 } }),
-        Duration::from_millis(400),
-    )
-    .await;
-    let (speed, prompt) = measure(&endpoint(&url)).await.unwrap();
-    // 64 tokens in a little over 0.4 s.
-    assert!((100.0..=160.0).contains(&speed), "{speed}");
-    assert_eq!(prompt, None);
-    let (url, _) = fake_server(serde_json::json!({ "choices": [] }), Duration::ZERO).await;
+#[test]
+fn without_timings_speed_is_tokens_over_time() {
+    let body = serde_json::json!({ "choices": [], "usage": { "completion_tokens": 64 } });
+    let elapsed = Duration::from_millis(400);
+    assert_eq!(response_speed(&body, elapsed).unwrap(), (160.0, None));
+    assert!(response_speed(&body, Duration::ZERO).is_err());
+    let empty = serde_json::json!({ "choices": [] });
     assert!(
-        measure(&endpoint(&url)).await.is_err(),
+        response_speed(&empty, elapsed).is_err(),
         "no tokens, no speed"
     );
 }
@@ -132,11 +122,8 @@ impl LocalServer for Devices {
             .find(|(d, _)| *d == device)
             .and_then(|(_, s)| *s)
             .ok_or_else(|| ChatError::Invalid("the driver could not load the model".into()))?;
-        let (url, _) = fake_server(
-            serde_json::json!({ "timings": { "predicted_per_second": speed } }),
-            Duration::ZERO,
-        )
-        .await;
+        let (url, _) =
+            fake_server(serde_json::json!({ "timings": { "predicted_per_second": speed } })).await;
         Ok(endpoint(&url))
     }
 }
@@ -242,11 +229,8 @@ async fn every_device_failing_is_an_error() {
 
 #[tokio::test]
 async fn a_server_that_picks_its_own_device_is_measured_once() {
-    let (url, seen) = fake_server(
-        serde_json::json!({ "timings": { "predicted_per_second": 21.0 } }),
-        Duration::ZERO,
-    )
-    .await;
+    let (url, seen) =
+        fake_server(serde_json::json!({ "timings": { "predicted_per_second": 21.0 } })).await;
     let chain = chain(
         &hardware(vec![gpu("Big", GpuKind::Dedicated, "Vulkan1")]),
         false,
