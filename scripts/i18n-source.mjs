@@ -280,6 +280,8 @@ export function isCode({ before, after }) {
 // The render measurement (docs/performance.md): developer output and a synthetic answer, in
 // English only, never part of the interface.
 const MEASUREMENT = new Set(['perf.ts', 'perf-corpus.ts']);
+// GLSL and uniform names are never shown to the user.
+const SHADERS = new Set(['orbgl.ts', 'backdropgl.ts']);
 // Icon names and path data (ui/icons.ts, ui/icon-glyphs.ts), never shown as text.
 const ICONS = new Set(['icons.ts', 'icon-glyphs.ts']);
 
@@ -292,7 +294,7 @@ const ICONS = new Set(['icons.ts', 'icon-glyphs.ts']);
 export function sourceFiles(srcDir) {
   const generated = join(srcDir, 'core', 'generated');
   const files = readdirSync(srcDir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !MEASUREMENT.has(e.name) && !ICONS.has(e.name))
+    .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.test.ts') && !MEASUREMENT.has(e.name) && !ICONS.has(e.name) && !SHADERS.has(e.name))
     .filter((e) => e.parentPath !== generated || e.name === 'settings.ts')
     .map((e) => relative(srcDir, join(e.parentPath, e.name)))
     .sort();

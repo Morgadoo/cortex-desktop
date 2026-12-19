@@ -4,7 +4,8 @@
  * The choice is a per-device preference kept in localStorage, like the theme.
  */
 
-import { json, textPref } from '../core/prefs';
+import { flag, json, textPref } from '../core/prefs';
+import { createShaderBackdrop, NEBULA_PREVIEW, type ShaderBackdrop } from './backdropgl';
 import { callQuiet } from '../core/call';
 import { readableOn } from './contrast';
 import { refreshGlass } from './glass';
@@ -206,6 +207,7 @@ export function applyAppearance() {
   ];
   for (const [name, value] of set) root.style.setProperty(name, value);
   applyReadability(root, dark, surface.borderStrong);
+  nebula?.renderer.recolor();
   refreshGlassNow();
 }
 
@@ -356,6 +358,11 @@ export const BACKDROPS: { id: string; label: string; css: string }[] = [
   { id: 'dusk', label: 'Dusk', css: 'radial-gradient(1200px 700px at 15% 10%, rgba(139,109,255,.35), transparent 60%), radial-gradient(900px 600px at 90% 90%, rgba(255,120,90,.28), transparent 60%)' },
   { id: 'aurora', label: 'Aurora', css: 'radial-gradient(1000px 600px at 80% 0%, rgba(52,211,153,.30), transparent 60%), radial-gradient(900px 700px at 0% 100%, rgba(56,132,255,.30), transparent 60%)' },
   { id: 'paper', label: 'Paper', css: 'repeating-linear-gradient(0deg, rgba(127,127,127,.06) 0 1px, transparent 1px 28px), repeating-linear-gradient(90deg, rgba(127,127,127,.06) 0 1px, transparent 1px 28px)' },
+  {
+    id: 'nebula',
+    label: 'Animated background',
+    css: NEBULA_PREVIEW,
+  },
   { id: 'custom', label: 'Your picture', css: '' },
 ];
 
@@ -386,12 +393,39 @@ export function backdropPreview(id: string): string {
 }
 
 const BACKDROP_KEY = 'cortex.backdrop';
+const animated = flag('cortex.animatedBackground', false);
+let nebula: { canvas: HTMLCanvasElement; renderer: ShaderBackdrop } | null = null;
+
+/** Keep the same WebGL context across page changes. */
+export function backdropLayer() {
+  return nebula?.canvas ?? null;
+}
+
+function showNebula(main: HTMLElement, enabled: boolean) {
+  if (!enabled) {
+    nebula?.renderer.destroy();
+    nebula?.canvas.remove();
+    nebula = null;
+  } else if (!nebula) {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'backdrop-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    const renderer = createShaderBackdrop(canvas);
+    if (!renderer) return;
+    nebula = { canvas, renderer };
+    canvas.addEventListener('webglcontextlost', () => {
+      if (nebula?.canvas === canvas) showNebula(main, false);
+    });
+    main.prepend(canvas);
+  }
+}
 const BACKDROP_IMAGE_KEY = 'cortex.backdropImage';
 const BACKDROP_VEIL_KEY = 'cortex.backdropVeil';
 
 export function storedBackdrop(): string {
+  if (animated.get()) return 'nebula';
   const v = read(BACKDROP_KEY);
-  return v && BACKDROPS.some((b) => b.id === v) ? v : 'none';
+  return v && v !== 'nebula' && BACKDROPS.some((b) => b.id === v) ? v : 'none';
 }
 
 /** How strongly the page colour covers the picture, 0–0.95. */
@@ -409,6 +443,7 @@ export function applyBackdrop() {
   const layer = id === 'custom' ? (image ? `url("${image}") center / cover no-repeat` : '') : (preset?.css ?? '');
   document.documentElement.dataset.material = storedMaterial();
   document.documentElement.dataset.blur = blurDrawn(windowBlurHint(), cssSupports) ? 'on' : 'off';
+  showNebula(main, id === 'nebula');
   main.classList.toggle('has-backdrop', Boolean(layer));
   main.style.setProperty('--backdrop', layer || 'none');
   main.style.setProperty('--backdrop-veil', String(id === 'custom' ? backdropVeil() : 0));
@@ -448,7 +483,8 @@ export function setMaterial(m: Material) {
 }
 
 export function setBackdrop(id: string) {
-  write(BACKDROP_KEY, id);
+  animated.set(id === 'nebula');
+  if (id !== 'nebula') write(BACKDROP_KEY, id);
   applyBackdrop();
 }
 

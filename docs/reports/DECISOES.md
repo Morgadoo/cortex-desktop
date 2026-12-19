@@ -21,6 +21,8 @@ Para alterar uma decisão, basta indicar o número e a escolha, por exemplo "A3:
 | A7 | **Dados de teste que ficaram na app** (agente "Assistente de Loja", projeto "Viagem a Lisboa", 3 conversas) | Apagar · manter | Apagar | [03](03-ux-testes-e-casos-de-uso.md) |
 | A8 | **Medir as velocidades dos modelos neste PC** (descarregar o llama.cpp e dois modelos pequenos para uma pasta temporária) | Autorizar · ficar com estimativas | Autorizar; substitui as estimativas por números reais. **Feito a 16/12/2026:** Rápido 39 tok/s, Equilibrado 12, Inteligente 16 (CUDA); ver 05 §5.4 | [05](05-modelos-locais.md) |
 
+**R8.1b:** A3 partly reversed by the owner on 19/12: orb and backdrop are back as options.
+
 ---
 
 ### A3b. Revisão dos cortes de 17/12 (dono, 19/12/2026)
