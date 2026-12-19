@@ -58,7 +58,7 @@ def _():
     title = until(lambda: d.find_element(By.CSS_SELECTOR, ".task-editor input.input"), "the routine editor", 10)
     title.send_keys(ROUTINE)
     d.find_element(By.CSS_SELECTOR, ".task-editor textarea").send_keys("Count to thirty, slowly. [mock:slow]")
-    click_text(d, "Schedule", ".task-editor")
+    click_text(d, "Create", ".task-editor .dialog-actions")
     until(lambda: ROUTINE in text_of(d, ".task-list"), "the routine in the list", 10)
     js("""const row = [...document.querySelectorAll('.task-row')].find((r) => r.textContent.includes(arguments[0]));
           [...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Run now').click();""", ROUTINE)
