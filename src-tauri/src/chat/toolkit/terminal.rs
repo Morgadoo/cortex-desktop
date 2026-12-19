@@ -522,11 +522,14 @@ mod tests {
                 false,
             )
             .unwrap();
+        // A marker no other run of this test shares: worktrees test in parallel on one machine,
+        // and a fixed one let this test find another run's child.
+        let marker = format!("sleep {}", 90_000 + std::process::id() % 9_999);
         let slow = terminals
             .start(
                 "conv-t",
                 dir.path().to_str().unwrap(),
-                "sleep 98765 & while true; do echo tick; sleep 0.1; done",
+                &format!("{marker} & while true; do echo tick; sleep 0.1; done"),
                 &[],
                 false,
             )
@@ -563,7 +566,7 @@ mod tests {
         // machine can take a while to end it: wait for that, up to ten seconds.
         let survives = || {
             std::process::Command::new("pgrep")
-                .args(["-f", "sleep 98765"])
+                .args(["-f", &marker])
                 .output()
                 .is_ok_and(|o| !o.stdout.is_empty())
         };
