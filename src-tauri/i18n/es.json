@@ -2937,6 +2937,7 @@
  "{0} cannot pick up where it left off, so it started again with a summary of this chat.": "{0} no puede retomar lo que estaba haciendo, así que empezó de nuevo con un resumen de este chat.",
  "{0} could not pick up where it left off, so it started again with a summary of this chat.": "{0} no pudo retomar lo que estaba haciendo, así que empezó de nuevo con un resumen de este chat.",
  "{0} runs not measured": "{0, plural, one {Una ejecución sin medir} many {# ejecuciones sin medir} other {# ejecuciones sin medir}}",
+ "Cortex works in the task in its own sandbox, with your approval mode.": "Cortex trabaja en la tarea en su propio espacio aislado, con tu modo de aprobación.",
  "An external agent works in the task with its own tools and permissions.": "Un agente externo trabaja en la tarea con sus propias herramientas y permisos.",
  "Cortex": "Cortex",
  "cost unknown": "coste desconocido",

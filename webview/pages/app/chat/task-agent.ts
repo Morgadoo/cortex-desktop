@@ -44,7 +44,19 @@ export function runBySelect(agents: ModelView[], current: string | null): HTMLSe
   return select;
 }
 
-export const RUN_BY_HINT = 'An external agent works in the task with its own tools and permissions.';
+/** The hint for Cortex (an empty value) or an external agent. */
+export function runByHint(value: string): string {
+  return value ? 'An external agent works in the task with its own tools and permissions.' : 'Cortex works in the task in its own sandbox, with your approval mode.';
+}
+
+/** The "Run by" field updates its hint when the selection changes. */
+export function runByField(select: HTMLSelectElement): HTMLElement {
+  const hint = h('small', { class: 'field-hint', 'aria-live': 'polite' }, runByHint(select.value));
+  select.addEventListener('change', () => {
+    hint.textContent = runByHint(select.value);
+  });
+  return field('Run by', select, hint);
+}
 
 /** Asks who runs `task` from now on and saves it. */
 async function changeAgent(task: CodeTask) {
@@ -56,7 +68,7 @@ async function changeAgent(task: CodeTask) {
       'div',
       { class: 'dialog-small task-new-dialog' },
       h('h2', {}, 'Who runs this task?'),
-      field('Run by', select, RUN_BY_HINT),
+      runByField(select),
       h(
         'div',
         { class: 'dialog-actions' },

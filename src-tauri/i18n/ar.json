@@ -2937,6 +2937,7 @@
  "{0} cannot pick up where it left off, so it started again with a summary of this chat.": "لا يستطيع {0} المتابعة من حيث توقف، لذا بدأ من جديد بملخص لهذه المحادثة.",
  "{0} could not pick up where it left off, so it started again with a summary of this chat.": "تعذّر على {0} المتابعة من حيث توقف، لذا بدأ من جديد بملخص لهذه المحادثة.",
  "{0} runs not measured": "{0, plural, zero {لا توجد تشغيلات غير مقيسة} one {تشغيل واحد غير مقيس} two {تشغيلان غير مقيسين} few {# تشغيلات غير مقيسة} many {# تشغيلًا غير مقيس} other {# تشغيل غير مقيس}}",
+ "Cortex works in the task in its own sandbox, with your approval mode.": "يعمل Cortex على المهمة في مساحته المعزولة الخاصة وفق وضع الموافقة الذي اخترته.",
  "An external agent works in the task with its own tools and permissions.": "يعمل وكيل خارجي في المهمة بأدواته وأذوناته الخاصة.",
  "Cortex": "Cortex",
  "cost unknown": "التكلفة غير معروفة",

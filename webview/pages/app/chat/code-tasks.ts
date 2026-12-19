@@ -8,7 +8,7 @@
  */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { button, field, iconButton } from '../ui/ui';
+import { button, iconButton } from '../ui/ui';
 import { confirmDialog, modal, promptText, toast } from '../ui/overlay';
 import { api } from '../core/api';
 import { call, reported, shown } from '../core/call';
@@ -18,7 +18,7 @@ import type { CodeTask, ModelView, Removal, Repo, CodeTaskStatus } from '../core
 import { setCodeTasks, taskBadge } from './code-status';
 import { cleanupTask } from './task-pr';
 import { repositoryOf } from './workdir';
-import { agentLine, availableAgents, RUN_BY_HINT, runBySelect } from './task-agent';
+import { agentLine, availableAgents, runByField, runBySelect } from './task-agent';
 
 /** The folder's last name, as a list shows it. */
 const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -139,7 +139,7 @@ async function askTask(agents: ModelView[]): Promise<{ title: string; agent: str
       { class: 'dialog-small task-new-dialog' },
       h('h2', {}, 'New task'),
       input,
-      field('Run by', runBy, RUN_BY_HINT),
+      runByField(runBy),
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: submit } }, 'Create'))
     );
   });

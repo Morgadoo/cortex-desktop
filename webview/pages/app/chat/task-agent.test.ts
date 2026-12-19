@@ -4,7 +4,12 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { usageParts } from './task-agent';
+import { runByHint, usageParts } from './task-agent';
+
+test('Run by describes the Cortex sandbox or the selected external agent’s permissions', () => {
+  assert.equal(runByHint(''), 'Cortex works in the task in its own sandbox, with your approval mode.');
+  assert.equal(runByHint('acp/example'), 'An external agent works in the task with its own tools and permissions.');
+});
 
 test('a task whose agent reported nothing says the cost is unknown', () => {
   assert.deepEqual(usageParts({ runs: 2, unmeasured: 2, tokens: null, costs: [] }), ['cost unknown']);

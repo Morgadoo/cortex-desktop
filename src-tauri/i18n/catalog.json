@@ -1145,6 +1145,7 @@
  "Cortex will copy {0} library to {1}.",
  "Cortex will keep a copy of this project’s artifacts in the folder you choose, as ordinary files: Markdown, Mermaid, CSV, HTML and their exports. You can read them outside Cortex or keep them in git.",
  "Cortex will step aside and take a screenshot whenever your screen changes, with the name of the window in front (never what you type). Do the task once, then press Stop on the Recording pill. Close anything private first: the screenshots go to your chosen model to write the skill, and are dropped afterwards.",
+ "Cortex works in the task in its own sandbox, with your approval mode.",
  "Cortex would ask GitHub at each start whether a newer version exists. You can change this, or check now, in Settings → Updates.",
  "Cortex writes the notebook from what this project's chats decide and find, a little after they answer. You can also start it yourself.",
  "cortex.backdropImage",
