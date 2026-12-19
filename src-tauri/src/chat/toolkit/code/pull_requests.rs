@@ -335,10 +335,7 @@ pub(super) fn branch_name(title: &str) -> String {
 pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullRequest, ChatError> {
     let path = Path::new(dir);
     let run = |args: &[&str]| -> Result<String, ChatError> {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(path)
-            .args(args)
+        let out = cortex_machines::task_shell::worktree_git(path, args)
             .env("LC_ALL", "C")
             .output()
             .map_err(ChatError::internal)?;
@@ -362,7 +359,7 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
         branch = branch_name(title);
         run(&["switch", "-c", &branch])?;
     }
-    let push = Command::new("git")
+    let push = cortex_machines::task_shell::host_git()
         .arg("-C")
         .arg(path)
         .args(["push", "-u", "origin", &branch])

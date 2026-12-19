@@ -7,8 +7,6 @@ publish = false
 description = "The machines agents work in: finding the container engine (Podman or Docker) and, later, running a machine per agent."
 
 [dependencies]
-flate2 = "1"
-sha1 = "0.10"
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }

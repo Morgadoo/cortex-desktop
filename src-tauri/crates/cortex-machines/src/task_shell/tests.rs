@@ -377,6 +377,7 @@ fn check_probe(output: &str, tree: &Path, real_home: &Path) {
 #[test]
 fn a_real_bubblewrap_run_writes_only_the_worktree() {
     let Some(bwrap) = crate::detect::find_on_path("bwrap") else {
+        eprintln!("SKIP: bubblewrap unavailable");
         return;
     };
     let Some((_keep, tree)) = real_tree() else {
@@ -416,6 +417,7 @@ fn linked_task_commits_only_its_branch() {
         .status()
         .is_ok_and(|s| s.success())
     {
+        eprintln!("SKIP: bubblewrap unavailable");
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -435,12 +437,22 @@ fn linked_task_commits_only_its_branch() {
     git(&["commit", "--allow-empty", "-qm", "base"]);
     git(&["worktree", "add", "-qb", "cortex/check", "tree"]);
     use std::os::unix::fs::PermissionsExt;
+    git(&["pack-refs", "--all"]);
+    git(&["config", "user.name", "Host"]);
+    git(&["config", "user.email", "host-default"]);
+    std::fs::write(repo.join(".git/info/exclude"), "private-local\n").unwrap();
+    std::fs::write(repo.join("global-ignore"), "private-global\n").unwrap();
+    git(&[
+        "config",
+        "core.excludesFile",
+        repo.join("global-ignore").to_str().unwrap(),
+    ]);
     let hook = repo.join(".git/hooks/reference-transaction");
     std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
     std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o755)).unwrap();
     let before = git(&["rev-parse", "main"]);
     let cache = tempfile::tempdir().unwrap();
-    let spec = shell(&tree, &tree, false, "set -e; git status; echo done > result; git add result; git diff --cached; git commit -m done; ! git update-ref refs/heads/main HEAD");
+    let spec = shell(&tree, &tree, false, "set -e; git status; touch private-local private-global; echo done > result; git add -A; git diff --cached; git commit -m done; git -c user.email=explicit commit --allow-empty -m override; git branch main; git tag private; git repack -ad; git pack-refs --all; git update-index --assume-unchanged result; echo changed > result");
     let view = Linked::prepare(repo, &tree, "cortex/check").unwrap();
     let mut args = bwrap_args(
         &spec,
@@ -460,7 +472,14 @@ fn linked_task_commits_only_its_branch() {
     view.finish().unwrap();
     assert_eq!(git(&["show", "cortex/check:result"]), "done\n");
     assert_eq!(git(&["rev-parse", "main"]), before);
-    assert!(git(&["-C", "tree", "status", "--porcelain"]).is_empty());
+    assert_eq!(git(&["ls-tree", "--name-only", "cortex/check"]), "result\n");
+    assert_eq!(
+        git(&["log", "-2", "--format=%an %ae %ce", "cortex/check"]),
+        "Host explicit explicit\nHost host-default host-default\n"
+    );
+    assert!(git(&["-C", "tree", "diff"]).contains("+changed"));
+    assert!(git(&["tag"]).is_empty());
+    git(&["fsck"]);
     assert!(Linked::prepare(repo, &tree, "cortex/other").is_err());
 }
 
@@ -473,6 +492,7 @@ fn offline_cargo_builds_in_the_worktree() {
         .status()
         .is_ok_and(|s| s.success())
     {
+        eprintln!("SKIP: bubblewrap unavailable");
         return;
     }
     let tmp = tempfile::tempdir().unwrap();

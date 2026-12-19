@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 mod linked;
-pub use linked::Linked;
+pub use linked::{host_git, private_excludes, worktree_git, Linked};
 mod tools;
 pub use tools::development_tools;
 

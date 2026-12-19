@@ -84,7 +84,7 @@ pub(super) const SKIP_DIRS: &[&str] = &[
 /// The folder's files, relative and sorted; git's own list when it is a repository, so ignored
 /// files stay out.
 pub(crate) fn files(dir: &str) -> (Vec<String>, bool) {
-    let git = std::process::Command::new("git")
+    let git = cortex_machines::task_shell::host_git()
         .args(["ls-files", "--cached", "--others", "--exclude-standard"])
         .current_dir(dir)
         .output();
@@ -262,12 +262,13 @@ fn new_file_diff(dir: &Path, file: &str) -> String {
     if std::fs::symlink_metadata(&full).map_or(true, |m| m.len() > MAX_FILE_BYTES) {
         return String::new();
     }
-    let out = std::process::Command::new("git")
+    let out = cortex_machines::task_shell::host_git()
         .arg("-C")
         .arg(dir)
         .args([
             "diff",
             "--no-index",
+            "--ignore-submodules=all",
             "--no-color",
             "--no-ext-diff",
             "--",
@@ -352,11 +353,7 @@ pub(crate) fn commit(dir: &str, message: &str) -> Result<String, ChatError> {
         ));
     }
     let run = |args: &[&str]| -> Result<String, ChatError> {
-        let out = Command::new("git")
-            .args(["-c", "core.hooksPath=/dev/null"])
-            .arg("-C")
-            .arg(path)
-            .args(args)
+        let out = cortex_machines::task_shell::worktree_git(path, args)
             .env("LC_ALL", "C")
             .output()
             .map_err(ChatError::internal)?;
@@ -421,18 +418,10 @@ pub(in crate::chat) fn create_worktree(
         branch = format!("cortex/{slug}-{n}");
         n += 1;
     }
-    let out = Command::new("git")
+    let out = cortex_machines::task_shell::host_git()
         .arg("-C")
         .arg(repo)
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "worktree",
-            "add",
-            "-q",
-            "-b",
-            &branch,
-        ])
+        .args(["worktree", "add", "-q", "-b", &branch])
         .arg(&folder)
         .arg(base)
         .env("LC_ALL", "C")

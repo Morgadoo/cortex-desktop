@@ -27,19 +27,8 @@ const STATUS_LINES: usize = 30;
 const DIFF_BYTES: usize = 400_000;
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let mut command = Command::new("git");
-    command
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "core.fsmonitor=false",
-        ])
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("LC_ALL", "C");
+    let mut command = cortex_machines::task_shell::worktree_git(dir, args);
+    command.env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

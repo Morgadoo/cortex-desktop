@@ -27,6 +27,7 @@
 //! connection, as every chat's request.
 
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -150,16 +151,7 @@ fn stuck_counts(steps: &[Step]) -> (usize, bool) {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git")
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "core.fsmonitor=false",
-        ])
-        .arg("-C")
-        .arg(dir)
-        .args(args)
+    let out = cortex_machines::task_shell::worktree_git(dir, args)
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
@@ -378,10 +370,9 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
     if let Some((repo, tree, base)) = &setup.worktree {
         report.diff = worktree_diff(tree, base);
         if !args.keep {
-            let _ = git(
-                repo,
-                &["worktree", "remove", "--force", &tree.to_string_lossy()],
-            );
+            if let Err(e) = cleanup(repo, tree, &id) {
+                log::warn!("Headless task cleanup: {e}");
+            }
         }
     }
     if let Some(scratch) = &setup.scratch {
@@ -401,6 +392,15 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
     }
     report.seconds = started.elapsed().as_secs_f64();
     report
+}
+
+fn cleanup(repo: &Path, tree: &Path, id: &str) -> Result<(), String> {
+    git(
+        repo,
+        &["worktree", "remove", "--force", &tree.to_string_lossy()],
+    )?;
+    git(repo, &["branch", "-D", &format!("cortex/{id}")])?;
+    Ok(())
 }
 
 /// The worktree's changes, staged with new files, as a stat and a cut diff.
@@ -721,11 +721,12 @@ mod tests {
             "cortex/test-run"
         );
         assert!(worktree_diff(&tree, &base).contains("b.txt"));
-        git(
+        cleanup(&repo_dir, &tree_dir, "test-run").unwrap();
+        assert!(git(
             &repo_dir,
-            &["worktree", "remove", "--force", &tree_dir.to_string_lossy()],
+            &["show-ref", "--verify", "refs/heads/cortex/test-run"]
         )
-        .unwrap();
+        .is_err());
         std::fs::remove_dir_all(setup.scratch.unwrap()).unwrap();
         assert!(!repo.join("b.txt").exists());
     }

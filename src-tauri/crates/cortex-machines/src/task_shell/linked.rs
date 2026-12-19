@@ -1,13 +1,66 @@
-//! A private linked-worktree index and ref transaction. Never trust a gitfile as mount authority.
-use sha1::{Digest, Sha1};
+//! Command-local Git. Only Git's verified object transfer crosses the trust boundary.
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Error};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Shared by review, snapshots, headless runs and publication. Keep the host's config.
+pub fn host_git() -> Command {
+    let mut cmd = Command::new("git");
+    for setting in [
+        "core.hooksPath=/dev/null",
+        "core.fsmonitor=false",
+        "diff.ignoreSubmodules=all",
+        "submodule.recurse=false",
+    ] {
+        cmd.args(["-c", setting]);
+    }
+    cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
+    cmd
+}
+
+pub fn worktree_git(dir: &Path, args: &[&str]) -> Command {
+    let mut cmd = host_git();
+    cmd.arg("-C").arg(dir);
+    if let Some((verb, rest)) = args.split_first() {
+        cmd.arg(verb);
+        if matches!(*verb, "diff" | "status") {
+            cmd.arg("--ignore-submodules=all");
+        }
+        cmd.args(rest);
+    }
+    cmd
+}
+
+fn run(cmd: &mut Command) -> io::Result<String> {
+    let out = cmd.output()?;
+    if !out.status.success() {
+        return Err(Error::other(
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
+}
+fn git(dir: &Path, args: &[&str]) -> io::Result<String> {
+    run(host_git().arg("--git-dir").arg(dir).args(args))
+}
+fn bad() -> Error {
+    Error::other("Unexpected task Git metadata")
+}
+fn plain(path: &Path) -> io::Result<()> {
+    if path.canonicalize()? != path || !path.is_file() && !path.is_dir() {
+        return Err(bad());
+    }
+    Ok(())
+}
+fn hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub struct Linked {
     scratch: tempfile::TempDir,
+    tree: PathBuf,
     common: PathBuf,
     admin: PathBuf,
     reference: String,
@@ -15,49 +68,61 @@ pub struct Linked {
     index: Vec<u8>,
 }
 
-fn git(common: &Path, args: &[&str]) -> io::Result<String> {
-    let out = Command::new("git")
-        .arg("--git-dir")
-        .arg(common)
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "core.fsmonitor=false",
-        ])
-        .args(args)
-        .output()?;
-    if !out.status.success() {
-        return Err(Error::other(
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        ));
+pub fn private_excludes(common: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let local = common.join("info/exclude");
+    if local.try_exists()? {
+        plain(&local)?;
+        files.push(local);
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    let global = git(common, &["config", "--path", "--get", "core.excludesFile"])
+        .ok()
+        .map(PathBuf::from)
+        .map(|p| common.parent().unwrap_or(common).join(p))
+        .or_else(|| {
+            std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+                .map(|p| p.join("git/ignore"))
+        });
+    if let Some(path) = global.filter(|p| p.exists()) {
+        plain(&path)?;
+        let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(bad)?;
+        if !path.is_file() || !(name.contains("ignore") || name.contains("exclude")) {
+            return Err(bad());
+        }
+        files.push(path);
+    }
+    Ok(files)
 }
-
-fn plain(path: &Path) -> io::Result<()> {
-    if path.canonicalize()? != path || !path.is_file() && !path.is_dir() {
-        return Err(Error::other("Unexpected link in Git metadata"));
+fn excludes(common: &Path, root: &Path) -> io::Result<()> {
+    for path in private_excludes(common)? {
+        if path == common.join("info/exclude") {
+            fs::copy(path, root.join("info/exclude"))?;
+            continue;
+        }
+        fs::copy(path, root.join("info/global"))?;
+        git(
+            root,
+            &["config", "core.excludesFile", "/task-git/info/global"],
+        )?;
     }
     Ok(())
 }
 
 impl Linked {
-    /// The repository and branch come from the app's task record, outside the writable tree.
     pub fn prepare(repo: &Path, tree: &Path, branch: &str) -> io::Result<Self> {
         let common = repo.join(".git");
         let file = tree.join(".git");
         plain(&file)?;
-        let bad = || Error::other("Unexpected Git worktree metadata");
         let text = fs::read_to_string(&file)?;
         let admin = PathBuf::from(text.trim().strip_prefix("gitdir: ").ok_or_else(bad)?);
         let reference = format!("refs/heads/{branch}");
         if admin.parent() != Some(common.join("worktrees").as_path())
             || !branch.starts_with("cortex/")
+            || branch[7..].contains('/')
+            || common.canonicalize()? != common
         {
-            return Err(bad());
-        }
-        if branch["cortex/".len()..].contains('/') || common.canonicalize()? != common {
             return Err(bad());
         }
         git(&common, &["check-ref-format", &reference])?;
@@ -66,12 +131,12 @@ impl Linked {
             admin.join("HEAD"),
             admin.join("index"),
             common.join("objects"),
-            common.join("refs"),
         ] {
             plain(&path)?;
         }
         if Path::new(fs::read_to_string(admin.join("gitdir"))?.trim()) != file
             || fs::read_to_string(admin.join("HEAD"))?.trim() != format!("ref: {reference}")
+            || git(&common, &["rev-parse", "--show-ref-format"])? != "files"
         {
             return Err(bad());
         }
@@ -81,20 +146,17 @@ impl Linked {
         }
         let scratch = tempfile::tempdir()?;
         let root = scratch.path();
-        fs::create_dir_all(root.join("objects"))?;
-        fs::create_dir_all(root.join("admin"))?;
-        fs::create_dir_all(root.join("heads"))?;
-        fs::create_dir_all(root.join("logs"))?;
+        init(root, &reference, &old, Path::new("/task-history"))?;
         let index = fs::read(admin.join("index"))?;
-        fs::write(root.join("admin/index"), &index)?;
-        fs::write(root.join("admin/HEAD"), format!("ref: {reference}\n"))?;
-        fs::write(root.join("admin/commondir"), "../..\n")?;
-        fs::write(
-            root.join("heads")
-                .join(branch.strip_prefix("cortex/").ok_or_else(bad)?),
-            format!("{old}\n"),
-        )?;
+        fs::write(root.join("index"), &index)?;
+        excludes(&common, root)?;
+        // Git's author environment overrides even -c. Repository defaults have the right precedence.
+        for (key, fallback) in [("user.name", "Cortex"), ("user.email", "cortex")] {
+            let value = git(&common, &["config", "--get", key]).unwrap_or_else(|_| fallback.into());
+            git(root, &["config", key, &value])?;
+        }
         Ok(Self {
+            tree: tree.into(),
             scratch,
             common,
             admin,
@@ -103,136 +165,263 @@ impl Linked {
             index,
         })
     }
-
     pub fn mounts(&self) -> Vec<OsString> {
-        let root = self.scratch.path();
-        // Git also takes transient locks beside packed-refs. These must stay private.
-        let mut args = vec![
-            OsString::from("--tmpfs"),
-            self.common.clone().into_os_string(),
-        ];
-        let mut bind = |flag: &str, from: &Path, to: &Path| {
-            args.extend([OsString::from(flag), from.into(), to.into()])
-        };
-        // Expose history, never config (remote credentials), hooks or other worktrees.
-        for name in ["objects", "refs", "packed-refs"] {
-            let path = self.common.join(name);
-            if path.exists() && !path.is_symlink() {
-                bind("--ro-bind", &path, &path);
-            }
-        }
-        bind("--bind", &root.join("admin"), &self.admin);
-        bind(
-            "--bind",
-            &root.join("heads"),
-            &self.common.join("refs/heads/cortex"),
-        );
-        bind("--bind", &root.join("logs"), &self.common.join("logs"));
-        bind("--bind", &root.join("objects"), Path::new("/task-objects"));
-        for (k, v) in [
-            ("GIT_OBJECT_DIRECTORY", "/task-objects"),
-            (
-                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-                &self.common.join("objects").to_string_lossy(),
-            ),
-            ("GIT_CONFIG_COUNT", "2"),
-            ("GIT_CONFIG_KEY_0", "core.hooksPath"),
-            ("GIT_CONFIG_VALUE_0", "/dev/null"),
-            ("GIT_CONFIG_KEY_1", "gc.auto"),
-            ("GIT_CONFIG_VALUE_1", "0"),
-            ("GIT_AUTHOR_NAME", "Cortex"),
-            ("GIT_COMMITTER_NAME", "Cortex"),
-            ("GIT_AUTHOR_EMAIL", "cortex"),
-            ("GIT_COMMITTER_EMAIL", "cortex"),
-        ] {
-            args.extend(["--setenv".into(), k.into(), v.into()]);
-        }
-        args
+        vec![
+            "--bind".into(),
+            self.scratch.path().into(),
+            "/task-git".into(),
+            "--ro-bind".into(),
+            self.common.join("objects").into(),
+            "/task-history".into(),
+            "--setenv".into(),
+            "GIT_DIR".into(),
+            "/task-git".into(),
+            "--setenv".into(),
+            "GIT_WORK_TREE".into(),
+            self.tree.clone().into_os_string(),
+        ]
     }
 
-    /// Only loose objects with hex names, the index and a compare-and-swap on the recorded ref
-    /// may leave the sandbox. Never follow a link created by a command, or replace an object.
     pub fn finish(self) -> io::Result<()> {
         let root = self.scratch.path();
-        let head = root
-            .join("heads")
-            .join(self.reference.trim_start_matches("refs/heads/cortex/"));
-        let index = root.join("admin/index");
-        plain(&head)?;
-        plain(&index)?;
-        let new = fs::read_to_string(head)?.trim().to_owned();
-        if !index.is_file() || !hex(&new, self.old.len()) {
-            return Err(Error::other("Invalid task ref"));
+        let head = root.join(&self.reference);
+        let new = if head.try_exists()? {
+            plain(&head)?;
+            fs::read_to_string(head)?.trim().to_owned()
+        } else {
+            let packed = root.join("packed-refs");
+            plain(&packed)?;
+            fs::read_to_string(packed)?
+                .lines()
+                .filter_map(|s| s.split_once(' '))
+                .find(|(_, r)| *r == self.reference)
+                .ok_or_else(bad)?
+                .0
+                .to_owned()
+        };
+        if !hex(&new, 40) {
+            return Err(bad());
         }
-        for dir in fs::read_dir(root.join("objects"))? {
-            let dir = dir?;
-            if !dir.file_type()?.is_dir() || !hex(&dir.file_name().to_string_lossy(), 2) {
-                continue;
-            }
-            let to = self.common.join("objects").join(dir.file_name());
-            fs::create_dir_all(&to)?;
-            plain(&to)?;
-            for entry in fs::read_dir(dir.path())? {
-                let entry = entry?;
-                if !entry.file_type()?.is_file()
-                    || !hex(&entry.file_name().to_string_lossy(), self.old.len() - 2)
-                {
-                    continue;
-                }
-                let mut tmp = tempfile::NamedTempFile::new_in(&to)?;
-                io::copy(&mut fs::File::open(entry.path())?, &mut tmp)?;
-                // A command can write arbitrary bytes. Check Git's loose object identity before
-                // allowing a file to occupy a name in the shared object store.
-                let mut digest = Sha1::new();
-                let mut decoded = flate2::read::ZlibDecoder::new(tmp.reopen()?);
-                io::copy(&mut decoded, &mut digest)?;
-                let name = format!(
-                    "{}{}",
-                    dir.file_name().to_string_lossy(),
-                    entry.file_name().to_string_lossy()
-                );
-                if format!("{:x}", digest.finalize()) != name {
-                    return Err(Error::other("Invalid Git object"));
-                }
-                if let Err(e) = tmp.persist_noclobber(to.join(entry.file_name())) {
-                    if e.error.kind() != io::ErrorKind::AlreadyExists {
-                        return Err(e.error);
-                    }
-                }
-            }
-        }
-        let next = fs::read(index)?;
-        if next.len() < 32
-            || !next.starts_with(b"DIRC")
-            || Sha1::digest(&next[..next.len() - 20])[..] != next[next.len() - 20..]
-        {
-            return Err(Error::other("Invalid task index"));
-        }
-        if next == self.index && new == self.old {
+        let _guard = lock(&self.admin)?;
+        if new == self.old {
             return Ok(());
         }
+        // Never run upload-pack against command-written config, alternates, refs or symlinks.
+        let source = tempfile::tempdir()?;
+        init(
+            source.path(),
+            &self.reference,
+            &new,
+            &self.common.join("objects"),
+        )?;
+        copy_objects(root, source.path())?;
+        let temporary = format!(
+            "refs/cortex-import/task-{}",
+            source.path().file_name().unwrap().to_string_lossy()
+        );
+        let result = self.publish(source.path(), &new, &temporary);
+        let cleanup = git(&self.common, &["update-ref", "-d", &temporary, &new]);
+        result.and(cleanup.map(|_| ()))
+    }
+
+    fn publish(&self, source: &Path, new: &str, temporary: &str) -> io::Result<()> {
+        run(host_git()
+            .arg("--git-dir")
+            .arg(&self.common)
+            .args([
+                "-c",
+                "transfer.fsckObjects=true",
+                "-c",
+                "fetch.fsckObjects=true",
+                "fetch",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--no-auto-maintenance",
+                "--no-recurse-submodules",
+            ])
+            .arg(source)
+            .arg(format!("{}:{temporary}", self.reference)))?;
+        git(
+            &self.common,
+            &[
+                "rev-list",
+                "--objects",
+                "--missing=error",
+                new,
+                "--not",
+                &self.old,
+            ],
+        )?;
+        let commits = git(&self.common, &["rev-list", new, "--not", &self.old])?;
+        for commit in commits
+            .lines()
+            .filter(|id| *id != new)
+            .chain(std::iter::once(new))
+        {
+            let diff = git(
+                &self.common,
+                &[
+                    "diff-tree",
+                    "--ignore-submodules=none",
+                    "-r",
+                    "--raw",
+                    "--no-renames",
+                    "--no-commit-id",
+                    &self.old,
+                    commit,
+                ],
+            )?;
+            if diff.lines().any(|l| {
+                l.split_whitespace().nth(1) == Some("160000") && !l.starts_with(":160000 ")
+            }) {
+                return Err(Error::other("New Git submodule in task"));
+            }
+            self.check_added(commit)?;
+        }
+        let tmp = tempfile::tempdir_in(&self.admin)?;
+        let next = tmp.path().join("index");
+        run(host_git()
+            .arg("--git-dir")
+            .arg(&self.admin)
+            .env("GIT_INDEX_FILE", &next)
+            .args(["read-tree", new]))?;
+        let marker = self.admin.join("cortex-index");
+        fs::rename(next, &marker)?;
         let lock = self.admin.join("index.lock");
-        let mut temp = tempfile::NamedTempFile::new_in(&self.admin)?;
-        std::io::Write::write_all(&mut temp, &next)?;
-        let guard = temp.persist_noclobber(&lock)?;
+        fs::hard_link(&marker, &lock)?;
         let result = (|| {
             if fs::read(self.admin.join("index"))? != self.index {
                 return Err(Error::other("Task index changed"));
             }
             git(
                 &self.common,
-                &["update-ref", "--no-deref", &self.reference, &new, &self.old],
+                &["update-ref", "--no-deref", &self.reference, new, &self.old],
             )?;
             fs::rename(&lock, self.admin.join("index"))
         })();
-        drop(guard);
-        if result.is_err() {
-            let _ = fs::remove_file(lock);
-        }
+        recover(&self.admin)?;
         result
+    }
+
+    /// Force-add and edits to scratch exclude files must not bypass personal rules.
+    /// NUL-delimited paths keep arbitrary file names intact, even across a large commit.
+    fn check_added(&self, commit: &str) -> io::Result<()> {
+        use std::io::{Seek, Write};
+        use std::process::Stdio;
+        let names = host_git()
+            .arg("--git-dir")
+            .arg(&self.common)
+            .args([
+                "diff-tree",
+                "-r",
+                "--no-renames",
+                "--name-only",
+                "--diff-filter=A",
+                "-z",
+                &self.old,
+                commit,
+            ])
+            .output()?;
+        if !names.status.success() {
+            return Err(bad());
+        }
+        if names.stdout.is_empty() {
+            return Ok(());
+        }
+        let mut input = tempfile::tempfile()?;
+        input.write_all(&names.stdout)?;
+        input.rewind()?;
+        let status = worktree_git(&self.tree, &["check-ignore", "--no-index", "--stdin", "-z"])
+            .stdin(input)
+            .stdout(Stdio::null())
+            .status()?;
+        if status.code() != Some(1) {
+            return Err(Error::other(
+                "Task adds an excluded file or Git could not check exclusions",
+            ));
+        }
+        Ok(())
     }
 }
 
-fn hex(s: &str, len: usize) -> bool {
-    s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit())
+fn lock(admin: &Path) -> io::Result<fs::File> {
+    let guard = fs::File::options()
+        .create(true)
+        .append(true)
+        .open(admin.join("cortex-publish"))?;
+    guard.lock()?;
+    recover(admin)?;
+    Ok(guard)
 }
+fn recover(admin: &Path) -> io::Result<()> {
+    let marker = admin.join("cortex-index");
+    if !marker.try_exists()? {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let own = marker.symlink_metadata()?;
+        let lock = admin.join("index.lock");
+        if lock
+            .symlink_metadata()
+            .is_ok_and(|m| m.ino() == own.ino() && m.dev() == own.dev())
+        {
+            fs::remove_file(lock)?;
+        }
+    }
+    fs::remove_file(marker)
+}
+fn init(root: &Path, reference: &str, id: &str, alternate: &Path) -> io::Result<()> {
+    for dir in ["refs/heads/cortex", "objects/info", "objects/pack", "info"] {
+        fs::create_dir_all(root.join(dir))?;
+    }
+    fs::write(root.join("HEAD"), format!("ref: {reference}\n"))?;
+    fs::write(root.join(reference), format!("{id}\n"))?;
+    fs::write(
+        root.join("objects/info/alternates"),
+        format!("{}\n", alternate.display()),
+    )?;
+    fs::write(
+        root.join("config"),
+        "[core]\n hooksPath = /dev/null\n[gc]\n auto = 0\n",
+    )
+}
+fn copy_objects(root: &Path, dest: &Path) -> io::Result<()> {
+    let objects = root.join("objects");
+    plain(&objects)?;
+    for dir in objects.read_dir()? {
+        let dir = dir?;
+        let name = dir.file_name().into_string().map_err(|_| bad())?;
+        if !hex(&name, 2) && name != "pack" {
+            continue;
+        }
+        if !dir.file_type()?.is_dir() {
+            return Err(bad());
+        }
+        let to = dest.join("objects").join(&name);
+        fs::create_dir_all(&to)?;
+        for file in dir.path().read_dir()? {
+            let file = file?;
+            let n = file.file_name().into_string().map_err(|_| bad())?;
+            let allowed = if name == "pack" {
+                n.strip_prefix("pack-")
+                    .and_then(|n| n.split_once('.'))
+                    .is_some_and(|(id, ext)| hex(id, 40) && matches!(ext, "pack" | "idx"))
+            } else {
+                hex(&n, 38)
+            };
+            if !allowed {
+                continue;
+            }
+            if !file.file_type()?.is_file() {
+                return Err(bad());
+            }
+            fs::copy(file.path(), to.join(n))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests;

@@ -667,7 +667,7 @@ impl BashConnector {
             network: self.task_network(scope),
             timeout_secs: call.timeout_ms.div_ceil(1000),
         };
-        let prepared = isolation::prepare(places, backends, &self.told, &request).await?;
+        let mut prepared = isolation::prepare(places, backends, &self.told, &request).await?;
         let process = match prepared.command {
             Some(command) => command,
             // Approved for the task's sandbox, which is not there now: not on the host unasked.
@@ -682,9 +682,11 @@ impl BashConnector {
         };
         let ran = execute(process, call.timeout_ms).await;
         if let Some(view) = prepared.linked {
-            view.finish().map_err(|e| {
-                ToolError::ExecutionFailed(format!("Could not save task Git changes: {e}"))
-            })?;
+            if let Err(e) = view.finish() {
+                prepared.notices.push(format!(
+                    "Could not save task Git changes: {e}. Check the task branch before retrying."
+                ));
+            }
         }
         if let Some(container) = &prepared.container {
             container.finish(ran.is_err()).await;

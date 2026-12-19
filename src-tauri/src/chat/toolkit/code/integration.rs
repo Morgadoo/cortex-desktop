@@ -7,7 +7,6 @@
 //! so whatever archiving releases is released here too.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use chrono::Utc;
 use serde::Serialize;
@@ -135,7 +134,7 @@ fn checkout_of(repo: &Path, branch: &str) -> Option<PathBuf> {
 
 /// The tree of merging `theirs` into `ours`, or `None` when they conflict. Needs git 2.38.
 fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, ChatError> {
-    let out = Command::new("git")
+    let out = cortex_machines::task_shell::host_git()
         .arg("-C")
         .arg(repo)
         .args(["merge-tree", "--write-tree", "--name-only", ours, theirs])

@@ -347,7 +347,7 @@ pub(in crate::chat) fn draft(
 
 /// `git push -u origin <branch>`; what git printed (hosts print a new-PR link there).
 fn push_branch(dir: &Path, branch: &str) -> Result<String, ChatError> {
-    let out = Command::new("git")
+    let out = cortex_machines::task_shell::host_git()
         .arg("-C")
         .arg(dir)
         .args(["push", "-u", "origin", branch])
