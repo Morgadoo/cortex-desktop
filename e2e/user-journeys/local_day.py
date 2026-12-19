@@ -36,6 +36,11 @@ def _():
     for name in sections:
         click_text(d, name, ".settings-nav-list")
         until(lambda: text_of(d, ".settings-body .modal-head h2") == name and text_of(d, ".settings-content"), name, 10)
+        if name == "Appearance":
+            for theme in ("Dark", "Light"):
+                until(lambda: theme in text_of(d, ".theme-options"), theme, 10)
+                click_text(d, theme, ".theme-options")
+                until(lambda: js("return document.documentElement.dataset.theme") == theme.lower(), theme, 10)
     return ", ".join(sections)
 
 
