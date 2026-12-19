@@ -528,6 +528,7 @@ description = "Voice (src/chat/commands/voice_commands.rs)"
 commands.allow = [
   "chat_audio_settings",
   "chat_audio_voices",
+  "chat_compare_speech",
   "chat_save_audio_settings",
   "chat_speak",
   "chat_transcribe",

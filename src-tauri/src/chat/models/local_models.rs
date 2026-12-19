@@ -116,6 +116,8 @@ struct LocalModels {
     #[cfg(feature = "local-models")]
     candle: candle_chat::CandleChat,
     speech: Mutex<Option<speech::Speech>>,
+    speech_devices: Mutex<std::collections::BTreeMap<String, String>>,
+    speech_run: Mutex<()>,
     /// The `llama-server` the chat models run on, when this computer has its binary.
     sidecar: sidecar::Sidecar,
     /// Who has the graphics card: the chat model, and the other local models as they come.
@@ -185,6 +187,7 @@ pub(crate) fn chat_context(root: &Path) -> u32 {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
+    pub speech_device: Option<String>,
     pub id: String,
     pub name: String,
     pub kind: Kind,
@@ -199,6 +202,11 @@ pub fn list(root: &Path) -> Vec<View> {
     known()
         .filter(|e| built(e) && (offered(e.id) || installed(root, e.id)))
         .map(|e| View {
+            speech_device: LOCAL_MODELS
+                .speech_devices
+                .lock()
+                .ok()
+                .and_then(|d| d.get(e.id).cloned()),
             id: e.id.into(),
             name: e.name.into(),
             kind: e.kind,
@@ -422,6 +430,10 @@ mod runtime;
 mod server;
 mod sidecar;
 mod speech;
+mod speech_choice;
+pub(in crate::chat) use speech_choice::*;
+#[cfg(feature = "local-models")]
+mod speech_native;
 #[cfg(feature = "local-models")]
 pub(in crate::chat) use candle_chat::brief;
 #[cfg(feature = "local-models")]

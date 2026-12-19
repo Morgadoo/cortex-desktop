@@ -1,0 +1,273 @@
+//! Optional native engines. Probe the linked runtime before requesting an accelerator:
+//! sherpa and whisper.cpp may otherwise silently accept a GPU request on a CPU build.
+use super::{ChatError, Path, SpeechDevice, Target, PORTUGUESE_HINT};
+use std::ffi::{CStr, CString};
+use whisper_rs::whisper_rs_sys as sys;
+
+fn failure() -> ChatError {
+    ChatError::Invalid("The speech model is not loaded.".into())
+}
+
+#[cfg(not(any(feature = "stt-vulkan", feature = "stt-cuda", feature = "stt-openvino")))]
+pub(super) fn accelerators(_: &Path, _: &str) -> Vec<Target> {
+    Vec::new()
+}
+
+#[cfg(any(feature = "stt-vulkan", feature = "stt-cuda", feature = "stt-openvino"))]
+pub(super) fn accelerators(_root: &Path, id: &str) -> Vec<Target> {
+    let mut out = Vec::new();
+    if id.ends_with("-q5") {
+        #[cfg(feature = "stt-vulkan")]
+        out.extend(vulkan(id));
+        #[cfg(feature = "stt-openvino")]
+        if _root.join(id).join("model-encoder-openvino.xml").is_file() {
+            out.push(npu());
+        }
+    } else if id.ends_with("-int8") {
+        #[cfg(feature = "stt-cuda")]
+        if let Some(card) = cuda_card() {
+            out.push(Target {
+                device: SpeechDevice::Gpu,
+                label: format!("CUDA · {card}"),
+                index: 0,
+            });
+        }
+        #[cfg(feature = "stt-openvino")]
+        if provider_ready(SpeechDevice::Npu) {
+            out.push(npu());
+        }
+    }
+    out
+}
+
+#[cfg(feature = "stt-vulkan")]
+fn vulkan(id: &str) -> Vec<Target> {
+    let mut cards = Vec::new();
+    let mut index = 0;
+    let needed = (super::entry(id).map_or(1100, |e| e.size_mb) as usize + 768) * 1_000_000;
+    // SAFETY: ggml owns the registered devices for the process lifetime. Only enumerate
+    // valid indices and copy the description before freeing our probe backend.
+    unsafe {
+        for i in 0..sys::ggml_backend_dev_count() {
+            let dev = sys::ggml_backend_dev_get(i);
+            if !matches!(
+                sys::ggml_backend_dev_type(dev),
+                sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU
+                    | sys::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_IGPU
+            ) {
+                continue;
+            }
+            let ordinal = index;
+            index += 1;
+            let (mut free, mut total) = (0, 0);
+            sys::ggml_backend_dev_memory(dev, &mut free, &mut total);
+            if free < needed {
+                continue;
+            }
+            let probe = sys::ggml_backend_dev_init(dev, std::ptr::null());
+            if probe.is_null() {
+                continue;
+            }
+            sys::ggml_backend_free(probe);
+            let name = CStr::from_ptr(sys::ggml_backend_dev_description(dev)).to_string_lossy();
+            cards.push((
+                free,
+                Target {
+                    device: SpeechDevice::Gpu,
+                    index: ordinal,
+                    label: format!("Vulkan · {name}"),
+                },
+            ));
+        }
+    }
+    cards.sort_by_key(|(free, _)| std::cmp::Reverse(*free));
+    cards.into_iter().map(|(_, target)| target).collect()
+}
+
+#[cfg(feature = "stt-cuda")]
+fn cuda_card() -> Option<String> {
+    if !provider_ready(SpeechDevice::Gpu) {
+        return None;
+    }
+    let out = std::process::Command::new("nvidia-smi")
+        .args([
+            "--query-gpu=name,memory.total,memory.free,driver_version",
+            "--format=csv,noheader,nounits",
+        ])
+        .output()
+        .ok()?;
+    super::device::detect::parse_nvidia_smi(&String::from_utf8_lossy(&out.stdout))
+        .into_iter()
+        .next()
+        .filter(|card| card.free_mb.is_some_and(|mb| mb >= 2048))
+        .map(|card| card.name)
+}
+
+#[cfg(feature = "stt-openvino")]
+fn npu() -> Target {
+    Target {
+        device: SpeechDevice::Npu,
+        label: "OpenVINO · NPU".into(),
+        index: 0,
+    }
+}
+
+#[cfg(any(feature = "stt-cuda", feature = "stt-openvino"))]
+fn provider_ready(device: SpeechDevice) -> bool {
+    use std::ptr::null_mut;
+    // SAFETY: the API table is owned by sherpa's linked ONNX Runtime. Request API 17
+    // (OpenVINO V2), check every status and release each successful allocation once.
+    unsafe {
+        let Some(api) = ((*ort_sys::OrtGetApiBase()).GetApi)(17).as_ref() else {
+            return false;
+        };
+        let ok = |status: ort_sys::OrtStatusPtr| {
+            if status.0.is_null() {
+                true
+            } else {
+                (api.ReleaseStatus)(status.0);
+                false
+            }
+        };
+        let mut options = null_mut();
+        if !ok((api.CreateSessionOptions)(&mut options)) {
+            return false;
+        }
+        let ready = if device == SpeechDevice::Gpu {
+            let mut cuda = null_mut();
+            if ok((api.CreateCUDAProviderOptions)(&mut cuda)) {
+                let ready = ok((api.SessionOptionsAppendExecutionProvider_CUDA_V2)(
+                    options, cuda,
+                ));
+                (api.ReleaseCUDAProviderOptions)(cuda);
+                ready
+            } else {
+                false
+            }
+        } else {
+            ok((api.SessionOptionsAppendExecutionProvider_OpenVINO_V2)(
+                options,
+                &c"device_type".as_ptr(),
+                &c"NPU".as_ptr(),
+                1,
+            ))
+        };
+        (api.ReleaseSessionOptions)(options);
+        ready
+    }
+}
+
+pub(super) fn recognize(
+    dir: &Path,
+    id: &str,
+    samples: &[f32],
+    language: &str,
+    target: &Target,
+) -> Result<String, ChatError> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(16)) as i32;
+    if id.ends_with("-q5") {
+        return whisper(dir, samples, language, target, threads);
+    }
+    let mut config = sherpa_onnx::OfflineRecognizerConfig::default();
+    let model = &mut config.model_config;
+    model.num_threads = threads;
+    // sherpa 2.0.4 defaults the OpenVINO provider's device_type to NPU.
+    model.provider = Some(
+        match target.device {
+            SpeechDevice::Gpu => "cuda",
+            SpeechDevice::Npu => "openvino",
+            _ => "cpu",
+        }
+        .into(),
+    );
+    let path = |name: &str| Some(dir.join(name).to_string_lossy().into_owned());
+    if id == "parakeet-v3-int8" {
+        model.transducer.encoder = path("encoder.int8.onnx");
+        model.transducer.decoder = path("decoder.int8.onnx");
+        model.transducer.joiner = path("joiner.int8.onnx");
+        model.tokens = path("tokens.txt");
+    } else {
+        model.qwen3_asr.conv_frontend = path("conv_frontend.onnx");
+        model.qwen3_asr.encoder = path("encoder.int8.onnx");
+        model.qwen3_asr.decoder = path("decoder.int8.onnx");
+        model.qwen3_asr.tokenizer = Some(dir.to_string_lossy().into_owned());
+        model.tokens = Some(String::new());
+    }
+    let recognizer = sherpa_onnx::OfflineRecognizer::create(&config).ok_or_else(failure)?;
+    let mut text = Vec::new();
+    // Bound the attention matrix for long dictations. Both transducers detect the language.
+    for chunk in samples.chunks(30 * 16000) {
+        let stream = recognizer.create_stream();
+        stream.accept_waveform(16000, chunk);
+        recognizer.decode(&stream);
+        text.push(stream.get_result().ok_or_else(failure)?.text);
+    }
+    Ok(text.join(" ").trim().to_owned())
+}
+
+fn whisper(
+    dir: &Path,
+    samples: &[f32],
+    language: &str,
+    target: &Target,
+    threads: i32,
+) -> Result<String, ChatError> {
+    let file = CString::new(dir.join("model.bin").to_string_lossy().as_bytes())
+        .map_err(ChatError::internal)?;
+    let language = CString::new(if language.is_empty() {
+        "auto"
+    } else {
+        language
+    })
+    .map_err(ChatError::internal)?;
+    let prompt = CString::new(PORTUGUESE_HINT).map_err(ChatError::internal)?;
+    let count = i32::try_from(samples.len()).map_err(ChatError::internal)?;
+    // SAFETY: the C API exposes the OpenVINO initializer missing from the safe wrapper.
+    // All buffers outlive whisper_full. Copy every segment before freeing the context.
+    unsafe {
+        let mut options = sys::whisper_context_default_params();
+        options.use_gpu = target.device == SpeechDevice::Gpu;
+        options.gpu_device = target.index;
+        let ctx = sys::whisper_init_from_file_with_params(file.as_ptr(), options);
+        if ctx.is_null() {
+            return Err(failure());
+        }
+        let mut params = sys::whisper_full_default_params(
+            sys::whisper_sampling_strategy_WHISPER_SAMPLING_GREEDY,
+        );
+        params.n_threads = threads;
+        params.language = language.as_ptr();
+        params.print_progress = false;
+        params.print_realtime = false;
+        params.print_timestamps = false;
+        params.no_timestamps = true;
+        if language.as_bytes() == b"pt" {
+            params.initial_prompt = prompt.as_ptr();
+        }
+        #[cfg(feature = "stt-openvino")]
+        if target.device == SpeechDevice::Npu
+            && sys::whisper_ctx_init_openvino_encoder(
+                ctx,
+                std::ptr::null(),
+                c"NPU".as_ptr(),
+                std::ptr::null(),
+            ) != 0
+        {
+            sys::whisper_free(ctx);
+            return Err(failure());
+        }
+        let result = if sys::whisper_full(ctx, params, samples.as_ptr(), count) == 0 {
+            let mut text = String::new();
+            for i in 0..sys::whisper_full_n_segments(ctx) {
+                text.push_str(
+                    &CStr::from_ptr(sys::whisper_full_get_segment_text(ctx, i)).to_string_lossy(),
+                );
+            }
+            Ok(text.trim().to_owned())
+        } else {
+            Err(failure())
+        };
+        sys::whisper_free(ctx);
+        result
+    }
+}
