@@ -71,12 +71,12 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` 3 de 3 |
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 12 | `[x]` 12 de 12 |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 9 | `[~]` 8 de 9; 1 em curso |
-| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 27 | `[~]` 23 de 27 |
+| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 28 | `[~]` 23 de 28; 1 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 25 | `[~]` 16 de 25; 1 em curso |
-| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 11 | `[~]` 9 de 11 |
+| R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 12 | `[~]` 9 de 12; 1 em curso |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 18 | `[~]` 16 de 18 |
-| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 34 | `[~]` 21 de 34; 3 em curso |
+| R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 35 | `[~]` 21 de 35; 4 em curso |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 12 | `[~]` 1 de 12 |
 | R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, pacotes opcionais de artefactos | R2 (contínuo) | 30 | `[~]` 11 de 30 |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17 |
@@ -89,7 +89,7 @@ São 25 passos da revisão. Os passos 5 e 7 partilham o PR de R3.21. O passo 6 c
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12 |
 
-**Contagem (19/12):** 285 pacotes e 3 linhas de preparação. Das 288 linhas, 128 feitas, 7 em curso, 10 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (19/12):** 288 pacotes e 3 linhas de preparação. Das 291 linhas, 128 feitas, 10 em curso, 10 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -244,6 +244,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R2.25 `pdf-side-preview` | «Quero conferir a página da fatura.» Leitor local só de leitura, ajustado à largura; reter página na sessão. Sem scripts, endereços externos nem OCR automático. | `webview/pages/app/canvas/side-panel.ts`, `outputs.ts`, novo leitor isolado, `chat/commands/` | análise do Orca, 19/12 | R2.24, R1.7 | L | A página 3 mantém-se após mudar de painel; PDF digitalizado visível mesmo sem texto; ficheiro inválido ou acima do limite dá alternativa segura. Sem tráfego. | `[ ]` |
 | R2.26 `visual-selection-note` | «Corrige esta zona.» Começar por imagem, com caixa ajustável e nota editável. Só enviar a seleção confirmada, sem acesso ao resto do ecrã. | `webview/pages/app/canvas/`, `webview/pages/app/chat/chat-view.ts`, `chat/toolkit/` | análise do Orca, 19/12 | R2.24, R1.5, R5.10, R8.9 | M | A mesma imagem na Biblioteca e na resposta admite a mesma nota; ampliar preserva a zona; versão alterada impede aplicação silenciosa; nota cancelada fica fora do pedido. | `[ ]` |
 | R2.27 `document-selection-note` | «É esta parcela, aqui.» Reutilizar a nota no PDF e na folha, com página ou célula e versão. Mostrar a alteração através das versões atuais. | `webview/pages/app/canvas/sheet.ts`, leitor R2.25, `versions.ts`, `chat/toolkit/` | análise do Orca, 19/12 | R2.25, R2.26, R8.9 | M | Ao ordenar a folha, uma referência antiga não altera a nova B7; PDF mantém o original e gera proposta separada; não confundir anotação com prova de OCR. | `[ ]` |
+| R2.28 `chat-organisation` | Manter os chats à vista depois de os associar a um projeto. Filtrar por projeto e organizar em grupos com nome e cor. | `chat-list.ts`, `chatspage.ts` | pedido do dono, 19/12; 04 §5.6 | R4.1 | M | Encontrar o mesmo chat em ambos os sítios; mudar de grupo por arrasto e por teclado sem alterar a partilha. | `[~]` Proposta; falta implementar e verificar. |
 | G1 `glass-light` | Vidro com luz (versão 2 do protótipo, sem grão nem WebGL): luz ambiente parada a ~5 % atrás da coluna; aresta de luz junto ao ponteiro no compositor, menus e diálogos; luz de hover em linhas, cartões e botões discretos; anel de luz e auréola à volta do compositor enquanto a IA trabalha, parados em "Reduzidas" e sem composição, ausentes em "Desligadas", alto contraste e transparência reduzida. Sólido sem mudanças | `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/ui/glass-light.ts`, `chat/composer/composer.ts` | estudo `glass-magic-proposal.md` (18/12), pacote G1; pedido do dono 18/12 | pacote de movimento (#172) | S | Testes de CSS, do ponteiro e de contraste AA no pior empilhamento; capturas antes/depois (vidro claro e escuro, sólido); p95 entre frames a transmitir não piora | `[x]` [Medições](../openspec/changes/glass-light/design.md): p95 25 e 22,5 ms antes; 19 e 19 ms depois. Dispersão entre ensaios: 19–39 ms. |
 | G3 `glass-materials` | Materiais de vidro (ideias do Glassloom, MIT, sem GPUI nem código copiado): Transparente, Normal e Fosco e "Intensidade do vidro" no cartão Material (só com Vidro Líquido); contraste AA do texto sobre qualquer fundo (o fundo que a janela pinta é medido por células e o tom sobe até 4,5:1); bisel na aresta em vez de refração (o WebKitGTK não desenha `url()` em `backdrop-filter`); cabeçalho da folha de cálculo opaco em vez de um desfoque por coluna; vidro mais suave com a janela em segundo plano (eventos de foco do Tauri); "Reduzir transparência" em Legibilidade | `webview/pages/app/theme/glass-material.ts`, `glass-backdrop.ts`, `glass.ts`, `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/settings/appearance.ts` | pedido do dono 18/12 (Glassloom); pacote G3 | G1 | M | Testes de AA em todos os materiais, intensidades, paletas e fundos; capturas antes/depois em 3 fundos difíceis; pior contraste antes/depois; p95 entre frames com 4 chats não piora | `[x]` [Medições](../openspec/changes/glass-materials/design.md): p95 sem imagem, 41 e 19 ms antes, 19 e 24 ms depois. Com imagem, 23,5 e 19,5 ms antes, 19,5 e 22 ms depois. |
 
@@ -323,6 +324,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R4.8 `library-project-scope` | Âmbito "tudo / este projeto" na Biblioteca | `webview/pages/app/pages/knowledge.ts`, `libraries.ts` | 04 L3 | R2.10, R4.1 | S | O filtro mostra só o que é do projeto | `[x]` |
 | R4.9 `project-tasks` | Tarefas e próximo passo no projeto (auditoria UX 17/12, U3-03 e U1-08; pedido do dono): tarefas com prazo e lembrete que só notifica, um próximo passo escolhido pela pessoa, estado do projeto (ativo, em pausa, concluído), aba Tarefas, "As tuas tarefas" fora de projetos, ferramentas `…_todo` com anular e propostas a aceitar, e as tarefas de hoje no ecrã Hoje | novo `src-tauri/src/chat/grounding/project_tasks.rs`, `turn/builtins/todos.rs`, `commands/project_task_commands.rs`, `webview/pages/app/pages/project-tasks.ts`, `core/tasks.ts`, `chat/todo-cards.ts` | auditoria UX 17/12 (U3-03, U1-08); 08 §4.4 | R4.1, R4.4, R6.22 | M | Testes do modelo, das ferramentas (anular, aprovação de apagar), das propostas e dos lembretes (uma vez, também depois de a app estar fechada; Privado); criar tarefas à mão e pelo chat na app | `[x]` #152 |
 | R4.10 `project-code-repository` | Associar um projeto a um repositório de Código e abrir o respetivo quadro a partir da página do projeto, sem copiar tarefas nem alargar permissões | Projetos, `webview/pages/app/pages/repo-board.ts` | teste na app, 19/12 (F1) | R4.1, R4.9, R3.9, R1.4 | M | Reabrir o projeto leva ao repositório escolhido; desfazer a ligação mantém os ficheiros e as tarefas dos dois lados | `[ ]` |
+| R4.11 `project-code-agents` | Mudar de projeto, ver o resumo e abrir os seus repositórios e agentes. Filtrar Código e Agentes por projeto. | `project-home.ts`, `repo-board.ts`, `agents.ts` | pedido do dono, 19/12; 08 §4.4 | R4.10, R2.28, R3.13, R3.15, R3.16, R6.14 | L | Partir de uma decisão, escolher um de dois repositórios e rever a alteração do agente na tarefa certa. | `[~]` Proposta; falta implementar e verificar. |
 
 
 
@@ -411,6 +413,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R6.28 `machine-image-ownership` | Apagar só as imagens antigas da máquina construídas por esta instalação | `toolkit/machines/image.rs` | 07 §5.1; falha de 18/12 | R6.2 | S | Teste: a imagem de outra instalação fica | `[x]` |
 | R6.29 `compute-baseline` | Medir localmente o custo de criar um jogo e um filme, em separado e em paralelo: tempo, CPU, memória, GPU e processos responsáveis | `e2e/` | estudo de computação remota, 19/12 | R3.3, R6.26 | S | É possível comparar jogo e filme isolados e simultâneos e identificar os processos responsáveis. | `[ ]` |
 | R6.30 `drop-to-draft` | Largar um ficheiro no agente abre um rascunho com o destinatário identificado; «Usar com…» faz o mesmo por teclado, sem iniciar a rotina. | `webview/pages/app/pages/agents.ts`, `project-files.ts`, `webview/pages/app/chat/composer/` | análise do Orca, 19/12 | R2.24, R6.7, R1.4 | M | Dois agentes com nomes parecidos recebem apenas o rascunho escolhido; remover não copia, envia ou concede uma pasta; teclado equivalente. | `[ ]` |
+| R6.31 `home-activity-days` | Calendário de atividade no Hoje e no resumo do projeto. Abrir os chats, as tarefas, as integrações de código e as execuções de um dia. | `today-model.ts`, `today.ts`, `chat/storage/` | pedido do dono, 19/12; Raycast Agents | R6.22, R4.11 | M | Escolher terça-feira, abrir o resultado e voltar ao mesmo dia sem rede nem contagens repetidas. | `[~]` Proposta; falta implementar e verificar. |
 
 
 
@@ -837,12 +840,12 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Preparação | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
 | R0 | 12 | 0 | 0 | 12 | 0 | 0 | 0 | 12 |
 | R1 | 3 | 6 | 0 | 8 | 1 | 0 | 0 | 9 |
-| R2 | 4 | 19 | 4 | 23 | 0 | 0 | 4 | 27 |
+| R2 | 4 | 20 | 4 | 23 | 1 | 0 | 4 | 28 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
 | R3 | 7 | 16 | 2 | 16 | 1 | 0 | 8 | 25 |
-| R4 | 2 | 9 | 0 | 9 | 0 | 0 | 2 | 11 |
+| R4 | 2 | 9 | 1 | 9 | 1 | 0 | 2 | 12 |
 | R5 | 4 | 13 | 1 | 16 | 0 | 0 | 2 | 18 |
-| R6 | 5 | 24 | 5 | 21 | 3 | 0 | 10 | 34 |
+| R6 | 5 | 25 | 5 | 21 | 4 | 0 | 10 | 35 |
 | R7 | 3 | 8 | 1 | 1 | 0 | 0 | 11 | 12 |
 | R8 | 9 | 10 | 11 | 11 | 0 | 0 | 19 | 30 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
@@ -854,7 +857,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R13 | 5 | 29 | 3 | 1 | 1 | 0 | 35 | 37 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 65 | 176 | 44 | 128 | 7 | 10 | 143 | 288 |
+| Total | 65 | 178 | 45 | 128 | 10 | 10 | 143 | 291 |
 
 A verificação do quadro deve recusar IDs repetidos, dependências inexistentes, ciclos e somas divergentes. `scripts/measure-plan.py` mede o código, não este quadro.
 
@@ -987,3 +990,4 @@ A verificação do quadro deve recusar IDs repetidos, dependências inexistentes
 | 2026-12-19 | R13.7a `verified-outcome` | Uma resposta vazia, um mero anúncio, uma chamada de ferramenta escrita como texto ou testes que falharam depois de alterar código deixam a tarefa em «Precisa de ti». Código alterado sem testes fica «Para rever», com a nota «Não foi executado nenhum teste»; documentação e configuração não precisam de testes. Fechos como «Diz-me se precisares de mais alguma coisa» e JSON que não nomeia uma ferramenta não contam como anúncio nem como chamada. Uma consulta pode terminar sem alterações. A rotina e o relatório do agente indicam o que falta. No modo `-p`, sai com 4 nos casos que precisam de ti e com 0 (`untested`) quando só faltam testes. | este PR |
 | 2026-12-19 | R3.20b `scoped-task-git` | A R3.20 já cobria o Git da tarefa. Novos testes com bubblewrap provam que um comando vê o estado e as diferenças só da sua tarefa e repõe só a ordenação indevida ou um ficheiro inteiro. A edição anterior, o outro ramo e o checkout principal ficam intactos. Caminhos exteriores e o Git do anfitrião ficam fora de alcance. | este PR |
 | 2026-12-19 | R8.9b `registry-reads-manifest` | O registo lê no manifesto do armazém o número de versões de cada ferramenta e competência, o identificador da versão atual e o respetivo hash. Os valores coincidem depois de editar, promover, restaurar e reabrir, mesmo quando é preciso reconstruir o índice. | este PR |
+| 2026-12-19 | R2.28, R4.11, R6.31 `ux-organisation-design` | `[x]` Análise e propostas OpenSpec: o chat continua à vista quando o associas a um projeto, o resumo reúne tarefas, código e agentes e o Hoje permite procurar trabalho por dia. Os três pacotes aguardam implementação e prova na aplicação. | análise de 19/12 |
