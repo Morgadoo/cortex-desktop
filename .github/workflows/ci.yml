@@ -201,10 +201,8 @@ jobs:
       - name: Lints
         working-directory: src-tauri
         run: cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings
-      # The default build leaves out `media-extra` (video generation, animations) and
-      # `local-models` (candle's chat fallback, MiniLM). One check build with both keeps that code
-      # compiling and lint-clean, tests included, without a second full build (the features are
-      # independent); their tests run only when their files change.
+      # Lint the optional features together. Exercise self-improvement on every Rust run;
+      # media-extra and local-models have separate tests when their files change.
       - name: Lints with the optional features
         working-directory: src-tauri
         run: cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra,cortex/local-models,cortex/self-improvement --all-targets -- -D warnings
