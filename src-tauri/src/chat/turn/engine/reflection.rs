@@ -105,10 +105,10 @@ pub(super) async fn learn_from_turn(host: &dyn Host, id: &str) {
         return;
     }
     info!("{} learned the skill {}", agent.name, skill.name);
-    let note = format!(
-        "{} learned a skill from this work: /{}, turned off until you review it under Skills.",
-        agent.name, skill.name
-    );
+    let ui_text = crate::chat::ui_language::shown_text(&dir);
+    let note = ui_text("{0} learned a skill: /{1}. It stays off until you review it under Skills.")
+        .replace("{1}", &skill.name)
+        .replace("{0}", &agent.name);
     if let Ok(mut c) = store::load_conversation(&dir, id) {
         c.notices.push((c.messages.len(), note.clone()));
         if let Err(e) = store::save_conversation(&dir, &c) {

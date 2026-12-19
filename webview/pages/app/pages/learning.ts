@@ -208,7 +208,12 @@ function artifactRows(): HTMLElement {
         h(
           'div',
           { class: 'setting-row' },
-          h('div', {}, h('strong', {}, 'What the assistant made'), h('small', { class: 'muted' }, 'Skills and tools the assistant wrote or learned. Unused ones are retired after a month; mark one critical to keep it.'))
+          h(
+            'div',
+            {},
+            h('strong', {}, 'What the assistant made'),
+            hasFeature('self-improvement') ? h('small', { class: 'muted' }, 'Skills and tools the assistant wrote or learned. Unused ones are retired after a month; mark one critical to keep it.') : null
+          )
         ),
         ...(made.length
           ? made.map((a) =>

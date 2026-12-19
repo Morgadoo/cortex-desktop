@@ -1,3 +1,7 @@
+//! Scheduled tasks, maintenance and dispatch.
+
+use super::*;
+
 #[cfg(feature = "self-improvement")]
 /// The scheduler's maintenance: each job runs when due and not again before its time, and
 /// what needs the app (the evals, the review turn) comes back for the loop to start.
@@ -136,11 +140,12 @@ fn a_nightly_drop_is_announced() {
         before,
         worse: vec!["porto".into()],
     };
-    let (title, body) = drop_notice(&result(0.5, Some(0.75))).unwrap();
+    let notice = |r: &Nightly| drop_notice(r, &str::to_owned);
+    let (title, body) = notice(&result(0.5, Some(0.75))).unwrap();
     assert_eq!(title, "An eval score dropped");
     assert_eq!(body, "trips: 0.50 (was 0.75). Worse: porto");
-    assert!(drop_notice(&result(0.75, Some(0.75))).is_none());
-    assert!(drop_notice(&result(0.1, None)).is_none());
+    assert!(notice(&result(0.75, Some(0.75))).is_none());
+    assert!(notice(&result(0.1, None)).is_none());
 }
 
 fn daily_task() -> Task {
@@ -287,8 +292,6 @@ fn new_files_start_a_run_once_settled() {
     };
     assert!(save(config.path(), gone).is_err());
 }
-
-use super::*;
 
 #[test]
 fn webhooks_get_the_answer_in_shapes_chat_apps_read() {

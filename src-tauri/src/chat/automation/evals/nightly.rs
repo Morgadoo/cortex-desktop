@@ -1,3 +1,5 @@
+//! Nightly evaluations and notifications about regressions.
+
 use super::*;
 
 /// The latest full run of `suite` on `model`: what a new run on that model is compared with. A
@@ -92,28 +94,33 @@ pub(super) fn nightly_suites(config_dir: &Path) -> Vec<String> {
 /// The nightly run: every suite, and a notification for each whose score dropped.
 pub(in crate::chat) async fn nightly_and_notify(host: &Arc<dyn Host>, model: &str) -> Vec<Nightly> {
     let results = nightly(host, model).await;
+    let Ok(dir) = host.config_dir() else {
+        return results;
+    };
+    let ui_text = crate::chat::ui_language::shown_text(&dir);
     for result in &results {
         log::info!("nightly evals: {result:?}");
-        if let Some((title, body)) = drop_notice(result) {
-            host.notify(title, &body);
+        if let Some((title, body)) = drop_notice(result, &ui_text) {
+            host.notify(&title, &body);
         }
     }
     results
 }
 
 /// The notice for a nightly result whose score dropped since the last full run, if it did.
-pub(in crate::chat::automation) fn drop_notice(result: &Nightly) -> Option<(&'static str, String)> {
+pub(in crate::chat::automation) fn drop_notice(
+    result: &Nightly,
+    ui_text: &impl Fn(&str) -> String,
+) -> Option<(String, String)> {
     let before = result.before?;
     (result.score + 1e-9 < before).then(|| {
         (
-            "An eval score dropped",
-            format!(
-                "{}: {:.2} (was {:.2}). Worse: {}",
-                result.suite,
-                result.score,
-                before,
-                result.worse.join(", ")
-            ),
+            ui_text("An eval score dropped"),
+            ui_text("{0}: {1} (was {2}). Worse: {3}")
+                .replace("{1}", &format!("{:.2}", result.score))
+                .replace("{2}", &format!("{before:.2}"))
+                .replace("{3}", &result.worse.join(", "))
+                .replace("{0}", &result.suite),
         )
     })
 }

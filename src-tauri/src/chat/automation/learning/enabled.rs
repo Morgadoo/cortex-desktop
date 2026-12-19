@@ -1,3 +1,5 @@
+//! Scheduling, reflection and skill storage for opt-in builds.
+
 use super::Learning;
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -37,11 +39,11 @@ pub(in crate::chat::automation) fn take_evals(config_dir: &Path, now: DateTime<U
 pub(in crate::chat::automation) fn take_review(config_dir: &Path, now: DateTime<Utc>) -> bool {
     let mut l = load(config_dir);
     let due = l.review_knowledge && l.last_review.is_none_or(|t| now - t >= Duration::days(7));
-    if due {
-        l.last_review = Some(now);
-        let _ = save(config_dir, &l);
+    if !due {
+        return false;
     }
-    due
+    l.last_review = Some(now);
+    save(config_dir, &l).is_ok()
 }
 
 /// The task the review runs as: not stored, so it never shows on the Scheduled page. It also
@@ -49,9 +51,10 @@ pub(in crate::chat::automation) fn take_review(config_dir: &Path, now: DateTime<
 /// and proposes fixes alongside the knowledge clean-up (the kernel's Diagnose step).
 pub(in crate::chat::automation) fn review_task(config_dir: &Path) -> crate::chat::tasks::Task {
     let failures = crate::chat::traces::failure_report(config_dir, 7);
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
     crate::chat::tasks::Task {
         id: "knowledge-review".into(),
-        title: "Weekly knowledge review".into(),
+        title: ui_text("Weekly knowledge review"),
         prompt: format!(
             "Use the sanitize-my-knowledge skill to review everything remembered about me: the saved facts and every \
              knowledge page (list them with knowledge_search and open them with knowledge_read).\n\n\
@@ -155,6 +158,21 @@ pub(crate) fn keep(config_dir: &Path, agent: &str, skill: &LearnedSkill) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_review_waits_until_its_start_can_be_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let settings = Learning {
+            review_knowledge: true,
+            ..Default::default()
+        };
+        save(d, &settings).unwrap();
+        // Block the atomic write while keeping the existing settings readable.
+        std::fs::create_dir(d.join("chat/learning.json.tmp")).unwrap();
+        assert!(!take_review(d, Utc::now()));
+        assert_eq!(load(d), settings);
+    }
 
     #[test]
     fn reviews_come_weekly_and_only_when_on() {
