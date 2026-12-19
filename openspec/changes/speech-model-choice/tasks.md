@@ -8,4 +8,4 @@
 ## 2. Settings and verification
 
 - [x] 2.1 Add selection, recording and results in five languages and update the roadmap and track.
-- [ ] 2.2 Run the Before you push checks in CONTRIBUTING.md and strict validation.
+- [x] 2.2 Run the Before you push checks in CONTRIBUTING.md and strict validation.
