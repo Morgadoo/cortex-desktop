@@ -195,7 +195,8 @@ fn is_answer(result: &rig_core::completion::message::ToolResult) -> bool {
 
 /// The messages a request carries: from the summary on, with the tool results of the messages
 /// before `cleared_upto` cut to a short head (see [`crate::clearing`], which moves that point),
-/// and the reports of the shell and file tools as plain text ([`crate::view`]).
+/// the reports of the shell and file tools as plain text ([`crate::view`]), and long thinking
+/// of earlier steps cut to its end ([`crate::thinking`]).
 pub fn request_messages(
     messages: &[Message],
     summary: Option<&Summary>,
@@ -247,6 +248,7 @@ fn carried(
             }
         }
     }
+    crate::thinking::shorten_earlier(&mut out);
     alternate_roles(out)
 }
 

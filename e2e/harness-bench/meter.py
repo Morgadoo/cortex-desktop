@@ -134,8 +134,15 @@ def fix_request(body):
         carried = sum(1 for m in ms if m.get("reasoning_content") or m.get("reasoning") or m.get("thinking_blocks")
                       or (isinstance(m.get("content"), list)
                           and any(isinstance(p, dict) and p.get("type") == "thinking" for p in m["content"])))
+        def thought(m):
+            parts = m["content"] if isinstance(m.get("content"), list) else []
+            inside = sum(len(t.get("text") or "") for p in parts if isinstance(p, dict) and p.get("type") == "thinking"
+                         for t in (p.get("thinking") if isinstance(p.get("thinking"), list) else [{"text": p.get("thinking")}])
+                         if isinstance(t, dict))
+            return inside + len(m.get("reasoning_content") or m.get("reasoning") or "")
         with open(ARGS.log + ".sent", "a") as f:
             f.write(json.dumps({"tools": len(body.get("tools") or []), "assistant": len(ms), "with_reasoning": carried,
+                                "thinking_chars": sum(thought(m) for m in ms),
                                 "effort": body.get("reasoning_effort"), "reasoning": body.get("reasoning"),
                                 "thinking": body.get("thinking"), "max_tokens": body.get("max_tokens") or body.get("max_completion_tokens")}) + "\n")
     for name in REFUSED_FIELDS:

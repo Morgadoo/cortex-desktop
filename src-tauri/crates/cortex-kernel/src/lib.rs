@@ -11,6 +11,7 @@
 //! - [`clock`]: the shares of a run's time at which the model is told how much is left.
 //! - [`clearing`]: when older tool results are cut from a request, a batch at a time.
 //! - [`view`]: what the model reads of a shell or file tool's report: plain text.
+//! - [`thinking`]: how much of its earlier thinking a request carries.
 //! - [`prompt`]: the system prompt as named, budgeted sections.
 //! - [`privacy`]: personal data swapped for placeholders before a cloud request.
 //! - [`evals`]: what a case expects, grading, comparing runs.
@@ -33,6 +34,7 @@ pub mod privacy;
 pub mod prompt;
 pub mod read_only;
 pub mod stuck;
+pub mod thinking;
 pub mod tool;
 pub mod verify;
 pub mod view;
