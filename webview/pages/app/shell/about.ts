@@ -36,7 +36,7 @@ export function openAbout(): void {
       'div',
       { class: 'dialog-small wide about' },
       modalHeader('About Cortex', close, { flush: true }),
-      h('p', { class: 'muted' }, `Version ${window.cortexVersion ?? ''}`),
+      h('p', { class: 'muted about-small about-version', dir: 'ltr' }, window.cortexBuildLabel),
       LEGAL_NOTICES.map((line) => h('p', {}, line)),
       h('p', { class: 'muted about-small' }, TRADEMARKS),
       h('div', { class: 'about-actions' }, read, link('Source code', SOURCE_URL), link('Lumo Desktop', UPSTREAM_URL)),
