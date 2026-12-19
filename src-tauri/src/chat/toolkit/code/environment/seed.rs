@@ -3,9 +3,8 @@
 //! has no network to fetch them. In the dogfood the project's checks could not run, and the
 //! model wrote its own build shim instead. These folders are copied from the main checkout as
 //! clones (a reflink on Btrfs and XFS, `clonefile` on APFS): instant, and no disk is used until a
-//! file changes. Where the file system cannot clone, nothing is copied (a full copy of a Rust
-//! `target` can be tens of gigabytes); the repository's `cortex.json` setup, run from the task's
-//! header after the user approves it, is the way then.
+//! file changes. Linux falls back to independent copies for dependencies. A Rust `target`
+//! can be tens of gigabytes so it stays clone-only.
 //!
 //! Only folders git ignores in the main checkout are cloned, and only into a worktree that does
 //! not have them: tracked files are never touched. Their contents come from the user's own
@@ -72,7 +71,14 @@ fn clone_dir(from: &Path, to: &Path) -> Result<(), ChatError> {
         c
     } else if cfg!(target_os = "linux") {
         let mut c = Command::new("cp");
-        c.args(["-a", "--reflink=always"]);
+        c.args([
+            "-a",
+            if from.ends_with("target") {
+                "--reflink=always"
+            } else {
+                "--reflink=auto"
+            },
+        ]);
         c
     } else {
         // Windows: ReFS block cloning is rare on desktops; a full copy is too slow and too big.
@@ -97,14 +103,17 @@ fn clone_dir(from: &Path, to: &Path) -> Result<(), ChatError> {
 
 /// Clones the main checkout's ignored build folders into the new worktree; returns the ones it
 /// gave, relative to the worktree (`src-tauri/target`).
-pub(in crate::chat::toolkit::code) fn seed(repo: &Path, worktree: &Path) -> Vec<String> {
+pub(in crate::chat) fn seed(repo: &Path, worktree: &Path) -> Vec<String> {
     let mut seeded = Vec::new();
     for from in candidates(repo) {
         let Ok(relative) = from.strip_prefix(repo) else {
             continue;
         };
         let to = worktree.join(relative);
-        if to.exists() || !to.parent().is_some_and(Path::is_dir) || !ignored(repo, &from) {
+        if to.symlink_metadata().is_ok()
+            || !to.parent().is_some_and(|p| p.is_dir() && !p.is_symlink())
+            || !ignored(repo, &from)
+        {
             continue;
         }
         match clone_dir(&from, &to) {
@@ -190,17 +199,29 @@ mod tests {
             std::fs::read_to_string(tree.join("vendor/target/kept.txt")).unwrap(),
             "tracked"
         );
+        if cfg!(target_os = "linux") {
+            assert!(seeded.contains(&"node_modules".to_string()));
+        }
         if seeded.is_empty() {
             // tmpfs, ext4…: no clones, and nothing half-copied left behind.
             assert!(!tree.join("node_modules").exists());
             return;
         }
-        assert_eq!(seeded, ["node_modules", "app/target"]);
+        if tree.join("app/target").exists() {
+            assert_eq!(seeded, ["node_modules", "app/target"]);
+        } else {
+            assert_eq!(seeded, ["node_modules"]);
+        }
         assert_eq!(
             std::fs::read_to_string(tree.join("node_modules/dep/index.js")).unwrap(),
             "module.exports = 1;"
         );
         // A second call changes nothing: the folders are there now.
+        std::fs::write(tree.join("node_modules/dep/index.js"), "changed").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(r.join("node_modules/dep/index.js")).unwrap(),
+            "module.exports = 1;"
+        );
         assert!(seed(r, &tree).is_empty());
     }
 }

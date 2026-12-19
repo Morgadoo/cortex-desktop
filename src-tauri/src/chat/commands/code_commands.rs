@@ -105,6 +105,15 @@ pub(crate) fn chat_repo_remove(app: AppHandle, repo_id: String) -> Result<(), St
     crate::chat::code::remove_repo(&config_dir(&app)?, &repo_id).map_err(String::from)
 }
 
+#[tauri::command]
+pub(crate) fn chat_repo_dependencies(
+    app: AppHandle,
+    repo_id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    crate::chat::code::set_dependencies(&config_dir(&app)?, &repo_id, enabled).map_err(String::from)
+}
+
 /// Creates a code task: its branch, its worktree in the app's own folder with its environment
 /// (`cortex.json`, copied files, ports), and its conversation, which gets the worktree as its
 /// Code folder. The page names only the repository and a title. When the user already approved

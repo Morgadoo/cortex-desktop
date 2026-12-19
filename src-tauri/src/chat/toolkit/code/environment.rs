@@ -26,6 +26,7 @@ use crate::chat::terminal::Terminals;
 mod dotenv;
 mod include;
 mod seed;
+pub(in crate::chat) use seed::seed;
 
 pub(super) const CONFIG_FILE: &str = "cortex.json";
 /// Bytes of `cortex.json` read.
@@ -283,7 +284,12 @@ pub(super) fn files_dir(worktrees: &Path, task_id: &str) -> PathBuf {
 /// into `files` (the task's folder for copies), and only there; the worktree gets only clones of
 /// the checkout's ignored build folders ([`seed::seed`]). Ports are reserved separately
 /// ([`reserve`]).
-pub(super) fn prepare(repo: &Path, files: &Path, worktree: &Path) -> TaskEnvironment {
+pub(super) fn prepare(
+    repo: &Path,
+    files: &Path,
+    worktree: &Path,
+    dependencies: bool,
+) -> TaskEnvironment {
     let repo = repo.canonicalize().unwrap_or_else(|_| repo.to_path_buf());
     let (config, problem) = match read_config(&repo) {
         Ok(config) => (config, None),
@@ -314,7 +320,11 @@ pub(super) fn prepare(repo: &Path, files: &Path, worktree: &Path) -> TaskEnviron
         ports: Vec::new(),
         hidden,
         files: Some(files.to_string_lossy().into_owned()),
-        seeded: seed::seed(&repo, worktree),
+        seeded: if dependencies {
+            seed(&repo, worktree)
+        } else {
+            Vec::new()
+        },
     }
 }
 

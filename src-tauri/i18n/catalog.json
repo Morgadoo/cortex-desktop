@@ -1085,6 +1085,7 @@
  "Copy history as JSON",
  "Copy it, I paste myself",
  "Copy link",
+ "Copy local dependencies into new task worktrees",
  "Copy prompt",
  "Copy text",
  "Copy the error with the model, app version and platform, for a bug report",

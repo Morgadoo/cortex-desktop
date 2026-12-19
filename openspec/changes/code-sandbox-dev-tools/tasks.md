@@ -1,0 +1,14 @@
+## 1. Worktrees
+
+- [x] 1.1 Name headless branches and retain the original diff base. Test creation and cleanup.
+- [x] 1.2 Share safe dependency copies, test isolation and opt-out, and translate the advanced repository preference in all five languages.
+
+## 2. Linux command isolation
+
+- [ ] 2.1 Support linked Git status and commits; test branch boundaries and hooks.
+- [ ] 2.2 Mount selected tools and caches read-only and test hidden secrets and offline Cargo builds.
+
+## 3. Verification
+
+- [ ] 3.1 Update security notes and R3.20; exercise the headless model flow.
+- [ ] 3.2 Run the Before you push checks in CONTRIBUTING.md and strict OpenSpec validation.

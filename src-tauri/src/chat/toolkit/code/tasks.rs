@@ -41,6 +41,8 @@ pub struct Repo {
     /// (R3.5); a changed file has another hash and asks again.
     #[serde(default)]
     pub approved_config: Option<String>,
+    #[serde(default)]
+    pub skip_dependencies: bool,
 }
 
 /// Where a task is in its life. What it is doing (running, waiting, to review, its pull request)
@@ -216,6 +218,7 @@ fn describe(top: &Path) -> Repo {
         remote,
         added_at: Utc::now(),
         approved_config: None,
+        skip_dependencies: false,
     }
 }
 
@@ -226,6 +229,26 @@ pub(super) fn set_approved_config(
     repo_id: &str,
     hash: &str,
 ) -> Result<(), ChatError> {
+    update_repo(config_dir, repo_id, |repo| {
+        repo.approved_config = Some(hash.to_string())
+    })
+}
+
+pub(in crate::chat) fn set_dependencies(
+    config_dir: &Path,
+    repo_id: &str,
+    enabled: bool,
+) -> Result<(), ChatError> {
+    update_repo(config_dir, repo_id, |repo| {
+        repo.skip_dependencies = !enabled
+    })
+}
+
+fn update_repo(
+    config_dir: &Path,
+    repo_id: &str,
+    update: impl FnOnce(&mut Repo),
+) -> Result<(), ChatError> {
     let path = repos_path(config_dir);
     let _one_writer = cortex_store::file_lock::hold(&path);
     let mut repos = list_repos(config_dir);
@@ -233,7 +256,7 @@ pub(super) fn set_approved_config(
         .iter_mut()
         .find(|r| r.id == repo_id)
         .ok_or_else(|| ChatError::Invalid("No such repository.".into()))?;
-    repo.approved_config = Some(hash.to_string());
+    update(repo);
     store::write_json(&path, &repos)?;
     Ok(())
 }
@@ -463,7 +486,7 @@ fn create_task_with(
     let folder = folder.canonicalize().unwrap_or(folder);
     let id = uuid::Uuid::new_v4().to_string();
     let files = environment::files_dir(worktrees, &id);
-    let mut environment = environment::prepare(top, &files, &folder);
+    let mut environment = environment::prepare(top, &files, &folder, !repo.skip_dependencies);
     let names = environment
         .config
         .as_ref()
@@ -598,6 +621,7 @@ pub(in crate::chat) fn restore_task(
         Path::new(&repo.path),
         &environment::files_dir(worktrees, &task.id),
         &folder,
+        !repo.skip_dependencies,
     );
     let names = environment
         .config

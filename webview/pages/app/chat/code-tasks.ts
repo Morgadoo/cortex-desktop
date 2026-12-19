@@ -164,6 +164,12 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>) {
 }
 
 function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>): HTMLElement {
+  const dependencies = h('input', { type: 'checkbox', checked: !repo.skipDependencies });
+  dependencies.addEventListener('change', async () => {
+    dependencies.disabled = true;
+    await call('chat_repo_dependencies', { repoId: repo.id, enabled: dependencies.checked }).catch(shown);
+    await refresh();
+  });
   // Orphans are listed with the active tasks: they need the user.
   const active = tasks.filter((t) => t.state !== 'archived');
   const working = tasks.filter((t) => t.state === 'active');
@@ -198,6 +204,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
       button({ size: 'sm', icon: 'plus', label: 'New task', onClick: () => void newTask(repo, refresh) }),
       iconButton({ icon: 'trash', title: 'Remove this repository from the list', size: 'sm', onClick: () => void remove() })
     ),
+    h('details', {}, h('summary', {}, 'Advanced'), h('label', {}, dependencies, 'Copy local dependencies into new task worktrees')),
     active.length
       ? h(
           'div',

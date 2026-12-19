@@ -423,7 +423,15 @@ pub(in crate::chat) fn create_worktree(
     let out = Command::new("git")
         .arg("-C")
         .arg(repo)
-        .args(["worktree", "add", "-q", "-b", &branch])
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            &branch,
+        ])
         .arg(&folder)
         .arg(base)
         .env("LC_ALL", "C")

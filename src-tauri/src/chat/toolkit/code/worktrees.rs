@@ -47,6 +47,7 @@ pub(super) fn run_input(
     use std::process::Stdio;
     let mut command = Command::new("git");
     command
+        .args(["-c", "core.hooksPath=/dev/null"])
         .arg("-C")
         .arg(dir)
         .args(args)

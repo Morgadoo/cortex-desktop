@@ -151,6 +151,7 @@ fn stuck_counts(steps: &[Step]) -> (usize, bool) {
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
+        .args(["-c", "core.hooksPath=/dev/null"])
         .arg("-C")
         .arg(dir)
         .args(args)
@@ -172,7 +173,7 @@ struct Setup {
     workdir: PathBuf,
     code_folders: Vec<PathBuf>,
     /// On this computer: the worktree's repository and folder, and the throwaway data folder.
-    worktree: Option<(PathBuf, PathBuf)>,
+    worktree: Option<(PathBuf, PathBuf, String)>,
     scratch: Option<PathBuf>,
 }
 
@@ -228,7 +229,7 @@ fn container_setup(dir: &Path) -> Result<(Setup, ToolRegistry), String> {
 }
 
 /// On this computer: a throwaway data folder with the user's providers (their keys stay in the
-/// keychain), and a detached worktree of the folder's repository, which becomes a code task.
+/// keychain), and a named worktree of the folder's repository, which becomes a code task.
 fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String> {
     let real =
         crate::reporting::early_config_dir().ok_or("the app's config folder could not be found")?;
@@ -247,16 +248,24 @@ fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String>
         crate::chat::at_rest::write(config_dir.join("chat").join("providers.json"), text)
             .map_err(|e| e.to_string())?;
     }
+    let base = git(&repo, &["rev-parse", "HEAD"])?.trim().to_owned();
     git(
         &repo,
         &[
             "worktree",
             "add",
-            "--detach",
+            "-b",
+            &format!("cortex/{id}"),
             &tree.to_string_lossy(),
-            "HEAD",
+            &base,
         ],
     )?;
+    if !crate::chat::code::list_repos(&real)
+        .iter()
+        .any(|r| Path::new(&r.path) == repo && r.skip_dependencies)
+    {
+        crate::chat::code::seed(&repo, &tree);
+    }
     let registry = ToolRegistry::new();
     registry.register(crate::tools::connectors::FilesystemConnector::headless(
         Vec::new(),
@@ -273,7 +282,7 @@ fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String>
         config_dir,
         workdir: tree.clone(),
         code_folders: vec![repo.clone()],
-        worktree: Some((repo, tree)),
+        worktree: Some((repo, tree, base)),
         scratch: Some(scratch),
     };
     Ok((setup, registry))
@@ -361,8 +370,8 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
         Err(e) => return end(report, Ending::UsageError, e),
     };
     let mut report = turn(args, &setup, registry, &id, report).await;
-    if let Some((repo, tree)) = &setup.worktree {
-        report.diff = worktree_diff(tree);
+    if let Some((repo, tree, base)) = &setup.worktree {
+        report.diff = worktree_diff(tree, base);
         if !args.keep {
             let _ = git(
                 repo,
@@ -390,10 +399,10 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
 }
 
 /// The worktree's changes, staged with new files, as a stat and a cut diff.
-fn worktree_diff(tree: &Path) -> String {
+fn worktree_diff(tree: &Path, base: &str) -> String {
     let _ = git(tree, &["add", "-A"]);
-    let stat = git(tree, &["diff", "--cached", "--stat"]).unwrap_or_default();
-    let diff = git(tree, &["diff", "--cached"]).unwrap_or_default();
+    let stat = git(tree, &["diff", "--cached", "--stat", base]).unwrap_or_default();
+    let diff = git(tree, &["diff", "--cached", base]).unwrap_or_default();
     crate::support::text::clip(format!("{stat}\n{diff}"), DIFF_CHARS)
 }
 
@@ -701,8 +710,12 @@ mod tests {
             "the worktree is a code task's, so its commands run in the sandbox"
         );
         std::fs::write(tree.join("b.txt"), "b\n").unwrap();
-        assert!(worktree_diff(&tree).contains("b.txt"));
-        let (repo_dir, tree_dir) = setup.worktree.clone().unwrap();
+        let (repo_dir, tree_dir, base) = setup.worktree.clone().unwrap();
+        assert_eq!(
+            git(&tree, &["branch", "--show-current"]).unwrap().trim(),
+            "cortex/test-run"
+        );
+        assert!(worktree_diff(&tree, &base).contains("b.txt"));
         git(
             &repo_dir,
             &["worktree", "remove", "--force", &tree_dir.to_string_lossy()],

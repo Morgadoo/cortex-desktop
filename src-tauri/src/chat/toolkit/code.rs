@@ -258,7 +258,7 @@ pub use agent_runs::{AgentSession, AgentUsage};
 pub use checkpoints::*;
 pub use deliverables::*;
 pub(in crate::chat) use environment::{
-    approve as approve_environment, hidden_files, process_env, start as start_task_command,
+    approve as approve_environment, hidden_files, process_env, seed, start as start_task_command,
     user_env, view as environment_view,
 };
 pub use environment::{SetupState, TaskCommand, TaskEnvironmentView};

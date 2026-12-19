@@ -115,6 +115,9 @@ fn a_repository_is_added_once_with_what_git_says() {
     .unwrap();
     assert_eq!(from_inside, repo);
     assert_eq!(list_repos(&w.config).len(), 1);
+    assert!(!repo.skip_dependencies);
+    set_dependencies(&w.config, &repo.id, false).unwrap();
+    assert!(find_repo(&w.config, &repo.id).unwrap().skip_dependencies);
 }
 
 #[test]
