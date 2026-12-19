@@ -8,6 +8,7 @@
 #   everyday    with a service set up: Privado on keeps a message from going out and keeps its
 #               draft; a project's task shows in Hoje; a routine whose run fails says it failed;
 #               a document written in a chat opens from the Biblioteca
+#   local-day   a private chat with a local model and the four basic settings sections
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
@@ -57,7 +58,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|everyday|projects|code-offline|parallel|perf|ci) ;;
+    first-run|everyday|local-day|projects|code-offline|parallel|perf|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -141,6 +142,8 @@ profile() {
     # (docs/data-formats.md). The formats it lacks are recorded at their current versions.
     echo '{"formatVersion":1,"formats":{}}' > "$dir/data-format.json"
     case "${1:-}" in
+        mock-local)
+            printf '{"providers":{"llamacpp":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"llamacpp/test-model"}\n' "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
         mock-new)
             printf '{"providers":{"openai":{"baseUrl":"%s/v1"}}}\n' "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
         mock)
@@ -158,7 +161,8 @@ export GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 LANG=en_US.UTF-8 LANGUAG
 unset WAYLAND_DISPLAY
 export CORTEX_DRIVER_PORT="${CORTEX_DRIVER_PORT:-4444}"
 start_driver() {
-    tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
+    # Give this driver and its children their own process group, even on a shared machine.
+    setsid tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
         --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
     driver=$!
     # Ready once it accepts connections.
@@ -170,11 +174,10 @@ start_driver() {
 # Ends tauri-driver and the app it started; with a journey's name, keeps the app's log under it.
 stop_driver() {
     if [ -n "$driver" ]; then
-        kill "$driver" 2>/dev/null || true
+        kill -- "-$driver" 2>/dev/null || true
         wait "$driver" 2>/dev/null || true
         driver=""
     fi
-    pkill -f "$CORTEX_APP" 2>/dev/null || true
     local logs="${XDG_DATA_HOME:-/nonexistent}/io.github.morgadoo.cortex-desktop/logs"
     if [ -n "${1:-}" ] && [ -d "$logs" ]; then
         mkdir -p "$OUT/logs/$1"
@@ -188,7 +191,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:everyday|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
+        all:*|ci:first-run|ci:everyday|ci:local-day|ci:projects|ci:code-offline|ci:parallel) return 0 ;;
     esac
     return 1
 }
@@ -210,6 +213,13 @@ if wants everyday; then
     python3 "$here/everyday.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver everyday
     unset OPENAI_API_KEY
+fi
+if wants local-day; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/local_day.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver local-day
 fi
 if wants checklist; then
     for theme in light dark; do
