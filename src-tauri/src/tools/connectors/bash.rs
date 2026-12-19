@@ -974,6 +974,7 @@ mod tests {
     #[tokio::test]
     async fn a_task_command_under_bubblewrap_writes_only_its_worktree() {
         let Some(bwrap) = crate::chat::sandbox::bubblewrap() else {
+            eprintln!("SKIP: bubblewrap unavailable");
             return;
         };
         let base = tempfile::tempdir().unwrap();
@@ -984,10 +985,12 @@ mod tests {
             podman: None,
             bwrap: Some(bwrap.clone()),
         };
-        let home = std::env::var("HOME").unwrap();
+        // The worktree can be below HOME, so its ancestors exist as empty mount points.
+        let sentinel = tempfile::NamedTempFile::new_in(base.path()).unwrap();
         let command = format!(
             "echo in > inside.txt; echo x > ~/x || echo home-write-fails; \
-             ls {home} >/dev/null 2>&1 || echo home-hidden; echo $HOME; env"
+             test ! -r '{}' && echo home-hidden; echo $HOME; env",
+            sentinel.path().display()
         );
         let out = connector
             .run_task_command_with(

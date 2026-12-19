@@ -27,8 +27,6 @@
 //! connection, as every chat's request.
 
 use std::path::{Path, PathBuf};
-#[cfg(test)]
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -550,6 +548,7 @@ async fn turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     fn step(tool: &str, input: serde_json::Value, output: &str, error: bool) -> Step {
         Step {

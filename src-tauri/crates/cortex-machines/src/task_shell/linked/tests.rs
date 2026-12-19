@@ -81,6 +81,7 @@ fn a_forced_add_cannot_bypass_host_excludes() {
     fs::write(t.repo.path().join(".git/info/exclude"), "private\n").unwrap();
     let v = t.view();
     fs::write(t.tree.join("private"), "fixture").unwrap();
+    fs::write(t.tree.join(".gitignore"), "!private\n").unwrap();
     local(&v, &["add", "-f", "private"]);
     local(&v, &["commit", "-qm", "forced"]);
     assert!(v.finish().is_err());

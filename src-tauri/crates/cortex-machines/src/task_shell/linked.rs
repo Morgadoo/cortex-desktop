@@ -331,7 +331,15 @@ impl Linked {
         let mut input = tempfile::tempfile()?;
         input.write_all(&names.stdout)?;
         input.rewind()?;
-        let status = worktree_git(&self.tree, &["check-ignore", "--no-index", "--stdin", "-z"])
+        // An empty worktree keeps task-written .gitignore negations out of this check.
+        let empty = tempfile::tempdir()?;
+        let status = host_git()
+            .current_dir(empty.path())
+            .arg("--git-dir")
+            .arg(&self.admin)
+            .arg("--work-tree")
+            .arg(empty.path())
+            .args(["check-ignore", "--no-index", "--stdin", "-z"])
             .stdin(input)
             .stdout(Stdio::null())
             .status()?;
